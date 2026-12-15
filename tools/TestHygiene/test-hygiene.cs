@@ -47,20 +47,31 @@ internal static class TestHygiene
         ("tests/SIL.Motif.Tests.App/", "the GUI is paused, so its tests are left alone until it returns"),
     ];
 
-    /// <summary>One row per banned token: what it is, and why not (naming what to use instead). Add a row to ban another.</summary>
-    internal static readonly (string Token, string Reason)[] BannedSymbols =
+    /// <summary>
+    /// One row per banned token: what it is, why not (naming what to use instead), and the folder prefix it is banned under
+    /// (empty for everywhere). Add a row to ban another.
+    /// </summary>
+    internal static readonly (string Token, string Reason, string Scope)[] BannedSymbols =
     [
         ("SqliteConnection.ClearAllPools",
-            "it empties every store's pool in the process, so one rebuild breaks another store's pooled connection; use StoreFiles.Quiesce(path)"),
-        ("Console.Error", "library and test code reports through InvocationOutput.Notice; a test collects with Begin(null, NoticeMode.Collect)"),
-        ("Console.Out", "output is written to the TextWriter the caller passes in, and a test reads that writer; ITestOutputHelper is for test diagnostics"),
-        ("Console.In", "standard input is opened through InvocationInput.OpenStdin, which a scope can supply to a test"),
-        ("Console.Write", "output is written to the TextWriter the caller passes in; ITestOutputHelper is for test diagnostics"),
-        ("Console.Read", "standard input is opened through InvocationInput.OpenStdin, which a scope can supply to a test"),
-        ("Console.OpenStandard", "standard input is opened through InvocationInput.OpenStdin, which a scope can supply to a test"),
-        ("Console.SetOut", "swapping the process console races every parallel test; collect with InvocationOutput.Begin(null, NoticeMode.Collect)"),
-        ("Console.SetError", "swapping the process console races every parallel test; collect with InvocationOutput.Begin(null, NoticeMode.Collect)"),
-        ("Console.SetIn", "swapping the process console races every parallel test; supply input with InvocationOutput.Begin(..., standardInput)"),
+            "it empties every store's pool in the process, so one rebuild breaks another store's pooled connection; use StoreFiles.Quiesce(path)", ""),
+        ("Console.Error", "library and test code reports through InvocationOutput.Notice; a test collects with Begin(null, NoticeMode.Collect)", ""),
+        ("Console.Out", "output is written to the TextWriter the caller passes in, and a test reads that writer; ITestOutputHelper is for test diagnostics", ""),
+        ("Console.In", "standard input is opened through InvocationInput.OpenStdin, which a scope can supply to a test", ""),
+        ("Console.Write", "output is written to the TextWriter the caller passes in; ITestOutputHelper is for test diagnostics", ""),
+        ("Console.Read", "standard input is opened through InvocationInput.OpenStdin, which a scope can supply to a test", ""),
+        ("Console.OpenStandard", "standard input is opened through InvocationInput.OpenStdin, which a scope can supply to a test", ""),
+        ("Console.SetOut", "swapping the process console races every parallel test; collect with InvocationOutput.Begin(null, NoticeMode.Collect)", ""),
+        ("Console.SetError", "swapping the process console races every parallel test; collect with InvocationOutput.Begin(null, NoticeMode.Collect)", ""),
+        ("Console.SetIn", "swapping the process console races every parallel test; supply input with InvocationOutput.Begin(..., standardInput)", ""),
+        (".Kill(entireProcessTree",
+            "a kill that nobody confirms leaves a group member running; use the Host.Processes module, which reports a stop only once the group is gone", "src/"),
+        (".Kill()",
+            "a kill that nobody confirms leaves a group member running; use the Host.Processes module, which reports a stop only once the group is gone", "src/"),
+        (".WaitForExit(",
+            "a wait on the root alone ignores its group and has no bound the module can report; use ChildProcesses.RunAsync or ToolRun", "src/"),
+        ("Process.Start(",
+            "a child started here is not contained, remembered or confirmed gone; use ChildProcesses, ToolRun or DetachedChild", "src/"),
     ];
 
     /// <summary>
@@ -105,6 +116,40 @@ internal static class TestHygiene
             "a test-host startup checkpoint, written before any test or output helper exists"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/TestScriptStandardInput.cs", "Console.OpenStandardInput()",
             "reads the private input the test script gave this test process, below the invocation scope"),
+        new("src/SIL.Motif.Host/PanGloss/UnixPanGlossJob.cs", "_cgroup.Kill()",
+            "this ends a cgroup through the kernel's cgroup.kill file, not a Process"),
+        new("src/SIL.Motif.Host/PanGloss/WindowsCpuJob.cs", "process.Kill(entireProcessTree",
+            "the Windows adapter of the module's own platform machinery"),
+        new("src/SIL.Motif.Host/PanGloss/WindowsCpuJob.cs", "Process.Start(startInfo)",
+            "the Windows adapter starts the child it then assigns to its job"),
+        new("src/SIL.Motif.Host/Processes/DetachedChild.cs", "Process.Start(start)",
+            "the module's detached start is the one place a child that outlives this process is launched"),
+        new("src/SIL.Motif.Commands/WorkerStopCommand.cs", "process.Kill()",
+            "stops a runner found by its recorded identity, which no module run started"),
+        new("src/SIL.Motif.Commands/WorkerStopCommand.cs", "process.WaitForExit(patience)",
+            "waits for the runner just stopped by identity"),
+        new("src/SIL.Motif.Host/Assistants/TunnelProcessRegistry.cs", "tunnel.Kill(entireProcessTree",
+            "stops a recorded tunnel by identity, which no module run started"),
+        new("src/SIL.Motif.Host/Assistants/TunnelProcessRegistry.cs", "tunnel.WaitForExit()",
+            "waits for the tunnel just stopped by identity"),
+        new("src/SIL.Motif.Cli/TunnelSuperviseCommand.cs", ".Kill(entireProcessTree",
+            "the tunnel supervisor owns its child's session and moves onto the module last"),
+        new("src/SIL.Motif.Cli/TunnelSuperviseCommand.cs", ".WaitForExit(",
+            "the tunnel supervisor owns its child's session and moves onto the module last"),
+        new("src/SIL.Motif.Cli/TunnelSuperviseCommand.cs", "Process.Start(",
+            "the tunnel supervisor owns its child's session and moves onto the module last"),
+        new("src/SIL.Motif.App/Program.cs", "Process.Start(",
+            "the App's passthrough relaunch; the GUI is paused, so its code is left alone"),
+        new("src/SIL.Motif.App/Program.cs", ".WaitForExit(",
+            "the App's passthrough relaunch; the GUI is paused, so its code is left alone"),
+        new("src/SIL.Motif.Generator/Descriptions/Harvest/SourceArtifact.cs", "Process.Start(",
+            "a build-time dev tool outside the product, exempt from the module"),
+        new("src/SIL.Motif.Generator/Descriptions/Harvest/SourceArtifact.cs", ".WaitForExit(",
+            "a build-time dev tool outside the product, exempt from the module"),
+        new("src/SIL.Motif.Generator/Descriptions/Harvest/CompiledHelpExtractor.cs", "Process.Start(",
+            "a build-time dev tool outside the product, exempt from the module"),
+        new("src/SIL.Motif.Generator/Descriptions/Harvest/CompiledHelpExtractor.cs", ".WaitForExit(",
+            "a build-time dev tool outside the product, exempt from the module"),
         new("tests/SIL.Motif.Tests.Commands/Commands/OutFileGuardTests.cs", "if (OperatingSystem.IsWindows()) return;",
             "the assertions above the guard run on every platform; only the hard-link tail is Unix-only"),
         new("tests/SIL.Motif.Tests.Cli/Cli/AssessmentCostPresentationTests.cs", "DoesNotContain(\"9876\"",
@@ -296,8 +341,9 @@ internal static class TestHygiene
             var number = index + 1;
             if (line.TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
 
-            foreach (var (token, reason) in BannedSymbols)
+            foreach (var (token, reason, scope) in BannedSymbols)
             {
+                if (!path.StartsWith(scope, StringComparison.Ordinal)) continue;
                 var comment = CommentStart(line);
                 for (var at = line.IndexOf(token, StringComparison.Ordinal); at >= 0; at = line.IndexOf(token, at + token.Length, StringComparison.Ordinal))
                 {

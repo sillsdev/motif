@@ -35,8 +35,11 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
                 drained = Task.WhenAll(output, error);
                 if (spec.Deadline is { } allowance) deadline.CancelAfter(allowance);
                 await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-                await job.WaitForTerminatedDescendantsAsync(process.Id, deadline.Token).ConfigureAwait(false);
-                await process.WaitForContainmentAsync(deadline.Token).ConfigureAwait(false);
+                if (spec.WaitForGroup)
+                    await job.WaitForTerminatedDescendantsAsync(process.Id, deadline.Token).ConfigureAwait(false);
+                if (spec.WaitForGroup)
+                    await process.WaitForContainmentAsync(deadline.Token).ConfigureAwait(false);
+                else job.LeaveDescendantsOnDispose();
                 await drained.WaitAsync(deadline.Token).ConfigureAwait(false);
                 var standardOutput = await output.ConfigureAwait(false);
                 var standardError = await error.ConfigureAwait(false);

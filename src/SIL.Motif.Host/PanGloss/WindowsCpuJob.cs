@@ -95,11 +95,15 @@ public sealed class WindowsCpuJob : PanGlossContainmentJob
     {
         ArgumentNullException.ThrowIfNull(startInfo);
         ThrowIfDisposed();
+        // A child that talks over pipes keeps its input; any other gets an input that is already at its end.
+        var interactive = startInfo.RedirectStandardInput;
+        startInfo.RedirectStandardInput = true;
         var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The parser process did not start.");
         try
         {
             AssignProcess(process);
-            return new PanGlossChildProcess(new WindowsPanGlossChildProcess(process, ReadMemoryKill));
+            if (!interactive) process.StandardInput.Close();
+            return new PanGlossChildProcess(new WindowsPanGlossChildProcess(process, ReadMemoryKill, interactive));
         }
         catch
         {
@@ -172,14 +176,16 @@ public sealed class WindowsCpuJob : PanGlossContainmentJob
         return new UIntPtr(memoryLimitBytes.Value);
     }
 
-    private void ApplyKillOnClose(UIntPtr jobMemoryLimit)
+    internal override void LeaveDescendantsOnDispose() => ApplyKillOnClose(CreateNativeMemoryLimit(_memoryLimitBytes), killOnClose: false);
+
+    private void ApplyKillOnClose(UIntPtr jobMemoryLimit, bool killOnClose = true)
     {
         SetInformation(NativeMethods.JobObjectInfoClass.JobObjectExtendedLimitInformation,
             new NativeMethods.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
             {
                 BasicLimitInformation = new NativeMethods.JOBOBJECT_BASIC_LIMIT_INFORMATION
                 {
-                    LimitFlags = NativeMethods.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                    LimitFlags = (killOnClose ? NativeMethods.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE : 0)
                         | (_memoryLimitBytes is null ? 0 : NativeMethods.JOB_OBJECT_LIMIT_JOB_MEMORY),
                 },
                 JobMemoryLimit = jobMemoryLimit,
@@ -239,12 +245,12 @@ public sealed class WindowsCpuJob : PanGlossContainmentJob
 }
 
 [SupportedOSPlatform("windows")]
-internal sealed class WindowsPanGlossChildProcess(Process process, Func<int, PanGlossMemoryKill?> readMemoryKill)
+internal sealed class WindowsPanGlossChildProcess(Process process, Func<int, PanGlossMemoryKill?> readMemoryKill, bool interactive)
     : IPanGlossChildProcess
 {
     public int Id => process.Id;
-    public Stream? InteractiveInput => process.StartInfo.RedirectStandardInput ? process.StandardInput.BaseStream : null;
-    public Stream? InteractiveOutput => process.StartInfo.RedirectStandardInput ? process.StandardOutput.BaseStream : null;
+    public Stream? InteractiveInput => interactive ? process.StandardInput.BaseStream : null;
+    public Stream? InteractiveOutput => interactive ? process.StandardOutput.BaseStream : null;
     public int ExitCode => process.ExitCode;
     public PanGlossMemoryKill? MemoryKill => process.HasExited ? readMemoryKill(process.ExitCode) : null;
     public bool HasExited => process.HasExited;

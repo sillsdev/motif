@@ -92,6 +92,11 @@ public abstract class PanGlossContainmentJob : IDisposable
     internal virtual Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
+    /// <summary>After this, disposing the job leaves processes that outlived their root alone.</summary>
+    internal virtual void LeaveDescendantsOnDispose()
+    {
+    }
+
     /// <inheritdoc />
     public abstract void Dispose();
 }

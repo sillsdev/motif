@@ -136,6 +136,30 @@ public sealed class ChildProcessesContractTests : IDisposable
         Assert.True(IsGone(rootId), "the root was still running when Cancelled was reported");
     }
 
+    [RequiresUnixFact]
+    public async Task AReapedProbesGroupIsNeverSignalledWhenALaterChildEndsTheJob()
+    {
+        var signalled = new List<int>();
+        var probeId = 0;
+        using var job = UnixPanGlossJob.WithoutCgroup(null, linux: OperatingSystem.IsLinux());
+        job.Signal = (target, signal) =>
+        {
+            if (signal != 0) lock (signalled) signalled.Add(-target);
+            return UnixNative.Kill(target, signal);
+        };
+        var children = new ChildProcesses(job);
+
+        var probe = await children.RunAsync(new ProcessSpec("/bin/sh", ["-c", "exit 0"]) { Started = id => probeId = id },
+            CancellationToken.None).WaitAsync(BoundedWait);
+        Assert.IsType<ProcessOutcome.Exited>(probe);
+        var spec = HeldRoot();
+        using var cancel = new CancellationTokenSource();
+        var held = children.RunAsync(spec with { Started = _ => cancel.Cancel() }, cancel.Token);
+        Assert.IsType<ProcessOutcome.Cancelled>(await held.WaitAsync(BoundedWait));
+
+        lock (signalled) Assert.DoesNotContain(probeId, signalled);
+    }
+
     [Fact]
     public async Task ATokenCancelledBeforeTheStartStartsNothing()
     {

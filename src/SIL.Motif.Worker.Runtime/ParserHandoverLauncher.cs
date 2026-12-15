@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using System.Globalization;
+using SIL.Motif.Host.Processes;
 
 namespace SIL.Motif.Worker;
 
@@ -37,6 +37,7 @@ internal static class ParserHandoverLauncher
             System.Reflection.Assembly.GetEntryAssembly()?.Location);
         if (executable is null) return;
         var arguments = prefix.Concat(Arguments(options, handover)).ToList();
+        string? failure;
         try
         {
             if (SpawnOverride is { } spawn)
@@ -44,20 +45,19 @@ internal static class ParserHandoverLauncher
                 spawn(executable, arguments);
                 return;
             }
-            var start = new ProcessStartInfo(executable)
+            failure = DetachedChild.Start(new ProcessSpec(executable, arguments)
             {
-                UseShellExecute = false, CreateNoWindow = true,
-            };
-            start.Environment.Remove("ICU_DATA");
-            foreach (var argument in arguments) start.ArgumentList.Add(argument);
-            using var process = Process.Start(start);
+                Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA"],
+            }, Path.Combine(options.Root, "runner-handover") + ".log");
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or
             System.ComponentModel.Win32Exception)
         {
-            reportWarning("warning: could not start the runner for the parser queued work is pinned to (" +
-                exception.Message + "). That work stays queued until a runner for it starts.");
+            failure = exception.Message;
         }
+        if (failure is not null)
+            reportWarning("warning: could not start the runner for the parser queued work is pinned to (" +
+                failure + "). That work stays queued until a runner for it starts.");
     }
 
     /// <summary>What starts this runner again: its own executable, or the dotnet host and the runner's dll.</summary>

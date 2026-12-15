@@ -6,6 +6,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Processes;
 using WorkerRunnerOptions = SIL.Motif.Worker.RunnerOptions;
 using WorkerRunnerIdentity = SIL.Motif.Worker.RunnerIdentity;
 
@@ -65,12 +66,9 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
 
     /// <summary>Spawns the runner with this launcher's settings.</summary>
     /// <remarks>
-    /// The caller's output pipes are not kept open until the runner idles out. Windows marks this
-    /// process's standard handles non-inheritable; Unix redirects and drains the runner's standard streams,
-    /// pinned by
-    /// `ACapturingCallerGetsEndOfFileWithoutWaitingForTheRunnerItKicked`, and on Linux marks every other open descriptor
-    /// close-on-exec so a caller's lock dies with the caller, pinned by
-    /// `ALaunchedRunnerDoesNotInheritALockTheCallerHolds`.
+    /// The caller's output pipes are not kept open until the runner idles out, pinned by
+    /// `ACapturingCallerGetsEndOfFileWithoutWaitingForTheRunnerItKicked`, and a caller's lock dies with the caller, pinned by
+    /// `ALaunchedRunnerDoesNotInheritALockTheCallerHolds`; the child-process module owns both.
     /// </remarks>
     public void Start(string projectPath, Action<string>? reportWarning = null)
     {
@@ -87,42 +85,15 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
             return;
         }
 
-        try
+        var arguments = LaunchArguments(Options).Append(WorkerRunnerOptions.WakeProjectArgument).Append(projectPath).ToList();
+        var spec = new ProcessSpec(executable, arguments)
         {
-            var isWindows = OperatingSystem.IsWindows();
-            if (isWindows)
-                MakeOwnStandardHandlesNonInheritable();
-            var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true };
-            start.Environment.Remove("ICU_DATA");
-            if (!isWindows)
-            {
-                InheritedDescriptors.MarkCloseOnExec();
-                start.RedirectStandardInput = true;
-                start.RedirectStandardOutput = true;
-                start.RedirectStandardError = true;
-            }
-            foreach (var argument in LaunchArguments(Options))
-                start.ArgumentList.Add(argument);
-            start.ArgumentList.Add(WorkerRunnerOptions.WakeProjectArgument);
-            start.ArgumentList.Add(projectPath);
-            var process = Process.Start(start);
-            if (process is null)
-            {
-                reportWarning?.Invoke("warning: could not start the background runner (the operating system " +
-                    "returned no process). Queued work will run once one is started.");
-                return;
-            }
-            if (isWindows)
-                process.Dispose();
-            else
-                _ = DrainAndDisposeAsync(process);
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or Win32Exception)
-        {
-            // Reported, not thrown: the enqueue already succeeded, and the next enqueue will kick again.
-            reportWarning?.Invoke("warning: could not start the background runner (" + exception.Message +
+            Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA"],
+        };
+        // Reported, not thrown: the enqueue already succeeded, and the next enqueue will kick again.
+        if (DetachedChild.Start(spec) is { } failure)
+            reportWarning?.Invoke("warning: could not start the background runner (" + failure +
                 "). Queued work will run once one is started.");
-        }
     }
 
     /// <summary>The arguments a launched runner is started with.</summary>
@@ -170,17 +141,6 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
     private static string Milliseconds(TimeSpan value) =>
         ((long)Math.Ceiling(value.TotalMilliseconds)).ToString(CultureInfo.InvariantCulture);
 
-    private const int StdInputHandle = -10;
-    private const int StdOutputHandle = -11;
-    private const int StdErrorHandle = -12;
-    private const uint HandleFlagInherit = 1;
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr GetStdHandle(int nStdHandle);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool SetHandleInformation(IntPtr hObject, uint dwMask, uint dwFlags);
-
     private static string? Locate(string? configured)
     {
         if (configured is not null)
@@ -193,35 +153,5 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
         // Beside the host, built or published alike: one artifact, one version (ADR 0018 decision 4).
         var sibling = Path.Combine(AppContext.BaseDirectory, fileName);
         return File.Exists(sibling) ? sibling : null;
-    }
-
-    private static void MakeOwnStandardHandlesNonInheritable()
-    {
-        foreach (var which in new[] { StdInputHandle, StdOutputHandle, StdErrorHandle })
-        {
-            var handle = GetStdHandle(which);
-            if (handle != IntPtr.Zero && handle != new IntPtr(-1))
-                SetHandleInformation(handle, HandleFlagInherit, 0);
-        }
-    }
-
-    private static async Task DrainAndDisposeAsync(Process process)
-    {
-        try
-        {
-            process.StandardInput.Close();
-            await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync())
-                .ConfigureAwait(false);
-        }
-        catch (IOException)
-        {
-        }
-        catch (InvalidOperationException)
-        {
-        }
-        finally
-        {
-            process.Dispose();
-        }
     }
 }
