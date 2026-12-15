@@ -159,7 +159,7 @@ every OS.
 worktree, and two worktrees must never race on one per-user folder. So `build.ps1` and `test.ps1` point
 every per-user cache their tools keep at `bin/.cache/` in this checkout (`tools/MotifToolEnvironment.psm1`):
 the .NET CLI's first-run, telemetry and workload files, the compiled hygiene tools, NuGet's HTTP and
-plugin caches, Avalonia's build statistics, and on Linux the XDG data folder. A value you set
+plugin caches, and on Linux the XDG data folder. A value you set
 yourself is kept. Three things stay outside, by design:
 - On Linux and macOS `XDG_CACHE_HOME` defaults to `<temp>/motif-xdg-cache-<checkout hash>`, because a child
   pwsh's exit-time startup-profile write takes tens of seconds on a drvfs checkout.
@@ -209,7 +209,6 @@ One directory per configuration at the repository root, not a `bin` tree under e
 
 ```
 bin/Debug/motif                     the CLI apphost (.exe on Windows)
-bin/Debug/SIL.Motif.App             the window apphost (.exe on Windows)
 bin/Debug/SIL.Motif.Worker          the job runner apphost (.exe on Windows)
 bin/Debug/pangloss                  the pinned PanGloss, staged by build.ps1 (.exe on Windows)
 bin/Debug/tests/SIL.Motif.Tests.Support.dll
@@ -219,8 +218,6 @@ bin/Debug/tests/SIL.Motif.Tests.Commands.dll
 bin/Debug/tests/SIL.Motif.Tests.Cli.dll
 bin/Debug/tests/SIL.Motif.Tests.Mcp.dll
 bin/Debug/tests/SIL.Motif.Tests.Worker.dll
-bin/Debug/tests/SIL.Motif.Tests.App.dll
-bin/Debug/tests/SIL.Motif.Tests.App.Lifetime.dll
 bin/Debug/tests/fake-pangloss/      the suite's fake parser
 bin/Debug/spikes/                   the throwaway harnesses
 ```
@@ -292,7 +289,7 @@ To interpret a Parsimony finding for a linguist, or to stage its fix, keep, ask 
 [`parsimony-review`](plugin/skills/parsimony-review/SKILL.md) skill first.
 
 **Linux and macOS:** before changing code that touches child processes, environment variables, file
-locks, paths, native libraries, stored timestamps or the Avalonia dispatcher, or when a test fails only on
+locks, paths, native libraries, stored timestamps or a UI dispatcher, or when a test fails only on
 CI's Ubuntu or macOS jobs, read [`cross-platform`](.claude/skills/cross-platform/SKILL.md).
 
 **The vocabulary changed on 2026-07-31** ([ADR 0020](docs/adr/0020-a-job-produces-assessments-and-scope-decides-comparability.md)).
@@ -351,7 +348,7 @@ one-sided version while removing the `using` block along with the comment above 
 
 ## Test hygiene
 
-**Tests wait on signals and assert on structure. Enforced by `tools/TestHygiene/test-hygiene.cs`, which `./build.ps1` runs after the design-token gate.**
+**Tests wait on signals and assert on structure. Enforced by `tools/TestHygiene/test-hygiene.cs`, which `./build.ps1` runs after the documentation gate.**
 
 Zero tolerance, like the comment gate: the only exceptions are the allowlist entries in the tool, each with a reason, and an entry that matches nothing fails. The rules:
 
@@ -359,39 +356,6 @@ Zero tolerance, like the comment gate: the only exceptions are the allowlist ent
 - `test-hex-needle`, `test-short-needle`: `Assert.DoesNotContain` with a needle of up to 8 hex digits, or up to 4 letters and digits, can match inside a random id. Assert on a parsed field, a collection element or a longer anchored needle.
 - `test-silent-os-guard`: `if (OperatingSystem.IsX()) return;` reports a pass without running. Use `RequiresNonWindowsFact`, `RequiresLinuxFact`, `RequiresUnixFact`, `RequiresWindowsFact` or their `Theory` forms from `Tests.Support`.
 - `quarantine-needs-issue`: a `Quarantine` trait names an issue number like `#123`; drop the trait when its issue closes.
-
-`tests/SIL.Motif.Tests.App` is excluded because the GUI is paused.
-
-## Design tokens
-
-**The App's look is changed in one place, so no view spells a colour or a size. Enforced by
-`tools/TokenHygiene/token-hygiene.cs`, which `./build.ps1` runs after the comment gate.**
-
-The tokens come in three layers, each built only from the layers below it:
-
-| Layer | File | May name |
-|---|---|---|
-| Primitive | `src/SIL.Motif.App/Tokens/Primitives.axaml` | raw values, named by value (`Primitive.Space.8`, `Primitive.Color.Blue500`) — the only file that may |
-| Intent | `src/SIL.Motif.App/Tokens/Intent.axaml` | a `Primitive.*` key or a Semi role; colours per theme, used through `DynamicResource` |
-| Component | `src/SIL.Motif.App/Tokens/Components/*.axaml` | colours from `{DynamicResource Intent.*}` only; sizes from Intent, its own `Component.<File>.*` keys, or Primitives |
-
-A view (`src/SIL.Motif.App/Views/**`, the `.axaml` and the `.cs` beside it) names Intent and Component
-keys only, never a Primitive or Semi key, and takes a colour through `DynamicResource` so it follows a theme
-change.
-
-In a view or a component the gate fails on a literal colour (hex, or a name such as `White` or
-`Transparent`) and on a literal Margin, Padding, Spacing, FontSize, CornerRadius, BorderThickness,
-StrokeThickness, or fixed Width/Height/Min*/Max*, whether it is an attribute, a style setter, a resource,
-or a value a control sets in code. What is not styling passes: path data, a zero, `Auto` and star grid
-sizes, bindings. A code-built control wears component classes rather than setting values itself.
-
-The same rule as comments applies: zero tolerance, no baseline. The only exceptions are the named
-entries in the tool's `Allowlist`, each with a one-line reason. An entry that no longer matches
-anything fails the run, so an entry cannot outlive the value it excuses. A new value goes in
-`Primitives.axaml`. A new shared meaning goes in `Intent.axaml`, and its header lists it. A new
-component file gets a `StyleInclude` in `App.axaml` and a case in `ComponentStyleTests`.
-Page-only styles go in `Tokens/Components/<Page>Scoped.axaml` instead, included by the owning view
-(and by pane DataTemplate roots), never in `App.axaml`; `DesignTokenTests` enforces this.
 
 ## Help text and the documentation site
 

@@ -519,7 +519,7 @@ function Select-MotifChangedTests {
             foreach ($reader in (Find-MotifQuotedMentions $RepoRoot ($parent + '/'))) { [void] $readers.Add($reader) }
             foreach ($reader in (Find-MotifQuotedMentions $RepoRoot ('"' + $parent + '"'))) { [void] $readers.Add($reader) }
         }
-        if ($path -match '\.(axaml|resx)$') {
+        if ($path -match '\.resx$') {
             $owner = "$path.cs"
             if ($fileIndex.ContainsKey($owner)) { [void] $readers.Add($owner) }
             foreach ($reader in (Find-MotifWordMentions $RepoRoot $stem)) { [void] $readers.Add($reader) }
