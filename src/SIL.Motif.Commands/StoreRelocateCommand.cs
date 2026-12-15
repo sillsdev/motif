@@ -94,7 +94,7 @@ public static partial class StoreRelocateCommand
             {
                 evidence = CheckSameProject(registration, project, newGuid, storePath, request.MatchByName);
                 return evidence;
-            }, timeProvider: timeProvider);
+            }, Worker.Projects.ProjectWorkspaceKey.Compute, timeProvider: timeProvider);
             return CommandOutcome<StoreRelocateResponse>.Success(new StoreRelocateResponse(storePath,
                 result.OldFwDataPath, result.NewFwDataPath, result.RelocatedUtc, result.Changed, evidence,
                 result.Changed && File.Exists(result.OldFwDataPath)));

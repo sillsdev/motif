@@ -51,7 +51,7 @@
     "source": "Hand-written from SetStemPartOfSpeechByQueryComposer."
   },
   "baseline.missing": {
-    "why": "No Baseline exists for this project, so there is nothing to compare against. Run `motif baseline capture --project <fwdata>`; when the message says a store upgrade dropped the Baseline, that is why it is missing.",
+    "why": "No Baseline exists for this project, so there is nothing to compare against. Run `motif baseline capture --project <fwdata>`; when the message says a store upgrade dropped the Baseline, that is why it is missing. A command that may write the store captures again by itself when the store names a Baseline folder that is gone, so this refusal from a read-only command or a Dry Run means run the capture yourself.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
   "baseline.unavailable": {

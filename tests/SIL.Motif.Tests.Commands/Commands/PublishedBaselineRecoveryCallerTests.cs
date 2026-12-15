@@ -8,8 +8,12 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Output;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
@@ -53,7 +57,7 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
     }
 
     [Fact]
-    public void PendingChangePutReturnsItsTypedMissingBaselineRefusalBeforeOpeningTheCopy()
+    public void PendingChangePutRecapturesTheBaselineWhenThePublishedCopyIsGone()
     {
         var project = CaptureSeededProject();
         var created = ProposalCommands.New(new NewDraftRequest(project.Path, MotifProductVersion.CurrentText,
@@ -63,26 +67,26 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
         var before = PendingChanges.Load(new PendingChangesRequest(
             project.Path, MotifProductVersion.CurrentText, proposalId));
         Assert.True(before.Succeeded, before.Refusal?.Message);
-        RemovePublishedCopy(project);
+        RemovePublishedFolder(project);
 
+        using var root = UseRoot(project);
+        using var raised = InvocationOutput.Begin(null, NoticeMode.Collect);
         var attempted = PendingChanges.Put(new PutPendingChangeRequest(
             project.Path, MotifProductVersion.CurrentText, before.Value!.Revision,
             new ChangeIntent("missing-baseline-change", "incorrect-spelling",
                 CanonicalId.FromGuid(project.Seed.AnalysedWordformId).Value,
                 SeededProject.AnalysedWordForm), proposalId));
 
-        Assert.False(attempted.Succeeded);
-        Assert.Equal("change.baseline-missing", attempted.Refusal!.Code);
-        var after = PendingChanges.Load(new PendingChangesRequest(
-            project.Path, MotifProductVersion.CurrentText, proposalId));
-        Assert.True(after.Succeeded, after.Refusal?.Message);
-        Assert.Equal(before.Value.Revision, after.Value!.Revision);
-        Assert.Empty(after.Value.Changes);
-        AssertMissingPublishedCopyPreservedHistory(project);
+        Assert.True(attempted.Succeeded, attempted.Refusal?.Message);
+        var notice = Assert.Single(raised.Notices);
+        Assert.Equal(NoticeKinds.Info, notice.Kind);
+        Assert.Contains("captured the project again", notice.Text);
+        Assert.Contains("same snapshot", notice.Text);
+        Assert.True(CurrentPublishedFolderExists(project.Path));
     }
 
     [Fact]
-    public void GrammarCheckRefusesWithoutCallingPanGlossWhenThePublishedCopyIsGone()
+    public void ACommandThatMustNotWriteRefusesAndLeavesTheFolderGone()
     {
         var project = CaptureSeededProject();
         var invoker = new FakeInvoker
@@ -91,12 +95,235 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
         };
         RemovePublishedCopy(project);
 
+        using var root = UseRoot(project);
+        using var raised = InvocationOutput.Begin(null, NoticeMode.Collect);
+        using var noRecapture = SIL.Motif.Host.Store.ReadVerbStoreAccess.BeginWithoutRecapture("dry-run");
         var outcome = GrammarCheckQuery.Query(new GrammarCheckRequest(project.Path), invoker, CancellationToken.None);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("baseline.missing", outcome.Refusal!.Code);
+        Assert.Contains("baseline capture", outcome.Refusal.Message);
         Assert.Empty(invoker.Requests);
+        Assert.Empty(raised.Notices);
         AssertMissingPublishedCopyPreservedHistory(project);
+    }
+
+    [Fact]
+    public void ReadClassVerbsAndDryRunsNeverRecapture()
+    {
+        using (SIL.Motif.Host.Store.ReadVerbStoreAccess.BeginRead("status"))
+            Assert.False(SIL.Motif.Host.Store.ReadVerbStoreAccess.RecaptureAllowed);
+        using (SIL.Motif.Host.Store.ReadVerbStoreAccess.BeginWithoutRecapture("dry-run"))
+            Assert.False(SIL.Motif.Host.Store.ReadVerbStoreAccess.RecaptureAllowed);
+        Assert.True(SIL.Motif.Host.Store.ReadVerbStoreAccess.RecaptureAllowed);
+    }
+
+    [Fact]
+    public void EveryRefusalCodeThatNamesABaselineIsClassifiedAsMissingOrNot()
+    {
+        var notMissing = new[]
+        {
+            "baseline.busy", "baseline.copy-unloadable", "baseline.owned-root-violation", "baseline.source-incomplete",
+            "baseline.text-words-unreadable", "difference.baseline-changed", "query.baseline-same-grammar",
+            "query.trial-baseline-moved", "assess.baseline-changed", "phonology-examples.baseline-changed",
+            "job.baseline-assessment-mismatch", "job.baseline-staging-unavailable", "word-context.baseline-changed",
+            "guide.baseline-changed", "guide.at-baseline-only", "trial.review-baseline-changed",
+        };
+        var codes = typeof(RefusalCodes).GetFields()
+            .Where(field => field.IsLiteral && field.GetValue(null) is string).Select(field => (string)field.GetValue(null)!)
+            .Where(code => code.Contains("baseline", StringComparison.Ordinal)).ToArray();
+
+        foreach (var code in codes)
+            Assert.True(MissingBaselineRecapture.NamesMissingBaseline(code) || notMissing.Contains(code),
+                $"{code} names a Baseline: decide whether a store may recapture for it.");
+        foreach (var code in notMissing) Assert.False(MissingBaselineRecapture.NamesMissingBaseline(code), code);
+    }
+
+    // A verb that needs the current Baseline and stops when its folder is gone.
+    private static CommandOutcome<string> NeedsBaseline(MotifDatabase database, ProjectLocator locator) =>
+        new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(locator)) is { } published
+            ? CommandOutcome<string>.Success(published.FwDataPath)
+            : CommandOutcome<string>.Refused(new Refusal("baseline.missing", FailureReason.NotFound, "gone",
+                new Dictionary<string, string>()));
+
+    private (CapturedProject First, CapturedProject Second) TwoStoresNamingOneDigest()
+    {
+        var first = CaptureSeededProject();
+        var copyDirectory = Path.Combine(_managedRootsParent, "copy-" + Guid.NewGuid().ToString("N"));
+        CopyDirectory(Path.GetDirectoryName(first.Path)!, copyDirectory);
+        var secondPath = Path.Combine(copyDirectory, Path.GetFileName(first.Path));
+        File.Delete(Path.ChangeExtension(secondPath, ".motif.db"));
+        File.SetLastWriteTimeUtc(secondPath, File.GetLastWriteTimeUtc(first.Path));
+        // The copy captures the same bytes into the same root, so both stores name one digest folder.
+        var secondCapture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(secondPath),
+            ManagedRootOf(first.Baseline.FwDataPath));
+        Assert.True(secondCapture.Succeeded, secondCapture.Refusal?.Message);
+        Assert.Equal(first.Baseline.FwDataPath, secondCapture.Value!.FwDataPath);
+        return (first, first with { Path = secondPath });
+    }
+
+    [Fact]
+    public void ACopyThatRepublishedTheFolderFirstMakesTheOtherRerunWithoutCapturing()
+    {
+        var (first, second) = TwoStoresNamingOneDigest();
+        RemovePublishedFolder(first);
+        using var root = UseRoot(first);
+        var calls = 0;
+        var secondNotices = 0;
+
+        using var raised = InvocationOutput.Begin(null, NoticeMode.Collect);
+        var outcome = ProjectStoreCommand.Run(first.Path, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            var seen = NeedsBaseline(database, locator);
+            // The other copy recaptures between this verb's refusal and the recapture that would follow it.
+            if (calls++ == 0)
+            {
+                using var other = InvocationOutput.Begin(null, NoticeMode.Collect);
+                Assert.True(ProjectStoreCommand.Run(second.Path, MotifProductVersion.CurrentText, NeedsBaseline).Succeeded);
+                secondNotices = other.Notices.Count;
+            }
+            return seen;
+        });
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(2, calls);
+        Assert.Equal(1, secondNotices);
+        Assert.Empty(raised.Notices);
+        Assert.True(CurrentPublishedFolderExists(first.Path));
+    }
+
+    [Fact]
+    public void AFolderReleasedAgainBeforeTheCopyIsRegisteredIsRecapturedByTheCopyThatFindsItGone()
+    {
+        var (first, second) = TwoStoresNamingOneDigest();
+        RemovePublishedFolder(first);
+        using var root = UseRoot(first);
+        var calls = 0;
+
+        using var raised = InvocationOutput.Begin(null, NoticeMode.Collect);
+        var outcome = ProjectStoreCommand.Run(first.Path, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            var seen = NeedsBaseline(database, locator);
+            if (calls++ == 0)
+            {
+                using var other = InvocationOutput.Begin(null, NoticeMode.Collect);
+                Assert.True(ProjectStoreCommand.Run(second.Path, MotifProductVersion.CurrentText, NeedsBaseline).Succeeded);
+                Assert.Single(other.Notices);
+                RemovePublishedFolder(first);
+            }
+            return seen;
+        });
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Contains("same snapshot", Assert.Single(raised.Notices).Text);
+    }
+
+    [Fact]
+    public void ARelocatedCopyKeepsItsBaselineRowsAndRecapturesWhenTheFolderIsGone()
+    {
+        var first = CaptureSeededProject();
+        var copyDirectory = Path.Combine(_managedRootsParent, "copy-" + Guid.NewGuid().ToString("N"));
+        CopyDirectory(Path.GetDirectoryName(first.Path)!, copyDirectory);
+        var copy = Path.Combine(copyDirectory, Path.GetFileName(first.Path));
+        var relocated = StoreRelocateCommand.Run(new StoreRelocateRequest(copy, StoreRelocateCommand.ConfirmationPhrase));
+        Assert.True(relocated.Succeeded, relocated.Refusal?.Message);
+        Assert.True(CurrentPublishedFolderExists(copy), "the rows followed the store to its new path");
+
+        RemovePublishedFolder(first);
+        using var root = UseRoot(first);
+        using var raised = InvocationOutput.Begin(null, NoticeMode.Collect);
+        var outcome = ProjectStoreCommand.Run(copy, MotifProductVersion.CurrentText, NeedsBaseline);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Contains("same snapshot", Assert.Single(raised.Notices).Text);
+    }
+
+    [Fact]
+    public void AStoreRelocatedBeforeItsRowsFollowedAdoptsThemOnTheFirstWrite()
+    {
+        var first = CaptureSeededProject();
+        var copyDirectory = Path.Combine(_managedRootsParent, "copy-" + Guid.NewGuid().ToString("N"));
+        CopyDirectory(Path.GetDirectoryName(first.Path)!, copyDirectory);
+        var copy = Path.Combine(copyDirectory, Path.GetFileName(first.Path));
+        Assert.True(StoreRelocateCommand.Run(new StoreRelocateRequest(copy, StoreRelocateCommand.ConfirmationPhrase)).Succeeded);
+        var oldKey = ProjectStoreCommand.Run(first.Path, MotifProductVersion.CurrentText, (_, locator) =>
+            CommandOutcome<string>.Success(ProjectWorkspaceKey.Compute(locator))).Value!;
+        // Put the rows back under the old path's key, as a relocation before rows followed would have left them.
+        var undone = ProjectStoreCommand.Run(copy, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            using var connection = database.OpenConnection();
+            using var transaction = connection.BeginTransaction();
+            WorkspaceRekey.Rekey(connection, transaction, ProjectWorkspaceKey.Compute(locator), oldKey);
+            transaction.Commit();
+            return CommandOutcome<string>.Success("ok");
+        });
+        Assert.True(undone.Succeeded, undone.Refusal?.Message);
+
+        RemovePublishedFolder(first);
+        using var root = UseRoot(first);
+        using var raised = InvocationOutput.Begin(null, NoticeMode.Collect);
+        var outcome = ProjectStoreCommand.Run(copy, MotifProductVersion.CurrentText, NeedsBaseline);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Single(raised.Notices);
+    }
+
+    [Fact]
+    public void AVerbThatWroteBeforeItRefusedIsNeverRerunOrRecaptured()
+    {
+        var project = CaptureSeededProject();
+        RemovePublishedFolder(project);
+        using var root = UseRoot(project);
+        using var raised = InvocationOutput.Begin(null, NoticeMode.Collect);
+        var calls = 0;
+
+        var outcome = ProjectStoreCommand.Run(project.Path, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            calls++;
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "CREATE TABLE IF NOT EXISTS WriteProbe (Id INTEGER); INSERT INTO WriteProbe VALUES (1);";
+                command.ExecuteNonQuery();
+            }
+            return NeedsBaseline(database, locator);
+        });
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("baseline.missing", outcome.Refusal!.Code);
+        Assert.Equal(1, calls);
+        Assert.Empty(raised.Notices);
+    }
+
+    [Fact]
+    public void ARefusalBeforeAnyWriteIsRecapturedAndRerun()
+    {
+        var project = CaptureSeededProject();
+        RemovePublishedFolder(project);
+        using var root = UseRoot(project);
+        using var raised = InvocationOutput.Begin(null, NoticeMode.Collect);
+        var calls = 0;
+
+        var outcome = ProjectStoreCommand.Run(project.Path, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            calls++;
+            return NeedsBaseline(database, locator);
+        });
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void TheNoticeSaysWhetherTheProjectChanged()
+    {
+        var same = MissingBaselineRecapture.Describe("sha256:" + new string('a', 64), "sha256:" + new string('a', 64));
+        var changed = MissingBaselineRecapture.Describe("sha256:" + new string('a', 64), "sha256:" + new string('b', 64));
+
+        Assert.Contains("same snapshot", same);
+        Assert.Contains("project changed", changed);
+        Assert.Contains("sha256:aaaaaaaaaaaa", changed);
+        Assert.Contains("sha256:bbbbbbbbbbbb", changed);
     }
 
     [Fact]
@@ -109,6 +336,7 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
         };
         RemovePublishedCopy(project);
 
+        using var noRecapture = SIL.Motif.Host.Store.ReadVerbStoreAccess.BeginWithoutRecapture("word-trace");
         var outcome = WordTraceQuery.Query(new WordTraceRequest(project.Path, SeededProject.AnalysedWordForm),
             new PanGlossTracer(invoker), CancellationToken.None);
 
@@ -116,6 +344,29 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
         Assert.Equal("wordtrace.no-baseline", outcome.Refusal!.Code);
         Assert.Empty(invoker.Requests);
         AssertMissingPublishedCopyPreservedHistory(project);
+    }
+
+    private static IDisposable UseRoot(CapturedProject project) =>
+        AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [SIL.Motif.Host.MotifSettings.WorkerRoot] = ManagedRootOf(project.Baseline.FwDataPath),
+        });
+
+    // The published path is <root>/baselines/<digest>/<file>.
+    private static string ManagedRootOf(string fwDataPath) =>
+        Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(fwDataPath)))!;
+
+    private static bool CurrentPublishedFolderExists(string projectPath) =>
+        ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, locator) =>
+            CommandOutcome<string>.Success(new BaselineRepository(database)
+                .GetCurrentPublished(ProjectWorkspaceKey.Compute(locator))?.FwDataPath ?? "")).Value!.Length > 0;
+
+    private static void CopyDirectory(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        foreach (var directory in Directory.GetDirectories(from))
+            CopyDirectory(directory, Path.Combine(to, Path.GetFileName(directory)));
     }
 
     private CapturedProject CaptureSeededProject()
@@ -140,6 +391,13 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
     {
         Assert.True(File.Exists(project.Baseline.FwDataPath));
         File.Delete(project.Baseline.FwDataPath);
+        Assert.False(File.Exists(project.Baseline.FwDataPath));
+    }
+
+    // A release removes the whole digest folder, which is what a capture of the same bytes must find gone.
+    private static void RemovePublishedFolder(CapturedProject project)
+    {
+        Directory.Delete(Path.GetDirectoryName(project.Baseline.FwDataPath)!, recursive: true);
         Assert.False(File.Exists(project.Baseline.FwDataPath));
     }
 

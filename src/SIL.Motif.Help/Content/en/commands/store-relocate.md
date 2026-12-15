@@ -12,4 +12,6 @@ The command relocates a store only to the same project. It compares the new file
 
 It refuses while another program has the project open, and while any Motif process has the store open. Close FieldWorks and Motif first.
 
+Every row the store keeps for the project (Baselines, Assessments, Trials and the rest) moves to the new path's key in the same transaction, so a copied store keeps its Baseline. If the store already holds rows under the new path's key, the command refuses with `store.other-project` rather than merge them.
+
 The change and a record of it commit together: the store keeps the old path, the new path, the time and the basis in its `StoreRelocations` history. The result reports both paths, the time, and `changed`, which is `false` when the store already pointed at the new path. It also reports `oldProjectStillExists`, which is `true` after a copy: that old project and its own store are not touched, and this store now belongs to the new path.

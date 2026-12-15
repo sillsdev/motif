@@ -31,13 +31,15 @@ public sealed partial class MotifDatabase
     /// Returns the basis for treating the paths as one project (<c>project-guid</c> or <c>name</c>), or throws
     /// <see cref="StoreRelocationRefusedException"/> when the store does not belong to that project.
     /// </param>
+    /// <param name="workspaceKeyOf">Derives the workspace key the store's rows sit under from a project's path and identity.</param>
     /// <param name="ownershipPatience">Maximum wait for the creation lock; defaults to 30 seconds.</param>
     /// <param name="timeProvider">The clock for the recorded time, or <see langword="null"/> for system time.</param>
     /// <exception cref="MotifStoreLockException">Another Motif process holds the store open.</exception>
     public static StoreRelocationResult Relocate(string path, ProjectLocator newProject,
-        Func<StoreRegistration, string> approve, TimeSpan? ownershipPatience = null, TimeProvider? timeProvider = null)
+        Func<StoreRegistration, string> approve, Func<ProjectLocator, string> workspaceKeyOf, TimeSpan? ownershipPatience = null, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(approve);
+        ArgumentNullException.ThrowIfNull(workspaceKeyOf);
         var descriptor = Describe(path, newProject, MotifSchema.CurrentSchema, MotifProductVersion.Current);
         return MotifSqliteStore.WithExclusiveAccess(path, descriptor, ownershipPatience, (connection, transaction, schema) =>
         {
@@ -54,6 +56,13 @@ public sealed partial class MotifDatabase
             if (TableExists(connection, transaction, "Baselines"))
                 Execute(connection, transaction, "UPDATE Baselines SET FwDataPath = $new WHERE FwDataPath = $old;",
                     ("$new", newProject.FullFwDataPath), ("$old", stored.FullFwDataPath));
+            // Rows are keyed by the path, so they move to the key the new path derives in the same transaction.
+            try { WorkspaceRekey.Rekey(connection, transaction, workspaceKeyOf(stored), workspaceKeyOf(newProject)); }
+            catch (WorkspaceRekey.NewKeyHoldsRowsException)
+            {
+                throw new StoreRelocationRefusedException("store.other-project",
+                    "The store already holds rows under the new project path, so it will not merge the old project's rows into them.");
+            }
             Execute(connection, transaction,
                 "INSERT INTO StoreRelocations (OldFwDataPath, NewFwDataPath, RelocatedUtc, Basis) VALUES ($old, $new, $at, $basis);",
                 ("$old", stored.FullFwDataPath), ("$new", newProject.FullFwDataPath),

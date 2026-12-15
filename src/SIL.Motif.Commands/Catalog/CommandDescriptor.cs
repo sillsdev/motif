@@ -59,6 +59,19 @@ public enum AgentClass
 public sealed record CommandDescriptor(
     string Name, Type RequestType, Type ResponseType, CommandSurface Surface, AgentClass Agent)
 {
+    private readonly bool _neverRecapturesBaseline;
+
+    /// <summary>
+    /// True when the command never recaptures a missing Baseline: it only reads, or it must not change the store by surprise.
+    /// A Read-class command never does; any other command that must not says so here.
+    /// </summary>
+    [JsonIgnore]
+    public bool NeverRecapturesBaseline
+    {
+        get => Agent == AgentClass.Read || _neverRecapturesBaseline;
+        init => _neverRecapturesBaseline = value;
+    }
+
     /// <summary>Whether this command may be registered as an MCP agent tool; defaults to true.</summary>
     [JsonIgnore]
     public bool ExposeAsAgentTool { get; init; } = true;
