@@ -1,4 +1,6 @@
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Assess;
+using System.Runtime.Versioning;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
@@ -7,6 +9,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>A hung <c>pangloss import</c> or <c>batch</c> is stopped at a deadline derived from its work, stepped on a test lane.</summary>
+[UnsupportedOSPlatform("windows")]
 public sealed class PanGlossIndexBuilderDeadlineTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("index-deadline-").FullName;
