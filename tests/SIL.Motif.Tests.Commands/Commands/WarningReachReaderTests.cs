@@ -114,9 +114,6 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
             Assert.Empty(matches.Words);
             Assert.Equal(0, WarningWordsQuery.Touched([finding with { YourWords = matches }])!.Words);
         }
-        var direct = WarningReachReader.Reach(Subject(first) with { FieldWorksKind = "PhNaturalClass" }, () => cache)!;
-        Assert.Contains(new TraceTimingKey("phon_rule", grammar.Harmony.ToString("D")), direct.TimingKeys);
-        Assert.Empty(WarningReachReader.Reach(Subject(second) with { FieldWorksKind = "PhNaturalClass" }, () => cache)!.TimingKeys);
     }
 
     [Fact]

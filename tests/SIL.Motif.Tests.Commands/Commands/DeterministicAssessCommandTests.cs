@@ -801,7 +801,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.True(second.Succeeded, second.Refusal?.Message);
         Assert.DoesNotContain(id, second.Value!.AssessmentIds);
     }
-    }
 
     [Fact]
     public void FirstRunCapturesABaselineAndRecordsAnAssessmentPerCollectedKind()

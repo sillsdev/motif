@@ -176,8 +176,6 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.Equal(state != "missing", File.Exists(storePath));
     }
 
-    private bool _timed;
-
     private string RecordAssessment(string kind, params (string Word, bool Analysed)[] words)
     {
         var selection = Selection.Create("test", words.Select(w => w.Word));
@@ -187,8 +185,7 @@ public sealed class ReportCommandsTests : IDisposable
                 w.Word, w.Analysed ? "analysed" : "no-analysis",
                 w.Analysed
                     ? new[] { new ParsedAnalysis(null, Array.Empty<string>(), 0, "digest") }
-                    : Array.Empty<ParsedAnalysis>(),
-                _timed ? 5 : null) { ElapsedNs = _timed ? 5_000_000 : null })
+                    : Array.Empty<ParsedAnalysis>()))
             .ToArray();
 
         var result = ProjectStoreCommand.Run<string>(_project, ProductVersion, (database, _) =>

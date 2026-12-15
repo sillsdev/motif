@@ -1220,12 +1220,6 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             warning.Code == GrammarFindingCodes.ParseAllomorphUnsegmentable &&
             warning.Text == replacementAllomorphWarning);
     }
-        else
-        {
-            Assert.DoesNotContain(result.Value.Warnings, warning =>
-                warning.Code is "selection-reader-old-timing" or "selection-reader-new-timing");
-        }
-    }
 
     private static BatchInvocationEvidence Invocation(string id, string warning) =>
         new(id, "source", "digest", "digest", "words", "digest", "tsv", "digest", "stderr", "digest",

@@ -3196,9 +3196,6 @@ public sealed class TrialJobHandlerTests : IDisposable
             InvocationDirectory = Path.GetDirectoryName(evidence.SourcePath)!;
             _projectPath = Directory.GetFiles(candidate, "*.fwdata", SearchOption.AllDirectories).Single();
             SourceBytes = File.ReadAllBytes(evidence.SourcePath);
-            _cachePath = Path.Combine(InvocationDirectory, "stats.sqlite");
-            File.WriteAllBytes(_cachePath, System.Text.Encoding.UTF8.GetBytes("synthetic statistics cache"));
-            _cacheDigest = BatchInvocationEvidence.DigestFile(_cachePath);
             return evidence;
         }
     }

@@ -61,14 +61,6 @@ public sealed class ObjectUsesQueryTests
     ];
 
     [Fact]
-    public void APartiallySuppliedTimingAddressIsNeverFilledFromAnotherObject()
-    {
-        var reference = new ObjectUseRef { TimingKey = "missing", AllomorphId = "form" };
-        var facts = new ObjectFacts { TimingKey = new TraceTimingKey("morph_rule", "another") };
-        Assert.Equal(reference, ObjectUsesQuery.WithTimingKey(reference, facts));
-    }
-
-    [Fact]
     public void SharedMorphemesCompareTuplesRatherThanConcatenatedOpaqueKeys()
     {
         var first = A with { AllomorphId = "a/b", GrammaticalInfoId = "c" };
@@ -175,7 +167,7 @@ public sealed class ObjectUsesQueryTests
     [Fact]
     public void ReadAnswersBothQuestionsAndNamesTheWordsTheAssessmentDoesNotHold()
     {
-        var response = ObjectUsesQuery.Read(LostCell, [], ObjectUseRef.ForMorpheme(Kat),
+        var response = ObjectUsesQuery.Read(LostCell, ObjectUseRef.ForMorpheme(Kat),
             ["walikata", "anakata", " mtoto "]);
 
         Assert.Equal(ObjectUseRef.ForMorpheme(Kat), response.Ref);

@@ -169,64 +169,6 @@ public sealed class AssessmentRunStoreTests : IDisposable
     }
 
     [Fact]
-    public void PruningACacheOnlyAssessmentRemovesItsDirectory()
-    {
-        var directory = _store.DirectoryFor("cache-only-pruned");
-        Directory.CreateDirectory(directory);
-        var cache = Path.Combine(directory, "stats.sqlite");
-        File.WriteAllText(cache, "cache");
-        File.WriteAllText(Path.Combine(directory, "source.fwdata"), "source");
-        var repository = new AssessmentRepository(_database);
-        NewAssessmentRecord Record(string id, string saved, string? path) => new(
-            id, null, null, "pangloss", "Coverage", "{}", "scope",
-            new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
-            "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-            new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], path, null, []), saved);
-        repository.Record(Record("old", DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O"), cache));
-        repository.Record(Record("new", DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O"), null));
-        using var lease = ProjectParseLease.TryAcquire(_database)!;
-
-        var result = StorePruneCommand.RunHeld(_database, _project, lease, 1, _root);
-
-        Assert.True(result.Succeeded);
-        Assert.Equal(1, result.Value!.InvocationDirectoriesRemoved);
-        Assert.False(Directory.Exists(directory));
-    }
-
-    [Fact]
-    public void PruneRetriesAnInvocationLockedDuringThePreviousSweep()
-    {
-        var directory = _store.DirectoryFor("locked-pruned");
-        Directory.CreateDirectory(directory);
-        var cache = Path.Combine(directory, "stats.sqlite");
-        File.WriteAllText(cache, "cache");
-        var repository = new AssessmentRepository(_database);
-        NewAssessmentRecord Record(string id, string saved, string? path) => new(
-            id, null, null, "pangloss", "Coverage", "{}", "scope",
-            new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
-            "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-            new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], path, null, []), saved);
-        repository.Record(Record("old", DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O"), cache));
-        repository.Record(Record("new", DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O"), null));
-        using var lease = ProjectParseLease.TryAcquire(_database)!;
-        using (var reader = AssessmentRunLock.Create(directory))
-        {
-            Assert.True(reader.TryAcquire());
-            var first = StorePruneCommand.RunHeld(_database, _project, lease, 1, _root);
-            Assert.True(first.Succeeded);
-            Assert.Equal(0, first.Value!.InvocationDirectoriesRemoved);
-            Assert.True(Directory.Exists(directory));
-        }
-
-        var second = StorePruneCommand.RunHeld(_database, _project, lease, 1, _root);
-
-        Assert.True(second.Succeeded);
-        Assert.Equal(1, second.Value!.InvocationDirectoriesRemoved);
-        Assert.False(Directory.Exists(directory));
-        Assert.False(File.Exists(directory + ".prune"));
-    }
-
-    [Fact]
     public void PruneKeepsAndReportsUnownedDirectoriesIncludingOtherAndMissingStores()
     {
         var parent = Path.Combine(_root, "assessment-runs");
@@ -296,7 +238,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
             BatchInvocationEvidence? invocation = directory is null ? null : new(
                 Path.GetFileName(directory), Path.Combine(directory, "source.fwdata"),
                 "sha256:source", "sha256:executable", "words.txt", "sha256:words", "rows.tsv", "sha256:rows",
-                "stderr.txt", "sha256:stderr", 1000, 200000, 1, true);
+                "stderr.txt", "sha256:stderr", 1000, 200000, 1);
             return new(id, null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
@@ -347,37 +289,6 @@ public sealed class AssessmentRunStoreTests : IDisposable
         Assert.True(result.Succeeded);
         Assert.Equal(1, result.Value!.AssessmentsRemoved);
         Assert.True(File.Exists(source));
-    }
-
-    [Fact]
-    public void UnknownDirectoryReferencedByAnotherKnownProjectIsPreserved()
-    {
-        var directory = Path.Combine(_root, "assessment-runs", "other-project-run");
-        Directory.CreateDirectory(directory);
-        var retry = Path.Combine(directory, "retry-stats.sqlite");
-        File.WriteAllText(retry, "retry");
-        Directory.SetLastWriteTimeUtc(directory, DateTime.UtcNow.AddDays(-8));
-        var otherPath = Path.Combine(_root, "other", "other.fwdata");
-        Directory.CreateDirectory(Path.GetDirectoryName(otherPath)!);
-        var otherProject = new ProjectLocator(otherPath, "other");
-        using var otherDatabase = MotifDatabase.OpenOwned(Path.ChangeExtension(otherPath, ".motif.db"), otherProject,
-            MotifSchema.CurrentSchema, new Version(1, 0));
-        new AssessmentRepository(otherDatabase).Record(new NewAssessmentRecord(
-            "other-assessment", null, null, "pangloss", "Coverage", "{}", "scope",
-            new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
-            "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-            new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], retry, "hash", []),
-            "2026-01-01T00:00:00Z"));
-        File.WriteAllText(directory + ".owner", otherDatabase.FullPath);
-        Assert.Null(KnownProjectRecorder.TryRecord(_root, otherProject));
-        using var lease = ProjectParseLease.TryAcquire(_database)!;
-
-        var result = StorePruneCommand.RunHeld(_database, _project, lease, 20, _root);
-
-        Assert.True(result.Succeeded);
-        Assert.Equal(1, result.Value!.UnownedDirectoriesKept);
-        Assert.Equal(5, result.Value.UnownedBytesKept);
-        Assert.True(File.Exists(retry));
     }
 
     [Fact]
