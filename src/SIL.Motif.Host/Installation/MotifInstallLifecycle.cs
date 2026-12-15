@@ -1,5 +1,6 @@
 using Velopack;
 using Velopack.Locators;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.Installation;
 
@@ -40,9 +41,9 @@ public static class MotifInstallLifecycle
     public static bool IsInstalledPackage()
     {
         if (OperatingSystem.IsLinux())
-            return !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APPIMAGE"));
+            return InstallLayout.AppImagePath() is not null;
         if (OperatingSystem.IsMacOS())
-            return InstallRegistration.IsRunningFromMacAppBundle();
+            return InstallLayout.RunsFromMacAppBundle();
         if (OperatingSystem.IsWindows())
         {
             var parent = Directory.GetParent(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))?.FullName;
@@ -107,13 +108,13 @@ public static class MotifInstallLifecycle
             return;
         }
 
-        if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APPIMAGE")))
+        if (InstallLayout.AppImagePath() is not null)
         {
             InstallRegistration.RegisterCurrent();
             return;
         }
 
-        if (OperatingSystem.IsMacOS() && InstallRegistration.IsRunningFromMacAppBundle())
+        if (OperatingSystem.IsMacOS() && InstallLayout.RunsFromMacAppBundle())
             InstallRegistration.RegisterCurrent();
     }
 

@@ -1,4 +1,5 @@
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.Parser;
 
@@ -12,7 +13,7 @@ public static class PanGlossExecutable
 
     /// <summary>The parser's file name on this operating system, without any folder.</summary>
     public static string ExecutableFileName =>
-        OperatingSystem.IsWindows() ? "pangloss.exe" : "pangloss";
+        InstallLayout.ExecutableName("pangloss");
 
     private static string FileName => ExecutableFileName;
 

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Installation;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Processes;
 
 namespace SIL.Motif.Cli;
@@ -39,8 +40,7 @@ internal static class McpInstallCommand
             }
         }
 
-        commandPath ??= Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory,
-            OperatingSystem.IsWindows() ? "motif.exe" : "motif");
+        commandPath ??= Environment.ProcessPath ?? InstallLayout.CliPath(AppContext.BaseDirectory);
         return client switch
         {
             "vscode" => InstallJsonConfig(client, "servers", config ?? VsCodeConfig(environment), preview, commandPath,
@@ -232,20 +232,17 @@ internal static class McpInstallCommand
 
     private static string ConfigRoot(IReadOnlyDictionary<string, string?> environment, string application)
     {
-        string? Get(string name) => environment.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
-        var home = Get("HOME") ?? Get("USERPROFILE") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (OperatingSystem.IsWindows())
-            return Path.Combine(Get("APPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), application);
-        if (OperatingSystem.IsMacOS())
-            return Path.Combine(home, "Library", "Application Support", application);
-        var xdg = Get("XDG_CONFIG_HOME");
-        return Path.Combine(xdg is not null && Path.IsPathRooted(xdg) ? xdg : Path.Combine(home, ".config"), application);
+        string? Get(string name) => environment.TryGetValue(name, out var value) ? value : null;
+        var home = Get("HOME") is { Length: > 0 } h && !string.IsNullOrWhiteSpace(h) ? h
+            : Get("USERPROFILE") is { Length: > 0 } u && !string.IsNullOrWhiteSpace(u) ? u
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return InstallLayout.ConfigFolder(Get, home, application);
     }
 
     private static string? FindOnPath(string name, IReadOnlyDictionary<string, string?> environment)
     {
         var path = environment.TryGetValue("PATH", out var value) ? value : Environment.GetEnvironmentVariable("PATH");
-        var extensions = OperatingSystem.IsWindows() ? new[] { ".exe", ".cmd", ".bat" } : new[] { string.Empty };
+        var extensions = InstallLayout.PathExtensions;
         foreach (var directory in (path ?? string.Empty).Split(Path.PathSeparator,
                      StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             foreach (var extension in extensions)

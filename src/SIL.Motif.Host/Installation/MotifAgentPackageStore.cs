@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Text.Json;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.Installation;
 
@@ -130,14 +131,8 @@ public sealed class MotifAgentPackageStore
     /// <summary>Builds the store using the running package and the operating system's per-user data location.</summary>
     public static MotifAgentPackageStore ForInstallation()
     {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var dataRoot = OperatingSystem.IsWindows()
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SIL", "Motif")
-            : Path.Combine(home, ".local", "share", "SIL", "Motif");
-        var suffix = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
-        var cliPath = Path.Combine(AppContext.BaseDirectory, "motif" + suffix);
-        var appImage = OperatingSystem.IsLinux() ? Environment.GetEnvironmentVariable("APPIMAGE") : null;
-        return new MotifAgentPackageStore(AppContext.BaseDirectory, dataRoot, cliPath, appImage);
+        return new MotifAgentPackageStore(AppContext.BaseDirectory, InstallLayout.AgentPackageFolder(),
+            InstallLayout.CliPath(AppContext.BaseDirectory), InstallLayout.AppImagePath());
     }
 
     private void EnsureOwnedDirectory(string path)
