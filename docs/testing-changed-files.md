@@ -174,6 +174,6 @@ added nothing measurable. `build.ps1` ends the server on that pipe in a `finally
 
 Motif's scripts do no admission. Whoever runs them does: `stile run --class normal -- pwsh ./build.ps1` and
 `stile run --class normal -- pwsh ./test.ps1 ...` (`background` for repeat loops, `urgent` only for release blockers). `test.ps1` still waits for a
-machine-wide test slot (`MOTIF_TEST_SLOTS` unchanged). Every restore and every build or test run appends a JSON line under
+machine-wide test slot (`MOTIF_TEST_SLOTS` unchanged). On Windows, wrap the same way once your stile has `run --class`. Every restore and every build or test run appends a JSON line under
 `<git common dir>/motif-build-receipts/` (`restore.jsonl`, `runs.jsonl`, each trimmed to its newest 1000 lines past 2000);
 `pwsh tools/Get-BuildReceipts.ps1` prints the median and p90.
