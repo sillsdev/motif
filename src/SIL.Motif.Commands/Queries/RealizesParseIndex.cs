@@ -499,14 +499,14 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
     {
         RequireMorphSpans(Describe(cancellationToken));
-        var analyses = RunBatch(grammarPath, words, PassOptions(limits), limits.TimeoutMs, progress, cancellationToken);
+        var analyses = RunBatch(grammarPath, words, PassOptions(limits), progress, cancellationToken);
         if (limits.SecondPass is not { } second) return analyses;
         // As a Trial does, the stopped words are parsed again under the second pass's limits.
         try
         {
             var stopped = StoppedWords(analyses);
             if (stopped.Count == 0) return analyses;
-            var again = RunBatch(grammarPath, stopped, PassOptions(new ParseLimitsUsed(second.Work, second.TimeoutMs, limits.Source)), second.TimeoutMs, null, cancellationToken);
+            var again = RunBatch(grammarPath, stopped, PassOptions(new ParseLimitsUsed(second.Work, second.TimeoutMs, limits.Source)), null, cancellationToken);
             try { ReplaceAnswers(analyses, again); }
             finally { try { Directory.Delete(Path.GetDirectoryName(again)!, true); } catch (IOException) { } }
             return analyses;
@@ -554,20 +554,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         File.WriteAllLines(analysesPath, merged);
     }
 
-    private const int BatchThreadCap = 4;
-
-    private static int BatchThreads => Math.Clamp(Environment.ProcessorCount / 2, 1, BatchThreadCap);
-
-    /// <summary>The longest a batch can run if every word, in turn on each thread, stops at its time net, plus one more net for start-up; null when words have no net.</summary>
-    internal static TimeSpan? BatchDeadline(int wordCount, int threads, int? timeoutMs)
-    {
-        if (timeoutMs is not { } net) return null;
-        var rounds = (wordCount + threads - 1) / threads + 1;
-        try { return TimeSpan.FromMilliseconds(checked((double)net * rounds)); }
-        catch (OverflowException) { return null; }
-    }
-
-    private string RunBatch(string grammarPath, IReadOnlyList<string> words, string[] options, int? timeoutMs, Action<int, int>? progress, CancellationToken cancellationToken)
+    private string RunBatch(string grammarPath, IReadOnlyList<string> words, string[] options, Action<int, int>? progress, CancellationToken cancellationToken)
     {
         SweepAbandoned(Path.GetTempPath());
         var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
@@ -577,7 +564,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         string[] arguments =
         [
             "batch", grammarPath, wordsPath, "--out", Path.Combine(folder, "out.tsv"),
-            "--threads", BatchThreads.ToString(), "--analyses", analyses,
+            "--threads", Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString(), "--analyses", analyses,
             .. options,
         ];
         using var watching = new CancellationTokenSource();
@@ -585,7 +572,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         var spec = new ProcessSpec(executable, arguments)
         {
             EnvironmentSet = ParseSettings(),
-            Deadline = BatchDeadline(words.Count, BatchThreads, timeoutMs),
+            Deadline = ParseRunLimits.SecondPassFallbackNet,
             Started = _ =>
             {
                 if (progress is not null)

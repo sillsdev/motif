@@ -1,6 +1,6 @@
 using SIL.Motif.Commands.Queries;
-using SIL.Motif.Contract.Assess;
 using System.Runtime.Versioning;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
@@ -8,7 +8,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Queries;
 
-/// <summary>A hung <c>pangloss import</c> or <c>batch</c> is stopped at a deadline derived from its work, stepped on a test lane.</summary>
+/// <summary>A hung <c>pangloss import</c> or <c>batch</c> is stopped at the one-hour hang stop so a hung child never blocks its caller, stepped on a test lane.</summary>
 [UnsupportedOSPlatform("windows")]
 public sealed class PanGlossIndexBuilderDeadlineTests : IDisposable
 {
@@ -29,16 +29,6 @@ public sealed class PanGlossIndexBuilderDeadlineTests : IDisposable
         return exe;
     }
 
-    [Fact]
-    public void ABatchDeadlineIsEveryWordsNetAcrossTheThreadsPlusOneNetForStartUp()
-    {
-        Assert.Equal(TimeSpan.FromSeconds(4), RealizesBatchDeadline(10, 4, 1_000));
-        Assert.Equal(TimeSpan.FromSeconds(2), RealizesBatchDeadline(1, 4, 1_000));
-        Assert.Null(RealizesBatchDeadline(10, 4, null));
-    }
-
-    private static TimeSpan? RealizesBatchDeadline(int words, int threads, int? timeoutMs) => PanGlossIndexBuilder.BatchDeadline(words, threads, timeoutMs);
-
     [RequiresNonWindowsFact]
     public async Task AHungBatchIsStoppedAtItsDeadlineAndRefusedAsTimedOut()
     {
@@ -51,10 +41,10 @@ public sealed class PanGlossIndexBuilderDeadlineTests : IDisposable
 
         var build = Task.Run(() => builder.Build(grammar, ["a"], null, CancellationToken.None));
         await Wait.UntilAsync(() => File.Exists(marker), "the batch child started");
-        await Wait.UntilAsync(() => { lane.Advance(TimeSpan.FromSeconds(2)); return build.IsCompleted; }, "the batch deadline fired");
+        await Wait.UntilAsync(() => { lane.Advance(ParseRunLimits.SecondPassFallbackNet); return build.IsCompleted; }, "the batch deadline fired");
 
         var failure = await Assert.ThrowsAsync<RealizesIndexException>(() => build);
-        Assert.Contains("pangloss batch did not finish within 2 s", failure.Message);
+        Assert.Contains("pangloss batch did not finish within 3600 s", failure.Message);
     }
 
     [RequiresNonWindowsFact]
