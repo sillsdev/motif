@@ -13,11 +13,6 @@ public sealed class HostPathsTests
     public void PathsIgnoreCaseOnWindowsAndMacOSOnly(string platform, bool ignoreCase) =>
         Assert.Equal(ignoreCase, HostPaths.IgnoresCase(OSPlatform.Create(platform.ToUpperInvariant())));
 
-    // Five sites used to fold case on Windows alone, so on macOS they told two spellings of one path apart.
-    [Fact]
-    public void ThePolicyForMacOSMatchesWindowsWhereTheOldWindowsOnlySitesDiffered() =>
-        Assert.Equal(HostPaths.IgnoresCase(OSPlatform.Windows), HostPaths.IgnoresCase(OSPlatform.OSX));
-
     [Fact]
     public void TheCurrentPolicyDrivesEveryHelper()
     {
@@ -34,5 +29,20 @@ public sealed class HostPathsTests
     {
         var set = new HashSet<string>(HostPaths.Comparer) { "/A/b", "/a/B" };
         Assert.Equal(HostPaths.IgnoreCase ? 1 : 2, set.Count);
+    }
+
+    [Theory]
+    [InlineData("osx", true)]
+    [InlineData("windows", true)]
+    [InlineData("linux", false)]
+    public void EachPlatformsRuleDrivesEveryHelperOnAnyHost(string platform, bool ignoreCase)
+    {
+        using var _ = HostPaths.Pretend(OSPlatform.Create(platform.ToUpperInvariant()));
+        Assert.Equal(ignoreCase, HostPaths.IgnoreCase);
+        Assert.Equal(ignoreCase, HostPaths.Same("/Projects/Koro.fwdata", "/projects/KORO.fwdata"));
+        Assert.Equal(ignoreCase, HostPaths.StartsWith("/Projects/Koro/a", "/projects/koro/"));
+        Assert.Equal(ignoreCase, HostPaths.Comparer.Equals("/Projects/Koro", "/projects/KORO"));
+        Assert.Equal(ignoreCase, HostPaths.Key("/Projects/Koro") == HostPaths.Key("/projects/KORO"));
+        Assert.Equal(ignoreCase ? 1 : 2, new HashSet<string>(HostPaths.Comparer) { "/A/b", "/a/B" }.Count);
     }
 }

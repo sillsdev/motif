@@ -196,4 +196,8 @@ public sealed class StoreFileIdentityTests
         command.CommandText = sql;
         command.ExecuteNonQuery();
     }
+
+    [Fact]
+    public void TheHighHalfOfAWindowsFileIdTellsTwoFilesApart() =>
+        Assert.True(new StoreFileIdentity(7, 42, 100, FileHigh: 1).IsReplacedBy(new StoreFileIdentity(7, 42, 100, FileHigh: 2)));
 }

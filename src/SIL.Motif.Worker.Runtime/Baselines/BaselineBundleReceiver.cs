@@ -194,7 +194,7 @@ internal sealed class BaselineBundleReceiver
         }
     }
 
-    private static string PublicationOwnerName(string baselineRoot)
+    internal static string PublicationOwnerName(string baselineRoot)
     {
         var normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baselineRoot));
         normalizedRoot = HostPaths.Key(normalizedRoot);

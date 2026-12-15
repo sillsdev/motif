@@ -238,15 +238,17 @@ internal static class TestHygiene
             "the GUI is paused, so its path comparisons are left alone until it returns"),
         new("src/SIL.Motif.App/ViewModels/WorkspaceShellViewModel.ProjectIdentity.cs", "OperatingSystem.IsLinux()",
             "the GUI is paused, so its path comparisons are left alone until it returns"),
-        new("src/SIL.Motif.App/ViewModels/WorkspaceShellViewModel.cs", "OperatingSystem.Is",
+        new("src/SIL.Motif.App/ViewModels/WorkspaceShellViewModel.cs", "OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase",
+            "the GUI is paused, so its path comparisons are left alone until it returns"),
+        new("src/SIL.Motif.App/ViewModels/WorkspaceShellViewModel.cs", "OperatingSystem.IsLinux() ? StringComparison.Ordinal",
             "the GUI is paused, so its path comparisons are left alone until it returns"),
         new("src/SIL.Motif.App/Walkthroughs/ReleasePathwayReplay.cs", "OperatingSystem.IsWindows()",
             "the GUI is paused, so its path comparisons are left alone until it returns"),
         new("src/SIL.Motif.Host/LcmUtils/FwDataProjectLoader.cs", "\"icuuc\" : \"libicuuc\"",
             "this matches a native library's file name, not a path, and that name is case-insensitive on every OS"),
-        new("src/SIL.Motif.LiveHost/HumanJudgments/ProjectInitializationRecovery.cs", "OperatingSystem.IsWindows()",
+        new("src/SIL.Motif.LiveHost/HumanJudgments/ProjectInitializationRecovery.cs", "OperatingSystem.IsWindows() ? fullProjectPath.ToUpperInvariant()",
             "LiveHost cannot reference Host, and the digest names a recovery copy already on disk, so it moves with the module's lowering to a shared layer"),
-        new("src/SIL.Motif.RecordStore/HandAnalysis/HandAnalysisHost.cs", "OperatingSystem.IsWindows()",
+        new("src/SIL.Motif.RecordStore/HandAnalysis/HandAnalysisHost.cs", "OperatingSystem.IsWindows() ? path.ToUpperInvariant()",
             "RecordStore cannot reference Host, so this scope key moves with the module's lowering to a shared layer"),
         new("tests/FakePanGloss/Program.cs", "OperatingSystem.IsWindows()",
             "a stand-in executable that references no Motif assembly, so it cannot call HostPaths"),
@@ -339,9 +341,18 @@ internal static class TestHygiene
     private const string FileIdentityModule = "src/SIL.Motif.Host/Platform/FileIdentity.cs";
 
     private static readonly Regex IdentityImport = new(
-        @"EntryPoint\s*=\s*""(?:statx|l?f?stat(?:\$INODE64)?|SystemNative_[LF]?Stat|GetFileInformationByHandle(?:Ex)?)""");
+        @"EntryPoint\s*=\s*""(?:statx|l?f?stat(?:\$INODE64)?|SystemNative_[LF]?Stat|GetFileInformationByHandle(?:Ex)?|f?stat(?:at)?(?:64)?)""");
 
-    private static readonly Regex CaseOsTerm = new(@"OperatingSystem\.Is(?:Windows|MacOS|Linux)\(\)");
+    // A libc stat bound by its own name has no EntryPoint to match.
+    private static readonly Regex IdentityDeclaration = new(
+        @"\b(?:extern|partial)\s+[\w<>?\[\]]+\s+(?:statx|l?f?stat(?:at)?(?:64)?|GetFileInformationByHandle(?:Ex)?)\s*\(");
+
+    // An OS probe stored in a case-named variable, whose fold happens on a later line.
+    private static readonly Regex CaseNamedOsFlag = new(
+        @"\b\w*(?:ignore|fold|insensitive)\w*\s*=[^;]*(?:OperatingSystem\.Is(?:Windows|MacOS)\(\)|RuntimeInformation\.IsOSPlatform\()",
+        RegexOptions.IgnoreCase);
+
+    private static readonly Regex CaseOsTerm = new(@"OperatingSystem\.Is(?:Windows|MacOS|Linux)\(\)|RuntimeInformation\.IsOSPlatform\(");
 
     // Folds case: an ignore-case comparison, an upper-cased key, or a ternary's exact branch.
     private static readonly Regex CaseFold = new(@"OrdinalIgnoreCase|ToUpperInvariant|ToLowerInvariant|:\s*String(?:Comparison|Comparer)\.Ordinal\b");
@@ -483,13 +494,15 @@ internal static class TestHygiene
                 }
             }
 
-            if (path != FileIdentityModule && IdentityImport.IsMatch(line))
+            if (path != FileIdentityModule && (IdentityImport.IsMatch(line) || IdentityDeclaration.IsMatch(line)))
                 yield return new(path, number, "file-identity-import",
                     "a file's device, inode or file id is read through FileIdentity.Read, the one reader of it");
 
             var osTerm = CaseOsTerm.Match(line);
-            if (osTerm.Success && osTerm.Index < CommentStart(line) && !InsideString(line, osTerm.Index) &&
-                CaseFold.IsMatch(Statement(lines, index)))
+            var namedFlag = CaseNamedOsFlag.Match(line);
+            if ((osTerm.Success && osTerm.Index < CommentStart(line) && !InsideString(line, osTerm.Index) &&
+                    CaseFold.IsMatch(Statement(lines, index))) ||
+                (namedFlag.Success && namedFlag.Index < CommentStart(line) && !InsideString(line, namedFlag.Index)))
                 yield return new(path, number, "path-case-policy",
                     "a path's case rule is chosen per OS here; use HostPaths.Comparison, HostPaths.Comparer or HostPaths.Key, which fold case on Windows and macOS");
 

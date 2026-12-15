@@ -8,7 +8,8 @@ namespace SIL.Motif.Host.Platform;
 /// <summary>
 /// Names the physical file behind a path or an open handle, the one reader of it: device and inode on Linux and macOS,
 /// volume and file id on Windows, with the link count and the birth time where the file system reports them. Two paths
-/// that name one file give equal identities.
+/// that name one file give equal identities. <c>BirthTicks</c> is a FILETIME count since 1601 on Windows and
+/// <see cref="DateTime"/> ticks elsewhere, so compare it only between identities read on one OS.
 /// </summary>
 /// <remarks>
 /// A file system that cannot name its files raises <see cref="PlatformNotSupportedException"/> with

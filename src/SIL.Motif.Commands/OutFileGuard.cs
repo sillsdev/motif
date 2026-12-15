@@ -234,7 +234,7 @@ public static class OutFileGuard
             $"--out '{full}' resolves to '{real}', outside the folders an agent may write to: {string.Join(", ", roots)}. Choose a file inside one of them.",
             Facts(("out", full), ("allowedRoots", string.Join(";", roots))));
 
-    /// <summary>Whether <paramref name="path"/> is <paramref name="root"/> or lies under it; Windows compares without case, and either separator counts there.</summary>
+    /// <summary>Whether <paramref name="path"/> is <paramref name="root"/> or lies under it; case follows <paramref name="ignoreCase"/>, and either separator counts on Windows.</summary>
     public static bool Inside(string path, string root, bool ignoreCase, char separator)
     {
         var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;

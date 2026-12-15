@@ -13,7 +13,7 @@ namespace SIL.Motif.Worker.Projects;
 /// one inode apart; it is compared only when both sides read one.
 /// </summary>
 internal readonly record struct StoreFileIdentity(ulong Volume, ulong File, long CreatedTicks, long BirthTicks = 0,
-    string? StoreId = null)
+    string? StoreId = null, ulong FileHigh = 0)
 {
     /// <summary>Reads the identity of the file at a path, or null when it does not exist. Reading the store id costs a short database open.</summary>
     public static StoreFileIdentity? Read(string path, bool readStoreId = true)
@@ -24,7 +24,7 @@ internal readonly record struct StoreFileIdentity(ulong Volume, ulong File, long
         try
         {
             if (FileIdentity.Read(path) is not { } physical) return new StoreFileIdentity(0, 0, created, StoreId: storeId);
-            return new StoreFileIdentity(physical.Volume, physical.Index, created, physical.BirthTicks, storeId);
+            return new StoreFileIdentity(physical.Volume, physical.Index, created, physical.BirthTicks, storeId, physical.IndexHigh);
         }
         catch (Exception exception) when (exception is PlatformNotSupportedException or IOException or
             Win32Exception or UnauthorizedAccessException or EntryPointNotFoundException or DllNotFoundException)
@@ -37,6 +37,6 @@ internal readonly record struct StoreFileIdentity(ulong Volume, ulong File, long
     public bool IsReplacedBy(StoreFileIdentity? current) => current is not { } now ||
         (StoreId is not null && now.StoreId is not null && now.StoreId != StoreId) ||
         (File != 0 && now.File != 0
-            ? now.Volume != Volume || now.File != File || (BirthTicks != 0 && now.BirthTicks != 0 && now.BirthTicks != BirthTicks)
+            ? now.Volume != Volume || now.File != File || now.FileHigh != FileHigh || (BirthTicks != 0 && now.BirthTicks != 0 && now.BirthTicks != BirthTicks)
             : now.CreatedTicks != CreatedTicks);
 }

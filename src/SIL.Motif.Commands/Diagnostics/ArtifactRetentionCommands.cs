@@ -37,7 +37,6 @@ public static class ArtifactRetentionCommands
     private const long MaximumSnapshotTotalBytes = 4L * 1024 * 1024 * 1024;
     private const string WorkerMarker = "SIL.Motif.WorkerRoot.v1";
     private const string PhysicalAliasRefused = "physical-alias-refused";
-    private const string FileIdentityUnavailable = FileIdentity.Unavailable;
 
     // A live store is open for writing; Windows denies a read that does not share that access.
     private static readonly FileShare StoreReadShare =
@@ -132,7 +131,7 @@ public static class ArtifactRetentionCommands
     private static bool IsScanDiagnostic(ArtifactInventoryDiagnostic diagnostic) =>
         diagnostic.Code is "scan-depth-limit" or "scan-entry-limit" or "path-unreadable" or
             "link-refused" or "path-not-directory" or "path-alias-refused" or PhysicalAliasRefused or
-            FileIdentityUnavailable or "changed-during-inventory";
+            FileIdentity.Unavailable or "changed-during-inventory";
 
     private static long? SumLogicalBytes(IEnumerable<ArtifactInventoryEntry> artifacts)
     {
@@ -192,14 +191,14 @@ public static class ArtifactRetentionCommands
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    failures[index] = FileIdentityUnavailable;
+                    failures[index] = FileIdentity.Unavailable;
                 }
             }
         }
 
         if (identityUnavailable)
             for (var index = 0; index < stores.Count; index++)
-                failures.TryAdd(index, FileIdentityUnavailable);
+                failures.TryAdd(index, FileIdentity.Unavailable);
 
         if (failures.Count == 0) return null;
         foreach (var (index, reason) in failures.OrderBy(pair => pair.Key))
@@ -217,7 +216,7 @@ public static class ArtifactRetentionCommands
     private static string StoreDiagnosticCode(string reason) => reason switch
     {
         PhysicalAliasRefused => "store-physical-alias-refused",
-        FileIdentityUnavailable => "store-file-identity-unavailable",
+        FileIdentity.Unavailable => "store-file-identity-unavailable",
         "link-refused" => "store-link-refused",
         _ => reason,
     };
@@ -302,7 +301,7 @@ public static class ArtifactRetentionCommands
         {
             var physicalBeforeHash = ReadPhysicalFileIdentity(file.SourcePath);
             RequireSingleLink(physicalBeforeHash);
-            if (ReadIdentity(file.SourcePath) != file.Identity || physicalBeforeHash != file.PhysicalIdentity ||
+            if (ReadStamp(file.SourcePath) != file.Stamp || physicalBeforeHash != file.PhysicalIdentity ||
                 HashFile(file.SourcePath) != file.Sha256 ||
                 ReadPhysicalFileIdentity(file.SourcePath) != file.PhysicalIdentity)
                 throw new IOException("snapshot-source-changed");
@@ -338,7 +337,7 @@ public static class ArtifactRetentionCommands
         List<SnapshotFile> fingerprints, SnapshotBudget budget)
     {
         RejectLink(sourcePath);
-        var before = ReadIdentity(sourcePath);
+        var before = ReadStamp(sourcePath);
         var physicalBefore = ReadPhysicalFileIdentity(sourcePath);
         RequireSingleLink(physicalBefore);
         budget.Reserve(before.Length);
@@ -363,7 +362,7 @@ public static class ArtifactRetentionCommands
         }
         destination.Flush(flushToDisk: true);
         var copiedHash = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
-        var after = ReadIdentity(sourcePath);
+        var after = ReadStamp(sourcePath);
         var physicalAfterHandle = ReadPhysicalFileIdentity(source.SafeFileHandle);
         var physicalAfterPath = ReadPhysicalFileIdentity(sourcePath);
         RequireSingleLink(physicalAfterHandle);
@@ -518,7 +517,7 @@ public static class ArtifactRetentionCommands
 
     private static FileIdentity ReadPhysicalFileIdentity(SafeFileHandle handle) => FileIdentity.Read(handle);
 
-    private static FileStamp ReadIdentity(string path)
+    private static FileStamp ReadStamp(string path)
     {
         var info = new FileInfo(path);
         info.Refresh();
@@ -527,7 +526,7 @@ public static class ArtifactRetentionCommands
             info.Attributes);
     }
 
-    private static FileStamp ReadDirectoryIdentity(string path)
+    private static FileStamp ReadDirectoryStamp(string path)
     {
         var info = new DirectoryInfo(path);
         info.Refresh();
@@ -1067,7 +1066,7 @@ public static class ArtifactRetentionCommands
             }
             if (!Directory.Exists(familyRoot))
             {
-                var bytes = ReadIdentity(familyRoot).Length;
+                var bytes = ReadStamp(familyRoot).Length;
                 AddRow(familyRoot, family, bytes, null, "Unknown", "path-not-directory", [], [], domainComplete, rows);
                 diagnostics.Add(new("path-not-directory", familyRoot));
                 continue;
@@ -1102,7 +1101,7 @@ public static class ArtifactRetentionCommands
         FileStamp directoryBefore;
         try
         {
-            directoryBefore = ReadDirectoryIdentity(directory);
+            directoryBefore = ReadDirectoryStamp(directory);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -1167,7 +1166,7 @@ public static class ArtifactRetentionCommands
 
             try
             {
-                var before = ReadIdentity(child);
+                var before = ReadStamp(child);
                 if ((before.Attributes & FileAttributes.ReparsePoint) != 0)
                 {
                     AddRow(child, family, null, null, "Unknown", "link-refused", [], [], domainComplete, rows);
@@ -1180,7 +1179,7 @@ public static class ArtifactRetentionCommands
                     FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.None);
                 var physicalOpened = ReadPhysicalFileIdentity(file.SafeFileHandle);
                 RequireSingleLink(physicalOpened);
-                var after = ReadIdentity(child);
+                var after = ReadStamp(child);
                 var physicalAfterHandle = ReadPhysicalFileIdentity(file.SafeFileHandle);
                 var physicalAfterPath = ReadPhysicalFileIdentity(child);
                 RequireSingleLink(physicalAfterHandle);
@@ -1199,7 +1198,7 @@ public static class ArtifactRetentionCommands
                 var code = exception switch
                 {
                     IOException when exception.Message == PhysicalAliasRefused => PhysicalAliasRefused,
-                    NotSupportedException => FileIdentityUnavailable,
+                    NotSupportedException => FileIdentity.Unavailable,
                     _ => "path-unreadable",
                 };
                 AddRow(child, family, null, null, "Unknown", code, [], [], domainComplete, rows);
@@ -1221,7 +1220,7 @@ public static class ArtifactRetentionCommands
     {
         try
         {
-            if (before == ReadDirectoryIdentity(directory)) return;
+            if (before == ReadDirectoryStamp(directory)) return;
             diagnostics.Add(new("changed-during-inventory", directory));
             AddRow(directory, family, null, null, "Busy", "changed-during-inventory", [], [], domainComplete, rows);
         }
@@ -1307,7 +1306,7 @@ public static class ArtifactRetentionCommands
 
     private static ParsedManifest ReadManifest(string path)
     {
-        var before = ReadIdentity(path);
+        var before = ReadStamp(path);
         if (before.Length <= 0 || before.Length > MaximumManifestBytes)
             throw new InvalidDataException("The stores manifest must be between one byte and one megabyte.");
         byte[] bytes;
@@ -1325,7 +1324,7 @@ public static class ArtifactRetentionCommands
             }
             bytes = buffer.ToArray();
         }
-        if (before != ReadIdentity(path))
+        if (before != ReadStamp(path))
             throw new IOException("The stores manifest changed while it was read.");
         using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 8 });
         var root = document.RootElement;
@@ -1394,10 +1393,10 @@ public static class ArtifactRetentionCommands
         try
         {
             if (!File.Exists(marker) || IsLink(marker)) return false;
-            var before = ReadIdentity(marker);
+            var before = ReadStamp(marker);
             if (before.Length > 128) return false;
             var value = File.ReadAllText(marker);
-            return before == ReadIdentity(marker) && value.Length <= 128 &&
+            return before == ReadStamp(marker) && value.Length <= 128 &&
                    string.Equals(value.Trim(), WorkerMarker, StringComparison.Ordinal);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -1480,7 +1479,7 @@ public static class ArtifactRetentionCommands
     private static string StoreFailureCode(Exception exception) => exception switch
     {
         MotifStoreLockException => "active-store-use",
-        NotSupportedException when exception.Message == FileIdentityUnavailable => FileIdentityUnavailable,
+        NotSupportedException when exception.Message == FileIdentity.Unavailable => FileIdentity.Unavailable,
         NotSupportedException => "unsupported-store-schema",
         InvalidDataException => exception.Message == "snapshot-size-limit" ? "snapshot-size-limit" : "invalid-store",
         IOException when exception.Message == PhysicalAliasRefused => PhysicalAliasRefused,
@@ -1503,7 +1502,7 @@ public static class ArtifactRetentionCommands
     private sealed record StoreLocator(string DatabasePath, ProjectLocator Project);
     private sealed record BaselineReference(string RootDirectory, string FwDataPath);
     private sealed record StoreSnapshot(string DatabasePath, string Sha256);
-    internal sealed record SnapshotFile(string SourcePath, string Name, string Sha256, FileStamp Identity,
+    internal sealed record SnapshotFile(string SourcePath, string Name, string Sha256, FileStamp Stamp,
         FileIdentity PhysicalIdentity);
     internal sealed record FileStamp(long Length, long CreationUtcTicks, long LastWriteUtcTicks,
         FileAttributes Attributes);

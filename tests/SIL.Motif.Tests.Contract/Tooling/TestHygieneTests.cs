@@ -135,6 +135,8 @@ public sealed class TestHygieneTests
     [InlineData("var c = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;")]
     [InlineData("var c = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;")]
     [InlineData("if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) path = path.ToUpperInvariant();")]
+    [InlineData("bool IgnoreCase = OperatingSystem.IsWindows();")]
+    [InlineData("var foldCase = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);")]
     public void APathCaseRulePickedPerOsFailsInSrcAndInTests(string line)
     {
         Assert.Equal(["path-case-policy"], TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", line)], []).Select(v => v.Rule).ToArray());
@@ -159,6 +161,8 @@ public sealed class TestHygieneTests
     [InlineData("[DllImport(\"libc\", EntryPoint = \"stat$INODE64\")]")]
     [InlineData("[LibraryImport(\"kernel32.dll\", EntryPoint = \"GetFileInformationByHandle\")]")]
     [InlineData("[LibraryImport(\"System.Native\", EntryPoint = \"SystemNative_Stat\")]")]
+    [InlineData("[DllImport(\"libc\")] private static extern int lstat64(string path, out Buf buffer);")]
+    [InlineData("private static extern int fstatat(int dir, string path, out Buf buffer, int flags);")]
     public void ANativeFileIdentityImportFailsOutsideTheModule(string line)
     {
         Assert.Equal(["file-identity-import"], TestHygiene.Check([new("src/SIL.Motif.Commands/Sample.cs", line)], []).Select(v => v.Rule).ToArray());
