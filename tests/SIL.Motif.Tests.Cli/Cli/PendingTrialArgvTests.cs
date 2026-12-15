@@ -285,7 +285,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         if (root is not null)
         {
-            start.Environment[MotifSettings.TestUpdateGateNamespace] = Guid.NewGuid().ToString("N");
+            start.Environment[MotifSettings.MachineScope] = Guid.NewGuid().ToString("N");
             start.Environment[MotifSettings.WorkerRoot] = root;
             start.Environment["MOTIF_TEST_WORKER_EXE"] = BuildOutput.Worker;
             start.Environment["MOTIF_PANGLOSS_EXE"] = parser;

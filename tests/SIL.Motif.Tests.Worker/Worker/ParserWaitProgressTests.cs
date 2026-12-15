@@ -535,8 +535,7 @@ public sealed class ParserWaitProgressTests : IDisposable
 
     private static string[] UniqueSlotNames(string purpose)
     {
-        var namespaceName = Environment.GetEnvironmentVariable(MotifSettings.TestPanGlossSlotNamespace)
-            ?? "unscoped";
+        var namespaceName = MachineScope.Name ?? "unscoped";
         var suffix = Guid.NewGuid().ToString("N");
         var prefix = $"Global\\MotifPanGlossSlot-{namespaceName}-parser-wait-{purpose}-{suffix}";
         return [$"{prefix}-0", $"{prefix}-1"];

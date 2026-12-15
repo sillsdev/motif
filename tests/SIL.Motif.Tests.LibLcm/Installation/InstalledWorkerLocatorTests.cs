@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Host.Installation;
@@ -69,9 +70,11 @@ public sealed class InstalledWorkerLocatorTests : IDisposable
         Assert.DoesNotContain(InstalledWorkerLocator.Find(_scratch), info => info.ProcessId == worker.Id);
         Assert.DoesNotContain(InstalledWorkerLocator.Find(install[..^1]), info => info.ProcessId == worker.Id);
 
-        // Only this test's Worker answers its gate; other suites' Workers from this install never exit.
-        MotifUpdateGate.RetireIdleWorkers(gate, install, Wait.Scaled(TimeSpan.FromSeconds(30)),
-            directory => [.. InstalledWorkerLocator.Find(directory).Where(info => info.ProcessId == worker.Id)]);
+        // Only this Worker answers, and the request file is in its machine scope, so the updater asks from that scope.
+        using (AmbientEnvironment.Push(new Dictionary<string, string?>
+               { [MotifSettings.MachineScope] = gate["SIL.Motif.UpdateActivity.Test.".Length..] }))
+            MotifUpdateGate.RetireIdleWorkers(gate, install, Wait.Scaled(TimeSpan.FromSeconds(30)),
+                directory => [.. InstalledWorkerLocator.Find(directory).Where(info => info.ProcessId == worker.Id)]);
 
         Assert.True(worker.WaitForExit(Wait.Scaled(TimeSpan.FromSeconds(10))), "The Worker did not exit after retirement.");
         Assert.DoesNotContain(InstalledWorkerLocator.Find(install), info => info.ProcessId == worker.Id);
@@ -103,7 +106,7 @@ public sealed class InstalledWorkerLocatorTests : IDisposable
             Guid.NewGuid().ToString("N"), "--no-parser", "--idle-ms", "120000" })
             start.ArgumentList.Add(argument);
         start.Environment.Remove("ICU_DATA");
-        start.Environment["MOTIF_TEST_UPDATE_GATE_NAMESPACE"] = gate["SIL.Motif.UpdateActivity.Test.".Length..];
+        start.Environment[MotifSettings.MachineScope] = gate["SIL.Motif.UpdateActivity.Test.".Length..];
         var process = Process.Start(start) ?? throw new InvalidOperationException("The Worker did not start.");
         _started.Add(process);
         var error = process.StandardError.ReadToEndAsync();

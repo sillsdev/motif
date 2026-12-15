@@ -28,7 +28,7 @@ public sealed class ProjectParseLease : IDisposable
     {
         string dataSource;
         using (var connection = database.OpenConnection()) dataSource = Path.GetFullPath(connection.DataSource);
-        var owner = WorkerMutexOwner.ForTransientRoot(MachineScope.ParseLease(dataSource));
+        var owner = MachineScope.Lock(LockKind.ParseLease, dataSource);
         try
         {
             if (!owner.TryAcquire())

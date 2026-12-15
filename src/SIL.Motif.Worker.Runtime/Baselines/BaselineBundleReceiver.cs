@@ -107,7 +107,7 @@ internal sealed class BaselineBundleReceiver
             phase = "root-preparation";
             var root = PrepareManagedRoot(target.BaselineRoot);
             phase = "ownership-wait";
-            publicationOwner = new WorkerMutexOwner(MachineScope.BaselinePublication(root));
+            publicationOwner = MachineScope.Lock(LockKind.BaselinePublication, root);
             await AcquirePublicationOwnerAsync(publicationOwner, cancellationToken).ConfigureAwait(false);
             phase = "incoming-reclamation";
             ReclaimIncomingDirectories(root);

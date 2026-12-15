@@ -29,6 +29,9 @@ public static class MachineScope
     public static string UniqueScratch(string prefix, string suffix = "") =>
         Scratch(prefix + Guid.NewGuid().ToString("N") + suffix);
 
+    /// <summary>The <c>MOTIF_MACHINE_SCOPE</c> name that isolates this process's machine-wide locks, or null for the real machine.</summary>
+    public static string? Name => MotifSettings.NonBlank(MotifSettings.MachineScope);
+
     /// <summary>The lock file for a lock name: one file per name, shared across temp-folder overrides when machine-wide.</summary>
     internal static string GetLockPath(string name, bool machineWide)
     {
@@ -36,10 +39,9 @@ public static class MachineScope
             HostPlatform.IsWindows ? "user:" + Environment.UserName + ":" + name :
                 "user:" + UnixNative.GetEffectiveUserId() + ":" + name;
         var directory = machineWide && !HostPlatform.IsWindows ? "/tmp" : TempRoot;
-        var testNamespace = MotifSettings.Text(MotifSettings.TestWorkerLockNamespace);
-        if (!string.IsNullOrWhiteSpace(testNamespace))
+        if (Name is { } scope)
         {
-            directory = Path.GetFullPath(testNamespace);
+            directory = ScopeFolder(scope);
             Directory.CreateDirectory(directory);
         }
         return Path.Combine(directory, "motif-lock-" + Sha256Lower(identity));
@@ -48,12 +50,8 @@ public static class MachineScope
     /// <summary>The registry file that lists the lock files a process holds.</summary>
     internal static string GetRegistryPath(bool machineWide)
     {
-        var testNamespace = MotifSettings.Text(MotifSettings.TestWorkerLockRegistryNamespace);
-        if (!string.IsNullOrWhiteSpace(testNamespace))
-        {
-            var scope = machineWide ? "machine:" : "user:";
-            return Scratch("SIL.Motif.Tests.WorkerLockRegistries", Sha256Lower(scope + testNamespace), "registry");
-        }
+        if (Name is { } scope)
+            return Path.Combine(ScopeFolder(scope), machineWide ? "registry-machine" : "registry-user");
 
         var directory = machineWide && !HostPlatform.IsWindows ? "/tmp" : TempRoot;
         var name = machineWide ? "motif-lock-registry-machine" :
@@ -61,11 +59,17 @@ public static class MachineScope
         return Path.Combine(directory, name);
     }
 
-    /// <summary>The two machine-wide PanGloss parser slots, or a test namespace's own pair.</summary>
-    internal static IReadOnlyList<string> PanGlossSlots(string? testProcessNamespace) =>
-        string.IsNullOrWhiteSpace(testProcessNamespace)
+    /// <summary>The folder every machine scope's own folder lives in; it ignores a TMPDIR override so a child finds its parent's scope.</summary>
+    internal static string ScopesRoot => Path.Combine(HostPlatform.IsWindows ? TempRoot : "/tmp", "SIL.Motif.MachineScopes");
+
+    /// <summary>The one folder that holds a machine scope's lock files and registry.</summary>
+    private static string ScopeFolder(string scope) => Path.Combine(ScopesRoot, Sha256Lower(scope));
+
+    /// <summary>The two machine-wide PanGloss parser slots, or the current machine scope's own pair.</summary>
+    internal static IReadOnlyList<string> PanGlossSlots(string? scope) =>
+        string.IsNullOrWhiteSpace(scope)
             ? ["Global\\MotifPanGlossSlot-0", "Global\\MotifPanGlossSlot-1"]
-            : [$"Global\\MotifPanGlossSlot-{testProcessNamespace}-0", $"Global\\MotifPanGlossSlot-{testProcessNamespace}-1"];
+            : [$"Global\\MotifPanGlossSlot-{scope}-0", $"Global\\MotifPanGlossSlot-{scope}-1"];
 
     /// <summary>The one lock the small PanGloss lane takes, named beside the capacity slots so a test scope isolates it.</summary>
     internal static string PanGlossSmallLane(IReadOnlyList<string> slotNames) => slotNames[0] + "-small";
@@ -87,69 +91,67 @@ public static class MachineScope
     /// <summary>The lock a runner-start waiter holds while it waits for ownership.</summary>
     public static string WorkerWakeWaiter(string ownerName) => ownerName + ".WakeWaiter";
 
-    /// <summary>The package-update activity gate, or a test namespace's own.</summary>
+    /// <summary>The package-update activity gate, or the current machine scope's own.</summary>
     internal static string UpdateGate()
     {
         const string name = "SIL.Motif.UpdateActivity";
-        var testNamespace = MotifSettings.Text(MotifSettings.TestUpdateGateNamespace);
-        return string.IsNullOrWhiteSpace(testNamespace) ? name : name + ".Test." + testNamespace;
+        return Name is { } scope ? name + ".Test." + scope : name;
     }
 
     /// <summary>The request file an updater writes to ask idle runners of a gate to exit.</summary>
     internal static string UpdateRetirementMarker(string gateName) =>
         GetLockPath(gateName + ".RetireIdleWorkers", machineWide: false) + ".request";
 
-    /// <summary>Serializes writes to one global writing-system repository folder.</summary>
-    internal static string WritingSystemRepository(string normalizedRepositoryPath)
+    /// <summary>Holds the lock of <paramref name="kind"/> on <paramref name="key"/>, named by <see cref="LockName"/>.</summary>
+    /// <remarks>
+    /// A transient kind removes its lock file on release, so names unique per resource do not pile up in the temp folder.
+    /// <paramref name="access"/> matters only for the kinds that share a lock between readers.
+    /// </remarks>
+    internal static WorkerMutexOwner Lock(LockKind kind, string key, string? detail = null,
+        WorkerLockAccess access = WorkerLockAccess.Exclusive)
     {
-        return "Motif.SerializedGlobalWritingSystemRepository." + Sha256Upper(HostPaths.Key(normalizedRepositoryPath));
+        var name = LockName(kind, key, detail);
+        return kind switch
+        {
+            LockKind.StatsCache or LockKind.ParseLease or LockKind.JobExecution or LockKind.ProjectStartup
+                or LockKind.ProjectStartupOpening or LockKind.ProjectStartupIndexing => WorkerMutexOwner.ForTransientRoot(name),
+            LockKind.ReviewInputs or LockKind.ReviewReading or LockKind.TrialScratch => WorkerMutexOwner.ForRoot(name),
+            LockKind.AssessmentSources => new WorkerMutexOwner(name, machineWide: true, access),
+            LockKind.BaselinePublication or LockKind.WritingSystemRepository => new WorkerMutexOwner(name),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
     }
 
-    /// <summary>The lease on one Assessment invocation directory.</summary>
-    public static string StatsCache(string directory) => "Global\\Motif.StatsCache." + Sha256Upper(FoldCase(Path.GetFullPath(directory)));
+    /// <summary>The lock name for a resource: the kind's prefix and a hash of the resource's normalized path or identity.</summary>
+    /// <param name="key">A path or an identity; a path is normalized the way the kind's peers normalize it.</param>
+    /// <param name="detail">The second part of a two-part resource, such as the report in one store.</param>
+    internal static string LockName(LockKind kind, string key, string? detail = null) => kind switch
+    {
+        LockKind.WritingSystemRepository =>
+            "Motif.SerializedGlobalWritingSystemRepository." + Sha256Upper(HostPaths.Key(key)),
+        LockKind.StatsCache => "Global\\Motif.StatsCache." + Sha256Upper(FoldCase(Path.GetFullPath(key))),
+        LockKind.AssessmentSources => "Global\\Motif.AssessmentSources." + Sha256Upper(FoldCase(Path.GetFullPath(key))),
+        LockKind.ParseLease => "Global\\Motif.ParseLease." + Sha256Lower(ParseLeasePath(key)),
+        LockKind.ReviewInputs => "Global\\Motif.ReviewInputs." + Sha256Lower(FoldCase(Path.GetFullPath(key))),
+        LockKind.ReviewReading =>
+            "Global\\Motif.ReviewReading." + Sha256Lower(FoldCase(Path.GetFullPath(key)) + "\n" + detail),
+        LockKind.JobExecution => "Global\\Motif.JobExecution." + Sha256Lower(FoldCase(key) + "\n" + detail),
+        LockKind.TrialScratch => "Global\\Motif.TrialScratch." + Path.GetFileName(Path.GetFullPath(key))[..2],
+        LockKind.BaselinePublication =>
+            "MotifBaselinePublication-" + Sha256Lower(HostPaths.Key(Path.TrimEndingDirectorySeparator(Path.GetFullPath(key)))),
+        LockKind.ProjectStartup => "Global\\Motif.ProjectStartup." + Sha256Lower(key),
+        LockKind.ProjectStartupOpening => "Global\\Motif.ProjectStartup.Opening." + Sha256Lower(key),
+        LockKind.ProjectStartupIndexing => "Global\\Motif.ProjectStartup.Indexing." + Sha256Lower(key),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
 
-    /// <summary>The shared-reader or exclusive-collector lock on a managed folder of Assessment sources.</summary>
-    public static string AssessmentSources(string directory) =>
-        "Global\\Motif.AssessmentSources." + Sha256Upper(FoldCase(Path.GetFullPath(directory)));
-
-    /// <summary>The one-parse-per-store lock, named for the store's real path.</summary>
-    public static string ParseLease(string dataSource)
+    private static string ParseLeasePath(string dataSource)
     {
         var path = RealPath(Path.GetFullPath(dataSource), 0);
         var foldCase = HostPaths.IgnoreCase ||
             (HostPlatform.IsLinux && path.StartsWith("/mnt/", StringComparison.Ordinal));
-        if (foldCase) path = path.ToUpperInvariant();
-        return "Global\\Motif.ParseLease." + Sha256Lower(path);
+        return foldCase ? path.ToUpperInvariant() : path;
     }
-
-    /// <summary>Guards a Trial's review input artifacts in one store.</summary>
-    internal static string ReviewInputs(string databasePath) =>
-        "Global\\Motif.ReviewInputs." + Sha256Lower(FoldCase(Path.GetFullPath(databasePath)));
-
-    /// <summary>Guards one review report's row artifacts while they are read or deleted.</summary>
-    internal static string ReviewReading(string databasePath, string reportId) =>
-        "Global\\Motif.ReviewReading." + Sha256Lower(FoldCase(Path.GetFullPath(databasePath)) + "\n" + reportId);
-
-    /// <summary>Marks one queued job as executing, so a waiter can tell it from one that died.</summary>
-    internal static string JobExecution(string databasePath, string jobId) =>
-        "Global\\Motif.JobExecution." + Sha256Lower(FoldCase(databasePath) + "\n" + jobId);
-
-    /// <summary>Serializes pruning of Trial scratch folders that share a two-character folder prefix.</summary>
-    internal static string TrialScratch(string directory) =>
-        "Global\\Motif.TrialScratch." + Path.GetFileName(Path.GetFullPath(directory))[..2];
-
-    /// <summary>Serializes publication into one Baseline root.</summary>
-    internal static string BaselinePublication(string baselineRoot)
-    {
-        var normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baselineRoot));
-        return "MotifBaselinePublication-" + Sha256Lower(HostPaths.Key(normalizedRoot));
-    }
-
-    /// <summary>The named mutex that excludes LibLCM startup on one project file, from its file identity.</summary>
-    internal static string ProjectStartup(string prefix, string identityKey) => NamedHandleName.Create(prefix, identityKey);
-
-    /// <summary>The marker mutex that tells a waiter whether the holder is opening the project or indexing a Source.</summary>
-    internal static string ProjectStartupMarker(string startupName, bool sourceIndex) => startupName + (sourceIndex ? ".I" : ".O");
 
     private static string FoldCase(string path) => HostPaths.Key(path);
 
@@ -205,4 +207,44 @@ public static class MachineScope
         catch (UnauthorizedAccessException) { }
         return resolved;
     }
+}
+
+/// <summary>The resources whose machine-wide lock <see cref="MachineScope.Lock"/> hands out.</summary>
+internal enum LockKind
+{
+    /// <summary>One writing-system repository folder, so saves to it are serialized.</summary>
+    WritingSystemRepository,
+
+    /// <summary>One Assessment invocation directory's lease.</summary>
+    StatsCache,
+
+    /// <summary>The shared-reader or exclusive-collector lock on a managed folder of Assessment sources.</summary>
+    AssessmentSources,
+
+    /// <summary>The one parse per store, named for the store's real path.</summary>
+    ParseLease,
+
+    /// <summary>A Trial's review input artifacts in one store.</summary>
+    ReviewInputs,
+
+    /// <summary>One review report's row artifacts while they are read or deleted; the detail is the report id.</summary>
+    ReviewReading,
+
+    /// <summary>One queued job marked as executing, so a waiter can tell it from one that died; the detail is the job id.</summary>
+    JobExecution,
+
+    /// <summary>Pruning of Trial scratch folders that share a two-character folder prefix.</summary>
+    TrialScratch,
+
+    /// <summary>Publication into one Baseline root.</summary>
+    BaselinePublication,
+
+    /// <summary>LibLCM startup on one project file, keyed by its file identity.</summary>
+    ProjectStartup,
+
+    /// <summary>Marks the holder of a project's startup as opening the project.</summary>
+    ProjectStartupOpening,
+
+    /// <summary>Marks the holder of a project's startup as indexing a Source.</summary>
+    ProjectStartupIndexing,
 }

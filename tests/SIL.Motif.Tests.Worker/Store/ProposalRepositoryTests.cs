@@ -147,7 +147,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         release.Start();
         try
         {
-            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
+            scope = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
             repository.RecordAppliedReceipt(ReceiptFor(id, digest));
         }
         finally { scope?.Dispose(); }
@@ -218,7 +218,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         IDisposable? scope = null;
         try
         {
-            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
+            scope = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
             Assert.Throws<SqliteException>(() => repository.RecordAppliedReceipt(ReceiptFor(id, digest)));
         }
         finally { scope?.Dispose(); }
@@ -256,7 +256,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         IDisposable? scope = null;
         try
         {
-            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
+            scope = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
             var failure = Assert.Throws<SqliteException>(() => repository.RecordAppliedReceipt(ReceiptFor(id, digest)));
             Assert.Equal(5, failure.SqliteErrorCode);
         }

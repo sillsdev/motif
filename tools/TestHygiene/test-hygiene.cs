@@ -207,8 +207,6 @@ internal static class TestHygiene
             "the generator is a build-time tool below Host, so it cannot reach MachineScope"),
         new("src/SIL.Motif.Host/PanGloss/WorkerMutexOwner.cs", "new Mutex(false, name)",
             "the Windows owner of a MachineScope lock name, where a named mutex is the machine-wide lock"),
-        new("src/SIL.Motif.Host/LcmUtils/ProjectStartupGate.cs", "new Mutex(false,",
-            "the startup gate's named mutexes take MachineScope names; moving it onto a file lock changes lock behaviour and is a separate change"),
         new("tests/FakePanGloss/Program.cs", "Console.",
             "a stand-in for the pangloss executable, a child process whose standard streams are its interface"),
         new("tests/Shared/ProcessMemoryDiagnostics.cs", "Console.WriteLine",

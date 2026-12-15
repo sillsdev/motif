@@ -75,23 +75,14 @@ public static class MotifSettings
     public static readonly Setting SldrOnline = Operator("MOTIF_SLDR_ONLINE",
         "Set to allow SLDR lookups over the network; by default a project open never goes online.");
 
+    public static readonly Setting MachineScope = Operator("MOTIF_MACHINE_SCOPE",
+        "Gives a process and its children their own lock files, PanGloss slots and update gate, so unrelated runs share none.");
+
     public static readonly Setting Session = Operator("MOTIF_SESSION",
         "Names the session a CLI call is logged under.");
 
     public static readonly Setting TestSldrCachePath = Test("MOTIF_TEST_SLDR_CACHE_PATH",
         "Points a process's SLDR cache at a private folder instead of the machine-wide one.");
-
-    public static readonly Setting TestUpdateGateNamespace = Test("MOTIF_TEST_UPDATE_GATE_NAMESPACE",
-        "Gives a test process its own update gate.");
-
-    public static readonly Setting TestPanGlossSlotNamespace = Test("MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE",
-        "Gives a test process its own PanGloss slot names.");
-
-    public static readonly Setting TestWorkerLockNamespace = Test("MOTIF_TEST_WORKER_LOCK_NAMESPACE",
-        "Folder that holds a test process's worker lock files.");
-
-    public static readonly Setting TestWorkerLockRegistryNamespace = Test("MOTIF_TEST_WORKER_LOCK_REGISTRY_NAMESPACE",
-        "Gives a test process its own worker lock registry.");
 
     public static readonly Setting TestHoldApplyLeaseFor = Test("MOTIF_TEST_HOLD_APPLY_LEASE_FOR",
         "A project path whose Apply holds the lease forever, so a test can kill it.");

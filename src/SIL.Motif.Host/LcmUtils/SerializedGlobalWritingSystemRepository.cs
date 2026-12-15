@@ -49,7 +49,7 @@ internal class SerializedGlobalWritingSystemRepository : CoreGlobalWritingSystem
     {
         var repositoryPath = GlobalWritingSystemRepository<CoreWritingSystemDefinition>.CurrentVersionPath(
             GlobalWritingSystemRepository<CoreWritingSystemDefinition>.DefaultBasePath);
-        var gate = new WorkerMutexOwner(GetRepositoryLockName(repositoryPath));
+        var gate = MachineScope.Lock(LockKind.WritingSystemRepository, ResolveRepositoryPath(repositoryPath));
         var transferred = false;
 
         try
@@ -70,7 +70,7 @@ internal class SerializedGlobalWritingSystemRepository : CoreGlobalWritingSystem
     /// <summary>Returns the cross-process lock name for a writing-system repository path.</summary>
     internal static string GetRepositoryLockName(string repositoryPath)
     {
-        return MachineScope.WritingSystemRepository(ResolveRepositoryPath(repositoryPath));
+        return MachineScope.LockName(LockKind.WritingSystemRepository, ResolveRepositoryPath(repositoryPath));
     }
 
     private static string ResolveRepositoryPath(string repositoryPath)

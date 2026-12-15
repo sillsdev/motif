@@ -541,7 +541,7 @@ public sealed class TrialsTests : IDisposable
         var before = fixture.RecordPinnedAssessmentPair(proposal, "only", AssessmentKinds.ParseTime);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "only-job", ["only"], baselineAssessmentIds: [before]);
 
-        using var _ = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?>
+        using var _ = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [PanGlossExecutable.PathVariable] = configured });
         Assert.Equal(configured, JobRunnerLaunchOptions.ResolveParserPath());
         Assert.Equal(configured, JobRunnerLaunchOptions.FromEnvironment().ParserPath);
@@ -563,7 +563,7 @@ public sealed class TrialsTests : IDisposable
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "only-job", ["only"], baselineAssessmentIds: [before]);
 
         // A configured parser that does not exist is authoritative: discovery stops and finds none.
-        using var _ = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?>
+        using var _ = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [PanGlossExecutable.PathVariable] = Path.Combine(_root, "no-such-parser") });
         Assert.Null(JobRunnerLaunchOptions.ResolveParserPath());
 

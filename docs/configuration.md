@@ -31,7 +31,9 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | --- | --- | --- |
 | `MOTIF_DEVELOPER_COMMANDS` | operators | Set to 1 to enable developer-only commands. |
 | `MOTIF_KEEP_AFFECTED_SCREEN` | operators | Set to 1 or true to keep each affected screen's scratch folder instead of deleting it. |
+| `MOTIF_MACHINE_SCOPE` | operators | Gives a process and its children their own lock files, PanGloss slots and update gate, so unrelated runs share none. |
 | `MOTIF_PARSER_MEMORY_LIMIT` | operators | The memory ceiling for one parser process: a size such as 4GiB, a percentage, or none. |
+| `MOTIF_RECORD_STORE_WORKERS` | operators | Overrides how many threads the verified read and the history scan use: a positive integer, 1 meaning sequential. |
 | `MOTIF_SESSION` | operators | Names the session a CLI call is logged under. |
 | `MOTIF_SLDR_ONLINE` | operators | Set to allow SLDR lookups over the network; by default a project open never goes online. |
 | `MOTIF_TRIAL_SCRATCH_ROOT` | operators | Relocates the private Trial copies, so two processes or installations never share a folder. |
@@ -49,15 +51,11 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_TEST_FAIL_WRITING_SYSTEM_FOR` | tests | A .fwdata file name whose every open fails as a missing writing system does. |
 | `MOTIF_TEST_HOLD_APPLY_LEASE_FOR` | tests | A project path whose Apply holds the lease forever, so a test can kill it. |
 | `MOTIF_TEST_HOLD_PROJECT_FILE_FOR` | tests | A project file path whose every open fails as a file another process holds does. |
-| `MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE` | tests | Gives a test process its own PanGloss slot names. |
 | `MOTIF_TEST_SLDR_CACHE_PATH` | tests | Points a process's SLDR cache at a private folder instead of the machine-wide one. |
 | `MOTIF_TEST_SOURCE_INDEX_READ_MARKER` | tests | A marker file path that holds the source-index read open until the test releases it. |
 | `MOTIF_TEST_STORAGE_UNAVAILABLE_FOR` | tests | A store path whose metadata read fails as a storage outage does. |
 | `MOTIF_TEST_SUPPRESS_KICK` | tests | Starts no background runner after a command; a test that starts and manages its own runner sets it. |
-| `MOTIF_TEST_UPDATE_GATE_NAMESPACE` | tests | Gives a test process its own update gate. |
 | `MOTIF_TEST_WORKER_EXE` | tests | The runner executable to start in place of the one beside the CLI. |
-| `MOTIF_TEST_WORKER_LOCK_NAMESPACE` | tests | Folder that holds a test process's worker lock files. |
-| `MOTIF_TEST_WORKER_LOCK_REGISTRY_NAMESPACE` | tests | Gives a test process its own worker lock registry. |
 <!-- motif-settings:end -->
 
 ## The corpus is a Source

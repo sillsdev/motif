@@ -136,7 +136,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
             File.WriteAllText(unusable, "not a program");
             File.SetUnixFileMode(unusable, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
-        using var _ = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?>
+        using var _ = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [PanGlossExecutable.PathVariable] = unusable });
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId,

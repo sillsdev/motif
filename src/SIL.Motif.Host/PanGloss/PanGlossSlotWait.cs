@@ -54,8 +54,7 @@ public static class PanGlossSlotWait
 
     /// <summary>One line naming whoever holds the slots now, or null when no live holder is recorded.</summary>
     public static string? DescribeCurrentHolder() =>
-        DescribeHolder(MachinePanGlossQueue.GetDefaultSlotNames(
-            MotifSettings.Text(MotifSettings.TestPanGlossSlotNamespace)));
+        DescribeHolder(MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.Name));
 
     /// <summary>One line naming whoever holds the given slot set, or null when no live holder is recorded.</summary>
     internal static string? DescribeHolder(IReadOnlyList<string> slotNames) =>
