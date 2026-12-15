@@ -165,7 +165,7 @@ public sealed class BaselineReadCacheTests : IDisposable
     private string CopiesRoot => Path.Combine(_temporaryRoot, BaselineReadCache.CopiesFolder);
 
     private static BaselineReadCacheEnvironment SystemEnvironment(string root) =>
-        new(root, static () => DateTimeOffset.UtcNow, BaselineReadCache.InspectSystemProcess);
+        new(root, TimeProvider.System, BaselineReadCache.InspectSystemProcess);
 
     public void Dispose()
     {
@@ -183,7 +183,9 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
     private readonly string _temporaryRoot = Path.Combine(
         Path.GetTempPath(), "SIL.Motif.Tests.BaselineSweep", Guid.NewGuid().ToString("N"));
     private readonly Dictionary<(int ProcessId, long StartTicks), BaselineReadOwnerStatus> _owners = new();
-    private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private readonly SteppedClock _clock = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+
+    private DateTimeOffset Now => _clock.GetUtcNow();
 
     public static TheoryData<string, string> MalformedNumericOwnerFields
     {
@@ -221,7 +223,7 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
     [Fact]
     public void ADeadOwnerPastGraceIsReclaimedWithItsMatchingRecord()
     {
-        var root = AddOwnedCopy(_now - TimeSpan.FromMinutes(11), BaselineReadOwnerStatus.Dead);
+        var root = AddOwnedCopy(Now - TimeSpan.FromMinutes(11), BaselineReadOwnerStatus.Dead);
 
         Assert.Equal(1, BaselineReadCache.SweepStale(Environment()));
 
@@ -235,7 +237,7 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
         using var process = Process.GetCurrentProcess();
         var reusedPid = process.Id;
         var oldStartTicks = process.StartTime.ToUniversalTime().Ticks + TimeSpan.TicksPerDay;
-        var root = AddOwnedCopy(_now - TimeSpan.FromMinutes(11), null, reusedPid, oldStartTicks);
+        var root = AddOwnedCopy(Now - TimeSpan.FromMinutes(11), null, reusedPid, oldStartTicks);
         var environment = SystemEnvironment(_temporaryRoot);
 
         Assert.Equal(1, BaselineReadCache.SweepStale(environment));
@@ -247,7 +249,7 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
     [Fact]
     public void ALiveOwnerIsKeptEvenWhenItsRecordIsOlderThanGrace()
     {
-        var root = AddOwnedCopy(_now - TimeSpan.FromDays(1), BaselineReadOwnerStatus.Alive);
+        var root = AddOwnedCopy(Now - TimeSpan.FromDays(1), BaselineReadOwnerStatus.Alive);
 
         Assert.Equal(0, BaselineReadCache.SweepStale(Environment()));
 
@@ -258,7 +260,7 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
     public void ACopyWhoseOwnerHoldsItsLockIsKeptEvenWhenThePidProbeCallsItDead()
     {
         // A sandboxed owner's PID is invisible to a PID probe; its lock proves it lives.
-        var root = AddOwnedCopy(_now - TimeSpan.FromDays(1), BaselineReadOwnerStatus.Dead);
+        var root = AddOwnedCopy(Now - TimeSpan.FromDays(1), BaselineReadOwnerStatus.Dead);
         using (new FileStream(root + ".owner.lock", FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             Assert.Equal(0, BaselineReadCache.SweepStale(Environment()));
         Assert.True(Directory.Exists(root));
@@ -271,7 +273,7 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
     [Fact]
     public void AnUnknownProcessStatusKeepsTheCopy()
     {
-        var root = AddOwnedCopy(_now - TimeSpan.FromDays(1), BaselineReadOwnerStatus.Unknown);
+        var root = AddOwnedCopy(Now - TimeSpan.FromDays(1), BaselineReadOwnerStatus.Unknown);
 
         Assert.Equal(0, BaselineReadCache.SweepStale(Environment()));
 
@@ -281,14 +283,14 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
     [Fact]
     public void ADeadOwnerIsKeptBeforeGraceAndRemovedAtTheBoundary()
     {
-        var created = _now - BaselineReadCache.AbandonedOwnerGracePeriod + TimeSpan.FromTicks(1);
+        var created = Now - BaselineReadCache.AbandonedOwnerGracePeriod + TimeSpan.FromTicks(1);
         var root = AddOwnedCopy(created, BaselineReadOwnerStatus.Dead);
         var environment = Environment();
 
         Assert.Equal(0, BaselineReadCache.SweepStale(environment));
         Assert.True(Directory.Exists(root));
 
-        _now = created + BaselineReadCache.AbandonedOwnerGracePeriod;
+        _clock.SetTo(created + BaselineReadCache.AbandonedOwnerGracePeriod);
 
         Assert.Equal(1, BaselineReadCache.SweepStale(environment));
         Assert.False(Directory.Exists(root));
@@ -297,7 +299,7 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
     [Fact]
     public void AClockRollbackKeepsADeadOwnerWithAFutureCreationTime()
     {
-        var root = AddOwnedCopy(_now + TimeSpan.FromMinutes(1), BaselineReadOwnerStatus.Dead);
+        var root = AddOwnedCopy(Now + TimeSpan.FromMinutes(1), BaselineReadOwnerStatus.Dead);
 
         Assert.Equal(0, BaselineReadCache.SweepStale(Environment()));
 
@@ -308,12 +310,12 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
     public void MissingMalformedMismatchedOrOrphanRecordsAndAgeAloneDoNotAuthorizeRemoval()
     {
         var missing = AddDirectoryWithoutOwner();
-        Directory.SetLastWriteTimeUtc(missing, _now.UtcDateTime - TimeSpan.FromDays(2));
-        var malformed = AddOwnedCopy(_now - TimeSpan.FromDays(2), null, ownerText: "{");
-        var mismatched = AddOwnedCopy(_now - TimeSpan.FromDays(2), null, recordedCopyId: Guid.NewGuid().ToString("N"));
+        Directory.SetLastWriteTimeUtc(missing, Now.UtcDateTime - TimeSpan.FromDays(2));
+        var malformed = AddOwnedCopy(Now - TimeSpan.FromDays(2), null, ownerText: "{");
+        var mismatched = AddOwnedCopy(Now - TimeSpan.FromDays(2), null, recordedCopyId: Guid.NewGuid().ToString("N"));
         var orphanId = Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(CopiesRoot);
-        File.WriteAllText(Path.Combine(CopiesRoot, orphanId + ".owner"), OwnerJson(orphanId, 40001, 12, _now - TimeSpan.FromDays(2)));
+        File.WriteAllText(Path.Combine(CopiesRoot, orphanId + ".owner"), OwnerJson(orphanId, 40001, 12, Now - TimeSpan.FromDays(2)));
 
         Assert.Equal(0, BaselineReadCache.SweepStale(Environment()));
 
@@ -328,7 +330,7 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
     public void MalformedNumericOwnerFieldIsRetainedAndDoesNotBlockAnotherReaderOpening(
         string field, string wrongKind)
     {
-        var malformed = AddOwnedCopy(_now - TimeSpan.FromDays(2), null);
+        var malformed = AddOwnedCopy(Now - TimeSpan.FromDays(2), null);
         var ownerPath = malformed + ".owner";
         var owner = JsonNode.Parse(File.ReadAllText(ownerPath))!.AsObject();
         owner[field] = JsonNode.Parse(wrongKind);
@@ -366,7 +368,7 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
         string? inaccessibleCopy = null;
         var environment = new BaselineReadCacheEnvironment(
             _temporaryRoot,
-            () => _now,
+            _clock,
             (_, _) => BaselineReadOwnerStatus.Unknown,
             readEntryAttributes: path =>
             {
@@ -412,11 +414,11 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
     [Fact]
     public void InaccessibleOwnerRecordsAndInterruptedPublicationAreRetained()
     {
-        var inaccessible = AddOwnedCopy(_now - TimeSpan.FromDays(2), BaselineReadOwnerStatus.Dead);
+        var inaccessible = AddOwnedCopy(Now - TimeSpan.FromDays(2), BaselineReadOwnerStatus.Dead);
         var inaccessibleOwner = inaccessible + ".owner";
         var interrupted = AddDirectoryWithoutOwner();
         var pending = interrupted + ".owner." + Guid.NewGuid().ToString("N") + ".pending";
-        File.WriteAllText(pending, OwnerJson(Path.GetFileName(interrupted), 40002, 13, _now - TimeSpan.FromDays(2)));
+        File.WriteAllText(pending, OwnerJson(Path.GetFileName(interrupted), 40002, 13, Now - TimeSpan.FromDays(2)));
         var environment = Environment(path =>
         {
             if (string.Equals(path, inaccessibleOwner, StringComparison.Ordinal))
@@ -446,7 +448,7 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
         if (!OperatingSystem.IsWindows())
         {
             Directory.CreateSymbolicLink(link, outside);
-            File.WriteAllText(link + ".owner", OwnerJson(linkId, 40003, 14, _now - TimeSpan.FromDays(2)));
+            File.WriteAllText(link + ".owner", OwnerJson(linkId, 40003, 14, Now - TimeSpan.FromDays(2)));
         }
 
         Assert.Equal(0, BaselineReadCache.SweepStale(Environment()));
@@ -494,14 +496,14 @@ public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine)
         });
 
     private BaselineReadCacheEnvironment Environment(Func<string, string>? readOwner = null) =>
-        new(_temporaryRoot, () => _now,
+        new(_temporaryRoot, _clock,
             (pid, start) => _owners.TryGetValue((pid, start), out var status)
                 ? status
                 : BaselineReadOwnerStatus.Unknown,
             readOwner);
 
     private static BaselineReadCacheEnvironment SystemEnvironment(string root) =>
-        new(root, static () => DateTimeOffset.UtcNow, BaselineReadCache.InspectSystemProcess);
+        new(root, TimeProvider.System, BaselineReadCache.InspectSystemProcess);
 
     private string CopiesRoot => Path.Combine(_temporaryRoot, BaselineReadCache.CopiesFolder);
 

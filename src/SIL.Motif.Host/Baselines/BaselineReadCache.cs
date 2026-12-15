@@ -199,7 +199,7 @@ public sealed class BaselineReadCache : IDisposable
             if (ownerState == EntryState.Unknown)
                 throw new IOException("A new Baseline owner record cannot be inspected.");
 
-            var createdUtcTicks = environment.UtcNow().UtcDateTime.Ticks;
+            var createdUtcTicks = environment.Clock.GetUtcNow().UtcDateTime.Ticks;
             var record = new OwnerRecord(OwnerRecordVersion, copyId, processId,
                 processStartUtcTicks, createdUtcTicks);
             var pendingPath = ownerPath + "." + Guid.NewGuid().ToString("N") + ".pending";
@@ -317,7 +317,7 @@ public sealed class BaselineReadCache : IDisposable
     {
         try
         {
-            var nowTicks = environment.UtcNow().UtcDateTime.Ticks;
+            var nowTicks = environment.Clock.GetUtcNow().UtcDateTime.Ticks;
             return nowTicks >= createdUtcTicks && nowTicks - createdUtcTicks >= AbandonedOwnerGracePeriod.Ticks;
         }
         catch { return false; }
@@ -464,14 +464,14 @@ internal sealed class BaselineReadCacheEnvironment
     /// <summary>Creates a private environment for the product temporary directory or a fixture root.</summary>
     internal BaselineReadCacheEnvironment(
         string temporaryRoot,
-        Func<DateTimeOffset> utcNow,
+        TimeProvider clock,
         Func<int, long, BaselineReadOwnerStatus> inspectOwner,
         Func<string, string>? readOwnerRecord = null,
         Func<string, FileAttributes>? readEntryAttributes = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(temporaryRoot);
         TemporaryRoot = temporaryRoot;
-        UtcNow = utcNow ?? throw new ArgumentNullException(nameof(utcNow));
+        Clock = clock ?? throw new ArgumentNullException(nameof(clock));
         InspectOwner = inspectOwner ?? throw new ArgumentNullException(nameof(inspectOwner));
         ReadOwnerRecord = readOwnerRecord ?? File.ReadAllText;
         ReadEntryAttributes = readEntryAttributes ?? File.GetAttributes;
@@ -481,7 +481,7 @@ internal sealed class BaselineReadCacheEnvironment
     internal string TemporaryRoot { get; }
 
     /// <summary>Returns current time for owner age checks and record publication.</summary>
-    internal Func<DateTimeOffset> UtcNow { get; }
+    internal TimeProvider Clock { get; }
 
     /// <summary>Inspects the PID and exact start identity recorded by a copy owner.</summary>
     internal Func<int, long, BaselineReadOwnerStatus> InspectOwner { get; }
@@ -494,6 +494,6 @@ internal sealed class BaselineReadCacheEnvironment
 
     /// <summary>Creates production probes rooted at the system temporary directory.</summary>
     internal static BaselineReadCacheEnvironment ForSystemTemporaryDirectory() =>
-        new(MachineScope.TempRoot, static () => DateTimeOffset.UtcNow,
+        new(MachineScope.TempRoot, TimeProvider.System,
             BaselineReadCache.InspectSystemProcess, File.ReadAllText);
 }
