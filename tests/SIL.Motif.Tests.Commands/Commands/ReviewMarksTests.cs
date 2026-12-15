@@ -82,7 +82,7 @@ public sealed class ReviewMarksTests : IDisposable
 
         var review = ProposalReview.Read(fixture.Database, fixture.Project, id).Value!;
 
-        Assert.Contains("could not be read", review.HeadwordNotice);
+        Assert.Contains("could not be read", review.SavedProjectNotice);
     }
 
     private static (string Id, ReviewEntry Entry) OneEntry(TrialsTests.ProjectFixture fixture)

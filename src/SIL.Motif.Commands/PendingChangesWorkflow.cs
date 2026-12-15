@@ -4,6 +4,8 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Projection.Store;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Contract.Assess;
@@ -268,7 +270,11 @@ public static class PendingChangesWorkflow
         {
             return CommandOutcome<ApplyIdentity>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
         }
-        if (ApplyAuthorization.PendingChangesRefusal(database, record.ProposalId) is { } pendingRefusal)
+        var isAgent = SIL.Motif.Host.CallerIdentity.IsAgent;
+        IReadOnlyList<OperationEnvelope> operations = [];
+        var admission = new ApplyAdmissionContext(database, project, record.ProposalId, () => operations, isAgent,
+            record.DraftName is not null && record.IsPendingChanges, record.Status == ManifestStatus.Applied);
+        if (ApplyAdmission.Check(admission, ApplyAdmissionPhase.Standing) is { } pendingRefusal)
             return CommandOutcome<ApplyIdentity>.Refused(pendingRefusal);
         var isDraft = record.DraftName is not null;
         var isPending = isDraft && record.IsPendingChanges;
@@ -293,14 +299,9 @@ public static class PendingChangesWorkflow
                 true, isPending, record.ProposalJson));
         // A person's approvals are refused to an agent before any Trial or gate is read.
         var content = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
-        if (ProposalCommands.AgentApplyPersonApprovalsRefusal(id, content.Operations, isPending) is { } personApprovals)
-            return CommandOutcome<ApplyIdentity>.Refused(personApprovals);
-        if (ProposalCommands.AgentApplyUncitedRefusal(id, content.Operations, isPending) is { } uncited)
-            return CommandOutcome<ApplyIdentity>.Refused(uncited);
-        if (ProposalCommands.AgentApplyRetireApprovedRefusal(project, id, content.Operations, isPending) is { } retireApproved)
-            return CommandOutcome<ApplyIdentity>.Refused(retireApproved);
-        if (ProposalCommands.ApplyMissingGuideRefusal(project, id, content.Operations, isPending) is { } missingGuide)
-            return CommandOutcome<ApplyIdentity>.Refused(missingGuide);
+        operations = content.Operations;
+        if (ApplyAdmission.Check(admission, ApplyAdmissionPhase.Content) is { } admissionRefusal)
+            return CommandOutcome<ApplyIdentity>.Refused(admissionRefusal);
         if (target.DryRun == DryRunSource.Trial && CheckTrial(database, project, record.ProposalId, parserPath) is { } refusal &&
             !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project, content.Operations)))
             return CommandOutcome<ApplyIdentity>.Refused(refusal);

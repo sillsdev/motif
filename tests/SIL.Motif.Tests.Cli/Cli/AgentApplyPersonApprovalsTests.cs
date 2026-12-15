@@ -273,6 +273,15 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
         return ProposalCommands.BuildApplyProjection(database, project, proposalId);
     }
 
+    // The operations alone decide these, so only the rules that read no project can answer.
+    private Refusal? Admit(IReadOnlyList<OperationEnvelope> operations)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        return ApplyAdmission.Check(new ApplyAdmissionContext(database, project, CanonicalId.Parse(ProposalId),
+            () => operations, CallerIdentity.IsAgent), ApplyAdmissionPhase.Readiness);
+    }
+
     [Theory]
     [InlineData(WfiAnalysisOperationKinds.AddRefEvaluations, true)]
     [InlineData(WfiAnalysisOperationKinds.RemoveRefEvaluations, true)]
@@ -288,10 +297,10 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
 
         using (CallerIdentity.Enter(McpCaller))
             Assert.Equal(refused ? RefusalCodes.ApplyPersonApprovalsNeedPerson : null,
-                ProposalCommands.AgentApplyPersonApprovalsRefusal(ProposalId, [operation])?.Code);
+                Admit([operation])?.Code);
         using (CallerIdentity.EnterAutonomousCli())
-            Assert.Equal(refused, ProposalCommands.AgentApplyPersonApprovalsRefusal(ProposalId, [operation]) is not null);
-        Assert.Null(ProposalCommands.AgentApplyPersonApprovalsRefusal(ProposalId, [operation]));
+            Assert.Equal(refused, Admit([operation]) is not null);
+        Assert.Null(Admit([operation]));
     }
 
     // A person staged the spelling status; an agent's Apply of it is refused.
@@ -306,8 +315,8 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
             target: CanonicalId.Mint(), after: JsonSerializer.SerializeToElement(new { }));
 
         using var mcp = CallerIdentity.Enter(McpCaller);
-        var refusal = ProposalCommands.AgentApplyPersonApprovalsRefusal(ProposalId, [spelling]);
-        var approvalRefusal = ProposalCommands.AgentApplyPersonApprovalsRefusal(ProposalId, [approval]);
+        var refusal = Admit([spelling]);
+        var approvalRefusal = Admit([approval]);
 
         Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson, refusal?.Code);
         Assert.Equal(approvalRefusal!.Code, refusal!.Code);

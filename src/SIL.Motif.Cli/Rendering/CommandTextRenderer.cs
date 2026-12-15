@@ -570,7 +570,7 @@ public static class CommandTextRenderer
             (response.Label is null ? string.Empty : $" — {response.Label}") +
             $": {response.Entries.Count:N0} change(s), " +
             $"{response.LookedAtCount:N0} marked looked at.");
-        if (response.HeadwordNotice is not null) text.AppendLine($"# warning: {response.HeadwordNotice}");
+        if (response.SavedProjectNotice is not null) text.AppendLine($"# warning: {response.SavedProjectNotice}");
         foreach (var entry in response.Entries.Take(TextListLimit))
         {
             text.AppendLine($"  {entry.Ordinal + 1}. {entry.Title} ({entry.EntryKey})");
