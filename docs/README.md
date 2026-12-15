@@ -17,7 +17,7 @@ The [plugin](../plugin/) guides connected assistants. The [agent guide](../src/S
 - Parser and grammar: [grammar map](hc-grammar-map.md), [feature coverage](feature-coverage.md), [Parsimony evidence](parsimony-evidence-contract.md), [Try a Word acceptance](try-a-word-acceptance.md), [corpus ingestion](corpus-ingestion.md), [corpus queries](corpus-queries.md).
 - Testing and release: [changed-file tests](testing-changed-files.md), [slow tests](testing-slow-run.md), [agent plugin release smoke](agent-plugin-release-smoke.md), [release notes](release-notes/), [configuration](configuration.md), [development workflow](development-workflow.md).
 - Media: [media boundary](media-boundary-spec.md).
-- [UX](ux/) decisions, deviations and the FieldWorks token map; [research](research/) notes such as [invalid Trial shapes](research/trial-invalid-shape.md).
+- [Research](research/) notes such as [invalid Trial shapes](research/trial-invalid-shape.md).
 
 ## Decision-makers
 

@@ -1,6 +1,6 @@
 # ADR 0028 — The window is one workspace of pages on a fixed grid
 
-**Status:** Accepted, 2026-11-14.
+**Status:** Retired 2026-12-15: the window was removed (ADR 0046 D11); Vern is the person-facing surface (ADR 0045).
 
 **Superseded 2026-12-11:** Superseded by [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md): pages are VS Code webviews, not an Avalonia workspace.
 
@@ -118,7 +118,7 @@ shared Intent meanings and page selectors; repeated-item selectors live in the c
 Theme-sensitive brushes, shadows and theme objects are dynamic. Invariant spacing, sizes, strokes, radii and UI
 type sizes use static resources. Writing-system sizes and line metrics are resolved data.
 
-The [FieldWorks token map](../ux/fw-token-map.md) lists each mapped Intent/Component key, FieldWorks key and value,
+The FieldWorks token map (removed with the window) lists each mapped Intent/Component key, FieldWorks key and value,
 and reasons for differences. Shared light purposes, including selected rows, label ink, field borders and rules,
 adopt FieldWorks values where contrast checks pass; failures go in the deviation register. A test pins shared
 light values. Never override a Semi key app-wide: Motif-owned themes or resources scoped to the Motif root supply

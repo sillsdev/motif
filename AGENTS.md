@@ -58,7 +58,7 @@ CONTEXT, glossaries). Batching changes nothing else: `./test.ps1 -All` with a fr
 `-SkipBuild`, and at most two suites at once (`MOTIF_TEST_SLOTS=2`) stay as they are. The report lists the branches with
 their commit SHAs and the passed, failed and skipped counts for each project.
 
-**The text editor library is the sealed folder `textediting/` (ADR 0006).** It has its own build, solution, rules (`textediting/AGENTS.md`) and ADRs, and its own CI job (`.github/workflows/textediting.yml`); `build.ps1` and `test.ps1` build only the textediting projects Motif references, at net10.0: `SIL.Motif.App` uses the core library and `SIL.TextEditing.Avalonia`; `SIL.Motif.Host` uses `SIL.TextEditing.Project` (with `.LCModel` and `.Markdown`) for the `gdr` read verbs; `SIL.Motif.Runner` uses `SIL.TextEditing.LCModel` for liblcm's load-back rules on rich-text edits (ADR 0006); `SIL.Motif.RecordStore` uses `SIL.TextEditing.Markdown` to resolve native project links. Reference them with `SetTargetFramework="TargetFramework=net10.0"`, never `AdditionalProperties`: a global property reaches only some paths to a shared textediting project, and MSBuild then builds it twice into one `obj` folder at once. Nothing in it may reference Motif except `Directory.Build.Common.props` and `SilVersions.props`, and Motif projects are never added to its solution nor its projects to `Motif.sln`. Raising `SilVersions.props` re-tests its .NET Framework 4.8 line.
+**The text editor library is the sealed folder `textediting/` (ADR 0006).** It has its own build, solution, rules (`textediting/AGENTS.md`) and ADRs, and its own CI job (`.github/workflows/textediting.yml`); `build.ps1` and `test.ps1` build only the textediting projects Motif references, at net10.0: `SIL.Motif.Host` uses `SIL.TextEditing.Project` (with `.LCModel` and `.Markdown`) for the `gdr` read verbs; `SIL.Motif.Runner` uses `SIL.TextEditing.LCModel` for liblcm's load-back rules on rich-text edits (ADR 0006); `SIL.Motif.RecordStore` uses `SIL.TextEditing.Markdown` to resolve native project links. Reference them with `SetTargetFramework="TargetFramework=net10.0"`, never `AdditionalProperties`: a global property reaches only some paths to a shared textediting project, and MSBuild then builds it twice into one `obj` folder at once. Nothing in it may reference Motif except `Directory.Build.Common.props` and `SilVersions.props`, and Motif projects are never added to its solution nor its projects to `Motif.sln`. Raising `SilVersions.props` re-tests its .NET Framework 4.8 line.
 
 **One machine, many worktrees: the scripts size themselves.** `build.ps1` passes `-m:N` to restore and build, with
 `N = MOTIF_BUILD_NODES` or, on a developer machine, a quarter of the processors (minimum two). CI is uncapped: no `-m`, no slot, and xUnit keeps its own thread default.
@@ -105,7 +105,7 @@ path-specific facts do not claim an exhaustive semantic scan or guarantee that e
 has been found; apply the ban to every change and never commit serialized inputs.
 
 **`./test.ps1` gives each test class exactly one level from its project's `MotifTestDefaultLevel`, with
-System overrides for walkthroughs and real-parser tests. With no switch it selects Unit and Integration;
+System overrides for real-parser tests. With no switch it selects Unit and Integration;
 `-All` selects all three levels. A bare `dotnet test` leaves `MOTIF_TEST_LEVELS` unset and runs every test.
 It runs each selected test project as one or more processes, with concurrency capped at 0.6 of the
 available processor count (rounded down, one per 2 GiB of memory, minimum two, maximum twelve; on CI one fewer than the processors, at most eight; `MOTIF_TEST_PROCESSES=N` sets it). App tests run
@@ -297,21 +297,10 @@ CI's Ubuntu or macOS jobs, read [`cross-platform`](.claude/skills/cross-platform
 run and nothing else. Documents written before that date use the old words — they are historical
 records, not counter-examples.
 
-**DONE for UI, layout, progress, shared-control, or window-copy work requires final-source validation.**
-Run `pwsh ./test.ps1 -All -Configuration Release` with `MOTIF_PANGLOSS_EXE` set to the pinned executable
-from `pangloss-release.json`. Headless layout invariants are the layout gate: the quick tier runs in the
-default developer loop, and the full grid runs at System level.
-
-Screenshots are optional and default off, and never gate READY, DONE or landing ([ADR
-0030](docs/adr/0030-all-automated-testing-is-headless.md)). Leave
-`MOTIF_SCREENSHOTS` unset for batch gates and READY validation. Keep the capture harness, matrix and
-walkthrough infrastructure; set `MOTIF_SCREENSHOTS` when making a new design, publishing website media
-or recording walkthrough video, and use `pwsh ./tools/Capture-Screens.ps1` to regenerate, review, and
-diff the captures.
-
-Report the tested source SHA, parser path/version, all skipped test categories and any Windows-only
-follow-up. When captures are requested, also report the completed capture states. A missing parser,
-failed gate or missing final result means validation is incomplete.
+**DONE requires final-source validation.** Run `pwsh ./test.ps1 -All -Configuration Release` with
+`MOTIF_PANGLOSS_EXE` set to the pinned executable from `pangloss-release.json`. Report the tested source SHA,
+parser path/version, all skipped test categories and any Windows-only follow-up. A missing parser, failed gate or
+missing final result means validation is incomplete.
 
 ## Comments
 
@@ -370,11 +359,10 @@ seconds; after an intended edit, run `pwsh ./tools/Update-HelpGolden.ps1 -Config
 The MCP tool-list golden is one file per tool per profile, `tests/SIL.Motif.Tests.Mcp/Golden/tools/<profile>/<tool>.json`, plus `_index.json` naming the profile's tools in server order;
 after an intended tool or schema change run the Mcp tests with `MOTIF_UPDATE_GOLDEN=1` to rewrite it. Keep the entries of `commands.json` sorted by command name (`CommandsJsonKeepsItsEntriesSortedByOrdinalCommandName` fails otherwise).
 
-Help pages and Guide pages are plain CommonMark read by three readers — `motif help`, the window and the site —
+Help pages and Guide pages are plain CommonMark read by three readers — `motif help` and the site —
 so they carry no front matter, MDX or HTML. Cross-links name codes, not URLs: `[text](cmd:assess)`,
 `[text](term:proposal)`, with multi-word codes percent-encoded (`cmd:baseline%20capture`) and Released commands
-only. Every statement about the window or the CLI must match the code; the window's words (ADR 0028) on Guide
-pages, the CLI's on command and agent pages. English is the source; other languages arrive through Crowdin as
+only. Every statement about the CLI must match the code. English is the source; other languages arrive through Crowdin as
 sibling folders, so never hard-code English text where a Title or Description would do.
 
 The site in `site/` is built from those files (see `README.md`, "Documentation"); `cd site; npm test` covers its
@@ -385,8 +373,7 @@ sync script. Website validation runs in CI only when `publish_website` is enable
 Run ./tools/Build-Media.ps1 to rebuild media outputs. Website generation is excluded by default;
 the CI workflow's explicit `publish_website` flag enables release documentation validation and site upload.
 Every committed image, video, and diagram belongs in media.json as generated, source, or record; regenerate generated assets
-from their source with the named Build-Media step. The walkthroughs step replays the App walkthrough tests
-into bin/<Configuration>/media/walkthroughs, which the site sync consumes. The media workflow skips the
+from their source with the named Build-Media step. The media workflow skips the
 site step and uploads bin/Release/media.
 
 ## Non-negotiable design rules
@@ -476,7 +463,7 @@ recovered by running `motif apply --proposal <id> --project <p>` again: it recor
 log holds the Proposal with a matching intent digest. While the warning stands, an Apply whose Proposal the log
 does not hold is refused with `apply.reconciliation-needed`. A command clears the warning only when it names Applies
 that were saved but not recorded and none remains; a Save failure or an older warning with no boundary is cleared only by
-Refresh in the Motif window after a person has inspected the project.
+Refresh after a person has inspected the project.
 
 The JSON response records live in `SIL.Motif.Contract`, which has no LibLCM reference. Their
 `LcmCache`-dependent builders remain in `SIL.Motif.Projection`.

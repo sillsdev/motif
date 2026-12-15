@@ -98,8 +98,8 @@ public sealed class HelpCatalog
 {
     private const string EnglishLocale = "en";
     private const string SiteRootValue = "https://motif-docs.pages.dev";
-    private static readonly ResourceManager WindowTitles = new(
-        "SIL.Motif.Help.WindowText.MotifAppStrings", typeof(HelpCatalog).Assembly);
+    private static readonly ResourceManager InterfaceTitles = new(
+        "SIL.Motif.Help.InterfaceTitles.InterfaceTitles", typeof(HelpCatalog).Assembly);
     private static readonly Regex HelpLinkPattern = new(
         @"\]\((?<kind>cmd|term|ui|guide):(?<code>[^)]+)\)", RegexOptions.CultureInvariant);
     private static readonly Regex MarkdownInlineLinkPattern = new(
@@ -396,7 +396,7 @@ public sealed class HelpCatalog
         var resourceId = english?.TitleResource ?? localized?.TitleResource;
         return resourceId is null
             ? localized?.Title ?? english?.Title
-            : WindowTitles.GetString(resourceId, culture)
+            : InterfaceTitles.GetString(resourceId, culture)
                 ?? throw new InvalidDataException($"Window title resource '{resourceId}' is missing.");
     }
 

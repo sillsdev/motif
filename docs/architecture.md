@@ -1,25 +1,18 @@
 # Current architecture
 
-Motif provides a command-line tool and a desktop application for working with FieldWorks language projects. Both front ends call the same typed command handlers, while the loaded LibLCM cache remains owned by the caller that opened the project.
+Motif provides a command-line tool and an MCP server for working with FieldWorks language projects. Both front ends call the same typed command handlers, while the loaded LibLCM cache remains owned by the caller that opened the project.
 
 ## Front ends and shared commands
 
-`SIL.Motif.Cli` maps command-line arguments to typed requests. `SIL.Motif.App` calls those same commands in-process; it does not launch the CLI or parse its JSON output. The command catalog is the shared handler inventory, and the CLI catalog maps that inventory to command names and usage.
-
-## Desktop window
-
-The window registers Progress, Texts, Words, Grammar Guide, Proposals, optional Diagnostics and Settings. The shell owns the rail, header and health strip; pages supply their own optional panes. Diagnostics defaults off, and disabling it cancels its reads and removes its page from the visual tree. The health strip reads stored overview facts and offers the shared Diagnostics setting; it does not start a parser. Its median is shown in the focusable details flyout only when recorded.
-
-Texts and Words share the current Selection reader and word rows. Grammar Guide uses typed Guide list and show queries. Proposal standings and discussions use the existing Proposal commands; Apply and word-trace behavior are project-scoped components for the Proposal and word surfaces. Project changes cancel and join their work before state is replaced. Missing or stale measurements remain absent.
+`SIL.Motif.Cli` maps command-line arguments to typed requests. The MCP server and the Worker call the same commands. The command catalog is the shared handler inventory, and the CLI catalog maps that inventory to command names and usage.
 
 ## Project references
 
-The command line and desktop app use the same code to handle Motif work. A separate Worker program runs long jobs, so the front end can return while queued work continues.
+The command line and the MCP server use the same code to handle Motif work. A separate Worker program runs long jobs, so the front end can return while queued work continues.
 
 These arrows show direct `<ProjectReference>` edges in the current project files; they do not show package dependencies or runtime process launches.
 
 ```text
-SIL.Motif.App -> SIL.Motif.Commands, SIL.Motif.Contract, SIL.Motif.Help
 SIL.Motif.Cli -> SIL.Motif.Commands, SIL.Motif.Host, SIL.Motif.Runner, SIL.Motif.Worker.Runtime,
                  SIL.Motif.Contract, SIL.Motif.Model, SIL.Motif.Projection, SIL.Motif.Help,
                  SIL.Motif.Mcp
@@ -103,19 +96,11 @@ open; disposing the last owner clears the process pool before releasing the data
 scratch copies omit the paired Motif database, its SQLite sidecars and `.fwdata.lock`. Access to the shared
 writing-system repository is serialized across processes by a lock keyed to its resolved path.
 
-Motif invokes PanGloss through a child process. The Host contains the process adapter and translates the supported request and result into typed Motif data. The CLI and desktop application both reach that adapter through shared commands; neither front end defines a separate parser protocol.
-
-## Word display in the window
-
-A word looks and behaves the same wherever the window shows it, because every list, the Texts reader strip and the word card are drawn by one module. Changing what FieldWorks holds for a word goes through the same two buttons in every place.
-
-`Controls/WordPresentation` holds the module ([ADR 0028](adr/0028-the-window-is-one-workspace-of-pages-on-a-fixed-grid.md)): `WordRow` for list rows, `WordStripToken` for the Texts reader strip, `WordCard` for the opened card and `MorphemePanel` for interlinear morphology. A list hosts its rows in a `WordListSlot`, whose `WordListPolicy` resolves one set of column widths for the heading and every row from token-defined bounds. A recycled row builds its cells once per word revision, not again for layout-only changes; a morpheme panel builds its parts once per measure.
-
-`Views/WordDispositionButtons` puts two buttons on the strip and the card. The opinion mark opens tiles for each stored analysis, and the add count lists PanGloss analyses FieldWorks does not hold. `ViewModels/WordDisposition` derives both from the word's `AnalysisMarkingState`. A tile stages its choice through the word's `StageMarkingChoiceForTokenCommand`, so staging and undo use the same change owner.
+Motif invokes PanGloss through a child process. The Host contains the process adapter and translates the supported request and result into typed Motif data. The CLI and the MCP server both reach that adapter through shared commands; neither front end defines a separate parser protocol.
 
 ## Help ownership today
 
-The `SIL.Motif.Help` project supplies shared Help data to the CLI, App and site. Its authored files live under `src/SIL.Motif.Help/Content/` and are embedded with logical resource names beginning `help/`, so runtime readers continue to load `help/<locale>/...`.
+The `SIL.Motif.Help` project supplies shared Help data to the CLI and the site. Its authored files live under `src/SIL.Motif.Help/Content/` and are embedded with logical resource names beginning `help/`, so runtime readers continue to load `help/<locale>/...`.
 
 ## Normative references
 

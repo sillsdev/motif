@@ -3,8 +3,7 @@ name: cross-platform
 description: >-
   Motif on Linux and macOS: the rules that keep code working off Windows, and how to diagnose a failure
   that only CI's Ubuntu or macOS jobs show. Use when code touches child processes, environment variables,
-  file locks, paths, native libraries (SIL ICU, PanGloss), signals, stored timestamps, or the Avalonia
-  dispatcher; when a test fails only on ubuntu or macos CI; or when a test launches a process or waits.
+  file locks, paths, native libraries (SIL ICU, PanGloss), signals or stored timestamps; when a test fails only on ubuntu or macos CI; or when a test launches a process or waits.
 ---
 
 # Cross-platform Motif
@@ -88,8 +87,7 @@ the rule was broken.
   wall-clock deadline is a flake on a slower runner.
 - A test waits through `Wait.Until` or `Wait.UntilAsync` (`tests/SIL.Motif.Tests.Support/TestFixtures/Wait.cs`) and
   never with its own polling loop, pass count or fixed sleep. The deadline is generous because only a failure pays it,
-  and `MOTIF_TEST_DEADLINE_SCALE` multiplies every one on a machine that runs many suites at once. App tests settle a
-  window with `PageScreenshots.Settle`.
+  and `MOTIF_TEST_DEADLINE_SCALE` multiplies every one on a machine that runs many suites at once.
 - `test.ps1` runs at most 0.6 as many test processes at once as there are processors, and one per 2 GB of memory (at most twelve;
   `MOTIF_TEST_PROCESSES`), rounded down with a minimum of two. On a developer machine `MOTIF_TEST_SLOTS` (default a fifth of the processors, 0 for none)
   caps concurrent runs across worktrees; CI takes no slot.
@@ -99,29 +97,14 @@ the rule was broken.
   `JobTimestamp.FormatUtc` (seven fractional digits, `Z`), and test helpers seed rows with it too; as
   text, `…12.123Z` sorts after `…12.1234567Z`.
 
-### Avalonia headless
-
-- View models post UI work to the `SynchronizationContext` they captured when they were created.
-  `Dispatcher.UIThread` belongs to views: touching it binds Avalonia's UI thread to the calling thread, and
-  every later test in the process then fails "The calling thread cannot access this object because a
-  different thread owns it."
-- An await that resumes after the dispatcher has shut down uses `ConfigureAwait(false)`.
-- Headless clicks wait until the target's bounds are stable across layout passes
-  (`WalkthroughWindow.ClickControl`).
-- Stable bounds do not mean asynchronous page data is ready. The walkthrough waits for Review entries
-  before measuring and for Analyze texts to finish loading and publishing evidence before selecting results.
-- Walkthrough reference images match only the machine that captured them. A test run draws no walkthrough picture
-  and compares nothing; `MOTIF_WALKTHROUGH_STRICT_BASELINES=1` draws and compares, and fails on a difference, on the
-  reference machine.
-
 ### Packaging
 
-- Every project builds into one shared `bin/<Configuration>`, and the App and CLI build the Worker there as
+- Every project builds into one shared `bin/<Configuration>`, and the CLI builds the Worker there as
   a framework-dependent reference. A self-contained publish into that same directory treats the Worker's
   `runtimeconfig.json` as up to date and keeps it, so the packaged Worker looks for a system .NET. Publish
   a self-contained apphost with its own `MotifBinRoot`; `package-release.ps1` rejects any apphost whose
   runtimeconfig lacks `includedFrameworks`. Symptom: exit 150, "No frameworks were found", with the .NET
-  location inside the app.
+  location inside the package.
 
 ### PowerShell scripts
 

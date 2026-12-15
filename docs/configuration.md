@@ -31,7 +31,6 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | --- | --- | --- |
 | `MOTIF_DEVELOPER_COMMANDS` | operators | Set to 1 to enable developer-only commands. |
 | `MOTIF_KEEP_AFFECTED_SCREEN` | operators | Set to 1 or true to keep each affected screen's scratch folder instead of deleting it. |
-| `MOTIF_PACKAGE_UNINSTALL_TRACE` | operators | A file that receives one line for each step of a package uninstall. |
 | `MOTIF_PARSER_MEMORY_LIMIT` | operators | The memory ceiling for one parser process: a size such as 4GiB, a percentage, or none. |
 | `MOTIF_SESSION` | operators | Names the session a CLI call is logged under. |
 | `MOTIF_SLDR_ONLINE` | operators | Set to allow SLDR lookups over the network; by default a project open never goes online. |

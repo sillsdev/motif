@@ -33,7 +33,7 @@ For an authorized code fix:
    `test.ps1 -Project <name>[,<name>] -Filter <vstest filter>` runs a slice, and prints `matched N of M`.
 4. Obtain an independent review when risk, ambiguity, or cross-boundary impact justifies it. Check LibLCM
    lifecycle/authority, atomic Proposal behavior, exact identity and normalization, Dry Run versus
-   Assessment, CLI/JSON contracts, Avalonia, `net10.0`, and the pre-1.0 ban on migration/back-compat
+   Assessment, CLI/JSON contracts, `net10.0`, and the pre-1.0 ban on migration/back-compat
    scaffolding.
 5. Report the issue facts, test-first evidence, additional coverage, review result, remaining limits,
    and any external writes separately. Never post a Jira update or claim a PR link unless authorized

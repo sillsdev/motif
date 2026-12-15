@@ -72,9 +72,6 @@ public static class MotifSettings
     public static readonly Setting SldrOnline = Operator("MOTIF_SLDR_ONLINE",
         "Set to allow SLDR lookups over the network; by default a project open never goes online.");
 
-    public static readonly Setting PackageUninstallTrace = Operator("MOTIF_PACKAGE_UNINSTALL_TRACE",
-        "A file that receives one line for each step of a package uninstall.");
-
     public static readonly Setting Session = Operator("MOTIF_SESSION",
         "Names the session a CLI call is logged under.");
 

@@ -23,7 +23,7 @@ For every thread, verify the claim against current and base code, then keep a le
 Reply in the specific thread. Resolve only when the request is fully addressed, verification is fresh,
 the thread is not disputed, and no question remains. Preserve unresolved disputed, deferred, ambiguous,
 or unverified threads. Use Motif checks from the shared policy, including Proposal atomicity, LibLCM
-authority, exact identity/normalization, Dry Run versus Assessment, CLI/JSON, Avalonia, and `net10.0`.
+authority, exact identity/normalization, Dry Run versus Assessment, CLI/JSON, and `net10.0`.
 
 Use `./build.ps1` and `./test.ps1` (bare runs the tests the diff can affect) when code or tests require them; `test.ps1 -Project <name>[,<name>] -Filter <vstest filter>`
 runs a slice. For Markdown, instruction, or skill-only edits, use proportional link/structure/whitespace

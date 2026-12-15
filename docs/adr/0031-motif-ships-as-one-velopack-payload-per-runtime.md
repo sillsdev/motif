@@ -1,6 +1,6 @@
 # ADR 0031 — Motif ships one Velopack payload per runtime, checked as installed
 
-**Status:** Accepted, 2026-11-14.
+**Status:** Retired 2026-12-15: the window was removed (ADR 0046 D11); Vern is the person-facing surface (ADR 0045).
 
 **Superseded 2026-12-11:** Superseded by [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md): Motif ships a CLI-only archive and a VS Code extension, not a Velopack App payload.
 
