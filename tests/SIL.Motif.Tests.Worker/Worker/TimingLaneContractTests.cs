@@ -13,12 +13,12 @@ public sealed class TimingLaneContractTests
     public async Task ARealWatchTicksOnItsOwnNamedThreadNotThePool()
     {
         using var stop = new CancellationTokenSource();
-        Thread? ticked = null;
+        (bool OnPool, string? Name) ticked = default;
         var ticks = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var watching = RealLane.Instance.Watch("contract-watch", TimeSpan.FromMilliseconds(10), () =>
         {
-            ticked = Thread.CurrentThread;
+            ticked = (Thread.CurrentThread.IsThreadPoolThread, Thread.CurrentThread.Name);
             ticks.TrySetResult();
             return true;
         }, stop.Token);
@@ -26,23 +26,24 @@ public sealed class TimingLaneContractTests
         stop.Cancel();
         await watching.WaitAsync(BoundedWait);
 
-        Assert.False(ticked!.IsThreadPoolThread);
-        Assert.Equal("mt-cwatch", ticked.Name);
+        Assert.False(ticked.OnPool);
+        Assert.Equal("motif-timing-contract-watch", ticked.Name);
     }
 
     [Fact]
     public async Task ARealBlockRunsOffThePoolAndReturnsItsValue()
     {
-        Thread? called = null;
+        (bool OnPool, string? Name) called = default;
         var block = RealLane.Instance.Block("contract-block", () =>
         {
-            called = Thread.CurrentThread;
+            called = (Thread.CurrentThread.IsThreadPoolThread, Thread.CurrentThread.Name);
             return 7;
         });
         var result = await block.WaitAsync(BoundedWait);
 
         Assert.Equal(7, result);
-        Assert.False(called!.IsThreadPoolThread);
+        Assert.False(called.OnPool);
+        Assert.Equal("motif-timing-contract-block", called.Name);
     }
 
     [Fact]
