@@ -87,8 +87,8 @@ public sealed class ToolAndDetachedProcessTests
         var directory = Directory.CreateTempSubdirectory("tool-helper");
         var release = Path.Combine(directory.FullName, "release");
         var ready = Path.Combine(directory.FullName, "ready");
-        // The helper reports its pid through one fifo and blocks on the other until the test releases it.
-        const string script = "mkfifo \"$1\" \"$2\"; setsid sh -c 'echo $$ >\"$2\"; read _ <\"$1\"' sh \"$1\" \"$2\" "
+        // perl detaches the helper (no setsid on macOS, no job control in dash), which reports its pid, then blocks.
+        const string script = "mkfifo \"$1\" \"$2\"; perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sh -c 'echo $$ >\"$2\"; read _ <\"$1\"' sh \"$1\" \"$2\" "
             + ">/dev/null 2>&1 </dev/null & read helper <\"$2\"; echo $helper";
         var spec = new ProcessSpec("/bin/sh", ["-c", script, "sh", release, ready])
         {
@@ -96,10 +96,14 @@ public sealed class ToolAndDetachedProcessTests
         };
         try
         {
-            var exited = Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec));
-            var helper = int.Parse(exited.StandardOutput.Trim());
+            var outcome = ToolRun.Run(spec);
+            Assert.True(outcome is ProcessOutcome.Exited, $"the tool did not exit: {outcome}");
+            var exited = (ProcessOutcome.Exited)outcome;
+            Assert.True(int.TryParse(exited.StandardOutput.Trim(), out var helper),
+                $"the helper reported no pid: exit {exited.ExitCode}, output '{exited.StandardOutput}', error '{exited.StandardError}'");
             Assert.Equal(0, exited.ExitCode);
-            Assert.True(UnixProcessIdentity.ProcessExists(helper) && !IsZombie(helper), "the helper was killed with the tool");
+            Assert.True(UnixProcessIdentity.ProcessExists(helper) && !(OperatingSystem.IsLinux() && IsZombie(helper)),
+                "the helper was killed with the tool");
             File.WriteAllText(release, "go");
         }
         finally
