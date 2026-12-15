@@ -65,7 +65,9 @@ public sealed class ReadingDeltaBuilderTests
         var parsed = JsonAssert.Parse(row).AsObject();
         Assert.Equal(["word", "signature", "count"], parsed.Select(member => member.Key));
         Assert.Equal("k\"á", (string?)parsed["word"]);
-        Assert.Equal(["allomorphId", "features", "isStem", "msaId"], parsed["signature"]![0]!.AsObject().Take(4).Select(member => member.Key));
+        var morpheme = parsed["signature"]![0]!.AsObject().Select(member => member.Key).ToArray();
+        Assert.Equal(morpheme.Order(StringComparer.Ordinal), morpheme);
+        Assert.Subset(morpheme.ToHashSet(), new HashSet<string> { "allomorphId", "features", "isStem", "msaId" });
         Assert.Equal(2, (int)parsed["count"]!);
         // No compact separator survives once the lane ones are removed.
         Assert.DoesNotContain("\":", row.Replace("\": ", string.Empty, StringComparison.Ordinal));
