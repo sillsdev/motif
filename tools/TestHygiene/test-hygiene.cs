@@ -219,6 +219,8 @@ internal static class TestHygiene
             "the GUI is paused, so its sources are left alone until it returns"),
         new("src/SIL.Motif.App/Walkthroughs/ReleasePathwayReplay.cs", "Path.GetTempPath",
             "the GUI is paused, so its sources are left alone until it returns"),
+        new("tests/SIL.Motif.Tests.Contract/Process/HeadlessGuardTests.cs", "OperatingSystem.IsWindows() ? \"SIL.Motif.App.exe\"",
+            "the guard pins the paused App launcher's exact text, which still asks OperatingSystem"),
         new("tests/FakePanGloss/Program.cs", "Console.",
             "a stand-in for the pangloss executable, a child process whose standard streams are its interface"),
         new("tests/Shared/ProcessMemoryDiagnostics.cs", "Console.WriteLine",
