@@ -66,7 +66,6 @@ public sealed class WordReadStateArgvTests : IDisposable
         };
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = developerCommands ? "1" : null;
-        CliProcess.IsolateSlots(start);
         return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 

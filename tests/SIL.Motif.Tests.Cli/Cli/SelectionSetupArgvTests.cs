@@ -197,7 +197,6 @@ public sealed class SelectionSetupArgvTests : IDisposable
             CreateNoWindow = true,
         };
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
-        CliProcess.IsolateSlots(start);
         return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 

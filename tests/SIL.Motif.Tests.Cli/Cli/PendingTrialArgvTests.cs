@@ -295,7 +295,6 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         }
         start.RedirectStandardOutput = true;
         start.RedirectStandardError = true;
-        CliProcess.IsolateSlots(start);
         using var stop = new CancellationTokenSource();
         var run = TestChildren.RunAsync(start, Wait.Scaled(TimeSpan.FromMinutes(30)), stop.Token);
         var project = ProjectArgument(arguments);

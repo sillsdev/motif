@@ -46,7 +46,7 @@ public sealed class MachinePanGlossQueue : IDisposable
     private bool _disposed;
 
     /// <summary>Creates a queue for the machine-wide slots, or an isolated test-process scope when configured.</summary>
-    public MachinePanGlossQueue() : this(GetDefaultSlotNames(MachineScope.Name))
+    public MachinePanGlossQueue() : this(GetDefaultSlotNames(MachineScope.SlotScope))
     {
     }
 

@@ -54,7 +54,7 @@ public static class PanGlossSlotWait
 
     /// <summary>One line naming whoever holds the slots now, or null when no live holder is recorded.</summary>
     public static string? DescribeCurrentHolder() =>
-        DescribeHolder(MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.Name));
+        DescribeHolder(MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.SlotScope));
 
     /// <summary>One line naming whoever holds the given slot set, or null when no live holder is recorded.</summary>
     internal static string? DescribeHolder(IReadOnlyList<string> slotNames) =>

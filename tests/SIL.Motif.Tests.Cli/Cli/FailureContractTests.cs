@@ -155,7 +155,6 @@ public sealed class FailureContractTests : IDisposable
             CreateNoWindow = true,
         };
         start.Environment[MotifSettings.WorkerRoot] = _root;
-        CliProcess.IsolateSlots(start);
         return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 

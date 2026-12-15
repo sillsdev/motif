@@ -61,6 +61,24 @@ public sealed class MachineScopeTests
             Assert.Equal("SIL.Motif.UpdateActivity.Test.n1", MachineScope.UpdateGate());
     }
 
+    [Fact]
+    public void SlotsFollowTheWorkerRootOnlyUnderAScope()
+    {
+        static IReadOnlyList<string> Slots(string? scope, string root)
+        {
+            using var environment = AmbientEnvironment.Push(new Dictionary<string, string?>
+            {
+                [MotifSettings.MachineScope] = scope, [MotifSettings.WorkerRoot] = root,
+            });
+            return MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.SlotScope);
+        }
+
+        Assert.Equal(Slots(null, "/data/a"), Slots(null, "/data/b"));
+        Assert.Equal(["Global\\MotifPanGlossSlot-0", "Global\\MotifPanGlossSlot-1"], Slots(null, "/data/a"));
+        Assert.NotEqual(Slots("s1", "/data/a"), Slots("s1", "/data/b"));
+        Assert.Equal(Slots("s1", "/data/a"), Slots("s1", "/data/a/"));
+    }
+
     [RequiresLinuxFact]
     public void TheLockFileOfAMachineWideNameIsTheOneEarlierBuildsOpened()
     {
@@ -81,7 +99,7 @@ public sealed class MachineScopeTests
             Assert.StartsWith(MachineScope.ScopesRoot, folder, StringComparison.Ordinal);
             Assert.Equal(folder, Path.GetDirectoryName(MachineScope.GetRegistryPath(machineWide: true)));
             Assert.Equal(["Global\\MotifPanGlossSlot-s1-0", "Global\\MotifPanGlossSlot-s1-1"],
-                MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.Name));
+                MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.SlotScope));
             Assert.Equal("SIL.Motif.UpdateActivity.Test.s1", MachineScope.UpdateGate());
         }
     }

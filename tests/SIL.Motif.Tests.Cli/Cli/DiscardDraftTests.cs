@@ -241,7 +241,6 @@ public sealed class DiscardDraftTests : IDisposable
         };
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
-        CliProcess.IsolateSlots(start);
         return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 

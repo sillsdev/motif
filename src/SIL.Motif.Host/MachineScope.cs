@@ -59,6 +59,16 @@ public static class MachineScope
         return Path.Combine(directory, name);
     }
 
+    /// <summary>
+    /// The name the PanGloss slots are keyed on: null on the real machine, so every project shares the parser limit, and
+    /// the scope plus a hash of the worker root under a scope, so two simulated machines' work never shares a slot.
+    /// </summary>
+    internal static string? SlotScope =>
+        Name is not { } scope ? null
+        : MotifSettings.NonBlank(MotifSettings.WorkerRoot) is { } root
+            ? scope + "-" + Sha256Lower(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)))[..12]
+            : scope;
+
     /// <summary>The folder every machine scope's own folder lives in; on Unix it ignores a TMPDIR override so a child finds its parent's scope.</summary>
     internal static string ScopesRoot => Path.Combine(HostPlatform.IsWindows ? TempRoot : "/tmp", "SIL.Motif.MachineScopes");
 

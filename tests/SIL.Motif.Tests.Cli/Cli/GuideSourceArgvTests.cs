@@ -113,7 +113,6 @@ public sealed class GuideSourceArgvTests : IDisposable
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = null;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = null;
-        CliProcess.IsolateSlots(start);
         var run = TestChildren.Run(start, TestChildren.CliDeadline);
         return (run.ExitCode, run.Output, run.Error);
     }

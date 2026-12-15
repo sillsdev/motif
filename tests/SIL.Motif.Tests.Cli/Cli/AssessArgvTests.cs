@@ -278,7 +278,6 @@ public sealed class AssessArgvTests : IDisposable
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         if (panGlossExecutablePath is not null)
             start.Environment[PanGlossExecutable.PathVariable] = panGlossExecutablePath;
-        CliProcess.IsolateSlots(start);
         return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 }
