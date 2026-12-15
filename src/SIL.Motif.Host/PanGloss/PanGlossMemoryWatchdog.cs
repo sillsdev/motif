@@ -64,8 +64,12 @@ internal sealed class PanGlossMemoryWatchdog : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _ = StopAsync().ContinueWith(_ => _stop.Dispose(), CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        _ = RealLane.Instance.Block("memwatch-end", () =>
+        {
+            try { StopAsync().GetAwaiter().GetResult(); }
+            catch (Exception) { }
+            _stop.Dispose();
+        });
     }
 
     private bool Sample()

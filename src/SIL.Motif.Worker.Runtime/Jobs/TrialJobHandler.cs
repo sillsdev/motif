@@ -22,6 +22,7 @@ using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
@@ -280,8 +281,7 @@ internal sealed class TrialJobHandler
         var remaining = (BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds)) - claim.ClaimElapsed;
         using var budget = new CancellationTokenSource();
         using var forcedBudget = BudgetStopForTests.Value?.Register(budget.Cancel);
-        if (remaining <= TimeSpan.Zero) budget.Cancel();
-        else budget.CancelAfter(remaining);
+        using var budgetTimer = TimingLanes.Current.After(remaining, budget.Cancel);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         var progress = new BudgetProgress { Total = review?.Inputs.Cases.Count ?? 0 };
         string CancellationCode() => cancellationToken.IsCancellationRequested ? "cancelled" : RefusalCodes.AssessmentStoppedByBudget;

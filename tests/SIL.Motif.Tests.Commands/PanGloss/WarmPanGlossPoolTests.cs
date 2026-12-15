@@ -2,6 +2,7 @@ using System.Diagnostics;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Processes;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -278,6 +279,45 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), "The stuck word must not hold the caller.");
         await Wait.UntilAsync(() => !Alive(pid), "Timed out waiting for the unresponsive process to be killed");
         Assert.Equal(WarmSessionPhase.Failed, pool.GetState(grammar).Phase);
+    }
+
+    [Fact]
+    public async Task AParseLimitStepsOnTheInstalledLaneAndKillsTheSession()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        var (grammar, startLog, requestLog) = Project("stepped-parse");
+        using var pool = Pool(new WarmPanGlossOptions { ParseTimeout = TimeSpan.FromHours(1) });
+        await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
+        var pid = int.Parse(Lines(startLog)[0]);
+
+        var pending = pool.TryWordAsync(grammar, "t1", grammar, "hang", true, CancellationToken.None);
+        await Wait.UntilAsync(() => Lines(requestLog).Length == 2, "Timed out waiting for the hanging word to reach the parser");
+        Assert.False(pending.IsCompleted);
+        lane.Advance(TimeSpan.FromHours(1));
+        var stuck = Assert.IsType<WarmParseResult.Fallback>(await pending.WaitAsync(TimeSpan.FromSeconds(60)));
+
+        Assert.Equal("parse-timeout", stuck.Code);
+        Assert.False(Alive(pid));
+        Assert.Equal(WarmSessionPhase.Failed, pool.GetState(grammar).Phase);
+    }
+
+    [Fact]
+    public async Task ALoadLimitStepsOnTheInstalledLaneAndKillsTheLoader()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        var (slow, slowLog, _) = Project("stepped-load", new { ServeLoadDelayMs = 30_000 });
+        using var pool = Pool(new WarmPanGlossOptions { LoadTimeout = TimeSpan.FromHours(1) });
+
+        var loading = pool.Prewarm(slow, "t1", slow);
+        await Wait.UntilAsync(() => Lines(slowLog).Length == 1, "Timed out waiting for the loader to start");
+        Assert.False(loading.IsCompleted);
+        lane.Advance(TimeSpan.FromHours(1));
+        var timedOut = await loading.WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal("load-timeout", timedOut.FailureCode);
+        Assert.False(Alive(int.Parse(Lines(slowLog)[0])));
     }
 
     [Trait("Quarantine", "#513")]

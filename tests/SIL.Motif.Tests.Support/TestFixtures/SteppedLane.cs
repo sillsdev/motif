@@ -7,6 +7,7 @@ public sealed class SteppedLane(DateTimeOffset start) : ITimingLane, IDisposable
 {
     private readonly SteppedClock _clock = new(start);
     private readonly List<Watcher> _watchers = [];
+    private readonly List<OneShot> _shots = [];
 
     public TimeProvider Clock => _clock;
 
@@ -29,22 +30,58 @@ public sealed class SteppedLane(DateTimeOffset start) : ITimingLane, IDisposable
         catch (Exception exception) { return Task.FromException<T>(exception); }
     }
 
+    /// <summary>Runs inline in <see cref="Advance"/> once the clock reaches the due time.</summary>
+    public IDisposable After(TimeSpan delay, Action fire)
+    {
+        var timer = new OneShot(fire);
+        if (delay <= TimeSpan.Zero) timer.Run();
+        else
+        {
+            timer.DueAt = _clock.GetUtcNow() + delay;
+            lock (_watchers) _shots.Add(timer);
+        }
+        return timer;
+    }
+
     public void Advance(TimeSpan elapsed)
     {
         var end = _clock.GetUtcNow() + elapsed;
         while (true)
         {
             Watcher[] live;
-            lock (_watchers) live = [.. _watchers.Where(watcher => !watcher.Done.Task.IsCompleted)];
-            var next = live.Select(watcher => watcher.DueAt).Where(due => due <= end).DefaultIfEmpty().Min();
+            OneShot[] pending;
+            lock (_watchers)
+            {
+                live = [.. _watchers.Where(watcher => !watcher.Done.Task.IsCompleted)];
+                _shots.RemoveAll(shot => shot.Spent);
+                pending = [.. _shots];
+            }
+            var next = live.Select(watcher => watcher.DueAt).Concat(pending.Select(shot => shot.DueAt))
+                .Where(due => due <= end).DefaultIfEmpty().Min();
             if (next == default) break;
             _clock.SetTo(next);
             foreach (var watcher in live.Where(watcher => watcher.DueAt <= next)) watcher.Step(next);
+            foreach (var shot in pending.Where(shot => shot.DueAt <= next)) shot.Run();
         }
         _clock.SetTo(end);
     }
 
     public void Dispose() => _clock.Dispose();
+
+    private sealed class OneShot(Action fire) : IDisposable
+    {
+        private int _spent;
+
+        internal DateTimeOffset DueAt { get; set; }
+        internal bool Spent => Volatile.Read(ref _spent) != 0;
+
+        internal void Run()
+        {
+            if (Interlocked.Exchange(ref _spent, 1) == 0) fire();
+        }
+
+        public void Dispose() => Interlocked.Exchange(ref _spent, 1);
+    }
 
     private sealed class Watcher(TimeSpan interval, Func<bool> tick, Action? last, CancellationToken stop)
     {

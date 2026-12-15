@@ -101,18 +101,44 @@ public sealed class ChildProcessesContractTests : IDisposable
     }
 
     [Fact]
-    public async Task ATimeoutWhoseGroupIsNeverShownGoneIsTerminationUnconfirmedNotTimedOut()
+    public async Task ADeadlineStepsOnTheJobsLaneAndReportsTimedOutOnlyOnceTheRootIsGone()
     {
         var rootId = 0;
-        var spec = HeldRoot() with { Deadline = TimeSpan.FromSeconds(2), Started = id => rootId = id };
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var spec = HeldRoot() with { Deadline = TimeSpan.FromHours(1), Started = id => { rootId = id; started.SetResult(); } };
+        using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        job.Lane = lane;
+
+        var run = new ChildProcesses(job).RunAsync(spec, CancellationToken.None);
+        await started.Task.WaitAsync(BoundedWait);
+        lane.Advance(TimeSpan.FromMinutes(59));
+        Assert.False(run.IsCompleted);
+        lane.Advance(TimeSpan.FromMinutes(1));
+        var outcome = await run.WaitAsync(BoundedWait);
+
+        Assert.Equal(TimeSpan.FromHours(1), Assert.IsType<ProcessOutcome.TimedOut>(outcome).Deadline);
+        Assert.True(IsGone(rootId), "the root was still running when TimedOut was reported");
+    }
+
+    [Fact]
+    public async Task ATimeoutWhoseGroupIsNeverShownGoneIsTerminationUnconfirmedNotTimedOut()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var spec = HeldRoot() with { Deadline = TimeSpan.FromHours(1), Started = _ => started.TrySetResult() };
         using var inner = PanGlossContainment.CreateJob(MemoryLimitBytes);
         var job = new GatedJob(inner);
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        job.Lane = lane;
         var scope = new PanGlossCleanupScope();
-        scope.SetDeadline(Stopwatch.GetTimestamp() + 3 * Stopwatch.Frequency);
+        scope.SetDeadline(Stopwatch.GetTimestamp() + 3600L * Stopwatch.Frequency);
         using var cleanup = PanGlossCleanupScope.Use(scope);
 
         var run = new ChildProcesses(job).RunAsync(spec, CancellationToken.None);
+        await started.Task.WaitAsync(BoundedWait);
+        lane.Advance(TimeSpan.FromHours(1));
         await job.Blocked.WaitAsync(BoundedWait);
+        lane.Advance(TimeSpan.FromHours(1));
         var outcome = await run.WaitAsync(BoundedWait);
 
         Assert.IsType<ProcessOutcome.TerminationUnconfirmed>(outcome);

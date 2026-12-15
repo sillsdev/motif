@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Host.Parsimony;
 
@@ -30,8 +31,7 @@ public static partial class ParsimonyViewsQuery
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(request);
         var deadline = pageDeadline ?? DefaultPageDeadline;
-        using var page = CancellationTokenSource.CreateLinkedTokenSource(session.LeaseCancellationToken);
-        page.CancelAfter(deadline);
+        using var page = new Deadline(TimingLanes.Current, deadline, session.LeaseCancellationToken);
         var registration = session.BeginPage(page.Token);
         try
         {

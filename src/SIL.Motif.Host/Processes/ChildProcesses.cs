@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Host.Processes;
 
@@ -25,7 +26,7 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
         using (PanGlossChildren.Track(process))
         {
             Task? drained = null;
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            using var deadline = new Deadline(job.Lane, spec.Deadline ?? Timeout.InfiniteTimeSpan, cancellationToken);
             try
             {
                 spec.Started?.Invoke(process.Id);
@@ -33,7 +34,6 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
                 var error = process.ReadStandardErrorAsync();
                 var output = process.ReadStandardOutputAsync();
                 drained = Task.WhenAll(output, error);
-                if (spec.Deadline is { } allowance) deadline.CancelAfter(allowance);
                 await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
                 if (spec.WaitForGroup)
                     await job.WaitForTerminatedDescendantsAsync(process.Id, deadline.Token).ConfigureAwait(false);

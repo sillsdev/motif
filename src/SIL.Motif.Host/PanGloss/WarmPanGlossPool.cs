@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Processes;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -178,7 +179,10 @@ public sealed class WarmPanGlossPool : IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<string, Session> _sessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, PanGlossSurfaceCheck> _surfaces = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Timer _sweeper;
+    private readonly object _sweepGate = new();
+    private readonly ITimingLane _lane = TimingLanes.Current;
+    private IDisposable? _sweeper;
+    private bool _sweepClosed;
     private bool _disposed;
     private long _nextId;
 
@@ -195,7 +199,21 @@ public sealed class WarmPanGlossPool : IDisposable
         _ownsQueue = ownsQueue;
         _options = options ?? new WarmPanGlossOptions();
         var period = TimeSpan.FromMilliseconds(Math.Clamp(_options.IdleTimeout.TotalMilliseconds / 4, 25, 30_000));
-        _sweeper = new Timer(_ => SweepIdle(DateTime.UtcNow), null, period, period);
+        ArmSweeper(period);
+    }
+
+    // Each sweep re-arms the next, so no pool timer is involved and a slow sweep never overlaps itself.
+    private void ArmSweeper(TimeSpan period)
+    {
+        lock (_sweepGate)
+        {
+            if (_sweepClosed) return;
+            _sweeper = _lane.After(period, () =>
+            {
+                try { SweepIdle(DateTime.UtcNow); }
+                finally { ArmSweeper(period); }
+            });
+        }
     }
 
     /// <summary>Raised off the caller's thread when any project's state changes.</summary>
@@ -419,7 +437,11 @@ public sealed class WarmPanGlossPool : IDisposable
             all = _sessions.Values.ToArray();
             _sessions.Clear();
         }
-        _sweeper.Dispose();
+        lock (_sweepGate)
+        {
+            _sweepClosed = true;
+            _sweeper?.Dispose();
+        }
         foreach (var session in all) session.Kill(WarmSessionState.Idle, raise: false);
         PanGlossServeRequestWriter.Flush();
         if (_ownsQueue) _queue.Dispose();
@@ -600,7 +622,7 @@ public sealed class WarmPanGlossPool : IDisposable
 
         private async Task LoadAsync(PanGlossInvocationStore.Frame frame)
         {
-            using var timeout = new CancellationTokenSource(pool._options.LoadTimeout);
+            using var timeout = new Deadline(TimingLanes.Current, pool._options.LoadTimeout);
             try
             {
                 if (pool._executable is null)
@@ -706,7 +728,12 @@ public sealed class WarmPanGlossPool : IDisposable
                 _reader = reader;
                 _stderr = child.ReadStandardErrorAsync();
             }
-            _ = child.Exited.ContinueWith(_ => OnExited(child), TaskScheduler.Default);
+            _ = RealLane.Instance.Block("exit-watch", () =>
+            {
+                try { child.Exited.GetAwaiter().GetResult(); }
+                catch (Exception) { }
+                OnExited(child);
+            });
             using var registration = token.Register(() => Kill(null, raise: false));
             string? line;
             try { line = await reader.ReadLineAsync().ConfigureAwait(false); }
@@ -908,7 +935,7 @@ public sealed class WarmPanGlossPool : IDisposable
             var clock = Stopwatch.StartNew();
             using var registration = token.Register(() => Kill(WarmSessionState.Idle, raise: true));
             var timedOut = false;
-            using var deadline = new CancellationTokenSource(limit);
+            using var deadline = new Deadline(TimingLanes.Current, limit);
             using var deadlineRegistration = deadline.Token.Register(() =>
             {
                 timedOut = true;

@@ -47,6 +47,144 @@ public sealed class TimingLaneContractTests
     }
 
     [Fact]
+    public async Task ARealAfterFiresOnItsOwnNamedThreadNotThePool()
+    {
+        (bool OnPool, string? Name) fired = default;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var timer = RealLane.Instance.After(TimeSpan.FromMilliseconds(10), () =>
+        {
+            fired = (Thread.CurrentThread.IsThreadPoolThread, Thread.CurrentThread.Name);
+            done.SetResult();
+        });
+        await done.Task.WaitAsync(BoundedWait);
+
+        Assert.False(fired.OnPool);
+        Assert.Equal("mt-fire", fired.Name);
+    }
+
+    [Fact]
+    public async Task ARealAfterThatThrowsLeavesTheTimerThreadServingTheNext()
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var first = RealLane.Instance.After(TimeSpan.FromMilliseconds(5), () => throw new InvalidOperationException());
+        using var second = RealLane.Instance.After(TimeSpan.FromMilliseconds(20), done.SetResult);
+
+        await done.Task.WaitAsync(BoundedWait);
+    }
+
+    [Fact]
+    public async Task AFireThatBlocksForeverDoesNotDelayTheNextAfter()
+    {
+        var release = new ManualResetEventSlim();
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            using var first = RealLane.Instance.After(TimeSpan.FromMilliseconds(5), () => release.Wait());
+            using var next = RealLane.Instance.After(TimeSpan.FromMilliseconds(30), second.SetResult);
+
+            await second.Task.WaitAsync(BoundedWait);
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
+    public async Task ADelayPastTheLongestWaitThrowsNothingAndLeavesTheTimerServing()
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var longest = RealLane.Instance.After(TimeSpan.FromSeconds(4_294_967), () => { });
+        using var next = RealLane.Instance.After(TimeSpan.FromMilliseconds(10), done.SetResult);
+
+        await done.Task.WaitAsync(BoundedWait);
+    }
+
+    [Fact]
+    public void ADisposedAfterNoLongerHoldsItsAction()
+    {
+        var held = NewHeldTarget(out var timer);
+        timer.Dispose();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(held.IsAlive);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference NewHeldTarget(out IDisposable timer)
+    {
+        var target = new object();
+        timer = RealLane.Instance.After(TimeSpan.FromHours(1), () => GC.KeepAlive(target));
+        return new WeakReference(target);
+    }
+
+    [Fact]
+    public void ADisposedAfterNeverFires()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        var fired = 0;
+
+        lane.After(TimeSpan.FromSeconds(5), () => fired++).Dispose();
+        lane.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(0, fired);
+    }
+
+    [Fact]
+    public void ASteppedAfterFiresOnceWhenItsDelayHasPassed()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        var fired = 0;
+
+        using var timer = lane.After(TimeSpan.FromSeconds(5), () => fired++);
+        lane.Advance(TimeSpan.FromSeconds(4));
+        Assert.Equal(0, fired);
+        lane.Advance(TimeSpan.FromSeconds(1));
+        lane.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, fired);
+    }
+
+    [Fact]
+    public void AnAfterWithNoDelayFiresAtOnceOnTheCaller()
+    {
+        var fired = false;
+
+        using var timer = RealLane.Instance.After(TimeSpan.Zero, () => fired = true);
+
+        Assert.True(fired);
+    }
+
+    [Fact]
+    public void ADeadlineCancelsItsTokenWhenItsDelayHasPassed()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var parent = new CancellationTokenSource();
+        using var deadline = new Deadline(lane, TimeSpan.FromSeconds(3), parent.Token);
+
+        lane.Advance(TimeSpan.FromSeconds(2));
+        Assert.False(deadline.IsCancellationRequested);
+        lane.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(deadline.IsCancellationRequested);
+        Assert.False(parent.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void ADeadlineFollowsItsParentAndAnInfiniteOneNeverFires()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var parent = new CancellationTokenSource();
+        using var deadline = new Deadline(lane, Timeout.InfiniteTimeSpan, parent.Token);
+
+        lane.Advance(TimeSpan.FromDays(30));
+        Assert.False(deadline.IsCancellationRequested);
+        parent.Cancel();
+        Assert.True(deadline.IsCancellationRequested);
+    }
+
+    [Fact]
     public async Task ABlockThatThrowsFaultsItsTask()
     {
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -26,6 +27,9 @@ public abstract class PanGlossContainmentJob : IDisposable
     /// <summary>Stops the process and the descendants covered by this job's controls.</summary>
     public abstract void Terminate(PanGlossChildProcess process);
 
+    /// <summary>Where this job's deadlines run; a test steps its own lane.</summary>
+    internal ITimingLane Lane { get; set; } = TimingLanes.Current;
+
     private static readonly TimeSpan TerminationBudget = TimeSpan.FromSeconds(5);
 
     private readonly List<(PanGlossChildProcess Process, int Id)> _started = [];
@@ -49,8 +53,7 @@ public abstract class PanGlossContainmentJob : IDisposable
             try { running = !process.HasExited; }
             catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException) { running = true; }
             if (!running) continue;
-            using var deadline = new CancellationTokenSource(
-                PanGlossCleanupScope.Current?.Limit(TerminationBudget) ?? TerminationBudget);
+            using var deadline = new Deadline(Lane, PanGlossCleanupScope.Current?.Limit(TerminationBudget) ?? TerminationBudget);
             try
             {
                 Terminate(process);
@@ -69,7 +72,7 @@ public abstract class PanGlossContainmentJob : IDisposable
     internal async Task TerminateAndConfirmAsync(PanGlossChildProcess process, Task? outputDrained = null)
     {
         var scope = PanGlossCleanupScope.Current;
-        using var deadline = new CancellationTokenSource(scope?.Limit(TerminationBudget) ?? TerminationBudget);
+        using var deadline = new Deadline(Lane, scope?.Limit(TerminationBudget) ?? TerminationBudget);
         try
         {
             Terminate(process);

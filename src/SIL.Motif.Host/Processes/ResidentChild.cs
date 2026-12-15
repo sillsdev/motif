@@ -1,4 +1,5 @@
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Host.Processes;
 
@@ -52,7 +53,7 @@ internal sealed class ResidentChild : IDisposable
         try
         {
             await _process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            using (var containment = new CancellationTokenSource(ContainmentWait))
+            using (var containment = new Deadline(_job.Lane, ContainmentWait))
                 await _process.WaitForContainmentAsync(containment.Token).ConfigureAwait(false);
             // A survivor would hold a job-wide wait open forever, so the group is ended and confirmed within the budget.
             await _job.TerminateAndConfirmAsync(_process).ConfigureAwait(false);
@@ -76,12 +77,13 @@ internal sealed class ResidentChild : IDisposable
     private async Task<bool> StopCoreAsync(TimeSpan grace)
     {
         _job.Terminate(_process);
+        using var deadline = new Deadline(_job.Lane, grace);
         try
         {
-            await Exited.WaitAsync(grace).ConfigureAwait(false);
+            await Exited.WaitAsync(deadline.Token).ConfigureAwait(false);
             return GroupConfirmedGone;
         }
-        catch (TimeoutException) { return false; }
+        catch (OperationCanceledException) { return false; }
     }
 
     public void Dispose()
