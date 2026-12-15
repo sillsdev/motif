@@ -183,7 +183,7 @@ internal static class StoppedWordRetryRunner
                     string.Empty, string.Join('\n', rows)) { Failure = reason,
                         SecondPassWorkLimit = secondPass?.PerWordParserWorkLimit,
                         SecondPassSeconds = secondPass is null ? null : System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds },
-            }, screenedIndices, null);
+            }, screenedIndices);
         }
     }
 

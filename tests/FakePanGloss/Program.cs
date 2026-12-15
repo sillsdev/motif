@@ -40,7 +40,6 @@ internal static class Program
     internal const string VersionFileName = "_fake-pangloss-version";
 
     private const string DescribeOmissionsFileName = "_fake-pangloss-describe-omissions.json";
-    private const string AdditionalStatsFlagsFileName = "_fake-pangloss-additional-stats-flags.json";
 
     /// <summary>Beside a copy of the fake, asks it to log every command it runs to <see cref="InvocationsFileName"/>.</summary>
     internal const string RecordInvocationsSentinel = "_fake-pangloss-record-invocations";
@@ -69,17 +68,13 @@ internal static class Program
         new("phonology-examples", ["grammar", "request.json"], [new("--out", true)], RunPhonologyExamples),
         new("batch", ["grammar", "words.txt"],
             [new("--out", true), new("--word-timeout-ms", true), new("--work-cap", true), new("--capture-cap-mib", true), new("--threads", true),
-                new("--stats", false), new("--work-columns", false),
-                new("--cache", true), new("--analyses", true), new("--stats-manifest", true)], RunBatch),
+                new("--work-columns", false), new("--analyses", true)], RunBatch),
         new("screen", ["grammar", "wordforms.tsv"],
             [new("--out", true), new("--summary-out", true), new("--query", true)], RunScreen),
         new("facts", ["snapshot.json"],
-            [new("--out", true), new("--context", true), new("--stats", true),
-                new("--stats-manifest", true), new("--light", false), new("--json", false)], RunFacts),
+            [new("--out", true), new("--context", true), new("--light", false), new("--json", false)], RunFacts),
         new("import", ["project.fwdata"], [new("--out", true)], RunImport),
         new("generate", ["grammar", "root-morpheme-id?", "other-morpheme-id..."], [new("--requests", true), new("--out", true)], RunGenerateBatch),
-        new("stats", ["project-or-grammar"],
-            [new("--cache", true), new("--group", true), new("--json", false)], RunStats),
         new("parse", ["grammar", "word"],
             [new("--trace", true), new("--json", false), new("--trace-details", false),
                 new("--work-cap", true), new("--trace-rejections", true), new("--trace-max-paths", true), new("--rule-costs", true)], RunParse),
@@ -130,7 +125,7 @@ internal static class Program
         if (args is ["--crash-unhandled"]) throw new InvalidOperationException("The fake parser was told to crash.");
         if (args.Length == 0)
         {
-            Console.Error.WriteLine("usage: pangloss <batch|import|stats> ...");
+            Console.Error.WriteLine("usage: pangloss <batch|import> ...");
             return 64;
         }
         var command = args[0] == "--describe" ? null : Dispatch.FirstOrDefault(command => command.Name == args[0]);
@@ -236,10 +231,6 @@ internal static class Program
         var omissions = File.Exists(omissionsPath)
             ? (JsonSerializer.Deserialize<string[]>(File.ReadAllText(omissionsPath)) ?? []).ToHashSet(StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
-        var additionalStatsFlagsPath = Path.Combine(AppContext.BaseDirectory, AdditionalStatsFlagsFileName);
-        var additionalStatsFlags = File.Exists(additionalStatsFlagsPath)
-            ? JsonSerializer.Deserialize<Flag[]>(File.ReadAllText(additionalStatsFlagsPath)) ?? []
-            : [];
 
         Console.WriteLine(JsonSerializer.Serialize(new
         {
@@ -254,7 +245,6 @@ internal static class Program
                 applicationId = FactsArtifact.ApplicationId,
                 contextSchema = FactsArtifact.ContextSchema,
                 contextSchemaVersion = FactsArtifact.ContextVersion,
-                statsManifestVersion = 3,
             },
             commands = Dispatch.Where(command => !omissions.Contains(command.Name))
                 .Where(command => command.Name != "phonology-examples" ||
@@ -265,7 +255,7 @@ internal static class Program
                 summary = "Controlled test implementation of " + command.Name,
                 hidden = false,
                 positionals = command.Positionals,
-                flags = (command.Name == "stats" ? command.Flags.Concat(additionalStatsFlags) : command.Flags)
+                flags = command.Flags
                     .Where(flag => !omissions.Contains(command.Name + " " + flag.Name)).Select(flag => new
                 {
                     name = flag.Name,
@@ -293,7 +283,7 @@ internal static class Program
 
     private static int Unrecognised(string command)
     {
-        Console.Error.WriteLine($"usage: pangloss <batch|import|stats> ... (got '{command}')");
+        Console.Error.WriteLine($"usage: pangloss <batch|import> ... (got '{command}')");
         return 64;
     }
 
@@ -331,22 +321,20 @@ internal static class Program
         return 0;
     }
 
-    // batch <project> <words.txt> <out.tsv> [--word-timeout-ms N] [--threads N] [--stats] [--cache <path>]
+    // batch <project> <words.txt> <out.tsv> [--word-timeout-ms N] [--threads N]
     private static int RunBatch(string[] args)
     {
         if (args.Length < 5 || !args.Contains("--out"))
         {
             Console.Error.WriteLine(
-                "usage: pangloss batch <grammar> <words.txt> --out <out.tsv> [--word-timeout-ms N] [--threads N] [--stats] [--cache <path>]");
+                "usage: pangloss batch <grammar> <words.txt> --out <out.tsv> [--word-timeout-ms N] [--threads N]");
             WriteError("batch", "usage", "batch needs a grammar, a words file and --out.", "See pangloss batch --help.");
             return 2;
         }
         var projectPath = args[1];
         var wordsPath = args[2];
         var outPath = string.Empty;
-        string? cachePath = null;
         string? analysesPath = null;
-        string? statsManifestPath = null;
         var wordTimeoutMs = 0;
         var workCap = "20000000";
         var workColumns = args.Contains("--work-columns");
@@ -356,9 +344,7 @@ internal static class Program
             else if (args[i] == "--word-timeout-ms" && i + 1 < args.Length)
                 int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out wordTimeoutMs);
             else if (args[i] == "--work-cap" && i + 1 < args.Length) workCap = args[++i];
-            else if (args[i] == "--cache" && i + 1 < args.Length) cachePath = args[++i];
             else if (args[i] == "--analyses" && i + 1 < args.Length) analysesPath = args[++i];
-            else if (args[i] == "--stats-manifest" && i + 1 < args.Length) statsManifestPath = args[++i];
         }
         var directory = Path.GetDirectoryName(Path.GetFullPath(projectPath));
         RecordArgv(directory, args);
@@ -448,19 +434,6 @@ internal static class Program
                 }
                 else File.WriteAllText(outPath, BatchTsv(behaviour, words, workColumns));
                 if (analysesPath is not null) File.WriteAllText(analysesPath, BatchMorphology(behaviour, words));
-                if (cachePath is not null)
-                {
-                    var statisticsMode = recovered ? behaviour.RetryStatisticsMode : "present";
-                    if (statisticsMode == "malformed") File.WriteAllText(cachePath, "not a statistics database");
-                    else if (statisticsMode != "absent")
-                        StatsCache.Write(cachePath, words.Where(word => !string.IsNullOrWhiteSpace(word)).Select(word =>
-                        {
-                            var known = behaviour.Words.FirstOrDefault(item => item.Word == word);
-                            return new StatsCache.WordRow(word, known?.Attempts ?? 1, known?.Passes ?? 1, known?.ParserWork);
-                        }).ToArray());
-                }
-                if (statsManifestPath is not null && behaviour.Mode != "noStatsManifest")
-                    File.WriteAllText(statsManifestPath, "{\"schema\":\"pangloss.batch-stats-manifest\",\"schemaVersion\":3}");
                 if (recovered && behaviour.RetryStandardError is { } retryError) Console.Error.Write(retryError);
                 if (!recovered && behaviour.FirstPassStandardError is { } firstPassError) Console.Error.Write(firstPassError);
                 return behaviour.ExitCode;
@@ -538,44 +511,6 @@ internal static class Program
         }
     }
 
-    private static int RunStats(string[] args)
-    {
-        if (args.Length < 4 || args[2] != "--cache")
-        {
-            Console.Error.WriteLine("usage: pangloss stats <grammarPath> --cache <cachePath> [-- <forwarded>...]");
-            return 64;
-        }
-
-        var grammarPath = args[1];
-        var forwarded = args[4..];
-        var directory = Path.GetDirectoryName(Path.GetFullPath(grammarPath));
-        RecordArgv(directory, args);
-        var behaviour = Behaviour.Read(directory, "stats");
-
-        if (behaviour.HeartbeatPath is { } heartbeat) return Tick(heartbeat, behaviour.ProcessIdPath);
-
-        if (behaviour.DelayMilliseconds > 0)
-            Thread.Sleep(behaviour.DelayMilliseconds);
-
-        if (behaviour.Mode == "fail")
-        {
-            var failure = behaviour.StandardError ?? "the fake parser was told to fail";
-            Console.Error.WriteLine(failure);
-            var failExit = behaviour.ExitCode == 0 ? 1 : behaviour.ExitCode;
-            if (failExit is 2 or 3) WriteError(args[0], failExit == 2 ? "usage" : "missing_prerequisite", failure, "See pangloss --help.");
-            return failExit;
-        }
-
-        // The fake alone interprets forwarded filters to build the predictable stats output.
-        var jsonl = Array.IndexOf(forwarded, "--json") >= 0;
-        var groupIndex = Array.IndexOf(forwarded, "--group");
-        var wordGroup = (groupIndex >= 0 && groupIndex + 1 < forwarded.Length
-            && forwarded[groupIndex + 1] == "word") || Array.IndexOf(forwarded, "--group=word") >= 0;
-
-        Console.Out.Write(wordGroup && jsonl ? StatsWordJsonl(behaviour) : jsonl ? StatsJsonl(behaviour) : StatsText(behaviour));
-        return behaviour.ExitCode;
-    }
-
     private static int RunFacts(string[] args)
     {
         if (args.Length < 2)
@@ -586,8 +521,6 @@ internal static class Program
         RecordArgv(directory, args);
         var outputPath = default(string);
         var contextPath = default(string);
-        var statsPath = default(string);
-        var statsManifestPath = default(string);
         var json = false;
         var light = false;
         for (var index = 2; index < args.Length; index++)
@@ -605,14 +538,6 @@ internal static class Program
                     if (++index == args.Length) return FailFacts("invalid_context", "--context requires a path");
                     contextPath = args[index];
                     break;
-                case "--stats":
-                    if (++index == args.Length) return FailFacts("invalid_context", "--stats requires a path");
-                    statsPath = args[index];
-                    break;
-                case "--stats-manifest":
-                    if (++index == args.Length) return FailFacts("invalid_context", "--stats-manifest requires a path");
-                    statsManifestPath = args[index];
-                    break;
                 case "--json":
                     json = true;
                     break;
@@ -622,8 +547,6 @@ internal static class Program
         }
         if (outputPath is null) return FailFacts("invalid_context", "--out is required");
         if (contextPath is null) return FailFacts("invalid_context", "--context is required");
-        if ((statsPath is null) != (statsManifestPath is null))
-            return FailFacts("invalid_context", "--stats and --stats-manifest must be supplied together");
         if (Path.GetExtension(snapshotPath) != ".json")
             return FailFacts("unsupported_facts_source", "facts accepts only current pg-snapshot JSON input");
         if (SamePath(snapshotPath, outputPath) || SamePath(contextPath, outputPath))
@@ -1078,15 +1001,6 @@ internal static class Program
         File.WriteAllText(Path.Combine(directory, ArgvFileName), serialized);
         File.WriteAllText(Path.Combine(directory, EnvironmentFileName), JsonSerializer.Serialize(
             Environment.GetEnvironmentVariables().Keys.Cast<string>().OrderBy(name => name)));
-        if (Path.GetFileName(directory).StartsWith("motif-stats-replay-", StringComparison.Ordinal))
-            WriteSharedTempArgv(serialized);
-    }
-
-    // A shared temp directory is written by every suite's fakes at once; only a private TEMP ever reads it back.
-    private static void WriteSharedTempArgv(string serialized)
-    {
-        try { File.WriteAllText(Path.Combine(Path.GetTempPath(), ArgvFileName), serialized); }
-        catch (IOException) { }
     }
 
     private static string GrammarJson(Behaviour behaviour) =>
@@ -1105,38 +1019,6 @@ internal static class Program
         project = new { name = "Fake project" },
         conversionProvenance = new { schemaVersion = 1, sourceInventoryStatus = "synthetic" },
     });
-
-    private static string StatsText(Behaviour behaviour) =>
-        "group    key             count" + Environment.NewLine +
-        $"word     {behaviour.Words[0].Word,-15} 3" + Environment.NewLine +
-        "word     beta            1" + Environment.NewLine;
-
-    private static string StatsJsonl(Behaviour behaviour) =>
-        JsonSerializer.Serialize(new { group = "word", key = behaviour.Words[0].Word, count = 3 }) +
-        Environment.NewLine +
-        JsonSerializer.Serialize(new { group = "word", key = "beta", count = 1 }) + Environment.NewLine;
-
-    // Mirrors the real `stats --group word --json` shape: one meta line, then one row per word.
-    private static string StatsWordJsonl(Behaviour behaviour)
-    {
-        var lines = new List<string>
-        {
-            JsonSerializer.Serialize(new { schema = "pangloss.stats", schemaVersion = 1, meta = true, orientation = "word" }),
-        };
-        foreach (var word in behaviour.Words)
-        {
-            lines.Add(JsonSerializer.Serialize(new
-            {
-                form = word.Word,
-                elapsed_ns = 3_000_000,
-                attempts = word.Attempts ?? 0,
-                passes = word.Passes ?? 0,
-                capped = word.Outcome is "capped" or "memory-capped",
-                timed_out = word.Outcome == "timed-out",
-            }));
-        }
-        return string.Join(Environment.NewLine, lines) + Environment.NewLine;
-    }
 
     /// Ticks forever so a caller can prove that cancelling it actually stops the process.
     private static int Tick(string heartbeatPath, string? processIdPath)
@@ -1181,7 +1063,6 @@ internal static class Program
         // Facts only: a pause before the first heartbeat, standing in for a loaded host's slow process start.
         public int StartupDelayMilliseconds { get; init; }
         public bool StreamProgress { get; init; }
-        public string RetryStatisticsMode { get; init; } = "present";
         public string? RetryStandardError { get; init; }
         public string? FirstPassStandardError { get; init; }
         public string? HeartbeatPath { get; init; }
