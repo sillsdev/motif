@@ -111,7 +111,6 @@ if ($null -ne $seedProducerRaw -and $seedProducerRaw -ne '' -and $seedProducerRa
 $seedProducer = $seedProducerRaw -eq '1'
 $runClock = [Diagnostics.Stopwatch]::StartNew()
 $script:runExit = $null
-$script:admission = $null
 $script:admitWait = 0.0
 $script:buildSeconds = 0.0
 # Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
@@ -370,11 +369,9 @@ function Invoke-StampedBuild {
     Complete-MotifGate $buildGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
 }
 
-# Lease the MSBuild nodes the restore and compile run, until the compile ends.
-$leaseNodes = if ($buildNodes -gt 0) { $buildNodes } else { [Environment]::ProcessorCount }
-Write-Step 'admission lease'
-$script:admission = Enter-MotifAdmission -Jobs $leaseNodes
-$script:admitWait = $script:admission.WaitSeconds
+# Wait for admission before the restore and compile start.
+Write-Step 'admission'
+$script:admitWait = Wait-MotifAdmission
 $buildClock = [Diagnostics.Stopwatch]::StartNew()
 foreach ($buildTarget in $buildTargets) {
     $targetName = if ($Project) { [IO.Path]::GetFileNameWithoutExtension($buildTarget) } else { 'Motif.sln' }
@@ -389,7 +386,6 @@ if ($Project) {
 }
 
 $script:buildSeconds = [Math]::Round($buildClock.Elapsed.TotalSeconds, 1)
-Exit-MotifAdmission $script:admission
 if (-not $IsWindows) {
     Write-Step 'SIL ICU beside the product and test hosts'
     if (-not (Copy-MotifStagedIcu -RepoRoot $repoRoot -Configuration $Configuration)) {
@@ -486,7 +482,6 @@ Write-Host "Build OK: $hygieneText, restore, $targetText compiles$gateText." -Fo
 Exit-Run 0
 }
 finally {
-    Exit-MotifAdmission $script:admission
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
         mode = 'build'; target = $targetText; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
         admitWaitSeconds = $script:admitWait; buildSeconds = $script:buildSeconds

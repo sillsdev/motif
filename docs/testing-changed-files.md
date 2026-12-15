@@ -172,9 +172,10 @@ added nothing measurable. `build.ps1` ends the server on that pipe in a `finally
 
 ## Waits, leases and receipts
 
-`build.ps1` leases its MSBuild node count with `stile admit --lease --hold-pid` around restore and compile; `test.ps1` waits for a
-machine-wide test slot first (`MOTIF_TEST_SLOTS` unchanged) and then leases one job per concurrent test process, so a lease is never
-held while waiting for a slot. The wait for admission ends after `MOTIF_ADMIT_MAX_WAIT_SECONDS` (default 7200); `MOTIF_ADMIT=0` skips
-it when an outer scheduler already leased the run. Every restore and every build or test run appends a JSON line under
+Admission is priority class plus CPU and memory pressure plus disk floors; there is no build-job count. `build.ps1` runs plain
+`stile admit` before restore and compile, and `test.ps1` waits for a machine-wide test slot first (`MOTIF_TEST_SLOTS` unchanged) and then
+runs `stile admit` before the test processes start. Exit 0 starts the run and exit 10 waits (the scripts loop every 15 s); nothing is
+reserved. The wait ends after `MOTIF_ADMIT_MAX_WAIT_SECONDS` (default 7200); `MOTIF_ADMIT=0` skips it when an outer scheduler such as
+`stile run --class normal -- <cmd>` already admitted the run. Every restore and every build or test run appends a JSON line under
 `<git common dir>/motif-build-receipts/` (`restore.jsonl`, `runs.jsonl`, each trimmed to its newest 1000 lines past 2000);
 `pwsh tools/Get-BuildReceipts.ps1` prints the median and p90.

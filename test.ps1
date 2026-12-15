@@ -57,8 +57,8 @@
   restore, tool environment, resource sizing, test artifact plan, process hygiene, release version, publication
   policy, capture screens); a run without -Project is the full run that CI and landing batches use, and runs them.
 
-  Order of waits: the test slot first, then `stile admit --lease` for the test processes (MOTIF_ADMIT=0 skips the admit). The
-  lease is never held while waiting for a slot; the slot is held while waiting for admission.
+  Order of waits: the test slot first, then plain `stile admit` before the test processes start (MOTIF_ADMIT=0 skips the admit). The
+  slot is held while waiting for admission.
 
   A filtered run waits for a machine-wide test slot too. MOTIF_TEST_SLOTS=0 skips the wait when an outside
   scheduler already admits runs.
@@ -224,7 +224,6 @@ Set-MotifBuildProcessPolicy
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
 $runClock = [Diagnostics.Stopwatch]::StartNew()
 $script:runExit = $null
-$script:admission = $null
 $script:admitWait = 0.0
 $script:buildSeconds = 0.0
 $script:testSeconds = 0.0
@@ -606,9 +605,8 @@ if ($runShardLabels) {
 $phaseClocks['test slot wait'] = [Diagnostics.Stopwatch]::StartNew()
 $testSlot = Enter-MotifTestSlot -Directory $testSlotDirectory
 Write-PhaseDuration 'test slot wait'
-# Lease one job per concurrent test process until they end.
-$script:admission = Enter-MotifAdmission -Jobs $projectConcurrency
-$script:admitWait = $script:admission.WaitSeconds
+# Wait for admission before the test processes start.
+$script:admitWait = Wait-MotifAdmission
 
 # build.ps1 stages the pinned parser beside the tests; use it unless the caller named one explicitly.
 if (-not $env:MOTIF_PANGLOSS_EXE) {
@@ -1002,7 +1000,6 @@ if ($BuildMap) {
 }
 Write-PhaseDuration 'whole gate'
 $script:testSeconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
-Exit-MotifAdmission $script:admission
 
 # A map build that only had failing tests is complete: those classes are flagged always-selected in the map.
 if ($failed -and $BuildMap -and $AllowFailedTests -and $incompleteCoverage.Count -eq 0 -and -not $regressionFailed) {
@@ -1027,7 +1024,6 @@ else { Write-Host 'Tests OK: Unit+Integration subset; default run is not a merge
 Exit-Run 0
 }
 finally {
-    Exit-MotifAdmission $script:admission
     if ($testSlot) { $testSlot.Dispose() }
     if ($IsLinux) { Remove-MotifLinuxScratchRoot -Directory $testTemporaryDirectory }
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
