@@ -1,8 +1,8 @@
 {
-  "version": "0.39.31",
+  "version": "0.41.0",
   "source": "rust/crates/pg-rules/src/trace.rs",
-  "commit": "741a359a44916091a8841f24548b21f496e3faa8",
-  "provenance": "annotated v0.39.31 source tag",
+  "commit": "7729b72788d412c219535b0b34b30db431ac23fc",
+  "provenance": "annotated v0.41.0 source tag",
   "codes": [
     "ObligatorySyntacticFeatures",
     "AllomorphCoOccurrenceRules",
