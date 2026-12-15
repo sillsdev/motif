@@ -11,7 +11,7 @@ needs the words the product defines, which a test dumps from the product's assem
 ```
 MOTIF_DUMP_STORED_SHAPES_ALLOWLIST=/tmp/shape-allow dotnet test tests/SIL.Motif.Tests.Commands \
   --filter "FullyQualifiedName~StoredShapeHygieneTests.TheAllowlistComesFromTheProductsOwnDefinitions"
-systemd-run --user --scope -p MemoryMax=4G -- dotnet tools/StoredShapes/stored-shapes.cs -- \
+stile run --class background --name stored-shapes --memory-max 4G -- dotnet tools/StoredShapes/stored-shapes.cs -- \
   --allowed-values /tmp/shape-allow/allowed-values.txt --allowed-keys /tmp/shape-allow/allowed-keys.txt \
   --store <copy.motif.db> [--store <another copy>] --out tests/SIL.Motif.Tests.Commands/Store/StoredShapes
 ```
