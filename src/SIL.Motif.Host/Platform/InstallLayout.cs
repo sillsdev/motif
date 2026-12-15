@@ -57,6 +57,10 @@ public static class InstallLayout
     public static string ConfigFolder(Func<string, string?> environment, string home, params string[] application) =>
         ConfigFolder(environment, home, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), application);
 
+    /// <summary><see cref="ConfigFolder(Func{string, string?}, string, string[])"/> read from the process environment.</summary>
+    public static string ConfigFolder(string home, params string[] application) =>
+        ConfigFolder(name => Environment.GetEnvironmentVariable(name), home, application);
+
     internal static string ConfigFolder(
         Func<string, string?> environment, string home, bool windows, bool macOs, params string[] application)
     {

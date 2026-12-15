@@ -63,7 +63,7 @@ internal sealed class MotifAssistantClientLifecycle : IMotifAssistantClientLifec
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var path = Path.Combine(
-            InstallLayout.ConfigFolder(Environment.GetEnvironmentVariable, home, "Claude"), "claude_desktop_config.json");
+            InstallLayout.ConfigFolder(home, "Claude"), "claude_desktop_config.json");
         if (!File.Exists(path)) return;
         var root = JsonNode.Parse(File.ReadAllText(path))?.AsObject();
         var server = root?["mcpServers"]?["motif"]?.AsObject();

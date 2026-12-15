@@ -35,7 +35,7 @@ internal static class InstallRegistration
             : OperatingSystem.IsMacOS()
                 ? InstallLayout.MacBundleCliPath(installDirectory)
                 : InstallLayout.CliPath(AppContext.BaseDirectory);
-        var configDirectory = InstallLayout.ConfigFolder(Environment.GetEnvironmentVariable, home, "SIL", "Motif");
+        var configDirectory = InstallLayout.ConfigFolder(home, "SIL", "Motif");
 
         RegisterUnix(installDirectory, cliPath, Path.Combine(configDirectory, "install.json"), shimPath, appImagePath);
         if (appImagePath is not null)
@@ -50,7 +50,7 @@ internal static class InstallRegistration
 
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var shimPath = InstallLayout.UserShimPath(home);
-        var configDirectory = InstallLayout.ConfigFolder(Environment.GetEnvironmentVariable, home, "SIL", "Motif");
+        var configDirectory = InstallLayout.ConfigFolder(home, "SIL", "Motif");
         if (OperatingSystem.IsLinux())
             LinuxDesktopEntry.Remove(LinuxDesktopEntry.DataHome(home));
         return UnregisterUnix(Path.Combine(configDirectory, "install.json"), shimPath)
