@@ -648,8 +648,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task MeasureCountsTwoSpellingsOfOneWordAsOneWord()
     {
-        // The count is reported before any store or runner work, so cancelling at that report makes the test
-        // wait on the report itself and own no project, baseline or clock.
+        // The count is reported before any store work, so cancelling at that report leaves nothing to wait on.
         using var cancellation = new CancellationTokenSource();
         var totals = new List<int>();
         var progress = new ImmediateProgress(report =>
