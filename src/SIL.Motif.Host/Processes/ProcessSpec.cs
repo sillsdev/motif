@@ -16,6 +16,12 @@ internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Argu
 
     internal string? WorkingDirectory { get; init; }
 
+    /// <summary>Variables dropped from an inherited environment.</summary>
+    internal IReadOnlyList<string> EnvironmentRemove { get; init; } = [];
+
+    /// <summary>Variables set over an inherited environment.</summary>
+    internal IReadOnlyDictionary<string, string>? EnvironmentSet { get; init; }
+
     /// <summary>Wall-clock allowance for <see cref="ChildProcesses.RunAsync"/>; null means none.</summary>
     internal TimeSpan? Deadline { get; init; }
 
@@ -36,6 +42,9 @@ internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Argu
             CreateNoWindow = true,
         };
         if (Environment == ProcessEnvironment.PanGlossAllowlist) PanGloss.PanGlossProcessEnvironment.Configure(startInfo);
+        foreach (var name in EnvironmentRemove) startInfo.Environment.Remove(name);
+        if (EnvironmentSet is not null)
+            foreach (var (name, value) in EnvironmentSet) startInfo.Environment[name] = value;
         if (WorkingDirectory is not null) startInfo.WorkingDirectory = WorkingDirectory;
         foreach (var argument in Arguments) startInfo.ArgumentList.Add(argument);
         return startInfo;

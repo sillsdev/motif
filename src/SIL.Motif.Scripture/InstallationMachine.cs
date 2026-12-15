@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
+using SIL.Motif.Host.Processes;
 
 namespace SIL.Motif.Scripture;
 
@@ -77,23 +78,13 @@ public sealed record InstallationMachine(string HostName, string UserName, strin
         try
         {
             if (!File.Exists(ioreg)) return (null, NoMachineId);
-            var start = new ProcessStartInfo(ioreg)
+            var outcome = ToolProcess.Run(new ProcessSpec(ioreg, ["-rd1", "-c", "IOPlatformExpertDevice"])
             {
-                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
-            };
-            foreach (var argument in new[] { "-rd1", "-c", "IOPlatformExpertDevice" }) start.ArgumentList.Add(argument);
-            start.Environment.Remove("ICU_DATA");
-            using var process = Process.Start(start);
-            if (process is null) return (null, NoMachineId);
-            var output = process.StandardOutput.ReadToEndAsync();
-            _ = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(TimeSpan.FromSeconds(10)))
-            {
-                try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                return (null, NoMachineId);
-            }
-            var match = Regex.Match(output.GetAwaiter().GetResult(), "\"IOPlatformUUID\"\\s*=\\s*\"([^\"]+)\"");
-            return process.ExitCode == 0 && match.Success ? (match.Groups[1].Value, "IOPlatformUUID") : (null, NoMachineId);
+                Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA"], Deadline = TimeSpan.FromSeconds(10),
+            });
+            if (outcome is not ProcessOutcome.Exited { ExitCode: 0 } exited) return (null, NoMachineId);
+            var match = Regex.Match(exited.StandardOutput, "\"IOPlatformUUID\"\\s*=\\s*\"([^\"]+)\"");
+            return match.Success ? (match.Groups[1].Value, "IOPlatformUUID") : (null, NoMachineId);
         }
         catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {

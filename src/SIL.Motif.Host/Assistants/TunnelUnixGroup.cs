@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SIL.Motif.Host.Processes;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -213,23 +214,19 @@ public static partial class TunnelUnixGroup
             }
             return false;
         }
-        var start = new ProcessStartInfo("/bin/ps")
+        var psId = 0;
+        var outcome = ToolProcess.Run(new ProcessSpec("/bin/ps", ["-A", "-o", "pid=,pgid=,stat="])
         {
-            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
-        };
-        start.ArgumentList.Add("-A");
-        start.ArgumentList.Add("-o");
-        start.ArgumentList.Add("pid=,pgid=,stat=");
-        start.Environment.Remove("ICU_DATA");
-        using var ps = Process.Start(start) ?? throw new InvalidOperationException();
-        var output = ps.StandardOutput.ReadToEnd();
-        var error = ps.StandardError.ReadToEnd();
-        ps.WaitForExit();
-        if (ps.ExitCode != 0) throw new IOException("Could not inspect tunnel process groups: " + error);
-        foreach (var line in output.Split('\n'))
+            Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA"], Deadline = TimeSpan.FromSeconds(10),
+            Started = id => psId = id,
+        });
+        if (outcome is not ProcessOutcome.Exited { ExitCode: 0 } exited)
+            throw new IOException("Could not inspect tunnel process groups: " +
+                (outcome is ProcessOutcome.Exited failed ? failed.StandardError : outcome.GetType().Name));
+        foreach (var line in exited.StandardOutput.Split('\n'))
         {
             var fields = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            if (fields.Length >= 3 && int.TryParse(fields[0], out var pid) && pid != excludePid && pid != ps.Id &&
+            if (fields.Length >= 3 && int.TryParse(fields[0], out var pid) && pid != excludePid && pid != psId &&
                 int.TryParse(fields[1], out var group) && group == groupId && !fields[2].StartsWith('Z')) return true;
         }
         return false;

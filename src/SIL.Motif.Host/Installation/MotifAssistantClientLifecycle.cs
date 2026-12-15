@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using SIL.Motif.Host.Output;
+using SIL.Motif.Host.Processes;
 
 namespace SIL.Motif.Host.Installation;
 
@@ -86,26 +87,10 @@ internal sealed class MotifAssistantClientLifecycle : IMotifAssistantClientLifec
     private static void Run(string commandName, IReadOnlyList<string> arguments)
     {
         var command = FindOnPath(commandName) ?? throw new IOException($"{commandName} is not available on PATH.");
-        var start = new ProcessStartInfo(command)
+        ToolProcess.RunToSuccess(commandName, new ProcessSpec(command, arguments)
         {
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new IOException($"Could not start {commandName}.");
-        process.StandardInput.Close();
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(30000))
-        {
-            process.Kill(entireProcessTree: true);
-            process.WaitForExit();
-            throw new IOException($"{commandName} did not exit within 30 seconds.");
-        }
-        if (process.ExitCode != 0)
-            throw new IOException($"{commandName} exited with {process.ExitCode}: {error.GetAwaiter().GetResult()}{output.GetAwaiter().GetResult()}");
+            Environment = ProcessEnvironment.Inherit, Deadline = TimeSpan.FromSeconds(30),
+        });
     }
 
     private static string? FindOnPath(string name)

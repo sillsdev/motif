@@ -26,6 +26,10 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
     private readonly UnixCgroup? _cgroup;
     private readonly string? _captureDirectory;
     private readonly HashSet<int> _processGroups = [];
+    private readonly object _groupsGate = new();
+
+    /// <summary>The signal call; a test swaps it to see which groups are signalled.</summary>
+    internal Func<int, int, int> Signal { get; set; } = UnixNative.Kill;
     private bool _disposed;
 
     internal UnixPanGlossJob(ulong? memoryLimitBytes, bool linux, string? captureDirectory = null)
@@ -115,22 +119,25 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
             UnixNative.CheckSpawn(UnixNative.SpawnAttributesSetProcessGroup(attributes, 0),
                 "assigning the parser to its process group");
 
-            var argv = new List<string> { "sh", "-c", BuildScript(startInfo, watchDescriptor), startInfo.FileName };
+            var argv = new List<string> { "sh", "-c", BuildScript(startInfo, watchDescriptor, interactive), startInfo.FileName };
             argv.AddRange(startInfo.ArgumentList);
             arguments = UnixNative.StringVector(argv, out argumentStrings);
             environment = UnixNative.StringVector(BuildEnvironment(startInfo), out environmentStrings);
             UnixNative.CheckSpawn(UnixNative.Spawn(out processId, shellPath, actions, attributes,
                 arguments, environment), "starting the parser");
-            _processGroups.Add(processId);
+            lock (_groupsGate) _processGroups.Add(processId);
             inputPipe?.DisposeLocalCopyOfClientHandle();
             outputPipe?.DisposeLocalCopyOfClientHandle();
             watchPipe.DisposeLocalCopyOfClientHandle();
-            return new PanGlossChildProcess(new UnixPanGlossChildProcess(processId, stdout, stderr,
+            var child = new UnixPanGlossChildProcess(processId, stdout, stderr,
                 () => KillProcessGroup(processId),
                 _cgroup is null && _memoryLimitBytes is not null ? GroupMemory() : null, _memoryLimitBytes ?? 0,
                 _cgroup is not null && _memoryLimitBytes is { } limit
                     ? () => UnixCgroup.ReadMemoryKill(_cgroup.Path, limit) : null, watchPipe)
-            { InteractiveInput = inputPipe, InteractiveOutput = outputPipe });
+            { InteractiveInput = inputPipe, InteractiveOutput = outputPipe };
+            // Once the leader is reaped its pid may be reused, so a group already empty then must never be signalled again.
+            _ = child.WaitForExitAsync(CancellationToken.None).ContinueWith(_ => ReleaseIfEmpty(processId), TaskScheduler.Default);
+            return new PanGlossChildProcess(child);
         }
         catch
         {
@@ -156,20 +163,30 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
     public override void Terminate(PanGlossChildProcess process)
     {
         ArgumentNullException.ThrowIfNull(process);
-        if (_cgroup is not null) _cgroup.Kill();
-        foreach (var processGroup in _processGroups) KillProcessGroup(processGroup);
+        TerminateAll();
     }
 
     internal override async Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken)
     {
         while (HasLiveDescendants(processId))
             await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken).ConfigureAwait(false);
+        Release(processId);
+    }
+
+    private void Release(int processGroupId)
+    {
+        lock (_groupsGate) _processGroups.Remove(processGroupId);
+    }
+
+    private void ReleaseIfEmpty(int processGroupId)
+    {
+        if (Signal(-processGroupId, 0) != 0 && UnixNative.LastError == 3) Release(processGroupId);
     }
 
     private bool HasLiveDescendants(int processId)
     {
         if (_cgroup?.IsPopulated == true) return true;
-        if (UnixNative.Kill(-processId, 0) != 0 && UnixNative.LastError == 3) return false;
+        if (Signal(-processId, 0) != 0 && UnixNative.LastError == 3) return false;
         if (OperatingSystem.IsLinux()) return LinuxProcessGroupMemory.HasLiveMember(processId);
         return OperatingSystem.IsMacOS() && MacProcessGroupMemory.Instance.ListProcessIds(processId).Length != 0;
     }
@@ -185,7 +202,14 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
     private void TerminateAll()
     {
         if (_cgroup is not null) _cgroup.Kill();
-        foreach (var processGroup in _processGroups) KillProcessGroup(processGroup);
+        int[] groups;
+        lock (_groupsGate) groups = [.. _processGroups];
+        // An empty group is never signalled: its id may now belong to another process.
+        foreach (var processGroup in groups)
+        {
+            if (Signal(-processGroup, 0) != 0 && UnixNative.LastError == 3) { Release(processGroup); continue; }
+            KillProcessGroup(processGroup);
+        }
     }
 
     private IProcessGroupMemory GroupMemory()
@@ -197,12 +221,12 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
 
     private void KillProcessGroup(int processGroupId)
     {
-        if (UnixNative.Kill(-processGroupId, KillSignal) == 0) return;
+        if (Signal(-processGroupId, KillSignal) == 0) return;
         var error = UnixNative.LastError;
         if (error is not (3 or 1)) throw new IOException("Could not stop the parser process group.", error);
     }
 
-    private string BuildScript(ProcessStartInfo startInfo, int watchDescriptor)
+    private string BuildScript(ProcessStartInfo startInfo, int watchDescriptor, bool interactive)
     {
         var script = new StringBuilder();
         script.Append("cd ").Append(ShellQuote(string.IsNullOrWhiteSpace(startInfo.WorkingDirectory)
@@ -212,7 +236,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
             script.Append("printf '%s\\n' \"$$\" > ")
                 .Append(ShellQuote(Path.Combine(_cgroup.Path, "cgroup.procs"))).Append(" || exit 125; ");
         }
-        script.Append(ParentWatchScript(watchDescriptor));
+        script.Append(ParentWatchScript(watchDescriptor, interactive));
         return script.ToString();
     }
 
@@ -221,8 +245,8 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
         sourceDescriptor == ParentWatchDescriptor ? ParentWatchDescriptor + 1 : ParentWatchDescriptor;
 
     // A group watcher, off the parser's stdio, reads the watch fd to EOF (parent gone or done) and ends the group.
-    private static string ParentWatchScript(int fd) =>
-        $"{{ read -r _ <&{fd}; kill -9 -$$ 2>/dev/null; }} </dev/null >/dev/null 2>&1 & exec \"$0\" \"$@\" {fd}<&-";
+    private static string ParentWatchScript(int fd, bool interactive) =>
+        $"{{ read -r _ <&{fd}; kill -9 -$$ 2>/dev/null; }} </dev/null >/dev/null 2>&1 & exec \"$0\" \"$@\" {fd}<&-{(interactive ? "" : " </dev/null")}";
 
     private static List<string> BuildEnvironment(ProcessStartInfo startInfo)
     {

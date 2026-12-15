@@ -399,8 +399,12 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     /// <summary>The net a timed-out word last ran under: the second pass's when there is one, else the first's.</summary>
     public long? TimeNetMs => (limits.SecondPass is { } second ? second.TimeoutMs : limits.TimeoutMs) is { } net ? net : long.MaxValue;
 
-    // The environment variables PanGloss documents as changing which parses are found; the child inherits them.
+    // The variables PanGloss documents as changing which parses are found; the child gets them too.
     private static readonly string[] ParseSettingEnvironment = ["HC_RSL"];
+
+    private static Dictionary<string, string> ParseSettings() => ParseSettingEnvironment
+        .Select(name => (name, value: Environment.GetEnvironmentVariable(name))).Where(pair => pair.value is not null)
+        .ToDictionary(pair => pair.name, pair => pair.value!);
 
     /// <summary>The parser's bytes, the batch options and the environment settings that shape an answer, so changing any rebuilds the index.</summary>
     public string Identity => _identity ??= "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
@@ -455,7 +459,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     private void ImportSnapshot(string grammarPath, string output, CancellationToken cancellationToken)
     {
-        var spec = new ProcessSpec(executable, ["import", grammarPath, "--out", output]) { Environment = ProcessEnvironment.Inherit };
+        var spec = new ProcessSpec(executable, ["import", grammarPath, "--out", output]) { EnvironmentSet = ParseSettings() };
         using var record = PanGlossSpawnRecord.Begin("realizes-import", "import", spec.ToStartInfo());
         PanGlossContainmentJob job;
         try { job = PanGlossContainment.CreateJob(); }
@@ -567,7 +571,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         Task? watcher = null;
         var spec = new ProcessSpec(executable, arguments)
         {
-            Environment = ProcessEnvironment.Inherit,
+            EnvironmentSet = ParseSettings(),
             Started = _ =>
             {
                 if (progress is not null)
@@ -646,25 +650,32 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     private string? Describe(CancellationToken cancellationToken)
     {
-        var start = new ProcessStartInfo(executable, "--describe") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        using var record = PanGlossSpawnRecord.Begin("realizes-describe", "--describe", start);
-        try
+        var spec = new ProcessSpec(executable, ["--describe"]) { EnvironmentSet = ParseSettings(), Deadline = TimeSpan.FromSeconds(15) };
+        using var record = PanGlossSpawnRecord.Begin("realizes-describe", "--describe", spec.ToStartInfo());
+        PanGlossContainmentJob job;
+        try { job = PanGlossContainment.CreateJob(); }
+        catch (PanGlossMemoryLimitSettingException exception) { record.NotStarted(exception.Message); throw new RealizesIndexException(exception.Message); }
+        using var containment = job;
+        switch (new ChildProcesses(job).RunAsync(spec, cancellationToken).GetAwaiter().GetResult())
         {
-            using var process = Process.Start(start);
-            if (process is null) { record.NotStarted("the process did not start"); return null; }
-            var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-            process.StandardError.ReadToEndAsync(CancellationToken.None);
-            if (!process.WaitForExit(15000))
-            {
-                try { process.Kill(true); } catch (InvalidOperationException) { }
+            case ProcessOutcome.Exited exited:
+                record.Ended(exited.ExitCode);
+                return exited.ExitCode == 0 ? exited.StandardOutput : null;
+            case ProcessOutcome.FailedToStart failed:
+                record.NotStarted(failed.Message);
+                return null;
+            case ProcessOutcome.Cancelled:
+                record.Cancelled();
+                throw new OperationCanceledException(cancellationToken);
+            case ProcessOutcome.MemoryKilled killed:
+                record.Ended(killed.ExitCode);
+                return null;
+            case ProcessOutcome.TimedOut:
                 record.TimedOut();
                 return null;
-            }
-            record.Ended(process.ExitCode);
-            cancellationToken.ThrowIfCancellationRequested();
-            return process.ExitCode == 0 ? output.GetAwaiter().GetResult() : null;
+            default:
+                throw new RealizesIndexException("pangloss --describe was still running after it was stopped, so the cancel is not complete.");
         }
-        catch (System.ComponentModel.Win32Exception exception) { record.NotStarted(exception.Message); return null; }
     }
 
     // Counts the finished rows once a second and republishes them as the heartbeat.

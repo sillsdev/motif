@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Installation;
+using SIL.Motif.Host.Processes;
 
 namespace SIL.Motif.Cli;
 
@@ -257,31 +258,13 @@ internal static class McpInstallCommand
 
     private static void Run(string tool, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment)
     {
-        var start = new ProcessStartInfo(tool)
+        var spec = new ProcessSpec(tool, arguments)
         {
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
+            Environment = ProcessEnvironment.Inherit, Deadline = TimeSpan.FromSeconds(60),
+            EnvironmentSet = environment.TryGetValue("PATH", out var path) && path is not null
+                ? new Dictionary<string, string> { ["PATH"] = path } : null,
         };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        if (environment.TryGetValue("PATH", out var path) && path is not null) start.Environment["PATH"] = path;
-        using var process = Process.Start(start) ?? throw new IOException($"Could not start {tool}.");
-        process.StandardInput.Close();
-        var standardOutput = process.StandardOutput.ReadToEndAsync();
-        var standardError = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(60000))
-        {
-            process.Kill(entireProcessTree: true);
-            process.WaitForExit();
-            throw new IOException($"{Path.GetFileName(tool)} did not exit within 60 seconds.");
-        }
-        if (process.ExitCode != 0)
-        {
-            var text = (standardError.GetAwaiter().GetResult() + standardOutput.GetAwaiter().GetResult()).Trim();
-            throw new IOException($"{Path.GetFileName(tool)} {string.Join(' ', arguments.Take(2))} exited with {process.ExitCode}: " +
-                (text.Length > 400 ? text[..400] + "..." : text));
-        }
+        ToolProcess.RunToSuccess($"{Path.GetFileName(tool)} {string.Join(' ', arguments.Take(2))}", spec);
     }
 
     private static int Refuse(TextWriter error, FailureReason reason, string code, string message, string next)
