@@ -17,8 +17,6 @@ log = "bin/.cache/noop-check.binlog"
 [seed]
 producer = "debug"
 worktree = "seed-main"
-jobs = 4
-priority = true
 # NOT **/*.md: src/SIL.Motif.Help/Content/**/*.md feeds the build. See docs/build-seeds.md in stile.
 ignore_paths = ["docs/**", "*.md", ".github/**", ".claude/**/*.md"]
 quiet_seconds = 300
