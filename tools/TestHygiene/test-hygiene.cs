@@ -61,7 +61,7 @@ internal static class TestHygiene
     private const string NativeImportScope =
         "src/|tests/SIL.Motif.Tests.|!src/SIL.Motif.App/|!src/SIL.Motif.Host/Platform/|!src/SIL.Motif.Host/Processes/|!src/SIL.Motif.Host/PanGloss/UnixNative.cs|!src/SIL.Motif.Host/PanGloss/WindowsCpuJob.cs|!tests/SIL.Motif.Tests.App|!tests/SIL.Motif.Tests.Support/";
 
-    // The paused App and the stand-alone generator (which cannot reach Host) are out of scope; HostPlatform is the seam.
+    // App (paused) and Generator (cannot reach Host) are out of scope; HostPlatform is the seam.
     private const string OsCheckScope =
         "src/|tests/SIL.Motif.Tests.|!src/SIL.Motif.App/|!src/SIL.Motif.Generator/|!src/SIL.Motif.Host/Platform/HostPlatform.cs|!tests/SIL.Motif.Tests.App";
 
@@ -502,7 +502,7 @@ internal static class TestHygiene
         return text.ToString();
     }
 
-    /// <summary>Whether a path is under one of the scope's folders and under none of the ones marked <c>!</c>.</summary>
+    /// <summary>Whether a path is in a scope folder and in none marked <c>!</c>.</summary>
     private static bool InScope(string path, string scope)
     {
         var prefixes = scope.Split('|');
