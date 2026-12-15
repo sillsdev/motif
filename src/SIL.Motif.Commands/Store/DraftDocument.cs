@@ -14,7 +14,7 @@ namespace SIL.Motif.Commands.Store;
 /// </summary>
 public sealed class DraftDocument : IJsonOnDeserialized
 {
-    // An older build left a removed change's group in the map; a Draft with no operations is empty whatever it holds.
+    // A Draft with no operations is empty, whatever group an older build left in the map.
     void IJsonOnDeserialized.OnDeserialized()
     {
         if (Operations is { Count: 0 }) ContractVersions?.Clear();
