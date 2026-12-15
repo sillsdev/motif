@@ -167,7 +167,7 @@ public sealed class EvidenceSetsTests : IDisposable
             ModelFingerprint: "fingerprint",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words.Select(word => new AssessedWord(word, "analysed", [])).ToArray(), null, null, []),
+            Material: new AssessmentRecordMaterial.Words(words.Select(word => new AssessedWord(word, "analysed", [])).ToArray()),
             SavedUtc: savedUtc
         );
 

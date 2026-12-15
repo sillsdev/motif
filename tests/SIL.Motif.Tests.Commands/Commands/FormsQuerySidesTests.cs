@@ -80,7 +80,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
     private static void RecordTrialRoot(TrialsTests.ProjectFixture fixture, TrialsTests.SavedProposal proposal) =>
         fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage, invocation: new BatchInvocationEvidence(
             "invocation-trial-root", "source", "source-hash", "sha256:parser", "words", "words-hash", "tsv", "tsv-hash",
-            "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1, false));
+            "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1));
 
     private static QueryCondition Only(string forms) => new("form", "in", forms);
 

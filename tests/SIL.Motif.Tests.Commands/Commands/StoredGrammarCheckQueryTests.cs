@@ -327,7 +327,7 @@ public sealed class StoredGrammarCheckQueryTests : IDisposable
         WriteRuleTimes(cachePath, grammar.Harmony.ToString("D").ToUpperInvariant(),
             (SeededProject.AnalysedWordForm, 0, 0L), (SeededProject.UnanalysedWordForm, 3, 3_000_000L));
         var digest = BatchInvocationEvidence.DigestFile(cachePath);
-        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.Coverage, AssessmentKind.ObjectTiming],
+        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.Coverage],
             kind => kind switch
             {
                 AssessmentKind.Coverage => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(

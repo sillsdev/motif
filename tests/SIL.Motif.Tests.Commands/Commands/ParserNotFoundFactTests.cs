@@ -104,7 +104,7 @@ public sealed class ParserNotFoundFactTests : IDisposable
         new FwDataProjectLoader().Save(cache);
         var fwDataPath = cache.ProjectId.Path;
         using var _ = cache;
-        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.Coverage, AssessmentKind.ObjectTiming],
+        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.Coverage],
             _ => throw new AssessorUnavailableException("fake-assessor", "no pangloss here")
             {
                 ExecutableMissing = missing,

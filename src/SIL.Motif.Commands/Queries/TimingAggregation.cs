@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Queries;
@@ -30,6 +31,7 @@ public static class TimingAggregation
         return new OverviewTiming(median, percentile95, slowest, parserWorkLimited)
         {
             MeasuredWordCount = durations.Length,
+            TotalWordTimeMs = durations.Sum(),
             Work = SummarizeWork(materialized.Select(WorkOf)),
         };
     }

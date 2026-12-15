@@ -34,7 +34,7 @@ public sealed class AssessorSeamTests
         var assessor = new FakeAssessor("fake", [AssessmentKind.Coverage, AssessmentKind.Correctness]);
 
         var failure = await Assert.ThrowsAsync<AssessorRefusalException>(() => assessor.ProduceAsync(
-            Scope(AssessmentKind.Coverage, AssessmentKind.ObjectTiming), "unused", CancellationToken.None));
+            Scope(AssessmentKind.Coverage), "unused", CancellationToken.None));
 
         Assert.Equal(AssessmentKind.ObjectTiming, failure.Kind);
         Assert.Contains("ObjectTiming", failure.Message, StringComparison.Ordinal);

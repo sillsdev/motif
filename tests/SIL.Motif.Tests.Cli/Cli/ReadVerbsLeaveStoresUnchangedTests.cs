@@ -167,7 +167,7 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
                 BaselineToken: "{}", OutcomeDigest: "sha256:" + new string('b', 64),
                 SemanticDigest: "sha256:" + new string('c', 64),
                 GrammarSourceSha256: "sha256:" + new string('a', 64), ModelFingerprint: "model", Pipeline: "pipeline",
-                DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(words, null, null, [])));
+                DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(words)));
             return CommandOutcome<string>.Success(string.Empty);
         });
         Assert.True(result.Succeeded);

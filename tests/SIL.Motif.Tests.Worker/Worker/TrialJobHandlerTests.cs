@@ -566,7 +566,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         var invocation = new BatchInvocationEvidence("historical-invocation", sharedSource, sourceDigest,
             "sha256:" + new string('1', 64), "words.txt", "sha256:" + new string('2', 64),
             "out.tsv", "sha256:" + new string('3', 64), "stderr.txt", "sha256:" + new string('4', 64),
-            null, ParserWorkLimit.Default, 1, true);
+            null, ParserWorkLimit.Default, 1);
         var assessmentId = CanonicalId.Mint("assessment/").Value;
         var selection = Selection.Create("historical", []);
         _assessments.Record(new NewAssessmentRecord(assessmentId, null, null, "pangloss",
@@ -2610,7 +2610,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         var claim = new ClaimedJob(_jobs, held);
         CreateJobBundlePin(job.JobId);
         var assessor = new TrialArtifactAssessor(Path.Combine(_root, "collision-artifacts"),
-            kinds: [AssessmentKind.Coverage, AssessmentKind.ObjectTiming]);
+            kinds: [AssessmentKind.Coverage]);
         var (assessmentProxy, barrier) = AssessmentRepositoryBarrier.Create(_assessments);
         barrier.DuplicateSecondAssessmentId = true;
         barrier.Release.Set();

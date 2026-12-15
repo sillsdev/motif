@@ -88,7 +88,7 @@ public sealed class ReportProjectionIntegrationTests
             ModelFingerprint: null,
             Pipeline: null,
             DiagnosticCount: null,
-            Material: new AssessmentRecordMaterial.Words([word], null, null, [])
+            Material: new AssessmentRecordMaterial.Words([word])
         ));
         }
 

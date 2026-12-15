@@ -582,7 +582,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             var beforeId = SIL.Motif.Contract.Ids.CanonicalId.Mint("assessment/").Value;
             var invocation = new BatchInvocationEvidence("supplied-before", projectPath, "sha256:source",
                 BatchInvocationEvidence.DigestFile(FakeParser.ExecutablePath), "words", "sha256:words", "tsv", "sha256:tsv",
-                "err", "sha256:err", null, ParserWorkLimit.Default, 1, false);
+                "err", "sha256:err", null, ParserWorkLimit.Default, 1);
             new AssessmentRepository(database).Record(new NewAssessmentRecord(
                 AssessmentId: beforeId, ProposalId: null, ProposalIntentDigest: null,
                 Assessor: "pangloss", Kind: "Correctness",
@@ -592,7 +592,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                 BaselineToken: JsonSerializer.Serialize(artifact.Baseline, MotifJson.CreateOptions()),
                 OutcomeDigest: "outcome", SemanticDigest: "semantic", GrammarSourceSha256: "grammar",
                 ModelFingerprint: "model", Pipeline: "pipeline", DiagnosticCount: 0,
-                Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("touched", true)], null, null, [])
+                Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("touched", true)])
                     { Invocation = invocation }));
 
             var supplied = ReviewTrialCapture.Capture(new EnqueueTrialRequest(projectPath, "1.0", "proposal", Words: ["touched"],

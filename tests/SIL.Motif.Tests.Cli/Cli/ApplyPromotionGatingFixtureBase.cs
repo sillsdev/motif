@@ -315,7 +315,7 @@ public abstract class ApplyPromotionGatingFixtureBase
                 ModelFingerprint: "model",
                 Pipeline: "pipeline",
                 DiagnosticCount: 0,
-                Material: new AssessmentRecordMaterial.Words(assessedWords, null, null, [])
+                Material: new AssessmentRecordMaterial.Words(assessedWords)
             ));
         }
         if (proposalId is not null) StoredTrialJob.Record(_fwDataPath, proposalId, assessmentId);

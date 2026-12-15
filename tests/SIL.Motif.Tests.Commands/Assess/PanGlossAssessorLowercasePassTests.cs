@@ -52,7 +52,7 @@ public sealed class PanGlossAssessorLowercasePassTests : IDisposable
             new MachinePanGlossQueue(["Local\\MotifLowercaseTests-" + Guid.NewGuid().ToString("N")]));
         var assessor = new PanGlossAssessor(_paths, invoker, BatchInvocationEvidence.DigestFile, (_, _) => pass);
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(words, [AssessmentKind.Coverage, AssessmentKind.ObjectTiming],
+            new AssessmentScope.Words(words, [AssessmentKind.Coverage],
                 TimeSpan.FromMilliseconds(700), 123),
             _candidate, CancellationToken.None);
         return Assert.IsType<AssessmentRaw.Batch>(produced.First(item => item.Kind == AssessmentKind.Coverage).Raw)

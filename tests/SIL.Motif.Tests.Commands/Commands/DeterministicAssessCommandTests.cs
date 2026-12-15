@@ -2950,7 +2950,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     }
 
     private static readonly IReadOnlyList<AssessmentKind> CollectedKinds =
-        [AssessmentKind.Coverage, AssessmentKind.ObjectTiming];
+        [AssessmentKind.Coverage];
 
     private FakeAssessor NewAssessor() => new("fake-assessor", CollectedKinds)
     {

@@ -199,7 +199,7 @@ public sealed class CurrentEvidenceQueryTests : IDisposable
         var tokenJson = JsonSerializer.Serialize(token, MotifJson.CreateOptions());
         var repository = new AssessmentRepository(database);
         var invocation = new BatchInvocationEvidence("invocation/one", "source", "digest", "digest",
-            "words", "digest", "tsv", "digest", "stderr", "digest", 1000, ParserWorkLimit.Default, 1, false);
+            "words", "digest", "tsv", "digest", "stderr", "digest", 1000, ParserWorkLimit.Default, 1);
         repository.Record(Record("base", ["cat", "dog"], [
             new AssessedWord("cat", "timed-out", []), new AssessedWord("dog", "analysed", [])],
             "2026-09-24T11:00:00Z", tokenJson) with { Material = Record("base", ["cat", "dog"], [
@@ -242,7 +242,7 @@ public sealed class CurrentEvidenceQueryTests : IDisposable
             ModelFingerprint: "fingerprint",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(results, null, null, []),
+            Material: new AssessmentRecordMaterial.Words(results),
             SavedUtc: savedUtc
         );
 

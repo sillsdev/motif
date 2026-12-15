@@ -195,7 +195,7 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
             ModelFingerprint: "model",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words, null, null, [])
+            Material: new AssessmentRecordMaterial.Words(words)
         ));
         return id;
     }

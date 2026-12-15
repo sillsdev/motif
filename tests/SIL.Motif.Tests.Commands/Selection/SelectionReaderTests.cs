@@ -838,7 +838,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             ModelFingerprint: "fingerprint",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words, null, null, []),
+            Material: new AssessmentRecordMaterial.Words(words),
             SavedUtc: DateTimeOffset.UtcNow.ToString("O")
         ));
 
@@ -2529,7 +2529,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             ModelFingerprint: "fingerprint",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words, null, null, []),
+            Material: new AssessmentRecordMaterial.Words(words),
             SavedUtc: savedUtc.ToString("O")
         )
         {

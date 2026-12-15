@@ -53,7 +53,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
         var token = NewBaseline('a');
         var invocation = new BatchInvocationEvidence("invocation-one", "/private/run/source.fwdata",
             Digest('1'), Digest('2'), "/private/run/words.txt", Digest('3'), "/private/run/result.tsv",
-            Digest('4'), "/private/run/stderr.txt", Digest('5'), null, ParserWorkLimit.Default, 2, false)
+            Digest('4'), "/private/run/stderr.txt", Digest('5'), null, ParserWorkLimit.Default, 2)
         {
             AnalysesPath = "/private/run/analyses.jsonl",
             AnalysesSha256 = Digest('6'),

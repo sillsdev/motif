@@ -72,7 +72,6 @@ public sealed class ProjectConfigurationTests : IDisposable
         Assert.Equal(AssessmentScopeConfiguration.DefaultQueryText, scope.Query);
         Assert.Equal(AssessmentScopeConfiguration.DefaultAssessorName, scope.Assessor);
         Assert.Equal(ParserWorkLimit.Default, scope.PerWordParserWorkLimit);
-        Assert.Equal(2000, scope.TimingDetailWords);
         Assert.Empty(scope.Collect);
         Assert.Equal(TimeSpan.FromSeconds(1), scope.PerWordLimit);
     }

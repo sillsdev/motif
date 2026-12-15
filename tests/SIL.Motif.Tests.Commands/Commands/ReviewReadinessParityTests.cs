@@ -86,7 +86,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         var old = new BaselineToken(token.ProjectIdentity, token.SemanticSnapshotDigest, token.ProjectionVersion,
             "2026-09-23T10:00:00Z", "sha256:" + new string('b', 64));
         var invocation = new BatchInvocationEvidence("before-invocation", "source", "sha256:source", "sha256:parser",
-            "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
+            "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1);
         var correctness = Record(fixture, null, old, "cat", AssessmentKinds.Correctness, invocation);
         var parse = Record(fixture, null, old, "cat", AssessmentKinds.Coverage, invocation);
         var candidate = Record(fixture, proposal, token, "cat", matched: false);
@@ -126,7 +126,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         for (var i = 0; i < 20; i++)
         {
             var invocation = new BatchInvocationEvidence("invocation-" + i, "source", "sha256:source", "sha256:parser",
-                "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
+                "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1);
             var correctness = Record(fixture, null, token, "cat", AssessmentKinds.Correctness, invocation);
             var parse = Record(fixture, null, token, "cat", AssessmentKinds.Coverage, invocation);
             var jobId = "holding-trial-" + i;
@@ -198,7 +198,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             OutcomeDigest: "sha256:" + new string('b', 64), SemanticDigest: "sha256:" + new string('c', 64),
             GrammarSourceSha256: "sha256:" + new string('d', 64), ModelFingerprint: "model", Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words, null, null, []) { Invocation = invocation }));
+            Material: new AssessmentRecordMaterial.Words(words) { Invocation = invocation }));
         return id;
     }
 
@@ -218,7 +218,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         {
             var run = runs[index];
             var invocation = new BatchInvocationEvidence("before-invocation-" + index, "source", "sha256:source",
-                "sha256:parser", "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
+                "sha256:parser", "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1);
             var runToken = run.Bound ? old : token;
             var correctness = RecordRun(fixture, null, runToken, RegressionChecker.RequiredKind, invocation, run.Words);
             var parse = RecordRun(fixture, null, runToken, AssessmentKinds.Coverage, invocation, run.Words);
@@ -312,7 +312,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         var old = new BaselineToken(token.ProjectIdentity, "sha256:" + new string('b', 64), token.ProjectionVersion,
             token.CapturedUtc, token.BundleDigest);
         var invocation = new BatchInvocationEvidence("before-invocation", "source", "sha256:source", "sha256:parser",
-            "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
+            "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1);
         var correctness = Record(fixture, null, old, "cat", RegressionChecker.RequiredKind, invocation);
         new AssessmentRepository(fixture.Database).PromoteToCurrent(correctness);
         var parse = Record(fixture, null, old, "cat", AssessmentKinds.Coverage, invocation);
@@ -597,7 +597,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             ModelFingerprint: "model",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word(word, matched)], null, null, [])
+            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word(word, matched)])
                 { Invocation = invocation }));
         return id;
     }

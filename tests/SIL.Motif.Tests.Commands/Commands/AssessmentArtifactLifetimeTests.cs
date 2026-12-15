@@ -98,7 +98,7 @@ public sealed class AssessmentArtifactLifetimeTests(PristineProjectFixture prist
     private sealed class ArtifactAssessor(string directory, Action? afterProduction, bool omitStatisticsRows) : IAssessor
     {
         public string Name => "artifact-assessor";
-        public IReadOnlyList<AssessmentKind> SupportedKinds => [AssessmentKind.Coverage, AssessmentKind.ObjectTiming];
+        public IReadOnlyList<AssessmentKind> SupportedKinds => [AssessmentKind.Coverage];
         public Task<IReadOnlyList<ProducedAssessment>> ProduceAsync(
             AssessmentScope scope, string exportedCandidate, CancellationToken cancellationToken)
         {
@@ -112,7 +112,7 @@ public sealed class AssessmentArtifactLifetimeTests(PristineProjectFixture prist
                 index, word, 1, WordOutcome.NoAnalysis, "none")).ToArray();
             var evidence = new BatchInvocationEvidence("invocation", source, BatchInvocationEvidence.DigestFile(source),
                 "sha256:executable", "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr",
-                1000, 200000, 1, true);
+                1000, 200000, 1);
             var lease = new AssessmentArtifactLease(directory);
             afterProduction?.Invoke();
             return Task.FromResult<IReadOnlyList<ProducedAssessment>>([

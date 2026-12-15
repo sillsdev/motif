@@ -159,7 +159,7 @@ public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pris
     {
         var managed = Path.Combine(_root, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(managed);
-        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.Coverage, AssessmentKind.ObjectTiming])
+        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.Coverage])
         {
             CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(_root, scope, candidate),
         };

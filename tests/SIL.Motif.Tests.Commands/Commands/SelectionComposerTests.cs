@@ -266,7 +266,7 @@ public sealed class SelectionComposerTests : IDisposable
         repository.Record(new NewAssessmentRecord("work", null, null, "test", "Coverage", "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("run", words.Select(word => word.Word)), "none", "1"),
             CurrentBaselineToken, "outcome", "semantic", "grammar", "model", "pipeline", 0,
-            new AssessmentRecordMaterial.Words(words, null, null, [])));
+            new AssessmentRecordMaterial.Words(words)));
 
         var result = SelectionComposer.Compose(_cache,
             NoSources with { RetryWorkOver = 500, RetrySourceAssessmentId = "work" }, repository, CurrentBaselineToken);
@@ -484,7 +484,7 @@ public sealed class SelectionComposerTests : IDisposable
             ModelFingerprint: "fingerprint",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(assessedWords, null, null, []),
+            Material: new AssessmentRecordMaterial.Words(assessedWords),
             SavedUtc: savedUtc
         ));
     }

@@ -45,7 +45,7 @@ public sealed class AssessmentRecordOrderTests : IDisposable
             "a1", null, null, "pangloss", "Coverage", "{\"words\":\"all\"}", "sha256:scope",
             new AssessmentSubject.Words(Selection.Create("s", words.Select(word => word.Word).ToArray()), "whitespace", "1"),
             "{}", "sha256:o", "sha256:s", "sha256:g", "f", "p", 0,
-            new AssessmentRecordMaterial.Words(words, null, null, [])));
+            new AssessmentRecordMaterial.Words(words)));
 
         var read = repository.Get("a1").Words!;
         Assert.Equal(words.Select(word => word.Word), read.Select(word => word.Word));
@@ -70,7 +70,7 @@ public sealed class AssessmentRecordOrderTests : IDisposable
             "a1", null, null, "pangloss", "Coverage", "{\"words\":\"all\"}", "sha256:scope",
             new AssessmentSubject.Words(Selection.Create("s", words.Select(word => word.Word).ToArray()), "whitespace", "1"),
             "{}", "sha256:o", "sha256:s", "sha256:g", "f", "p", 0,
-            new AssessmentRecordMaterial.Words(words, null, null, [])));
+            new AssessmentRecordMaterial.Words(words)));
 
         static byte[] Serial(string json)
         {

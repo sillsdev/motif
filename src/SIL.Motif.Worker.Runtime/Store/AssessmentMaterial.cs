@@ -17,7 +17,7 @@ public static class AssessmentMaterial
     public static IReadOnlyList<AssessedWord> From(AssessmentRaw raw) => raw switch
     {
         AssessmentRaw.WordMeasurements measurements => measurements.Words,
-        AssessmentRaw.Batch batch => (batch.Analysis.Words
+        AssessmentRaw.Batch batch => batch.Analysis.Words
             .Select(word => new AssessedWord(
                 word.Word, word.Outcome.ToStoredOutcome(), Array.Empty<ParsedAnalysis>(), word.ElapsedMs, word.Signature)
             {
@@ -28,8 +28,7 @@ public static class AssessmentMaterial
                 LowercaseOf = word.LowercaseOf,
                 IsIncomplete = word.Outcome is WordOutcome.Capped or WordOutcome.MemoryCapped or WordOutcome.TimedOut ||
                     word.Morphology is { Capped: true } or { TimedOut: true },
-            })
-            .ToArray(),
+            }).ToArray(),
         _ => throw new ArgumentOutOfRangeException(nameof(raw)),
     };
 

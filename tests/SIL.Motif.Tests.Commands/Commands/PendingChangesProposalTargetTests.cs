@@ -307,7 +307,7 @@ public sealed class PendingChangesProposalTargetTests
             ModelFingerprint: "model",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([], null, null, [])
+            Material: new AssessmentRecordMaterial.Words([])
         ));
         return (token, new TrialEvidenceExpectation(proposalId.Value, "sha256:digest", assessmentId));
     }

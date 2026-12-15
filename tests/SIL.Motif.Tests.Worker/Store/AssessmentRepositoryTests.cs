@@ -259,7 +259,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var assessment = Assert.Single(result);
         Assert.Equal("selected", assessment.AssessmentId);
         Assert.Equal(["za"], assessment.Words!.Select(word => word.Word));
-        Assert.Empty(assessment.ObjectTimings);
     }
 
     [Fact]
@@ -347,9 +346,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
             "0\tpartial\t15\tCAP\troot+noun\n1\tcapped-empty\t16\tCAP\t-\n" +
             "2\ttimed\t1000\tTIMEOUT\troot+verb\n3\tfinished\t20\tok\troot+noun\n" +
             "4\tabsent\t21\tok\t-\n"), 1000, "grammar.fwdata", []);
-        var (words, cachePath, cacheDigest) = AssessmentMaterial.From(new AssessmentRaw.Batch(batch));
-        Assert.Null(cachePath);
-        Assert.Null(cacheDigest);
+        var words = AssessmentMaterial.From(new AssessmentRaw.Batch(batch));
         repository.Record(NewAssessment("batch-signatures", null, null, "Coverage", words));
 
         var stored = repository.Get("batch-signatures").Words!;
@@ -358,113 +355,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
         Assert.Equal(new[] { "root+noun", "-", "root+verb", "root+noun", "-" }, stored.Select(word => word.RawSignature));
         Assert.Equal(new int?[] { 15, 16, 1000, 20, 21 }, stored.Select(word => word.ElapsedMs));
         Assert.All(stored, word => Assert.Empty(word.Analyses));
-    }
-
-    [Fact]
-    public void ObjectTimingsKeepIdentityDirectionAndNullableMeasurementsAcrossReadBack()
-    {
-        var repository = NewRepository("object-timing-identity.fwdata", out var database);
-        using var ownedDatabase = database;
-        var timings = new AssessmentObjectTiming[]
-        {
-            new("lex_entry", "entry-a", "authored", "analysis", "Shared label", "word", 4, null, 180_000),
-            new("lex_entry", "entry-b", "authored", "analysis", "Shared label", "word", 5, null, 220_000),
-            new("lex_entry", "entry-a", "authored", "synthesis", "Shared label", "word", 6, null, null),
-        };
-        repository.Record(NewAssessment("object-timing-identity", null, null, "Coverage",
-            [new AssessedWord("word", "analysed", []) { ElapsedNs = 725_001 }]) with
-        { Material = NewAssessment("object-timing-identity", null, null, "Coverage",
-            [new AssessedWord("word", "analysed", []) { ElapsedNs = 725_001 }]).RequireWordMaterial() with { ObjectTimings = timings } });
-
-        var stored = repository.Get("object-timing-identity");
-
-        Assert.Equal(725_001L, Assert.Single(stored.Words!).ElapsedNs);
-        Assert.Equal(3, stored.ObjectTimings.Count);
-        Assert.Equal(2, stored.ObjectTimings.Select(row => row.Key).Distinct(StringComparer.Ordinal).Count());
-        Assert.All(stored.ObjectTimings, row => Assert.Equal("Shared label", row.Object));
-        var unsupported = Assert.Single(stored.ObjectTimings, row => row.Direction == "synthesis");
-        Assert.Null(unsupported.Passes);
-        Assert.Null(unsupported.ElapsedNs);
-    }
-
-    [Fact]
-    public void TimingTotalsAndDetailAvailabilitySurviveReadBack()
-    {
-        var repository = NewRepository("timing-evidence.fwdata", out var database);
-        using var ownedDatabase = database;
-        var record = NewAssessment("timing-evidence", null, null, "Coverage");
-        var evidence = new AssessmentTimingEvidence(
-            [new PanGlossObjectTimingAggregate("morph_rule", "rule", "authored", "analysis", "Rule", 3, 12, 7, 900, 500)
-                { ParserWork = 321 }],
-            1, false, 4);
-        repository.Record(record with { Material = record.RequireWordMaterial() with { TimingEvidence = evidence } });
-
-        var stored = repository.Get("timing-evidence").TimingEvidence!;
-        Assert.False(stored.DetailComplete);
-        Assert.Equal(1, stored.DetailWordCount);
-        Assert.Equal(4, stored.TotalObjectTimingRows);
-        Assert.Equal(evidence.Aggregates, stored.Aggregates);
-        Assert.Equal(321, Assert.Single(stored.Aggregates).ParserWork);
-    }
-
-    [Fact]
-    public void HeldOutAssessmentAddsLessThanTenMegabytesToTheCheckpointedStore()
-    {
-        var repository = NewRepository("held-out-size.fwdata", out var database);
-        using var ownedDatabase = database;
-        static long Checkpoint(MotifDatabase store)
-        {
-            using var connection = store.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            using var reader = command.ExecuteReader();
-            Assert.True(reader.Read());
-            Assert.Equal(0L, reader.GetInt64(0));
-            return new FileInfo(store.FullPath).Length;
-        }
-
-        var baselineBytes = Checkpoint(database);
-        var words = Enumerable.Range(0, 7206).Select(index =>
-        {
-            var word = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word($"word-{index:D5}", true);
-            var analyses = Enumerable.Range(0, 6).Select(analysis => new ParseAnalysis(
-                Enumerable.Range(0, 5).Select(morph => new ParseMorph(
-                    $"{index:D8}-1111-1111-1111-{morph:D12}",
-                    $"22222222-2222-2222-2222-{analysis:D12}", null, null)).ToArray())).ToArray();
-            return word with { Morphology = word.Morphology! with { Index = index, Analyses = analyses } };
-        }).ToArray();
-        Assert.True(JsonSerializer.SerializeToUtf8Bytes(words[0].Morphology).Length > 3000);
-        var cachePath = Path.Combine(_root, "synthetic-statistics.sqlite");
-        WriteSyntheticStatistics(cachePath, words);
-        var statistics = PanGlossBatchStatisticsReader.ReadBounded(cachePath, words.Select(word => word.Word).ToArray(), 2000);
-        Assert.Equal(720600, statistics.TotalObjectTimingRows);
-        Assert.Equal(2000, statistics.DetailWordCount);
-        Assert.Equal(200000, statistics.ObjectTimings.Count);
-        var timings = statistics.ObjectTimings.Select(row => new AssessmentObjectTiming(row.Kind, row.Key,
-            row.IdentityQuality, row.Direction, row.Object, row.Word, row.Attempts, row.Passes, row.ElapsedNs)).ToArray();
-        var selection = Selection.Create("held-out", words.Select(word => word.Word).ToArray());
-        var first = NewAssessment("held-out-parse", null, null, "Coverage", words) with
-        {
-            Subject = new AssessmentSubject.Words(selection, "whitespace", "1"),
-        };
-        first = first with { Material = first.RequireWordMaterial() with
-        {
-            ObjectTimings = timings,
-            TimingEvidence = new AssessmentTimingEvidence(statistics.Aggregates, statistics.DetailWordCount,
-                statistics.DetailComplete, statistics.TotalObjectTimingRows)
-            { AttributedNs = statistics.AttributedNs, UnattributedNs = statistics.UnattributedNs, OverrunNs = statistics.OverrunNs },
-        } };
-        var second = first with
-        {
-            AssessmentId = "held-out-correctness", Kind = "Correctness",
-            Material = first.RequireWordMaterial() with { ObjectTimings = [], TimingEvidence = null },
-        };
-        repository.RecordBatch([first, second]);
-
-        var afterBytes = Checkpoint(database);
-        var addedBytes = afterBytes - baselineBytes;
-        _output.WriteLine($"Held-out Assessment file growth: {addedBytes} bytes (before {baselineBytes}, after {afterBytes})");
-        Assert.True(addedBytes <= 10_000_000, $"Held-out Assessment added {addedBytes} bytes.");
     }
 
     [Fact]
@@ -542,183 +432,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void TwoHundredHeldOutAssessmentsStayBoundedAfterIncrementalReclamation()
-    {
-        var repository = NewRepository("standalone-growth.fwdata", out var database);
-        using var owned = database;
-        var words = Enumerable.Range(0, 7206).Select(index =>
-        {
-            var word = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word($"word-{index:D5}", true);
-            var analyses = Enumerable.Range(0, 6).Select(analysis => new ParseAnalysis(
-                Enumerable.Range(0, 5).Select(morph => new ParseMorph(
-                    $"{index:D8}-1111-1111-1111-{morph:D12}",
-                    $"22222222-2222-2222-2222-{analysis:D12}", null, null)).ToArray())).ToArray();
-            return word with { Morphology = word.Morphology! with { Index = index, Analyses = analyses } };
-        }).ToArray();
-        var selection = Selection.Create("held-out", words.Select(word => word.Word).ToArray());
-        var rows = words.Take(2000).SelectMany(word => Enumerable.Range(0, 100).Select(index =>
-            new AssessmentObjectTiming("morph_rule", $"rule-{index}", "authored", "analysis", $"Rule {index}",
-                word.Word, 1, 1, 1000))).ToArray();
-        var evidence = new AssessmentTimingEvidence([], 2000, false, 720600);
-        var start = DateTimeOffset.UtcNow.AddDays(-1);
-        long atTwenty = 0;
-        long final = 0;
-        long beforePrune = 0;
-        long afterPrune = 0;
-        using var lease = ProjectParseLease.TryAcquire(database)!;
-        for (var i = 0; i < 200; i++)
-        {
-            var id = $"assessment-{i:D3}";
-            var saved = start.AddMinutes(i).ToString("O");
-            if (i == 0)
-            {
-                var assessment = NewAssessment(id, null, null, "Coverage", words, saved) with
-                    { Subject = new AssessmentSubject.Words(selection, "whitespace", "1") };
-                assessment = assessment with { Material = assessment.RequireWordMaterial() with
-                { ObjectTimings = rows, TimingEvidence = evidence } };
-                repository.Record(assessment);
-                Assert.All(words, word => Assert.Empty(word.Analyses));
-            }
-            else CloneHeldOutAssessment(database, $"assessment-{i - 1:D3}", id, saved);
-            using var connection = database.OpenConnection();
-            if (i == 20)
-            {
-                using var before = connection.CreateCommand();
-                before.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-                using var checkpoint = before.ExecuteReader();
-                Assert.True(checkpoint.Read());
-                Assert.Equal(0L, checkpoint.GetInt64(0));
-                beforePrune = new FileInfo(database.FullPath).Length;
-            }
-            using (var transaction = connection.BeginTransaction())
-            {
-                AssessmentRetention.SweepStandalone(connection, transaction, lease, 20, []);
-                transaction.Commit();
-            }
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            using (var checkpoint = command.ExecuteReader()) { Assert.True(checkpoint.Read()); Assert.Equal(0L, checkpoint.GetInt64(0)); }
-            command.CommandText = "PRAGMA incremental_vacuum;";
-            command.ExecuteNonQuery();
-            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            using (var checkpoint = command.ExecuteReader()) { Assert.True(checkpoint.Read()); Assert.Equal(0L, checkpoint.GetInt64(0)); }
-            final = new FileInfo(database.FullPath).Length;
-            if (i == 19) atTwenty = final;
-            if (i == 20) afterPrune = final;
-        }
-        _output.WriteLine($"Prune: {beforePrune} to {afterPrune} bytes; at 20: {atTwenty}; at 200: {final}.");
-        Assert.True(afterPrune < beforePrune, $"Prune did not shrink {beforePrune} bytes (after {afterPrune}).");
-        Assert.True(final < 1_000_000_000, $"Store grew to {final} bytes.");
-        Assert.True(final <= atTwenty + 20_000_000, $"Store grew from {atTwenty} to {final} bytes after retention started.");
-    }
-
-    private static void CloneHeldOutAssessment(MotifDatabase database, string previous, string id, string saved)
-    {
-        using var connection = database.OpenConnection();
-        using var transaction = connection.BeginTransaction();
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.Parameters.AddWithValue("$previous", previous);
-        command.Parameters.AddWithValue("$id", id);
-        command.Parameters.AddWithValue("$saved", saved);
-        command.CommandText = """
-            INSERT INTO Assessments (AssessmentId, SelectionName, SelectionWordsJson, SelectionSha256,
-                SelectionProvenanceJson, OutcomeDigest, SemanticDigest, GrammarSourceSha256, ModelFingerprint,
-                Pipeline, DiagnosticCount, SavedUtc, ProposalId, ProposalIntentDigest, Assessor, Kind, ScopeJson,
-                ScopeDigest, TokeniserName, TokeniserVersion, BaselineToken, CachePath, CacheDigest, InvocationId,
-                ReplacesAssessmentId, SubjectKind, SubjectJson)
-            SELECT $id, SelectionName, SelectionWordsJson, SelectionSha256, SelectionProvenanceJson,
-                OutcomeDigest, SemanticDigest, GrammarSourceSha256, ModelFingerprint, Pipeline, DiagnosticCount,
-                $saved, ProposalId, ProposalIntentDigest, Assessor, Kind, ScopeJson, ScopeDigest, TokeniserName,
-                TokeniserVersion, BaselineToken, CachePath, CacheDigest, InvocationId, ReplacesAssessmentId,
-                SubjectKind, SubjectJson FROM Assessments WHERE AssessmentId = $previous;
-            """;
-        Assert.Equal(1, command.ExecuteNonQuery());
-        var wordsTable = "Assessed" + "Words";
-        command.CommandText = $"""
-            INSERT INTO {wordsTable} (AssessmentId, OrdinalIndex, Word, Outcome, ElapsedMs, ElapsedNs,
-                RawSignature, MorphologyJson, CorrectnessJson, ProjectStanding, OccurrenceCount, ReadingGradesJson,
-                AnalysisComparisonJson, MissedApprovedCount, MissedApprovedJson, IsIncomplete, Attempts, Passes, ParserWork)
-            SELECT $id, OrdinalIndex, Word, Outcome, ElapsedMs, ElapsedNs, RawSignature, MorphologyJson,
-                CorrectnessJson, ProjectStanding, OccurrenceCount, ReadingGradesJson, AnalysisComparisonJson,
-                MissedApprovedCount, MissedApprovedJson, IsIncomplete, Attempts, Passes, ParserWork
-                FROM {wordsTable} WHERE AssessmentId = $previous ORDER BY OrdinalIndex;
-            """;
-        Assert.Equal(7206, command.ExecuteNonQuery());
-        command.CommandText = """
-            INSERT INTO AssessmentObjectTimings (AssessmentId, Detail, Evidence)
-            SELECT $id, Detail, Evidence FROM AssessmentObjectTimings WHERE AssessmentId = $previous;
-            """;
-        Assert.Equal(1, command.ExecuteNonQuery());
-        transaction.Commit();
-    }
-
-    private static void WriteSyntheticStatistics(string path, IReadOnlyList<AssessedWord> words)
-    {
-        using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
-        connection.Open();
-        using var transaction = connection.BeginTransaction();
-        using var setup = connection.CreateCommand();
-        setup.Transaction = transaction;
-        setup.CommandText = """
-            CREATE TABLE cache_identity (cache_id INTEGER PRIMARY KEY, schema_version INTEGER NOT NULL);
-            CREATE TABLE run (counter_semantics INTEGER NOT NULL);
-            INSERT INTO run VALUES (8);
-            CREATE TABLE word (word_id INTEGER PRIMARY KEY, form TEXT NOT NULL, elapsed_ns INTEGER NOT NULL,
-                attempts INTEGER NOT NULL, passes INTEGER NOT NULL, work INTEGER);
-            CREATE TABLE object (object_id INTEGER PRIMARY KEY, key TEXT NOT NULL, kind TEXT NOT NULL,
-                label TEXT NOT NULL, identity_quality TEXT NOT NULL);
-            CREATE TABLE fact (word_id INTEGER NOT NULL, object_id INTEGER NOT NULL, direction TEXT NOT NULL,
-                attempts INTEGER NOT NULL, self_time_ns INTEGER, work_steps INTEGER);
-            INSERT INTO cache_identity VALUES (1, $version);
-            """;
-        setup.Parameters.AddWithValue("$version", PanGlossInterfaceVersions.StatsCacheVersion);
-        setup.ExecuteNonQuery();
-        using var insertObject = connection.CreateCommand();
-        insertObject.Transaction = transaction;
-        insertObject.CommandText = "INSERT INTO object VALUES ($id, $key, 'morph_rule', $label, 'authored')";
-        var objectId = insertObject.Parameters.Add("$id", SqliteType.Integer);
-        var objectKey = insertObject.Parameters.Add("$key", SqliteType.Text);
-        var objectLabel = insertObject.Parameters.Add("$label", SqliteType.Text);
-        for (var rule = 0; rule < 100; rule++)
-        {
-            objectId.Value = rule + 1;
-            objectKey.Value = $"rule-{rule:D4}";
-            objectLabel.Value = $"Rule {rule}";
-            insertObject.ExecuteNonQuery();
-        }
-        using var insertWord = connection.CreateCommand();
-        insertWord.Transaction = transaction;
-        insertWord.CommandText = "INSERT INTO word VALUES ($id, $form, $elapsed, 10, 1, NULL)";
-        var wordId = insertWord.Parameters.Add("$id", SqliteType.Integer);
-        var wordForm = insertWord.Parameters.Add("$form", SqliteType.Text);
-        var wordElapsed = insertWord.Parameters.Add("$elapsed", SqliteType.Integer);
-        using var insertFact = connection.CreateCommand();
-        insertFact.Transaction = transaction;
-        insertFact.CommandText = "INSERT INTO fact (word_id, object_id, direction, attempts, self_time_ns) VALUES ($word, $object, 'analysis', $attempts, $elapsed)";
-        var factWord = insertFact.Parameters.Add("$word", SqliteType.Integer);
-        var factObject = insertFact.Parameters.Add("$object", SqliteType.Integer);
-        var factAttempts = insertFact.Parameters.Add("$attempts", SqliteType.Integer);
-        var factElapsed = insertFact.Parameters.Add("$elapsed", SqliteType.Integer);
-        for (var index = 0; index < words.Count; index++)
-        {
-            wordId.Value = index + 1;
-            wordForm.Value = words[index].Word;
-            wordElapsed.Value = index * 1000L + 1;
-            insertWord.ExecuteNonQuery();
-            factWord.Value = index + 1;
-            for (var rule = 0; rule < 100; rule++)
-            {
-                factObject.Value = rule + 1;
-                factAttempts.Value = (index + rule) % 37;
-                factElapsed.Value = (index * 7919L + rule * 97L) % 1_000_000;
-                insertFact.ExecuteNonQuery();
-            }
-        }
-        transaction.Commit();
-    }
-
-    [Fact]
     public void MissingRawSignaturesRemainAbsentAlongsideAuthoritativeAnalyses()
     {
         var repository = NewRepository("absent-signature.fwdata", out var database);
@@ -743,7 +456,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
                 Pipeline = null,
                 DiagnosticCount = null,
                 Material = NewAssessment("timing", null, null, "Coverage").RequireWordMaterial() with { Invocation = evidence } };
-        repository.RecordBatch([first, first with { AssessmentId = "stats", Kind = "ObjectTiming" }]);
+        repository.RecordBatch([first, first with { AssessmentId = "stats", Kind = "Correctness" }]);
 
         var stored = repository.Get("timing");
         Assert.Equal(evidence, stored.Invocation);
@@ -808,7 +521,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
                 DiagnosticCount = null,
                 Material = NewAssessment("timing", null, null, "Coverage").RequireWordMaterial() with { Invocation = evidence } };
 
-        repository.RecordBatch([first, first with { AssessmentId = "stats", Kind = "ObjectTiming" }]);
+        repository.RecordBatch([first, first with { AssessmentId = "stats", Kind = "Correctness" }]);
 
         var stored = repository.Get("timing").Invocation!;
         Assert.Equal(evidence, stored);

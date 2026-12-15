@@ -29,7 +29,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class StoredAssessmentRowsTests : IDisposable
 {
     private static readonly IReadOnlyList<AssessmentKind> CollectedKinds =
-        [AssessmentKind.Coverage, AssessmentKind.ObjectTiming];
+        [AssessmentKind.Coverage];
 
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =

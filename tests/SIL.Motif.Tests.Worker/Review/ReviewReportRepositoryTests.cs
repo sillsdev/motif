@@ -200,35 +200,6 @@ public sealed class ReviewReportRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void RetainedRuleWorkRequiresMatchingWritingSystemPartitions()
-    {
-        const string rule = "12345678-1234-1234-abcd-123456789abc";
-        var assessments = new AssessmentRepository(_database);
-        NewAssessmentRecord Timing(string id, long steps) => Assessment(id) with
-        {
-            Kind = "Coverage",
-            Material = new AssessmentRecordMaterial.Words(
-                [new SIL.Motif.Host.Parser.AssessedWord("sample", "analysed", []) { ParserWork = steps }], null, null,
-                [new AssessmentObjectTiming("morph_rule", rule, "authored", "forward", "Rule", "sample", null, null, null)
-                    { ParserWork = steps / 2 }])
-                { TimingEvidence = new AssessmentTimingEvidence([], 1, true, 1) },
-        };
-        assessments.Record(Timing("before", 100));
-        assessments.Record(Timing("after", 150));
-        var inputs = new FrozenReviewInputs("project", _proposal.Value, "scope", "manifest", "parser", [], [],
-            [new ReviewPlannedCase("case", "key", "sample", "ws", null, [], [])]);
-        var input = new TrialJobInput("{}", null, ReviewBaselines:
-            [new ReviewBaselinePartition("ws", ["case"], ["before"])]);
-        var scope = new ReviewWorkScope("scope", "baseline", "parser", "digest", "1", "settings", "tokeniser");
-        var work = new ReviewWorkInputs(scope, scope, ["case"], [new("case", true, 100)], [new("case", true, 150)]);
-        var result = JsonSerializer.Serialize(new { reviewAfter = new[] { new ReviewAfterPartition("ws", ["case"], ["after"]) } });
-        var rows = TrialReviewRuleWork.Read(_database, input, result, inputs, work)!;
-        Assert.Equal(50, Assert.Single(rows.Select(row => row.Row).OfType<RuleWorkRow>(), row => row.Kind == "morph_rule").PercentChange);
-        var wrong = JsonSerializer.Serialize(new { reviewAfter = new[] { new ReviewAfterPartition("other", ["case"], ["after"]) } });
-        Assert.Null(TrialReviewRuleWork.Read(_database, input, wrong, inputs, work));
-    }
-
-    [Fact]
     public async Task DeferDropsDetailButKeepsSummary()
     {
         var id = await _repository.PublishAsync(Publication("deferred"), Cases(Case("a")), CancellationToken.None);
@@ -482,7 +453,7 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         Subject: new AssessmentSubject.Words(Selection.Create("selection", ["sample"]), "whitespace", "1"),
         BaselineToken: "{}", OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
         GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
-        DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words([], null, null, []), SavedUtc: null);
+        DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words([]), SavedUtc: null);
 
     private static ReviewCaseDelta Case(string key) => new(key, key, key, "ws", false, false, false, [], [], [], []);
     private static async IAsyncEnumerable<ReviewCaseDelta> Cases(params ReviewCaseDelta[] cases)

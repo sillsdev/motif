@@ -563,7 +563,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
             "skipped-timing", null, null, "pangloss", AssessmentKinds.Coverage, "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("Default", ["cat"]), "whitespace", "1"),
             JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model", "pipeline", 0,
-            new AssessmentRecordMaterial.Words(words, null, null, []) { TimingEvidence = evidence }));
+            new AssessmentRecordMaterial.Words(words) { TimingEvidence = evidence }));
 
         var timing = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath, AssessmentId: "skipped-timing"));
 
@@ -730,7 +730,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
                 { WordsTouchedAcrossDirections = 2, WordsTouchedForKind = 2, ParserWork = work };
         var digest = new string('a', 64);
         var invocation = new BatchInvocationEvidence("local-run", "grammar.xml", digest, digest, "words.txt", digest,
-            "results.tsv", digest, "stderr.txt", digest, 1000, new ParserWorkLimit(100), 1, false);
+            "results.tsv", digest, "stderr.txt", digest, 1000, new ParserWorkLimit(100), 1);
         new AssessmentRepository(fixture.Database).Record(
             new NewAssessmentRecord("local-work", null, null, "pangloss", AssessmentKinds.Coverage, "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),

@@ -128,7 +128,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
         File.WriteAllText(Path.Combine(retryDirectory, "retry-stats.sqlite"), "retry");
         var invocation = new BatchInvocationEvidence("cited", Path.Combine(directory, "source.fwdata"),
             "sha256:source", "sha256:executable", "words.txt", "sha256:words", "rows.tsv", "sha256:rows",
-            "stderr.txt", "sha256:stderr", 1000, 200000, 1, true)
+            "stderr.txt", "sha256:stderr", 1000, 200000, 1)
         {
             StoppedWordRetry = new StoppedWordRetry(1000, 1, 1, 1, 0, "retry", "a", "b", "c", "d", "word"),
         };
@@ -137,7 +137,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
             id, null, null, "pangloss", "Coverage", "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
             "{}", "outcome", "semantic", "sha256:source", "model", "pipeline", 0,
-            new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, [], run), saved);
+            new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], run), saved);
         repository.Record(Record("cited", DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O"), invocation));
         repository.Record(Record("recent", DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O"), null));
         using (var connection = _database.OpenConnection())
@@ -300,7 +300,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
             return new(id, null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, [], invocation), saved);
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], invocation), saved);
         }
         repository.Record(Record("trial", DateTimeOffset.UtcNow.AddMinutes(-4).ToString("O"), trial));
         repository.Record(Record("shared-old", DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O"), shared));
@@ -334,11 +334,11 @@ public sealed class AssessmentRunStoreTests : IDisposable
         {
             var invocation = new BatchInvocationEvidence(run, source, "sha256:source", "sha256:executable",
                 "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr",
-                1000, 200000, 1, true);
+                1000, 200000, 1);
             return new(id, null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, [], invocation), saved);
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], invocation), saved);
         }
         repository.Record(Record("old", "shared-source", DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O")));
         repository.Record(Record("new", "other-run", DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O")));
@@ -361,7 +361,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
         File.WriteAllText(cache, "cache");
         var evidence = new BatchInvocationEvidence("reader", source, BatchInvocationEvidence.DigestFile(source),
             "sha256:executable", "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt",
-            "sha256:stderr", 1000, 200000, 1, true);
+            "sha256:stderr", 1000, 200000, 1);
         var cacheDigest = BatchInvocationEvidence.DigestFile(cache);
         using var held = AssessmentRunLock.Create(directory);
         Assert.True(held.TryAcquire());

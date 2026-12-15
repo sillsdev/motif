@@ -757,7 +757,7 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
         File.WriteAllText(tsvPath, "results");
         File.WriteAllText(stderrPath, string.Empty);
         var invocation = new BatchInvocationEvidence(invocationId, sourcePath, digest, digest,
-            wordsPath, digest, tsvPath, digest, stderrPath, digest, 1000, new ParserWorkLimit(100), 1, false)
+            wordsPath, digest, tsvPath, digest, stderrPath, digest, 1000, new ParserWorkLimit(100), 1)
         {
             StoppedWordRetry = withRetry
                 ? new StoppedWordRetry(10_000, 1, 1, 1, 0, "retry-" + invocationId,
@@ -774,7 +774,7 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
         var record = new NewAssessmentRecord(assessmentId, null, null, "PanGloss", "Coverage", "{}", digest,
             new AssessmentSubject.Words(Selection.Create("producer-selection", ["word"]), "whitespace", "1"),
             JsonSerializer.Serialize(token, MotifJson.CreateOptions()), null, null, digest, null, null, null,
-            new AssessmentRecordMaterial.Words([], null, null, [], invocation));
+            new AssessmentRecordMaterial.Words([], invocation));
         using var database = MotifDatabase.OpenOwned(_store,
             new ProjectLocator(_project, "inventory-test"), MotifSchema.CurrentSchema, MotifProductVersion.Current);
         new AssessmentRepository(database).Record(record);
@@ -890,7 +890,7 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
             "assessment-runs", invocationId);
         return new BatchInvocationEvidence(invocationId, sourcePath, BatchInvocationEvidence.DigestFile(sourcePath),
             digest, Path.Combine(runDirectory, "words.txt"), digest, Path.Combine(runDirectory, "results.tsv"), digest,
-            Path.Combine(runDirectory, "stderr.txt"), digest, 100, new ParserWorkLimit(1), 1, false);
+            Path.Combine(runDirectory, "stderr.txt"), digest, 100, new ParserWorkLimit(1), 1);
     }
 
     private void AddCitations(string invocationId)

@@ -994,7 +994,7 @@ public sealed class TrialsTests : IDisposable
             ModelFingerprint: "fingerprint",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words ?? [new AssessedWord("cat", outcome, []) { ProjectStanding = projectStanding }], null, null, [])
+            Material: new AssessmentRecordMaterial.Words(words ?? [new AssessedWord("cat", outcome, []) { ProjectStanding = projectStanding }])
                 { Invocation = invocation },
             SavedUtc: "2026-09-24T11:00:00Z"
         ));
@@ -1010,7 +1010,7 @@ public sealed class TrialsTests : IDisposable
             var executable = mismatch == "missing-executable" ? "" : before && mismatch == "executable" ? "other" : "parser";
             var parserWorkLimit = before && mismatch == "parser-work-limit" ? new ParserWorkLimit(100) : new ParserWorkLimit(200);
             var invocation = new BatchInvocationEvidence("invocation-" + id, "source", "source-hash", executable,
-                "words", "words-hash", "tsv", "tsv-hash", "stderr", "stderr-hash", null, parserWorkLimit, 1, false);
+                "words", "words-hash", "tsv", "tsv-hash", "stderr", "stderr-hash", null, parserWorkLimit, 1);
             _assessments.Record(new NewAssessmentRecord(id, before ? null : proposal.Id,
                 before ? null : proposal.Digest, assessor, AssessmentKinds.Coverage, "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("Default", ["cat"]), "whitespace", "1"),
@@ -1044,7 +1044,7 @@ public sealed class TrialsTests : IDisposable
             ModelFingerprint: "fingerprint",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words, null, null, []) { Invocation = invocation },
+            Material: new AssessmentRecordMaterial.Words(words) { Invocation = invocation },
             SavedUtc: "2026-09-24T10:45:00Z"
         ));
         }

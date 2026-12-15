@@ -559,7 +559,7 @@ public sealed class ReviewReportPagingTests : IDisposable
         Subject: new AssessmentSubject.Words(Selection.Create("selection", ["sample"]), "whitespace", "1"),
         BaselineToken: "{}", OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
         GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
-        DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words([], null, null, []), SavedUtc: null);
+        DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words([]), SavedUtc: null);
 
     private static ReviewCaseDelta Case(string key) => new(key, key, key, "ws", false, false, false, [], [], [], []);
     private static async IAsyncEnumerable<ReviewCaseDelta> Cases(params ReviewCaseDelta[] cases)

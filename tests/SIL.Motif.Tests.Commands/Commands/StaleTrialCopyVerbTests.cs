@@ -347,7 +347,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
                 BaselineToken: tokenJson, OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
                 GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
                 DiagnosticCount: 0,
-                Material: new AssessmentRecordMaterial.Words([new AssessedWord(Word, "analysed", [])], null, null, [])
+                Material: new AssessmentRecordMaterial.Words([new AssessedWord(Word, "analysed", [])])
                     { Invocation = Invocation(id) },
                 SavedUtc: before ? "2026-09-24T10:45:00Z" : "2026-09-24T11:00:00Z");
             var assessments = new AssessmentRepository(database);

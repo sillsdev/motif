@@ -141,10 +141,10 @@ public sealed partial class StoredSelectionFixture
                 Morphology = word.Morphology, IsIncomplete = word.IsIncomplete, ProjectStanding = word.ProjectStanding,
                 ReadingGrades = word.ReadingGrades, OccurrenceCount = word.OccurrenceCount,
                 AnalysisComparison = word.AnalysisComparison, MissedApproved = word.MissedApproved,
-            }).ToArray(), null, null, []) with { Invocation = new BatchInvocationEvidence(string.IsNullOrEmpty(response.InvocationId) ? root : response.InvocationId,
+            }).ToArray()) with { Invocation = new BatchInvocationEvidence(string.IsNullOrEmpty(response.InvocationId) ? root : response.InvocationId,
                 "fixture", "sha256:fixture-source", "sha256:fixture-parser", "fixture-words", "sha256:fixture-words",
                 "fixture-tsv", "sha256:fixture-tsv", "fixture-stderr", "sha256:fixture-stderr", null,
-                ParserWorkLimit.Default, 1, false) },
+                ParserWorkLimit.Default, 1) },
             SavedUtc: (response.Words.Where(word => word.Origin?.AssessmentId == root)
                 .Select(word => (DateTimeOffset?)word.Origin!.MeasuredUtc).FirstOrDefault() ?? DateTimeOffset.UtcNow)
                 .ToString("O")

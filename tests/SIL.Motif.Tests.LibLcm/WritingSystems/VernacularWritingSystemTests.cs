@@ -307,7 +307,7 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         var digest = BatchInvocationEvidence.DigestSource(retained);
         var invocation = new BatchInvocationEvidence("parity", retained, digest, "sha256:" + new string('1', 64),
             "words.txt", "sha256:" + new string('2', 64), "out.tsv", "sha256:" + new string('3', 64), "err.txt",
-            "sha256:" + new string('4', 64), null, ParserWorkLimit.Default, 1, false);
+            "sha256:" + new string('4', 64), null, ParserWorkLimit.Default, 1);
 
         var parity = ProposalCommands.MeasureGrammarParity(invocation, project);
 

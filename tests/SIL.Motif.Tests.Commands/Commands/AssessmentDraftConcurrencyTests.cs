@@ -90,7 +90,7 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
         {
             Root = Directory.CreateTempSubdirectory("motif-assessment-draft-concurrency-").FullName;
             var assessor = new FakeAssessor("paused-assessor",
-                [AssessmentKind.Coverage, AssessmentKind.ObjectTiming],
+                [AssessmentKind.Coverage],
                 rawForScope: (scope, _, kind) => kind switch
                 {
                     AssessmentKind.Coverage => new AssessmentRaw.Batch(new BatchAnalysis(

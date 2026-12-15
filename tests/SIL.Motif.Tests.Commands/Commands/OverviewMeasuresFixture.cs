@@ -79,7 +79,7 @@ internal sealed class OverviewMeasuresFixture : IDisposable
         Subject: new AssessmentSubject.Words(Selection.Create("Default", SelectionWords), "whitespace", "1"),
         BaselineToken: _tokenJson, OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
         GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
-        DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(words, null, null, []),
+        DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(words),
         SavedUtc: "2026-09-24T10:45:00Z"));
 
     public void Dispose()

@@ -110,7 +110,7 @@ public sealed class MiniRowReadingTests : IDisposable
             ])], []);
         var correctness = MorphologyCorrectness.Compare(morphology, approved);
         var assessor = new FakeAssessor("mini-row-reading",
-            [AssessmentKind.Coverage, AssessmentKind.ObjectTiming], kind =>
+            [AssessmentKind.Coverage], kind =>
             kind == AssessmentKind.Coverage
                 ? new AssessmentRaw.Batch(new BatchAnalysis(
                 [

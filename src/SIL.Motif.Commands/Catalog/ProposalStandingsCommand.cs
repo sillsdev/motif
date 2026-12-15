@@ -308,7 +308,7 @@ public static class ProposalStandingsCommand
             ? PendingChanges.ReadForSelection(database, project).FitSummary
                 .Count(fit => fit.Status == ChangeFitStatus.NoLongerFits)
             : 0;
-        var wordTimeToday = today?.Timing.Attribution.WordTimeMs;
+        var wordTimeToday = today?.Timing.TotalWordTimeMs;
         return new TrialSummary(trial.JobId, trial.CompletedUtc, trial.Freshness, trial.WordScope,
             Pair(today?.WordCoveragePercent, after?.WordCoveragePercent, today?.WordCoveragePercent is not null,
                 PairedMoves.Percent),
@@ -316,7 +316,7 @@ public static class ProposalStandingsCommand
                 (before, now) => PairedMoves.Count(before, now)),
             Pair<int>(today?.Accuracy.ApprovedWordCount ?? 0, after?.Accuracy.ApprovedWordCount ?? 0, today is not null,
                 (before, now) => PairedMoves.Count(before, now)),
-            Pair(wordTimeToday, after?.Timing.Attribution.WordTimeMs, wordTimeToday is not null, PairedMoves.Time),
+            Pair(wordTimeToday, after?.Timing.TotalWordTimeMs, wordTimeToday is not null, PairedMoves.Time),
             warnings, lost.Count, noLongerFits)
         {
             Work = trial.Work, LostApprovedKnown = lost.Known, LostApprovedWords = lost.Words,

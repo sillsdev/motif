@@ -419,7 +419,7 @@ public sealed class PendingChangesTests
             ModelFingerprint: "model",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("review-word", true)], null, null, [])
+            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("review-word", true)])
         ));
         }
         StoredTrialJob.Record(_path, proposalId, assessmentId);
@@ -588,7 +588,7 @@ public sealed class PendingChangesTests
             ModelFingerprint: "model",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("other-word", true)], null, null, [])
+            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("other-word", true)])
         ));
         }
 
@@ -853,7 +853,7 @@ public sealed class PendingChangesTests
             ModelFingerprint: "spelling-test",
             Pipeline: "spelling-test",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([assessedWord], null, null, []),
+            Material: new AssessmentRecordMaterial.Words([assessedWord]),
             SavedUtc: "2026-09-30T12:00:00Z"
         ));
     }

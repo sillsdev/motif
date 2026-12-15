@@ -919,7 +919,7 @@ public sealed class UserDataSweepTests : IDisposable
                 "assessment-1", null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"), "{}", "outcome",
                 "semantic", "grammar", "model", "pipeline", 0,
-                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
                 "2026-01-01T00:00:00Z"));
             if (baselineDigest is not null) Reference(connection, baselineDigest);
             Reference(connection, invocationId);

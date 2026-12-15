@@ -60,7 +60,7 @@ public sealed class AssessArgvTests : IDisposable
     public void TheCollectOptionIsAcceptedAndReachesProjectValidation()
     {
         var missing = Path.Combine(_workerRoot, "absent.fwdata");
-        var result = Run($"assess \"{missing}\" --collect Coverage,Correctness,ObjectTiming --json");
+        var result = Run($"assess \"{missing}\" --collect Coverage,Correctness --json");
         Assert.Equal("project.not-found", Envelope(result.Error).Code);
     }
 

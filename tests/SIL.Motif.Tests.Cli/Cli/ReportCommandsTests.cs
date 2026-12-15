@@ -232,7 +232,7 @@ public sealed class ReportCommandsTests : IDisposable
                 ModelFingerprint: "model",
                 Pipeline: "pipeline",
                 DiagnosticCount: 0,
-                Material: new AssessmentRecordMaterial.Words(assessedWords, null, null, [])));
+                Material: new AssessmentRecordMaterial.Words(assessedWords)));
             return CommandOutcome<string>.Success(string.Empty);
         });
         Assert.True(result.Succeeded);

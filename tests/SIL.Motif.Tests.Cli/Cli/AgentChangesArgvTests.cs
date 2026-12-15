@@ -446,7 +446,7 @@ public sealed class AgentChangesArgvTests : IDisposable
             ModelFingerprint: "cli-test",
             Pipeline: "cli-test",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([assessedWord], null, null, []),
+            Material: new AssessmentRecordMaterial.Words([assessedWord]),
             SavedUtc: "2026-09-28T12:00:00Z"
         ));
     }

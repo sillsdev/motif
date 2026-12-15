@@ -189,7 +189,7 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
         .Order(StringComparer.Ordinal));
 
     private static AssessmentScope.Words Scope() =>
-        new(["motifa"], [AssessmentKind.Coverage, AssessmentKind.ObjectTiming], TimeSpan.FromMilliseconds(700), 123);
+        new(["motifa"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123);
 
     private static PanGlossInvoker Invoker(string? executable = null) => new(executable ?? FakeParser.ExecutablePath,
         new MachinePanGlossQueue(["Local\\MotifCleanRootTests-" + Guid.NewGuid().ToString("N")]));

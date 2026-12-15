@@ -61,7 +61,7 @@ public sealed class AssessmentSavedBoundaryTests(PristineProjectFixture pristine
     private sealed class SavedAssessor(string directory) : IAssessor
     {
         public string Name => "saved-assessor";
-        public IReadOnlyList<AssessmentKind> SupportedKinds => [AssessmentKind.Coverage, AssessmentKind.ObjectTiming];
+        public IReadOnlyList<AssessmentKind> SupportedKinds => [AssessmentKind.Coverage];
         public Task<IReadOnlyList<ProducedAssessment>> ProduceAsync(
             AssessmentScope scope, string exportedCandidate, CancellationToken cancellationToken)
         {
@@ -76,7 +76,7 @@ public sealed class AssessmentSavedBoundaryTests(PristineProjectFixture pristine
                 index, word, 1, WordOutcome.NoAnalysis, "none")).ToArray();
             var evidence = new BatchInvocationEvidence("invocation", source, BatchInvocationEvidence.DigestFile(source),
                 "sha256:executable", "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr",
-                1000, 200000, 1, true);
+                1000, 200000, 1);
             var lease = new AssessmentArtifactLease(directory);
             return Task.FromResult<IReadOnlyList<ProducedAssessment>>([
                 new(AssessmentKind.Coverage, evidence.SourceBytesSha256, null, null, null, null, null,

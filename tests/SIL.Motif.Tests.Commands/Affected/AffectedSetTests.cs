@@ -342,7 +342,7 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
                 "a1", null, null, "pangloss", "Coverage", "{\"words\":\"all\"}", "sha256:scope",
                 new SIL.Motif.Host.Assess.AssessmentSubject.Words(Selection.Create("s", ["stopped", "fine"]), "whitespace", "1"),
                 System.Text.Json.JsonSerializer.Serialize(token, SIL.Motif.Contract.MotifJson.CreateOptions()), "sha256:o", "sha256:s", "sha256:g", "f", "p", 0,
-                new SIL.Motif.Worker.Store.AssessmentRecordMaterial.Words(words, null, null, [])));
+                new SIL.Motif.Worker.Store.AssessmentRecordMaterial.Words(words)));
 
             var budgets = SIL.Motif.Commands.Affected.AffectedRunner.BaselineBudgetOf(database, token, null);
 
