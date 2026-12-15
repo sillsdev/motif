@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Host.PanGloss;
 using Xunit;
 
@@ -222,6 +223,49 @@ public sealed class PanGlossSlotHolderTests : IDisposable
                 notice.Text.Contains("waiting for the machine's PanGloss parser slots"));
             release.SetResult();
             await held.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            release.TrySetResult();
+            File.Delete(recordPath);
+        }
+    }
+
+    [Fact]
+    public async Task AWaitingJobHoldsUntilItsNoticeIsOutAndThenTheNoticeIsInTheCallersNotices()
+    {
+        var (names, recordPath) = NewNames();
+        var release = new TaskCompletionSource();
+        var admitted = new TaskCompletionSource();
+        var noticeOut = new TaskCompletionSource();
+        using var holder = new MachinePanGlossQueue(names);
+        using var waiter = new MachinePanGlossQueue(names);
+        waiter.NoticeDelay = TimeSpan.FromMilliseconds(50);
+        waiter.WaitNotice = line =>
+        {
+            SIL.Motif.Host.Output.InvocationOutput.Notice(SIL.Motif.Host.Output.NoticeKinds.Wait, line);
+            noticeOut.TrySetResult();
+        };
+        try
+        {
+            var held = holder.RunAsync("held", async (_, _) =>
+            {
+                admitted.SetResult();
+                await release.Task;
+                return 1;
+            }, CancellationToken.None);
+            await admitted.Task.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1)));
+
+            using var output = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect);
+            var blocked = waiter.RunAsync("blocked", (_, _) => Task.FromResult(2), CancellationToken.None);
+            // The holder lets go only once the waiter's notice is out, so no clock decides whether a wait happened.
+            await noticeOut.Task.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1)));
+            release.SetResult();
+            Assert.Equal(2, await blocked.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1))));
+            await held.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1)));
+
+            Assert.Contains(output.Notices, notice => notice.Kind == SIL.Motif.Host.Output.NoticeKinds.Wait &&
+                notice.Text.Contains("waiting for the machine's PanGloss parser slots"));
         }
         finally
         {

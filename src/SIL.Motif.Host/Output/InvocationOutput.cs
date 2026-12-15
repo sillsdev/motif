@@ -52,6 +52,9 @@ public static class InvocationOutput
 {
     private static readonly AsyncLocal<Scope?> Current = new();
 
+    /// <summary>Set by a test host so a notice raised with no live scope throws instead of reaching standard error.</summary>
+    internal static bool RequireScope { get; set; }
+
     /// <summary>Opens a scope for the current asynchronous call, optionally owning its standard input; the innermost open scope receives each notice.</summary>
     public static IInvocationOutputScope Begin(TextWriter? standardError, NoticeMode mode, Stream? standardInput = null)
     {
@@ -88,7 +91,11 @@ public static class InvocationOutput
     public static void Notice(string kind, string text)
     {
         var line = text.TrimEnd('\r', '\n');
-        if (Current.Value is not { } scope)
+        var scope = Current.Value;
+        // A disposed scope is as off-scope as none: its collected lines are never read.
+        if (RequireScope && (scope is null || scope.IsDisposed))
+            throw new InvalidOperationException("A notice was raised with no open invocation scope: " + line);
+        if (scope is null)
         {
             lock (Console.Error) Console.Error.WriteLine(line);
             return;
@@ -143,6 +150,14 @@ public static class InvocationOutput
             lock (standardError) standardError.WriteLine(notice.Text);
         }
 
-        public void Dispose() => Current.Value = Parent;
+        public bool IsDisposed => Volatile.Read(ref _disposed);
+
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            Volatile.Write(ref _disposed, true);
+            Current.Value = Parent;
+        }
     }
 }
