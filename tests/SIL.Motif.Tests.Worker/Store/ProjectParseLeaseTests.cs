@@ -26,8 +26,6 @@ public sealed class ProjectParseLeaseTests : IDisposable
     }
 
     [Fact]
-
-    [Trait("QuarantineOffLinux", "#1018")]
     public void TakingTheLeaseDoesNotWriteTheStore()
     {
         using var database = Open();
@@ -80,7 +78,6 @@ public sealed class ProjectParseLeaseTests : IDisposable
     }
 
     [RequiresNonWindowsFact]
-    [Trait("QuarantineOffLinux", "#1018")]
     public void ASymlinkedAncestorGivesTheSameLock()
     {
         using var database = Open();
@@ -97,7 +94,6 @@ public sealed class ProjectParseLeaseTests : IDisposable
     }
 
     [RequiresLinuxFact]
-    [Trait("QuarantineOffLinux", "#1018")]
     public void ACrashedHoldersLeaseDoesNotBlockTheNextParse()
     {
         using var database = Open();
