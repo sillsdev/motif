@@ -75,8 +75,9 @@ public sealed class ApplyAdmissionReviewTests : IDisposable
         var outcome = ProposalReview.Read(fixture.Database, fixture.Project, proposalId, FakeParser.ExecutablePath);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
-        Assert.NotNull(outcome.Value!.HeadwordNotice);
-        Assert.NotNull(outcome.Value.Readiness);
+        Assert.NotNull(outcome.Value!.SavedProjectNotice);
+        Assert.False(outcome.Value.Readiness!.IsReady);
+        Assert.Contains(outcome.Value.Readiness.Reasons, reason => reason.Contains("Review again in a moment", StringComparison.Ordinal));
     }
 
     public void Dispose()

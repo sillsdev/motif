@@ -251,10 +251,10 @@ public static class ProposalReview
 
         // Headwords and readiness read the saved project through one copy.
         using var saved = new SavedProjectRead(project);
-        string? headwordNotice = null;
+        string? savedProjectNotice = null;
         var headwords = grammar.Count == 0 ? new Dictionary<string, string>(StringComparer.Ordinal)
             : ReviewHeadwords.Of(saved, [.. draft.Operations.Where(operation => grammar.Any(entry =>
-                entry.OperationIds.Contains(operation.OperationId)))], out headwordNotice);
+                entry.OperationIds.Contains(operation.OperationId)))], out savedProjectNotice);
         var retirement = isDraft && !isPending ? ReadRetirement(database, project, id) : null;
         var entries = new List<ReviewEntry>();
         foreach (var item in grammar.Concat(words))
@@ -287,7 +287,7 @@ public static class ProposalReview
                 { Citations = citations });
         }
 
-        var readiness = ReadinessOf(database, project, record, stored ?? proposal, trialRead, parserPath, saved, ref headwordNotice);
+        var readiness = ReadinessOf(database, project, record, stored ?? proposal, trialRead, parserPath, saved, ref savedProjectNotice);
         return new ProposalReviewResponse(id, intentDigest, revision, entries, trial, readiness, fits, entries.Count(entry => entry.LookedAt))
         {
             Label = label,
@@ -295,7 +295,7 @@ public static class ProposalReview
             IsDraft = isDraft,
             DraftName = record.DraftName,
             IsPendingChanges = isPending,
-            HeadwordNotice = headwordNotice,
+            SavedProjectNotice = savedProjectNotice,
         };
     }
 
@@ -331,10 +331,12 @@ public static class ProposalReview
         }
         catch (ProjectSavingException)
         {
-            // The rules that read the saved project are left out, as on a review that never asked them.
-            notice ??= "Readiness could not check the Guide sections the saved project holds (FieldWorks may be saving it). Review again in a moment.";
-            return ApplyAuthorization.Evaluate(database, project, record, content, manifest, parserPath, trial,
+            // A rule that cannot be evaluated never reads as ready.
+            const string reason = "The saved project could not be read (FieldWorks may be saving it), so its Guide sections were not checked. Review again in a moment.";
+            notice ??= reason;
+            var partial = ApplyAuthorization.Evaluate(database, project, record, content, manifest, parserPath, trial,
                 ApplyAdmissionPhase.Standing).ToProjection(false);
+            return partial with { IsReady = false, Reasons = [.. partial.Reasons, reason] };
         }
     }
 
