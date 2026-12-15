@@ -20,7 +20,7 @@ public sealed class HeadlessLcmUiTests
         Assert.Contains("parser warning", text);
         Assert.Contains("duplicate warning", text);
         Assert.Contains("circular warning", text);
-        Assert.All(scope.Notices, notice => Assert.Equal(NoticeKinds.Warning, notice.Kind));
+        Assert.All(scope.Notices, notice => Assert.Equal(NoticeKinds.Info, notice.Kind));
     }
 
     [Fact]

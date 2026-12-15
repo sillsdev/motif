@@ -26,7 +26,7 @@ public class HeadlessLcmUi(ISynchronizeInvoke synchronizeInvoke) : ILcmUI
 
     public void DisplayCircularRefBreakerReport(string msg, string caption)
     {
-        InvocationOutput.Notice(NoticeKinds.Warning, msg);
+        InvocationOutput.Notice(NoticeKinds.Info, msg);
     }
 
     /// <summary>Refuses a conflicted save, because neither answer is safe without a person.</summary>
@@ -66,23 +66,23 @@ public class HeadlessLcmUi(ISynchronizeInvoke synchronizeInvoke) : ILcmUI
     public void DisplayMessage(MessageType type, string message, string caption, string helpTopic)
     {
         if (type == MessageType.Error) _reportedErrors.Enqueue(new IOException(caption + ": " + message));
-        InvocationOutput.Notice(type == MessageType.Error ? NoticeKinds.Error : NoticeKinds.Warning, $"{type}: {message}");
+        InvocationOutput.Notice(NoticeKinds.Info, $"{type}: {message}");
     }
 
     public void ReportException(Exception error, bool isLethal)
     {
         _reportedErrors.Enqueue(error);
-        InvocationOutput.Notice(NoticeKinds.Error, $"Got exception: {error.GetType()}: {error.Message}\n{error}");
+        InvocationOutput.Notice(NoticeKinds.Info, $"Got exception: {error.GetType()}: {error.Message}\n{error}");
     }
 
     public void ReportDuplicateGuids(string errorText)
     {
-        InvocationOutput.Notice(NoticeKinds.Warning, "Duplicate GUIDs: " + errorText);
+        InvocationOutput.Notice(NoticeKinds.Info, "Duplicate GUIDs: " + errorText);
     }
 
     public bool Retry(string msg, string caption)
     {
-        InvocationOutput.Notice(NoticeKinds.Warning, msg);
+        InvocationOutput.Notice(NoticeKinds.Info, msg);
         return true;
     }
 

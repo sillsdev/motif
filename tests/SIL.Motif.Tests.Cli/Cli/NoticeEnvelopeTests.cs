@@ -39,4 +39,23 @@ public sealed class NoticeEnvelopeTests
         Assert.Equal("waiting", (string)JsonNode.Parse(error.ToString())!["notices"]![0]!["text"]!);
         Assert.DoesNotContain("notices", output.ToString());
     }
+
+    [Fact]
+    public void TextModeWritesANoticeExactlyAsRaisedAndJsonModeStripsOnlyTheKindsOwnPrefix()
+    {
+        var error = new StringWriter();
+        using (var text = InvocationOutput.Begin(error, NoticeMode.Text))
+        {
+            InvocationOutput.Notice(NoticeKinds.Info, "Motif could not refresh the plugin: x");
+            InvocationOutput.Notice(NoticeKinds.Warning, "warning: with its own prefix");
+            InvocationOutput.Notice(NoticeKinds.Info, "Warning: kept as written");
+        }
+        Assert.Equal("Motif could not refresh the plugin: x\nwarning: with its own prefix\nWarning: kept as written\n",
+            error.ToString().Replace("\r\n", "\n"));
+
+        using var collected = InvocationOutput.Begin(null, NoticeMode.Collect);
+        InvocationOutput.Notice(NoticeKinds.Warning, "warning: with its own prefix");
+        InvocationOutput.Notice(NoticeKinds.Info, "Warning: kept as written");
+        Assert.Equal(["with its own prefix", "Warning: kept as written"], collected.Notices.Select(n => n.Text));
+    }
 }

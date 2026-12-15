@@ -83,7 +83,7 @@ public static class AssessmentSourceFolders
             var full = Path.GetFullPath(folder);
             lock (TouchGate) TouchFailed.Add(full);
             if (InvocationOutput.FirstInScope("touch:" + full))
-                InvocationOutput.Notice(NoticeKinds.Warning, "could not record a use of retained source '" + full + "': " + exception.Message);
+                InvocationOutput.Notice(NoticeKinds.Warning, "warning: could not record a use of retained source '" + full + "': " + exception.Message);
             return false;
         }
     }

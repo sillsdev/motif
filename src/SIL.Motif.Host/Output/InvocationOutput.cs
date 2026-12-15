@@ -63,7 +63,7 @@ public static class InvocationOutput
     /// <summary>Raises a notice to the open scope, or to <see cref="System.Diagnostics.Trace"/> when none is open.</summary>
     public static void Notice(string kind, string text)
     {
-        var line = StripKindPrefix(kind, text.TrimEnd('\r', '\n'));
+        var line = text.TrimEnd('\r', '\n');
         if (Current.Value is not { } scope)
         {
             System.Diagnostics.Trace.WriteLine($"{kind}: {line}");
@@ -78,9 +78,9 @@ public static class InvocationOutput
     /// </summary>
     public static bool FirstInScope(string key) => Current.Value is not { } scope || scope.Remember(key);
 
-    // The kind says what a leading "warning: " or "error: " would, so the list carries it once.
+    // A collected entry carries the kind once, so its own prefix goes; text keeps the line as raised.
     private static string StripKindPrefix(string kind, string line) =>
-        kind is NoticeKinds.Warning or NoticeKinds.Error && line.StartsWith(kind + ": ", StringComparison.OrdinalIgnoreCase)
+        kind is NoticeKinds.Warning or NoticeKinds.Error && line.StartsWith(kind + ": ", StringComparison.Ordinal)
             ? line[(kind.Length + 2)..]
             : line;
 
@@ -104,7 +104,7 @@ public static class InvocationOutput
         {
             if (mode == NoticeMode.Collect)
             {
-                lock (_notices) _notices.Add(notice);
+                lock (_notices) _notices.Add(notice with { Text = StripKindPrefix(notice.Kind, notice.Text) });
                 return;
             }
             if (standardError is null)
@@ -112,8 +112,7 @@ public static class InvocationOutput
                 System.Diagnostics.Trace.WriteLine($"{notice.Kind}: {notice.Text}");
                 return;
             }
-            var shown = notice.Kind is NoticeKinds.Warning or NoticeKinds.Error ? notice.Kind + ": " + notice.Text : notice.Text;
-            lock (standardError) standardError.WriteLine(shown);
+            lock (standardError) standardError.WriteLine(notice.Text);
         }
 
         public void Dispose() => Current.Value = parent;

@@ -909,7 +909,7 @@ internal sealed class TrialJobHandler
 
     private static void ReportTrialMaintenanceFailure(string jobId, string action, Exception exception)
     {
-        try { InvocationOutput.Notice(NoticeKinds.Warning, $"Trial '{jobId}' could not {action}: {exception}"); }
+        try { InvocationOutput.Notice(NoticeKinds.Warning, $"warning: Trial '{jobId}' could not {action}: {exception}"); }
         catch (Exception) { }
     }
 

@@ -113,7 +113,7 @@ public static partial class ParsimonyViewsQuery
         catch (Exception exception) when (!session.LeaseCancellationToken.IsCancellationRequested)
         {
             session.ThrowIfLeaseLost();
-            InvocationOutput.Notice(NoticeKinds.Warning, $"Parsimony view {request.View} was not kept: {exception.GetType().Name}.");
+            InvocationOutput.Notice(NoticeKinds.Info, $"Parsimony view {request.View} was not kept: {exception.GetType().Name}.");
             return null;
         }
         finally

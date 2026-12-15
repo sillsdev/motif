@@ -49,7 +49,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
         const string StoreSuffix = ".motif.db";
         if (_projectStorePath is null || !_projectStorePath.EndsWith(StoreSuffix, StringComparison.Ordinal))
         {
-            if (_projectStorePath is null) InvocationOutput.Notice(NoticeKinds.Warning, line);
+            if (_projectStorePath is null) InvocationOutput.Notice(NoticeKinds.Info, line);
             return;
         }
         try

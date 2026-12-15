@@ -189,7 +189,7 @@ public sealed class JobRunnerLoop
         try { await afterTerminal(claimed).ConfigureAwait(false); }
         catch (Exception exception)
         {
-            try { InvocationOutput.Notice(NoticeKinds.Warning, "follow-on work for job '" + claimed.JobId + "' failed: " + exception.Message); }
+            try { InvocationOutput.Notice(NoticeKinds.Warning, "warning: follow-on work for job '" + claimed.JobId + "' failed: " + exception.Message); }
             catch (Exception) { }
         }
     }
@@ -238,7 +238,7 @@ public sealed class JobRunnerLoop
 
     private static void ReportHeartbeatFailure(JobRecord claimed, Exception exception)
     {
-        try { InvocationOutput.Notice(NoticeKinds.Warning, "heartbeat for job '" + claimed.JobId + "' failed: " + exception.Message); }
+        try { InvocationOutput.Notice(NoticeKinds.Warning, "warning: heartbeat for job '" + claimed.JobId + "' failed: " + exception.Message); }
         catch (Exception) { }
     }
 
@@ -248,12 +248,12 @@ public sealed class JobRunnerLoop
         try
         {
             if (!_claims.Finish(claimed.JobId, claimed.ClaimToken!, status, category, resultJson))
-                InvocationOutput.Notice(NoticeKinds.Warning, claimed.JobId + " is no longer this runner's to finish.");
+                InvocationOutput.Notice(NoticeKinds.Info, claimed.JobId + " is no longer this runner's to finish.");
         }
         catch (Exception exception)
         {
             // Reported, not thrown: one unfinishable job must not strand every job behind it.
-            InvocationOutput.Notice(NoticeKinds.Error, "could not finish " + claimed.JobId + ": " + exception.Message);
+            InvocationOutput.Notice(NoticeKinds.Info, "could not finish " + claimed.JobId + ": " + exception.Message);
         }
     }
 

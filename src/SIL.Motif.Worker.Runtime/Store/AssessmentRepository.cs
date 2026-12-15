@@ -463,7 +463,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
 
         private void WriteDiagnostic(string message)
         {
-            try { InvocationOutput.Notice(NoticeKinds.Warning, $"Trial '{jobId}' {message}"); }
+            try { InvocationOutput.Notice(NoticeKinds.Warning, $"warning: Trial '{jobId}' {message}"); }
             catch (Exception) { }
         }
     }

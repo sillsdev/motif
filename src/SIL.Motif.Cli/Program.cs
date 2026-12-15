@@ -121,7 +121,7 @@ internal static int Run(
 {
     if (Array.IndexOf(args, "--json") < 0)
     {
-        using var text = InvocationOutput.Begin(error, NoticeMode.Text);
+        using var text = InvocationOutput.Begin(OutputText.Displaying(error), NoticeMode.Text);
         return RunCore(args, output, error, environment, startRunner, assess, null);
     }
     // A --json call holds both streams until the end so its notices can join the one envelope it writes.
