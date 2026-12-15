@@ -12,8 +12,14 @@ namespace SIL.Motif.Commands.Store;
 /// across invocations (<c>new -&gt; add-set-gloss -&gt; label -&gt; comment -&gt; finalize</c>). Never
 /// synced to another project; cleared by <c>finalize</c>.
 /// </summary>
-public sealed class DraftDocument
+public sealed class DraftDocument : IJsonOnDeserialized
 {
+    // A Draft with no operations is empty, whatever group an older build left in the map.
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (Operations is { Count: 0 }) ContractVersions?.Clear();
+    }
+
     /// <summary>Minted at <c>new</c> time and frozen thereafter (ADR 0012).</summary>
     public string ProposalId { get; set; } = "";
 
