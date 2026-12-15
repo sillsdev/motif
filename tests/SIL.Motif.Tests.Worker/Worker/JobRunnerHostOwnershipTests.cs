@@ -128,7 +128,7 @@ public sealed class JobRunnerHostOwnershipTests
 
         var projectPath = Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.Worker",
             "SIL.Motif.Tests.Worker.csproj");
-        var childStart = DotnetTestProcess.CreateTestStartInfo(projectPath,
+        var childStart = TestChildren.DotnetTestStartInfo(projectPath,
             "FullyQualifiedName=SIL.Motif.Tests.Worker.JobRunnerHostOwnershipTests." +
             "SameRootOwnerIsSharedAcrossDifferentTempDirectories");
         childStart.Environment[CrossTempRootVariable] = workerRoot;
@@ -136,10 +136,9 @@ public sealed class JobRunnerHostOwnershipTests
         childStart.Environment["TMPDIR"] = alternateTemp;
         childStart.Environment["TMP"] = alternateTemp;
         childStart.Environment["TEMP"] = alternateTemp;
-        using var child = Process.Start(childStart)
-            ?? throw new InvalidOperationException("Could not start the cross-temp-root test process.");
-        var output = child.StandardOutput.ReadToEndAsync();
-        var error = child.StandardError.ReadToEndAsync();
+        using var child = TestChildren.Start(childStart);
+        var output = child.Output;
+        var error = child.Error;
         try
         {
             await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(45));
@@ -150,7 +149,7 @@ public sealed class JobRunnerHostOwnershipTests
         {
             if (!child.HasExited)
             {
-                child.Kill(entireProcessTree: true);
+                child.Kill();
                 await child.WaitForExitAsync();
             }
             Directory.Delete(baseRoot, recursive: true);

@@ -26,13 +26,14 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
         using (PanGlossChildren.Track(process))
         {
             Task? drained = null;
+            Task<string>? output = null, error = null;
             using var deadline = new Deadline(job.Lane, spec.Deadline ?? Timeout.InfiniteTimeSpan, cancellationToken);
             try
             {
                 spec.Started?.Invoke(process.Id);
                 var clock = Stopwatch.StartNew();
-                var error = process.ReadStandardErrorAsync();
-                var output = process.ReadStandardOutputAsync();
+                error = process.ReadStandardErrorAsync();
+                output = process.ReadStandardOutputAsync();
                 drained = Task.WhenAll(output, error);
                 await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
                 if (spec.WaitForGroup)
@@ -55,7 +56,11 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
                         "Termination could not be confirmed after requesting cancellation.");
                 return cancellationToken.IsCancellationRequested
                     ? new ProcessOutcome.Cancelled()
-                    : new ProcessOutcome.TimedOut(spec.Deadline!.Value);
+                    : new ProcessOutcome.TimedOut(spec.Deadline!.Value)
+                    {
+                        StandardOutput = await PartialAsync(output).ConfigureAwait(false),
+                        StandardError = await PartialAsync(error).ConfigureAwait(false),
+                    };
             }
             catch (Exception failure)
             {
@@ -66,6 +71,18 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
                 ExceptionDispatchInfo.Capture(failure).Throw();
                 throw;
             }
+        }
+    }
+
+    // The group is gone by now, so the streams end; a stream that still does not is reported empty.
+    private async Task<string> PartialAsync(Task<string>? stream)
+    {
+        if (stream is null) return string.Empty;
+        using var wait = new Deadline(job.Lane, TimeSpan.FromSeconds(2));
+        try { return await stream.WaitAsync(wait.Token).ConfigureAwait(false); }
+        catch (Exception exception) when (exception is OperationCanceledException or IOException or ObjectDisposedException)
+        {
+            return string.Empty;
         }
     }
 

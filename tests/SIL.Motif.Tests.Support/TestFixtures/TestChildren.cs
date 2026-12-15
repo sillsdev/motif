@@ -12,35 +12,80 @@ public static class TestChildren
     public static readonly TimeSpan CliDeadline = Wait.Scaled(TimeSpan.FromMinutes(30));
 
     /// <summary>Runs <paramref name="start"/> and returns its exit code and both streams; the root's end ends the run.</summary>
-    /// <exception cref="TimeoutException">The child outlived <paramref name="deadline"/> and was killed with its group.</exception>
-    public static CliProcessResult Run(ProcessStartInfo start, TimeSpan deadline)
+    /// <exception cref="TimeoutException">The child outlived <paramref name="deadline"/> and was killed with its group; the message carries what it wrote.</exception>
+    public static CliProcessResult Run(ProcessStartInfo start, TimeSpan deadline) =>
+        RunAsync(start, deadline).GetAwaiter().GetResult();
+
+    /// <summary>As <see cref="Run"/>; cancelling the token stops the child and its group, then throws <see cref="OperationCanceledException"/>.</summary>
+    public static async Task<CliProcessResult> RunAsync(
+        ProcessStartInfo start, TimeSpan deadline, CancellationToken cancellationToken = default)
     {
         using var job = PanGlossContainment.CreateJob(memoryLimitBytes: null);
-        var outcome = new ChildProcesses(job)
-            .RunAsync(Describe(start) with { Deadline = deadline, WaitForGroup = false },
-                CancellationToken.None)
-            .GetAwaiter().GetResult();
+        var outcome = await new ChildProcesses(job)
+            .RunAsync(Describe(start) with { Deadline = deadline, WaitForGroup = false }, cancellationToken)
+            .ConfigureAwait(false);
         return outcome switch
         {
             ProcessOutcome.Exited exited => new CliProcessResult(exited.ExitCode, exited.StandardOutput, exited.StandardError),
-            ProcessOutcome.TimedOut => throw new TimeoutException(
-                $"{start.FileName} {string.Join(' ', start.ArgumentList)}{start.Arguments} did not exit within {deadline}."),
+            ProcessOutcome.TimedOut timedOut => throw new TimeoutException(
+                $"The child ({start.FileName} {string.Join(' ', start.ArgumentList)}{start.Arguments}) did not exit within {deadline}." +
+                $"{Environment.NewLine}Standard error:{Environment.NewLine}{timedOut.StandardError}" +
+                $"{Environment.NewLine}Standard output:{Environment.NewLine}{timedOut.StandardOutput}"),
+            ProcessOutcome.Cancelled => throw new OperationCanceledException(cancellationToken),
             ProcessOutcome.FailedToStart failed => throw new InvalidOperationException(
                 $"Could not start {start.FileName}: {failed.Message}"),
             _ => throw new InvalidOperationException($"{start.FileName} could not be stopped cleanly: {outcome}"),
         };
     }
 
-    /// <summary>Starts a child that outlives the call; stop it with <see cref="ResidentTestChild.Stop"/> or by disposing it.</summary>
-    internal static ResidentTestChild StartResident(ProcessStartInfo start)
+    /// <summary>Starts a child that outlives the call; stop it with <see cref="TestChild.Stop"/> or by disposing it.</summary>
+    public static TestChild Start(ProcessStartInfo start) => StartResident(start);
+
+    internal static TestChild StartResident(ProcessStartInfo start)
     {
         var job = PanGlossContainment.CreateJob(memoryLimitBytes: null);
-        try { return new ResidentTestChild(job, new ChildProcesses(job).Start(Describe(start))); }
+        try { return new TestChild(job, new ChildProcesses(job).Start(Describe(start))); }
         catch
         {
             job.Dispose();
             throw;
         }
+    }
+
+    /// <summary>The start of one named test in another test host, with the parent run's sharding and ICU settings removed.</summary>
+    public static ProcessStartInfo DotnetTestStartInfo(string projectPath, string filter)
+    {
+        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent?.Name
+            ?? throw new InvalidOperationException("The test configuration directory is missing.");
+        var start = new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        start.ArgumentList.Add("test");
+        start.ArgumentList.Add(projectPath);
+        start.ArgumentList.Add("--configuration");
+        start.ArgumentList.Add(configuration);
+        start.ArgumentList.Add("--no-build");
+        start.ArgumentList.Add("--no-restore");
+        start.ArgumentList.Add("--filter");
+        start.ArgumentList.Add(filter);
+        foreach (var name in new[] { "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_ROOT_ARM64" })
+        {
+            var value = Environment.GetEnvironmentVariable(name);
+            if (value is not null) start.Environment[name] = value;
+        }
+        start.Environment.Remove("ICU_DATA");
+        // The child redirects its own temporary directory, so it starts from the real one rather than this run's root.
+        foreach (var name in new[] { "TMPDIR", "TMP", "TEMP" })
+            start.Environment[name] = TestTempDirectory.OriginalTempPath;
+        // The child names one test; a shard of the parent run would filter that class out.
+        start.Environment.Remove(ShardedTestFramework.ShardVariable);
+        start.Environment.Remove(TestClassSelection.Variable);
+        start.Environment.Remove(ShardedTestFramework.CoverageMapVariable);
+        return start;
     }
 
     internal static ProcessSpec Describe(ProcessStartInfo start)
@@ -109,7 +154,7 @@ public static class TestChildren
 }
 
 /// <summary>A test child kept running until the test stops it; stopping ends its whole group.</summary>
-internal sealed class ResidentTestChild : IDisposable
+public sealed class TestChild : IDisposable
 {
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(10);
     private readonly PanGlossContainmentJob _job;
@@ -117,26 +162,33 @@ internal sealed class ResidentTestChild : IDisposable
     private readonly Task<string> _output;
     private readonly Task<string> _error;
 
-    internal ResidentTestChild(PanGlossContainmentJob job, ResidentChild child)
+    internal TestChild(PanGlossContainmentJob job, ResidentChild child)
     {
         _job = job;
         _child = child;
+        // A tool or test host reads an empty standard input of its own, never the caller's.
+        child.Input.Dispose();
         _output = new StreamReader(child.Output, Encoding.UTF8).ReadToEndAsync();
         _error = child.ReadStandardErrorAsync();
     }
 
-    internal bool HasExited => _child.HasExited;
+    public bool HasExited => _child.HasExited;
 
-    internal int ExitCode => _child.ExitCode;
+    public int ExitCode => _child.ExitCode;
 
-    internal Task<string> Output => _output;
+    public Task<string> Output => _output;
 
-    internal Task<string> Error => _error;
+    public Task<string> Error => _error;
 
     /// <summary>Completes when the root has exited and its group is gone.</summary>
-    internal Task Exited => _child.Exited;
+    public Task Exited => _child.Exited;
 
-    internal bool Stop() => _child.StopAsync(Grace).GetAwaiter().GetResult();
+    public Task WaitForExitAsync() => _child.Exited;
+
+    /// <summary>Stops the child and its whole group; false when either outlived the grace period.</summary>
+    public bool Stop() => _child.StopAsync(Grace).GetAwaiter().GetResult();
+
+    public void Kill() => Stop();
 
     public void Dispose()
     {

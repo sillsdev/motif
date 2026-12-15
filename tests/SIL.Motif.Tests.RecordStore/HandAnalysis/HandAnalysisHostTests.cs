@@ -457,19 +457,19 @@ public sealed class HandAnalysisHostTests : IDisposable
         await using var host = await HandAnalysisHost.OpenAsync(Database, basis);
         await using var first = await host.PinAsync(basis, null);
         var result = Path.Combine(root, "child-result.txt");
-        var start = DotnetTestProcess.CreateTestStartInfo(Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.RecordStore",
+        var start = TestChildren.DotnetTestStartInfo(Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.RecordStore",
             "SIL.Motif.Tests.RecordStore.csproj"),
             "FullyQualifiedName=SIL.Motif.Tests.RecordStore.HandAnalyses.HandAnalysisHostTests.TwoOperatingSystemProcessesSeeTheSamePointAndTheOldExactIdExpiresInTheOther");
         start.Environment[ChildStore] = Database;
         start.Environment[ChildExpired] = first.Stamp.SnapshotId;
         start.Environment[ChildResult] = result;
-        using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the child test process.");
-        var output = child.StandardOutput.ReadToEndAsync();
-        var error = child.StandardError.ReadToEndAsync();
+        using var child = TestChildren.Start(start);
+        var output = child.Output;
+        var error = child.Error;
         try { await child.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(5)); }
         catch (TimeoutException)
         {
-            child.Kill(entireProcessTree: true);
+            child.Kill();
             throw;
         }
         Assert.True(child.ExitCode == 0, $"Child failed. stdout: {await output} stderr: {await error}");

@@ -278,7 +278,7 @@ public sealed class RunnerSpineTests : IDisposable
         return JobProgress.LatestJobId(project, "source-index") ?? throw new InvalidOperationException("No job was queued.");
     }
 
-    private CliRun Cli(string arguments)
+    private CliProcessResult Cli(string arguments)
     {
         var executable = BuildOutput.Cli;
         var start = new ProcessStartInfo(executable)
@@ -292,18 +292,9 @@ public sealed class RunnerSpineTests : IDisposable
         start.Environment[MotifSettings.WorkerRoot] = _root;
         // This suite starts and manages its own runners explicitly; RunnerKickRaceTests covers the kick itself.
         start.Environment[MotifSettings.SuppressKick] = "1";
-        using var process = Process.Start(start)!;
-        // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        var output = outputTask.GetAwaiter().GetResult();
-        var error = errorTask.GetAwaiter().GetResult();
-        Assert.True(process.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(30)).TotalMilliseconds),
-            "The CLI process did not exit within 30 minutes (scaled by MOTIF_TEST_DEADLINE_SCALE).");
-        return new CliRun(process.ExitCode, output, error);
+        return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 
     public void Dispose()
     {

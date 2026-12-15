@@ -7,12 +7,12 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// <summary>A separate light process that holds one machine-wide worker lock, so a test can take the lock's owner away by killing it.</summary>
 internal sealed class LockHolderProcess : IDisposable
 {
-    private readonly ResidentTestChild _process;
+    private readonly TestChild _process;
     private readonly Task<string> _output;
     private readonly Task<string> _error;
     private readonly string _readyFile;
 
-    private LockHolderProcess(ResidentTestChild process, string readyFile)
+    private LockHolderProcess(TestChild process, string readyFile)
     {
         _process = process;
         _readyFile = readyFile;

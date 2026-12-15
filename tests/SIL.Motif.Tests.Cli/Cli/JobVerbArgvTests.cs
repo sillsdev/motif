@@ -167,7 +167,7 @@ public sealed class JobVerbArgvTests : IDisposable
         // The runner process opens a scope on its own standard error; a loop run here needs the same.
         using var runnerScope = SIL.Motif.Host.Output.InvocationOutput.Begin(TextWriter.Null, SIL.Motif.Host.Output.NoticeMode.Text);
         var worker = loop.RunUntilIdleAsync(deadline.Token);
-        Task<CliRun>? waiter = null;
+        Task<CliProcessResult>? waiter = null;
         try
         {
             Assert.True(await Wait.ForAsync(() => File.Exists(heartbeat), TimeSpan.FromSeconds(30)));
@@ -411,7 +411,7 @@ public sealed class JobVerbArgvTests : IDisposable
     private static FailureEnvelope Envelope(string stderr) =>
         ProjectionJson.Deserialize<FailureEnvelope>(stderr)!;
 
-    private CliRun Run(string arguments, TimeSpan? cleanupBudget = null)
+    private CliProcessResult Run(string arguments, TimeSpan? cleanupBudget = null)
     {
         var executable = BuildOutput.Cli;
         var start = new ProcessStartInfo(executable)
@@ -428,18 +428,9 @@ public sealed class JobVerbArgvTests : IDisposable
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         if (cleanupBudget is { } budget)
             start.Environment[JobWait.CleanupBudgetVariable] = ((int)budget.TotalMilliseconds).ToString();
-        using var process = Process.Start(start)!;
-        // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        var output = outputTask.GetAwaiter().GetResult();
-        var error = errorTask.GetAwaiter().GetResult();
-        Assert.True(process.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(30)).TotalMilliseconds),
-            "The CLI process did not exit within 30 minutes (scaled by MOTIF_TEST_DEADLINE_SCALE).");
-        return new CliRun(process.ExitCode, output, error);
+        return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 
     public void Dispose()
     {

@@ -290,9 +290,8 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         var original = File.ReadAllBytes(project);
         var recoveryCopy = ProjectInitializationRecovery.GetRecoveryCopyPath(project, _workerRoot);
         using var child = StartChild("after-save", project);
-        child.StandardInput.Close();
-        var output = child.StandardOutput.ReadToEndAsync();
-        var error = child.StandardError.ReadToEndAsync();
+        var output = child.Output;
+        var error = child.Error;
         await child.WaitForExitAsync();
         var childOutput = await output;
         var childError = await error;
@@ -319,9 +318,8 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         var readyPath = Path.Combine(_root, "child-ready");
         var releasePath = Path.Combine(_root, "child-release");
         using var child = StartChild("hold-project-open", project, readyPath, releasePath);
-        child.StandardInput.Close();
-        var output = child.StandardOutput.ReadToEndAsync();
-        var error = child.StandardError.ReadToEndAsync();
+        var output = child.Output;
+        var error = child.Error;
         try
         {
             await WaitForChildFileAsync(child, readyPath, output, error);
@@ -570,13 +568,12 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         throw new DirectoryNotFoundException("Could not find Motif.sln above the test output directory.");
     }
 
-    private Process StartChild(string mode, string project, string? readyPath = null, string? releasePath = null)
+    private TestChild StartChild(string mode, string project, string? readyPath = null, string? releasePath = null)
     {
         var testProject = Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.Commands",
             "SIL.Motif.Tests.Commands.csproj");
-        var childStart = DotnetTestProcess.CreateTestStartInfo(testProject,
+        var childStart = TestChildren.DotnetTestStartInfo(testProject,
             "FullyQualifiedName=SIL.Motif.Tests.Commands.ProjectInitializationRecoveryTests.InitializationCrashAfterSaveRetriesAsNoOp");
-        childStart.RedirectStandardInput = true;
         childStart.Environment.Remove(ShardedTestFramework.ShardVariable);
         childStart.Environment.Remove(TestClassSelection.Variable);
         childStart.Environment.Remove(ShardedTestFramework.CoverageMapVariable);
@@ -587,11 +584,10 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         childStart.Environment[ChildParentIdVariable] = Environment.ProcessId.ToString();
         if (readyPath is not null) childStart.Environment[ChildReadyPathVariable] = readyPath;
         if (releasePath is not null) childStart.Environment[ChildReleasePathVariable] = releasePath;
-        return Process.Start(childStart)
-            ?? throw new InvalidOperationException("Could not start the initialization recovery child.");
+        return TestChildren.Start(childStart);
     }
 
-    private static async Task WaitForChildFileAsync(Process child, string path, Task<string> output, Task<string> error)
+    private static async Task WaitForChildFileAsync(TestChild child, string path, Task<string> output, Task<string> error)
     {
         if (await Wait.ForAsync(() => File.Exists(path) || child.HasExited, TimeSpan.FromSeconds(60)) && File.Exists(path)) return;
         if (!child.HasExited) throw new TimeoutException($"The lock-holding child never created '{path}'.");
