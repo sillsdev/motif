@@ -4,8 +4,7 @@ Set-StrictMode -Version Latest
 
 # The golden is a folder: `_envelope.json` holds every top-level field except `entries`, and each Help entry is its own
 # file, `<kind>/<code>.json` (a space in a code becomes `_`, a slash `~`), so a change to one command touches one file.
-# The entry's `helpPage` is not in that JSON: it is the raw Markdown file `<kind>/<code>.help.md` beside it, so two
-# edits to different paragraphs of one page merge line by line.
+# The entry's `helpPage` is not in that JSON: the page's source file under src/SIL.Motif.Help/Content is its only copy.
 function Get-MotifHelpGoldenPath {
     param([Parameter(Mandatory)][string] $RepoRoot)
     Join-Path $RepoRoot 'tests/SIL.Motif.Tests.Cli/Golden/help'
@@ -71,11 +70,10 @@ function Split-MotifHelpExport {
             $text = $entry.GetRawText()
             $page = [Text.Json.JsonElement]::new()
             if ($entry.TryGetProperty('helpPage', [ref] $page) -and $page.ValueKind -eq 'String') {
-                # helpPage is a one-line JSON string at six spaces in the raw text; it moves to its own .md file.
+                # helpPage is a one-line JSON string at six spaces in the raw text; the golden leaves it out.
                 $stripped = [regex]::Replace($text, '(?m)^      "helpPage": .*(\r?\n)', '')
                 if ($stripped.Length -eq $text.Length) { throw "Could not remove helpPage from the golden entry '$kind $code'." }
                 $text = $stripped
-                $files[$path.Substring(0, $path.Length - '.json'.Length) + '.help.md'] = $page.GetString().Replace("`r`n", "`n")
             }
             $files[$path] = ($text -replace '(?m)^    ', '') + "`n"
         }
