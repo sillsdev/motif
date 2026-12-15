@@ -10,10 +10,6 @@ namespace SIL.Motif.Tests.Worker;
 
 public sealed class MachinePanGlossQueueTests
 {
-    private const string ChildSmallLockVariable = "MOTIF_PAN_GLOSS_QUEUE_CHILD_SMALL_LOCK";
-    private const string ChildSlotVariable = "MOTIF_PAN_GLOSS_QUEUE_CHILD_SLOT";
-    private const string ChildReadyPathVariable = "MOTIF_PAN_GLOSS_QUEUE_CHILD_READY";
-    private const string ChildReleasePathVariable = "MOTIF_PAN_GLOSS_QUEUE_CHILD_RELEASE";
 
     [Fact]
     public void DisposingSlotLeaseDisposesItsLockOwner()
@@ -322,33 +318,14 @@ public sealed class MachinePanGlossQueueTests
     [RequiresUnixFact]
     public async Task RunAsync_AcrossProcessesASmallJobWaitsForTheSmallLockAndTakesItWhenItsOwnerProcessDies()
     {
-        if (Environment.GetEnvironmentVariable(ChildSmallLockVariable) is { Length: > 0 } childLockName)
-        {
-            using var owner = new WorkerMutexOwner(childLockName, machineWide: true);
-            Assert.True(owner.TryAcquire());
-            await File.WriteAllTextAsync(Environment.GetEnvironmentVariable(ChildReadyPathVariable)!, string.Empty);
-            await Task.Delay(TimeSpan.FromSeconds(60));
-            return;
-        }
-
         var slotNames = UniqueSlotNames(2);
         var scratch = Path.Combine(Path.GetTempPath(), "MotifPanGlossSmall-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(scratch);
         var readyFile = Path.Combine(scratch, "ready");
-        var projectPath = Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.Worker",
-            "SIL.Motif.Tests.Worker.csproj");
-        var childStart = DotnetTestProcess.CreateTestStartInfo(projectPath,
-            "FullyQualifiedName=SIL.Motif.Tests.Worker.MachinePanGlossQueueTests.RunAsync_AcrossProcessesASmallJobWaitsForTheSmallLockAndTakesItWhenItsOwnerProcessDies");
-        childStart.Environment[ChildSmallLockVariable] = MachinePanGlossQueue.SmallLaneName(slotNames);
-        childStart.Environment[ChildReadyPathVariable] = readyFile;
-
-        using var child = Process.Start(childStart)
-            ?? throw new InvalidOperationException("Could not start the child test process.");
-        _ = child.StandardOutput.ReadToEndAsync();
-        _ = child.StandardError.ReadToEndAsync();
+        using var holder = LockHolderProcess.Start(MachinePanGlossQueue.SmallLaneName(slotNames), readyFile);
         try
         {
-            await Wait.UntilAsync(() => File.Exists(readyFile), timeout: TimeSpan.FromSeconds(30));
+            await holder.WaitUntilHeldAsync();
             using var queue = new MachinePanGlossQueue(slotNames);
             var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             queue.SlotWaitStarted = _ => waiting.TrySetResult();
@@ -361,12 +338,11 @@ public sealed class MachinePanGlossQueueTests
             Assert.Equal(4, await queue.RunAsync("batch", (_, _) => Task.FromResult(4), CancellationToken.None)
                 .WaitAsync(TimeSpan.FromSeconds(10)));
 
-            child.Kill(entireProcessTree: true);
+            holder.Kill();
             Assert.Equal(9, await small.WaitAsync(TimeSpan.FromSeconds(20)));
         }
         finally
         {
-            if (!child.HasExited) child.Kill(entireProcessTree: true);
             try { Directory.Delete(scratch, recursive: true); }
             catch (IOException) { }
         }
@@ -655,40 +631,16 @@ public sealed class MachinePanGlossQueueTests
     [RequiresUnixFact]
     public async Task RunAsync_AcrossProcessesWaitsUntilEveryMachineSlotIsReleased()
     {
-        if (Environment.GetEnvironmentVariable(ChildSlotVariable) is { Length: > 0 } childSlotName)
-        {
-            using var owner = new WorkerMutexOwner(childSlotName, machineWide: true);
-            Assert.True(owner.TryAcquire());
-            var readyPath = Environment.GetEnvironmentVariable(ChildReadyPathVariable)
-                ?? throw new InvalidOperationException("The child ready path is required.");
-            var releasePath = Environment.GetEnvironmentVariable(ChildReleasePathVariable)
-                ?? throw new InvalidOperationException("The child release path is required.");
-            await File.WriteAllTextAsync(readyPath, string.Empty);
-            await Wait.UntilAsync(() => File.Exists(releasePath), timeout: TimeSpan.FromSeconds(15));
-            return;
-        }
-
         var slotNames = UniqueSlotNames(2);
         var scratch = Path.Combine(Path.GetTempPath(), "MotifPanGlossQueue-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(scratch);
         var readyFile = Path.Combine(scratch, "ready");
         var releaseFile = Path.Combine(scratch, "release");
-        var projectPath = Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.Worker",
-            "SIL.Motif.Tests.Worker.csproj");
-        var childStart = DotnetTestProcess.CreateTestStartInfo(projectPath,
-            "FullyQualifiedName=SIL.Motif.Tests.Worker.MachinePanGlossQueueTests.RunAsync_AcrossProcessesWaitsUntilEveryMachineSlotIsReleased");
-        childStart.Environment[ChildSlotVariable] = slotNames[1];
-        childStart.Environment[ChildReadyPathVariable] = readyFile;
-        childStart.Environment[ChildReleasePathVariable] = releaseFile;
-
-        using var child = Process.Start(childStart)
-            ?? throw new InvalidOperationException("Could not start the child test process.");
-        var output = child.StandardOutput.ReadToEndAsync();
-        var error = child.StandardError.ReadToEndAsync();
+        using var holder = LockHolderProcess.Start(slotNames[1], readyFile, releaseFile);
         var releaseJobs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
-            await Wait.UntilAsync(() => File.Exists(readyFile), timeout: TimeSpan.FromSeconds(15));
+            await holder.WaitUntilHeldAsync();
 
             using var queue = new MachinePanGlossQueue(slotNames);
             var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -724,22 +676,12 @@ public sealed class MachinePanGlossQueueTests
             Assert.Equal(1, await first.WaitAsync(TimeSpan.FromSeconds(10)));
             await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Equal(2, await second.WaitAsync(TimeSpan.FromSeconds(10)));
-            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
-            Assert.True(child.ExitCode == 0, $"Child test failed. stdout: {await output} stderr: {await error}");
+            await holder.AssertExitedCleanlyAsync();
         }
         finally
         {
             releaseJobs.TrySetResult();
             await File.WriteAllTextAsync(releaseFile, string.Empty);
-            if (!child.HasExited)
-            {
-                try { await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15)); }
-                catch (TimeoutException)
-                {
-                    child.Kill(entireProcessTree: true);
-                    await child.WaitForExitAsync();
-                }
-            }
             Directory.Delete(scratch, recursive: true);
         }
     }
@@ -952,17 +894,6 @@ public sealed class MachinePanGlossQueueTests
     {
         var suffix = Guid.NewGuid().ToString("N");
         return Enumerable.Range(0, count).Select(i => $"Global\\MotifPanGlossSlotTest-{suffix}-{i}").ToArray();
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Motif.sln"))) return directory.FullName;
-            directory = directory.Parent;
-        }
-        throw new DirectoryNotFoundException("Could not find Motif.sln above the test output directory.");
     }
 
     // Simulates a dead owner: a Win32 mutex abandons when its owning thread exits without releasing.
