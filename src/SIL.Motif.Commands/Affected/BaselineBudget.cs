@@ -64,7 +64,7 @@ internal static class BaselineBudget
     /// <summary>
     /// The budget of each word by its saved Baseline parses, measured against the limits a Trial runs under, not those the save ran under:
     /// a later save under a higher or no limit must not hide a word that stops at the Trial's limit. A save of the current Baseline answers
-    /// before an older one, and a later save before an earlier one; two of the same moment (ParseTime and Correctness) merge, the stopped
+    /// before an older one, and a later save before an earlier one; two of the same moment (Coverage and Correctness) merge, the stopped
     /// one and the larger fraction winning. With no <paramref name="trial"/> the smallest bounded limit among the saves stands for it.
     /// </summary>
     public static IReadOnlyDictionary<string, BaselineWordBudget> Read(IEnumerable<Saved> saves, TrialBudget? trial)

@@ -331,7 +331,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             new MachinePanGlossQueue(["Local\\MotifTrialKilled-" + Guid.NewGuid().ToString("N")]));
         using var lanes = new ProjectLaneRegistry(_ => _token);
         var assessor = new PanGlossAssessor(
-            new StatsCacheStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker"))), invoker);
+            new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker"))), invoker);
         var proposalId = CanonicalId.Mint("proposal/");
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "killed trial");
         SaveCommittedProposal(proposalId, proposalJson);
@@ -427,7 +427,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             new MachinePanGlossQueue(["Local\\MotifTrialLowercase-" + Guid.NewGuid().ToString("N")]));
         using var lanes = new ProjectLaneRegistry(_ => _token);
         var assessor = new PanGlossAssessor(
-            new StatsCacheStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker"))), invoker);
+            new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker"))), invoker);
         var handler = BuildHandler(lanes, assessor);
         var proposalId = CanonicalId.Mint("proposal/");
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "lowercase trial");
@@ -453,7 +453,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         FakeParser.BehaveBesideExecutable(parserPath, new { heartbeatPath = heartbeat, processIdPath });
         using var invoker = new PanGlossInvoker(parserPath);
         using var lanes = new ProjectLaneRegistry(_ => _token);
-        var assessor = new PanGlossAssessor(new StatsCacheStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker"))), invoker);
+        var assessor = new PanGlossAssessor(new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker"))), invoker);
         var handler = BuildHandler(lanes, assessor);
         var proposalId = CanonicalId.Mint("proposal/");
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "budget test");
@@ -1401,8 +1401,8 @@ public sealed class TrialJobHandlerTests : IDisposable
         using var invoker = new PanGlossInvoker(parser,
             new MachinePanGlossQueue(["Local\\MotifSecondPassE2e-" + Guid.NewGuid().ToString("N")]));
         var assessor = new PanGlossAssessor(
-            new StatsCacheStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "second-pass-e2e-worker"))), invoker);
-        var scope = new AssessmentScope.Words(["zzcompound"], [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 20_000_000)
+            new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "second-pass-e2e-worker"))), invoker);
+        var scope = new AssessmentScope.Words(["zzcompound"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 20_000_000)
             { SecondPass = new TrialLimits(TimeSpan.FromMilliseconds(7000), new ParserWorkLimit(200_000_000)) };
         var before = (await assessor.ProduceAsync(scope, candidate, CancellationToken.None)).First();
         var after = (await assessor.ProduceAsync(scope, candidate, CancellationToken.None)).First();
@@ -2610,7 +2610,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         var claim = new ClaimedJob(_jobs, held);
         CreateJobBundlePin(job.JobId);
         var assessor = new TrialArtifactAssessor(Path.Combine(_root, "collision-artifacts"),
-            kinds: [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming]);
+            kinds: [AssessmentKind.Coverage, AssessmentKind.ObjectTiming]);
         var (assessmentProxy, barrier) = AssessmentRepositoryBarrier.Create(_assessments);
         barrier.DuplicateSecondAssessmentId = true;
         barrier.Release.Set();

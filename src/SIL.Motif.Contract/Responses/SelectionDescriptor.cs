@@ -11,7 +11,7 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="PastedWords">The pasted or typed entries, trimmed, nonblank, NFD-normalized, and in meaningful order.</param>
 /// <param name="AllWordforms">Whether the project wordform source was requested.</param>
 /// <param name="RetryFailed">Whether failed words from the retry source were requested.</param>
-/// <param name="RetrySourceAssessmentId">The resolved Baseline ParseTime source, when retry was requested.</param>
+/// <param name="RetrySourceAssessmentId">The resolved Baseline Coverage source, when retry was requested.</param>
 /// <param name="RetryWorkOver">The parser-work threshold used by the retry source, when supplied.</param>
 /// <param name="ResolvedWords">The distinct, ordinally sorted words passed to the Assessor.</param>
 /// <param name="ResolvedSha256">The hash of <paramref name="ResolvedWords"/>.</param>

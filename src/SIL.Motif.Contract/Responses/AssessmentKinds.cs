@@ -7,11 +7,8 @@ namespace SIL.Motif.Contract.Responses;
 /// </summary>
 public static class AssessmentKinds
 {
-    /// <summary>How long each word of the Selection took to parse, and how each search ended.</summary>
-    public const string ParseTime = "ParseTime";
-
-    /// <summary>The parser's own per-rule and per-morpheme counters over the same words.</summary>
-    public const string ObjectTiming = "ObjectTiming";
+    /// <summary>Each word of the Selection's parses, how long it took, its parser work, and how its search ended.</summary>
+    public const string Coverage = "Coverage";
 
     /// <summary>How the parser's readings compare with the analyses the project approves.</summary>
     public const string Correctness = "Correctness";

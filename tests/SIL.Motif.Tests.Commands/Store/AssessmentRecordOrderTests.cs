@@ -42,7 +42,7 @@ public sealed class AssessmentRecordOrderTests : IDisposable
         var repository = new AssessmentRepository(database);
 
         repository.Record(new NewAssessmentRecord(
-            "a1", null, null, "pangloss", "ParseTime", "{\"words\":\"all\"}", "sha256:scope",
+            "a1", null, null, "pangloss", "Coverage", "{\"words\":\"all\"}", "sha256:scope",
             new AssessmentSubject.Words(Selection.Create("s", words.Select(word => word.Word).ToArray()), "whitespace", "1"),
             "{}", "sha256:o", "sha256:s", "sha256:g", "f", "p", 0,
             new AssessmentRecordMaterial.Words(words, null, null, [])));
@@ -67,7 +67,7 @@ public sealed class AssessmentRecordOrderTests : IDisposable
             ReadingGrades = ["g" + index, "h"],
         }).ToArray();
         new AssessmentRepository(database).Record(new NewAssessmentRecord(
-            "a1", null, null, "pangloss", "ParseTime", "{\"words\":\"all\"}", "sha256:scope",
+            "a1", null, null, "pangloss", "Coverage", "{\"words\":\"all\"}", "sha256:scope",
             new AssessmentSubject.Words(Selection.Create("s", words.Select(word => word.Word).ToArray()), "whitespace", "1"),
             "{}", "sha256:o", "sha256:s", "sha256:g", "f", "p", 0,
             new AssessmentRecordMaterial.Words(words, null, null, [])));

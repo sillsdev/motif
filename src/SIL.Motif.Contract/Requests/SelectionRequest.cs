@@ -20,7 +20,7 @@ namespace SIL.Motif.Contract.Requests;
 /// Words without a recorded work count are not selected.
 /// </param>
 /// <param name="RetrySourceAssessmentId">
-/// The exact Baseline ParseTime Assessment to use for retry. It is required when either retry option is set
+/// The exact Baseline Coverage Assessment to use for retry. It is required when either retry option is set
 /// and must be omitted otherwise.
 /// </param>
 /// <param name="PerWordParserWorkLimit">A per-run parser work limit; null keeps the project's configured cap.</param>

@@ -220,7 +220,7 @@ internal static class ApplyAuthorization
             {
                 var parse = assessments.GetHeader(parseId);
                 if (parse is null) { lost = "a before run the Trial used is no longer stored"; continue; }
-                if (parse.Kind != AssessmentKinds.ParseTime || parse.Invocation is null ||
+                if (parse.Kind != AssessmentKinds.Coverage || parse.Invocation is null ||
                     !Assess.BeforeAssessmentReuse.MatchesBaseline(database, parse, candidate)) continue;
                 runs++;
                 var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)

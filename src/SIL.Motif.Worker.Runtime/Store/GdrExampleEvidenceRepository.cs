@@ -30,7 +30,7 @@ public sealed class GdrExampleEvidenceRepository(MotifDatabase database) : IGdrE
         {
             list.CommandText = "SELECT AssessmentId FROM Assessments WHERE SubjectKind = 'words' AND Kind IN ($a, $b, $c) " +
                 "ORDER BY SavedUtc DESC, AssessmentId DESC LIMIT $cap;";
-            list.Parameters.AddWithValue("$a", AssessmentKind.ParseTime.ToStoredKind());
+            list.Parameters.AddWithValue("$a", AssessmentKind.Coverage.ToStoredKind());
             list.Parameters.AddWithValue("$b", AssessmentKind.Correctness.ToStoredKind());
             list.Parameters.AddWithValue("$c", AssessmentKind.ObjectTiming.ToStoredKind());
             list.Parameters.AddWithValue("$cap", AssessmentCap);

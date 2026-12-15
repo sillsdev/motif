@@ -39,9 +39,9 @@ public sealed class AssessmentComparerTests
     [Fact]
     public void DifferentWordSets_CompareOnTheIntersection_AndReportEachSidesCount()
     {
-        var from = Build("assessment/from", "pangloss", "ParseTime", "none", "1",
+        var from = Build("assessment/from", "pangloss", "Coverage", "none", "1",
             ("alpha", true), ("beta", true), ("gamma", true));
-        var to = Build("assessment/to", "pangloss", "ParseTime", "none", "1",
+        var to = Build("assessment/to", "pangloss", "Coverage", "none", "1",
             ("beta", true), ("gamma", true), ("delta", true));
 
         var comparison = AssessmentComparer.Compare(from, to);
@@ -54,8 +54,8 @@ public sealed class AssessmentComparerTests
     [Fact]
     public void DifferingTokenisers_StillCompare_AndCarryTheWarning()
     {
-        var from = Build("assessment/from", "pangloss", "ParseTime", "whitespace", "1", ("alpha", true));
-        var to = Build("assessment/to", "pangloss", "ParseTime", "icu", "74", ("alpha", true));
+        var from = Build("assessment/from", "pangloss", "Coverage", "whitespace", "1", ("alpha", true));
+        var to = Build("assessment/to", "pangloss", "Coverage", "icu", "74", ("alpha", true));
 
         var comparison = AssessmentComparer.Compare(from, to);
 
@@ -68,8 +68,8 @@ public sealed class AssessmentComparerTests
     [Fact]
     public void SameTokeniser_CarriesNoWarning()
     {
-        var from = Build("assessment/from", "pangloss", "ParseTime", "none", "1", ("alpha", true));
-        var to = Build("assessment/to", "pangloss", "ParseTime", "none", "1", ("alpha", true));
+        var from = Build("assessment/from", "pangloss", "Coverage", "none", "1", ("alpha", true));
+        var to = Build("assessment/to", "pangloss", "Coverage", "none", "1", ("alpha", true));
 
         var comparison = AssessmentComparer.Compare(from, to);
 
@@ -80,20 +80,20 @@ public sealed class AssessmentComparerTests
     [Fact]
     public void DifferentKinds_Refuses_NamingBoth()
     {
-        var from = Build("assessment/from", "pangloss", "ParseTime", "none", "1", ("alpha", true));
+        var from = Build("assessment/from", "pangloss", "Coverage", "none", "1", ("alpha", true));
         var to = Build("assessment/to", "pangloss", "Correctness", "none", "1", ("alpha", true));
 
         var failure = Assert.Throws<ComparisonRefusalException>(() => AssessmentComparer.Compare(from, to));
 
-        Assert.Contains("ParseTime", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Coverage", failure.Message, StringComparison.Ordinal);
         Assert.Contains("Correctness", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void DifferentAssessors_Refuses_NamingBoth()
     {
-        var from = Build("assessment/from", "pangloss", "ParseTime", "none", "1", ("alpha", true));
-        var to = Build("assessment/to", "hermit-crab", "ParseTime", "none", "1", ("alpha", true));
+        var from = Build("assessment/from", "pangloss", "Coverage", "none", "1", ("alpha", true));
+        var to = Build("assessment/to", "hermit-crab", "Coverage", "none", "1", ("alpha", true));
 
         var failure = Assert.Throws<ComparisonRefusalException>(() => AssessmentComparer.Compare(from, to));
 
@@ -104,8 +104,8 @@ public sealed class AssessmentComparerTests
     [Fact]
     public void AWordThatParsedInOneAndNotTheOther_AppearsInTheDifference()
     {
-        var from = Build("assessment/from", "pangloss", "ParseTime", "none", "1", ("alpha", true));
-        var to = Build("assessment/to", "pangloss", "ParseTime", "none", "1", ("alpha", false));
+        var from = Build("assessment/from", "pangloss", "Coverage", "none", "1", ("alpha", true));
+        var to = Build("assessment/to", "pangloss", "Coverage", "none", "1", ("alpha", false));
 
         var comparison = AssessmentComparer.Compare(from, to);
 
@@ -119,8 +119,8 @@ public sealed class AssessmentComparerTests
     [Fact]
     public void AWordThatBehavedIdentically_DoesNotAppearInTheDifference()
     {
-        var from = Build("assessment/from", "pangloss", "ParseTime", "none", "1", ("alpha", true), ("beta", false));
-        var to = Build("assessment/to", "pangloss", "ParseTime", "none", "1", ("alpha", true), ("beta", false));
+        var from = Build("assessment/from", "pangloss", "Coverage", "none", "1", ("alpha", true), ("beta", false));
+        var to = Build("assessment/to", "pangloss", "Coverage", "none", "1", ("alpha", true), ("beta", false));
 
         var comparison = AssessmentComparer.Compare(from, to);
 
@@ -131,9 +131,9 @@ public sealed class AssessmentComparerTests
     [Fact]
     public void BothSidesAnalysed_ButWithADifferentAnalysis_IsReportedAsAnalysisChanged()
     {
-        var from = new ComparableAssessment("assessment/from", "pangloss", "ParseTime", "none", "1",
+        var from = new ComparableAssessment("assessment/from", "pangloss", "Coverage", "none", "1",
             new[] { new AssessedWord("alpha", "analysed", new[] { new ParsedAnalysis(null, Array.Empty<string>(), 0, "digest-1") }) });
-        var to = new ComparableAssessment("assessment/to", "pangloss", "ParseTime", "none", "1",
+        var to = new ComparableAssessment("assessment/to", "pangloss", "Coverage", "none", "1",
             new[] { new AssessedWord("alpha", "analysed", new[] { new ParsedAnalysis(null, Array.Empty<string>(), 0, "digest-2") }) });
 
         var comparison = AssessmentComparer.Compare(from, to);
@@ -146,7 +146,7 @@ public sealed class AssessmentComparerTests
     public void ANewAnalysisBesideEveryOldOneIsReadingAddedAndAReplacedOneStaysAnalysisChanged()
     {
         ParsedAnalysis Analysis(string digest) => new(null, Array.Empty<string>(), 0, digest);
-        ComparableAssessment Side(string id, params string[] digests) => new(id, "pangloss", "ParseTime", "none", "1",
+        ComparableAssessment Side(string id, params string[] digests) => new(id, "pangloss", "Coverage", "none", "1",
             new[] { new AssessedWord("alpha", "analysed", digests.Select(Analysis).ToArray()) });
 
         var added = Assert.Single(AssessmentComparer.Compare(Side("from", "digest-1"), Side("to", "digest-1", "digest-2")).Changes);

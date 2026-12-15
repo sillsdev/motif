@@ -16,7 +16,6 @@ public static partial class RefusalCodes
     public const string AssessParserUnavailable = "assess.parser-unavailable";
     /// <summary>The Assessment could not provide usable evidence.</summary>
     public const string AssessUnavailable = "assess.unavailable";
-    public const string AssessTimingDetailSelection = "assess.timing-detail-selection";
     public const string AssessUnsupportedKind = "assess.unsupported-kind";
     public const string AssessWordsAmbiguous = "assess.words-ambiguous";
     public const string AssessWordsFileEmpty = "assess.words-file-empty";

@@ -239,7 +239,6 @@ try
         {
             WordTraceResponse r => RenderCommand(CommandOutcome<WordTraceResponse>.Success(r)),
             RejectionTraceResponse r => RenderCommand(CommandOutcome<RejectionTraceResponse>.Success(r)),
-            WordWorkResponse r => RenderCommand(CommandOutcome<WordWorkResponse>.Success(r)),
             WhyNotResponse r => RenderCommand(CommandOutcome<WhyNotResponse>.Success(r)),
             WhyLostResponse r => RenderCommand(CommandOutcome<WhyLostResponse>.Success(r)),
             FormsExplainResponse r => RenderCommand(CommandOutcome<FormsExplainResponse>.Success(r)),
@@ -1862,7 +1861,7 @@ try
                 if (positionals.Count != 0 || !flags.TryGetValue("project", out var candidateProject))
                     return Usage("Usage: motif parsimony --project <fwdata> --dry-run <job-id> " +
                         "[--measure <measure-id>] [--evidence-scope project-approved|default-selection] " +
-                        "[--assessment <ParseTime-id> ...] [--wait] [--wait-timeout-ms <ms>] [--json]", asJson);
+                        "[--assessment <Coverage-id> ...] [--wait] [--wait-timeout-ms <ms>] [--json]", asJson);
                 var candidateScope = flags.GetValueOrDefault("evidence-scope") switch
                 {
                     null or "project-approved" => ParsimonyEvidenceScopeKind.ProjectApproved,
@@ -1971,7 +1970,7 @@ try
             if (flags.TryGetValue("group", out var parsimonyGroup) && !flags.ContainsKey("dry-run"))
             {
                 const string groupUsage = "Usage: motif parsimony --project <fwdata> --group grammar|text|all " +
-                    "[--measure <measure-id>] [--assessment <ParseTime-id> ...] [--wait-timeout-ms <ms>] [--json]";
+                    "[--measure <measure-id>] [--assessment <Coverage-id> ...] [--wait-timeout-ms <ms>] [--json]";
                 if (positionals.Count != 0 || !flags.TryGetValue("project", out var groupProject))
                     return Usage(groupUsage, asJson);
                 if (flags.ContainsKey("evidence-scope"))
@@ -1998,7 +1997,7 @@ try
             }
             if (!flags.TryGetValue("project", out var parsimonyProject))
                 return Usage("Usage: motif parsimony --project <fwdata> [--measure <measure-id>|all] [--group grammar|text|all] " +
-                    "[--evidence-scope default-selection|project-approved] [--assessment <ParseTime-id> ...] [--wait] " +
+                    "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] [--wait] " +
                     "[--wait-timeout-ms <ms>] [--json]", asJson);
             var evidenceScope = flags.GetValueOrDefault("evidence-scope") switch
             {

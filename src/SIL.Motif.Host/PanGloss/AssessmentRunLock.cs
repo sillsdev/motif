@@ -6,7 +6,7 @@ namespace SIL.Motif.Host.PanGloss;
 /// 24 characters of prefix plus 64 of hex, well inside the 259-character limit of a Windows mutex name and of a Unix
 /// file name. Invocation lock files are temporary. Shared source readers coexist until collection takes the exclusive lease.
 /// </remarks>
-public static class StatsCacheLock
+public static class AssessmentRunLock
 {
     /// <summary>Waits for a retained file's invocation lock until it is free or the token is cancelled.</summary>
     /// <remarks>The holder is another Assessment, a reader, or cleanup of the same directory; none holds it for long
@@ -92,7 +92,7 @@ public static class StatsCacheLock
     /// <summary>Creates a lease for the invocation directory.</summary>
     public static WorkerMutexOwner Create(string directory)
     {
-        return MachineScope.Lock(LockKind.StatsCache, directory);
+        return MachineScope.Lock(LockKind.AssessmentRun, directory);
     }
 
     /// <summary>Creates a shared source reader lease or the exclusive lease used by collection.</summary>

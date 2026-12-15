@@ -269,7 +269,7 @@ public sealed class RecipeVerificationTests
         new(Id(form), Id(form), Id(MsaGuid), null, "whole", null, null, []);
 
     private static RecipeVerificationRun Run(string assessmentId, IReadOnlyList<AssessedWord> words,
-        RecipeVerificationOptions? options = null, string assessor = "pangloss", string kind = "ParseTime") =>
+        RecipeVerificationOptions? options = null, string assessor = "pangloss", string kind = "Coverage") =>
         new(new ComparableAssessment(assessmentId, assessor, kind, "pangloss", "v7", words), Baseline,
             options ?? Options(), [], Selection.Create("verification", words.Select(word => word.Word)).Words);
 

@@ -59,8 +59,8 @@ public sealed class TrialDroppedGrammarByAssessmentTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "older", AssessmentKinds.ParseTime);
-        fixture.RecordAssessment(proposal, "newer", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "older", AssessmentKinds.Coverage);
+        fixture.RecordAssessment(proposal, "newer", AssessmentKinds.Coverage);
         var finding = new DroppedGrammarFinding("grammar.environment.invalid", [], "dropped");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "older-trial", ["older"],
             droppedGrammar: new DroppedGrammar([finding], 0));
@@ -78,7 +78,7 @@ public sealed class TrialDroppedGrammarByAssessmentTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "after", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "after", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["after"], recordDroppedGrammar: false);
 
         var dropped = Trials.DroppedGrammarByAssessment(fixture.Database, fixture.Project, proposal.Id)["after"];
@@ -92,7 +92,7 @@ public sealed class TrialDroppedGrammarByAssessmentTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "after", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "after", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "cancelled-trial", ["after"],
             droppedGrammar: DroppedGrammar.NotChecked("The parser run was cancelled."));
 

@@ -29,7 +29,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class StoredAssessmentRowsTests : IDisposable
 {
     private static readonly IReadOnlyList<AssessmentKind> CollectedKinds =
-        [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming];
+        [AssessmentKind.Coverage, AssessmentKind.ObjectTiming];
 
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =
@@ -102,7 +102,7 @@ public sealed class StoredAssessmentRowsTests : IDisposable
             false, false, false,
             [new ParseAnalysis(approved.Morphs.Select(morph => new ParseMorph(
                 morph.Form, morph.Msa, morph.InflType, null)).ToArray())], []);
-        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind == AssessmentKind.ParseTime
+        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind == AssessmentKind.Coverage
             ? new AssessmentRaw.Batch(new BatchAnalysis(
             [
                 new(0, SeededProject.AnalysedWordForm, 5, WordOutcome.Analysed, "sig")
@@ -174,7 +174,7 @@ public sealed class StoredAssessmentRowsTests : IDisposable
         var fwDataPath = cache.ProjectId.Path;
         var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(fwDataPath, "Default", [], ["Motifa", "motifb"]));
         Assert.True(saved.Succeeded, saved.Refusal?.Message);
-        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind == AssessmentKind.ParseTime
+        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind == AssessmentKind.Coverage
             ? new AssessmentRaw.Batch(new BatchAnalysis(
             [
                 new(0, "Motifa", 5, WordOutcome.NoAnalysis, "-"),
@@ -210,7 +210,7 @@ public sealed class StoredAssessmentRowsTests : IDisposable
         var fwDataPath = cache.ProjectId.Path;
         var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(fwDataPath, "Default", [text.TextId], []));
         Assert.True(saved.Succeeded, saved.Refusal?.Message);
-        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind == AssessmentKind.ParseTime
+        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind == AssessmentKind.Coverage
             ? new AssessmentRaw.Batch(new BatchAnalysis(
             [
                 new(0, SeededProject.AnalysedWordForm, 5, WordOutcome.NoAnalysis, "-"),
@@ -238,7 +238,7 @@ public sealed class StoredAssessmentRowsTests : IDisposable
     [Fact]
     public void EachAssessmentKindNameIsTheStoredKind()
     {
-        Assert.Equal(AssessmentKinds.ParseTime, AssessmentKind.ParseTime.ToStoredKind());
+        Assert.Equal(AssessmentKinds.Coverage, AssessmentKind.Coverage.ToStoredKind());
         Assert.Equal(AssessmentKinds.ObjectTiming, AssessmentKind.ObjectTiming.ToStoredKind());
         Assert.Equal(AssessmentKinds.Correctness, AssessmentKind.Correctness.ToStoredKind());
     }

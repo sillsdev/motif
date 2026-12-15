@@ -373,7 +373,7 @@ public static class ParsimonyCommands
             }
             var invocation = assessment.Invocation;
             if (recordedToken != baselineToken || assessment.Assessor != "pangloss" ||
-                assessment.Kind != AssessmentKinds.ParseTime || assessment.ProposalId?.Value != proposalId ||
+                assessment.Kind != AssessmentKinds.Coverage || assessment.ProposalId?.Value != proposalId ||
                 assessment.ProposalIntentDigest != proposalIntentDigest || invocation is null ||
                 assessment.GrammarSourceSha256 != invocation.SourceBytesSha256 || invocation.Threads < 1)
                 return $"Parser Assessment '{assessmentId}' does not match the exact Baseline or Proposal.";

@@ -15,9 +15,6 @@ public sealed record GrammarCheckResponse(IReadOnlyList<GrammarWarning> Findings
     /// <summary>The producer's reason FST inspection did not complete, when supplied.</summary>
     public string? FstCheckError { get; init; }
 
-    /// <summary>Completeness of per-word object timing detail used by this result.</summary>
-    public ObjectTimingDetail? ObjectTimingDetail { get; init; }
-
     public string Locale { get; init; } = string.Empty;
 
     /// <summary>The number of lexical entries in the Baseline checked by PanGloss, or null when its inventory is unknown.</summary>

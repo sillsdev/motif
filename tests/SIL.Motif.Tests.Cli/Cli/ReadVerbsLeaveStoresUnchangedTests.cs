@@ -160,7 +160,7 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
         {
             new AssessmentRepository(database).Record(new NewAssessmentRecord(
                 AssessmentId: _assessmentId, ProposalId: null, ProposalIntentDigest: null, Assessor: "pangloss",
-                Kind: "ParseTime",
+                Kind: "Coverage",
                 ScopeJson: """{"words":[],"collect":[],"perWordLimitMs":1000,"perWordParserWorkLimit":{"steps":200000,"isUnbounded":false}}""",
                 ScopeDigest: "sha256:" + new string('a', 64),
                 Subject: new AssessmentSubject.Words(selection, "none", "1"),

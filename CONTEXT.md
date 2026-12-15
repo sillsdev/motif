@@ -608,7 +608,7 @@ _Avoid_: harvest marker, harvest prefix
 
 **Evidence set**:
 One named body of measured evidence a page or command reads: the Baseline it was measured against, its
-root ParseTime Assessment, the later re-runs that replace some of its words, its Correctness and per-rule
+root Coverage Assessment, the later re-runs that replace some of its words, its Correctness and per-rule
 timing measurements, its grammar check, and where it came from, the project or a Trial. The project's
 current evidence set and a Trial's have the same shape, so a page cannot tell them apart.
 _Avoid_: context, source, data context, snapshot, Evidence (that is the input, not the measured result)

@@ -296,7 +296,7 @@ public sealed class PendingChangesProposalTargetTests
             ProposalId: proposalId,
             ProposalIntentDigest: "sha256:digest",
             Assessor: "test",
-            Kind: "ParseTime",
+            Kind: "Coverage",
             ScopeJson: "{}",
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(selection, "whitespace-and-punctuation", "1"),

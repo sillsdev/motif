@@ -14,7 +14,7 @@ internal static class StoredWordOutcome
 }
 
 /// <summary>
-/// Grammar coverage — the share of a scope's words the parser analysed — rendered from a <c>ParseTime</c>
+/// Grammar coverage — the share of a scope's words the parser analysed — rendered from a <c>Coverage</c>
 /// Assessment's own stored words and outcomes. Delegates nothing to an Assessor and reimplements no part of
 /// <see cref="GrammarCoverageFigure"/>; this type only rebuilds the <see cref="BatchAnalysis"/> that figure
 /// already knows how to read.
@@ -37,11 +37,11 @@ public sealed class CoverageReportProducer : IReportProducer
     public RenderedReport Produce(ReportInput input, ReportQuery query, IAssessorCatalog assessors)
     {
         var assessment = input.RequireAssessment(KindName);
-        if (!assessment.Kind.IsStoredKind(AssessmentKind.ParseTime))
+        if (!assessment.Kind.IsStoredKind(AssessmentKind.Coverage))
         {
             throw new ReportRefusalException(KindName,
                 $"this Assessment is a '{assessment.Kind}' measurement; a coverage report needs one collected " +
-                "as 'ParseTime' (per-word outcome under a timing pass), which this scope did not collect.");
+                "as 'Coverage' (per-word outcome under a timing pass), which this scope did not collect.");
         }
 
         var scope = ScopeCodec.ReadTrial(assessment.ScopeJson, KindName);

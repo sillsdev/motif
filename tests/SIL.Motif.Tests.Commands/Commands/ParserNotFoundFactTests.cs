@@ -104,7 +104,7 @@ public sealed class ParserNotFoundFactTests : IDisposable
         new FwDataProjectLoader().Save(cache);
         var fwDataPath = cache.ProjectId.Path;
         using var _ = cache;
-        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming],
+        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.Coverage, AssessmentKind.ObjectTiming],
             _ => throw new AssessorUnavailableException("fake-assessor", "no pangloss here")
             {
                 ExecutableMissing = missing,
@@ -126,7 +126,7 @@ public sealed class ParserNotFoundFactTests : IDisposable
         File.WriteAllText(Path.Combine(candidate, "source.fwdata"), "<languageproject/>");
         var assessor = new PanGlossAssessor(new FixedCachePaths(Path.Combine(_root, "cache")),
             new FakeInvoker { Respond = _ => Unavailable(missing: true) });
-        var scope = new AssessmentScope.Words(["word"], [AssessmentKind.ParseTime], TimeSpan.FromSeconds(1));
+        var scope = new AssessmentScope.Words(["word"], [AssessmentKind.Coverage], TimeSpan.FromSeconds(1));
 
         var thrown = Assert.Throws<AssessorUnavailableException>(() =>
             assessor.ProduceAsync(scope, candidate, _ => { }, CancellationToken.None).GetAwaiter().GetResult());

@@ -327,10 +327,10 @@ public sealed class StoredGrammarCheckQueryTests : IDisposable
         WriteRuleTimes(cachePath, grammar.Harmony.ToString("D").ToUpperInvariant(),
             (SeededProject.AnalysedWordForm, 0, 0L), (SeededProject.UnanalysedWordForm, 3, 3_000_000L));
         var digest = BatchInvocationEvidence.DigestFile(cachePath);
-        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming],
+        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.Coverage, AssessmentKind.ObjectTiming],
             kind => kind switch
             {
-                AssessmentKind.ParseTime => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
+                AssessmentKind.Coverage => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
                     [new(0, SeededProject.AnalysedWordForm, 9, SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "none"),
                      new(1, SeededProject.UnanalysedWordForm, 15, SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "none")],
                     1000, grammar.FwDataPath, []) { PerWordParserWorkLimit = ParserWorkLimit.Default }),

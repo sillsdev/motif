@@ -16,7 +16,7 @@ public static partial class RefusalCodes
     public const string SelectionWordsUnresolved = "selection.words-unresolved";
     /// <summary>A Selection limit policy is missing or not valid.</summary>
     public const string SelectionInvalidLimits = "selection.invalid-limits";
-    /// <summary>The retry source is not a Baseline ParseTime Assessment.</summary>
+    /// <summary>The retry source is not a Baseline Coverage Assessment.</summary>
     public const string SelectionRetrySourceInvalid = "selection.retry-source-invalid";
     /// <summary>The retry source Assessment belongs to a different Baseline.</summary>
     public const string SelectionRetrySourceMismatch = "selection.retry-source-mismatch";

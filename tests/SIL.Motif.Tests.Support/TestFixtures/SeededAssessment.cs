@@ -35,7 +35,7 @@ internal static class SeededAssessment
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
-            Kind: "ParseTime",
+            Kind: "Coverage",
             ScopeJson: "{}",
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(assessment.Selection, "whitespace-and-punctuation", "1"),

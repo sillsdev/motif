@@ -75,7 +75,7 @@ internal sealed class OverviewMeasuresFixture : IDisposable
     /// <summary>Stores a Parse all words over the whole Selection with the given word results.</summary>
     public void Assess(params AssessedWord[] words) => new AssessmentRepository(Database).Record(new NewAssessmentRecord(
         AssessmentId: "project-root", ProposalId: null, ProposalIntentDigest: null, Assessor: "pangloss",
-        Kind: AssessmentKinds.ParseTime, ScopeJson: "{}", ScopeDigest: "sha256:scope",
+        Kind: AssessmentKinds.Coverage, ScopeJson: "{}", ScopeDigest: "sha256:scope",
         Subject: new AssessmentSubject.Words(Selection.Create("Default", SelectionWords), "whitespace", "1"),
         BaselineToken: _tokenJson, OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
         GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",

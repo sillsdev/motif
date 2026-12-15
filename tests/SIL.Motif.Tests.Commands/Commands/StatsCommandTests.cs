@@ -433,7 +433,7 @@ public sealed class StatsCommandTests : IDisposable
     public void ExactAssessmentRefusesUnknownIdsAndWrongKinds(bool wrongKind)
     {
         var project = _pristine.CopyProjectFile();
-        var id = wrongKind ? RecordAssessment(project, null, "cache.sqlite", kind: AssessmentKind.ParseTime) : "missing";
+        var id = wrongKind ? RecordAssessment(project, null, "cache.sqlite", kind: AssessmentKind.Coverage) : "missing";
         var fake = Completing("must not run");
         var result = StatsCommand.Run(new StatsRequest(project, id, StatsOutputKind.Text, []), fake,
             CancellationToken.None);

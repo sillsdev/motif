@@ -33,11 +33,11 @@ public sealed class ProposalStandingsScaleTests(ITestOutputHelper output) : IDis
         Directory.CreateDirectory(directory);
         using var fixture = new TrialsTests.ProjectFixture(directory);
         var baseline = Enumerable.Range(0, BaselineWords).Select(i => new AssessedWord("w" + i, "analysed", [])).ToArray();
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime, baseline);
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage, baseline);
         for (var i = 0; i < proposals; i++)
         {
             var proposal = fixture.SaveProposal();
-            fixture.RecordAssessment(proposal, "trial-root-" + i, AssessmentKinds.ParseTime, words: baseline[..TrialWords]);
+            fixture.RecordAssessment(proposal, "trial-root-" + i, AssessmentKinds.Coverage, words: baseline[..TrialWords]);
             fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial-" + i, ["trial-root-" + i], allWords: true,
                 baselineAssessmentIds: ["project-root"]);
         }

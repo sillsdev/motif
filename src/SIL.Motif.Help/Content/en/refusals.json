@@ -257,7 +257,7 @@
     "source": "Hand-written from the Motif MCP refusal advice."
   },
   "assess.collect-empty": {
-    "why": "Name at least one collector, or leave collect unset for the default. For example ParseTime, Correctness and ObjectTiming.",
+    "why": "Name at least one collector, or leave collect unset for the default. For example Coverage, Correctness and ObjectTiming.",
     "source": "Hand-written for the Assess collect option."
   },
   "assess.out-of-memory": {

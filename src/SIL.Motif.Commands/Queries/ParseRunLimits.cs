@@ -94,7 +94,7 @@ public static class ParseRunLimits
     /// <summary>The parser rate the project's latest parse-time Assessment measured, or the typical rate.</summary>
     internal static ParserAttemptRate ReadRate(AssessmentRepository assessments)
     {
-        var latest = assessments.ListByKind(AssessmentKind.ParseTime.ToStoredKind()).LastOrDefault();
+        var latest = assessments.ListByKind(AssessmentKind.Coverage.ToStoredKind()).LastOrDefault();
         return ParserWorkLimitEstimator.FromAssessment(latest is null ? null : assessments.Get(latest.AssessmentId));
     }
 }

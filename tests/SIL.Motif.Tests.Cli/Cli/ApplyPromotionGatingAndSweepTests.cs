@@ -61,7 +61,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var proposalId = FinalizeAndTrial("trap-purge-on", "purge-on test gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         var candidateId = RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
-        var scratchId = RecordAssessment(proposalId, intentDigest, "ParseTime", ("alpha", true));
+        var scratchId = RecordAssessment(proposalId, intentDigest, "Coverage", ("alpha", true));
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
         Assert.True(result.Succeeded);
@@ -360,7 +360,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var proposalId = FinalizeAndTrial("trap-purge-off", "purge-off test gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         var candidateId = RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
-        var scratchId = RecordAssessment(proposalId, intentDigest, "ParseTime", ("alpha", true));
+        var scratchId = RecordAssessment(proposalId, intentDigest, "Coverage", ("alpha", true));
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
         Assert.True(result.Succeeded);
@@ -601,7 +601,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         var proposalId = FinalizeAndTrial("timing-only", "timing only gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
-        RecordAssessment(proposalId, intentDigest, "ParseTime", ("alpha", true));
+        RecordAssessment(proposalId, intentDigest, "Coverage", ("alpha", true));
         RecordAssessment(proposalId, intentDigest, "ObjectTiming", ("alpha", true));
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));

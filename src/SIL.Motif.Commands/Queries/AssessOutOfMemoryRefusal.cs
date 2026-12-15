@@ -25,7 +25,7 @@ public static class AssessOutOfMemoryRefusal
         if (wordCount is { } words) facts["words"] = words.ToString(CultureInfo.InvariantCulture);
         return new Refusal(RefusalCodes.AssessOutOfMemory, FailureReason.Refused,
             "Assess ran out of memory, and no Assessment was saved. Nothing in the project or the store is damaged. " +
-            "Per-object timing is the usual cause: set `collect = [\"ParseTime\", \"Correctness\"]` in the project's " +
+            "Per-object timing is the usual cause: set `collect = [\"Coverage\", \"Correctness\"]` in the project's " +
             ".motif.toml to collect without ObjectTiming, or assess fewer words.", facts);
     }
 }

@@ -96,8 +96,8 @@ public sealed class TrialReviewLimitRuleTests : IDisposable
         descriptor = descriptor with { DescriptorSha256 = SelectionDescriptorDigest.Compute(descriptor) };
         var retained = new RetainedInvocationRecord(id, "different-inputs", token, "C:/managed/b", "C:/managed/b/p.fwdata",
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, descriptor, "pangloss",
-            "{\"words\":\"all\"}", "sha256:scope", id, [new RetainedInvocationMember("ParseTime", id)]);
-        var record = new NewAssessmentRecord(id, null, null, "pangloss", "ParseTime", "{\"words\":\"all\"}", "sha256:scope",
+            "{\"words\":\"all\"}", "sha256:scope", id, [new RetainedInvocationMember("Coverage", id)]);
+        var record = new NewAssessmentRecord(id, null, null, "pangloss", "Coverage", "{\"words\":\"all\"}", "sha256:scope",
             new AssessmentSubject.Words(Selection.Create("project", ["cat"]), "none", "1"),
             JsonSerializer.Serialize(token), "sha256:outcome", "sha256:semantic", "sha256:source", "fingerprint", "pipeline", 0,
             new AssessmentRecordMaterial.Words([word], null, null, [], new BatchInvocationEvidence(

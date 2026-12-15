@@ -54,8 +54,8 @@ public static class CommandTextRenderer
                 value is TrialReviewResult review ? JsonSerializer.Serialize(review, ReviewJson.Options) :
                 value is AssessCommandResponse assessment ? AssessSummary.Full(assessment).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
                 value is TrialRecord trial ? AssessSummary.Trial(trial).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
-                value is TimingResponse timing ? TimingPresentation.Timing(timing).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
-                value is OverviewResponse overview ? TimingPresentation.Overview(overview).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
+                value is TimingResponse timing ? OverviewPresentation.Timing(timing).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
+                value is OverviewResponse overview ? OverviewPresentation.Overview(overview).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
                 value is ParsimonyReportResponse or ParsimonyReportSetResponse ? ParsimonyReportJson.Serialize(value) :
                 ProjectionJson.Serialize(value)) +
                 Environment.NewLine);
@@ -156,7 +156,6 @@ public static class CommandTextRenderer
             InspectResponse r => RenderInspect(r),
             WordTraceResponse r => RenderTrace(r),
             RejectionTraceResponse r => RenderRejectionTrace(r),
-            WordWorkResponse r => WordWorkTextRenderer.Render(r),
             WhyNotResponse r => WhyNotRenderer.Render(r),
             WhyLostResponse r => WhyLostRenderer.Render(r),
             FormsExplainResponse r => FormsExplainMarkdown.Render(r),

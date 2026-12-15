@@ -388,26 +388,26 @@ public static class CliVerbCatalog
                 "[--audit-dir <dir>] [--protected <file>] [--limit <1-200>] [--tokens] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony",
             new[] { "parsimony --project <fwdata> [--measure <measure-id>|all] [--group grammar|text|all] " +
-                "[--evidence-scope default-selection|project-approved] [--assessment <ParseTime-id> ...] [--json]" }),
+                "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --wait",
             new[] { "parsimony --project <fwdata> [--measure <measure-id>] --wait " +
-                "[--evidence-scope default-selection|project-approved] [--assessment <ParseTime-id> ...] " +
+                "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] " +
                 "[--wait-timeout-ms <ms>] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --measure all --wait",
             new[] { "parsimony --project <fwdata> --measure all --wait " +
-                "[--evidence-scope default-selection|project-approved] [--assessment <ParseTime-id> ...] " +
+                "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] " +
                 "[--wait-timeout-ms <ms>] [--trend <tsv>] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --rule-attempts",
             new[] { "parsimony --project <fwdata> --rule-attempts --plan <intents.json> [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --group",
             new[] { "parsimony --project <fwdata> --group grammar|text|all [--measure <measure-id>] " +
-                "[--assessment <ParseTime-id> ...] [--wait-timeout-ms <ms>] [--json]" }),
+                "[--assessment <Coverage-id> ...] [--wait-timeout-ms <ms>] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --dry-run",
             new[] { "parsimony --project <fwdata> --dry-run <job-id> [--measure <measure-id>] " +
-                "[--evidence-scope project-approved|default-selection] [--assessment <ParseTime-id> ...] [--json]" }),
+                "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --dry-run --wait",
             new[] { "parsimony --project <fwdata> --dry-run <job-id> --wait [--measure <measure-id>] " +
-                "[--evidence-scope project-approved|default-selection] [--assessment <ParseTime-id> ...] " +
+                "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] " +
                 "[--wait-timeout-ms <ms>] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony status",
             new[] { "parsimony status --project <fwdata> --proposal <id> [--json]" }),
@@ -465,7 +465,7 @@ public static class CliVerbCatalog
                 "[--collect <name>[,<name>...]] [--time-limit-ms <ms>] [--parser-work-limit <work|unbounded>] [--max-seconds <seconds>] [--summary [--cursor <c>] [--limit <n>]] [--no-background] [--json]",
                 "The default per-word limit is 20,000,000 parser work.",
                 "--all-wordforms measures the project's wordform inventory, every wordform with a vernacular spelling, whether or not a Text uses it. A Trial measures its Affected Set plus a canary, or with --scope all every word of the Texts and the corpus, so its count can differ from the inventory. Both report their population (name, count, source); a long inventory run is bounded by --max-seconds.",
-                "--collect names the collectors for this run and wins over the project's .motif.toml collect, which wins over the built-in default; ParseTime is always collected.",
+                "--collect names the collectors for this run and wins over the project's .motif.toml collect, which wins over the built-in default; Coverage is always collected.",
                 "Reaching the parser work limit is a stop at the work limit, the same on every computer. --time-limit-ms is the per-word limit (per-word-limit-ms in .motif.toml, perWordLimitMs in stored selections), only a safety net, in milliseconds on this computer; --max-seconds is the whole run's time budget.",
             }),
 

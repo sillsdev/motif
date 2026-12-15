@@ -22,7 +22,7 @@ internal static class BaselineParseUseReader
         if (current is null || !string.Equals(current.FwDataPath, fwDataPath, StringComparison.Ordinal))
             return BaselineParseUse.None("This Dry Run does not run against the project's current Baseline, so there is no Baseline parse to read.");
         var tokenJson = JsonSerializer.Serialize(current.Token, MotifJson.CreateOptions());
-        var assessment = new AssessmentRepository(database).ReadLatestBaselineAssessment(AssessmentKind.ParseTime.ToStoredKind(), tokenJson);
+        var assessment = new AssessmentRepository(database).ReadLatestBaselineAssessment(AssessmentKind.Coverage.ToStoredKind(), tokenJson);
         if (assessment?.Words is not { Count: > 0 } words)
             return BaselineParseUse.None("The project has no Baseline parse yet (no words parsed against the current Baseline); run a Parse of the Default Selection first.");
         return From(words);

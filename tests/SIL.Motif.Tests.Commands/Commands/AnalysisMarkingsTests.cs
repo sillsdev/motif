@@ -571,7 +571,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
-            Kind: AssessmentKind.ParseTime.ToStoredKind(),
+            Kind: AssessmentKind.Coverage.ToStoredKind(),
             ScopeJson: "{}",
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(selection, "whitespace-and-punctuation", "1"),

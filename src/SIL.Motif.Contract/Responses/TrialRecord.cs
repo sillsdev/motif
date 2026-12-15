@@ -133,7 +133,7 @@ public sealed record TrialRecord(
     /// <summary>The named grammar check for this Trial revision, when the Trial produced one.</summary>
     public string? GrammarCheckId { get; init; }
 
-    /// <summary>The root ParseTime word results when the caller requested them.</summary>
+    /// <summary>The root Coverage word results when the caller requested them.</summary>
     public IReadOnlyList<AssessmentWordResult> WordResults { get; init; } = [];
 
     /// <summary>
@@ -198,5 +198,5 @@ public sealed record TrialRecord(
     /// </summary>
     [JsonIgnore]
     public bool HasComparableNumbers => Status == JobStatus.Completed && Freshness != TrialFreshness.Incomplete &&
-        AssessmentIds.ContainsKey(AssessmentKinds.ParseTime);
+        AssessmentIds.ContainsKey(AssessmentKinds.Coverage);
 }

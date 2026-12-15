@@ -93,7 +93,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         using var database = ProjectMotifDatabase.Open(path);
         var bindings = new BeforeAssessmentBindingRepository(database);
         var identity = captured.Value!.Token.SemanticIdentity;
-        var bound = bindings.Find(identity, AssessmentKinds.ParseTime);
+        var bound = bindings.Find(identity, AssessmentKinds.Coverage);
         var timing = bindings.Find(identity, AssessmentKinds.ObjectTiming);
         Assert.NotNull(bound);
         Assert.NotNull(timing);
@@ -121,7 +121,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(path);
-        var bound = new BeforeAssessmentBindingRepository(database).Find(captured.Value!.Token.SemanticIdentity, AssessmentKinds.ParseTime);
+        var bound = new BeforeAssessmentBindingRepository(database).Find(captured.Value!.Token.SemanticIdentity, AssessmentKinds.Coverage);
         var scope = ScopeCodec.ReadTrial(new AssessmentRepository(database).Get(bound!).ScopeJson, "test");
 
         var before = TrialBaselines.Assess(path, [word, "reuse-brand-new"], RootFor(path), FakeParser.ExecutablePath,

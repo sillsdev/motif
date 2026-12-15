@@ -34,7 +34,7 @@ public sealed class ReadingIdentityProofTests
         };
 
     private static RecipeVerificationRun Run(params AssessedWord[] words) => new(
-        new ComparableAssessment("a", "pangloss", "ParseTime", "none", "1", words), new BaselineToken("project", "sha256:" + new string('a', 64), "1", "2026-11-13T00:00:00Z",
+        new ComparableAssessment("a", "pangloss", "Coverage", "none", "1", words), new BaselineToken("project", "sha256:" + new string('a', 64), "1", "2026-11-13T00:00:00Z",
             "sha256:" + new string('b', 64)), null, [], []);
 
     [Fact]

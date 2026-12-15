@@ -20,8 +20,7 @@ public sealed record BatchInvocationEvidence(
     string StandardErrorSha256,
     int? PerWordTimeoutMs,
     ParserWorkLimit PerWordParserWorkLimit,
-    int Threads,
-    bool CollectStatistics)
+    int Threads)
 {
     internal sealed record TextSnapshot(string Text, string Sha256);
     internal sealed record BatchFileDigests(string? TsvSha256, string? AnalysesSha256);

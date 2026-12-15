@@ -64,7 +64,7 @@ public sealed class AssessCommandTests(PristineProjectFixture pristine)
         }
 
         // Object self times nest without overlap, so with each word's own nanoseconds they never exceed it.
-        var parseId = response.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
+        var parseId = response.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
         var timing = TimingCommand.Timing(new TimingRequest(cache.ProjectId.Path, parseId, By: "kind"));
         Assert.True(timing.Succeeded, timing.Refusal?.Message);
         var attribution = timing.Value!.Attribution;

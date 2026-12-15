@@ -13,23 +13,11 @@ namespace SIL.Motif.Host.Assess;
 /// </summary>
 public enum AssessmentKind
 {
-    /// <summary>The compiled engine's size.</summary>
-    EngineSize,
-
-    /// <summary>The time to parse a subset of words.</summary>
-    ParseTime,
-
-    /// <summary>Per-morpheme and per-rule timing over a subset — PanGloss's own per-object counters.</summary>
-    ObjectTiming,
+    /// <summary>Each word's parse outcome, readings, parse time and parser work.</summary>
+    Coverage,
 
     /// <summary>Correctness of parses against manual analysis.</summary>
     Correctness,
-
-    /// <summary>The difference between two sets of automatic analysis. A delta is a measurement like any other.</summary>
-    Difference,
-
-    /// <summary>Which words now complete that did not before.</summary>
-    Completion,
 
     /// <summary>Generation evidence for explicit underlying and expected forms.</summary>
     PhonologyExamples,

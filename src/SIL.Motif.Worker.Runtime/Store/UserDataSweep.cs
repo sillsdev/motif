@@ -206,7 +206,7 @@ public sealed class UserDataSweep
         // One lock guards every family: a reader publishes sources from a Baseline while it holds the shared lease.
         var sources = Path.Combine(_root, "assessment-sources");
         Directory.CreateDirectory(sources);
-        using var lease = StatsCacheLock.CreateSharedSourceLock(sources, exclusive: true);
+        using var lease = AssessmentRunLock.CreateSharedSourceLock(sources, exclusive: true);
         if (!lease.TryAcquire())
         {
             deferred = true;
@@ -274,7 +274,7 @@ public sealed class UserDataSweep
         if (!Directory.Exists(sources) && !Directory.Exists(Path.Combine(_root, "assessment-runs")))
             return new OrphanSweepResult(trash, 0, 0, 0, failures);
         Directory.CreateDirectory(sources);
-        using var lease = StatsCacheLock.CreateSharedSourceLock(sources, exclusive: true);
+        using var lease = AssessmentRunLock.CreateSharedSourceLock(sources, exclusive: true);
         // A parse that holds the shared lease may be publishing or reading, so nothing under it is touched.
         if (!lease.TryAcquire()) return new OrphanSweepResult(trash, 0, 0, 0, failures);
         var tokens = TryReadCurrentTokens([], out _);
@@ -300,7 +300,7 @@ public sealed class UserDataSweep
                 var name = Path.GetFileName(path);
                 if (name.Contains(".trash-", StringComparison.Ordinal) || tokens.Contains(name)) continue;
                 if (!File.Exists(path + ".owner") || now - Directory.GetLastWriteTimeUtc(path) < OrphanRunAge) continue;
-                using var runLease = StatsCacheLock.Create(path);
+                using var runLease = AssessmentRunLock.Create(path);
                 if (!runLease.TryAcquire()) continue;
                 if (!TryRemove(path)) continue;
                 foreach (var sidecar in new[] { path + ".owner", path + ".prune" })
@@ -317,7 +317,7 @@ public sealed class UserDataSweep
                 var run = sidecar[..sidecar.LastIndexOf('.')];
                 if (Directory.Exists(run) || now - File.GetLastWriteTimeUtc(sidecar) < OrphanRunAge) continue;
                 // An Assess waiting for admission holds the run lock and has no folder yet.
-                using var markerLease = StatsCacheLock.Create(run);
+                using var markerLease = AssessmentRunLock.Create(run);
                 if (!markerLease.TryAcquire() || Directory.Exists(run)) continue;
                 try { File.Delete(sidecar); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -511,7 +511,7 @@ public sealed class UserDataSweep
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                using var runLease = entry.Family == "assessment-runs" ? StatsCacheLock.Create(entry.Path) : null;
+                using var runLease = entry.Family == "assessment-runs" ? AssessmentRunLock.Create(entry.Path) : null;
                 if (runLease is not null && !runLease.TryAcquire())
                 {
                     keptBy[entry] = "inUse";
@@ -561,7 +561,7 @@ public sealed class UserDataSweep
             sourceLease?.Dispose();
             sourceLease = null;
             // One lock guards every family, so a Baseline goes under the same lease as a source.
-            sourceLease = StatsCacheLock.CreateSharedSourceLock(Path.Combine(_root, "assessment-sources"), exclusive: true);
+            sourceLease = AssessmentRunLock.CreateSharedSourceLock(Path.Combine(_root, "assessment-sources"), exclusive: true);
             if (!sourceLease.TryAcquire())
             {
                 sourceRefusal = "inUse";

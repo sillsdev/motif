@@ -387,9 +387,9 @@ public sealed class RetireRedundantZeroAffixComposerTests(PristineProjectFixture
     internal static async Task<IReadOnlyList<AssessedWord>> AssessReadingSetAsync(string projectPath,
         PanGlossInvoker invoker, IReadOnlyList<string> words, string artifactRoot)
     {
-        var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(artifactRoot));
+        var store = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(artifactRoot));
         var assessor = new PanGlossAssessor(store, invoker);
-        var produced = await assessor.ProduceAsync(new AssessmentScope.Words(words, [AssessmentKind.ParseTime],
+        var produced = await assessor.ProduceAsync(new AssessmentScope.Words(words, [AssessmentKind.Coverage],
                 TimeSpan.FromMilliseconds(1000), new ParserWorkLimit(20_000_000)), Path.GetDirectoryName(projectPath)!,
             CancellationToken.None);
         var assessment = Assert.Single(produced);

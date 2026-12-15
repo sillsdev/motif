@@ -80,11 +80,11 @@ public abstract record PanGlossRequest
 
     /// <summary>
     /// <c>pangloss batch</c> over a word list, a thread budget derived from half the machine's processor count
-    /// with a minimum of one, a per-word limit, and optionally the per-object statistics cache. The queue
+    /// with a minimum of one, and a per-word limit. The queue
     /// admits one job machine-wide; operating-system CPU rate limits apply where available.
     /// </summary>
     public sealed record Batch(
-        string ProjectFilePath, IReadOnlyList<string> Words, TimeSpan? PerWordLimit, string? StatsCachePath = null,
+        string ProjectFilePath, IReadOnlyList<string> Words, TimeSpan? PerWordLimit,
         ParserWorkLimit? PerWordParserWorkLimit = null, string? ArtifactDirectory = null)
         : PanGlossRequest
     {
@@ -98,13 +98,7 @@ public abstract record PanGlossRequest
         /// <summary>Receives the folder name (the source's sha256) when this batch published a shared source folder.</summary>
         internal Action<string>? OnSourcePublished { get; init; }
 
-        /// <summary>Optional provenance manifest binding the statistics cache to its exact grammar input bytes.</summary>
-        public string? StatsManifestPath { get; init; }
-
         internal bool WorkColumns { get; init; }
-
-        /// <summary>Allows a retry to finish without a statistics cache, leaving its unavailable counters unknown.</summary>
-        internal bool AllowMissingStatsCache { get; init; }
 
         /// <summary>PanGloss worker threads for this batch, populated from the machine CPU budget.</summary>
         internal int ThreadCount { get; init; } = PanGlossCpuBudget.DefaultBatchThreadCount;
@@ -125,10 +119,6 @@ public abstract record PanGlossRequest
             if (string.IsNullOrWhiteSpace(ProjectFilePath)) throw new ArgumentException("Required.", nameof(ProjectFilePath));
             ArgumentNullException.ThrowIfNull(Words);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(ThreadCount);
-            if (StatsManifestPath is not null &&
-                (string.IsNullOrWhiteSpace(StatsManifestPath) || string.IsNullOrWhiteSpace(StatsCachePath)))
-                throw new ArgumentException("A statistics manifest requires an output path and statistics cache.",
-                    nameof(StatsManifestPath));
             if (PerWordLimit is { } timeLimit && timeLimit <= TimeSpan.Zero)
                 throw new ArgumentOutOfRangeException(nameof(PerWordLimit), "A per-word limit must be positive.");
             if (!File.Exists(ProjectFilePath))
@@ -162,26 +152,12 @@ public abstract record PanGlossRequest
                 startInfo.ArgumentList.Add("--analyses");
                 startInfo.ArgumentList.Add(Path.Combine(scratch, "analyses.jsonl"));
             }
-            if (StatsCachePath is null) return;
-            startInfo.ArgumentList.Add("--stats");
-            startInfo.ArgumentList.Add("--cache");
-            startInfo.ArgumentList.Add(StatsCachePath);
-            if (StatsManifestPath is null) return;
-            startInfo.ArgumentList.Add("--stats-manifest");
-            startInfo.ArgumentList.Add(StatsManifestPath);
         }
 
         internal override PanGlossOutcome Finish(string scratch, string standardOutput, string standardError,
             TimeSpan elapsed, out BatchInvocationEvidence.BatchFileDigests? batchFileDigests)
         {
             batchFileDigests = null;
-            if (StatsManifestPath is not null && !File.Exists(StatsManifestPath))
-                return new PanGlossOutcome.Incomplete("The batch wrote no requested statistics manifest.", standardError);
-            if (StatsCachePath is not null && !File.Exists(StatsCachePath) && !AllowMissingStatsCache)
-            {
-                return new PanGlossOutcome.Incomplete(
-                    $"pangloss batch --stats exited 0 but wrote no cache to '{StatsCachePath}'.", standardError);
-            }
             var outPath = Path.Combine(scratch, "out.tsv");
             BatchInvocationEvidence.TextSnapshot? tsvSnapshot = null;
             var tsv = string.Empty;
@@ -215,39 +191,6 @@ public abstract record PanGlossRequest
             {
                 MorphologyOutput = morphology,
             };
-        }
-    }
-
-    /// <summary>
-    /// <c>pangloss stats</c> over a cache the <see cref="Batch"/> pass wrote. Motif contributes the grammar and
-    /// cache paths; everything else is forwarded in order and unchanged, because PanGloss owns that vocabulary.
-    /// </summary>
-    public sealed record Stats(string GrammarPath, string CachePath, IReadOnlyList<string> ForwardedArguments)
-        : PanGlossRequest
-    {
-        public override string Subcommand => "stats";
-
-        internal override void Validate()
-        {
-            if (string.IsNullOrWhiteSpace(GrammarPath)) throw new ArgumentException("Required.", nameof(GrammarPath));
-            if (string.IsNullOrWhiteSpace(CachePath)) throw new ArgumentException("Required.", nameof(CachePath));
-            ArgumentNullException.ThrowIfNull(ForwardedArguments);
-        }
-
-        internal override void AddArguments(ProcessStartInfo startInfo, string scratch)
-        {
-            startInfo.ArgumentList.Add("stats");
-            startInfo.ArgumentList.Add(GrammarPath);
-            startInfo.ArgumentList.Add("--cache");
-            startInfo.ArgumentList.Add(CachePath);
-            foreach (var argument in ForwardedArguments) startInfo.ArgumentList.Add(argument);
-        }
-
-        internal override PanGlossOutcome Finish(string scratch, string standardOutput, string standardError,
-            TimeSpan elapsed, out BatchInvocationEvidence.BatchFileDigests? batchFileDigests)
-        {
-            batchFileDigests = null;
-            return new PanGlossOutcome.Completed(standardOutput, standardError, elapsed);
         }
     }
 
@@ -286,49 +229,6 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add("--trace");
             startInfo.ArgumentList.Add("--json");
             startInfo.ArgumentList.Add("--trace-details");
-            if (ParserWorkLimit is null) return;
-            startInfo.ArgumentList.Add("--work-cap");
-            startInfo.ArgumentList.Add(ParserWorkLimit.ToWorkCapArgument());
-        }
-
-        internal override PanGlossOutcome Finish(string scratch, string standardOutput, string standardError,
-            TimeSpan elapsed, out BatchInvocationEvidence.BatchFileDigests? batchFileDigests)
-        {
-            batchFileDigests = null;
-            return new PanGlossOutcome.Completed(standardOutput, standardError, elapsed);
-        }
-    }
-
-    /// <summary>
-    /// <c>pangloss parse &lt;grammar&gt; &lt;word&gt; --rule-costs=N</c>: one word parsed without a trace, printing the parse
-    /// line and then one <c>ruleCosts:</c> line naming the N grammar objects that reserved the most work. Collecting the
-    /// costs does not change the word's work, so the figures are the ones an ordinary parse spends under the same limit.
-    /// </summary>
-    /// <param name="GrammarPath">The grammar, or saved project, PanGloss parses against.</param>
-    /// <param name="Word">The single spelling to parse, exactly as written.</param>
-    /// <param name="TopObjects">How many costliest objects PanGloss lists, 1 or more.</param>
-    public sealed record RuleCosts(string GrammarPath, string Word, int TopObjects) : PanGlossRequest
-    {
-        /// <summary>The parser's work limit for this word; <see langword="null"/> keeps PanGloss's own runaway guard.</summary>
-        public ParserWorkLimit? ParserWorkLimit { get; init; }
-
-        public override string Subcommand => "parse";
-
-        internal override void Validate()
-        {
-            if (string.IsNullOrWhiteSpace(GrammarPath)) throw new ArgumentException("Required.", nameof(GrammarPath));
-            if (string.IsNullOrEmpty(Word)) throw new ArgumentException("Required.", nameof(Word));
-            if (TopObjects < 1) throw new ArgumentOutOfRangeException(nameof(TopObjects), "At least one object.");
-            if (!File.Exists(GrammarPath))
-                throw new FileNotFoundException("The grammar the parser must read does not exist.", GrammarPath);
-        }
-
-        internal override void AddArguments(ProcessStartInfo startInfo, string scratch)
-        {
-            startInfo.ArgumentList.Add("parse");
-            startInfo.ArgumentList.Add(GrammarPath);
-            startInfo.ArgumentList.Add(Word);
-            startInfo.ArgumentList.Add("--rule-costs=" + TopObjects.ToString(CultureInfo.InvariantCulture));
             if (ParserWorkLimit is null) return;
             startInfo.ArgumentList.Add("--work-cap");
             startInfo.ArgumentList.Add(ParserWorkLimit.ToWorkCapArgument());
@@ -750,7 +650,7 @@ public abstract record PanGlossRequest
     /// <param name="Light">Whether to pass <c>--light</c>, which leaves out the tables and rows no Parsimony measure reads
     /// and marks the sections they narrow <c>partial</c> with reason <c>light</c>.</param>
     public sealed record Facts(string SnapshotPath, string ContextJson, string? ArtifactDirectory = null,
-        string? StatsCachePath = null, string? StatsManifestPath = null, bool Light = false)
+        bool Light = false)
         : PanGlossRequest
     {
         public override string Subcommand => "facts";
@@ -768,10 +668,6 @@ public abstract record PanGlossRequest
                 throw new FileNotFoundException("The Snapshot the parser must read does not exist.", SnapshotPath);
             if (ArtifactDirectory is not null && string.IsNullOrWhiteSpace(ArtifactDirectory))
                 throw new ArgumentException("A supplied artifact directory must not be empty.", nameof(ArtifactDirectory));
-            if ((StatsCachePath is null) != (StatsManifestPath is null))
-                throw new ArgumentException("A statistics cache and manifest must be supplied together.");
-            if (StatsCachePath is not null && (!File.Exists(StatsCachePath) || !File.Exists(StatsManifestPath)))
-                throw new FileNotFoundException("The statistics cache and its provenance manifest must both exist.");
         }
 
         internal override Task PrepareAsync(string scratch, CancellationToken cancellationToken) =>
@@ -785,13 +681,6 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add(Path.Combine(scratch, "grammar-facts.sqlite"));
             startInfo.ArgumentList.Add("--context");
             startInfo.ArgumentList.Add(Path.Combine(scratch, "facts-context.json"));
-            if (StatsCachePath is not null)
-            {
-                startInfo.ArgumentList.Add("--stats");
-                startInfo.ArgumentList.Add(Path.GetFullPath(StatsCachePath));
-                startInfo.ArgumentList.Add("--stats-manifest");
-                startInfo.ArgumentList.Add(Path.GetFullPath(StatsManifestPath!));
-            }
             if (Light) startInfo.ArgumentList.Add("--light");
             startInfo.ArgumentList.Add("--json");
         }

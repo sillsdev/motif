@@ -129,8 +129,8 @@ public static class RecipeVerification
         afterFrozen = FrozenExpectationCodec.Parse(FrozenExpectationCodec.ToJson(afterFrozen));
         _ = AssessmentComparer.Compare(before.Assessment with { Words = [] },
             after.Assessment with { Words = [] });
-        if (before.Assessment.Kind != "ParseTime")
-            throw new ComparisonRefusalException("Paired verification requires two ParseTime Assessments.");
+        if (before.Assessment.Kind != "Coverage")
+            throw new ComparisonRefusalException("Paired verification requires two Coverage Assessments.");
         if (!before.SelectionWords.SequenceEqual(after.SelectionWords, StringComparer.Ordinal))
             throw new RecipeVerificationRefusalException(
                 "Both Assessments must use the same concrete word Selection.");

@@ -76,13 +76,13 @@ public static class GrammarCheckQuery
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
             var baselines = new BaselineRepository(database);
             // The lease comes before the Baseline is resolved, so a capture cannot release the one this check reads.
-            using var rootLease = StatsCacheLock.AcquireForBaselineRoot(RunnerOptions.ResolveRoot(), cancellationToken);
+            using var rootLease = AssessmentRunLock.AcquireForBaselineRoot(RunnerOptions.ResolveRoot(), cancellationToken);
             var baseline = baselines.GetCurrentPublished(workspaceKey);
             if (baseline is null || !File.Exists(baseline.FwDataPath))
                 return CommandOutcome<GrammarCheckResponse>.Refused(
                     BaselineMissingRefusal.ForProject(request.ProjectPath));
             // A Baseline published under another managed root is guarded by that root's lease.
-            using var baselineLease = StatsCacheLock.AcquireForBaseline(baseline.FwDataPath, cancellationToken);
+            using var baselineLease = AssessmentRunLock.AcquireForBaseline(baseline.FwDataPath, cancellationToken);
 
             var storedAnalyses = request.StoredAnalyses ??
                 (defaultChecks ?? FileDefaultProposalChecksStore.ForInstallation()).StoredAnalyses;

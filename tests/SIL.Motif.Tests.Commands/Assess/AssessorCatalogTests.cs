@@ -10,7 +10,7 @@ public sealed class AssessorCatalogTests
     [Fact]
     public void ResolvesARegisteredAssessorByName()
     {
-        var pangloss = new FakeAssessor("pangloss", [AssessmentKind.ParseTime]);
+        var pangloss = new FakeAssessor("pangloss", [AssessmentKind.Coverage]);
         var catalog = new AssessorCatalog([pangloss, new FakeAssessor("hermitcrab", [AssessmentKind.Correctness])]);
 
         Assert.Same(pangloss, catalog.Resolve("pangloss"));
@@ -19,7 +19,7 @@ public sealed class AssessorCatalogTests
     [Fact]
     public void RefusesAnUnknownAssessorName()
     {
-        var catalog = new AssessorCatalog([new FakeAssessor("pangloss", [AssessmentKind.ParseTime])]);
+        var catalog = new AssessorCatalog([new FakeAssessor("pangloss", [AssessmentKind.Coverage])]);
 
         var failure = Assert.Throws<KeyNotFoundException>(() => catalog.Resolve("nonexistent"));
 
@@ -32,7 +32,7 @@ public sealed class AssessorCatalogTests
     {
         var duplicate = Assert.Throws<ArgumentException>(() => new AssessorCatalog(
         [
-            new FakeAssessor("pangloss", [AssessmentKind.ParseTime]),
+            new FakeAssessor("pangloss", [AssessmentKind.Coverage]),
             new FakeAssessor("pangloss", [AssessmentKind.Correctness]),
         ]));
 

@@ -81,12 +81,6 @@ public sealed record WordAnalysis(int Index, string Word, int ElapsedMs, WordOut
     /// <summary>Whether this row replaced a timed-out first-pass row with a retry result.</summary>
     public bool WasRetried { get; init; }
 
-    /// <summary>The retry's passing-attempt count, when its statistics cache supplied one.</summary>
-    public int? Passes { get; init; }
-
-    /// <summary>The retry's per-word statistics, when its cache supplied them.</summary>
-    public SIL.Motif.Host.PanGloss.PanGlossWordStatistics? RetryStatistics { get; init; }
-
     /// <summary>The total parser work in the final per-word evidence, or null when that evidence supplied none.</summary>
     public long? ParserWork { get; init; }
 }
@@ -104,23 +98,6 @@ public sealed record BatchAnalysis(
 {
     /// <summary>The recorded per-word analysis-parser work limit, or null when the evidence does not name one.</summary>
     public ParserWorkLimit? PerWordParserWorkLimit { get; init; }
-
-    /// <summary>
-    /// Selects final per-word statistics, removing first-pass counts for replaced rows even when the retry
-    /// supplied no cache. Null means that no statistics were available for any word.
-    /// </summary>
-    public static IReadOnlyDictionary<string, PanGlossWordStatistics>? OverlayRetryStatistics(
-        IReadOnlyDictionary<string, PanGlossWordStatistics>? firstPass, IEnumerable<WordAnalysis> words)
-    {
-        var result = firstPass?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
-            ?? new Dictionary<string, PanGlossWordStatistics>(StringComparer.Ordinal);
-        foreach (var word in words.Where(word => word.WasRetried))
-        {
-            result.Remove(word.Word);
-            if (word.RetryStatistics is { } retry) result[word.Word] = retry;
-        }
-        return result.Count == 0 ? null : result;
-    }
 
     public int Analysed => Words.Count(w => w.Outcome == WordOutcome.Analysed);
     public int NoAnalysis => Words.Count(w => w.Outcome == WordOutcome.NoAnalysis);

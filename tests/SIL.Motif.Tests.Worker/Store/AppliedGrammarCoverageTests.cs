@@ -69,7 +69,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
             }
             var workerRoot = Path.Combine(root, "worker");
             var request = new AssessRequest(path, new(false, [], ["empty", "single", "multiple", "untouched"], false, null),
-                PerWordLimitMs: 700, PerWordParserWorkLimit: ParserWorkLimit.Default, Collect: ["ParseTime"]);
+                PerWordLimitMs: 700, PerWordParserWorkLimit: ParserWorkLimit.Default, Collect: ["Coverage"]);
             var run = AssessCommand.Assess(request, workerRoot, parser, null, CancellationToken.None);
             Assert.True(run.Succeeded, run.Refusal?.Message);
             var assessmentId = Assert.Single(run.Value!.AssessmentIds);
@@ -290,7 +290,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
             }
 
             var request = new AssessRequest(path, new(false, [], ["nga", "na"], false, null), PerWordLimitMs: 5000,
-                PerWordParserWorkLimit: ParserWorkLimit.Default, Collect: ["ParseTime"]);
+                PerWordParserWorkLimit: ParserWorkLimit.Default, Collect: ["Coverage"]);
             var workerRoot = Path.Combine(root, "worker");
             var parserPath = PanGlossExecutable.TryLocate()!;
             var parserId = FakeParser.ReadVersion(parserPath) + "/" + BatchInvocationEvidence.DigestFile(parserPath);

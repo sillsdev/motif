@@ -38,7 +38,7 @@ public sealed class UserDataSweepTests : IDisposable
         Directory.CreateDirectory(directory);
         var (source, entry) = NewSource(directory, new string('b', 64), extension, "leased evidence");
 
-        using (var lease = StatsCacheLock.AcquireForFile(source))
+        using (var lease = AssessmentRunLock.AcquireForFile(source))
         {
             Sweep();
             Assert.True(File.Exists(source));
@@ -79,10 +79,10 @@ public sealed class UserDataSweepTests : IDisposable
         var directory = Path.Combine(Data, "assessment-sources");
         Directory.CreateDirectory(directory);
         var (source, _) = NewSource(directory, new string('c', 64), ".fwdata", "shared evidence");
-        using var first = StatsCacheLock.AcquireForFile(source);
+        using var first = AssessmentRunLock.AcquireForFile(source);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
-        using var second = await Task.Run(() => StatsCacheLock.AcquireForFile(source, timeout.Token));
+        using var second = await Task.Run(() => AssessmentRunLock.AcquireForFile(source, timeout.Token));
         Sweep();
 
         Assert.True(File.Exists(source));
@@ -136,7 +136,7 @@ public sealed class UserDataSweepTests : IDisposable
             File.SetLastWriteTimeUtc(run + ".owner", DateTime.UtcNow.AddHours(-5));
         }
 
-        using (var lease = StatsCacheLock.Create(waiting))
+        using (var lease = AssessmentRunLock.Create(waiting))
         {
             Assert.True(lease.TryAcquire());
             new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
@@ -204,7 +204,7 @@ public sealed class UserDataSweepTests : IDisposable
         var (source, entry) = NewSource(Path.Combine(Data, "assessment-sources"), new string('d', 64), ".fwdata", "read");
 
         UserDataSweepResult result;
-        using (StatsCacheLock.AcquireForFile(source))
+        using (AssessmentRunLock.AcquireForFile(source))
         {
             // Taking the lease touched the source with the real clock; put its time back on the injected one.
             Age(entry, 30);
@@ -559,7 +559,7 @@ public sealed class UserDataSweepTests : IDisposable
         var folder = Source('c', 10, 100);
         var before = Directory.GetLastWriteTimeUtc(folder);
 
-        using (StatsCacheLock.AcquireForFile(Path.Combine(folder, "source.fwdata"))) { }
+        using (AssessmentRunLock.AcquireForFile(Path.Combine(folder, "source.fwdata"))) { }
 
         Assert.True(Directory.GetLastWriteTimeUtc(folder) > before.AddDays(1));
     }
@@ -571,7 +571,7 @@ public sealed class UserDataSweepTests : IDisposable
         var free = Run("run-free-iiii-0002", 4, 4000);
 
         UserDataSweepResult result;
-        using (var lease = StatsCacheLock.Create(held))
+        using (var lease = AssessmentRunLock.Create(held))
         {
             Assert.True(lease.TryAcquire());
             result = Sweep();
@@ -691,7 +691,7 @@ public sealed class UserDataSweepTests : IDisposable
         var options = new UserDataSweepOptions();
 
         UserDataSweepResult result;
-        using (var lease = StatsCacheLock.Create(held))
+        using (var lease = AssessmentRunLock.Create(held))
         {
             Assert.True(lease.TryAcquire());
             result = new UserDataSweep(Data, _registry, new SteppedClock(Now), options, dryRun: true).Sweep();
@@ -716,7 +716,7 @@ public sealed class UserDataSweepTests : IDisposable
         AddLiveProject("live", "run-referenced-0001");
         var (source, entry) = NewSource(Path.Combine(Data, "assessment-sources"), new string('d', 64), ".fwdata", "read");
         UserDataSweepResult result;
-        using (StatsCacheLock.AcquireForFile(source))
+        using (AssessmentRunLock.AcquireForFile(source))
         {
             Age(entry, 30);
             result = new UserDataSweep(Data, _registry, new SteppedClock(Now), new UserDataSweepOptions(), dryRun: true).Sweep();
@@ -756,7 +756,7 @@ public sealed class UserDataSweepTests : IDisposable
         var (source, folder) = NewSource(directory, digest, ".fwdata", "held");
         AddLiveProject("held", "run-held-0001");
 
-        using (StatsCacheLock.AcquireForFile(source))
+        using (AssessmentRunLock.AcquireForFile(source))
             Assert.Equal(0, UserDataSweep.ReleaseSources(Data, null, [digest], CancellationToken.None));
         Assert.True(Directory.Exists(folder));
 
@@ -842,7 +842,7 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.True(Directory.Exists(liveRun));
         Assert.True(Directory.Exists(baselines));
         var (heldSource, heldFolder) = NewSource(sources, held, ".fwdata", "held");
-        using (StatsCacheLock.AcquireForFile(heldSource))
+        using (AssessmentRunLock.AcquireForFile(heldSource))
         {
             var again = new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
             Assert.Equal((0, 0, 0, 0), (again.Trash, again.Staging, again.Sources, again.Runs));
@@ -857,7 +857,7 @@ public sealed class UserDataSweepTests : IDisposable
         var run = OwnedRun("run-orphan-00003", store, ageHours: 5);
         var heldRun = OwnedRun("run-orphan-00004", store, ageHours: 5);
 
-        using (var lease = StatsCacheLock.Create(heldRun))
+        using (var lease = AssessmentRunLock.Create(heldRun))
         {
             Assert.True(lease.TryAcquire());
             new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
@@ -916,7 +916,7 @@ public sealed class UserDataSweepTests : IDisposable
         using (var connection = database.OpenConnection())
         {
             new AssessmentRepository(database).Record(new NewAssessmentRecord(
-                "assessment-1", null, null, "pangloss", "ParseTime", "{}", "scope",
+                "assessment-1", null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"), "{}", "outcome",
                 "semantic", "grammar", "model", "pipeline", 0,
                 new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),

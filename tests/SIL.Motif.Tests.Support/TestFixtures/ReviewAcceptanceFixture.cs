@@ -188,7 +188,7 @@ public sealed class ReviewAcceptanceFixture : IDisposable
                 "tsv", "tsv-hash", "stderr", "stderr-hash", null, new SIL.Motif.Contract.Assess.ParserWorkLimit(200), 1, true);
             var repository = new AssessmentRepository(database);
             var evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "work", 0, false, false, false, [], []);
-            void Assessment(string id, long work) => repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "ParseTime", "{}", "scope",
+            void Assessment(string id, long work) => repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(selection, "none", "1"), JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null,
                 "grammar", null, null, null, new AssessmentRecordMaterial.Words([new AssessedWord("work", "analysed", []) { ParserWork = work, Morphology = evidence }], null, null, [], invocation)));
             Assessment("assessment/work-before", 100);

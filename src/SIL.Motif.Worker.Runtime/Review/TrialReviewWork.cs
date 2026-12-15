@@ -75,7 +75,7 @@ internal static class TrialReviewWork
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var partition in partitions.OrderBy(item => item.WritingSystemId, StringComparer.Ordinal))
         {
-            var records = partition.AssessmentIds.Select(repository.Get).Where(record => record.Kind == AssessmentKinds.ParseTime).ToArray();
+            var records = partition.AssessmentIds.Select(repository.Get).Where(record => record.Kind == AssessmentKinds.Coverage).ToArray();
             if (records.Length != 1 || records[0].Invocation is not { } invocation || records[0].Words is not { } words) return null;
             var record = records[0];
             if (!new BeforeAssessmentBindingRepository(database).MatchesBaseline(record, baseline) ||

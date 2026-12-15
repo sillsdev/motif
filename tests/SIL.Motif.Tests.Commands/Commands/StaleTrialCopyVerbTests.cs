@@ -341,7 +341,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
                 "words", "words-hash", "tsv", "tsv-hash", "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1, false);
             NewAssessmentRecord Record(string id, bool before) => new(
                 AssessmentId: id, ProposalId: before ? null : CanonicalId.Parse(proposalId),
-                ProposalIntentDigest: before ? null : digest, Assessor: "pangloss", Kind: AssessmentKinds.ParseTime,
+                ProposalIntentDigest: before ? null : digest, Assessor: "pangloss", Kind: AssessmentKinds.Coverage,
                 ScopeJson: "{}", ScopeDigest: "sha256:scope",
                 Subject: new AssessmentSubject.Words(Selection.Create("Default", [Word]), "whitespace", "1"),
                 BaselineToken: tokenJson, OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",

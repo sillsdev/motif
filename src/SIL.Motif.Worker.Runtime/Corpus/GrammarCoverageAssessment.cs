@@ -25,7 +25,7 @@ internal sealed class GrammarCoverageAssessment
         Func<BaselineRecord, string, LowercasePass> readCasing, CancellationToken cancellationToken)
     {
         if (assessment.Subject is not AssessmentSubject.Words { TokeniserName: "none", TokeniserVersion: "1" } subject ||
-            assessment.Assessor != PanGlossAssessor.AssessorName || assessment.Kind is not ("ParseTime" or "Correctness") ||
+            assessment.Assessor != PanGlossAssessor.AssessorName || assessment.Kind is not ("Coverage" or "Correctness") ||
             assessment.ProposalId is not null || assessment.Invocation is not { } invocation || assessment.Words is not { } words ||
             basis.Baseline.ProjectIdentity != basis.ProjectId || ReadBaseline(assessment.BaselineToken) != basis.Baseline ||
             assessment.GrammarSourceSha256 != basis.GrammarId || invocation.SourceBytesSha256 != basis.GrammarId ||

@@ -36,8 +36,8 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime, "no-analysis");
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime, "analysed");
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage, "no-analysis");
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage, "analysed");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);
@@ -56,7 +56,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         fixture.SetDefaultSelection([], ["cat"]);
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime, "analysed");
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage, "analysed");
 
         var snapshot = CurrentEvidenceQuery.ReadCurrentEvidence(fixture.Database, fixture.Project,
             includeWordContext: false).Value!;
@@ -78,9 +78,9 @@ public sealed class EvidenceSetReadsTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
         var proposal = fixture.SaveProposal();
         fixture.SetDefaultSelection([fixture.TextId], []);
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime,
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage,
             ParsedWord("cat", 1), ParsedWord("dog", 3));
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime, "no-analysis");
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage, "no-analysis");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"], allWords: false);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);
@@ -106,9 +106,9 @@ public sealed class EvidenceSetReadsTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
         var proposal = fixture.SaveProposal();
         fixture.SetDefaultSelection([fixture.TextId], []);
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime,
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage,
             ParsedWord("cat", 1), ParsedWord("dog", 3));
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime, "no-analysis");
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage, "no-analysis");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "full", ["trial-root"], allWords: false);
         var ordinary = OverviewCommand.Overview(new OverviewRequest(fixture.Project.FullFwDataPath, proposal.Id.Value));
         Assert.True(ordinary.Succeeded, ordinary.Refusal?.Message);
@@ -128,9 +128,9 @@ public sealed class EvidenceSetReadsTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
         var proposal = fixture.SaveProposal();
         fixture.SetDefaultSelection([fixture.TextId], []);
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime,
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage,
             ParsedWord("cat", 1), ParsedWord("dog", 3));
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime, "no-analysis");
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage, "no-analysis");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"], allWords: false);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);
@@ -193,7 +193,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var grammar = new GrammarCheckResponse([], HasBaseline: true);
         new TrialGrammarCheckRepository(fixture.Database).Save(fixture.Token, proposal.Id, proposal.Digest,
@@ -215,7 +215,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var measuredSourceSave = DateTimeOffset.Parse("2026-09-24T10:30:00Z");
         new TrialGrammarCheckRepository(fixture.Database).Save(fixture.Token, proposal.Id, proposal.Digest,
@@ -280,7 +280,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root, includeIndexedText: true);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);
@@ -319,7 +319,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         var jobId = fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);
@@ -340,7 +340,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial).Value!;
@@ -366,7 +366,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.RecordAssessment(proposal, "trial-correctness", AssessmentKinds.Correctness);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/with-correctness",
             ["trial-root", "trial-correctness"]);
@@ -386,7 +386,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/wrong-digest", ["trial-root"]);
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project,
             Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!).Value!;
@@ -402,7 +402,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/wrong-proposal", ["trial-root"]);
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project,
             Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!).Value!;
@@ -419,7 +419,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
         var otherProposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.RecordAssessment(otherProposal, "other-correctness", AssessmentKinds.Correctness);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/wrong-companion", ["trial-root"]);
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project,
@@ -439,7 +439,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime, "analysed");
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage, "analysed");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/project-root", []);
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project,
             Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!).Value!;
@@ -452,7 +452,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/no-check", ["trial-root"]);
 
         var result = StoredGrammarCheckQuery.Query(new GrammarCheckRequest(
@@ -467,7 +467,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         var jobId = "trial/inspect-" + Guid.NewGuid().ToString("N");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", jobId, ["trial-root"]);
         var scratch = TrialScratchPath.ForJob(jobId);
@@ -494,9 +494,9 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime, "analysed");
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage, "analysed");
         fixture.RecordProjectAssessment("project-object-timing", AssessmentKinds.ObjectTiming, "analysed");
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/timing", ["trial-root"]);
 
         var timing = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath,
@@ -533,7 +533,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
                 { WordsTouchedAcrossDirections = 2, WordsTouchedForKind = 2 }], 1, false, 2)
         { AttributedNs = 5_000_000, UnattributedNs = 25_000_000, OverrunNs = 0 };
         new AssessmentRepository(fixture.Database).Record(new NewAssessmentRecord(
-            "partial-timing", null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
+            "partial-timing", null, null, "pangloss", AssessmentKinds.Coverage, "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),
             JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model", "pipeline", 0,
             new AssessmentRecordMaterial.Words(words, null, null, [detail]) { TimingEvidence = evidence }));
@@ -560,7 +560,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
         var evidence = new AssessmentTimingEvidence([], 0, false, 0)
         { StatisticsUnavailable = true, SkippedEstimatedRows = 1_234_567, SkippedRowBudget = 250_000 };
         new AssessmentRepository(fixture.Database).Record(new NewAssessmentRecord(
-            "skipped-timing", null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
+            "skipped-timing", null, null, "pangloss", AssessmentKinds.Coverage, "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("Default", ["cat"]), "whitespace", "1"),
             JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model", "pipeline", 0,
             new AssessmentRecordMaterial.Words(words, null, null, []) { TimingEvidence = evidence }));
@@ -589,7 +589,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
             new(kind, key, kind == "unattributed" ? "synthetic" : "authored", direction, "Rule", 2, 5, 3, 5_000_000, 3_000_000)
                 { WordsTouchedAcrossDirections = 2, WordsTouchedForKind = 2, ParserWork = work };
         void Record(string id, long? rule, long? other) => new AssessmentRepository(fixture.Database).Record(
-            new NewAssessmentRecord(id, null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
+            new NewAssessmentRecord(id, null, null, "pangloss", AssessmentKinds.Coverage, "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),
                 JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model",
                 "pipeline", 0,
@@ -652,7 +652,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
         };
         if (variant != "nounattributed") rows.Add(Total("unattributed", "unattributed", "synthetic", variant == "sums" ? 5 : 20));
         new AssessmentRepository(fixture.Database).Record(
-            new NewAssessmentRecord("work-" + variant, null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
+            new NewAssessmentRecord("work-" + variant, null, null, "pangloss", AssessmentKinds.Coverage, "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),
                 JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model",
                 "pipeline", 0,
@@ -670,7 +670,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
 
         Assert.True(timing.Succeeded, timing.Refusal?.Message);
         Assert.Equal(reason, timing.Value!.ParserWorkByObjectAbsentReason);
-        var json = TimingPresentation.Timing(timing.Value);
+        var json = OverviewPresentation.Timing(timing.Value);
         Assert.Equal(reason is null, json["parserWorkByObjectAvailable"]!.GetValue<bool>());
         Assert.Equal(reason, json["parserWorkByObjectAbsentReason"]?.GetValue<string>());
         Assert.Null(json["parserWorkAggregates"]);
@@ -694,7 +694,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
             new(kind, key, quality, kind == "unattributed" ? "unattributed" : "analysis", "Rule", 2, 5, 3, 5_000_000, 3_000_000)
                 { WordsTouchedAcrossDirections = 2, WordsTouchedForKind = 2, ParserWork = work };
         new AssessmentRepository(fixture.Database).Record(
-            new NewAssessmentRecord("skipped-work", null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
+            new NewAssessmentRecord("skipped-work", null, null, "pangloss", AssessmentKinds.Coverage, "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),
                 JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model",
                 "pipeline", 0,
@@ -732,7 +732,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
         var invocation = new BatchInvocationEvidence("local-run", "grammar.xml", digest, digest, "words.txt", digest,
             "results.tsv", digest, "stderr.txt", digest, 1000, new ParserWorkLimit(100), 1, false);
         new AssessmentRepository(fixture.Database).Record(
-            new NewAssessmentRecord("local-work", null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
+            new NewAssessmentRecord("local-work", null, null, "pangloss", AssessmentKinds.Coverage, "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),
                 JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model",
                 "pipeline", 0,
@@ -771,7 +771,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);

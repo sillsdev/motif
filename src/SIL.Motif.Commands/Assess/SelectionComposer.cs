@@ -38,7 +38,7 @@ public sealed record SelectionComposition(
 /// </remarks>
 public static class SelectionComposer
 {
-    private static readonly string RetryKind = AssessmentKind.ParseTime.ToStoredKind();
+    private static readonly string RetryKind = AssessmentKind.Coverage.ToStoredKind();
 
     /// <summary>
     /// Composes a Selection from <paramref name="request"/>'s sources, reading the project through
@@ -120,7 +120,7 @@ public static class SelectionComposer
             {
                 return CommandOutcome<SelectionComposition>.Refused(new Refusal(
                     "selection.retry-source-invalid", FailureReason.InvalidArgument,
-                    "Retry source must be a Baseline ParseTime Assessment."));
+                    "Retry source must be a Baseline Coverage Assessment."));
             }
 
             if (baselineToken is not null &&

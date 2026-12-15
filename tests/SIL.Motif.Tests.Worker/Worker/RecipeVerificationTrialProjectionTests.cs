@@ -51,7 +51,7 @@ public sealed class RecipeVerificationTrialProjectionTests
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "pangloss",
-            Kind: "ParseTime",
+            Kind: "Coverage",
             ScopeJson: "{}",
             ScopeDigest: Digest,
             Subject: new AssessmentSubject.Words(Selection.Create("verify", ["ara"]), "pangloss", "v7"),

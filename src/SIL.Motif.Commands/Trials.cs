@@ -418,11 +418,11 @@ public static class Trials
             : null;
 
         var tokenJson = JsonSerializer.Serialize(sourceBaseline, MotifJson.CreateOptions());
-        var rootAssessmentId = assessmentIds.GetValueOrDefault(AssessmentKinds.ParseTime);
+        var rootAssessmentId = assessmentIds.GetValueOrDefault(AssessmentKinds.Coverage);
         var trialAssessment = rootAssessmentId is null ? null : assessments.GetSelected(rootAssessmentId);
         var baselineAssessment = trialAssessment is null ? null : Assess.BeforeEvidenceMerge.Merge(
             (input.BaselineAssessmentIds ?? []).Select(context.GetBaselineAssessment)
-                .Where(record => record.Kind == AssessmentKinds.ParseTime &&
+                .Where(record => record.Kind == AssessmentKinds.Coverage &&
                     record.Assessor == trialAssessment.Assessor && Assess.BeforeAssessmentReuse.MatchesBaseline(database, record, trialAssessment))
                 .ToArray(), trialAssessment);
         // Each word's Baseline-side work rides beside the Proposal's, only when the two Assessments are comparable.
@@ -453,9 +453,9 @@ public static class Trials
         var wordScope = allWords ? TrialWordScope.AllWords
             : input.DefaultSelection is not null || (input.Words is null && input.WordList is null) ? TrialWordScope.DefaultSelection
                 : TrialWordScope.ChosenWords;
-        // Null until the Trial finishes; then the union of its ParseTime Selections, partitions included.
+        // Null until the Trial finishes; then the union of its Coverage Selections, partitions included.
         int? measuredWords = WordPopulation.MeasuredUnion(completed,
-            rows.Where(record => record.Kind == AssessmentKinds.ParseTime).Select(record => record.Selection.Words));
+            rows.Where(record => record.Kind == AssessmentKinds.Coverage).Select(record => record.Selection.Words));
         var trialRecord = new TrialRecord(job.JobId, proposalId, intentDigest, sourceBaseline, dryRun, assessmentIds,
             words, allWords, input.Limits, job.Status, completedUtc, freshness)
         {

@@ -308,7 +308,7 @@ public sealed class ParsimonyParserEvidenceTests : IDisposable
                 JsonSerializer.Serialize(item, ParseMorphEvidence.JsonOptions)));
             sidecarSha = BatchInvocationEvidence.DigestFile(sidecarPath);
         }
-        return new ParserAssessmentSource("assessment/parser", "pangloss", AssessmentKinds.ParseTime,
+        return new ParserAssessmentSource("assessment/parser", "pangloss", AssessmentKinds.Coverage,
             proposalId, proposalIntentDigest, BatchInvocationEvidence.DigestFile(sourcePath), "sha256:" + parserHash,
             null, "invocation/test", sourcePath, sidecarPath, sidecarSha, 1000, "1000", 1, orderedCases);
     }

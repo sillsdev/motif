@@ -34,7 +34,7 @@ public static partial class RefusalCodes
     public const string DifferenceNoBaseline = "difference.no-baseline";
     /// <summary>The Trial has no before-side Assessment to compare with.</summary>
     public const string DifferenceNoBefore = "difference.no-before";
-    /// <summary>The Trial recorded no ParseTime Assessment to compare.</summary>
+    /// <summary>The Trial recorded no Coverage Assessment to compare.</summary>
     public const string DifferenceNoParseAssessment = "difference.no-parse-assessment";
     /// <summary>The Proposal has no completed Trial, or none with the requested job id.</summary>
     public const string DifferenceNoTrial = "difference.no-trial";

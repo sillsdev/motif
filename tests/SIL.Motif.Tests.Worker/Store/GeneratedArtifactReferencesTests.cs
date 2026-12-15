@@ -211,7 +211,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
                 ("$digest", Digest('c')), ("$invocation", invocation.InvocationId));
             foreach (var (kind, assessment) in new[]
                      {
-                         ("ParseTime", current), ("Correctness", correctness), ("ObjectTiming", timing),
+                         ("Coverage", current), ("Correctness", correctness), ("ObjectTiming", timing),
                      })
                 Execute(connection, transaction,
                     "INSERT INTO RetainedInvocationMembers (InvocationId, Kind, AssessmentId) VALUES " +
@@ -1572,7 +1572,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
             "GrammarSourceSha256, SavedUtc, Assessor, Kind, ScopeJson, ScopeDigest, TokeniserName, " +
             "TokeniserVersion, BaselineToken, InvocationId, ReplacesAssessmentId, SubjectKind) " +
             "VALUES ($id, 'selection', '[]', $selection, $source, '2026-01-01T00:00:00Z', 'pangloss', " +
-            "'ParseTime', '{}', $scope, 'none', '1', $baseline, $invocation, $replacement, 'words');",
+            "'Coverage', '{}', $scope, 'none', '1', $baseline, $invocation, $replacement, 'words');",
             ("$id", assessment.Id), ("$selection", Digest('7')), ("$source", Digest('8')),
             ("$scope", Digest('9')), ("$baseline", JsonSerializer.Serialize(assessment.Baseline, MotifJson.CreateOptions())),
             ("$invocation", assessment.InvocationId), ("$replacement", assessment.ReplacementId));

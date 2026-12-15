@@ -122,20 +122,20 @@ public sealed class ReportProducerTests
 
         Assert.Equal("coverage", failure.Kind);
         Assert.Contains("Correctness", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("ParseTime", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Coverage", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Correctness_RefusesAnAssessmentOfAnyOtherKindNamingTheReason()
     {
-        var assessment = Build("ParseTime", ("a", true));
+        var assessment = Build("Coverage", ("a", true));
         var producer = new CorrectnessReportProducer();
 
         var failure = Assert.Throws<ReportRefusalException>(
             () => producer.Produce(assessment, new ReportQuery(), NoAssessorRegistered));
 
         Assert.Equal("correctness", failure.Kind);
-        Assert.Contains("ParseTime", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Coverage", failure.Message, StringComparison.Ordinal);
         Assert.Contains("Correctness", failure.Message, StringComparison.Ordinal);
     }
 
@@ -174,7 +174,7 @@ public sealed class ReportProducerTests
     public void Coverage_ComputesFromStoredWordsAndOutcomes_WithNoAssessorRegistered()
     {
         using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
-        var assessment = Build("ParseTime", ("motifa", true), ("motifb", false));
+        var assessment = Build("Coverage", ("motifa", true), ("motifb", false));
         var producer = new CoverageReportProducer();
 
         var rendered = producer.Produce(assessment, new ReportQuery(), NoAssessorRegistered);
@@ -237,7 +237,7 @@ public sealed class ReportProducerTests
         };
         var selection = Selection.Create("test", words.Select(w => w.Word));
         var assessment = new ReportableAssessment(
-            "assessment/1", "pangloss", "ParseTime", ScopeJson,
+            "assessment/1", "pangloss", "Coverage", ScopeJson,
             selection.Name, selection.Words, selection.Sha256, GrammarSha, words);
 
         var rendered = new CoverageReportProducer().Produce(assessment, new ReportQuery(), NoAssessorRegistered);

@@ -144,28 +144,11 @@ public sealed record OverviewTiming(
     IReadOnlyList<SlowWordTiming> SlowestWords,
     int ParserWorkLimitedWordCount)
 {
-    /// <summary>Paired work change for these words, or an explanation when no pair is available.</summary>
-    public TimingCostComparison CostComparison { get; init; } = TimingCostComparison.Unavailable("No paired Assessment was selected.");
-    /// <summary>Completeness of per-word object timing detail used by this result.</summary>
-    public ObjectTimingDetail? ObjectTimingDetail { get; init; }
-
-    /// <summary>Whether the object timing totals describe all words in the current evidence.</summary>
-    public bool ObjectTimingAggregatesAvailable { get; init; } = true;
-
     /// <summary>The number of words with a recorded parse time, which the percentiles are taken over.</summary>
     public int MeasuredWordCount { get; init; }
 
     /// <summary>The selection's parser work: how many words carried a count, the total, and the per-word median and 95th percentile.</summary>
     public WordWorkSummary Work { get; init; } = WordWorkSummary.None;
-
-    /// <summary>Parser work by parser object and the unattributed remainder; empty when per-object work is not complete.</summary>
-    public IReadOnlyList<TimingWorkAggregate> ParserWorkAggregates { get; init; } = [];
-
-    /// <summary>The measured words' object time by kind, each a share of their total word time.</summary>
-    public IReadOnlyList<TimingAggregateRow> Kinds { get; init; } = [];
-
-    /// <summary>The measured words' total word time and the part of it no parser object recorded.</summary>
-    public WordTimeAttribution Attribution { get; init; } = WordTimeAttribution.None;
 }
 
 /// <summary>Stored word groups that give a linguist a useful next place to look.</summary>

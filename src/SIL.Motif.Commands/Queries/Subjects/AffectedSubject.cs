@@ -175,14 +175,14 @@ internal static class AffectedSubject
         return header;
     }
 
-    // Without a stored ParseTime Assessment it says so and guesses nothing.
+    // Without a stored Coverage Assessment it says so and guesses nothing.
     private static JsonObject Estimate(MotifDatabase database, int affected)
     {
         decimal? perWord = null;
         try
         {
             var repository = new AssessmentRepository(database);
-            var latest = repository.ListByKind(AssessmentKind.ParseTime.ToStoredKind()).LastOrDefault();
+            var latest = repository.ListByKind(AssessmentKind.Coverage.ToStoredKind()).LastOrDefault();
             var timed = (latest is null ? null : repository.Get(latest.AssessmentId))?.Words?.Where(word => word.ElapsedMs is > 0).ToArray();
             if (timed is { Length: > 0 }) perWord = timed.Average(word => (decimal)word.ElapsedMs!.Value);
         }

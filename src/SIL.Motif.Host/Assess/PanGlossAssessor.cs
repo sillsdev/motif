@@ -11,7 +11,7 @@ namespace SIL.Motif.Host.Assess;
 /// <summary>Resolves the owned directory for one invocation's immutable artifacts.</summary>
 /// <remarks>
 /// Declared here, in the Host layer that only knows Assessors, and implemented by
-/// <c>SIL.Motif.Worker.Assess.StatsCacheStore</c>, which is the layer that knows the worker root and its
+/// <c>SIL.Motif.Worker.Assess.AssessmentRunStore</c>, which is the layer that knows the worker root and its
 /// ownership rules. <see cref="PanGlossAssessor"/> must not know either of those things itself.
 /// </remarks>
 public interface IAssessorCachePathResolver
@@ -34,16 +34,12 @@ public interface IAssessorCachePathResolver
     void DiscardRunMarker(string directory) { }
 }
 
-/// <summary>Produces timing, statistics, and approved morphology comparisons from one batch invocation.</summary>
-/// <remarks>
-/// TSV parsing and statistics collection are separate parser passes within that invocation. Their
-/// evidence is shared, but their elapsed times are different measurements.
-/// </remarks>
+/// <summary>Produces the parse results and approved morphology comparisons of one batch invocation.</summary>
 public sealed class PanGlossAssessor : IAssessor
 {
     public const string AssessorName = "pangloss";
     private static readonly IReadOnlyList<AssessmentKind> WordDefaults =
-        [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming, AssessmentKind.Correctness];
+        [AssessmentKind.Coverage, AssessmentKind.Correctness];
     private static readonly IReadOnlyList<AssessmentKind> Supported =
         [.. WordDefaults, AssessmentKind.PhonologyExamples];
     private readonly IAssessorCachePathResolver _paths;
@@ -143,16 +139,15 @@ public sealed class PanGlossAssessor : IAssessor
         requestedWords = parsedWords.ToArray();
         var invocationId = Guid.NewGuid().ToString("N");
         var directory = _paths.DirectoryFor(invocationId);
-        var cachePath = wanted.Contains(AssessmentKind.ObjectTiming) ? Path.Combine(directory, "stats.sqlite") : null;
         AssessmentArtifactLease? artifactLease = null;
         string? publishedSource = null;
         try
         {
-            using var cacheLock = StatsCacheLock.Create(directory);
+            using var cacheLock = AssessmentRunLock.Create(directory);
             while (!cacheLock.TryAcquire())
                 await Task.Delay(50, cancellationToken).ConfigureAwait(false);
             var batch = new PanGlossRequest.Batch(
-                sources[0], requestedWords, wordsScope.PerWordLimit, cachePath, wordsScope.PerWordParserWorkLimit, directory)
+                sources[0], requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit, directory)
                 { CollectAnalyses = true, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
                     OnAdmissionWait = onAdmissionWait,
                     ImportedSnapshot = importedSnapshot, SharedArtifactDirectory = _paths.SharedArtifactDirectory,
@@ -189,7 +184,7 @@ public sealed class PanGlossAssessor : IAssessor
             if (!matchingArtifacts || evidence.PerWordParserWorkLimit != wordsScope.PerWordParserWorkLimit ||
                 evidence.PerWordTimeoutMs != (wordsScope.PerWordLimit is { } timeLimit
                     ? (int)timeLimit.TotalMilliseconds : null) ||
-                evidence.Threads != batch.ThreadCount || evidence.CollectStatistics != (cachePath is not null))
+                evidence.Threads != batch.ThreadCount)
                 throw new AssessorUnavailableException(AssessorName, "The invocation evidence does not match the requested scope.");
             try
             {
@@ -262,16 +257,7 @@ public sealed class PanGlossAssessor : IAssessor
                         item = item with { Unavailable = item.Unavailable.Concat(warnings).ToArray() };
                     if (retry is null)
                         return row with { Morphology = item, LowercaseOf = origin };
-                    var statistics = retry.RetryStatistics?.GetValueOrDefault(row.Word);
-                    return row with
-                    {
-                        Morphology = item,
-                        LowercaseOf = origin,
-                        WasRetried = true,
-                        Passes = statistics?.Passes,
-                        ParserWork = statistics?.ParserWork ?? row.ParserWork,
-                        RetryStatistics = statistics,
-                    };
+                    return row with { Morphology = item, LowercaseOf = origin, WasRetried = true };
                 }).ToArray();
                 var collectCorrectness = wanted.Contains(AssessmentKind.Correctness);
                 if (collectCorrectness || rows.Any(row => row.Morphology!.Analyses.Count > 0))
@@ -315,11 +301,8 @@ public sealed class PanGlossAssessor : IAssessor
             };
             var recorded = evidence with { InputProfile = profile };
             var results = new List<ProducedAssessment>();
-            if (wanted.Contains(AssessmentKind.ParseTime))
-                results.Add(Produced(AssessmentKind.ParseTime, new AssessmentRaw.Batch(analysis), recorded));
-            if (cachePath is not null)
-                results.Add(Produced(AssessmentKind.ObjectTiming,
-                    new AssessmentRaw.FileCache(cachePath, BatchInvocationEvidence.DigestFile(cachePath)), recorded));
+            if (wanted.Contains(AssessmentKind.Coverage))
+                results.Add(Produced(AssessmentKind.Coverage, new AssessmentRaw.Batch(analysis), recorded));
             if (wanted.Contains(AssessmentKind.Correctness))
                 results.Add(Produced(AssessmentKind.Correctness, new AssessmentRaw.Batch(analysis), recorded));
             cancellationToken.ThrowIfCancellationRequested();

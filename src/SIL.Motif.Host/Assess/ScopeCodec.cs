@@ -19,7 +19,7 @@ public abstract record StoredScope
     public sealed record PhonologyExamples(PhonologyRevisionReference Revision, PhonologyLimits Limits) : StoredScope;
 
     /// <summary>
-    /// What a Trial told an Assessor to do, for any of the kinds a Trial run collects (<c>ParseTime</c>,
+    /// What a Trial told an Assessor to do, for any of the kinds a Trial run collects (<c>Coverage</c>,
     /// <c>Correctness</c>, <c>ObjectTiming</c>, <c>EngineSize</c>): the declared query, the words it resolved
     /// to, which kinds were collected, and the per-word time and parser work limits.
     /// </summary>

@@ -63,7 +63,7 @@ public sealed class BaselineReadCache : IDisposable
         try
         {
             lifeLock = TryHoldLifeLock(LockPathFor(ownerPath));
-            using (var baselineLease = PanGloss.StatsCacheLock.AcquireForBaseline(fwDataPath, cancellationToken))
+            using (var baselineLease = PanGloss.AssessmentRunLock.AcquireForBaseline(fwDataPath, cancellationToken))
             {
                 if (baselineLease is not null && !File.Exists(fwDataPath)) throw new BaselineFolderMissingException(fwDataPath);
                 cache = new ScratchCacheFactory().CreateFromFileCopy(fwDataPath, root, coordinateProjectFile, cancellationToken);

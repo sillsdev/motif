@@ -304,7 +304,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
         var refusal = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Refusal!;
 
         Assert.Equal("difference.no-before", refusal.Code);
-        Assert.Contains("no ParseTime Assessment by the assessor 'pangloss'", refusal.Message);
+        Assert.Contains("no Coverage Assessment by the assessor 'pangloss'", refusal.Message);
         Assert.Contains("Re-run the Trial", refusal.Message);
     }
 
@@ -750,7 +750,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
                     "projection-v1", "2026-09-24T10:00:00Z", "sha256:" + new string('a', 64)), MotifJson.CreateOptions())
                 : _tokenJson;
             assessments.Record(new NewAssessmentRecord(id, proposal, digest, before ? _beforeAssessor : "pangloss",
-                AssessmentKinds.ParseTime, "{}", "sha256:scope", new SIL.Motif.Host.Assess.AssessmentSubject.Words(
+                AssessmentKinds.Coverage, "{}", "sha256:scope", new SIL.Motif.Host.Assess.AssessmentSubject.Words(
                     Selection.Create("Default", ["sita", "mutu"]), "whitespace", "1"), tokenJson,
                 "sha256:outcome", "sha256:semantic", "sha256:grammar", "fingerprint", "pipeline", 0,
                 new AssessmentRecordMaterial.Words(words, null, null, []) with { Invocation = Invocation(id, before) },

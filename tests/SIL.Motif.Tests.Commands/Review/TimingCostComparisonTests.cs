@@ -136,7 +136,7 @@ public sealed class TimingCostComparisonTests
         var words = new[] { new AssessedWord("a", "analysed", []) { ParserWork = work, ElapsedMs = 500 } };
         var invocation = new BatchInvocationEvidence(id, "source", "source-hash", "parser-hash", "words", "words-hash",
             "tsv", "tsv-hash", "stderr", "stderr-hash", null, new ParserWorkLimit(200), 1, true);
-        return new AssessmentRecord(id, null, null, "pangloss", "ParseTime", "{}", "scope",
+        return new AssessmentRecord(id, null, null, "pangloss", "Coverage", "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("test", ["a"]), "none", "1"), "baseline", null, null,
             "grammar", null, null, null, "2026-09-24T12:00:00Z",
             new AssessmentRecordDetails.Words(words, null, null, objects, invocation)

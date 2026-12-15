@@ -23,7 +23,7 @@ public sealed class TimingCostPresentationTests
         var json = CommandTextRenderer.Render(CommandOutcome<TimingResponse>.Success(response), true).Output;
         var text = CommandTextRenderer.Render(CommandOutcome<TimingResponse>.Success(response), false).Output;
         Assert.Contains("25", text);
-        foreach (var output in new[] { json, text, TimingPresentation.Timing(response).ToJsonString() })
+        foreach (var output in new[] { json, text, OverviewPresentation.Timing(response).ToJsonString() })
         {
             Assert.DoesNotContain("765", output);
             Assert.DoesNotContain("elapsed", output, StringComparison.OrdinalIgnoreCase);
@@ -38,7 +38,7 @@ public sealed class TimingCostPresentationTests
         { Work = new WordWorkSummary(1, 765, 765, 765) };
         var response = new OverviewResponse("project", DateTimeOffset.UtcNow, null, 1, 0, 1, 0, 1, 1,
             "assessment", null, 88, null, null, null!, null!, timing, null);
-        var json = TimingPresentation.Overview(response).ToJsonString();
+        var json = OverviewPresentation.Overview(response).ToJsonString();
         using var document = JsonDocument.Parse(json);
         AssertPresentationHasNoLocalTimeOrRawWork(document.RootElement);
     }

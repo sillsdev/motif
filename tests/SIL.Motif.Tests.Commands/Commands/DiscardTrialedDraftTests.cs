@@ -126,7 +126,7 @@ public sealed class DiscardTrialedDraftTests : IDisposable
         var json = ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!));
         var saved = new TrialsTests.SavedProposal(record.ProposalId, json,
             SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(json)));
-        fixture.RecordAssessment(saved, assessmentId, AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(saved, assessmentId, AssessmentKinds.Coverage);
         fixture.CreateJob(json, "2026-09-24T11:00:00Z", jobId, [assessmentId]);
         return saved;
     }

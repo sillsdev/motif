@@ -43,7 +43,7 @@ public sealed class StorePruneCommandTests : IDisposable
         {
             var repository = new AssessmentRepository(database);
             for (var i = 0; i < 23; i++)
-                repository.Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss", "ParseTime",
+                repository.Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
                     new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
@@ -178,7 +178,7 @@ public sealed class StorePruneCommandTests : IDisposable
             var repository = new AssessmentRepository(database);
             var bulky = new string('x', 1_000_000);
             for (var i = 0; i < 50; i++)
-                repository.Record(new NewAssessmentRecord($"assessment-{i:D2}", null, null, "pangloss", "ParseTime",
+                repository.Record(new NewAssessmentRecord($"assessment-{i:D2}", null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
                     new AssessmentRecordMaterial.Words([new AssessedWord(bulky + i, "complete", [])], null, null, []),
@@ -284,7 +284,7 @@ public sealed class StorePruneCommandTests : IDisposable
         {
             var repository = new AssessmentRepository(database);
             for (var i = 0; i < 23; i++)
-                repository.Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss", "ParseTime",
+                repository.Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
                     new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
@@ -383,8 +383,8 @@ public sealed class StorePruneCommandTests : IDisposable
         File.WriteAllText(source, "read by a parse");
 
         StorePruneResponse response;
-        using (var runLease = StatsCacheLock.Create(run))
-        using (StatsCacheLock.AcquireForFile(source))
+        using (var runLease = AssessmentRunLock.Create(run))
+        using (AssessmentRunLock.AcquireForFile(source))
         {
             Assert.True(runLease.TryAcquire());
             // Taking the source lease touched the file with the real clock; put it back so the age rule would remove it.
@@ -477,7 +477,7 @@ public sealed class StorePruneCommandTests : IDisposable
         ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
             new AssessmentRepository(database).Record(new NewAssessmentRecord("assessment-new", null, null, "pangloss",
-                "ParseTime", "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                "Coverage", "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
                 new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
                 DateTimeOffset.UtcNow.ToString("O")));
@@ -709,7 +709,7 @@ public sealed class StorePruneCommandTests : IDisposable
         var live = SeedTrialCycle(project, data, 2);
 
         StorePruneCommand.SupersededRelease held;
-        using (StatsCacheLock.AcquireForFile(AgedSourcePath(data, Digest(1))))
+        using (AssessmentRunLock.AcquireForFile(AgedSourcePath(data, Digest(1))))
             held = Release(project, data, live);
 
         Assert.Equal(0, held.Sources);
@@ -760,7 +760,7 @@ public sealed class StorePruneCommandTests : IDisposable
     private static string OwnedRun(string project, string data, string name) =>
         ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
-            var directory = new SIL.Motif.Worker.Assess.StatsCacheStore(
+            var directory = new SIL.Motif.Worker.Assess.AssessmentRunStore(
                 WorkspaceOwnership.Bootstrap(data), database.FullPath).DirectoryFor(name);
             Directory.CreateDirectory(directory);
             File.WriteAllBytes(Path.Combine(directory, "stats.sqlite"), new byte[300]);
@@ -891,7 +891,7 @@ public sealed class StorePruneCommandTests : IDisposable
         var folder = Path.Combine(data, "baselines", BaselineDigest(1));
         var store = Path.ChangeExtension(project, ".motif.db");
 
-        using (SIL.Motif.Host.PanGloss.StatsCacheLock.AcquireForBaselineRoot(data))
+        using (SIL.Motif.Host.PanGloss.AssessmentRunLock.AcquireForBaselineRoot(data))
             UserDataSweep.SweepAfterRelease(data, store, TimeSpan.Zero, CancellationToken.None);
         Assert.True(Directory.Exists(folder), "a reader holding the lease keeps the Baseline");
 
@@ -978,7 +978,7 @@ public sealed class StorePruneCommandTests : IDisposable
     {
         ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
-            new AssessmentRepository(database).Record(new NewAssessmentRecord(id, null, null, "pangloss", "ParseTime",
+            new AssessmentRepository(database).Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage",
                 "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
                 new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
@@ -1008,7 +1008,7 @@ public sealed class StorePruneCommandTests : IDisposable
         {
             for (var i = 0; i < assessments; i++)
                 new AssessmentRepository(database).Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss",
-                    "ParseTime", "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                    "Coverage", "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
                     new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, []),
                     DateTimeOffset.UtcNow.AddMinutes(i - assessments).ToString("O")));

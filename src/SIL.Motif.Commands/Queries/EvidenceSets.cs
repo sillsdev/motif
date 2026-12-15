@@ -83,7 +83,7 @@ public static class EvidenceSets
             selection = resolved.Value!;
             var tokenJson = JsonSerializer.Serialize(current.Baseline.Token, MotifJson.CreateOptions());
             var repository = new AssessmentRepository(database);
-            assessment = repository.FindLatestBaselineAssessment(connection, transaction, AssessmentKind.ParseTime.ToStoredKind(), tokenJson,
+            assessment = repository.FindLatestBaselineAssessment(connection, transaction, AssessmentKind.Coverage.ToStoredKind(), tokenJson,
                 selection.Selection.Sha256, selection.Selection.Words);
             string? correctnessAssessmentId = null;
             string? objectTimingAssessmentId = null;
@@ -97,7 +97,7 @@ public static class EvidenceSets
                     objectTimingAssessmentId = SameInvocation(AssessmentKind.ObjectTiming);
                 }
                 var replacementHeaders = repository.ReadReplacementHeaders(connection, transaction,
-                    AssessmentKind.ParseTime.ToStoredKind(), tokenJson, assessment.AssessmentId);
+                    AssessmentKind.Coverage.ToStoredKind(), tokenJson, assessment.AssessmentId);
                 reruns = AssessmentWordOverlay.ReplacementsFor(assessment, replacementHeaders)
                     .Select(header => repository.Get(connection, transaction, header.AssessmentId)).ToArray();
                 selection = selection with

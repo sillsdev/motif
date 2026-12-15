@@ -291,7 +291,7 @@ public static class PendingChanges
                 return Refuse("change.assessment-missing", "The Assessment is unavailable.",
                     ("assessmentId", request.AssessmentId));
             }
-            if (assessment.Kind != AssessmentKind.ParseTime.ToStoredKind())
+            if (assessment.Kind != AssessmentKind.Coverage.ToStoredKind())
                 return Refuse("change.assessment-kind",
                     "Accept the new set requires an Assessment that parses every word. Run a complete Assessment first.",
                     ("assessmentId", request.AssessmentId));

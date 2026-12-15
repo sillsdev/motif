@@ -132,7 +132,7 @@ internal static class AssessmentWordRows
         var invocationId = assessment.Invocation?.InvocationId ?? string.Empty;
         var measurements = new List<ProducedAssessmentReference>
         {
-            new(assessment.AssessmentId, AssessmentKinds.ParseTime, invocationId),
+            new(assessment.AssessmentId, AssessmentKinds.Coverage, invocationId),
         };
         if (snapshot.MatchingObjectTimingAssessmentId is { } objectTimingId)
             measurements.Add(new(objectTimingId, AssessmentKinds.ObjectTiming, invocationId));

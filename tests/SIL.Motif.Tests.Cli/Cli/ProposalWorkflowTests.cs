@@ -1213,7 +1213,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
-            Kind: "ParseTime",
+            Kind: "Coverage",
             ScopeJson: "{}",
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(Selection.Create("parser-change", [word]), "whitespace-and-punctuation", "1"),

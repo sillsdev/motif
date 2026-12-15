@@ -32,7 +32,7 @@ public sealed record AssessCommandResponse(
     /// <summary>Words per outcome, and among analysed words how many are accepted or guess-only.</summary>
     public AssessmentCounts Counts => AssessmentCounts.Of(Words);
     public IReadOnlyList<ProducedAssessmentReference> Measurements { get; init; } = new ProducedAssessmentReference[0];
-    /// <summary>Stored ParseTime re-runs to apply, in order, over this result's original word timings.</summary>
+    /// <summary>Stored Coverage re-runs to apply, in order, over this result's original word timings.</summary>
     public IReadOnlyList<string> TimingOverrideAssessmentIds { get; init; } = Array.Empty<string>();
     public string CompletionSummary { get; init; } = string.Empty;
     public string CorrectnessStatus { get; init; } = "Correctness unavailable: authoritative analysis identities are not supplied.";
@@ -42,11 +42,6 @@ public sealed record AssessCommandResponse(
     /// parse until forms transduce fills it. Null when every Text word has one.
     /// </summary>
     public string? CorpusWritingSystemWarning { get; init; }
-    /// <summary>
-    /// Set when per-object timing was skipped or its detail cut to fit the row budget, so a caller reads the fact
-    /// rather than inferring it from missing rows. Null when timing was collected in full or never asked for.
-    /// </summary>
-    public ObjectTimingNote? ObjectTimingNote { get; init; }
     /// <summary>The ids in <see cref="AssessmentIds"/> that an earlier run measured; the rest were measured by this run.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public IReadOnlyList<string> ServedAssessmentIds { get; init; } = [];
@@ -70,27 +65,6 @@ public sealed record ParseReuseReport(int ReusedWords, int ParsedWords, string? 
     /// <summary>The sentence a job detail shows.</summary>
     public string Describe() => $"{ReusedWords} words reused, {ParsedWords} parsed" +
         (Refusal is null ? string.Empty : $"; reuse refused: {Refusal}");
-}
-
-/// <summary>What the row budget did to per-object timing in one Assess run.</summary>
-/// <param name="State"><see cref="Skipped"/> or <see cref="Truncated"/>.</param>
-/// <param name="RowBudget">The most per-object timing rows the run was allowed to hold.</param>
-/// <param name="Message">The sentence a person reads, naming what to change.</param>
-public sealed record ObjectTimingNote(string State, long RowBudget, string Message)
-{
-    /// <summary>Per-object timing was left out because the estimated rows exceeded the budget.</summary>
-    public const string Skipped = "skipped";
-    /// <summary>Per-object timing was collected but its word detail was cut to fit the budget.</summary>
-    public const string Truncated = "truncated";
-
-    /// <summary>The rows words times grammar objects predicted, when the run was skipped.</summary>
-    public long? EstimatedRows { get; init; }
-    /// <summary>The rows the parser measured in all, when the detail was truncated.</summary>
-    public long? TotalRows { get; init; }
-    /// <summary>The rows kept as word detail, when the detail was truncated.</summary>
-    public long? KeptRows { get; init; }
-    /// <summary>The words whose detail was kept, when the detail was truncated.</summary>
-    public int? DetailWords { get; init; }
 }
 
 /// <summary>One word's completion is independent of whatever findings the parser returned.</summary>

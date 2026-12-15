@@ -891,7 +891,7 @@ internal sealed class TrialJobHandler
             {
                 Material = record.RequireWordMaterial() with
                 {
-                    TimingEvidence = item.Kind == AssessmentKind.ParseTime
+                    TimingEvidence = item.Kind == AssessmentKind.Coverage
                         ? new AssessmentTimingEvidence([], 0, false, 0) { StatisticsUnavailable = true } : null,
                     Rows = record.RequireWordMaterial().Rows.Select(word =>
                     {

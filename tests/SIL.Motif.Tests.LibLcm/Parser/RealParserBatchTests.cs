@@ -50,11 +50,11 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
         var root = Path.Combine(Path.GetTempPath(), "motif-morphology-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(root));
+            var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));
             using var invoker = new PanGlossInvoker();
             var assessor = new PanGlossAssessor(paths, invoker);
             var produced = await assessor.ProduceAsync(new AssessmentScope.Words([SeededProject.FirstForm, SeededProject.FirstForm, "mofita"],
-                [AssessmentKind.ParseTime, AssessmentKind.Correctness], TimeSpan.FromSeconds(5)),
+                [AssessmentKind.Coverage, AssessmentKind.Correctness], TimeSpan.FromSeconds(5)),
                 Path.GetDirectoryName(cache.ProjectId.Path)!, CancellationToken.None);
             var batch = Assert.IsType<AssessmentRaw.Batch>(produced.Single(item => item.Kind == AssessmentKind.Correctness).Raw).Analysis;
             var first = batch.Words[0];
@@ -89,13 +89,13 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
         var root = Path.Combine(Path.GetTempPath(), "motif-dispatch-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(root));
+            var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));
             using var invoker = new PanGlossInvoker();
             var assessor = new PanGlossAssessor(paths, invoker);
             var planned = new[] { "Mofita" };
             var dispatches = new List<(IReadOnlyList<string> Words, string? Digest)>();
             var produced = await assessor.ProduceAsync(
-                new AssessmentScope.Words(planned, [AssessmentKind.ParseTime, AssessmentKind.Correctness], TimeSpan.FromSeconds(5)),
+                new AssessmentScope.Words(planned, [AssessmentKind.Coverage, AssessmentKind.Correctness], TimeSpan.FromSeconds(5)),
                 Path.GetDirectoryName(cache.ProjectId.Path)!, null, null, CancellationToken.None, null,
                 onDispatched: (words, digest) => dispatches.Add((words.ToArray(), digest)));
             var reported = Assert.IsType<AssessmentRaw.Batch>(produced.First().Raw).Analysis.Words
@@ -149,7 +149,7 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
         var root = Path.Combine(Path.GetTempPath(), "motif-variant-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(root));
+            var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));
             using var invoker = new PanGlossInvoker();
             var assessor = new PanGlossAssessor(paths, invoker);
             var produced = await assessor.ProduceAsync(

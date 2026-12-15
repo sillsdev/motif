@@ -77,7 +77,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     {
         PanGlossRequest.Batch { PerWordLimit: not null } batch when batch.Words.Count <= SmallBatchWordLimit &&
             PanGlossSlotWait.CurrentLog is not null => PanGlossJobClass.Small,
-        PanGlossRequest.Trace or PanGlossRequest.RuleCosts or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot => PanGlossJobClass.Small,
+        PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot => PanGlossJobClass.Small,
         _ => PanGlossJobClass.Batch,
     };
 
@@ -320,11 +320,11 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     if (batch.SharedArtifactDirectory is { } sharedDirectory)
                     {
                         Directory.CreateDirectory(sharedDirectory);
-                        sharedLease = StatsCacheLock.CreateSharedSourceLock(sharedDirectory, exclusive: false);
+                        sharedLease = AssessmentRunLock.CreateSharedSourceLock(sharedDirectory, exclusive: false);
                         while (!sharedLease.TryAcquire())
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            cancellationToken.WaitHandle.WaitOne(StatsCacheLock.RetryInterval);
+                            cancellationToken.WaitHandle.WaitOne(AssessmentRunLock.RetryInterval);
                         }
                         try
                         {
@@ -506,7 +506,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     capturedBatch.PerWordLimit is { } timeLimit
                         ? (int)timeLimit.TotalMilliseconds : null,
                     capturedBatch.PerWordParserWorkLimit ?? ParserWorkLimit.Default,
-                    capturedBatch.ThreadCount, capturedBatch.StatsCachePath is not null)
+                    capturedBatch.ThreadCount)
                 {
                     GrammarExportFormat = GrammarExportFormats.ForPath(capturedBatch.ProjectFilePath),
                     AnalysesPath = analysesPath,

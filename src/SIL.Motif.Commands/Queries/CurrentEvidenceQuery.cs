@@ -70,10 +70,10 @@ public sealed record CurrentEvidenceSnapshot(
     /// <summary>The word forms the project holds a wordform for; <see langword="null"/> when they were not read.</summary>
     public IReadOnlySet<string>? WordformsPresent { get; init; }
 
-    /// <summary>The correctness measurement recorded by the same invocation as the matching ParseTime run.</summary>
+    /// <summary>The correctness measurement recorded by the same invocation as the matching Coverage run.</summary>
     public string? MatchingCorrectnessAssessmentId { get; init; }
 
-    /// <summary>The per-rule timing measurement recorded by the same invocation as the matching ParseTime run.</summary>
+    /// <summary>The per-rule timing measurement recorded by the same invocation as the matching Coverage run.</summary>
     public string? MatchingObjectTimingAssessmentId { get; init; }
 
     /// <summary>The selected component runs and their effective measurements, projected once.</summary>

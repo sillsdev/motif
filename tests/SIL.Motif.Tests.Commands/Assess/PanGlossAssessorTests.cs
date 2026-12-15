@@ -17,7 +17,7 @@ public sealed class PanGlossAssessorTests : IDisposable
     private readonly PristineProjectFixture _pristine;
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-assessor-" + Guid.NewGuid().ToString("N"));
     private readonly string _candidate;
-    private readonly StatsCacheStore _paths;
+    private readonly AssessmentRunStore _paths;
 
     public PanGlossAssessorTests(PristineProjectFixture pristine)
     {
@@ -25,7 +25,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         _candidate = Path.Combine(_root, "candidate");
         Directory.CreateDirectory(_candidate);
         File.WriteAllText(Path.Combine(_candidate, "project.fwdata"), "fake grammar bytes");
-        _paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker")));
+        _paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker")));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
         var produced = await assessor.ProduceAsync(Scope(), _candidate, CancellationToken.None);
 
-        Assert.Equal(new[] { AssessmentKind.ParseTime, AssessmentKind.ObjectTiming }, produced.Select(p => p.Kind));
+        Assert.Equal(new[] { AssessmentKind.Coverage, AssessmentKind.ObjectTiming }, produced.Select(p => p.Kind));
         var timing = produced[0];
         var statistics = produced[1];
         var evidence = Assert.IsType<BatchInvocationEvidence>(timing.Invocation);
@@ -83,14 +83,14 @@ public sealed class PanGlossAssessorTests : IDisposable
             StoppedWords = [new StoppedParseWord("one", "TIMEOUT", 700)],
             SlowestWord = new ParseWordTiming("one", 700),
         };
-        var inner = new FakeAssessor("pangloss", [AssessmentKind.ParseTime])
+        var inner = new FakeAssessor("pangloss", [AssessmentKind.Coverage])
         {
             EmitProgress = publish => publish(expected),
         };
         var lazy = new LazyPanGlossAssessor(() => inner);
         TrialWordProgress? observed = null;
 
-        await lazy.ProduceAsync(Scope(AssessmentKind.ParseTime), _candidate,
+        await lazy.ProduceAsync(Scope(AssessmentKind.Coverage), _candidate,
             progress => observed = progress, CancellationToken.None);
 
         Assert.Equal(expected, observed);
@@ -113,7 +113,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
 
         await Assert.ThrowsAsync<AssessorUnavailableException>(() => assessor.ProduceAsync(
-            Scope(AssessmentKind.ParseTime), _candidate, _ => { }, events.Add, CancellationToken.None));
+            Scope(AssessmentKind.Coverage), _candidate, _ => { }, events.Add, CancellationToken.None));
 
         Assert.Equal([true, false], events);
     }
@@ -138,7 +138,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         });
         using var invoker = RealFakeInvoker(parser);
         var assessor = new PanGlossAssessor(_paths, invoker);
-        var scope = new AssessmentScope.Words(words, [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming],
+        var scope = new AssessmentScope.Words(words, [AssessmentKind.Coverage, AssessmentKind.ObjectTiming],
             TimeSpan.FromMilliseconds(700), 123);
         var started = new TaskCompletionSource<TrialWordProgress>(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstFinished = new TaskCompletionSource<TrialWordProgress>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -194,7 +194,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
 
         var failure = await Assert.ThrowsAsync<AssessorUnavailableException>(() => assessor.ProduceAsync(
-            new AssessmentScope.Words(["slow"], [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 123),
+            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123),
             _candidate, CancellationToken.None));
 
         Assert.Equal(memory ? JobFailureCategory.OutOfMemory : JobFailureCategory.ParserKilled,
@@ -222,11 +222,11 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
 
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["slow", "quick"], [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming],
+            new AssessmentScope.Words(["slow", "quick"], [AssessmentKind.Coverage, AssessmentKind.ObjectTiming],
                 TimeSpan.FromMilliseconds(700), 123),
             _candidate, CancellationToken.None);
 
-        var timing = Assert.Single(produced, item => item.Kind == AssessmentKind.ParseTime);
+        var timing = Assert.Single(produced, item => item.Kind == AssessmentKind.Coverage);
         var statistics = Assert.Single(produced, item => item.Kind == AssessmentKind.ObjectTiming);
         var evidence = Assert.IsType<BatchInvocationEvidence>(timing.Invocation);
         var analysis = Assert.IsType<AssessmentRaw.Batch>(timing.Raw).Analysis;
@@ -281,10 +281,10 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
 
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["slow"], [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming],
+            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage, AssessmentKind.ObjectTiming],
                 TimeSpan.FromMilliseconds(700), 123), _candidate, CancellationToken.None);
 
-        var timing = Assert.Single(produced, item => item.Kind == AssessmentKind.ParseTime);
+        var timing = Assert.Single(produced, item => item.Kind == AssessmentKind.Coverage);
         var recovered = Assert.Single(Assert.IsType<AssessmentRaw.Batch>(timing.Raw).Analysis.Words);
         Assert.Equal(WordOutcome.Analysed, recovered.Outcome);
         Assert.True(recovered.WasRetried);
@@ -317,7 +317,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
 
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["compound", "slow", "runaway", "quick"], [AssessmentKind.ParseTime],
+            new AssessmentScope.Words(["compound", "slow", "runaway", "quick"], [AssessmentKind.Coverage],
                 TimeSpan.FromMilliseconds(700), 20_000_000) { SecondPass = RaisedLimits },
             _candidate, CancellationToken.None);
 
@@ -353,7 +353,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         using var invoker = RealFakeInvoker(parser);
         var assessor = new PanGlossAssessor(_paths, invoker);
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(SecondPassWords, [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 20_000_000)
+            new AssessmentScope.Words(SecondPassWords, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 20_000_000)
                 { SecondPass = RaisedLimits },
             _candidate, CancellationToken.None);
         return (produced, parser);
@@ -451,7 +451,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
 
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["quick"], [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 20_000_000)
+            new AssessmentScope.Words(["quick"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 20_000_000)
                 { SecondPass = RaisedLimits },
             _candidate, CancellationToken.None);
 
@@ -471,7 +471,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
 
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["compound"], [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 20_000_000),
+            new AssessmentScope.Words(["compound"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 20_000_000),
             _candidate, CancellationToken.None);
 
         Assert.Null(Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation).StoppedWordRetry);
@@ -498,7 +498,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
 
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["runaway", "slow", "capped", "memory"], [AssessmentKind.ParseTime],
+            new AssessmentScope.Words(["runaway", "slow", "capped", "memory"], [AssessmentKind.Coverage],
                 TimeSpan.FromMilliseconds(700), 123), _candidate, CancellationToken.None);
 
         var evidence = Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation);
@@ -532,7 +532,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, new FailingRetryInvoker(invoker, failure));
 
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["slow"], [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 123),
+            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123),
             _candidate, CancellationToken.None);
 
         var evidence = Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation);
@@ -561,7 +561,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, capture);
 
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(words, [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 123),
+            new AssessmentScope.Words(words, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123),
             _candidate, CancellationToken.None);
 
         var retry = Assert.IsType<StoppedWordRetry>(
@@ -600,7 +600,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
 
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["capped"], [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700), 123),
+            new AssessmentScope.Words(["capped"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123),
             _candidate, CancellationToken.None);
 
         Assert.Null(Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation).StoppedWordRetry);
@@ -662,7 +662,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var invoker = new CorruptingInvoker(real);
         var assessor = new PanGlossAssessor(_paths, invoker);
         var refusal = await Assert.ThrowsAsync<AssessorUnavailableException>(() =>
-            assessor.ProduceAsync(Scope(AssessmentKind.ParseTime), _candidate, CancellationToken.None));
+            assessor.ProduceAsync(Scope(AssessmentKind.Coverage), _candidate, CancellationToken.None));
         Assert.Contains("morphology", refusal.Message, StringComparison.OrdinalIgnoreCase);
         Assert.False(Directory.Exists(invoker.ArtifactDirectory));
     }
@@ -800,7 +800,7 @@ public sealed class PanGlossAssessorTests : IDisposable
     {
         var assessor = new PanGlossAssessor(_paths, new FakeInvoker());
         var refusal = await Assert.ThrowsAsync<AssessorUnavailableException>(() =>
-            assessor.ProduceAsync(Scope(AssessmentKind.ParseTime), _candidate, CancellationToken.None));
+            assessor.ProduceAsync(Scope(AssessmentKind.Coverage), _candidate, CancellationToken.None));
         Assert.Contains("evidence", refusal.Message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -831,7 +831,7 @@ public sealed class PanGlossAssessorTests : IDisposable
     }
 
     private static AssessmentScope.Words Scope(params AssessmentKind[] collect) =>
-        new(["motifa"], collect.Length == 0 ? [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming] : collect,
+        new(["motifa"], collect.Length == 0 ? [AssessmentKind.Coverage, AssessmentKind.ObjectTiming] : collect,
             TimeSpan.FromMilliseconds(700), 123);
 
     [Fact]
@@ -841,7 +841,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var invoker = new RewritingInvoker(real);
         var assessor = new PanGlossAssessor(_paths, invoker);
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["motifa", "motifb"], [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming],
+            new AssessmentScope.Words(["motifa", "motifb"], [AssessmentKind.Coverage, AssessmentKind.ObjectTiming],
                 TimeSpan.FromMilliseconds(700), 123), _candidate, CancellationToken.None);
 
         Assert.Equal(1, invoker.Calls);

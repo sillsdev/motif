@@ -50,7 +50,7 @@ public sealed record WordPopulation(string Name, int? Count, string Source)
               string.Join(",", excludedTexts.Select(id => id.ToString("D")));
 
     /// <summary>
-    /// The distinct words a finished Trial measured across all its ParseTime Assessments, so review partitions are
+    /// The distinct words a finished Trial measured across all its Coverage Assessments, so review partitions are
     /// covered; null when the Trial has not finished or has no such Assessment.
     /// </summary>
     public static int? MeasuredUnion(bool completed, IEnumerable<IReadOnlyList<string>> selections)

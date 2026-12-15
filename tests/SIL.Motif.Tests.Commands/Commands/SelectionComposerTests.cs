@@ -263,7 +263,7 @@ public sealed class SelectionComposerTests : IDisposable
             new AssessedWord("equal", "analysed", [], 8000) { ParserWork = 500 },
             new AssessedWord("unknown", "analysed", [], 9000),
         };
-        repository.Record(new NewAssessmentRecord("work", null, null, "test", "ParseTime", "{}", "scope",
+        repository.Record(new NewAssessmentRecord("work", null, null, "test", "Coverage", "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("run", words.Select(word => word.Word)), "none", "1"),
             CurrentBaselineToken, "outcome", "semantic", "grammar", "model", "pipeline", 0,
             new AssessmentRecordMaterial.Words(words, null, null, [])));
@@ -303,7 +303,7 @@ public sealed class SelectionComposerTests : IDisposable
         RecordRetryCandidate(repository, "wrong-kind", "2020-01-01T00:00:00Z", CurrentBaselineToken,
             "ObjectTiming", null, ("word", WordOutcome.NoAnalysis, 0));
         RecordRetryCandidate(repository, "proposal", "2020-01-02T00:00:00Z", CurrentBaselineToken,
-            "ParseTime", proposalId, ("word", WordOutcome.NoAnalysis, 0));
+            "Coverage", proposalId, ("word", WordOutcome.NoAnalysis, 0));
 
         var wrongKind = SelectionComposer.Compose(_cache,
             NoSources with { RetryFailed = true, RetrySourceAssessmentId = "wrong-kind" }, repository,
@@ -458,7 +458,7 @@ public sealed class SelectionComposerTests : IDisposable
     private static void RecordParseTimeRunWithBaseline(
         IAssessmentRepository repository, string assessmentId, string savedUtc, string baselineToken,
         params (string Word, WordOutcome Outcome, int ElapsedMs)[] words)
-        => RecordRetryCandidate(repository, assessmentId, savedUtc, baselineToken, "ParseTime", null, words);
+        => RecordRetryCandidate(repository, assessmentId, savedUtc, baselineToken, "Coverage", null, words);
 
     private static void RecordRetryCandidate(
         IAssessmentRepository repository, string assessmentId, string savedUtc, string baselineToken,

@@ -13,7 +13,7 @@ public sealed class ScopeCodecTests
     public void TrialRoundTripsBothBudgetsWithoutAnEngine(int steps)
     {
         var original = new StoredScope.Trial("words", new[] { "cat" },
-            new[] { AssessmentKind.ParseTime }, TimeSpan.FromMilliseconds(750), steps);
+            new[] { AssessmentKind.Coverage }, TimeSpan.FromMilliseconds(750), steps);
         var json = ScopeCodec.Write(original);
         using var document = JsonDocument.Parse(json);
         var cap = document.RootElement.GetProperty("perWordParserWorkLimit");
@@ -72,7 +72,7 @@ public sealed class ScopeCodecTests
     [Fact]
     public void TrialWritesAndReadsAnExplicitUnboundedParserWorkLimit()
     {
-        var trial = new StoredScope.Trial("words", ["cat"], [AssessmentKind.ParseTime],
+        var trial = new StoredScope.Trial("words", ["cat"], [AssessmentKind.Coverage],
             TimeSpan.FromSeconds(1), ParserWorkLimit.Unbounded);
 
         var json = ScopeCodec.Write(trial);
@@ -90,7 +90,7 @@ public sealed class ScopeCodecTests
     public void TrialWritesAndReadsNoPerWordTimeLimit()
     {
         var json = ScopeCodec.Write(new StoredScope.Trial(
-            "assess", ["motifa"], [AssessmentKind.ParseTime], null, ParserWorkLimit.Unbounded));
+            "assess", ["motifa"], [AssessmentKind.Coverage], null, ParserWorkLimit.Unbounded));
 
         using var document = JsonDocument.Parse(json);
         Assert.True(document.RootElement.TryGetProperty("perWordLimitMs", out var limit));

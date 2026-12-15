@@ -290,7 +290,7 @@ public sealed class RetainedInvocationRepository
         {
             throw new InvalidDataException("A retained invocation names a missing retry source Assessment.", exception);
         }
-        if (source.ProposalId is not null || source.Kind != AssessmentKind.ParseTime.ToStoredKind() ||
+        if (source.ProposalId is not null || source.Kind != AssessmentKind.Coverage.ToStoredKind() ||
             !StringComparer.Ordinal.Equals(source.BaselineToken, baselineJson))
             throw new InvalidDataException("A retained invocation names a retry source from another Baseline.");
     }

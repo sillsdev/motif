@@ -270,7 +270,7 @@ public static class ReadStateCommands
             .ToHashSet(StringComparer.Ordinal);
         var tokenJson = JsonSerializer.Serialize(currentToken, JsonOptions);
         var repository = new AssessmentRepository(database);
-        var assessments = repository.ReadBaselineAssessmentWords(AssessmentKind.ParseTime.ToStoredKind(),
+        var assessments = repository.ReadBaselineAssessmentWords(AssessmentKind.Coverage.ToStoredKind(),
             tokenJson, assessmentIds, forms);
         var current = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var word in assessments.SelectMany(assessment => assessment.Words ?? []))

@@ -117,7 +117,7 @@ public sealed partial class StoredSelectionFixture
     /// <summary>Stores Assessment words and declared measurement identities for a window fixture.</summary>
     public void RecordAssessment(AssessCommandResponse response)
     {
-        var root = response.Measurements.LastOrDefault(item => item.Kind == AssessmentKinds.ParseTime)?.AssessmentId ??
+        var root = response.Measurements.LastOrDefault(item => item.Kind == AssessmentKinds.Coverage)?.AssessmentId ??
             response.AssessmentIds.FirstOrDefault() ?? "fixture/assessment";
         var selection = Selection.Create("Fixture", response.Words.Select(word => word.Word));
         var record = new NewAssessmentRecord(
@@ -125,7 +125,7 @@ public sealed partial class StoredSelectionFixture
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
-            Kind: AssessmentKinds.ParseTime,
+            Kind: AssessmentKinds.Coverage,
             ScopeJson: "{}",
             ScopeDigest: selection.Sha256,
             Subject: new AssessmentSubject.Words(selection, "whitespace", "1"),

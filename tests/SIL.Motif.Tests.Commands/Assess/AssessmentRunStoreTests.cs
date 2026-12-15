@@ -15,14 +15,14 @@ using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.Assess;
 
-public sealed class StatsCacheStoreTests : IDisposable
+public sealed class AssessmentRunStoreTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
-    private readonly StatsCacheStore _store;
+    private readonly AssessmentRunStore _store;
     private readonly MotifDatabase _database;
     private readonly ProjectLocator _project;
 
-    public StatsCacheStoreTests()
+    public AssessmentRunStoreTests()
     {
         Directory.CreateDirectory(_root);
         var projectRoot = Path.Combine(_root, "project");
@@ -30,7 +30,7 @@ public sealed class StatsCacheStoreTests : IDisposable
         _project = new ProjectLocator(Path.Combine(projectRoot, "project.fwdata"), "project");
         _database = MotifDatabase.OpenOwned(Path.Combine(projectRoot, "project.motif.db"), _project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        _store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_root), _database.FullPath);
+        _store = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(_root), _database.FullPath);
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class StatsCacheStoreTests : IDisposable
         File.WriteAllText(cache, "busy");
         File.SetLastWriteTimeUtc(cache, DateTime.UtcNow.AddDays(-31));
         Directory.SetLastWriteTimeUtc(directory, DateTime.UtcNow.AddDays(-31));
-        using var lease = StatsCacheLock.Create(directory);
+        using var lease = AssessmentRunLock.Create(directory);
         Assert.True(lease.TryAcquire());
 
         Prune();
@@ -134,7 +134,7 @@ public sealed class StatsCacheStoreTests : IDisposable
         };
         var repository = new AssessmentRepository(_database);
         NewAssessmentRecord Record(string id, string saved, BatchInvocationEvidence? run) => new(
-            id, null, null, "pangloss", "ParseTime", "{}", "scope",
+            id, null, null, "pangloss", "Coverage", "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
             "{}", "outcome", "semantic", "sha256:source", "model", "pipeline", 0,
             new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, [], run), saved);
@@ -178,7 +178,7 @@ public sealed class StatsCacheStoreTests : IDisposable
         File.WriteAllText(Path.Combine(directory, "source.fwdata"), "source");
         var repository = new AssessmentRepository(_database);
         NewAssessmentRecord Record(string id, string saved, string? path) => new(
-            id, null, null, "pangloss", "ParseTime", "{}", "scope",
+            id, null, null, "pangloss", "Coverage", "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
             "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
             new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], path, null, []), saved);
@@ -202,14 +202,14 @@ public sealed class StatsCacheStoreTests : IDisposable
         File.WriteAllText(cache, "cache");
         var repository = new AssessmentRepository(_database);
         NewAssessmentRecord Record(string id, string saved, string? path) => new(
-            id, null, null, "pangloss", "ParseTime", "{}", "scope",
+            id, null, null, "pangloss", "Coverage", "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
             "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
             new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], path, null, []), saved);
         repository.Record(Record("old", DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O"), cache));
         repository.Record(Record("new", DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O"), null));
         using var lease = ProjectParseLease.TryAcquire(_database)!;
-        using (var reader = StatsCacheLock.Create(directory))
+        using (var reader = AssessmentRunLock.Create(directory))
         {
             Assert.True(reader.TryAcquire());
             var first = StorePruneCommand.RunHeld(_database, _project, lease, 1, _root);
@@ -297,7 +297,7 @@ public sealed class StatsCacheStoreTests : IDisposable
                 Path.GetFileName(directory), Path.Combine(directory, "source.fwdata"),
                 "sha256:source", "sha256:executable", "words.txt", "sha256:words", "rows.tsv", "sha256:rows",
                 "stderr.txt", "sha256:stderr", 1000, 200000, 1, true);
-            return new(id, null, null, "pangloss", "ParseTime", "{}", "scope",
+            return new(id, null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
                 new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, [], invocation), saved);
@@ -335,7 +335,7 @@ public sealed class StatsCacheStoreTests : IDisposable
             var invocation = new BatchInvocationEvidence(run, source, "sha256:source", "sha256:executable",
                 "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr",
                 1000, 200000, 1, true);
-            return new(id, null, null, "pangloss", "ParseTime", "{}", "scope",
+            return new(id, null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
                 new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, [], invocation), saved);
@@ -363,7 +363,7 @@ public sealed class StatsCacheStoreTests : IDisposable
             "sha256:executable", "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt",
             "sha256:stderr", 1000, 200000, 1, true);
         var cacheDigest = BatchInvocationEvidence.DigestFile(cache);
-        using var held = StatsCacheLock.Create(directory);
+        using var held = AssessmentRunLock.Create(directory);
         Assert.True(held.TryAcquire());
         using var started = new ManualResetEventSlim();
         var replayTask = Task.Run(() =>
@@ -397,7 +397,7 @@ public sealed class StatsCacheStoreTests : IDisposable
         using var otherDatabase = MotifDatabase.OpenOwned(Path.ChangeExtension(otherPath, ".motif.db"), otherProject,
             MotifSchema.CurrentSchema, new Version(1, 0));
         new AssessmentRepository(otherDatabase).Record(new NewAssessmentRecord(
-            "other-assessment", null, null, "pangloss", "ParseTime", "{}", "scope",
+            "other-assessment", null, null, "pangloss", "Coverage", "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
             "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
             new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], retry, "hash", []),

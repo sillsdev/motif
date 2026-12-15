@@ -59,7 +59,7 @@ public sealed class ReportCommandsTests : IDisposable
     [Fact]
     public void AskingForAKindOutsideTheRegistry_Refuses()
     {
-        var assessmentId = RecordAssessment("ParseTime", ("a", true), ("b", false));
+        var assessmentId = RecordAssessment("Coverage", ("a", true), ("b", false));
 
         var result = ReportCommands.Produce(
             new ProduceReportRequest(_project, ProductVersion, assessmentId, "nonsense-kind", null, null));
@@ -72,7 +72,7 @@ public sealed class ReportCommandsTests : IDisposable
     [Fact]
     public void ACorrectnessReportOverAParseTimeAssessment_RefusesNamingTheReason()
     {
-        var assessmentId = RecordAssessment("ParseTime", ("a", true), ("b", false));
+        var assessmentId = RecordAssessment("Coverage", ("a", true), ("b", false));
 
         var result = ReportCommands.Produce(
             new ProduceReportRequest(_project, ProductVersion, assessmentId, "correctness", null, null));
@@ -81,7 +81,7 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.Equal("report.refused", result.Refusal!.Code);
         Assert.Equal(FailureReason.Refused, result.Refusal.Reason);
         Assert.Contains("requires 'Correctness'", result.Refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("ParseTime", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Coverage", result.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class ReportCommandsTests : IDisposable
     public void ACoverageReport_IsComputedFromTheAssessmentAndStoresNothing()
     {
         using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
-        var assessmentId = RecordAssessment("ParseTime", ("motifa", true), ("motifb", false));
+        var assessmentId = RecordAssessment("Coverage", ("motifa", true), ("motifb", false));
 
         var jsonResult = ReportCommands.Produce(
             new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null));
@@ -126,7 +126,7 @@ public sealed class ReportCommandsTests : IDisposable
     public void AReportOverTheReadBudgetIsRefusedWithoutOutAndWrittenWholeToAFileWithIt()
     {
         // A 3000-word coverage report measured 50228 bytes against the 8192-byte read budget.
-        var assessmentId = RecordAssessment("ParseTime", Enumerable.Range(0, 3000).Select(i => ($"motif{i}", i % 2 == 0)).ToArray());
+        var assessmentId = RecordAssessment("Coverage", Enumerable.Range(0, 3000).Select(i => ($"motif{i}", i % 2 == 0)).ToArray());
 
         var refused = ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null));
         Assert.Equal("report.over-budget", refused.Refusal!.Code);
@@ -147,7 +147,7 @@ public sealed class ReportCommandsTests : IDisposable
     public void ATimingAnswerOverTheReadBudgetIsRefusedWithoutOutAndWrittenWholeToAFileWithIt()
     {
         _timed = true;
-        var assessmentId = RecordAssessment("ParseTime", Enumerable.Range(0, 3000).Select(i => ($"motif{i}", true)).ToArray());
+        var assessmentId = RecordAssessment("Coverage", Enumerable.Range(0, 3000).Select(i => ($"motif{i}", true)).ToArray());
         TimingRequest Ask(string? file = null) => new(_project, assessmentId, WordSet: "all", By: "kind", Top: 1000, Out: file);
 
         var refused = SIL.Motif.Commands.Catalog.TimingCommand.Timing(Ask());

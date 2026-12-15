@@ -21,7 +21,7 @@ public sealed class ProjectHistoryQueryTests : IDisposable
 {
     private static readonly SelectionRequest PastedWord = new(false, [], ["motifa"], false, null);
     private static readonly IReadOnlyList<AssessmentKind> CollectedKinds =
-        [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming];
+        [AssessmentKind.Coverage, AssessmentKind.ObjectTiming];
 
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =

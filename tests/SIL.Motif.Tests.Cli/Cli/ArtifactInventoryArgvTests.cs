@@ -383,11 +383,11 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
         });
         using var invoker = new PanGlossInvoker(parser);
         var artifactRoot = Path.Combine(_root, "retry-worker");
-        var assessor = new PanGlossAssessor(new StatsCacheStore(WorkspaceOwnership.Bootstrap(artifactRoot)), invoker);
+        var assessor = new PanGlossAssessor(new AssessmentRunStore(WorkspaceOwnership.Bootstrap(artifactRoot)), invoker);
         var candidate = Directory.CreateDirectory(Path.Combine(_root, "candidate")).FullName;
         File.Copy(_project, Path.Combine(candidate, "project.fwdata"));
         var assessment = Assert.Single(await assessor.ProduceAsync(
-            new AssessmentScope.Words(["word"], [AssessmentKind.ParseTime], TimeSpan.FromMilliseconds(700)),
+            new AssessmentScope.Words(["word"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700)),
             candidate, CancellationToken.None));
         using var lease = assessment.ArtifactLease;
         var evidence = Assert.IsType<BatchInvocationEvidence>(assessment.Invocation);
@@ -697,7 +697,7 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
                 GrammarSourceSha256, SavedUtc, Assessor, Kind, ScopeJson, ScopeDigest, TokeniserName,
                 TokeniserVersion, BaselineToken, SubjectKind)
             VALUES ($id, 'Default', '[]', 'selection', 'grammar', '2026-10-24T00:00:00Z',
-                'PanGloss', 'ParseTime', '{}', 'scope', 'tokeniser', '1', $baseline, 'words');
+                'PanGloss', 'Coverage', '{}', 'scope', 'tokeniser', '1', $baseline, 'words');
             """;
         command.Parameters.AddWithValue("$id", assessmentId);
         command.Parameters.AddWithValue("$baseline", baselineToken);
@@ -715,7 +715,7 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
                 GrammarSourceSha256, SavedUtc, Assessor, Kind, ScopeJson, ScopeDigest, TokeniserName,
                 TokeniserVersion, BaselineToken, InvocationId, SubjectKind)
             VALUES ($id, 'Default', '[]', 'selection', 'grammar', '2026-10-24T00:00:00Z',
-                'PanGloss', 'ParseTime', '{}', 'scope', 'tokeniser', '1', 'baseline', $invocation, 'words');
+                'PanGloss', 'Coverage', '{}', 'scope', 'tokeniser', '1', 'baseline', $invocation, 'words');
             """;
         command.Parameters.AddWithValue("$id", assessmentId);
         command.Parameters.AddWithValue("$invocation", invocationId);
@@ -771,7 +771,7 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
     private void RecordProducedAssessment(string assessmentId, BaselineToken token, BatchInvocationEvidence invocation)
     {
         var digest = invocation.SourceBytesSha256;
-        var record = new NewAssessmentRecord(assessmentId, null, null, "PanGloss", "ParseTime", "{}", digest,
+        var record = new NewAssessmentRecord(assessmentId, null, null, "PanGloss", "Coverage", "{}", digest,
             new AssessmentSubject.Words(Selection.Create("producer-selection", ["word"]), "whitespace", "1"),
             JsonSerializer.Serialize(token, MotifJson.CreateOptions()), null, null, digest, null, null, null,
             new AssessmentRecordMaterial.Words([], null, null, [], invocation));
@@ -905,7 +905,7 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
                 GrammarSourceSha256, SavedUtc, Assessor, Kind, ScopeJson, ScopeDigest, TokeniserName,
                 TokeniserVersion, BaselineToken, InvocationId, SubjectKind)
             VALUES ('assessment-cited', 'Default', '[]', 'selection', 'grammar', '2026-10-24T00:00:00Z',
-                'PanGloss', 'ParseTime', '{}', 'scope', 'tokeniser', '1', 'baseline', $invocation, 'words');
+                'PanGloss', 'Coverage', '{}', 'scope', 'tokeniser', '1', 'baseline', $invocation, 'words');
             UPDATE MotifMetadata SET CurrentAssessmentId = 'assessment-cited' WHERE Id = 1;
             INSERT INTO AssessmentPins (AssessmentId, PinnedBy, PinnedUtc)
             VALUES ('assessment-cited', 'inventory-test', '2026-10-24T00:00:00Z');

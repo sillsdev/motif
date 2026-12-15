@@ -248,9 +248,9 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
     private static async Task<RecipeVerificationRun> AssessAsync(string projectPath, IReadOnlyList<string> words,
         BaselineToken baseline, PanGlossInvoker invoker, string artifactRoot)
     {
-        var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(artifactRoot));
+        var store = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(artifactRoot));
         var assessor = new PanGlossAssessor(store, invoker);
-        var produced = await assessor.ProduceAsync(new AssessmentScope.Words(words, [AssessmentKind.ParseTime],
+        var produced = await assessor.ProduceAsync(new AssessmentScope.Words(words, [AssessmentKind.Coverage],
                 TimeSpan.FromMilliseconds(1000), new ParserWorkLimit(20_000_000)), Path.GetDirectoryName(projectPath)!,
             CancellationToken.None);
         var assessment = Assert.Single(produced);
@@ -262,7 +262,7 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
                 invocation.PerWordTimeoutMs, invocation.PerWordParserWorkLimit, invocation.Threads,
                 invocation.CollectStatistics);
             var comparable = new ComparableAssessment(CanonicalId.Mint().Value, PanGlossAssessor.AssessorName,
-                AssessmentKind.ParseTime.ToStoredKind(), "pangloss", "0.7.0",
+                AssessmentKind.Coverage.ToStoredKind(), "pangloss", "0.7.0",
                 batch.Words.Select(word => new AssessedWord(word.Word, word.Outcome.ToStoredOutcome(), [],
                     word.ElapsedMs, word.Signature) { Morphology = word.Morphology }).ToArray());
             return new RecipeVerificationRun(comparable, baseline, options, [], words);

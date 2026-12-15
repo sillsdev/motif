@@ -10,7 +10,7 @@ namespace SIL.Motif.Worker.Assess;
 
 /// <summary>Resolves run-specific artifact directories inside the owned worker root.</summary>
 /// <remarks>The final directory is left absent so publication can refuse an invocation id that already exists.</remarks>
-public sealed class StatsCacheStore : IAssessorCachePathResolver
+public sealed class AssessmentRunStore : IAssessorCachePathResolver
 {
     private const string RootSegment = "assessment-runs";
     private readonly IWorkspaceOwnership _ownership;
@@ -21,7 +21,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
     /// <param name="report">
     /// Receives a line for each best-effort cleanup that failed; when null, <see cref="ReportCleanup"/>.
     /// </param>
-    public StatsCacheStore(IWorkspaceOwnership ownership, string? projectStorePath = null, Action<string>? report = null)
+    public AssessmentRunStore(IWorkspaceOwnership ownership, string? projectStorePath = null, Action<string>? report = null)
     {
         _report = report ?? ReportCleanup;
         _ownership = ownership ?? throw new ArgumentNullException(nameof(ownership));
@@ -161,18 +161,17 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
                     unownedBytes = checked(unownedBytes + bytes);
                     continue;
                 }
-                var cache = Path.Combine(directory, "stats.sqlite");
                 var pending = directory + ".prune";
                 var candidate = candidates.Contains(Path.GetFileName(directory)) ||
                     candidates.Any(value => SamePath(value, directory));
                 if (candidate) MarkPending(pending);
                 var retry = IsPending(pending);
-                using var cacheLock = StatsCacheLock.Create(directory);
+                using var cacheLock = AssessmentRunLock.Create(directory);
                 if (!cacheLock.TryAcquire()) { Keep("inUse"); continue; }
                 if (!MarkerMatchesProject(owner)) continue;
                 var state = StoreReferenceStatus(database.FullPath, directory);
                 if (state == ReferenceState.Referenced && retry && allowed is null) File.Delete(pending);
-                var expired = IsOlderThan(directory, cache, cutoff);
+                var expired = IsOlderThan(directory, cutoff);
                 if (state != ReferenceState.Unreferenced || (!candidate && !retry && !expired) ||
                     !ContainsOnlyOwnedEntries(directory))
                 {
@@ -200,7 +199,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
             {
                 var directory = owner[..^".owner".Length];
                 if (Directory.Exists(directory) || !MarkerMatchesProject(owner)) continue;
-                using var cacheLock = StatsCacheLock.Create(directory);
+                using var cacheLock = AssessmentRunLock.Create(directory);
                 if (!cacheLock.TryAcquire() || Directory.Exists(directory) || !MarkerMatchesProject(owner)) continue;
                 if (allowed is not null && !allowed.Contains(owner)) continue;
                 File.Delete(owner);
@@ -239,7 +238,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
                     candidates.Any(value => SamePath(value, directory));
                 var retry = IsPending(pending);
                 var state = StoreReferenceStatus(connection, transaction, directory);
-                var expired = IsOlderThan(directory, Path.Combine(directory, "stats.sqlite"), cutoff);
+                var expired = IsOlderThan(directory, cutoff);
                 if (state != ReferenceState.Unreferenced || (!candidate && !retry && !expired) ||
                     !ContainsOnlyOwnedEntries(directory)) continue;
                 doomed.Add(directory);
@@ -313,9 +312,8 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
         catch (IOException) when (File.Exists(pending)) { }
     }
 
-    private static bool IsOlderThan(string directory, string cache, DateTime cutoff) =>
-        Directory.GetLastWriteTimeUtc(directory) < cutoff &&
-        (!File.Exists(cache) || File.GetLastWriteTimeUtc(cache) < cutoff);
+    private static bool IsOlderThan(string directory, DateTime cutoff) =>
+        Directory.GetLastWriteTimeUtc(directory) < cutoff;
 
     private static bool SamePath(string? first, string? second) => first is not null && second is not null &&
         string.Equals(first, second, HostPaths.Comparison);
@@ -362,8 +360,7 @@ public sealed class StatsCacheStore : IAssessorCachePathResolver
             command.Parameters.AddWithValue("$invocation", Path.GetFileName(directory));
             if (command.ExecuteScalar() is not null) return ReferenceState.Referenced;
             command.CommandText = """
-                SELECT CachePath FROM Assessments WHERE CachePath IS NOT NULL
-                UNION ALL SELECT json_extract(EvidenceJson, '$.SourcePath') FROM AssessmentInvocations
+                SELECT json_extract(EvidenceJson, '$.SourcePath') FROM AssessmentInvocations
                 UNION ALL SELECT json_extract(EvidenceJson, '$.WordsPath') FROM AssessmentInvocations
                 UNION ALL SELECT json_extract(EvidenceJson, '$.TsvPath') FROM AssessmentInvocations
                 UNION ALL SELECT json_extract(EvidenceJson, '$.StandardErrorPath') FROM AssessmentInvocations

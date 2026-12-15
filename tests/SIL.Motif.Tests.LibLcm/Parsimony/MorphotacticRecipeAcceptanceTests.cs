@@ -538,9 +538,9 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
     private async Task<RecipeVerificationRun> AssessAsync(string projectPath, PanGlossInvoker invoker,
         IReadOnlyList<string> words, string artifactRoot, BaselineToken baseline)
     {
-        var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(artifactRoot));
+        var store = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(artifactRoot));
         var assessor = new PanGlossAssessor(store, invoker);
-        var produced = await assessor.ProduceAsync(new AssessmentScope.Words(words, [AssessmentKind.ParseTime],
+        var produced = await assessor.ProduceAsync(new AssessmentScope.Words(words, [AssessmentKind.Coverage],
                 TimeSpan.FromMilliseconds(1000), new ParserWorkLimit(20_000_000)), Path.GetDirectoryName(projectPath)!,
             CancellationToken.None);
         var assessment = Assert.Single(produced);
@@ -552,7 +552,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
                 invocation.PerWordTimeoutMs, invocation.PerWordParserWorkLimit, invocation.Threads,
                 invocation.CollectStatistics);
             var comparable = new ComparableAssessment(CanonicalId.Mint().Value, PanGlossAssessor.AssessorName,
-                AssessmentKind.ParseTime.ToStoredKind(), "pangloss", "0.7.0", ToAssessedWords(batch.Words));
+                AssessmentKind.Coverage.ToStoredKind(), "pangloss", "0.7.0", ToAssessedWords(batch.Words));
             return new RecipeVerificationRun(comparable, baseline, options, [], words);
         }
         finally

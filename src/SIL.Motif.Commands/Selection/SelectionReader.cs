@@ -884,12 +884,12 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
             selection = resolved.Value!.Selection;
             var assessments = new AssessmentRepository(database);
             root = assessments.FindLatestBaselineAssessment(connection, transaction,
-                AssessmentKind.ParseTime.ToStoredKind(), JsonSerializer.Serialize(source.Baseline.Token, MotifJson.CreateOptions()),
+                AssessmentKind.Coverage.ToStoredKind(), JsonSerializer.Serialize(source.Baseline.Token, MotifJson.CreateOptions()),
                 selection.Sha256, selection.Words, saved!.Name);
             if (root is not null)
             {
                 var candidates = assessments.ReadReplacementHeaders(connection, transaction,
-                    AssessmentKind.ParseTime.ToStoredKind(),
+                    AssessmentKind.Coverage.ToStoredKind(),
                     JsonSerializer.Serialize(source.Baseline.Token, MotifJson.CreateOptions()),
                     root.AssessmentId);
                 replacements = assessments.ReadSelectedWords(connection, transaction,
@@ -1021,13 +1021,13 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
         if (root is null && descriptor.AssessmentSelectionSha256 is not null)
         {
             if (repository.FindLatestBaselineAssessmentHeader(connection, transaction,
-                    AssessmentKind.ParseTime.ToStoredKind(), JsonSerializer.Serialize(displayed.Baseline,
+                    AssessmentKind.Coverage.ToStoredKind(), JsonSerializer.Serialize(displayed.Baseline,
                         MotifJson.CreateOptions()), descriptor.AssessmentSelectionSha256,
                     descriptor.DeclarationName ?? string.Empty) is not null)
                 throw new EvidenceContextChangedException();
         }
         var replacements = root is null ? [] : AssessmentWordOverlay.ReplacementsFor(root,
-            repository.ReadReplacementHeaders(connection, transaction, AssessmentKind.ParseTime.ToStoredKind(),
+            repository.ReadReplacementHeaders(connection, transaction, AssessmentKind.Coverage.ToStoredKind(),
                 root.BaselineToken, root.AssessmentId));
         var invocation = root?.Invocation;
         var measurements = ExpectedContextRepository.ReadMeasurementIds(connection, transaction, expected, invocation?.InvocationId);

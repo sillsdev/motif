@@ -50,7 +50,7 @@ public sealed class ExpectedContextLegacySelectionTests : IDisposable
     {
         _assessments.Record(new NewAssessmentRecord(
             AssessmentId: id, ProposalId: proposalId is null ? null : CanonicalId.Parse(proposalId),
-            ProposalIntentDigest: intentDigest, Assessor: "pangloss", Kind: "ParseTime",
+            ProposalIntentDigest: intentDigest, Assessor: "pangloss", Kind: "Coverage",
             ScopeJson: "{\"words\":\"all\"}", ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(selection, "whitespace", "1"),
             BaselineToken: BaselineJson, OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",

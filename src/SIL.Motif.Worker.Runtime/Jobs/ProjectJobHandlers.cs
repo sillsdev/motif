@@ -206,7 +206,7 @@ public static class ProjectJobHandlers
         try
         {
             var ownership = WorkspaceOwnership.Bootstrap(options.Root);
-            var cleanupStore = new StatsCacheStore(ownership, database.FullPath);
+            var cleanupStore = new AssessmentRunStore(ownership, database.FullPath);
             catalog = new AssessorCatalog(new IAssessor[]
             {
                 new PanGlossAssessor(cleanupStore, invoker, cleanupStore.ReportCleanup),

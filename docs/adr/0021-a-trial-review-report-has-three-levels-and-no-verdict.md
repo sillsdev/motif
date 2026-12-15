@@ -14,7 +14,7 @@ human decisions, bounded saved Differences and exhaustive report lists serve dif
 
 ### D1. One Evidence set shape describes project and Trial measurements
 
-An `EvidenceSet` names its source Baseline token, root ParseTime Assessment, replacement reruns, measurements
+An `EvidenceSet` names its source Baseline token, root Coverage Assessment, replacement reruns, measurements
 by kind, grammar check, measured words and project/Trial origin. One resolver supplies it to every command
 read; current is resolved centrally. A Trial reuses its source Baseline's Text index and is validated by
 Proposal id, intent digest, source token and exact measurement ids, never as current project evidence.

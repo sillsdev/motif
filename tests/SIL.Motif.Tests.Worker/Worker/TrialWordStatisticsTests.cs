@@ -203,7 +203,7 @@ public sealed class TrialWordStatisticsTests : IDisposable
     private static ProducedAssessment Produced(string cache) => new(AssessmentKind.ObjectTiming, "sha256:x", null,
         null, null, null, null, new AssessmentRaw.FileCache(cache, "sha256:y"));
 
-    private static ProducedAssessment ProducedBatch(WordAnalysis word) => new(AssessmentKind.ParseTime, "sha256:x", null,
+    private static ProducedAssessment ProducedBatch(WordAnalysis word) => new(AssessmentKind.Coverage, "sha256:x", null,
         null, null, null, null, new AssessmentRaw.Batch(new BatchAnalysis([word], 700, "project", [])));
 
     private static ParseWordEvidence Evidence() =>

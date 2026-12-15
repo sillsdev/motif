@@ -24,14 +24,14 @@ public sealed class DifferenceReportProducerTests
     {
         var selection = Selection.Create("test", new[] { "alpha" });
         var assessment = new ReportableAssessment(
-            "assessment/1", "pangloss", "ParseTime", ScopeJson,
+            "assessment/1", "pangloss", "Coverage", ScopeJson,
             selection.Name, selection.Words, selection.Sha256, string.Empty, Array.Empty<AssessedWord>());
 
         var failure = Assert.Throws<ReportRefusalException>(
             () => new DifferenceReportProducer().Produce(assessment, new ReportQuery(), NoAssessorsRegistered));
 
         Assert.Equal("difference", failure.Kind);
-        Assert.Contains("ParseTime", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Coverage", failure.Message, StringComparison.Ordinal);
         Assert.Contains("Difference", failure.Message, StringComparison.Ordinal);
     }
 

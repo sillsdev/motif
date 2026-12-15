@@ -27,7 +27,7 @@ public sealed class ProposalDeleteTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         new ProposalRepository(fixture.Database).SetStatus(proposal.Id, status,
             status == "superseded" ? proposal.Id.Value : null);
@@ -88,7 +88,7 @@ public sealed class ProposalDeleteTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "retained-assessment", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "retained-assessment", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "retained-trial", ["retained-assessment"]);
         new ProposalRepository(fixture.Database).SetStatus(proposal.Id, "rejected", null);
         var exampleSet = new PhonologyExampleSetRepository(fixture.Database).Save("Retained examples",
@@ -122,7 +122,7 @@ public sealed class ProposalDeleteTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "rollback-assessment", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "rollback-assessment", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "rollback-trial", ["rollback-assessment"]);
         new ProposalRepository(fixture.Database).SetStatus(proposal.Id, "rejected", null);
         ReviewMarks.Put(fixture.Database, proposal.Id.Value, "entry-1", "content-digest", "evidence-digest");
@@ -183,7 +183,7 @@ public sealed class ProposalDeleteTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "pinned-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "pinned-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["pinned-root"]);
         new ProposalRepository(fixture.Database).SetStatus(proposal.Id, "rejected", null);
         SIL.Motif.Commands.Review.ReviewMarks.Put(fixture.Database, proposal.Id.Value, "entry", "content", "evidence");

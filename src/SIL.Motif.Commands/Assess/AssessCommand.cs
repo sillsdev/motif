@@ -69,7 +69,7 @@ public static class AssessCommand
     private const string TokeniserVersion = "1";
 
     private static readonly IReadOnlyList<AssessmentKind> CollectedKinds =
-        [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming];
+        [AssessmentKind.Coverage, AssessmentKind.ObjectTiming];
 
     /// <summary>Measures the project, resolving the managed root the real installation uses.</summary>
     public static CommandOutcome<AssessCommandResponse> Assess(
@@ -109,7 +109,7 @@ public static class AssessCommand
         var ownership = WorkspaceOwnership.Bootstrap(managedRoot);
         using var invoker = new PanGlossInvoker(parserPath);
         var assessor = new LazyPanGlossAssessor(() => new PanGlossAssessor(
-            new StatsCacheStore(ownership, Path.ChangeExtension(Path.GetFullPath(request.ProjectPath), ".motif.db"),
+            new AssessmentRunStore(ownership, Path.ChangeExtension(Path.GetFullPath(request.ProjectPath), ".motif.db"),
                 line => ProjectDiagnosticLog.AppendLine(request.ProjectPath, line)),
             invoker, line => ProjectDiagnosticLog.AppendLine(request.ProjectPath, line)),
             onPartial, onDispatched);
@@ -338,7 +338,7 @@ public static class AssessCommand
                 try { replaced = assessments.Get(replacedId); }
                 catch (KeyNotFoundException) { replaced = null; }
                 var tokenJson = JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions());
-                if (replaced is null || replaced.Kind != AssessmentKind.ParseTime.ToStoredKind() ||
+                if (replaced is null || replaced.Kind != AssessmentKind.Coverage.ToStoredKind() ||
                     replaced.ProposalId is not null || replaced.ReplacesAssessmentId is not null ||
                     replaced.BaselineToken != tokenJson ||
                     composition.Selection.Words.Any(word => !replaced.Selection.Words.Contains(word, StringComparer.Ordinal)))
@@ -387,7 +387,7 @@ public static class AssessCommand
                     // Assess always reports parse time, so the scope's list chooses what is collected beside it.
                     collected = collectNames
                         .Select(name => Enum.Parse<AssessmentKind>(name, ignoreCase: true))
-                        .Prepend(AssessmentKind.ParseTime).Distinct().ToArray();
+                        .Prepend(AssessmentKind.Coverage).Distinct().ToArray();
                 }
                 var unsupported = collected.Where(kind => !supportedKinds.Contains(kind)).ToArray();
                 if (unsupported.Length > 0)
@@ -725,7 +725,7 @@ public static class AssessCommand
                         .ToArray();
                 }
                 var parseWordCount = pendingRecords
-                    .FirstOrDefault(record => record.Kind == AssessmentKind.ParseTime.ToStoredKind())?.Words.Count ?? 0;
+                    .FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())?.Words.Count ?? 0;
                 var finalizing = new FinalizingProgress(onProgress, parseWordCount);
                 finalizing.Report(0);
                 // Grades and comparison facts depend only on these inputs, so every record shares one computation.
@@ -781,9 +781,9 @@ public static class AssessCommand
                                 MissedApproved = NameMissed(word.Word, word.Correctness),
                             };
                         }).ToArray(),
-                        ObjectTimings = record.Kind == AssessmentKind.ParseTime.ToStoredKind()
+                        ObjectTimings = record.Kind == AssessmentKind.Coverage.ToStoredKind()
                             ? objectTimings : record.RequireWordMaterial().ObjectTimings,
-                        TimingEvidence = record.Kind == AssessmentKind.ParseTime.ToStoredKind() ? timingEvidence : null,
+                        TimingEvidence = record.Kind == AssessmentKind.Coverage.ToStoredKind() ? timingEvidence : null,
                         },
                     }).ToList();
                 }
@@ -819,9 +819,9 @@ public static class AssessCommand
                     composition.Descriptor, assessor.Name, scopeJson, scopeDigest, invocation.InvocationId,
                     pendingRecords.Select(record => new RetainedInvocationMember(record.Kind, record.AssessmentId))
                         .ToArray());
-                var comparisonByWord = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.ParseTime.ToStoredKind())
+                var comparisonByWord = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())
                     ?.Words.ToDictionary(word => word.Word, word => word.AnalysisComparison, StringComparer.Ordinal);
-                var words = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.ParseTime.ToStoredKind())
+                var words = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())
                     ?.Words.Select(AssessmentWordRows.FromRecorded).ToArray() ?? Array.Empty<AssessmentWordResult>();
                 var completionSummary = AssessmentWordRows.CompletionSummary(words);
                 summaryMarkdown = RenderSummaryMarkdown(completionSummary, summaryMarkdown);
@@ -830,7 +830,7 @@ public static class AssessCommand
                 if (words.Length > 0)
                 {
                     var origin = new WordMeasurementOrigin(
-                        pendingRecords.Single(record => record.Kind == AssessmentKind.ParseTime.ToStoredKind()).AssessmentId,
+                        pendingRecords.Single(record => record.Kind == AssessmentKind.Coverage.ToStoredKind()).AssessmentId,
                         invocation.InvocationId,
                         DateTimeOffset.Parse(savedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
                     var closedCategories = ParserReadingReader.ClosedCategories(namingCache);

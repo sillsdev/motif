@@ -206,7 +206,7 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         var assessments = new AssessmentRepository(_database);
         NewAssessmentRecord Timing(string id, long steps) => Assessment(id) with
         {
-            Kind = "ParseTime",
+            Kind = "Coverage",
             Material = new AssessmentRecordMaterial.Words(
                 [new SIL.Motif.Host.Parser.AssessedWord("sample", "analysed", []) { ParserWork = steps }], null, null,
                 [new AssessmentObjectTiming("morph_rule", rule, "authored", "forward", "Rule", "sample", null, null, null)

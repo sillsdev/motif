@@ -88,7 +88,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         var invocation = new BatchInvocationEvidence("before-invocation", "source", "sha256:source", "sha256:parser",
             "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
         var correctness = Record(fixture, null, old, "cat", AssessmentKinds.Correctness, invocation);
-        var parse = Record(fixture, null, old, "cat", AssessmentKinds.ParseTime, invocation);
+        var parse = Record(fixture, null, old, "cat", AssessmentKinds.Coverage, invocation);
         var candidate = Record(fixture, proposal, token, "cat", matched: false);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", [candidate],
             baseline: token, baselineAssessmentIds: [parse]);
@@ -128,7 +128,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             var invocation = new BatchInvocationEvidence("invocation-" + i, "source", "sha256:source", "sha256:parser",
                 "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
             var correctness = Record(fixture, null, token, "cat", AssessmentKinds.Correctness, invocation);
-            var parse = Record(fixture, null, token, "cat", AssessmentKinds.ParseTime, invocation);
+            var parse = Record(fixture, null, token, "cat", AssessmentKinds.Coverage, invocation);
             var jobId = "holding-trial-" + i;
             ids.Add(jobId);
             fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", jobId, [], baseline: token, baselineAssessmentIds: [parse]);
@@ -150,7 +150,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             Assert.InRange(Count(), 10, 12);
             var lastIdentity = new BaselineSemanticIdentity(token.ProjectIdentity, "sha256:" + 0.ToString("x64"), token.ProjectionVersion);
             Assert.NotNull(bindings.Find(lastIdentity, AssessmentKinds.Correctness));
-            Assert.NotNull(bindings.Find(lastIdentity, AssessmentKinds.ParseTime));
+            Assert.NotNull(bindings.Find(lastIdentity, AssessmentKinds.Coverage));
             jobs.DeleteArchived(ids[0]);
         }
         else if (release == "purge")
@@ -221,7 +221,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
                 "sha256:parser", "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
             var runToken = run.Bound ? old : token;
             var correctness = RecordRun(fixture, null, runToken, RegressionChecker.RequiredKind, invocation, run.Words);
-            var parse = RecordRun(fixture, null, runToken, AssessmentKinds.ParseTime, invocation, run.Words);
+            var parse = RecordRun(fixture, null, runToken, AssessmentKinds.Coverage, invocation, run.Words);
             if (run.Bound)
             {
                 bindings.Bind(correctness, token.SemanticIdentity);
@@ -315,7 +315,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
         var correctness = Record(fixture, null, old, "cat", RegressionChecker.RequiredKind, invocation);
         new AssessmentRepository(fixture.Database).PromoteToCurrent(correctness);
-        var parse = Record(fixture, null, old, "cat", AssessmentKinds.ParseTime, invocation);
+        var parse = Record(fixture, null, old, "cat", AssessmentKinds.Coverage, invocation);
         if (reuse)
         {
             var bindings = new BeforeAssessmentBindingRepository(fixture.Database);
@@ -505,7 +505,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             proposals.SaveRevision(new ProposalRevisionRecord(judgment.ProposalId, digest, json,
                 "proposed", null, null, null));
             var before = fixture.RecordPinnedAssessmentPair(new TrialsTests.SavedProposal(judgment.ProposalId, json, digest),
-                "trial-after", AssessmentKinds.ParseTime);
+                "trial-after", AssessmentKinds.Coverage);
             fixture.CreateJob(json, "2026-09-24T11:00:00Z", "trial", ["trial-after"], effects: effects,
                 baselineAssessmentIds: [before]);
             Bind(fixture, judgment.ProposalId, mismatched: scenario.EndsWith("mismatch", StringComparison.Ordinal));

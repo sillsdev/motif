@@ -86,7 +86,7 @@ public static class AssessSummary
     /// </summary>
     public static JsonObject Page(AssessCommandResponse response, int offset, int? limit, bool detailed)
     {
-        var measured = response.Measurements.FirstOrDefault(m => m.Kind == "ParseTime")?.AssessmentId
+        var measured = response.Measurements.FirstOrDefault(m => m.Kind == "Coverage")?.AssessmentId
             ?? response.AssessmentIds.FirstOrDefault();
         var build = Builder(measured, response.Words, response.InvocationId, offset, detailed);
         return Fit(limit, rows =>

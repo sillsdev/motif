@@ -777,7 +777,7 @@ public sealed class GrammarCoverageStoreTests : IDisposable
         new BaselineRepository(database).Record(ProjectWorkspaceKey.Compute(Project), new(_root, source, baseline),
             DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, new([], []));
         new AssessmentRepository(database).Record(new(assessmentId, null, null, PanGlossAssessor.AssessorName,
-            "ParseTime", scope, AssessmentMaterial.Digest(scope), new AssessmentSubject.Words(selection, "none", "1"),
+            "Coverage", scope, AssessmentMaterial.Digest(scope), new AssessmentSubject.Words(selection, "none", "1"),
             JsonSerializer.Serialize(baseline),
             "outcomes", null, invocation.SourceBytesSha256, "model", null, null,
             new AssessmentRecordMaterial.Words(words, null, null, [], invocation)));

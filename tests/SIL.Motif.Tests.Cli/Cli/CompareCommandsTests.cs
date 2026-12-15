@@ -42,8 +42,8 @@ public sealed class CompareCommandsTests : IDisposable
     [Fact]
     public void DifferentWordSets_CompareOnTheIntersection_AndReportEachSidesCount()
     {
-        var fromId = RecordAssessment("pangloss", "ParseTime", "none", "1", ("alpha", true), ("beta", true));
-        var toId = RecordAssessment("pangloss", "ParseTime", "none", "1", ("beta", true), ("gamma", true));
+        var fromId = RecordAssessment("pangloss", "Coverage", "none", "1", ("alpha", true), ("beta", true));
+        var toId = RecordAssessment("pangloss", "Coverage", "none", "1", ("beta", true), ("gamma", true));
 
         var result = CompareCommands.Produce(new ProduceComparisonRequest(_project, ProductVersion, fromId, toId));
 
@@ -57,8 +57,8 @@ public sealed class CompareCommandsTests : IDisposable
     [Fact]
     public void DifferingTokenisers_StillCompare_AndTheResponseCarriesTheWarning()
     {
-        var fromId = RecordAssessment("pangloss", "ParseTime", "whitespace", "1", ("alpha", true));
-        var toId = RecordAssessment("pangloss", "ParseTime", "icu", "74", ("alpha", true));
+        var fromId = RecordAssessment("pangloss", "Coverage", "whitespace", "1", ("alpha", true));
+        var toId = RecordAssessment("pangloss", "Coverage", "icu", "74", ("alpha", true));
 
         var result = CompareCommands.Produce(new ProduceComparisonRequest(_project, ProductVersion, fromId, toId));
 
@@ -74,8 +74,8 @@ public sealed class CompareCommandsTests : IDisposable
     [Fact]
     public void TwoAssessmentsMadeByDifferentParsers_ComparesAndWarnsNamingBoth()
     {
-        var fromId = RecordAssessment("pangloss", "ParseTime", "none", "1", [("alpha", true)], Parser("0.8.6", 'd'));
-        var toId = RecordAssessment("pangloss", "ParseTime", "none", "1", [("alpha", false)], Parser("0.8.8", 'e'));
+        var fromId = RecordAssessment("pangloss", "Coverage", "none", "1", [("alpha", true)], Parser("0.8.6", 'd'));
+        var toId = RecordAssessment("pangloss", "Coverage", "none", "1", [("alpha", false)], Parser("0.8.8", 'e'));
 
         var result = CompareCommands.Produce(new ProduceComparisonRequest(_project, ProductVersion, fromId, toId));
 
@@ -91,8 +91,8 @@ public sealed class CompareCommandsTests : IDisposable
     [Fact]
     public void TwoBuildsOfOneParserVersionWithDifferentBytes_AlsoWarn()
     {
-        var fromId = RecordAssessment("pangloss", "ParseTime", "none", "1", [("alpha", true)], Parser("0.8.8", 'd'));
-        var toId = RecordAssessment("pangloss", "ParseTime", "none", "1", [("alpha", true)], Parser("0.8.8", 'e'));
+        var fromId = RecordAssessment("pangloss", "Coverage", "none", "1", [("alpha", true)], Parser("0.8.8", 'd'));
+        var toId = RecordAssessment("pangloss", "Coverage", "none", "1", [("alpha", true)], Parser("0.8.8", 'e'));
 
         var response = CompareCommands.Produce(new ProduceComparisonRequest(_project, ProductVersion, fromId, toId))
             .Value!;
@@ -103,8 +103,8 @@ public sealed class CompareCommandsTests : IDisposable
     [Fact]
     public void TwoAssessmentsWithOneParserHashAreTheSameParserWhateverVersionTheyReport()
     {
-        var fromId = RecordAssessment("pangloss", "ParseTime", "none", "1", [("alpha", true)], Parser("0.8.8", 'd'));
-        var toId = RecordAssessment("pangloss", "ParseTime", "none", "1", [("alpha", false)], Parser("0.8.9", 'd'));
+        var fromId = RecordAssessment("pangloss", "Coverage", "none", "1", [("alpha", true)], Parser("0.8.8", 'd'));
+        var toId = RecordAssessment("pangloss", "Coverage", "none", "1", [("alpha", false)], Parser("0.8.9", 'd'));
 
         var response = CompareCommands.Produce(new ProduceComparisonRequest(_project, ProductVersion, fromId, toId))
             .Value!;
@@ -115,8 +115,8 @@ public sealed class CompareCommandsTests : IDisposable
     [Fact]
     public void TwoAssessmentsMadeByOneParser_DoNotWarn()
     {
-        var fromId = RecordAssessment("pangloss", "ParseTime", "none", "1", [("alpha", true)], Parser("0.8.8", 'd'));
-        var toId = RecordAssessment("pangloss", "ParseTime", "none", "1", [("alpha", false)], Parser("0.8.8", 'd'));
+        var fromId = RecordAssessment("pangloss", "Coverage", "none", "1", [("alpha", true)], Parser("0.8.8", 'd'));
+        var toId = RecordAssessment("pangloss", "Coverage", "none", "1", [("alpha", false)], Parser("0.8.8", 'd'));
 
         var response = CompareCommands.Produce(new ProduceComparisonRequest(_project, ProductVersion, fromId, toId))
             .Value!;
@@ -128,8 +128,8 @@ public sealed class CompareCommandsTests : IDisposable
     [Fact]
     public void AnAssessmentRecordedBeforeParsersWereRecorded_ComparesWithoutAWarning()
     {
-        var fromId = RecordAssessment("pangloss", "ParseTime", "none", "1", [("alpha", true)], null);
-        var toId = RecordAssessment("pangloss", "ParseTime", "none", "1", [("alpha", false)], Parser("0.8.8", 'e'));
+        var fromId = RecordAssessment("pangloss", "Coverage", "none", "1", [("alpha", true)], null);
+        var toId = RecordAssessment("pangloss", "Coverage", "none", "1", [("alpha", false)], Parser("0.8.8", 'e'));
 
         var response = CompareCommands.Produce(new ProduceComparisonRequest(_project, ProductVersion, fromId, toId))
             .Value!;
@@ -140,22 +140,22 @@ public sealed class CompareCommandsTests : IDisposable
     [Fact]
     public void DifferentKinds_Refuses_NamingBoth()
     {
-        var fromId = RecordAssessment("pangloss", "ParseTime", "none", "1", ("alpha", true));
+        var fromId = RecordAssessment("pangloss", "Coverage", "none", "1", ("alpha", true));
         var toId = RecordAssessment("pangloss", "Correctness", "none", "1", ("alpha", true));
 
         var result = CompareCommands.Produce(new ProduceComparisonRequest(_project, ProductVersion, fromId, toId));
 
         Assert.False(result.Succeeded);
         Assert.Equal("comparison.refused", result.Refusal!.Code);
-        Assert.Contains("ParseTime", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Coverage", result.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("Correctness", result.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void DifferentAssessors_Refuses_NamingBoth()
     {
-        var fromId = RecordAssessment("pangloss", "ParseTime", "none", "1", ("alpha", true));
-        var toId = RecordAssessment("hermit-crab", "ParseTime", "none", "1", ("alpha", true));
+        var fromId = RecordAssessment("pangloss", "Coverage", "none", "1", ("alpha", true));
+        var toId = RecordAssessment("hermit-crab", "Coverage", "none", "1", ("alpha", true));
 
         var result = CompareCommands.Produce(new ProduceComparisonRequest(_project, ProductVersion, fromId, toId));
 
@@ -168,8 +168,8 @@ public sealed class CompareCommandsTests : IDisposable
     [Fact]
     public void TheDifference_IsRecordedAsAnAssessment_AndReadableAfterwardsLikeAnyOther()
     {
-        var fromId = RecordAssessment("pangloss", "ParseTime", "none", "1", ("alpha", true), ("beta", true));
-        var toId = RecordAssessment("pangloss", "ParseTime", "none", "1", ("alpha", false), ("beta", true));
+        var fromId = RecordAssessment("pangloss", "Coverage", "none", "1", ("alpha", true), ("beta", true));
+        var toId = RecordAssessment("pangloss", "Coverage", "none", "1", ("alpha", false), ("beta", true));
 
         var result = CompareCommands.Produce(new ProduceComparisonRequest(_project, ProductVersion, fromId, toId));
         Assert.True(result.Succeeded);
@@ -189,8 +189,8 @@ public sealed class CompareCommandsTests : IDisposable
     [Fact]
     public void AWordThatParsedInOneAndNotTheOther_AppearsInTheDifference_AWordThatBehavedIdenticallyDoesNot()
     {
-        var fromId = RecordAssessment("pangloss", "ParseTime", "none", "1", ("alpha", true), ("beta", true));
-        var toId = RecordAssessment("pangloss", "ParseTime", "none", "1", ("alpha", false), ("beta", true));
+        var fromId = RecordAssessment("pangloss", "Coverage", "none", "1", ("alpha", true), ("beta", true));
+        var toId = RecordAssessment("pangloss", "Coverage", "none", "1", ("alpha", false), ("beta", true));
 
         var result = CompareCommands.Produce(new ProduceComparisonRequest(_project, ProductVersion, fromId, toId));
         Assert.True(result.Succeeded);
