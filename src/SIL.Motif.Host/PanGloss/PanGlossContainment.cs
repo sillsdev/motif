@@ -26,7 +26,7 @@ public abstract class PanGlossContainmentJob : IDisposable
     /// <summary>Stops the process and the descendants covered by this job's controls.</summary>
     public abstract void Terminate(PanGlossChildProcess process);
 
-    internal static readonly TimeSpan TerminationBudget = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan TerminationBudget = TimeSpan.FromSeconds(5);
 
     private readonly List<(PanGlossChildProcess Process, int Id)> _started = [];
 

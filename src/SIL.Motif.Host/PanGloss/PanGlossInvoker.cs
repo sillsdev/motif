@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Processes;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -292,7 +293,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     /// </summary>
     internal static async Task<PanGlossOutcome> LaunchAsync(
         string executable, PanGlossRequest request, PanGlossContainmentJob containment, TimeSpan cap,
-        CancellationToken cancellationToken, Action<PanGlossChildProcess>? onStarted = null, PanGlossInvocationNote? note = null)
+        CancellationToken cancellationToken, Action<int>? onStarted = null, PanGlossInvocationNote? note = null)
     {
         var scratch = Path.Combine(Path.GetTempPath(), "SIL.Motif.PanGloss", Guid.NewGuid().ToString("N"));
         var retained = request is PanGlossRequest.Batch { ArtifactDirectory: not null } or PanGlossRequest.Facts or PanGlossRequest.GrammarHealth { FactsContextJson: not null };
@@ -376,108 +377,77 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             }
 
 
-            var startInfo = new ProcessStartInfo(executable)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            PanGlossProcessEnvironment.Configure(startInfo);
+            using var progressStop = new CancellationTokenSource();
+            var progressTask = Task.CompletedTask;
+            var startInfo = new ProcessStartInfo(executable);
             request.AddArguments(startInfo, scratch);
-            note?.Started(startInfo);
+            var spec = new ProcessSpec(executable, [.. startInfo.ArgumentList])
+            {
+                Deadline = cap,
+                Started = processId =>
+                {
+                    onStarted?.Invoke(processId);
+                    if (request is PanGlossRequest.Batch dispatched)
+                        dispatched.OnDispatched?.Invoke(dispatched.Words, executableDigest);
+                    if (request is PanGlossRequest.Batch { OnProgress: not null } progressing)
+                        progressTask = MonitorBatchProgressAsync(progressing, Path.Combine(scratch, "out.tsv"), progressStop.Token);
+                },
+            };
+            note?.Started(spec.ToStartInfo());
 
-            PanGlossChildProcess? process;
             try
             {
-                process = containment.Start(startInfo);
-            }
-            catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
-            {
-                return new PanGlossOutcome.Unavailable($"Could not start '{executable}': {exception.Message}");
-            }
-            if (process is null) return new PanGlossOutcome.Unavailable($"Could not start '{executable}'.");
-            containment.Remember(process);
-
-            using (process)
-            using (PanGlossChildren.Track(process))
-            {
-                onStarted?.Invoke(process);
-                if (request is PanGlossRequest.Batch dispatched)
-                    dispatched.OnDispatched?.Invoke(dispatched.Words, executableDigest);
-                using var progressStop = new CancellationTokenSource();
-                var progressTask = request is PanGlossRequest.Batch { OnProgress: not null } batch
-                    ? MonitorBatchProgressAsync(batch, Path.Combine(scratch, "out.tsv"), progressStop.Token)
-                    : Task.CompletedTask;
-                try
+                var run = await new ChildProcesses(containment).RunAsync(spec, cancellationToken).ConfigureAwait(false);
+                switch (run)
                 {
-                var clock = Stopwatch.StartNew();
-
-                var stdErrTask = process.ReadStandardErrorAsync();
-                var stdOutTask = process.ReadStandardOutputAsync();
-
-                var outputDrained = Task.WhenAll(stdOutTask, stdErrTask);
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                deadline.CancelAfter(cap);
-                try
-                {
-                    await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-                    await containment.WaitForTerminatedDescendantsAsync(process.Id, deadline.Token).ConfigureAwait(false);
-                    await process.WaitForContainmentAsync(deadline.Token).ConfigureAwait(false);
-                    await outputDrained.WaitAsync(deadline.Token).ConfigureAwait(false);
-                    if (note is not null) note.ExitCode = process.ExitCode;
-                }
-                catch (OperationCanceledException)
-                {
-                    try
-                    {
-                        await containment.TerminateAndConfirmAsync(process, outputDrained).ConfigureAwait(false);
-                    }
-                    catch (Exception exception) when (exception is OperationCanceledException or Win32Exception or IOException)
-                    {
+                    case ProcessOutcome.FailedToStart failed:
+                        return new PanGlossOutcome.Unavailable($"Could not start '{executable}': {failed.Message}");
+                    case ProcessOutcome.TerminationUnconfirmed:
                         return new PanGlossOutcome.Incomplete(
                             "Parser termination could not be confirmed after requesting cancellation.", string.Empty)
                         { Cause = PanGlossIncompleteCause.Infrastructure };
-                    }
-                    if (request is PanGlossRequest.Batch interrupted) PublishPartial(interrupted, scratch);
-                    return cancellationToken.IsCancellationRequested
-                        ? new PanGlossOutcome.Cancelled()
-                        : new PanGlossOutcome.TimedOut(cap,
+                    case ProcessOutcome.Cancelled:
+                        if (request is PanGlossRequest.Batch interrupted) PublishPartial(interrupted, scratch);
+                        return new PanGlossOutcome.Cancelled();
+                    case ProcessOutcome.TimedOut:
+                        if (request is PanGlossRequest.Batch timedOut) PublishPartial(timedOut, scratch);
+                        return new PanGlossOutcome.TimedOut(cap,
                             $"pangloss {request.Subcommand} did not finish within {cap.TotalMinutes:0.#} minutes and was stopped.");
+                    case ProcessOutcome.MemoryKilled killed:
+                        if (note is not null) note.ExitCode = killed.ExitCode;
+                        if (request is PanGlossRequest.Batch killedBatch) PublishPartial(killedBatch, scratch);
+                        return new PanGlossOutcome.MemoryLimit(killed.Kill);
                 }
-
-                var standardError = await stdErrTask.ConfigureAwait(false);
-                var standardOutput = await stdOutTask.ConfigureAwait(false);
-                if (process.ExitCode != 0 && process.MemoryKill is { } memoryKill)
-                {
-                    if (request is PanGlossRequest.Batch interrupted) PublishPartial(interrupted, scratch);
-                    return new PanGlossOutcome.MemoryLimit(memoryKill);
-                }
-                if (process.ExitCode != 0 &&
-                    (PanGlossOutcome.Refused.Classify(process.ExitCode, standardError, process.TerminationSignal) is
+                var exited = (ProcessOutcome.Exited)run;
+                if (note is not null) note.ExitCode = exited.ExitCode;
+                var standardError = exited.StandardError;
+                var standardOutput = exited.StandardOutput;
+                var clock = exited.Elapsed;
+                if (exited.ExitCode != 0 &&
+                    (PanGlossOutcome.Refused.Classify(exited.ExitCode, standardError, exited.Signal) is
                         JobFailureCategory.ParserKilled or JobFailureCategory.OutOfMemory ||
                      !request.AcceptsNonzeroExit(standardOutput)))
                 {
                     if (request is PanGlossRequest.Batch interrupted) PublishPartial(interrupted, scratch);
-                    return new PanGlossOutcome.Refused(process.ExitCode, StandardError: standardError,
+                    return new PanGlossOutcome.Refused(exited.ExitCode, StandardError: standardError,
                         StandardOutput: standardOutput,
-                        Detail: PanGlossCompileError.TryRead(standardError)?.Describe(request.Subcommand, process.ExitCode) ??
-                            PanGlossError.TryRead(standardOutput)?.Describe(request.Subcommand, process.ExitCode) ??
-                            $"pangloss {request.Subcommand} exited {process.ExitCode}" +
-                                (PanGlossError.DescribeExit(process.ExitCode) is { } meaning ? $" ({meaning})" : string.Empty) +
-                                ":" + Environment.NewLine + standardError.Trim()) { TerminationSignal = process.TerminationSignal };
+                        Detail: PanGlossCompileError.TryRead(standardError)?.Describe(request.Subcommand, exited.ExitCode) ??
+                            PanGlossError.TryRead(standardOutput)?.Describe(request.Subcommand, exited.ExitCode) ??
+                            $"pangloss {request.Subcommand} exited {exited.ExitCode}" +
+                                (PanGlossError.DescribeExit(exited.ExitCode) is { } meaning ? $" ({meaning})" : string.Empty) +
+                                ":" + Environment.NewLine + standardError.Trim()) { TerminationSignal = exited.Signal };
                 }
                 if (request is PanGlossRequest.PhonologyExamples { Inputs: { } inputs } && !inputs.Unchanged(executable))
                     return new PanGlossOutcome.Incomplete("The staged phonology inputs or executable changed during invocation.", standardError);
-                var outcome = request.Finish(scratch, standardOutput, standardError, clock.Elapsed,
+                var outcome = request.Finish(scratch, standardOutput, standardError, clock,
                     out var batchFileDigests);
                 if (outcome is not PanGlossOutcome.Completed && request is PanGlossRequest.Batch incompleteBatch)
                     PublishPartial(incompleteBatch, scratch);
-                if (process.ExitCode != 0 && outcome is not PanGlossOutcome.Completed)
-                    return new PanGlossOutcome.Refused(process.ExitCode, standardError, standardOutput,
-                        $"pangloss {request.Subcommand} exited {process.ExitCode}; {outcome.Message}" +
+                if (exited.ExitCode != 0 && outcome is not PanGlossOutcome.Completed)
+                    return new PanGlossOutcome.Refused(exited.ExitCode, standardError, standardOutput,
+                        $"pangloss {request.Subcommand} exited {exited.ExitCode}; {outcome.Message}" +
                         (string.IsNullOrWhiteSpace(standardError) ? string.Empty : Environment.NewLine + standardError.Trim()))
-                    { TerminationSignal = process.TerminationSignal };
+                    { TerminationSignal = exited.Signal };
                 if (request is PanGlossRequest.GrammarHealth { SnapshotPath: not null } healthRequest &&
                     sourceDigest != BatchInvocationEvidence.DigestFile(healthRequest.GrammarPath))
                     return new PanGlossOutcome.Incomplete("The project changed while grammar-health was running.", standardError);
@@ -556,12 +526,11 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     BatchEvidence = evidence,
                     ArtifactLease = batchLease
                 };
-                }
-                finally
-                {
-                    progressStop.Cancel();
-                    await progressTask.ConfigureAwait(false);
-                }
+            }
+            finally
+            {
+                progressStop.Cancel();
+                await progressTask.ConfigureAwait(false);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Processes;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -529,7 +530,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         Trace.Listeners.Add(warnings);
         try
         {
-            var killed = await Task.Run(() => WarmPanGlossPool.TerminateAndWait(new StubJob(), new PanGlossChildProcess(stuck), wait,
+            var killed = await Task.Run(() => WarmPanGlossPool.StopAndWait(new ResidentChild(new StubJob(), new PanGlossChildProcess(stuck)), wait,
                 "/projects/ceb.fwdata", "ceb|cap"));
             Assert.False(killed);
             var warning = Assert.Single(warnings.Messages, message => message.Contains("ceb|cap", StringComparison.Ordinal));
@@ -537,7 +538,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
             Assert.Contains("1234", warning);
 
             stuck.Exit();
-            Assert.True(WarmPanGlossPool.TerminateAndWait(new StubJob(), new PanGlossChildProcess(stuck), wait, "p", "s"));
+            Assert.True(WarmPanGlossPool.StopAndWait(new ResidentChild(new StubJob(), new PanGlossChildProcess(stuck)), wait, "p", "s"));
         }
         finally { Trace.Listeners.Remove(warnings); }
     }

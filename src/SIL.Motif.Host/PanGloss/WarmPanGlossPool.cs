@@ -5,6 +5,7 @@ using System.Text.Json;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Processes;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -425,13 +426,11 @@ public sealed class WarmPanGlossPool : IDisposable
     }
 
     /// <summary>Stops the process, then waits for it to be gone, because a caller that deletes the parser copy next would meet "access denied". Logs when it outlives the wait.</summary>
-    internal static bool TerminateAndWait(PanGlossContainmentJob job, PanGlossChildProcess process, TimeSpan wait,
-        string projectKey, string sessionKey)
+    internal static bool StopAndWait(ResidentChild child, TimeSpan wait, string projectKey, string sessionKey)
     {
-        job.Terminate(process);
-        if (process.WaitForExitAsync().Wait(wait)) return true;
+        if (child.StopAsync(wait).GetAwaiter().GetResult()) return true;
         Trace.TraceWarning("The resident parser (pid {0}) of session '{1}' for project '{2}' was still running {3} seconds after it was killed.",
-            process.Id, sessionKey, projectKey, wait.TotalSeconds);
+            child.Id, sessionKey, projectKey, wait.TotalSeconds);
         return false;
     }
 
@@ -537,7 +536,7 @@ public sealed class WarmPanGlossPool : IDisposable
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly SemaphoreSlim _requests = new(1, 1);
         private PanGlossContainmentJob? _job;
-        private PanGlossChildProcess? _process;
+        private ResidentChild? _child;
         private TerminatedLineReader? _reader;
         private Task<string>? _stderr;
         private WarmSessionState _state = WarmSessionState.Loading;
@@ -679,46 +678,35 @@ public sealed class WarmPanGlossPool : IDisposable
             }
 
             Capabilities = surface.Capabilities;
-            var start = new ProcessStartInfo(executable)
-            {
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            PanGlossProcessEnvironment.Configure(start);
-            start.ArgumentList.Add("serve");
-            start.ArgumentList.Add("--project");
-            start.ArgumentList.Add(GrammarPath);
+            List<string> serveArguments = ["serve", "--project", GrammarPath];
             if (parserWorkLimitArgument is not null)
             {
                 var limit = ParserWorkLimit.Parse(parserWorkLimitArgument);
-                start.ArgumentList.Add("--work-cap");
-                start.ArgumentList.Add(limit.ToWorkCapArgument());
+                serveArguments.Add("--work-cap");
+                serveArguments.Add(limit.ToWorkCapArgument());
             }
-            PanGlossChildProcess process;
-            using var record = PanGlossSpawnRecord.Begin("serve", "serve", start, frame);
-            try { process = job.Start(start); }
-            catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException
-                                                  or IOException or UnauthorizedAccessException)
+            var spec = new ProcessSpec(executable, serveArguments);
+            ResidentChild child;
+            using var record = PanGlossSpawnRecord.Begin("serve", "serve", spec.ToStartInfo(), frame);
+            try { child = new ChildProcesses(job).Start(spec); }
+            catch (ProcessStartFailedException exception)
             {
                 record.NotStarted(exception.Message);
                 Fail("serve-start-failed", $"Could not start '{executable}': {exception.Message}");
                 return false;
             }
-            record.Resident(process.Id);
-            _serveArgv = start.ArgumentList.Prepend(start.FileName).ToArray();
-            _serveVersion = ParserExecutableIdentity.CachedVersion(start.FileName);
-            var reader = new TerminatedLineReader(process.InteractiveOutput!, PanGlossProcessEnvironment.StreamEncoding);
+            record.Resident(child.Id);
+            _serveArgv = serveArguments.Prepend(executable).ToArray();
+            _serveVersion = ParserExecutableIdentity.CachedVersion(executable);
+            var reader = new TerminatedLineReader(child.Output, PanGlossProcessEnvironment.StreamEncoding);
             lock (_lock)
             {
-                if (_retired) { process.Dispose(); return false; }
-                _process = process;
+                if (_retired) { child.Dispose(); return false; }
+                _child = child;
                 _reader = reader;
-                _stderr = process.ReadStandardErrorAsync();
+                _stderr = child.ReadStandardErrorAsync();
             }
-            _ = process.WaitForExitAsync(CancellationToken.None).ContinueWith(_ => OnExited(process), TaskScheduler.Default);
+            _ = child.Exited.ContinueWith(_ => OnExited(child), TaskScheduler.Default);
             using var registration = token.Register(() => Kill(null, raise: false));
             string? line;
             try { line = await reader.ReadLineAsync().ConfigureAwait(false); }
@@ -883,7 +871,7 @@ public sealed class WarmPanGlossPool : IDisposable
             Func<JsonElement, TimeSpan, T> read, Func<string, string, T> failed, Func<T> cancelled, CancellationToken token, TimeSpan limit)
         {
             int processId;
-            lock (_lock) processId = _process?.Id ?? 0;
+            lock (_lock) processId = _child?.Id ?? 0;
             var record = PanGlossServeRequestRecord.Begin(frame, recordLabel, _serveArgv, _serveVersion, processId);
             (string Status, string? Stop, string? Detail) outcome = ("failed", "failure", "the request ended without an answer");
             try
@@ -911,10 +899,10 @@ public sealed class WarmPanGlossPool : IDisposable
         private async Task<T> ExchangeOnceAsync<T>(Func<string, string> requestLine,
             Func<JsonElement, TimeSpan, T> read, Func<string, string, T> failed, Func<T> cancelled, CancellationToken token, TimeSpan limit)
         {
-            PanGlossChildProcess? process;
+            ResidentChild? child;
             TerminatedLineReader? reader;
-            lock (_lock) { process = _process; reader = _reader; }
-            if (State.Phase != WarmSessionPhase.Ready || process is null || reader is null)
+            lock (_lock) { child = _child; reader = _reader; }
+            if (State.Phase != WarmSessionPhase.Ready || child is null || reader is null)
                 return failed("session-ended", "The resident parser is no longer running.");
             var id = Interlocked.Increment(ref pool._nextId).ToString(System.Globalization.CultureInfo.InvariantCulture);
             var clock = Stopwatch.StartNew();
@@ -929,8 +917,8 @@ public sealed class WarmPanGlossPool : IDisposable
             try
             {
                 var bytes = PanGlossProcessEnvironment.StreamEncoding.GetBytes(requestLine(id) + "\n");
-                await process.InteractiveInput!.WriteAsync(bytes, CancellationToken.None).ConfigureAwait(false);
-                await process.InteractiveInput.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+                await child.Input.WriteAsync(bytes, CancellationToken.None).ConfigureAwait(false);
+                await child.Input.FlushAsync(CancellationToken.None).ConfigureAwait(false);
                 while (true)
                 {
                     var line = await reader.ReadLineAsync().ConfigureAwait(false);
@@ -966,15 +954,15 @@ public sealed class WarmPanGlossPool : IDisposable
 
         private (string Code, string Message) Died()
         {
-            PanGlossChildProcess? process;
+            ResidentChild? child;
             Task<string>? stderr;
-            lock (_lock) { process = _process; stderr = _stderr; }
+            lock (_lock) { child = _child; stderr = _stderr; }
             try
             {
-                if (process is not null)
+                if (child is not null)
                 {
-                    process.WaitForExitAsync().Wait(TimeSpan.FromSeconds(5));
-                    if (process.MemoryKill is { } kill) return ("memory-ceiling", kill.Describe());
+                    child.Exited.Wait(TimeSpan.FromSeconds(5));
+                    if (child.MemoryKill is { } kill) return ("memory-ceiling", kill.Describe());
                 }
             }
             catch (Exception exception) when (exception is AggregateException or InvalidOperationException or IOException) { }
@@ -985,11 +973,11 @@ public sealed class WarmPanGlossPool : IDisposable
                 (detail.Length == 0 ? string.Empty : " " + detail));
         }
 
-        private void OnExited(PanGlossChildProcess process)
+        private void OnExited(ResidentChild child)
         {
             lock (_lock)
             {
-                if (_retired || !ReferenceEquals(_process, process) || _state.Phase != WarmSessionPhase.Ready) return;
+                if (_retired || !ReferenceEquals(_child, child) || _state.Phase != WarmSessionPhase.Ready) return;
             }
             var died = Died();
             Fail(died.Code, died.Message);
@@ -1017,11 +1005,11 @@ public sealed class WarmPanGlossPool : IDisposable
         public void Kill(WarmSessionState? state, bool raise)
         {
             PanGlossContainmentJob? job;
-            PanGlossChildProcess? process;
+            ResidentChild? child;
             lock (_lock)
             {
                 job = _job;
-                process = _process;
+                child = _child;
                 if (state is not null)
                 {
                     if (_state.Phase == WarmSessionPhase.Failed && state.Phase == WarmSessionPhase.Idle) { }
@@ -1035,12 +1023,9 @@ public sealed class WarmPanGlossPool : IDisposable
             }
             try
             {
-                if (job is not null && process is not null)
-                {
-                    TerminateAndWait(job, process, pool._options.KillWait, ProjectKey, Key);
-                }
+                if (child is not null) StopAndWait(child, pool._options.KillWait, ProjectKey, Key);
                 job?.Dispose();
-                process?.Dispose();
+                child?.Dispose();
             }
             catch (Exception exception) when (exception is IOException or ObjectDisposedException or AggregateException)
             {
@@ -1059,9 +1044,9 @@ public sealed class WarmPanGlossPool : IDisposable
         /// <summary>Ends an idle session politely: close its input, then kill whatever is left.</summary>
         public void Shutdown()
         {
-            PanGlossChildProcess? process;
-            lock (_lock) { process = _process; _retired = true; _state = WarmSessionState.Idle; }
-            try { process?.InteractiveInput?.Dispose(); process?.WaitForExitAsync().Wait(TimeSpan.FromSeconds(2)); }
+            ResidentChild? child;
+            lock (_lock) { child = _child; _retired = true; _state = WarmSessionState.Idle; }
+            try { child?.Input.Dispose(); child?.Exited.Wait(TimeSpan.FromSeconds(2)); }
             catch (Exception exception) when (exception is AggregateException or IOException or ObjectDisposedException) { }
             Kill(null, raise: false);
             pool.Raise(ProjectKey, WarmSessionState.Idle);
