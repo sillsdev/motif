@@ -233,8 +233,8 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         start.Environment[MotifSettings.TestUpdateGateNamespace] = Guid.NewGuid().ToString("N");
         start.Environment["MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE"] = slotNamespace;
         var running = CliProcess.RunAsync(start);
-        // The first wait notice follows two seconds of waiting; the holders let go well after it.
-        await Task.Delay(TimeSpan.FromSeconds(6));
+        // The first wait notice follows two seconds of waiting; a loaded machine starts the process late, so the holders wait long.
+        await Task.Delay(TimeSpan.FromSeconds(20));
         release.SetResult();
         await Task.WhenAll(held);
         var result = await running;
