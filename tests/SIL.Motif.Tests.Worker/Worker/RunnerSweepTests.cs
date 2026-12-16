@@ -495,7 +495,7 @@ public sealed class RunnerSweepTests : IDisposable
         Assert.Equal(stale.Handover, activity.Handover);
 
         (string Executable, IReadOnlyList<string> Arguments)? spawned = null;
-        ParserHandoverLauncher.SpawnOverride = (executable, arguments) => spawned = (executable, arguments);
+        using var _hook1 = ParserHandoverLauncher.SpawnOverride.Set((executable, arguments) => spawned = (executable, arguments));
         try
         {
             ParserHandoverLauncher.Start(_options with { OwnerNamespace = "ns" }, stale.Handover!,
@@ -503,7 +503,6 @@ public sealed class RunnerSweepTests : IDisposable
         }
         finally
         {
-            ParserHandoverLauncher.SpawnOverride = null;
         }
         Assert.NotNull(spawned);
         var started = RunnerOptions.Read(spawned!.Value.Arguments.ToArray());

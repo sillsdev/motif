@@ -9,13 +9,13 @@ internal static class BusyRetry
 {
     private static readonly int[] DefaultBackoffMilliseconds = [200, 600, 1800];
 
-    /// <summary>The waits between attempts; a test sets it to a short list and restores it.</summary>
-    internal static int[] BackoffMilliseconds { get; set; } = DefaultBackoffMilliseconds;
+    /// <summary>The waits between attempts; a test puts a short list in force for one scope.</summary>
+    internal static readonly TestHook<int[]> BackoffMilliseconds = new();
 
     /// <summary>Runs <paramref name="work"/>, retrying only when a BUSY or LOCKED is in the exception chain.</summary>
     internal static void Run(Action work)
     {
-        var backoff = BackoffMilliseconds;
+        var backoff = BackoffMilliseconds.Value ?? DefaultBackoffMilliseconds;
         for (var attempt = 0; ; attempt++)
         {
             try { work(); return; }

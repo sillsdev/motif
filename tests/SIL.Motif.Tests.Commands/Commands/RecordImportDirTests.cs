@@ -129,7 +129,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     /// <summary>Makes <c>unreadable.fw.md</c> fail to read until the returned scope is disposed.</summary>
     private IDisposable UnreadableFileLocked() => LockFile(Path.Combine(Folder, "unreadable.fw.md"));
 
-    /// <summary>Holds the file open with no sharing, so any other read of it fails, on Windows and (as .NET emulates it) on Linux.</summary>
+    /// <summary>Holds the file open with no sharing, so another read of it fails on both systems.</summary>
     private static FileStream LockFile(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.None);
 
     [Fact]

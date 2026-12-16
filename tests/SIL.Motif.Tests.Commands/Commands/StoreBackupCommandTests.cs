@@ -267,7 +267,6 @@ public sealed class StoreBackupCommandTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(trial)!);
         File.WriteAllText(trial, "{}");
         File.SetUnixFileMode(trial, UnixFileMode.None);
-        try
         {
             if (CanRead(trial)) return; // a superuser reads anything, so no failure can be provoked
             Directory.CreateDirectory(Folder("empty-dest"));
@@ -692,9 +691,8 @@ public sealed class StoreBackupCommandTests : IDisposable
 
     private static CommandOutcome<StoreRestoreResponse> RestoreStoppingAt(string step, Func<Exception> fail, ProjectLocatorArgs args)
     {
-        StoreBackupCommand.StepHook = reached => { if (reached == step) throw fail(); };
+        using var _hook1 = StoreBackupCommand.StepHook.Set(reached => { if (reached == step) throw fail(); });
         try { return StoreBackupCommand.Restore(new StoreRestoreRequest(args.Project, args.Backup)); }
-        finally { StoreBackupCommand.StepHook = null; }
     }
 
     private sealed record ProjectLocatorArgs(string Project, string Backup);

@@ -10,7 +10,7 @@ namespace SIL.Motif.Mcp;
 /// </summary>
 internal static class CommentsNotice
 {
-    internal static Action<string>? BeforeReadForTests;
+    internal static readonly TestHook<Action<string>> BeforeReadForTests = new();
 
     public static ToolOutcome Apply(ServerContext context, JsonObject args, ToolOutcome outcome)
     {
@@ -19,7 +19,7 @@ internal static class CommentsNotice
         var selector = Text(args, "proposal") ?? Text(args, "draft") ?? Text(value, "proposalId") ??
             Text(value, "proposal");
         if (selector is null) return outcome;
-        BeforeReadForTests?.Invoke(context.ProjectPath);
+        BeforeReadForTests.Value?.Invoke(context.ProjectPath);
         if (ProposalTexts.CommentsChangedFor(context.ProjectPath, context.ProductVersion, selector) is not { } found)
             return outcome;
         value["commentsChanged"] = found.CommentsChanged;

@@ -119,6 +119,22 @@ public sealed class TestHygieneTests
         Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 
     [Theory]
+    [InlineData("internal static Action<string>? StepHook { get; set; }")]
+    [InlineData("internal static Func<CommentWrite?>? NoteWriteForTests { get; set; }")]
+    [InlineData("internal static bool? SaveResultForTests { get; set; }")]
+    [InlineData("internal static Action<string>? BeforeReadForTests;")]
+    [InlineData("internal static Action? RetryHook;")]
+    public void ASettableStaticATestReplacesFailsInSrc(string line) =>
+        Assert.Equal(["banned-symbol"], TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
+    [InlineData("internal static readonly TestHook<Action<string>> StepHook = new();")]
+    [InlineData("internal static IReadOnlyList<string> Known { get; } = [];")]
+    [InlineData("internal static Action? Run(Action work) => work;")]
+    public void AScopedHookAndAReadOnlyStaticPass(string line) =>
+        Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", line)], []));
+
+    [Theory]
     [InlineData("var child = CliProcess.Start(options, \"apply\");")]
     [InlineData("using var holder = LockHolderProcess.Start(slot, ready);")]
     public void AStartOnATestFixtureIsNotAProcessStart(string line) =>

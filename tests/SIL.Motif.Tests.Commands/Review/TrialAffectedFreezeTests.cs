@@ -177,7 +177,6 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
         File.WriteAllText(Path.ChangeExtension(projectPath, ".motif.toml"), "[parser]\naffected-budget-ms = 3000\n");
         var root = Directory.CreateTempSubdirectory("motif-freeze-budget-").FullName;
-        var previous = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source;
         try
         {
             Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(projectPath), root).Succeeded);
@@ -187,7 +186,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
             DraftRationale.Author(projectPath, "slow", "slow", "Why slow is right.");
             var finalized = SIL.Motif.Commands.ProposalCommands.Finalize(new SIL.Motif.Commands.Requests.FinalizeRequest(projectPath, version, "slow"));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-            SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source = () => new HangingSource();
+            using var _hook1 = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source.Set(() => new HangingSource());
             var clock = System.Diagnostics.Stopwatch.StartNew();
 
             var frozen = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(projectPath, version, finalized.Value!.ProposalId), null, null, CancellationToken.None);
@@ -202,7 +201,6 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         }
         finally
         {
-            SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source = previous;
             Directory.Delete(root, recursive: true);
         }
     }

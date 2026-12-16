@@ -429,15 +429,13 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var (path, ids) = StageForUnknownAuthor([("UNKNOWN", true, true)]);
         SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = true\n");
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
-        PendingChanges.NoteWriteForTests = () => new CommentWrite(CommentWriteOutcome.Closed);
-        try
+        using var _hook1 = PendingChanges.NoteWriteForTests.Set(() => new CommentWrite(CommentWriteOutcome.Closed));
         {
             using var caller = CallerIdentity.EnterAutonomousCli();
             var refused = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, ids["UNKNOWN"]));
 
             Assert.Equal(RefusalCodes.ChangeHistoryUnwritable, refused.Refusal?.Code);
         }
-        finally { PendingChanges.NoteWriteForTests = null; }
         Assert.Single(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
     }
 
@@ -447,8 +445,6 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var (path, ids) = StageForUnknownAuthor([("UNKNOWN", true, true), ("KEEP", true, false)]);
         SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = true\n");
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
-        PendingChanges.SaveResultForTests = false;
-        try
         {
             using var caller = CallerIdentity.EnterAutonomousCli();
             var request = new RemovePendingChangeRequest(path, "1.0", revision, ids["UNKNOWN"]);
@@ -457,14 +453,13 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
             Assert.Equal(RefusalCodes.ChangeRevisionConflict, conflict.Refusal?.Code);
             Assert.Empty(HistoryOf(path).Comments);
 
-            PendingChanges.RetractHook = () => throw new InvalidOperationException("retract broke");
+            using var _hook2 = PendingChanges.RetractHook.Set(() => throw new InvalidOperationException("retract broke"));
             var unretracted = PendingChanges.Remove(request);
             Assert.Equal(RefusalCodes.ChangeRevisionConflict, unretracted.Refusal?.Code);
             Assert.Contains("could not be taken back", unretracted.Refusal!.Message);
             Assert.Contains("retract broke", unretracted.Refusal.Message);
             Assert.Single(HistoryOf(path).Comments);
         }
-        finally { PendingChanges.SaveResultForTests = null; PendingChanges.RetractHook = null; }
         Assert.Equal(2, PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes.Count);
     }
 

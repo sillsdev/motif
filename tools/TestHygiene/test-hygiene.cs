@@ -43,6 +43,9 @@ internal static class TestHygiene
     private const string TimerReason =
         "a deadline or wait on the shared thread pool can lag under load; use Timing After (Deadline), Watch or Block";
 
+    private const string MutableStaticReason =
+        "a settable static a test replaces is shared by every parallel test and leaks from one into the next (#800); declare it as a readonly TestHook<T> and set it for one scope";
+
     private const string OsCheckReason =
         "the OS is asked through HostPlatform (IsWindows, IsLinux, IsMacOS, IsUnix) and a path's case rule through HostPaths, so one module owns each platform decision";
 
@@ -153,6 +156,8 @@ internal static class TestHygiene
             "a machine-wide lock is a MachineScope name held by a WorkerMutexOwner; a raw named wait handle can miss its peer", "src/"),
         ("using static System.Environment",
             "importing Environment's members would hide an environment read from the rule above; call Environment members by name", "src/"),
+        ("~\\b(?:internal|public)\\s+static\\s+(?!readonly\\b)[^=;(){}]*\\{\\s*get;\\s*set;\\s*\\}", MutableStaticReason, "src/"),
+        ("~\\b(?:internal|public)\\s+static\\s+(?:Action|Func)<[^;=]*>\\?\\s+\\w+\\s*;", MutableStaticReason, "src/"),
         ("~\\b(?:DllImport|LibraryImport)(?:Attribute)?\\s*\\(", NativeImportReason, NativeImportScope),
         ("OperatingSystem.Is", OsCheckReason, OsCheckScope),
         ("RuntimeInformation.IsOSPlatform", OsCheckReason, OsCheckScope),
@@ -173,6 +178,14 @@ internal static class TestHygiene
 
     private static readonly TestAllowance[] BaseAllowlist =
     [
+        new("src/SIL.Motif.Commands/Queries/ReadingIdentities.cs", "internal static Func<string, IReadingIdentity> Open { get; set; }",
+            "the test assembly installs one stub for the whole run from its initializer; no test sets it per scope"),
+        new("src/SIL.Motif.Host/Output/InvocationOutput.cs", "internal static bool RequireScope { get; set; }",
+            "the test assembly turns the off-scope guard on once from its initializer"),
+        new("src/SIL.Motif.Host/PanGloss/PanGlossServeRequestRecord.cs", "internal static TimeSpan RetryDelay { get; set; }",
+            "read on a timer thread outside any test's async flow, so a scoped hook would never be seen"),
+        new("src/SIL.Motif.Runner/Operations/ScriptureApprovalOperations.cs", "public static IScriptureApprovalPolicy Current { get; set; }",
+            "the policy a host plugs in once for the process; no test replaces it"),
         new("src/SIL.Motif.Host/LcmUtils/ProjectStartupGate.cs", "Thread.Sleep(remaining",
             "a bounded poll of a lock that has no wake-up signal; the lock is thread-affine and the caller already blocks"),
         new("src/SIL.Motif.Host/LcmUtils/ScratchCacheFactory.cs", "Thread.Sleep(50)",

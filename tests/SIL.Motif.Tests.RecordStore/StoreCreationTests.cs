@@ -13,12 +13,12 @@ public sealed partial class DeletionSafetyTests
     {
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "created.sqlite");
-        Store.BeforeCreationPublished = building =>
+        using var _hook1 = Store.BeforeCreationPublished.Set(building =>
         {
             Assert.True(File.Exists(building));
             Assert.False(File.Exists(path));
             throw new Crash();
-        };
+        });
         try { Assert.Throws<Crash>(() => new Store(path)); }
         finally { Store.BeforeCreationPublished = null; }
         Assert.False(File.Exists(path));

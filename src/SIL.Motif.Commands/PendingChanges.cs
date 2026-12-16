@@ -781,7 +781,7 @@ public static class PendingChanges
                 CommentWriteOutcome? outcome;
                 try
                 {
-                    note = NoteWriteForTests?.Invoke() ?? discussion.AddSystemNote(current.ProposalId,
+                    note = NoteWriteForTests.Value?.Invoke() ?? discussion.AddSystemNote(current.ProposalId,
                         $"An agent used {RefusalFactNames.MayRemoveUnknownAuthorSetting} = true, removing " +
                         $"{removedUnknownAuthor.Length} unknown-author change(s): {string.Join(", ", removedUnknownAuthor)}.");
                     outcome = note.Value.Outcome;
@@ -794,7 +794,7 @@ public static class PendingChanges
                         ("changeId", label));
             }
             bool saved;
-            try { saved = (note is not null ? SaveResultForTests : null) ?? TrySave(database, repository, target, JsonSerializer.Serialize(draft, JsonOptions)); }
+            try { saved = (note is not null ? SaveResultForTests.Value : null) ?? TrySave(database, repository, target, JsonSerializer.Serialize(draft, JsonOptions)); }
             catch (Exception saveFailure)
             {
                 // A retract failure must not hide the save failure: keep both.
@@ -820,18 +820,18 @@ public static class PendingChanges
 
     private static Exception? TryRetract(ProposalDiscussionRepository discussion, long commentId)
     {
-        try { RetractHook?.Invoke(); discussion.RetractSystemNote(commentId); return null; }
+        try { RetractHook.Value?.Invoke(); discussion.RetractSystemNote(commentId); return null; }
         catch (Exception failure) { return failure; }
     }
 
     /// <summary>Tests set this to stand in for the history-note write, to fail it.</summary>
-    internal static Func<CommentWrite?>? NoteWriteForTests { get; set; }
+    internal static readonly TestHook<Func<CommentWrite?>> NoteWriteForTests = new();
 
     /// <summary>Tests set this to run before a retract, to make it fail.</summary>
-    internal static Action? RetractHook { get; set; }
+    internal static readonly TestHook<Action> RetractHook = new();
 
     /// <summary>Tests set this to make the draft save report a conflict after the note was written.</summary>
-    internal static bool? SaveResultForTests { get; set; }
+    internal static readonly TestHook<bool?> SaveResultForTests = new();
 
     /// <summary>The pending-changes Draft as it stood at one moment: its stored JSON, or null when there was none.</summary>
     internal sealed record PendingStagingMark(string? Json);

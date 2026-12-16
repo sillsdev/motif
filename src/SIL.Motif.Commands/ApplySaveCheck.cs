@@ -12,9 +12,9 @@ internal sealed class ApplySaveNotLandedException(string message) : Exception(me
 /// </remarks>
 internal static class ApplySaveCheck
 {
-    internal static int Attempts { get; set; } = 6;
-    internal static TimeSpan Pause { get; set; } = TimeSpan.FromMilliseconds(500);
-    internal static Action<TimeSpan> Sleep { get; set; } = Thread.Sleep;
+    private const int Attempts = 6;
+    internal static readonly TestHook<TimeSpan?> Pause = new();
+    internal static readonly TestHook<Action<TimeSpan>> Sleep = new();
 
     /// <summary>Throws <see cref="ApplySaveNotLandedException"/> unless the file on disk names the Proposal's applied-log entry.</summary>
     internal static void RequireOnDisk(string fwDataPath, Guid proposalId)
@@ -34,7 +34,7 @@ internal static class ApplySaveCheck
                 problem = exception.Message;
             }
 
-            if (attempt < Attempts) Sleep(Pause);
+            if (attempt < Attempts) (Sleep.Value ?? Thread.Sleep)(Pause.Value ?? TimeSpan.FromMilliseconds(500));
         }
 
         throw new ApplySaveNotLandedException(

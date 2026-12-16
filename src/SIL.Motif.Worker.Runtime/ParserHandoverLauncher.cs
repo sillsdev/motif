@@ -16,7 +16,7 @@ internal sealed record ParserHandover(string ParserPath, string FwDataPath);
 internal static class ParserHandoverLauncher
 {
     /// <summary>Replaces the process spawn. <b>Test-only.</b></summary>
-    internal static Action<string, IReadOnlyList<string>>? SpawnOverride { get; set; }
+    internal static readonly TestHook<Action<string, IReadOnlyList<string>>> SpawnOverride = new();
 
     internal static IReadOnlyList<string> Arguments(RunnerOptions options, ParserHandover handover)
     {
@@ -41,7 +41,7 @@ internal static class ParserHandoverLauncher
         string? failure;
         try
         {
-            if (SpawnOverride is { } spawn)
+            if (SpawnOverride.Value is { } spawn)
             {
                 spawn(executable, arguments);
                 return;

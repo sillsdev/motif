@@ -7,17 +7,14 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection("BusyRetryBackoff")]
-public sealed class BusyRetryTests : IDisposable
+public sealed class BusyRetryTests
 {
-    private readonly int[] _saved = BusyRetry.BackoffMilliseconds;
-
-    public BusyRetryTests() => BusyRetry.BackoffMilliseconds = [1, 1, 1];
-
-    public void Dispose() => BusyRetry.BackoffMilliseconds = _saved;
+    private static IDisposable ShortBackoff() => BusyRetry.BackoffMilliseconds.Set([1, 1, 1]);
 
     [Fact]
     public void ALockThatClearsWithinTheBoundLetsTheStepFinish()
     {
+        using var backoff = ShortBackoff();
         var calls = 0;
         BusyRetry.Run(() => { if (++calls < 3) throw new SqliteException("database is locked", 5); });
         Assert.Equal(3, calls);
@@ -26,6 +23,7 @@ public sealed class BusyRetryTests : IDisposable
     [Fact]
     public void ALockWrappedInAnIoExceptionIsRetriedToo()
     {
+        using var backoff = ShortBackoff();
         var calls = 0;
         BusyRetry.Run(() =>
         {
@@ -37,6 +35,7 @@ public sealed class BusyRetryTests : IDisposable
     [Fact]
     public void ALockThatOutlastsTheBoundIsRethrownAfterTheRetries()
     {
+        using var backoff = ShortBackoff();
         var calls = 0;
         Assert.Throws<SqliteException>(() =>
             BusyRetry.Run(() => { calls++; throw new SqliteException("database is locked", 5); }));
@@ -46,6 +45,7 @@ public sealed class BusyRetryTests : IDisposable
     [Fact]
     public void AnotherFailureIsNotRetried()
     {
+        using var backoff = ShortBackoff();
         var calls = 0;
         Assert.Throws<IOException>(() => BusyRetry.Run(() => { calls++; throw new IOException("disk"); }));
         Assert.Equal(1, calls);

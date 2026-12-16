@@ -1278,22 +1278,16 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.True(files.Remove(useLock));
         var projectBytes = File.ReadAllBytes(project.FwDataPath);
         var intercepted = false;
-        var prior = CommentsNotice.BeforeReadForTests;
-        CommentsNotice.BeforeReadForTests = path =>
+        using var _hook1 = CommentsNotice.BeforeReadForTests.Set(path =>
         {
             if (!SamePath(project.FwDataPath, path)) return;
             Assert.True(File.Exists(useLock));
             File.Delete(useLock);
             intercepted = true;
-        };
-        try
+        });
         {
             var response = await session.CallAsync("motif_proposals", ("proposal", proposalId));
             Assert.True(response.GetProperty("ok").GetBoolean(), response.ToString());
-        }
-        finally
-        {
-            CommentsNotice.BeforeReadForTests = prior;
         }
 
         Assert.True(intercepted);
@@ -1315,21 +1309,15 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.True(noted.Succeeded, noted.Refusal?.Message);
 
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
-        var prior = CommentsNotice.BeforeReadForTests;
-        CommentsNotice.BeforeReadForTests = path =>
+        using var _hook2 = CommentsNotice.BeforeReadForTests.Set(path =>
         {
             if (!SamePath(project.FwDataPath, path)) return;
             File.WriteAllBytes(store, [0x4d, 0x4f, 0x54, 0x49, 0x46]);
-        };
-        try
+        });
         {
             var response = await session.CallAsync("motif_proposals", ("proposal", proposalId));
             Assert.True(response.GetProperty("ok").GetBoolean(), response.ToString());
             Assert.DoesNotContain("left a Comment", response.ToString(), StringComparison.Ordinal);
-        }
-        finally
-        {
-            CommentsNotice.BeforeReadForTests = prior;
         }
     }
 

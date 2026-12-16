@@ -17,12 +17,8 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A real second connection holding the store's write lock, against the post-apply retry and the Before Assessment binding.</summary>
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class PostApplyLockTests(PristineProjectFixture pristine) : IDisposable
+public sealed class PostApplyLockTests(PristineProjectFixture pristine)
 {
-    private readonly int[] _savedBackoff = BusyRetry.BackoffMilliseconds;
-
-    public void Dispose() => BusyRetry.BackoffMilliseconds = _savedBackoff;
-
     private static SqliteConnection HoldWriteLock(MotifDatabase database)
     {
         var holder = new SqliteConnection("Data Source=" + database.FullPath);
@@ -53,7 +49,7 @@ public sealed class PostApplyLockTests(PristineProjectFixture pristine) : IDispo
         var holder = HoldWriteLock(database);
         try
         {
-            BusyRetry.BackoffMilliseconds = [10, 10, 10];
+            using var _hook1 = BusyRetry.BackoffMilliseconds.Set([10, 10, 10]);
             var calls = 0;
             var released = false;
             BusyRetry.Run(() =>
@@ -85,7 +81,7 @@ public sealed class PostApplyLockTests(PristineProjectFixture pristine) : IDispo
         var holder = HoldWriteLock(database);
         try
         {
-            BusyRetry.BackoffMilliseconds = [10, 10];
+            using var _hook2 = BusyRetry.BackoffMilliseconds.Set([10, 10]);
             var thrown = Assert.ThrowsAny<Exception>(() =>
                 BusyRetry.Run(() => SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(database, [], false)));
             Assert.True(SqliteConnections.IsBusyInChain(thrown), thrown.ToString());

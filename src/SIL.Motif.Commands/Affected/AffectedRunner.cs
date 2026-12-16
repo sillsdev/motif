@@ -124,7 +124,7 @@ internal static class AffectedRunner
                 budget.MarkExceeded("setup");
                 screen = new MarkedScreenRun([], [], AffectedBudget.TotalReason, "none (time budget)", 0);
             }
-            var backend = noSlot ? null : AffectedSubject.Source();
+            var backend = noSlot ? null : AffectedSubject.OpenSource();
             try
             {
                 if (backend is not null) screen = backend.Screen(new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,

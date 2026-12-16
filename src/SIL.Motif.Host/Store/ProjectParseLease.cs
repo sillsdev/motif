@@ -58,11 +58,11 @@ public sealed class ProjectParseLease : IDisposable
     }
 
     /// <summary>How long a queued acquire waits for the project parse lease before giving up; a cancelled token ends the wait early.</summary>
-    public static TimeSpan QueuePatience { get; set; } = TimeSpan.FromSeconds(120);
+    internal static readonly TestHook<TimeSpan?> QueuePatience = new();
 
     /// <summary>Takes the lease for a read that queues behind the parse that holds it, up to <see cref="QueuePatience"/>.</summary>
     public static ProjectParseLease? TryAcquireQueued(MotifDatabase database, CancellationToken cancellationToken = default) =>
-        TryAcquireWithin(database, QueuePatience, cancellationToken);
+        TryAcquireWithin(database, QueuePatience.Value ?? TimeSpan.FromSeconds(120), cancellationToken);
 
     public static Refusal BusyRefusal() => new(RefusalCodes.ParseAlreadyRunning, FailureReason.Busy,
         "A parse is already running for this project in another Motif window or process. " +

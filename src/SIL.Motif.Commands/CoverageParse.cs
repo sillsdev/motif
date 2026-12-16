@@ -31,7 +31,7 @@ internal interface IReadingProjector : IDisposable
 internal static class CoverageParse
 {
     /// <summary>Opens the reader that projects a parsed analysis to a ledger Reading; a test replaces it.</summary>
-    internal static Func<string, IReadingProjector> OpenProjector { get; set; } = path => new LcmProjector(ReadingIdentityResolver.Open(path));
+    internal static readonly TestHook<Func<string, IReadingProjector>> OpenProjector = new();
 
     /// <summary>
     /// Builds or loads the parse index of the project's grammar and reads one check per type from it. Anything that stops it, with no Source, no
@@ -174,7 +174,7 @@ internal static class CoverageParse
         {
             if (_open is null)
             {
-                try { _open = OpenProjector(fwdata); }
+                try { _open = (OpenProjector.Value ?? (path => new LcmProjector(ReadingIdentityResolver.Open(path))))(fwdata); }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     throw new ReadingProjectException(exception.Message, exception);

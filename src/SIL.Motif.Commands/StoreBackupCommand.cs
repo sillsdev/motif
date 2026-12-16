@@ -410,9 +410,9 @@ public static partial class StoreBackupCommand
 
     /// <summary>Where a restore is, for tests that fail or stop it between steps.</summary>
     [ThreadStatic]
-    internal static Action<string>? StepHook;
+    internal static readonly TestHook<Action<string>> StepHook = new();
 
-    private static void Step(string name) => StepHook?.Invoke(name);
+    private static void Step(string name) => StepHook.Value?.Invoke(name);
 
     private sealed class RestoreProgress
     {

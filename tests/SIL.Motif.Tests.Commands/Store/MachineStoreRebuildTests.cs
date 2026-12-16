@@ -130,7 +130,7 @@ public sealed class MachineStoreRebuildTests : IDisposable
             command.ExecuteNonQuery();
         }
         var before = File.ReadAllBytes(Db);
-        MotifSqliteStore.StepHook = step => { if (step == "carried") throw new IOException("injected"); };
+        using var _hook1 = MotifSqliteStore.StepHook.Set(step => { if (step == "carried") throw new IOException("injected"); });
         try { Assert.Throws<MotifStoreUpgradeFailedException>(() => MachineDatabase.Open(_root)); }
         finally { MotifSqliteStore.StepHook = null; }
 
@@ -154,7 +154,7 @@ public sealed class MachineStoreRebuildTests : IDisposable
             command.CommandText = "INSERT INTO KnownProjects (WorkspaceKey, FullFwDataPath, LastSeenUtc) VALUES ('k', '/p/a.fwdata', '2026-01-01T00:00:00Z');";
             command.ExecuteNonQuery();
         }
-        MotifSqliteStore.StepHook = step => { if (step == "old-removed") throw new InvalidOperationException("crash"); };
+        using var _hook2 = MotifSqliteStore.StepHook.Set(step => { if (step == "old-removed") throw new InvalidOperationException("crash"); });
         try { Assert.Throws<InvalidOperationException>(() => MachineDatabase.Open(_root)); }
         finally { MotifSqliteStore.StepHook = null; }
         Assert.False(File.Exists(Db));
