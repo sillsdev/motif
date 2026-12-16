@@ -15,6 +15,9 @@ public sealed record ScriptureSegment(string Id, string Text, IReadOnlyList<stri
 /// <param name="Characters">The length of the text that reached no Segment.</param>
 public sealed record UnplacedText(string Reference, string Reason, int Characters);
 
+/// <summary>Verses in one reference list and not the other: a verse with no line in the file, or no Segment in Machine's list.</summary>
+public sealed record ListDifferences(IReadOnlyList<string> OnlyInMachine, IReadOnlyList<string> OnlyInFile);
+
 /// <summary>The Segments of a scripture text and everything that did not reach one.</summary>
 public sealed record SegmentTexts(IReadOnlyList<ScriptureSegment> Segments, IReadOnlyList<UnplacedText> Unplaced);
 
@@ -44,6 +47,17 @@ public static class NormalizedVerses
     /// <summary>The ID of a verse reference in <see cref="ScrVers.Original"/>, with no part letter.</summary>
     public static string Id(VerseRef verse) =>
         $"{Canon.BookNumberToId(verse.BookNum)} {verse.ChapterNum}:{verse.VerseNum}";
+
+    /// <summary>
+    /// What differs between Machine's list and the list a file was written against, by reference. Lists of equal length can still
+    /// differ, which shifts every line between the differences, so a line is only ever found by its reference.
+    /// </summary>
+    public static ListDifferences Compare(IReadOnlyList<string> fileList)
+    {
+        ArgumentNullException.ThrowIfNull(fileList);
+        var file = new HashSet<string>(fileList, StringComparer.Ordinal);
+        return new([.. Listed.Where(id => !file.Contains(id))], [.. fileList.Where(id => !List.Value.Index.ContainsKey(id))]);
+    }
 
     /// <summary>
     /// The Segments a source verse reaches, in list order: none when it has no place in the list (<paramref name="reason"/> then

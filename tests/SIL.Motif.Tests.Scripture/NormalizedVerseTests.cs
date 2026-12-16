@@ -30,54 +30,123 @@ public sealed class NormalizedVerseTests
 
     private static string Book(string id, string body) => $"\\id {id}\n\\c 1\n\\p\n{body}";
 
+    private const string ManyToOne = "&MAT 1:2-3 = MAT 1:2\nMAT 1:4 = MAT 1:3\n";
+
+    private static ScrVers Unique(string table, ScrVers baseVersification = null!) =>
+        Custom("seg" + Guid.NewGuid().ToString("N"), table, baseVersification ?? ScrVers.English);
+
+    private static string Five => "\\v 1 t1\n\\v 2 t2\n\\v 3 t3\n\\v 4 t4\n\\v 5 t5\n";
+
     [Fact]
-    public void ProbeCustomForms()
+    public void AProjectWithItsOwnVersificationFileGivesItsSegmentsFromSettingsXml()
     {
-        var report = new StringBuilder();
-        foreach (var table in new[] { "MAT 1:2 = MAT 1:2-3\nMAT 1:3 = MAT 1:4", "&MAT 1:2 = MAT 1:2-3\nMAT 1:3 = MAT 1:4",
-                     "MAT 1:2 = MAT 1:2\nMAT 1:2 = MAT 1:3\nMAT 1:3 = MAT 1:4", "MAT 1:2-3 = MAT 1:2\nMAT 1:4 = MAT 1:3" })
-        {
-            var versification = Custom("probe" + Guid.NewGuid().ToString("N"), table, ScrVers.English);
-            var result = Read(versification, false, ("MAT", Book("MAT", "\\v 1 t1\n\\v 2 t2\n\\v 3 t3\n\\v 4 t4\n")));
-            report.AppendLine(table.Replace("\n", " | "));
-            foreach (var segment in result.Segments) report.AppendLine($"  {segment.Id} <- {string.Join(",", segment.From)}: {segment.Text}");
-            foreach (var lost in result.Unplaced) report.AppendLine($"  UNPLACED {lost}");
-            var stylesheet = new UsfmTokenizer().Stylesheet;
-            var corpus = new ScriptureTextCorpus(versification, new UsfmMemoryText(stylesheet, new UTF8Encoding(false), "MAT", Book("MAT", "\\v 1 t1\n\\v 2 t2\n\\v 3 t3\n\\v 4 t4\n"), versification));
-            foreach (var (text, refRef, own) in corpus.ExtractScripture().Where(line => line.Text.Length > 0 && line.RefCorpusVerseRef.BookNum == 40 && line.RefCorpusVerseRef.ChapterNum == 1))
-                report.AppendLine($"  MACHINE {refRef} <- {own}: {text}");
-            foreach (var verse in new[] { "MAT 1:1", "MAT 1:2", "MAT 1:3", "MAT 1:4" })
-                report.AppendLine($"  place {verse} -> [{string.Join(",", NormalizedVerses.Place(new VerseRef(verse, versification), out _))}]");
-        }
-        foreach (var (name, v) in new[] { ("Vulgate", ScrVers.Vulgate), ("English", ScrVers.English) })
-            foreach (var verse in new[] { "PSA 3:1", "PSA 9:22", "PSA 10:1", "PSA 113:1", "PSA 114:1" })
-            {
-                var o = new VerseRef(verse, v);
-                var ids = NormalizedVerses.Place(o, out var reason);
-                report.AppendLine($"{name} {verse} -> [{string.Join(",", ids)}] {reason}");
-            }
-        foreach (var (name, v) in new[] { ("English", ScrVers.English), ("Vulgate", ScrVers.Vulgate), ("Septuagint", ScrVers.Septuagint), ("RussianOrthodox", ScrVers.RussianOrthodox), ("RussianProtestant", ScrVers.RussianProtestant) })
-        {
-            int forwardMulti = 0, backMulti = 0, unlisted = 0, total = 0, collisions = 0;
-            var seen = new Dictionary<string, int>();
-            foreach (var verse in v.AllIncludedVerses())
-            {
-                total++;
-                var o = verse.Clone(); o.ChangeVersificationWithSegments(ScrVers.Original);
-                if (o.HasMultiple) forwardMulti++;
-                var first = o.AllVerses().First();
-                if (!NormalizedVerses.IsListed(NormalizedVerses.Id(first))) unlisted++;
-                seen[NormalizedVerses.Id(first)] = seen.GetValueOrDefault(NormalizedVerses.Id(first)) + 1;
-            }
-            collisions = seen.Values.Count(count => count > 1);
-            foreach (var id in NormalizedVerses.Listed)
-            {
-                var o = new VerseRef(id, ScrVers.Original); o.ChangeVersificationWithSegments(v);
-                if (o.HasMultiple) backMulti++;
-            }
-            report.AppendLine($"{name}: own verses {total}, forward-multiple {forwardMulti}, unlisted {unlisted}, segments reached by 2+ own verses {collisions}, listed verses whose own form is a range {backMulti}");
-        }
-        report.AppendLine($"ESG 4:6 listed {NormalizedVerses.IsListed("ESG 4:6")}, ESG 8:40 listed {NormalizedVerses.IsListed("ESG 8:40")}, list size {NormalizedVerses.Listed.Count}");
-        Assert.Fail(report.ToString());
+        using var project = TinyProject.CreateWith(4, ManyToOne, ("41MAT", Book("MAT", Five)));
+        var result = NormalizedVerses.Read(new ParatextTextCorpus(project.Folder));
+        Assert.Equal(["MAT 1:1", "MAT 1:2", "MAT 1:3", "MAT 1:5"], result.Segments.Select(segment => segment.Id));
+        Assert.Equal(["t1", "t2 t3", "t4", "t5"], result.Segments.Select(segment => segment.Text));
+        Assert.Equal(["MAT 1:2", "MAT 1:3"], result.Segments[1].From);
+        Assert.Empty(result.Unplaced);
+    }
+
+    [Fact]
+    public void ManySourceVersesOnOneNormalizedVerseJoinInSourceOrder()
+    {
+        var result = Read(Unique(ManyToOne), false, ("MAT", Book("MAT", Five)));
+        Assert.Equal("t2 t3", result.Segments.Single(segment => segment.Id == "MAT 1:2").Text);
+        Assert.Empty(result.Unplaced);
+    }
+
+    [Theory]
+    [InlineData("MAT 1:2 = MAT 1:2\nMAT 1:2 = MAT 1:3\nMAT 1:3 = MAT 1:4\n")]
+    [InlineData("MAT 1:2 = MAT 1:2-3\nMAT 1:3 = MAT 1:4\n")]
+    [InlineData("&MAT 1:2 = MAT 1:2-3\nMAT 1:3 = MAT 1:4\n")]
+    [InlineData("MAT 1:2-3 = MAT 1:2\nMAT 1:4 = MAT 1:3\n")]
+    public void NoVerseTextIsLostWhateverTheVersificationFileDoes(string table)
+    {
+        var result = Read(Unique(table), false, ("MAT", Book("MAT", Five)));
+        var kept = result.Segments.SelectMany(segment => segment.Text.Split(' ')).Concat(result.Unplaced.Select(text => text.Reference)).ToHashSet();
+        foreach (var word in new[] { "t1", "t2", "t3", "t4", "t5" }) Assert.Contains(word, kept);
+    }
+
+    [Fact]
+    public void AVerseRangeInTheVersificationFileStillReachesOneSegment()
+    {
+        var versification = Unique("MAT 1:2 = MAT 1:2-3\nMAT 1:3 = MAT 1:4\n");
+        Assert.Equal(["MAT 1:2"], NormalizedVerses.Place(new VerseRef("MAT 1:2", versification), out var reason));
+        Assert.Null(reason);
+    }
+
+    [Fact]
+    public void EnglishAndVulgatePsalmNumberingGiveTheOriginalVerse()
+    {
+        Assert.Equal(["PSA 3:2"], NormalizedVerses.Place(new VerseRef("PSA 3:1", ScrVers.English), out _));
+        Assert.Equal(["PSA 3:1"], NormalizedVerses.Place(new VerseRef("PSA 3:1", ScrVers.Vulgate), out _));
+        Assert.Equal(["PSA 10:1"], NormalizedVerses.Place(new VerseRef("PSA 9:22", ScrVers.Vulgate), out _));
+        Assert.Equal(["PSA 11:1"], NormalizedVerses.Place(new VerseRef("PSA 10:1", ScrVers.Vulgate), out _));
+        var english = Read(ScrVers.English, false, ("PSA", "\\id PSA\n\\c 3\n\\d\n\\v 1 t1\n\\v 2 t2\n"));
+        Assert.Equal(["PSA 3:2", "PSA 3:3"], english.Segments.Select(segment => segment.Id));
+    }
+
+    [Fact]
+    public void AChapterOverflowGivesTheNextChapterOfTheOriginal()
+    {
+        Assert.Equal(["GEN 32:1"], NormalizedVerses.Place(new VerseRef("GEN 31:55", ScrVers.English), out _));
+    }
+
+    [Fact]
+    public void ABridgeIsOneSegmentOnItsFirstVerse()
+    {
+        var result = Read(ScrVers.English, false, ("MAT", Book("MAT", "\\v 1-2 t1\n\\v 3 t3\n")));
+        Assert.Equal(["MAT 1:1", "MAT 1:3"], result.Segments.Select(segment => segment.Id));
+        Assert.Empty(result.Unplaced);
+    }
+
+    [Fact]
+    public void VerseParts_AreOneSegmentWithoutAPartLetter()
+    {
+        var result = Read(ScrVers.English, false, ("MAT", Book("MAT", "\\v 3a ta\n\\v 3b tb\n\\v 4 t4\n")));
+        Assert.Equal(["MAT 1:3", "MAT 1:4"], result.Segments.Select(segment => segment.Id));
+        Assert.Equal("ta tb", result.Segments[0].Text);
+    }
+
+    private static SegmentTexts ReadRows(params (string Reference, string Text)[] rows)
+    {
+        var books = rows.GroupBy(row => row.Reference[..3]).Select(book => (IText)new MemoryText(book.Key,
+            book.Select(row => new TextRow(book.Key, ScriptureRef.Parse(row.Reference, ScrVers.English)) { Segment = [row.Text] })));
+        return NormalizedVerses.Read(new ScriptureTextCorpus(ScrVers.English, books));
+    }
+
+    [Fact]
+    public void VerseZeroWithTextIsReportedNotDropped()
+    {
+        var result = ReadRows(("MAT 1:0", "intro"), ("MAT 1:1", "t1"));
+        Assert.Equal(["MAT 1:1"], result.Segments.Select(segment => segment.Id));
+        Assert.Equal(new UnplacedText("MAT 1:0", NormalizedVerses.NoVerseNumber, 5), Assert.Single(result.Unplaced));
+    }
+
+    [Fact]
+    public void ABookOutsideTheListAndAVerseOutsideItAreReportedWithTheirReason()
+    {
+        var result = ReadRows(("XXA 1:1", "text"), ("MAT 1:99", "text"), ("MAT 99:1", "text"), ("MAT 1:1", "t1"));
+        Assert.Equal(["MAT 1:1"], result.Segments.Select(segment => segment.Id));
+        Assert.Equal([("XXA 1:1", NormalizedVerses.BookNotListed), ("MAT 1:99", NormalizedVerses.VerseNotListed),
+            ("MAT 99:1", NormalizedVerses.VerseNotListed)], result.Unplaced.Select(text => (text.Reference, text.Reason)));
+    }
+
+    [Fact]
+    public void TheGreekEstherLinesDifferBetweenMachinesListAndTheEbibleList()
+    {
+        Assert.True(NormalizedVerses.IsListed("ESG 4:6"));
+        Assert.False(NormalizedVerses.IsListed("ESG 8:40"));
+        var file = NormalizedVerses.Listed.Where(id => id is not ("ESG 4:6" or "ESG 9:5" or "ESG 9:30")).ToList();
+        file.Insert(file.IndexOf("ESG 8:39") + 1, "ESG 8:40");
+        file.Insert(file.IndexOf("ESG 8:40") + 1, "ESG 8:41");
+        file.Insert(file.IndexOf("ESG 10:13") + 1, "ESG 10:14");
+        Assert.Equal(NormalizedVerses.Listed.Count, file.Count);
+        var differences = NormalizedVerses.Compare(file);
+        Assert.Equal(["ESG 4:6", "ESG 9:5", "ESG 9:30"], differences.OnlyInMachine);
+        Assert.Equal(["ESG 8:40", "ESG 8:41", "ESG 10:14"], differences.OnlyInFile);
+        Assert.NotEqual(NormalizedVerses.Listed.ToList().IndexOf("ESG 4:7"), file.IndexOf("ESG 4:7"));
+        Assert.Empty(NormalizedVerses.Compare(NormalizedVerses.Listed).OnlyInFile);
     }
 }
