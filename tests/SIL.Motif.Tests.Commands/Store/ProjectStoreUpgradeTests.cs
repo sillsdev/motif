@@ -167,9 +167,8 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
         Create(Store, Project);
         using (var old = Open(Store))
         {
-            Execute(old, "CREATE TABLE ReviewMarks (ProposalId TEXT NOT NULL, EntryKey TEXT NOT NULL, ContentDigest TEXT NOT NULL, " +
-                "EvidenceDigest TEXT NOT NULL, LookedAtUtc TEXT NOT NULL, PRIMARY KEY (ProposalId, EntryKey));" +
-                "INSERT INTO ReviewMarks VALUES ('p-open', 'e1', 'c', 'v', '2020');");
+            Assert.Equal(1, Scalar(old, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'ReviewMarks';"));
+            Execute(old, "INSERT INTO ReviewMarks (ProposalId, EntryKey, ContentDigest, EvidenceDigest, LookedAtUtc) VALUES ('p-open', 'e1', 'c', 'v', '2020');");
         }
 
         OpenCurrent();
