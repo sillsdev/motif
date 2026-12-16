@@ -861,6 +861,9 @@ public static class PendingChanges
         Unknown,
     }
 
+    // The undo waits briefly for the lease instead of leaving the staged change when it is still being released.
+    private static readonly TimeSpan UndoLeaseWait = TimeSpan.FromSeconds(5);
+
     /// <summary>
     /// Puts the pending Draft back to <paramref name="before"/> when it still holds exactly <paramref name="after"/> and
     /// the difference between the two is exactly the operations <paramref name="ownOperationIds"/> names, so one command's
@@ -880,7 +883,7 @@ public static class PendingChanges
             var current = repository.FindPendingChangesDraft();
             if (current is null || after.Json is null || current.ProposalJson != after.Json)
                 return CommandOutcome<string>.Success(nameof(StagingUndo.Left));
-            using var lease = ProjectApplyLease.TryAcquire(database.Project.FullFwDataPath);
+            using var lease = ProjectApplyLease.TryAcquire(database.Project.FullFwDataPath, UndoLeaseWait);
             if (lease is null) return CommandOutcome<string>.Success(nameof(StagingUndo.Left));
             var restored = before.Json is null
                 ? repository.DiscardDraft(current.DraftName!, after.Json)
