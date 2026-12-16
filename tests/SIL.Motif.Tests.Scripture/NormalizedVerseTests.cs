@@ -69,20 +69,20 @@ public sealed class NormalizedVerseTests
     }
 
     [Fact]
-    public void AVerseRangeInTheVersificationFileStillReachesOneSegment()
+    public void ARangeOnTheOriginalSideOfAVersificationFileStillGivesOneSegment()
     {
         var versification = Unique("MAT 1:2 = MAT 1:2-3\nMAT 1:3 = MAT 1:4\n");
-        Assert.Equal(["MAT 1:2"], NormalizedVerses.Place(new VerseRef("MAT 1:2", versification), out var reason));
+        Assert.Equal("MAT 1:2", NormalizedVerses.Place(new VerseRef("MAT 1:2", versification), out var reason));
         Assert.Null(reason);
     }
 
     [Fact]
     public void EnglishAndVulgatePsalmNumberingGiveTheOriginalVerse()
     {
-        Assert.Equal(["PSA 3:2"], NormalizedVerses.Place(new VerseRef("PSA 3:1", ScrVers.English), out _));
-        Assert.Equal(["PSA 3:1"], NormalizedVerses.Place(new VerseRef("PSA 3:1", ScrVers.Vulgate), out _));
-        Assert.Equal(["PSA 10:1"], NormalizedVerses.Place(new VerseRef("PSA 9:22", ScrVers.Vulgate), out _));
-        Assert.Equal(["PSA 11:1"], NormalizedVerses.Place(new VerseRef("PSA 10:1", ScrVers.Vulgate), out _));
+        Assert.Equal("PSA 3:2", NormalizedVerses.Place(new VerseRef("PSA 3:1", ScrVers.English), out _));
+        Assert.Equal("PSA 3:1", NormalizedVerses.Place(new VerseRef("PSA 3:1", ScrVers.Vulgate), out _));
+        Assert.Equal("PSA 10:1", NormalizedVerses.Place(new VerseRef("PSA 9:22", ScrVers.Vulgate), out _));
+        Assert.Equal("PSA 11:1", NormalizedVerses.Place(new VerseRef("PSA 10:1", ScrVers.Vulgate), out _));
         var english = Read(ScrVers.English, false, ("PSA", "\\id PSA\n\\c 3\n\\d\n\\v 1 t1\n\\v 2 t2\n"));
         Assert.Equal(["PSA 3:2", "PSA 3:3"], english.Segments.Select(segment => segment.Id));
     }
@@ -90,7 +90,18 @@ public sealed class NormalizedVerseTests
     [Fact]
     public void AChapterOverflowGivesTheNextChapterOfTheOriginal()
     {
-        Assert.Equal(["GEN 32:1"], NormalizedVerses.Place(new VerseRef("GEN 31:55", ScrVers.English), out _));
+        Assert.Equal("GEN 32:1", NormalizedVerses.Place(new VerseRef("GEN 31:55", ScrVers.English), out _));
+    }
+
+    [Fact]
+    public void AnEnglishVerseWithNoOriginalVerseIsReportedByBookAndReasonWithItsFirstReferences()
+    {
+        var result = ReadRows(("2CO 13:14", "t1"), ("MAT 1:99", "t2"), ("MAT 1:98", "t3"), ("MAT 1:97", "t4"), ("MAT 1:96", "t5"), ("MAT 1:1", "t6"));
+        Assert.Equal(["MAT 1:1"], result.Segments.Select(segment => segment.Id));
+        var groups = result.Groups(2);
+        Assert.Equal(new UnplacedGroup("2CO", NormalizedVerses.VerseNotListed, 1, 2, ["2CO 13:14"]), groups.Single(group => group.Book == "2CO"));
+        Assert.Equal(new UnplacedGroup("MAT", NormalizedVerses.VerseNotListed, 4, 8, ["MAT 1:99", "MAT 1:98"]), groups.Single(group => group.Book == "MAT"));
+        Assert.Equal(5, result.Unplaced.Count);
     }
 
     [Fact]

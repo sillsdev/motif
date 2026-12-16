@@ -19,7 +19,17 @@ public sealed record UnplacedText(string Reference, string Reason, int Character
 public sealed record ListDifferences(IReadOnlyList<string> OnlyInMachine, IReadOnlyList<string> OnlyInFile);
 
 /// <summary>The Segments of a scripture text and everything that did not reach one.</summary>
-public sealed record SegmentTexts(IReadOnlyList<ScriptureSegment> Segments, IReadOnlyList<UnplacedText> Unplaced);
+public sealed record SegmentTexts(IReadOnlyList<ScriptureSegment> Segments, IReadOnlyList<UnplacedText> Unplaced)
+{
+    /// <summary>The unplaced text by book and reason, each with its count and its first references; <see cref="Unplaced"/> is the full list.</summary>
+    public IReadOnlyList<UnplacedGroup> Groups(int first = 3) => [.. Unplaced
+        .GroupBy(text => (Book: text.Reference[..3], text.Reason))
+        .Select(group => new UnplacedGroup(group.Key.Book, group.Key.Reason, group.Count(), group.Sum(text => text.Characters),
+            [.. group.Take(first).Select(text => text.Reference)]))];
+}
+
+/// <summary>Unplaced verse text of one book for one reason.</summary>
+public sealed record UnplacedGroup(string Book, string Reason, int Verses, int Characters, IReadOnlyList<string> First);
 
 /// <summary>
 /// A Segment's scripture ID is the normalized verse: the reference in Machine's <see cref="ScrVers.Original"/>, which lists
@@ -60,26 +70,24 @@ public static class NormalizedVerses
     }
 
     /// <summary>
-    /// The Segments a source verse reaches, in list order: none when it has no place in the list (<paramref name="reason"/> then
-    /// says why), one for most verses, two when the versification maps one source verse onto two.
+    /// The Segment a source verse is in, or null with a <paramref name="reason"/> when it has no place in the list. Converting
+    /// forward always gives one verse, so a verse is in at most one Segment.
     /// </summary>
-    public static IReadOnlyList<string> Place(VerseRef own, out string? reason)
+    public static string? Place(VerseRef own, out string? reason)
     {
         reason = null;
-        if (own.VerseNum < 1) { reason = NoVerseNumber; return []; }
-        var hits = new SortedSet<int>();
+        if (own.VerseNum < 1) { reason = NoVerseNumber; return null; }
         var converted = own.Clone();
         converted.ChangeVersification(ScrVers.Original);
-        foreach (var verse in converted.AllVerses())
-            if (List.Value.Index.TryGetValue(Id(verse), out var listed)) hits.Add(listed);
-        if (hits.Count > 0) return [.. hits.Select(position => List.Value.Ids[position])];
+        var id = Id(converted);
+        if (List.Value.Index.ContainsKey(id)) return id;
         reason = List.Value.Books.Contains(converted.BookNum) ? VerseNotListed : BookNotListed;
-        return [];
+        return null;
     }
 
     /// <summary>
     /// Places every verse row of a scripture corpus. Verse texts that share a Segment are joined with one space in source order;
-    /// a verse that reaches two Segments is placed in both; text that reaches none is reported. No text is lost without a report.
+    /// text that reaches no Segment is reported. No text is lost without a report.
     /// </summary>
     public static SegmentTexts Read(ITextCorpus corpus)
     {
@@ -91,18 +99,14 @@ public static class NormalizedVerses
         {
             if (row.Ref is not ScriptureRef reference || row.Text.Length == 0 || reference.Path.Count > 0) continue;
             var own = reference.ToString();
-            var placed = Place(reference.VerseRef, out var reason);
-            if (placed.Count == 0)
+            if (Place(reference.VerseRef, out var reason) is not { } id)
             {
                 unplaced.Add(new(own, reason!, row.Text.Length));
                 continue;
             }
-            foreach (var id in placed)
-            {
-                var position = List.Value.Index[id];
-                if (!texts.TryGetValue(position, out var rows)) texts[position] = rows = [];
-                rows.Add((own, row.Text));
-            }
+            var position = List.Value.Index[id];
+            if (!texts.TryGetValue(position, out var rows)) texts[position] = rows = [];
+            rows.Add((own, row.Text));
         }
         var segments = texts.OrderBy(pair => pair.Key).Select(pair => new ScriptureSegment(List.Value.Ids[pair.Key],
             string.Join(' ', pair.Value.Select(row => row.Text)), [.. pair.Value.Select(row => row.Own).Distinct()])).ToList();
