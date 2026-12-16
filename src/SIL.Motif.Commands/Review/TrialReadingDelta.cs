@@ -125,6 +125,21 @@ public static class TrialReadingDelta
         }
     }
 
+    /// <summary>The reading changes of one Trial from its retained evidence, or null when none is stored or it cannot be read.</summary>
+    internal static IReadOnlyList<ReadingDeltaForm>? FormsOfJob(MotifDatabase database, string jobId)
+    {
+        try
+        {
+            return TrialExportArtifact.Read(database, jobId) is { } receipt
+                ? Measure(database, receipt, new ManifestOptions(AliasCreated: false), patterns: false).Forms : null;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or
+            UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The forms of the Proposal's newest completed Trial and why it no longer speaks for the Proposal or Baseline as they stand (null when it does).</summary>
     internal static (IReadOnlyList<ReadingDeltaForm>? Forms, string? Stale) NewestTrialFormsChecked(MotifDatabase database,
         SIL.Motif.Contract.Projects.ProjectLocator project, string proposalId)

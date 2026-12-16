@@ -6,7 +6,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Contract.Query.Corpus;
-using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Worker.Projects;
@@ -45,6 +45,10 @@ public static class ProposalReport
                 new KeyNotFoundException($"Proposal '{request.ProposalId}' was not found."))),
             (database, project) => Build(request, database, project, format, words));
     }
+
+    /// <summary>Reads the report inside a store session the caller already holds.</summary>
+    internal static CommandOutcome<ProposalReportResponse> Read(MotifDatabase database, ProjectLocator project, ProposalReportRequest request) =>
+        Build(request, database, project, request.Format ?? "md", request.Words ?? ProposalReportRequest.DefaultWords);
 
     private static CommandOutcome<ProposalReportResponse> Invalid(string message) =>
         CommandOutcome<ProposalReportResponse>.Refused(new Refusal(RefusalCodes.ProposalReportInvalid, FailureReason.InvalidArgument, message));
@@ -104,7 +108,8 @@ public static class ProposalReport
                 },
             };
             report["words"] = trial.Status == SIL.Motif.Contract.Jobs.JobStatus.Completed
-                ? WordChanges(request.ProjectPath, trial.JobId, cap) : null;
+                ? WordChanges(database, trial.JobId, cap)
+                : new JsonObject { ["unavailable"] = $"The Trial is {trial.Status.ToString().ToLowerInvariant()}, not completed." };
             var summary = available?.Report.Summary;
             report["parserWork"] = summary is null ? null : new JsonObject
             {
@@ -132,80 +137,70 @@ public static class ProposalReport
     private static JsonObject GrammarChange(SIL.Motif.Worker.Store.ProposalRepository repository,
         SIL.Motif.Worker.Store.ProposalRecord record, int cap)
     {
-        var draft = record.DraftName is not null
-            ? ProposalCommands.DeserializeDraft(record.ProposalJson!)
-            : ReadFinalized(repository, record);
+        var rows = new List<(string Kind, string? Target, string Summary)>();
+        if (record.DraftName is not null)
+        {
+            foreach (var operation in ProposalCommands.DeserializeDraft(record.ProposalJson!).Operations)
+                rows.Add((operation.Kind, operation.Target, ChangeVocabulary.Of(operation).Title));
+        }
+        else
+        {
+            foreach (var operation in repository.GetFinalized(record.ProposalId).Envelope.Operations)
+                rows.Add((operation.Kind, operation.Target?.Value, ChangeVocabulary.Of(operation).Title));
+        }
         var operations = new JsonArray();
-        foreach (var operation in draft.Operations.Take(cap))
-            operations.Add(new JsonObject
-            {
-                ["kind"] = operation.Kind,
-                ["target"] = operation.Target,
-                ["summary"] = ChangeVocabulary.Of(operation).Title,
-            });
+        foreach (var (kind, target, summary) in rows.Take(cap))
+            operations.Add(new JsonObject { ["kind"] = kind, ["target"] = target, ["summary"] = summary });
         return new JsonObject
         {
             ["operations"] = operations,
-            ["operationCount"] = draft.Operations.Count,
-            ["omitted"] = Math.Max(0, draft.Operations.Count - cap),
+            ["operationCount"] = rows.Count,
+            ["omitted"] = Math.Max(0, rows.Count - cap),
         };
     }
 
-    private static SIL.Motif.Commands.Store.DraftDocument ReadFinalized(SIL.Motif.Worker.Store.ProposalRepository repository,
-        SIL.Motif.Worker.Store.ProposalRecord record)
+    // Each word is judged by the classifier `query words --vs` uses, over the Trial's retained readings.
+    private static JsonObject WordChanges(MotifDatabase database, string jobId, int cap)
     {
-        var (finalized, envelope) = repository.GetFinalized(record.ProposalId);
-        return ProposalCommands.ToDraftDocument(record.ProposalId.Value, envelope, finalized.Label);
-    }
-
-    // The words come from the same classifier as `query words --at trial:<job> --vs baseline`.
-    private static JsonObject? WordChanges(string projectPath, string jobId, int cap)
-    {
-        var at = "trial:" + jobId;
-        var groups = SubjectQueryCommand.Run(new SubjectQueryRequest(projectPath, "words", at, Group: "change.kind", Vs: "baseline"));
-        if (!groups.Succeeded) return null;
-        var types = new Dictionary<string, (long Types, long Tokens)>(StringComparer.Ordinal);
-        foreach (var group in groups.Value!["groups"]?["groups"]?.AsArray() ?? [])
-            if (group?["key"]?.GetValue<string>() is { } key)
-                types[key] = (group["types"]?.GetValue<long>() ?? 0, group["tokens"]?.GetValue<long>() ?? 0);
-
-        JsonObject Section(params string[] kinds)
+        if (TrialReadingDelta.FormsOfJob(database, jobId) is not { } forms)
+            return new JsonObject { ["unavailable"] = $"Trial {jobId} kept no evidence: it was cleared, or never ran. Run the Trial again to bring its details back." };
+        var kinds = new Dictionary<string, List<(string Form, string Kind, long Before, long After)>>(StringComparer.Ordinal);
+        foreach (var form in forms)
         {
-            var count = kinds.Sum(kind => types.GetValueOrDefault(kind).Types);
-            var tokens = kinds.Sum(kind => types.GetValueOrDefault(kind).Tokens);
-            var where = string.Join(" or ", kinds.Select(kind => $"change.kind is \"{kind}\""));
+            var cell = BaselineSet.Compare(Readings(form.BeforeReadings), Readings(form.AfterReadings));
+            if (!kinds.TryGetValue(cell.ChangeKind, out var list)) kinds[cell.ChangeKind] = list = [];
+            list.Add((form.Word, cell.ChangeKind, form.BeforeCount, form.AfterCount));
+        }
+
+        JsonObject Section(params string[] names)
+        {
+            var rows = names.SelectMany(name => kinds.GetValueOrDefault(name) ?? [])
+                .OrderBy(row => row.Form, StringComparer.Ordinal).ToList();
             var top = new JsonArray();
-            if (count > 0)
-            {
-                var rows = SubjectQueryCommand.Run(new SubjectQueryRequest(projectPath, "words", at, where, "form,tokens,change.kind,readings,vs.readings",
-                    Sort: "tokens:desc", Limit: cap, Vs: "baseline"));
-                foreach (var row in rows.Value?["rows"]?.AsArray() ?? [])
-                    if (row is JsonObject item)
-                        top.Add(new JsonObject
-                        {
-                            ["form"] = item["form"]?.DeepClone(),
-                            ["tokens"] = item["tokens"]?.DeepClone(),
-                            ["kind"] = (item["change.kind"] ?? item["changeKind"] ?? item["change"]?["kind"])?.DeepClone(),
-                            ["before"] = (item["vs.readings"] ?? item["vs"]?["readings"])?.DeepClone(),
-                            ["after"] = item["readings"]?.DeepClone(),
-                        });
-            }
-            return new JsonObject { ["count"] = count, ["tokens"] = tokens, ["top"] = top, ["omitted"] = Math.Max(0, count - top.Count) };
+            foreach (var row in rows.Take(cap))
+                top.Add(new JsonObject { ["form"] = row.Form, ["kind"] = row.Kind, ["before"] = row.Before, ["after"] = row.After });
+            return new JsonObject { ["count"] = rows.Count, ["top"] = top, ["omitted"] = Math.Max(0, rows.Count - cap) };
         }
 
         var changed = Section(ChangedKinds);
         var byKind = new JsonObject();
-        foreach (var kind in ChangedKinds) if (types.TryGetValue(kind, out var tally)) byKind[kind] = tally.Types;
+        foreach (var kind in ChangedKinds) if (kinds.TryGetValue(kind, out var list)) byKind[kind] = list.Count;
         changed["byKind"] = byKind;
         return new JsonObject
         {
             ["gained"] = Section(BaselineSet.Gained),
             ["lost"] = Section(BaselineSet.Lost),
             ["changed"] = changed,
-            ["same"] = types.GetValueOrDefault(BaselineSet.Same).Types,
-            ["unjudged"] = types.GetValueOrDefault(BaselineSet.Unknown).Types + types.GetValueOrDefault(BaselineSet.Unpaired).Types,
+            ["same"] = kinds.GetValueOrDefault(BaselineSet.Same)?.Count ?? 0,
+            ["unjudged"] = (kinds.GetValueOrDefault(BaselineSet.Unknown)?.Count ?? 0) + (kinds.GetValueOrDefault(BaselineSet.Unpaired)?.Count ?? 0),
         };
     }
+
+    private static WordReadings Readings(IReadOnlyList<SIL.Motif.Contract.HandAnalysis.ReadingSignature> signatures) =>
+        new(ReadingStates.Parsed, [.. signatures.Select(signature => new WordReading(
+            [.. signature.Morphemes.Select(morpheme => new ReadingMorph(morpheme.AllomorphId ?? "", morpheme.MsaId ?? "", "", 0, 0,
+                morpheme.InflectionTypeId, morpheme.EntryId))],
+            signature.Id, signature.Id))]);
 
     private static JsonObject Parsimony(MotifDatabase database)
     {
@@ -238,14 +233,16 @@ public static class ProposalReport
             text.Append("## Latest Trial ").Append(trial["jobId"]).Append(" (").Append(trial["scope"]).Append(")")
                 .Append(gate is null ? "" : ", gate: " + gate["state"])
                 .Append((bool)trial["current"]! ? "" : ", not current").AppendLine().AppendLine();
-            if (report["words"] is JsonObject words)
+            if (report["words"] is JsonObject missing && missing["unavailable"] is { } why)
+                text.Append("- words unavailable: ").AppendLine(why.ToString());
+            else if (report["words"] is JsonObject words)
             {
                 foreach (var name in new[] { "gained", "lost", "changed" })
                 {
                     var section = words[name]!;
-                    text.Append("- ").Append(name).Append(' ').Append(section["count"]).Append(" words, ").Append(section["tokens"]).AppendLine(" tokens");
+                    text.Append("- ").Append(name).Append(' ').Append(section["count"]).AppendLine(" words");
                     foreach (var word in section["top"]!.AsArray())
-                        text.Append("  - ").Append(word!["form"]).Append(" x").Append(word["tokens"]).Append(' ').AppendLine(word["kind"]?.ToString());
+                        text.Append("  - ").Append(word!["form"]).Append(' ').AppendLine(word["kind"]?.ToString());
                     if ((int)section["omitted"]! > 0) text.Append("  - and ").Append(section["omitted"]).AppendLine(" more");
                 }
                 text.Append("- same ").Append(words["same"]).Append(", unjudged ").AppendLine(words["unjudged"]!.ToString());
