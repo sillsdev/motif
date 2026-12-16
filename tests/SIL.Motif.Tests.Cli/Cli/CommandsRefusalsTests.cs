@@ -813,15 +813,12 @@ public sealed class CommandsRefusalsTests : IDisposable
 
     private (int ExitCode, string Output, string Error) RunCli(string arguments)
     {
-        var executable = BuildOutput.Cli;
-        var start = new ProcessStartInfo(executable)
-        {
-            Arguments = $"{arguments} --project \"{_fwDataPath}\"",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+        var start = CliProcess.NewStart();
+        start.Arguments = $"{arguments} --project \"{_fwDataPath}\"";
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
 
         using var process = Process.Start(start)!;

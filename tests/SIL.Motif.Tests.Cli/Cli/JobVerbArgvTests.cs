@@ -414,15 +414,12 @@ public sealed class JobVerbArgvTests : IDisposable
 
     private CliProcessResult Run(string arguments, TimeSpan? cleanupBudget = null)
     {
-        var executable = BuildOutput.Cli;
-        var start = new ProcessStartInfo(executable)
-        {
-            Arguments = arguments,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+        var start = CliProcess.NewStart();
+        start.Arguments = arguments;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
         // This suite asserts on the queue with nothing claiming it; a real kicked runner would race it.
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[MotifSettings.SuppressKick] = "1";

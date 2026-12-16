@@ -186,11 +186,9 @@ public sealed class SampleBuilderExtensionTests
             var projectPath = output.RootElement.GetProperty("projectPath").GetString()!;
             var text = Assert.Single(output.RootElement.GetProperty("texts").EnumerateArray(), item =>
                 item.GetProperty("id").GetString() == tokens.TextId);
-            var assess = new ProcessStartInfo(BuildOutput.Cli)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
+            var assess = CliProcess.NewStart();
+            assess.RedirectStandardOutput = true;
+            assess.RedirectStandardError = true;
             assess.Environment["MOTIF_WORKER_ROOT"] = Path.Combine(root, "worker-root");
             assess.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
             assess.ArgumentList.Add("assess");

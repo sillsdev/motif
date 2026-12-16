@@ -281,15 +281,12 @@ public sealed class RunnerSpineTests : IDisposable
 
     private CliProcessResult Cli(string arguments)
     {
-        var executable = BuildOutput.Cli;
-        var start = new ProcessStartInfo(executable)
-        {
-            Arguments = arguments,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+        var start = CliProcess.NewStart();
+        start.Arguments = arguments;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _root;
         // This suite starts and manages its own runners explicitly; RunnerKickRaceTests covers the kick itself.
         start.Environment[MotifSettings.SuppressKick] = "1";

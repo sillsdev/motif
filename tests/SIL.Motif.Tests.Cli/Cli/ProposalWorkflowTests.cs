@@ -716,12 +716,10 @@ public sealed class ProposalWorkflowTests : IDisposable
 
         Assert.True(RunDryRun(proposalId).Succeeded);
 
-        var start = new ProcessStartInfo(BuildOutput.Cli)
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
+        var start = CliProcess.NewStart();
+        start.UseShellExecute = false;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
         foreach (var argument in new[]
                  { "apply", "--proposal", proposalId, "--project", _fwDataPath, "--force", "--json" })
             start.ArgumentList.Add(argument);
@@ -1156,7 +1154,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         AssertAppliedLogEntryCount(1);
         AssertReceiptCount(proposalId, GetRecord(proposalId).IntentDigest!, 0);
 
-        var start = new ProcessStartInfo(BuildOutput.Cli);
+        var start = CliProcess.NewStart();
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         var applied = CliInProcess.Run(start, "apply", "--proposal", proposalId, "--project", _fwDataPath, "--force", "--json");
@@ -1362,7 +1360,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
     private string RunPreflightCli(string proposalId, bool json)
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli);
+        var start = CliProcess.NewStart();
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         start.Environment["MOTIF_AUTONOMOUS"] = "1";
         var result = CliInProcess.RunCommandLine(start,

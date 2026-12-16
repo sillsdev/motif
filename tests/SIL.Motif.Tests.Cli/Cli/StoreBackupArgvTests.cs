@@ -160,14 +160,12 @@ public sealed class StoreBackupArgvTests : IDisposable
 
     private CliProcessResult Run(string arguments)
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli)
-        {
-            Arguments = arguments,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+        var start = CliProcess.NewStart();
+        start.Arguments = arguments;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = null;
         return TestChildren.Run(start, TestChildren.CliDeadline);

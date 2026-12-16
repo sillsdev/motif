@@ -142,7 +142,7 @@ public sealed class EditPhonemeAcceptanceTests(PristineProjectFixture pristine)
 
     private static (int ExitCode, string Output, string Error) RunCli(string path, string draft, Dictionary<string, object?> intent, string root)
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli);
+        var start = CliProcess.NewStart();
         return CliInProcess.Run(start, "compose-edit-phoneme", "--project", path, "--draft", draft,
             "--intent", JsonSerializer.Serialize(intent), "--json");
     }

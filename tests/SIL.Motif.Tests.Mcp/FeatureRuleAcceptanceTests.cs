@@ -59,7 +59,7 @@ public sealed class FeatureRuleAcceptanceTests(PristineProjectFixture pristine)
             ["output"] = JsonSerializer.SerializeToNode(new[] { new { change = Array.Empty<object>(),
                 variables = new[] { new { variable = "alpha", feature = feature.Value, polarity = "-" } } } }),
         };
-        var start = new ProcessStartInfo(BuildOutput.Cli);
+        var start = CliProcess.NewStart();
         var cli = CliInProcess.Run(start, "compose-author-phonological-rule", "--project", path,
             "--draft", "cli-alpha", "--intent", intent.ToJsonString(), "--guide", "GDR-1", "--json");
         Assert.True(cli.ExitCode == 0, cli.Error + cli.Output);

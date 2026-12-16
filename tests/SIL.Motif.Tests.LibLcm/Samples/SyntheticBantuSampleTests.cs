@@ -217,11 +217,9 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
         var parsed = 0;
         var work = 0L;
         var assessmentId = Guid.NewGuid().ToString("N")[..8];
-        var assess = new ProcessStartInfo(BuildOutput.Cli)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
+        var assess = CliProcess.NewStart();
+        assess.RedirectStandardOutput = true;
+        assess.RedirectStandardError = true;
         assess.Environment["MOTIF_WORKER_ROOT"] = Path.Combine(root, "w", assessmentId);
         assess.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         assess.ArgumentList.Add("assess");

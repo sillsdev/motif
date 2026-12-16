@@ -236,15 +236,12 @@ public sealed class StatsArgvTests : IDisposable
     }
     private CliProcessResult Run(string arguments, string? parserPath = null)
     {
-        var executable = BuildOutput.Cli;
-        var start = new ProcessStartInfo(executable)
-        {
-            Arguments = arguments,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+        var start = CliProcess.NewStart();
+        start.Arguments = arguments;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment["TEMP"] = _workerRoot;
         start.Environment["TMP"] = _workerRoot;

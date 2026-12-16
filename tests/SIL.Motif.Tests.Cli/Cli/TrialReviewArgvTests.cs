@@ -36,8 +36,10 @@ public sealed class TrialReviewArgvTests
         {
             var project = Path.Combine(root, "project.fwdata");
             File.WriteAllText(project, "");
-            var start = new ProcessStartInfo(BuildOutput.Cli)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            var start = CliProcess.NewStart();
+            start.UseShellExecute = false;
+            start.RedirectStandardOutput = true;
+            start.RedirectStandardError = true;
             foreach (var argument in new[] { "proposal", "trial", "--project", project, "proposal/one", "--json" })
                 start.ArgumentList.Add(argument);
             start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
@@ -64,8 +66,10 @@ public sealed class TrialReviewArgvTests
             File.WriteAllText(project, "");
             var words = Path.Combine(root, "losses.txt");
             File.WriteAllText(words, "alpha\n");
-            var start = new ProcessStartInfo(BuildOutput.Cli)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            var start = CliProcess.NewStart();
+            start.UseShellExecute = false;
+            start.RedirectStandardOutput = true;
+            start.RedirectStandardError = true;
             foreach (var argument in new[] { "proposal", "trial", "--project", project, "proposal/one", "--expect-loss", words })
                 start.ArgumentList.Add(argument);
             start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
@@ -88,8 +92,10 @@ public sealed class TrialReviewArgvTests
         {
             var project = Path.Combine(root, "project.fwdata");
             File.WriteAllText(project, "");
-            var start = new ProcessStartInfo(BuildOutput.Cli)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            var start = CliProcess.NewStart();
+            start.UseShellExecute = false;
+            start.RedirectStandardOutput = true;
+            start.RedirectStandardError = true;
             foreach (var argument in new[] { "proposal", "trial", "--project", project, "proposal/one", "--json" })
                 start.ArgumentList.Add(argument);
             start.Environment.Remove("MOTIF_DEVELOPER_COMMANDS");
@@ -1899,10 +1905,10 @@ public sealed class TrialReviewArgvTests
     [InlineData("--word", "word", "--case", "case/one")]
     public async Task InvalidSelectorCombinationsDoNoWork(string first, string firstValue, string second, string secondValue)
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli)
-        {
-            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-        };
+        var start = CliProcess.NewStart();
+        start.UseShellExecute = false;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
         foreach (var argument in new[] { "proposal", "trial", "--project", "missing.fwdata", "proposal/one",
                      first, firstValue, second, secondValue }) start.ArgumentList.Add(argument);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";

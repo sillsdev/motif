@@ -280,7 +280,8 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
 
     private static async Task<CliProcessResult> RunWithParserAsync(string? root, string parser, params string[] arguments)
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli) { UseShellExecute = false };
+        var start = CliProcess.NewStart();
+        start.UseShellExecute = false;
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         if (root is not null)
