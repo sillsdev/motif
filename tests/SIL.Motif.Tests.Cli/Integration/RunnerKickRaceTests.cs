@@ -123,13 +123,22 @@ public sealed class RunnerKickRaceTests : IDisposable
         }, "The kicked runner waits beyond its initial ownership retry window", detail: () => KickState(ownerName, project, jobId, stderr));
     }
 
+    private string LatestRunnerLog()
+    {
+        var folder = Path.Combine(_root, "runner-logs");
+        var newest = Directory.Exists(folder)
+            ? new DirectoryInfo(folder).GetFiles("runner-*.log").OrderByDescending(file => file.LastWriteTimeUtc).FirstOrDefault()
+            : null;
+        return newest is null ? "none" : RunnerStartLog.Describe(newest.FullName);
+    }
+
     // Only what the product reports: the job, the runner's own start log and the lock folder.
     private string KickState(string ownerName, string project, string jobId, string stderr)
     {
         var lockFolder = Path.GetDirectoryName(MachineScope.GetLockPath(ownerName, machineWide: false))!;
         var locks = Directory.Exists(lockFolder) ? string.Join(", ", Directory.GetFileSystemEntries(lockFolder)) : "absent";
         return stderr + "\njob " + JobProgress.Read(project, jobId).Status + "\nrunner log " +
-            (RunnerStartLog.Describe(_root) ?? "none") + "\nlocks in " + lockFolder + ": " + locks;
+            LatestRunnerLog() + "\nlocks in " + lockFolder + ": " + locks;
     }
 
     private async Task<CliProcessResult> Cli(string project)

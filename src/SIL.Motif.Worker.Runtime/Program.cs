@@ -66,14 +66,14 @@ internal static class WorkerRuntime
         catch (OutOfMemoryException exception)
         {
             // Shortage of memory is a refusal, never a sign the store is inconsistent.
-            log?.Append("error: " + exception.Message);
+            if (log is not null) log.AppendError(exception);
             InvocationOutput.Notice(NoticeKinds.Error, "error: " + exception.Message);
             return FailureEnvelope.ExitCodeFor(FailureReason.Refused);
         }
         catch (Exception exception)
         {
             // Escaped everything: reported and exited, the way the CLI treats an escaped exception.
-            log?.Append("error: " + exception);
+            log?.AppendError(exception);
             InvocationOutput.Notice(NoticeKinds.Error, "error: " + exception.Message);
             return FailureEnvelope.ExitCodeFor(FailureReason.StoreInconsistent);
         }

@@ -1,8 +1,5 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Jobs;
-using SIL.Motif.Contract.Settings;
-using SIL.Motif.Tests.TestFixtures;
-using SIL.Motif.Worker;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -75,18 +72,5 @@ public sealed class QueueBlockerTests
         Assert.Null(blocker.First);
         Assert.DoesNotContain("ahead of it", text, StringComparison.Ordinal);
         Assert.Contains("No live runner is recorded", text, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AStalledJobWithNoLiveRunnerNamesTheLastRunnerStartLogAndItsLastLines()
-    {
-        using var root = TestTempDirectory.Create("queue-blocker-");
-        using var ambient = AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.WorkerRoot] = root.FullName });
-        RunnerStartLog.Open(root.FullName)!.Append("error: the runner died at start-up");
-
-        var text = QueueBlocker.For([Entry("job-1", "source-index", "live")], "job-1", null).Describe();
-
-        Assert.Contains("Last runner start log", text, StringComparison.Ordinal);
-        Assert.Contains("error: the runner died at start-up", text, StringComparison.Ordinal);
     }
 }

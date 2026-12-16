@@ -1,3 +1,4 @@
+using System.Text;
 using SIL.Motif.Worker;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -8,19 +9,36 @@ namespace SIL.Motif.Tests.Worker;
 public sealed class RunnerStartLogTests
 {
     [Fact]
-    public void ALogIsCappedAndOnlyTheNewestFewStartsAreKept()
+    public void ALogIsCappedInBytesAndOnlyTheNewestFewStartsAreKept()
     {
         using var root = TestTempDirectory.Create("runner-log-");
         for (var start = 0; start < 12; start++)
         {
-            var log = RunnerStartLog.Open(root.FullName)!;
-            for (var line = 0; line < 2000; line++) log.Append("line " + line);
+            var path = RunnerStartLog.Allocate(root.FullName)!;
+            File.WriteAllText(path, "x");
             Thread.Sleep(5);
         }
+        Assert.True(Directory.GetFiles(Path.Combine(root.FullName, "runner-logs")).Length <= 8);
 
-        var files = Directory.GetFiles(Path.Combine(root.FullName, "runner-logs"));
-        Assert.True(files.Length <= 8, files.Length.ToString());
-        Assert.All(files, file => Assert.True(new FileInfo(file).Length <= 8 * 1024));
+        var log = RunnerStartLog.Open(root.FullName)!;
+        for (var line = 0; line < 2000; line++) log.Append("é line " + line);
+
+        Assert.True(new FileInfo(log.Path).Length <= 8 * 1024);
+    }
+
+    [Fact]
+    public void AHugeExceptionStillKeepsItsTypeAndMessageAfterTheLogFilledUp()
+    {
+        using var root = TestTempDirectory.Create("runner-log-");
+        var log = RunnerStartLog.Open(root.FullName)!;
+        for (var line = 0; line < 2000; line++) log.Append("filler " + line);
+
+        log.AppendError(new InvalidOperationException("the real reason " + new string('m', 20_000)));
+
+        var described = RunnerStartLog.Describe(log.Path);
+        Assert.Contains("error: System.InvalidOperationException: the real reason", described);
+        Assert.True(new FileInfo(log.Path).Length <= 8 * 1024);
+        Assert.Matches(@"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", described);
     }
 
     [UnixWorkerLockFact]
@@ -31,13 +49,14 @@ public sealed class RunnerStartLogTests
         var link = Path.Combine(temp.FullName, "link");
         Directory.CreateSymbolicLink(link, real);
         var root = Path.Combine(link, "root");
+        var path = RunnerStartLog.Allocate(root)!;
+        using var named = AmbientEnvironment.Push(new Dictionary<string, string?> { [RunnerStartLog.PathVariable] = path });
 
         var exit = await WorkerRuntime.RunAsync(["--root", root, "--no-parser"]);
 
         Assert.NotEqual(0, exit);
-        var described = RunnerStartLog.Describe(root);
-        Assert.NotNull(described);
-        Assert.Contains("error:", described);
+        var described = RunnerStartLog.Describe(path);
+        Assert.Contains("error: System.ArgumentException", described);
         Assert.Contains("reparse-point", described);
     }
 }

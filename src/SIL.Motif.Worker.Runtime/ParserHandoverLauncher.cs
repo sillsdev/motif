@@ -47,7 +47,7 @@ internal static class ParserHandoverLauncher
             }
             failure = DetachedChild.Start(new ProcessSpec(executable, arguments)
             {
-                Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA"],
+                Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA", RunnerStartLog.PathVariable],
             }, Path.Combine(options.Root, "runner-handover") + ".log");
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or

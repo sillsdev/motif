@@ -1,13 +1,19 @@
 using System.Globalization;
+using System.Text;
 
 namespace SIL.Motif.Worker;
 
 /// <summary>What one runner start wrote about itself, kept under the worker root so a runner that died at start-up leaves a trace.</summary>
 public sealed class RunnerStartLog
 {
+    /// <summary>The environment variable that names the file a launcher chose for this start; unset for a runner started by hand.</summary>
+    public const string PathVariable = "MOTIF_RUNNER_START_LOG";
+
     private const string Folder = "runner-logs";
     private const int KeptFiles = 8;
     private const int CapBytes = 8 * 1024;
+    private const int ErrorReserveBytes = 3 * 1024;
+    private const int MessageBytes = 1024;
     private readonly string _path;
     private long _written;
 
@@ -16,8 +22,8 @@ public sealed class RunnerStartLog
     /// <summary>The file this start writes.</summary>
     public string Path => _path;
 
-    /// <summary>Starts this runner's log and prunes older ones; null when the root cannot be written, as the log is best effort.</summary>
-    public static RunnerStartLog? Open(string root)
+    /// <summary>A new file name for one runner start under <paramref name="root"/>, after pruning older ones; null when the root cannot be written.</summary>
+    public static string? Allocate(string root)
     {
         try
         {
@@ -26,9 +32,9 @@ public sealed class RunnerStartLog
             foreach (var old in new DirectoryInfo(directory).EnumerateFiles("runner-*.log")
                 .OrderByDescending(file => file.LastWriteTimeUtc).Skip(KeptFiles - 1))
                 TryDelete(old.FullName);
-            var name = "runner-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssfff", CultureInfo.InvariantCulture) + "-" +
-                Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".log";
-            return new RunnerStartLog(System.IO.Path.Combine(directory, name));
+            return System.IO.Path.Combine(directory, "runner-" +
+                DateTime.UtcNow.ToString("yyyyMMddTHHmmssfff", CultureInfo.InvariantCulture) + "-" +
+                Guid.NewGuid().ToString("N")[..8] + ".log");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -36,37 +42,63 @@ public sealed class RunnerStartLog
         }
     }
 
-    /// <summary>Adds one line, stopping once the file holds a few kilobytes.</summary>
-    public void Append(string line)
+    /// <summary>The log this process writes: the file its launcher named, else a new one under <paramref name="root"/>; null when none can be written.</summary>
+    public static RunnerStartLog? Open(string root) =>
+        (Environment.GetEnvironmentVariable(PathVariable) is { Length: > 0 } named ? named : Allocate(root)) is { } path
+            ? new RunnerStartLog(path)
+            : null;
+
+    /// <summary>Adds one line, leaving room for the error that may follow.</summary>
+    public void Append(string line) => Write(line, CapBytes - ErrorReserveBytes);
+
+    /// <summary>Adds the exception's type and message, then as much of its stack as fits, truncating rather than dropping.</summary>
+    public void AppendError(Exception exception)
+    {
+        var message = exception.Message.ReplaceLineEndings(" ");
+        Write("error: " + exception.GetType().FullName + ": " + Truncate(message, MessageBytes), CapBytes);
+        if (exception.StackTrace is { } stack) Write("stack: " + stack.ReplaceLineEndings(" / "), CapBytes);
+    }
+
+    private void Write(string line, int limit)
     {
         try
         {
-            var text = DateTime.UtcNow.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) + " " + line + "\n";
-            if (_written + text.Length > CapBytes) return;
+            var prefix = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture) + " ";
+            var room = limit - _written - Encoding.UTF8.GetByteCount(prefix) - 1;
+            if (room <= 0) return;
+            var text = prefix + Truncate(line, (int)room) + "\n";
             File.AppendAllText(_path, text);
-            _written += text.Length;
+            _written += Encoding.UTF8.GetByteCount(text);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The newest start's file and its last lines, or null when no runner has logged under <paramref name="root"/>.</summary>
-    public static string? Describe(string root, int lines = 6)
+    private static string Truncate(string text, int maxBytes)
+    {
+        if (Encoding.UTF8.GetByteCount(text) <= maxBytes) return text;
+        var end = Math.Max(0, maxBytes - 3);
+        while (end > 0 && Encoding.UTF8.GetByteCount(text.AsSpan(0, end)) > maxBytes - 3) end--;
+        return text[..end] + "...";
+    }
+
+    /// <summary>The path and last lines of the one start log <paramref name="path"/>, or what its absence says.</summary>
+    public static string Describe(string path, int lines = 6)
     {
         try
         {
-            var directory = System.IO.Path.Combine(root, Folder);
-            if (!Directory.Exists(directory)) return null;
-            var newest = new DirectoryInfo(directory).EnumerateFiles("runner-*.log")
-                .OrderByDescending(file => file.LastWriteTimeUtc).FirstOrDefault();
-            if (newest is null) return null;
-            var tail = File.ReadAllLines(newest.FullName).TakeLast(lines);
-            return newest.FullName + ": " + string.Join(" | ", tail);
+            if (!File.Exists(path)) return path + " was not created";
+            var tail = File.ReadAllLines(path).TakeLast(lines).ToList();
+            return path + (tail.Count == 0 ? " is empty" : ": " + string.Join(" | ", tail.Select(Shown)));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return path + " could not be read";
         }
     }
+
+    // The error line keeps its type and message; other lines, a stack included, are cut short.
+    private static string Shown(string line) =>
+        line.Contains(" error: ", StringComparison.Ordinal) ? Truncate(line, 1400) : Truncate(line, 240);
 
     private static void TryDelete(string path)
     {
