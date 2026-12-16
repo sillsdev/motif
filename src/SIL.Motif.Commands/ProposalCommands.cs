@@ -1546,7 +1546,7 @@ public static partial class ProposalCommands
             if (!result.Succeeded) return result;
             var detail = result.Value!;
             if (request.Select is not null && content is not null) return ShowIntents(request, detail, content);
-            var meta = BacklogCommands.ProposalMetaReader(database)(detail.ProposalId);
+            var meta = ProposalMetaCommands.ProposalMetaReader(database)(detail.ProposalId);
             detail = detail with
             {
                 Labels = meta.Labels.Count == 0 ? null : meta.Labels,

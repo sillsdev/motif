@@ -23,15 +23,50 @@ public static class MotifIssueFindingKinds
 /// <param name="Message">A sentence naming the records and what was done to show them.</param>
 public sealed record MotifIssueFinding(string Kind, IReadOnlyList<Guid> Issues, string Message);
 
+/// <summary>A write that is refused, with the refusal code a caller shows.</summary>
+public sealed class MotifIssueWriteException(string code, string message, IReadOnlyDictionary<string, string>? facts = null)
+    : Exception(message)
+{
+    public string Code { get; } = code;
+
+    public IReadOnlyDictionary<string, string>? Facts { get; } = facts;
+}
+
 /// <summary>The parsed <c>MotifIssueData</c> block: one <c>key: value</c> per line, keys from <see cref="Keys"/>.</summary>
 public sealed record MotifIssueData(IReadOnlyDictionary<string, string> Values)
 {
+    /// <summary>The keys a block may hold, in the order the writer emits them.</summary>
+    public static readonly IReadOnlyList<string> KeyOrder =
+    [
+        "by", "session", "updated-by", "scope", "wordset", "words", "effect", "rung", "rung-tried", "cites", "question",
+        "labels", "links", "closed-ref", "closed-guide", "closed-by", "closed-utc",
+    ];
+
     /// <summary>The keys a block may hold; anything else is refused, so a typo is never silently kept.</summary>
-    public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
+    public static readonly IReadOnlySet<string> Keys = new HashSet<string>(KeyOrder, StringComparer.Ordinal);
+
+    /// <summary>Writes the block: the keys that have a value, one line each, never repairing or splitting a value.</summary>
+    /// <exception cref="MotifIssueWriteException">A value holds a line break, or a key is not one of <see cref="Keys"/>.</exception>
+    public static string Serialize(IReadOnlyDictionary<string, string> values)
     {
-        "scope", "wordset", "words", "rung", "rung-tried", "cites", "labels", "links",
-        "closed-ref", "closed-guide", "closed-by", "closed-utc", "by", "session", "updated-by",
-    };
+        foreach (var key in values.Keys)
+            if (!Keys.Contains(key))
+                throw new MotifIssueWriteException(RefusalCodes.IssueInvalid, $"'{key}' is not a key an issue's data may hold.");
+        var lines = new List<string>();
+        foreach (var key in KeyOrder)
+        {
+            if (!values.TryGetValue(key, out var value)) continue;
+            var trimmed = value.Trim();
+            if (trimmed.Length == 0) continue;
+            if (trimmed.IndexOfAny(Breaks) >= 0)
+                throw new MotifIssueWriteException(RefusalCodes.IssueValueHasLineBreak,
+                    $"The value of '{key}' holds a line break; an issue's data keeps each value on one line. Put multi-line text in the intent or a comment.");
+            lines.Add($"{key}: {trimmed}");
+        }
+        return string.Join("\n", lines);
+    }
+
+    private static readonly char[] Breaks = ['\n', '\r', '\u2028', '\u2029'];
 
     /// <summary>Parses the block, or says why it cannot; the caller keeps the raw text.</summary>
     public static bool TryParse(string raw, out MotifIssueData data, out string problem)
@@ -97,6 +132,18 @@ public sealed record MotifIssueNode
     public required string Position { get; init; }
 
     public required DateTime Created { get; init; }
+
+    /// <summary>When the record was last changed, as FieldWorks stamps it.</summary>
+    public DateTime Modified { get; init; }
+
+    /// <summary>The paragraphs of the record's Description: the intent, then the closure paragraph when closed.</summary>
+    public IReadOnlyList<string> Description { get; init; } = [];
+
+    /// <summary>The paragraphs of the record's Discussion: dated comments and interpretations.</summary>
+    public IReadOnlyList<string> Discussion { get; init; } = [];
+
+    /// <summary>The paragraphs of the record's Further questions: the open and answered decisions.</summary>
+    public IReadOnlyList<string> Questions { get; init; } = [];
 
     /// <summary>The parsed data block, null when it is malformed.</summary>
     public MotifIssueData? Data { get; init; }
@@ -198,6 +245,10 @@ public static class MotifIssueReader
         public required string Position;
         public long? Pos;
         public required DateTime Created;
+        public DateTime Modified;
+        public IReadOnlyList<string> Description = [];
+        public IReadOnlyList<string> Discussion = [];
+        public IReadOnlyList<string> Questions = [];
         public required string RawData;
         public MotifIssueData? Data;
         public string? DataProblem;
@@ -231,6 +282,10 @@ public static class MotifIssueReader
                 Position = Text(cache, record, fields.Position).Trim(),
                 Pos = long.TryParse(Text(cache, record, fields.Position).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var pos) ? pos : null,
                 Created = record.DateCreated,
+                Modified = record.DateModified,
+                Description = Paragraphs(record.DescriptionOA),
+                Discussion = Paragraphs(record.DiscussionOA),
+                Questions = Paragraphs(record.FurtherQuestionsOA),
                 RawData = data,
             };
             if (!MotifIssueData.TryParse(data, out var parsed, out var problem))
@@ -250,6 +305,9 @@ public static class MotifIssueReader
         }
         return records;
     }
+
+    private static string[] Paragraphs(IStText? text) =>
+        text is null ? [] : text.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents?.Text ?? "").ToArray();
 
     private static string Text(LcmCache cache, IRnGenericRec record, int flid) =>
         cache.DomainDataByFlid.get_StringProp(record.Hvo, flid)?.Text ?? "";
@@ -327,6 +385,10 @@ public static class MotifIssueReader
                 RawParent = record.RawParent,
                 Position = record.Position,
                 Created = record.Created,
+                Modified = record.Modified,
+                Description = record.Description,
+                Discussion = record.Discussion,
+                Questions = record.Questions,
                 RawData = record.RawData,
                 Data = record.Data,
                 DataProblem = record.DataProblem,

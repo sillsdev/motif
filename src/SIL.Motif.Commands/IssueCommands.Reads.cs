@@ -1,0 +1,248 @@
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Host.LcmUtils;
+using System.Globalization;
+using SIL.LCModel;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Store;
+using SIL.Motif.LiveHost.Issues;
+using SIL.Motif.Worker.Store;
+
+namespace SIL.Motif.Commands;
+
+public static partial class IssueCommands
+{
+    /// <summary>One issue with its state, links, roll-up and the Proposals that resolve it.</summary>
+    public static CommandOutcome<IssueResponse> Show(ShowIssueRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var read = ReadTree(request.FwDataPath);
+        if (read.Refusal is { } refusal) return CommandOutcome<IssueResponse>.Refused(refusal);
+        var tree = read.Value!.Tree;
+        if (!ItemPattern.IsMatch(request.ItemId.Trim())) return NotFound<IssueResponse>(request.ItemId);
+        var lookup = tree.FindByNumber(int.Parse(request.ItemId.Trim()[3..], CultureInfo.InvariantCulture));
+        if (lookup.RefusalCode is { } code)
+            return Refused<IssueResponse>(code, FailureReason.Refused,
+                $"{request.ItemId.Trim().ToUpperInvariant()} is held by {lookup.Candidates.Count} records, so it names no one issue until one is renumbered in FieldWorks.", request.ItemId);
+        if (lookup.Issue is not { } node) return NotFound<IssueResponse>(request.ItemId);
+        var view = WithProposals(request.FwDataPath, read.Value.Locator, [IssueViews.Build(tree, node)])[0];
+        return CommandOutcome<IssueResponse>.Success(new IssueResponse(view));
+    }
+
+    /// <summary>A page of issues, filtered, each with the Proposals that resolve it.</summary>
+    public static CommandOutcome<IssueListResponse> List(ListIssuesRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Open && request.Closed) return Invalid<IssueListResponse>("Give open or closed, not both.");
+        var outcome = request.Outcome?.Trim().ToLowerInvariant();
+        if (outcome is not null && !Outcomes.Contains(outcome)) return Invalid<IssueListResponse>("The outcome is done, answered or dropped.");
+        var stage = request.Stage?.Trim().ToLowerInvariant();
+        if (stage is not null && stage != "draft" && stage != "proposed") return Invalid<IssueListResponse>("The stage is draft or proposed.");
+        if (!ResultPaging.TryOffset(request.Cursor, out var offset) || (request.Limit is { } asked && !ResultPaging.IsValid(offset, asked)))
+            return Refused<IssueListResponse>(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+                "The cursor must be the nextCursor a previous page returned and the limit from 1 to 200.");
+        var read = ReadTree(request.FwDataPath);
+        if (read.Refusal is { } refusal) return CommandOutcome<IssueListResponse>.Refused(refusal);
+        var tree = read.Value!.Tree;
+        MotifIssueNode? parent = null;
+        if (request.Parent is not null)
+        {
+            if (!ItemPattern.IsMatch(request.Parent.Trim())) return NotFound<IssueListResponse>(request.Parent);
+            var found = tree.FindByNumber(int.Parse(request.Parent.Trim()[3..], CultureInfo.InvariantCulture));
+            if (found.Issue is not { } p) return NotFound<IssueListResponse>(request.Parent);
+            parent = p;
+        }
+        var views = tree.All.Select(node => IssueViews.Build(tree, node)).ToList();
+        if (stage is not null) views = [.. WithProposals(request.FwDataPath, read.Value.Locator, views)];
+        var blockedBy = request.BlockedBy is { } b && ItemPattern.IsMatch(b) ? b.ToUpperInvariant() : request.BlockedBy?.Trim();
+        var during = request.FoundDuring is { } d && ItemPattern.IsMatch(d) ? d.ToUpperInvariant() : request.FoundDuring?.Trim();
+        var matches = views.Where(view =>
+        {
+            if (request.Open && view.Status != "open") return false;
+            if (request.Closed && view.Status != "closed") return false;
+            if (outcome is not null && view.Outcome != outcome) return false;
+            if (request.Question && !view.Question) return false;
+            if (request.NeedsDecision is not null && !view.Links.Any(link => link.Kind == IssueLinkKinds.NeedsDecision && !link.Cleared &&
+                    (IsAny(request.NeedsDecision) || string.Equals(link.Ref, request.NeedsDecision.Trim(), StringComparison.OrdinalIgnoreCase)))) return false;
+            if (stage is not null && view.Stage != stage) return false;
+            if (request.Label is not null && !view.Labels.Contains(request.Label.Trim(), StringComparer.Ordinal)) return false;
+            if (parent is not null && view.Parent != parent.DisplayId) return false;
+            if (request.Blocked && !view.Blocked) return false;
+            if (blockedBy is not null && !view.Links.Any(link => link.Kind == IssueLinkKinds.BlockedBy && !link.Cleared &&
+                    string.Equals(link.Ref, blockedBy, StringComparison.OrdinalIgnoreCase))) return false;
+            if (during is not null && !view.Links.Any(link => link.Kind == IssueLinkKinds.FoundDuring &&
+                    string.Equals(link.Ref, during, StringComparison.OrdinalIgnoreCase))) return false;
+            return true;
+        }).ToList();
+        var warnings = tree.Findings.Take(5).Select(finding => finding.Message).ToList();
+        var window = WithProposals(request.FwDataPath, read.Value.Locator, [.. matches.Skip(offset).Take(request.Limit ?? ResultPaging.MaxLimit)]);
+        IssueListResponse Cut(int rows)
+        {
+            var page = window.Take(rows).ToList();
+            return new IssueListResponse(page, matches.Count, ResultPaging.NextCursor(offset, page.Count, matches.Count), warnings.Count == 0 ? null : warnings);
+        }
+        return CommandOutcome<IssueListResponse>.Success(request.Limit is { } limit ? Cut(limit) : ReadBudget.Fit(ResultPaging.MaxLimit, Cut));
+    }
+
+    /// <summary>The issues of a project as saved, for a caller that checks an id: null when the project cannot be read.</summary>
+    internal static MotifIssueTree? TryReadTree(ProjectLocator project)
+    {
+        try
+        {
+            return ProjectReadCache.ReadSaved(project, (_, cache) => MotifIssueReader.Read(cache));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record TreeRead(MotifIssueTree Tree, ProjectLocator Locator);
+
+    private static CommandOutcome<TreeRead> ReadTree(string fwDataPath)
+    {
+        var located = ProjectStoreCommand.LocateProject(fwDataPath ?? "");
+        if (!located.Succeeded) return CommandOutcome<TreeRead>.Refused(located.Refusal!);
+        try
+        {
+            var tree = ProjectReadCache.ReadSaved(located.Value!, (_, cache) => MotifIssueReader.Read(cache));
+            return CommandOutcome<TreeRead>.Success(new TreeRead(tree, located.Value!));
+        }
+        catch (ProjectStartupBusyException failure)
+        {
+            return CommandOutcome<TreeRead>.Refused(failure.ToRefusal());
+        }
+    }
+
+    // Adds each resolving Proposal's state, Trial and Apply record from the store.
+    private static IReadOnlyList<IssueView> WithProposals(string fwDataPath, ProjectLocator project, IReadOnlyList<IssueView> views)
+    {
+        var ids = views.SelectMany(view => view.Links).Where(link => link.Kind == IssueLinkKinds.Resolves)
+            .Select(link => link.Ref).ToHashSet(StringComparer.Ordinal);
+        var items = new Dictionary<string, IssueProposalItem>(StringComparer.Ordinal);
+        if (ids.Count > 0)
+        {
+            var read = ProjectStoreCommand.ReadExisting(fwDataPath, CommandOutcome<string>.Success(""), (database, _) =>
+            {
+                var repository = new ProposalRepository(database);
+                var trials = Trials.LatestForAll(database, project, null, ids.Contains, null);
+                var applied = ProposalAppliedRecord.ReadAppliedLog(database, ids.Contains);
+                foreach (var id in ids)
+                {
+                    ProposalRecord record;
+                    try { record = repository.Get(CanonicalId.Parse(id)); }
+                    catch (KeyNotFoundException) { continue; }
+                    var trial = trials.GetValueOrDefault(id);
+                    var log = applied.TryGetValue(id, out var entry) ? ((string By, string Utc, string Mode)?)entry : null;
+                    items[id] = new IssueProposalItem(id, record.DraftName, record.Label, StateOf(record.Status), record.Status,
+                        TrialStanding.Of(trial), trial?.JobId, trial?.CompletedUtc, log?.By, log?.Utc, log?.Mode);
+                }
+                return CommandOutcome<string>.Success("");
+            });
+            _ = read;
+        }
+        return views.Select(view =>
+        {
+            var proposals = view.Links.Where(link => link.Kind == IssueLinkKinds.Resolves)
+                .Select(link => items.GetValueOrDefault(link.Ref)).OfType<IssueProposalItem>().ToList();
+            var stage = view.Status != "open" ? null
+                : proposals.Any(p => p.State == "proposal") ? "proposed" : proposals.Any(p => p.State == "draft") ? "draft" : null;
+            return view with { Proposals = proposals, Stage = stage };
+        }).ToList();
+    }
+
+    private static string StateOf(string status) => ProposalLifecycle.Parse(status) switch
+    {
+        null => "draft",
+        ProposalStatus.Proposed or ProposalStatus.Deferred => "proposal",
+        ProposalStatus.Applied => ProposalLifecycle.ToWire(ProposalStatus.Applied),
+        _ => "discarded",
+    };
+}
+
+/// <summary>Turns a stored issue into the view a caller reads.</summary>
+internal static class IssueViews
+{
+    internal static IssueView Build(MotifIssueTree tree, MotifIssueNode node)
+    {
+        var byGuid = tree.All.ToDictionary(n => n.Guid);
+        string Show(string target) => Guid.TryParse(target, out var guid) && byGuid.TryGetValue(guid, out var found) ? found.DisplayId : target;
+        var closed = MotifIssueStatuses.IsClosed(node.Status);
+        var outcome = closed ? node.Status : null;
+        var links = new List<IssueLinkItem>();
+        foreach (var token in IssueCommands.LinkTokens(node))
+        {
+            var (kind, target) = IssueCommands.SplitToken(token);
+            switch (kind)
+            {
+                case IssueLinkKinds.BlockedBy:
+                    var blocker = Guid.TryParse(target, out var blockerGuid) ? byGuid.GetValueOrDefault(blockerGuid) : null;
+                    links.Add(new IssueLinkItem(kind, Show(target), blocker is null, null, blocker is not null && MotifIssueStatuses.IsClosed(blocker.Status), null));
+                    break;
+                case IssueLinkKinds.FoundDuring:
+                case IssueLinkKinds.FollowUpOf:
+                    links.Add(new IssueLinkItem(kind, Show(target), !Guid.TryParse(target, out var g) || !byGuid.ContainsKey(g), null, false, null));
+                    break;
+                case IssueLinkKinds.ResolvedBy:
+                    links.Add(new IssueLinkItem(IssueLinkKinds.Resolves, target, false, null, false, null));
+                    break;
+                case IssueLinkKinds.NeedsDecision:
+                    links.Add(new IssueLinkItem(kind, target, false, Paragraph(node.Questions, $"Needs {target}: "), false, null));
+                    break;
+                case IssueLinkKinds.Decided:
+                    links.Add(new IssueLinkItem(IssueLinkKinds.NeedsDecision, target, false, Paragraph(node.Questions, $"Needs {target}: "), true,
+                        Paragraph(node.Questions, $"Decided by {target}: ")));
+                    break;
+                default:
+                    links.Add(new IssueLinkItem(kind, target, false, null, false, null));
+                    break;
+            }
+        }
+        var blocked = !closed && links.Any(link => link.Kind == IssueLinkKinds.BlockedBy && !link.Cleared);
+        var children = node.Children;
+        IssueRollup? rollup = null;
+        if (children.Count > 0)
+        {
+            var done = children.Count(c => c.Status == MotifIssueStatuses.Done);
+            var answered = children.Count(c => c.Status == MotifIssueStatuses.Answered);
+            var dropped = children.Count(c => c.Status == MotifIssueStatuses.Dropped);
+            var open = children.Count(c => !MotifIssueStatuses.IsClosed(c.Status));
+            var blockedChildren = children.Count(c => !MotifIssueStatuses.IsClosed(c.Status) && IssueCommands.LinkTokens(c).Any(t =>
+                IssueCommands.SplitToken(t) is (IssueLinkKinds.BlockedBy, var linked) &&
+                !(Guid.TryParse(linked, out var lg) && byGuid.TryGetValue(lg, out var lb) && MotifIssueStatuses.IsClosed(lb.Status))));
+            var text = $"{done} of {children.Count} done" + (answered > 0 ? $", {answered} answered" : "") +
+                (dropped > 0 ? $", {dropped} dropped" : "") + (blockedChildren > 0 ? $", {blockedChildren} blocked" : "");
+            rollup = new IssueRollup(children.Count, done, answered, dropped, open, blockedChildren, text);
+        }
+        var closure = node.Description.FirstOrDefault(p => p.StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal));
+        var closureText = closure is null ? null : closure.IndexOf("): ", StringComparison.Ordinal) is var at and >= 0 ? closure[(at + 3)..] : null;
+        var intent = string.Join("\n", node.Description.Where(p => !p.StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal)));
+        var data = node.Data?.Values ?? new Dictionary<string, string>();
+        var siblings = node.ParentGuid is { } up && byGuid.TryGetValue(up, out var parent) ? parent.Children : tree.Roots;
+        var closedRef = data.GetValueOrDefault("closed-ref") is { } cr ? IssueCommands.SplitToken(cr) : default;
+        var effect = data.GetValueOrDefault("effect");
+        var created = data.GetValueOrDefault("by") ?? "unknown";
+        return new IssueView(node.DisplayId, node.Title, intent.Length == 0 ? null : intent, data.GetValueOrDefault("scope"),
+            data.GetValueOrDefault("wordset"),
+            IssueCommands.Split(node, "words", ',').Select(word => new IssueWordItem(word, effect)).ToList(), effect,
+            int.TryParse(data.GetValueOrDefault("rung"), out var rung) ? rung : null,
+            IssueCommands.Split(node, "rung-tried", ',').Select(t => int.TryParse(t, out var n) ? n : 0).Where(n => n > 0).ToList(),
+            data.GetValueOrDefault("cites") is { } cites ? cites.Split(" | ", StringSplitOptions.RemoveEmptyEntries) : [],
+            data.ContainsKey("question") || links.Any(link => link.Kind == IssueLinkKinds.NeedsDecision),
+            node.ParentGuid is { } pg && byGuid.TryGetValue(pg, out var pn) ? pn.DisplayId : null,
+            Math.Max(1, siblings.ToList().FindIndex(s => s.Guid == node.Guid) + 1),
+            IssueCommands.Split(node, "labels", ','), closed ? "closed" : "open", null, outcome, blocked,
+            node.Status == MotifIssueStatuses.Answered ? closureText : null,
+            node.Status == MotifIssueStatuses.Dropped ? closureText : null, data.GetValueOrDefault("closed-guide"),
+            closedRef.Kind == "superseded-by" ? Show(closedRef.Target) : null, closedRef.Kind == "merged-into" ? Show(closedRef.Target) : null,
+            links, children.Select(c => c.DisplayId).ToList(), rollup, created, data.GetValueOrDefault("session"),
+            node.Created.ToString("O", CultureInfo.InvariantCulture), data.GetValueOrDefault("updated-by") ?? created,
+            node.Modified.ToString("O", CultureInfo.InvariantCulture), node.Guid.ToString(), node.Discussion);
+    }
+
+    private static string? Paragraph(IReadOnlyList<string> paragraphs, string prefix) =>
+        paragraphs.FirstOrDefault(p => p.StartsWith(prefix, StringComparison.Ordinal)) is { } found ? found[prefix.Length..] : null;
+}

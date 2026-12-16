@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "issue show",
+  "slug": "issue-show",
+  "title": "Show one issue",
+  "description": "Shows one issue with its state, parent, labels, links, notes, the roll-up of its parts and each Proposal that resolves it.",
+  "usage": [
+    "Usage: motif issue show \u003CBI-n\u003E --project \u003Cfwdata\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/issue-show/"
+}

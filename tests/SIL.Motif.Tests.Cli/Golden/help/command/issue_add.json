@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "issue add",
+  "slug": "issue-add",
+  "title": "Add an issue",
+  "description": "Adds an issue to the FieldWorks project: a change to make or, with --question, a question to answer. It returns the next BI-n number. One undo in FieldWorks takes it back.",
+  "usage": [
+    "Usage: motif issue add --project \u003Cfwdata\u003E --title \u003Ctext\u003E [--intent \u003Ctext\u003E] [--parent \u003CBI-n\u003E [--at \u003Cn\u003E]] [--scope \u003Ctext\u003E] [--word-set \u003Cid\u003E] [--words \u003Cw,...\u003E] [--effect gain|change|lose] [--rung \u003Cn\u003E] [--guide \u003Csection-id\u003E] [--label \u003Cl,...\u003E] [--blocked-by \u003CBI-n|ref,...\u003E] [--cite \u003Ctext\u003E] [--question] [--interpretation \u003Ctext\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/issue-add/"
+}

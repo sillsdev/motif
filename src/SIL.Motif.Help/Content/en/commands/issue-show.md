@@ -1,0 +1,15 @@
+# Show one issue
+
+Shows one issue with its state, parent, labels, links, notes, the roll-up of its parts and each Proposal that resolves it.
+
+## Example
+
+```text
+motif issue show BI-12 --project <fwdata>
+```
+
+Each Proposal that resolves the issue shows its state (draft, proposal, applied or discarded) and its latest Trial. A needs-decision link shows the role and the question; once answered it shows the answer. A blocked issue names what blocks it, and the block clears when the blocker is closed. A number held by two records is refused with `issue.ambiguous`.
+
+## Related commands
+
+- [List issues](cmd:issue%20list) and [show one](cmd:issue%20show).

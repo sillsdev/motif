@@ -21,7 +21,7 @@ Each Proposal carries its label, status and group: **WaitingForYou** (a complete
 
 `--applied` lists only applied Proposals, and each card carries `appliedComposers`: one row per composer that made changes, with the `changeIds` it recorded and the `objectIds` it changed. `--composer <verb>` (which implies `--applied`) lists only the Proposals that verb made changes in, with only that verb's row. It takes the verb a person typed: a `compose-*` verb, or `import` for a record import. A verb no applied Proposal used returns an empty list; a name that is no composer verb is refused with `proposal.unknown-composer`, which lists the valid names. `--composer unknown` lists Proposals whose changes no verb is recorded for: every Proposal applied before composers were kept, and pending-change edits, which have no single verb. `--applied` and `--composer` do not go with `--status` other than `applied`. In the MCP tool `motif_proposals` they are `applied` and `composer`.
 
-`--label <label>` (MCP `label`) lists only the Proposals carrying that Backlog label; a label no Proposal carries lists none. Each card carries its `labels` and its own `links` when it has any, put there by `proposal label add` and `proposal link`.
+`--label <label>` (MCP `label`) lists only the Proposals carrying that label; a label no Proposal carries lists none. Each card carries its `labels` and its own `links` when it has any, put there by `proposal label add` and `proposal link`.
 
 A stored Proposal or Draft whose content cannot be read is left out of the list and named in `unreadable`, with its id, its label when it has one, its draft name when it is a Draft, and why. Motif does not change or delete it. The window says how many could not be read and names them.
 

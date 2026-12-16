@@ -1,0 +1,514 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using SIL.LCModel;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.LiveHost.Issues;
+using SIL.Motif.Worker.Store;
+using SIL.Motif.Contract.Settings;
+
+namespace SIL.Motif.Commands;
+
+/// <summary>
+/// Issues and epics: Notebook records in the FieldWorks project (ADR 0047). Each write is one undoable unit of work on the
+/// project, refused while FieldWorks holds it; an agent's write carries a comment saying how it read the request.
+/// </summary>
+public static partial class IssueCommands
+{
+    private static readonly Regex ItemPattern = new(@"^BI-\d+$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static readonly Regex GuidePattern = new(@"^GDR-\d+$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static readonly string[] Effects = ["gain", "change", "lose"];
+    private static readonly string[] Outcomes = ["done", "answered", "dropped"];
+    private const string CiteSeparator = " | ";
+
+    // ---- Writes -------------------------------------------------------------------------------------------------
+
+    /// <summary>Adds an issue, with its parent, labels and links, and returns it.</summary>
+    public static CommandOutcome<IssueResponse> Add(AddIssueRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.Title)) return Invalid<IssueResponse>("An issue needs a title.");
+        if (request.Effect is not null && !Effects.Contains(request.Effect.Trim().ToLowerInvariant()))
+            return Invalid<IssueResponse>("The effect is gain, change or lose.");
+        if (request.Rung is < 1) return Invalid<IssueResponse>("The rung counts from 1.");
+        if (request.At is < 1) return Invalid<IssueResponse>("The position counts from 1.");
+        if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
+            return Invalid<IssueResponse>("A Guide section id looks like GDR-48.");
+        if (BadLabel(Names(request.Labels)) is { } badLabel) return badLabel.As<IssueResponse>();
+        if (request.Cites?.FirstOrDefault(c => c.Contains(CiteSeparator, StringComparison.Ordinal)) is { } badCite)
+            return Invalid<IssueResponse>($"A citation may not contain '{CiteSeparator}': {badCite}");
+        if (NeedsInterpretation(request.Interpretation) is { } needs) return needs.As<IssueResponse>();
+        return Write(request.FwDataPath, "Add Motif issue", editor =>
+        {
+            Guid? parent = null;
+            if (request.Parent is not null) parent = editor.Find(request.Parent).Guid;
+            var links = new List<string>();
+            foreach (var reference in Names(request.BlockedBy)) links.Add("blocked-by=" + LinkTarget(editor, reference));
+            if (request.Guide is not null) links.Add("guide=" + request.Guide.Trim().ToUpperInvariant());
+            var data = new Dictionary<string, string>(StringComparer.Ordinal);
+            Put(data, "scope", Clean(request.Scope));
+            Put(data, "wordset", Clean(request.WordSet));
+            Put(data, "words", Join(Names(request.Words).Select(OutputText.Nfd).ToList(), ", "));
+            Put(data, "effect", request.Effect?.Trim().ToLowerInvariant());
+            Put(data, "rung", request.Rung?.ToString(CultureInfo.InvariantCulture));
+            Put(data, "cites", Join(request.Cites?.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).ToList(), CiteSeparator));
+            Put(data, "question", request.Question ? "yes" : null);
+            Put(data, "labels", Join(Names(request.Labels), ", "));
+            Put(data, "links", Join(links, ", "));
+            var by = CallerIdentity.Creator;
+            var created = editor.Add(new MotifIssueNew(request.Title, Clean(request.Intent), parent, request.At, by, Session(), data));
+            Record(editor, created.Guid, request.Interpretation, by);
+            return Shown(editor, created.Guid, $"Added {created.DisplayId}.");
+        });
+    }
+
+    /// <summary>Changes an issue's title, intent, scope, rung, parent or place.</summary>
+    public static CommandOutcome<IssueResponse> Edit(EditIssueRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Title is not null && string.IsNullOrWhiteSpace(request.Title)) return Invalid<IssueResponse>("The title cannot be empty.");
+        if (request.Parent is not null && request.NoParent) return Invalid<IssueResponse>("Give a parent or no-parent, not both.");
+        if (request.Rung is < 1 || request.At is < 1) return Invalid<IssueResponse>("The rung and the position count from 1.");
+        if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
+            return Invalid<IssueResponse>("A Guide section id looks like GDR-48.");
+        if (NeedsInterpretation(request.Interpretation) is { } needs) return needs.As<IssueResponse>();
+        return Write(request.FwDataPath, "Edit Motif issue", editor =>
+        {
+            var node = editor.Find(request.ItemId);
+            Mine(node);
+            var by = CallerIdentity.Creator;
+            var data = new Dictionary<string, string?>(StringComparer.Ordinal);
+            if (request.Scope is not null) data["scope"] = Clean(request.Scope);
+            if (request.Rung is not null) data["rung"] = request.Rung.Value.ToString(CultureInfo.InvariantCulture);
+            if (request.Guide is not null)
+            {
+                var links = LinkTokens(node);
+                var token = "guide=" + request.Guide.Trim().ToUpperInvariant();
+                if (!links.Contains(token, StringComparer.Ordinal)) links.Add(token);
+                data["links"] = Join(links, ", ");
+            }
+            editor.Edit(node.Guid, request.Title, request.Intent, data, by);
+            if (request.Parent is not null || request.NoParent || request.At is not null)
+                editor.Move(node.Guid, request.Parent is null ? null : editor.Find(request.Parent).Guid,
+                    request.Parent is not null || request.NoParent, request.At);
+            Record(editor, node.Guid, request.Interpretation, by);
+            return Shown(editor, node.Guid, $"Changed {node.DisplayId}.");
+        });
+    }
+
+    /// <summary>Closes an issue as Done, Answered or Dropped.</summary>
+    public static CommandOutcome<IssueResponse> Close(CloseIssueRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var chosen = new[] { request.Done, !string.IsNullOrWhiteSpace(request.Answer), !string.IsNullOrWhiteSpace(request.Drop) }.Count(on => on);
+        if (chosen == 0)
+            return Refused<IssueResponse>(RefusalCodes.IssueCloseOutcomeRequired, FailureReason.InvalidArgument,
+                "Closing needs an outcome: --done, --answer TEXT [--guide <section-id>] or --drop REASON [--superseded-by | --merged-into BI-n].");
+        if (chosen > 1) return Invalid<IssueResponse>("Give one outcome: done, an answer or a drop reason.");
+        var dropping = !string.IsNullOrWhiteSpace(request.Drop);
+        if (!dropping && (request.SupersededBy is not null || request.MergedInto is not null || request.Cascade))
+            return Invalid<IssueResponse>("Superseded-by, merged-into and cascade go with a drop.");
+        if (request.Guide is not null && string.IsNullOrWhiteSpace(request.Answer))
+            return Invalid<IssueResponse>("A Guide section goes with an answer.");
+        if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
+            return Invalid<IssueResponse>("A Guide section id looks like GDR-48.");
+        if (request.SupersededBy is not null && request.MergedInto is not null)
+            return Invalid<IssueResponse>("Give superseded-by or merged-into, not both.");
+        if (NeedsInterpretation(request.Interpretation) is { } needs) return needs.As<IssueResponse>();
+        return Write(request.FwDataPath, "Close Motif issue", editor =>
+        {
+            var node = editor.Find(request.ItemId);
+            Mine(node);
+            string? refKind = null;
+            Guid? refIssue = null;
+            if ((request.SupersededBy ?? request.MergedInto) is { } other)
+            {
+                var target = editor.Find(other);
+                if (target.Guid == node.Guid) throw new MotifIssueWriteException(RefusalCodes.IssueInvalid, "An issue cannot replace itself.");
+                (refKind, refIssue) = (request.SupersededBy is not null ? "superseded-by" : "merged-into", target.Guid);
+            }
+            var openChildren = node.Children.Where(child => !MotifIssueStatuses.IsClosed(child.Status)).ToList();
+            if (openChildren.Count > 0 && !(dropping && request.Cascade))
+                throw new MotifIssueWriteException(RefusalCodes.IssueParentOpenChild,
+                    $"{node.DisplayId} has {openChildren.Count} open {(openChildren.Count == 1 ? "child" : "children")} " +
+                    $"({string.Join(", ", openChildren.Take(5).Select(child => child.DisplayId))}). Close or move them first" +
+                    (dropping ? ", or drop them with it using cascade." : "."),
+                    new Dictionary<string, string> { ["itemId"] = node.DisplayId });
+            var by = CallerIdentity.Creator;
+            if (dropping && request.Cascade)
+                foreach (var child in Descendants(node).Where(d => !MotifIssueStatuses.IsClosed(d.Status)))
+                    editor.Close(child.Guid, MotifIssueStatuses.Dropped, request.Drop!.Trim() + $" (dropped with {node.DisplayId})", null, null, null, by);
+            if (request.Done) editor.Close(node.Guid, MotifIssueStatuses.Done, null, null, null, null, by);
+            else if (dropping) editor.Close(node.Guid, MotifIssueStatuses.Dropped, request.Drop!.Trim(), null, refKind, refIssue, by);
+            else editor.Close(node.Guid, MotifIssueStatuses.Answered, request.Answer!.Trim(), request.Guide?.Trim().ToUpperInvariant(), null, null, by);
+            Record(editor, node.Guid, request.Interpretation, by);
+            return Shown(editor, node.Guid, $"Closed {node.DisplayId}.");
+        });
+    }
+
+    /// <summary>Puts labels on an issue.</summary>
+    public static CommandOutcome<IssueResponse> AddLabels(AddIssueLabelRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var labels = Names(request.Labels);
+        if (labels.Count == 0) return Invalid<IssueResponse>("Name at least one label.");
+        if (BadLabel(labels) is { } bad) return bad.As<IssueResponse>();
+        if (NeedsInterpretation(request.Interpretation) is { } needs) return needs.As<IssueResponse>();
+        return Write(request.FwDataPath, "Label Motif issue", editor =>
+        {
+            var node = editor.Find(request.ItemId);
+            Mine(node);
+            var by = CallerIdentity.Creator;
+            var held = Split(node, "labels", ',');
+            editor.ChangeData(node.Guid, values => values["labels"] = Join(held.Concat(labels).Distinct(StringComparer.Ordinal).ToList(), ", ") ?? "", by);
+            Record(editor, node.Guid, request.Interpretation, by);
+            return Shown(editor, node.Guid, $"Labelled {node.DisplayId}.");
+        });
+    }
+
+    /// <summary>Takes labels off an issue.</summary>
+    public static CommandOutcome<IssueResponse> RemoveLabels(RemoveIssueLabelRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var labels = Names(request.Labels);
+        if (labels.Count == 0) return Invalid<IssueResponse>("Name at least one label.");
+        if (NeedsInterpretation(request.Interpretation) is { } needs) return needs.As<IssueResponse>();
+        return Write(request.FwDataPath, "Unlabel Motif issue", editor =>
+        {
+            var node = editor.Find(request.ItemId);
+            Mine(node);
+            var by = CallerIdentity.Creator;
+            var kept = Split(node, "labels", ',').Where(label => !labels.Contains(label, StringComparer.Ordinal)).ToList();
+            editor.ChangeData(node.Guid, values =>
+            {
+                if (kept.Count == 0) values.Remove("labels");
+                else values["labels"] = Join(kept, ", ")!;
+            }, by);
+            Record(editor, node.Guid, request.Interpretation, by);
+            return Shown(editor, node.Guid, $"Unlabelled {node.DisplayId}.");
+        });
+    }
+
+    /// <summary>Links an issue to a blocker, an issue or Proposal it was found during, one it follows up, a resolving Proposal, a Guide section or a role that must decide.</summary>
+    public static CommandOutcome<IssueResponse> Link(LinkIssueRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var given = Given(request.BlockedBy, request.FoundDuring, request.FollowUpOf, request.ResolvedBy, request.Guide, request.NeedsDecision);
+        if (given.Count != 1)
+            return Invalid<IssueResponse>("Give one link: blocked-by, found-during, follow-up-of, resolved-by, guide or needs-decision.");
+        var (kind, value) = (given[0].Kind, given[0].Value.Trim());
+        if (kind == IssueLinkKinds.NeedsDecision && string.IsNullOrWhiteSpace(request.Question))
+            return Invalid<IssueResponse>("A needs-decision link names a role and the question it decides.");
+        if (kind == IssueLinkKinds.Guide && !GuidePattern.IsMatch(value)) return Invalid<IssueResponse>("A Guide section id looks like GDR-48.");
+        if (value.Contains(',') || value.Any(char.IsWhiteSpace) && kind != IssueLinkKinds.NeedsDecision)
+            return Invalid<IssueResponse>("A link target is one word with no commas.");
+        if (NeedsInterpretation(request.Interpretation) is { } needs) return needs.As<IssueResponse>();
+        string? proposalId = null;
+        if (kind == IssueLinkKinds.ResolvedBy || kind == IssueLinkKinds.FoundDuring && !ItemPattern.IsMatch(value))
+        {
+            proposalId = FindProposal(request.FwDataPath, value);
+            if (proposalId is null && (kind == IssueLinkKinds.ResolvedBy || !LooksExternal(value))) return NotFound<IssueResponse>(value);
+        }
+        return Write(request.FwDataPath, "Link Motif issue", editor =>
+        {
+            var node = editor.Find(request.ItemId);
+            Mine(node);
+            var by = CallerIdentity.Creator;
+            string token;
+            switch (kind)
+            {
+                case IssueLinkKinds.BlockedBy:
+                    var blocker = ItemPattern.IsMatch(value) ? editor.Find(value) : null;
+                    if (blocker is not null && (blocker.Guid == node.Guid || BlockerChainReaches(editor.Tree, blocker.Guid, node.Guid)))
+                        throw new MotifIssueWriteException(RefusalCodes.IssueCycle,
+                            $"{blocker.DisplayId} is blocked by {node.DisplayId}, directly or through other issues, so it cannot block it.",
+                            new Dictionary<string, string> { ["itemId"] = node.DisplayId });
+                    token = "blocked-by=" + (blocker is null ? value : blocker.Guid.ToString());
+                    break;
+                case IssueLinkKinds.FoundDuring:
+                    token = "found-during=" + (ItemPattern.IsMatch(value) ? editor.Find(value).Guid.ToString() : proposalId ?? value);
+                    break;
+                case IssueLinkKinds.FollowUpOf:
+                    token = "follow-up-of=" + editor.Find(value).Guid;
+                    break;
+                case IssueLinkKinds.ResolvedBy:
+                    if (MotifIssueStatuses.IsClosed(node.Status))
+                        throw new MotifIssueWriteException(RefusalCodes.IssueAlreadyClosed,
+                            $"{node.DisplayId} is already closed as {node.Status}. Add a new issue that is a follow-up of it instead.",
+                            new Dictionary<string, string> { ["itemId"] = node.DisplayId });
+                    token = "resolved-by=" + proposalId;
+                    break;
+                case IssueLinkKinds.Guide:
+                    token = "guide=" + value.ToUpperInvariant();
+                    break;
+                default:
+                    token = "needs-decision=" + value;
+                    break;
+            }
+            var tokens = LinkTokens(node);
+            if (!tokens.Contains(token, StringComparer.Ordinal))
+            {
+                tokens.Add(token);
+                editor.ChangeData(node.Guid, values => values["links"] = Join(tokens, ", ")!, by);
+                if (kind == IssueLinkKinds.NeedsDecision) editor.Question(node.Guid, $"Needs {value}: {request.Question!.Trim()}");
+            }
+            Record(editor, node.Guid, request.Interpretation, by);
+            return Shown(editor, node.Guid, kind == IssueLinkKinds.NeedsDecision ? $"{node.DisplayId} needs a decision from {value}." : $"Linked {node.DisplayId}.");
+        });
+    }
+
+    /// <summary>Removes a link; for a needs-decision link, records the decision.</summary>
+    public static CommandOutcome<IssueResponse> Unlink(UnlinkIssueRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var given = Given(request.BlockedBy, request.FoundDuring, request.FollowUpOf, request.ResolvedBy, request.Guide, request.NeedsDecision);
+        if (given.Count != 1)
+            return Invalid<IssueResponse>("Give one link to remove: blocked-by, found-during, follow-up-of, resolved-by, guide or needs-decision.");
+        var (kind, value) = (given[0].Kind, given[0].Value.Trim());
+        if (NeedsInterpretation(request.Interpretation) is { } needs) return needs.As<IssueResponse>();
+        return Write(request.FwDataPath, "Unlink Motif issue", editor =>
+        {
+            var node = editor.Find(request.ItemId);
+            Mine(node);
+            var by = CallerIdentity.Creator;
+            var tokens = LinkTokens(node);
+            var tree = editor.Tree;
+            bool Matches(string token)
+            {
+                var (tokenKind, target) = SplitToken(token);
+                if (tokenKind != kind) return false;
+                if (kind == IssueLinkKinds.NeedsDecision) return IsAny(value) || string.Equals(target, value, StringComparison.OrdinalIgnoreCase);
+                var shown = Guid.TryParse(target, out var guid) && tree.All.FirstOrDefault(n => n.Guid == guid) is { } linked ? linked.DisplayId : target;
+                return string.Equals(shown, value, StringComparison.OrdinalIgnoreCase) || string.Equals(target, value, StringComparison.OrdinalIgnoreCase);
+            }
+            var hits = tokens.Where(Matches).ToList();
+            if (hits.Count == 0) throw new MotifIssueWriteException(RefusalCodes.IssueNotFound, $"'{kind} {value}' was not found.");
+            foreach (var hit in hits)
+            {
+                var index = tokens.IndexOf(hit);
+                if (kind == IssueLinkKinds.NeedsDecision)
+                {
+                    var role = SplitToken(hit).Target;
+                    tokens[index] = "decided=" + role;
+                    editor.Question(node.Guid, $"Decided by {role}: {Clean(request.Answer) ?? "decided"}");
+                }
+                else tokens.RemoveAt(index);
+            }
+            editor.ChangeData(node.Guid, values =>
+            {
+                if (tokens.Count == 0) values.Remove("links");
+                else values["links"] = Join(tokens, ", ")!;
+            }, by);
+            Record(editor, node.Guid, request.Interpretation, by);
+            return Shown(editor, node.Guid, $"Unlinked {node.DisplayId}.");
+        });
+    }
+
+    /// <summary>Adds a dated comment to any issue; the comment is its own record of what the caller meant.</summary>
+    public static CommandOutcome<IssueResponse> Comment(CommentIssueRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.Text)) return Invalid<IssueResponse>("A comment needs text.");
+        return Write(request.FwDataPath, "Comment on Motif issue", editor =>
+        {
+            var node = editor.Find(request.ItemId);
+            editor.Comment(node.Guid, CallerIdentity.IsAgent ? "Interpretation" : "Comment", CallerIdentity.Creator, request.Text);
+            return Shown(editor, node.Guid, $"Commented on {node.DisplayId}.");
+        });
+    }
+
+    // ---- Shared helpers -----------------------------------------------------------------------------------------
+
+    private static Refusal? NeedsInterpretation(string? interpretation) =>
+        CallerIdentity.IsAgent && string.IsNullOrWhiteSpace(interpretation)
+            ? new Refusal(RefusalCodes.IssueInterpretationRequired, FailureReason.InvalidArgument,
+                "An agent's write to an issue needs an interpretation: how you read the request and what you did, in one or two sentences.")
+            : null;
+
+    // An agent changes only issues it filed; a person may change any.
+    private static void Mine(MotifIssueNode node)
+    {
+        if (!CallerIdentity.IsAgent) return;
+        var creator = node.Data?.Values.GetValueOrDefault("by");
+        if (string.Equals(creator, CallerIdentity.Creator, StringComparison.Ordinal)) return;
+        throw new MotifIssueWriteException(RefusalCodes.IssueNotYours,
+            $"{node.DisplayId} was filed by {creator ?? "someone not recorded"}, not by this caller. An agent changes only its own issues; add a comment with issue comment, or ask the person.",
+            new Dictionary<string, string> { ["itemId"] = node.DisplayId, ["creator"] = creator ?? "" });
+    }
+
+    private static void Record(MotifIssueEditor editor, Guid issue, string? interpretation, string by)
+    {
+        if (!string.IsNullOrWhiteSpace(interpretation)) editor.Comment(issue, "Interpretation", by, interpretation);
+    }
+
+    private static string LinkTarget(MotifIssueEditor editor, string reference) =>
+        ItemPattern.IsMatch(reference) ? editor.Find(reference).Guid.ToString() : reference;
+
+    private static IEnumerable<MotifIssueNode> Descendants(MotifIssueNode node) =>
+        node.Children.SelectMany(child => new[] { child }.Concat(Descendants(child)));
+
+    private static bool BlockerChainReaches(MotifIssueTree tree, Guid from, Guid target)
+    {
+        var byGuid = tree.All.ToDictionary(n => n.Guid);
+        var seen = new HashSet<Guid>();
+        var stack = new Stack<Guid>([from]);
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            if (!seen.Add(current) || !byGuid.TryGetValue(current, out var node)) continue;
+            foreach (var token in LinkTokens(node))
+            {
+                var (kind, linked) = SplitToken(token);
+                if (kind != IssueLinkKinds.BlockedBy || !Guid.TryParse(linked, out var next)) continue;
+                if (next == target) return true;
+                stack.Push(next);
+            }
+        }
+        return false;
+    }
+
+    internal static List<string> LinkTokens(MotifIssueNode node) => Split(node, "links", ',');
+
+    internal static (string Kind, string Target) SplitToken(string token)
+    {
+        var equals = token.IndexOf('=');
+        return equals < 0 ? (token, "") : (token[..equals], token[(equals + 1)..]);
+    }
+
+    internal static List<string> Split(MotifIssueNode node, string key, char separator) =>
+        node.Data is { } data && data.Values.TryGetValue(key, out var value)
+            ? value.Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
+            : [];
+
+    private static void Put(Dictionary<string, string> data, string key, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) data[key] = value;
+    }
+
+    private static string? Join(IReadOnlyList<string>? values, string separator) =>
+        values is { Count: > 0 } ? string.Join(separator, values) : null;
+
+    private static List<(string Kind, string Value)> Given(string? blockedBy, string? foundDuring, string? followUpOf, string? resolvedBy,
+        string? guide, string? needsDecision)
+    {
+        var given = new List<(string, string)>();
+        void Add(string kind, string? value)
+        {
+            if (value is not null) given.Add((kind, value));
+        }
+        Add(IssueLinkKinds.BlockedBy, blockedBy);
+        Add(IssueLinkKinds.FoundDuring, foundDuring);
+        Add(IssueLinkKinds.FollowUpOf, followUpOf);
+        Add(IssueLinkKinds.ResolvedBy, resolvedBy);
+        Add(IssueLinkKinds.Guide, guide);
+        Add(IssueLinkKinds.NeedsDecision, needsDecision);
+        return given.Where(pair => !string.IsNullOrWhiteSpace(pair.Item2) || pair.Item1 == IssueLinkKinds.NeedsDecision).ToList();
+    }
+
+    private static bool IsAny(string role) => role.Trim() is "" or "true" or "any";
+
+    private static bool LooksExternal(string value) => Regex.IsMatch(value, @"^[\w.\-/]+#\d+$", RegexOptions.CultureInvariant);
+
+    private static IReadOnlyList<string> Names(IReadOnlyList<string>? values) =>
+        (values ?? []).SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.Ordinal).ToList();
+
+    private static Refusal? BadLabel(IReadOnlyList<string> labels)
+    {
+        var bad = labels.FirstOrDefault(label => label.Any(char.IsWhiteSpace));
+        return bad is null ? null : new Refusal(RefusalCodes.IssueInvalid, FailureReason.InvalidArgument,
+            $"A label is one word with no spaces or commas, such as area:verb; '{bad}' is not.");
+    }
+
+    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    // The session the call is logged under: an MCP identity's last part, or MOTIF_SESSION at the CLI.
+    private static string? Session() => CallerIdentity.McpCaller is { } mcp ? mcp[(mcp.LastIndexOf('/') + 1)..]
+        : MotifSettings.Text(MotifSettings.Session) is { Length: > 0 } session ? session : null;
+
+    private static string? FindProposal(string fwDataPath, string name)
+    {
+        var outcome = ProjectStoreCommand.ReadExisting(fwDataPath, CommandOutcome<string>.Success(""),
+            (database, _) => CommandOutcome<string>.Success(new BacklogRepository(database).FindProposal(name)?.ProposalId ?? ""));
+        return outcome.Succeeded && outcome.Value is { Length: > 0 } id ? id : null;
+    }
+
+    // Opens the project, runs every edit as one unit of work, saves it, and turns a refusal into the outcome.
+    private static CommandOutcome<IssueResponse> Write(string fwDataPath, string undoText, Func<MotifIssueEditor, IssueResponse> work)
+    {
+        if (string.IsNullOrWhiteSpace(fwDataPath)) return Invalid<IssueResponse>("A project path is required.");
+        var path = Path.GetFullPath(fwDataPath);
+        if (!File.Exists(path))
+            return Refused<IssueResponse>("project.not-found", FailureReason.NotFound, $"Project file not found: '{Path.GetFileName(path)}'.");
+        var loader = new FwDataProjectLoader();
+        LcmCache cache;
+        try
+        {
+            cache = loader.LoadCache(path);
+        }
+        catch (ProjectStartupBusyException failure)
+        {
+            return CommandOutcome<IssueResponse>.Refused(failure.ToRefusal());
+        }
+        catch (LcmFileLockedException)
+        {
+            return CommandOutcome<IssueResponse>.Refused(new Refusal(RefusalCodes.ProjectInUse, FailureReason.Busy,
+                ProjectStoreCommand.ProjectInUseMessage(path, "change issues"), new Dictionary<string, string> { ["fwDataPath"] = path }));
+        }
+        using (cache)
+        {
+            IssueResponse response;
+            try
+            {
+                response = MotifIssueWriter.Run(cache, undoText, work);
+            }
+            catch (MotifIssueWriteException refusal)
+            {
+                return CommandOutcome<IssueResponse>.Refused(new Refusal(refusal.Code, ReasonOf(refusal.Code), refusal.Message, refusal.Facts?.ToDictionary(p => p.Key, p => p.Value)));
+            }
+            loader.Save(cache, path);
+            return CommandOutcome<IssueResponse>.Success(response);
+        }
+    }
+
+    private static FailureReason ReasonOf(string code) => code switch
+    {
+        RefusalCodes.IssueNotFound => FailureReason.NotFound,
+        RefusalCodes.IssueInvalid or RefusalCodes.IssueValueHasLineBreak or RefusalCodes.IssueInterpretationRequired
+            or RefusalCodes.IssueCloseOutcomeRequired => FailureReason.InvalidArgument,
+        _ => FailureReason.Refused,
+    };
+
+    private static IssueResponse Shown(MotifIssueEditor editor, Guid issue, string note)
+    {
+        var tree = editor.Tree;
+        return new IssueResponse(IssueViews.Build(tree, tree.All.Single(n => n.Guid == issue)), note);
+    }
+
+    private static CommandOutcome<T> NotFound<T>(string id) where T : class =>
+        Refused<T>(RefusalCodes.IssueNotFound, FailureReason.NotFound, $"'{id}' was not found. Use an id that issue list returns, such as BI-1.", id);
+
+    private static CommandOutcome<T> Invalid<T>(string message) where T : class =>
+        Refused<T>(RefusalCodes.IssueInvalid, FailureReason.InvalidArgument, message);
+
+    private static CommandOutcome<T> Refused<T>(string code, FailureReason reason, string message, string? id = null) where T : class =>
+        CommandOutcome<T>.Refused(new Refusal(code, reason, message, id is null ? null : new Dictionary<string, string> { ["itemId"] = id }));
+
+    private static CommandOutcome<T> As<T>(this Refusal refusal) where T : class => CommandOutcome<T>.Refused(refusal);
+}
+
+/// <summary>The link kinds an issue holds, as they are written in its data and shown.</summary>
+public static class IssueLinkKinds
+{
+    public const string BlockedBy = "blocked-by";
+    public const string FoundDuring = "found-during";
+    public const string FollowUpOf = "follow-up-of";
+    public const string ResolvedBy = "resolved-by";
+    public const string Guide = "guide";
+    public const string NeedsDecision = "needs-decision";
+    public const string Resolves = "resolves";
+    public const string Decided = "decided";
+}

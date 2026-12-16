@@ -643,45 +643,36 @@ public static class CliVerbCatalog
             new[] { "proposal picture show <proposalId> [<pictureId> --out <path>] --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "list", "list requests",
             new[] { "list requests --project <fwdata> [--status open|answered] [--cursor <c>] [--limit <n>] [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog add",
+        new CliVerbDescriptor("Commands", "issue", "issue add",
             new[] {
-                "backlog add --project <fwdata> --title <text> [--intent <text>] [--parent <BI-n> [--at <n>]] [--scope <text>] [--word-set <id>] [--words <w,...>] [--effect gain|change|lose] [--rung <n>] [--guide <section-id>] [--label <l,...>] [--blocked-by <BI-n|ref,...>] [--cite <text>] [--question] [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog list",
+                "issue add --project <fwdata> --title <text> [--intent <text>] [--parent <BI-n> [--at <n>]] [--scope <text>] [--word-set <id>] [--words <w,...>] [--effect gain|change|lose] [--rung <n>] [--guide <section-id>] [--label <l,...>] [--blocked-by <BI-n|ref,...>] [--cite <text>] [--question] [--interpretation <text>] [--json]" }),
+        new CliVerbDescriptor("Commands", "issue", "issue list",
             new[] {
-                "backlog list --project <fwdata> [--open | --closed] [--outcome done|answered|dropped] [--question] [--needs-decision [<role>]] [--stage draft|proposed] [--label <l>] [--parent <BI-n>] [--blocked] [--blocked-by <BI-n|ref>] [--found-during <BI-n|proposal>] [--cursor <c>] [--limit <n>] [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog show",
+                "issue list --project <fwdata> [--open | --closed] [--outcome done|answered|dropped] [--question] [--needs-decision [<role>]] [--stage draft|proposed] [--label <l>] [--parent <BI-n>] [--blocked] [--blocked-by <BI-n|ref>] [--found-during <BI-n|proposal>] [--cursor <c>] [--limit <n>] [--json]" }),
+        new CliVerbDescriptor("Commands", "issue", "issue show",
             new[] {
-                "backlog show <BI-n> --project <fwdata> [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog edit",
+                "issue show <BI-n> --project <fwdata> [--json]" }),
+        new CliVerbDescriptor("Commands", "issue", "issue edit",
             new[] {
-                "backlog edit <BI-n> --project <fwdata> [--title <text>] [--intent <text>] [--scope <text>] [--parent <BI-n> | --no-parent] [--at <n>] [--rung <n>] [--guide <section-id>] [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog close",
+                "issue edit <BI-n> --project <fwdata> [--title <text>] [--intent <text>] [--scope <text>] [--parent <BI-n> | --no-parent] [--at <n>] [--rung <n>] [--guide <section-id>] [--interpretation <text>] [--json]" }),
+        new CliVerbDescriptor("Commands", "issue", "issue close",
             new[] {
-                "backlog close <BI-n> --project <fwdata> (--done | --answer <text> [--guide <section-id>] | --drop <reason> [--superseded-by <BI-n> | --merged-into <BI-n>] [--cascade]) [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog label add",
+                "issue close <BI-n> --project <fwdata> (--done | --answer <text> [--guide <section-id>] | --drop <reason> [--superseded-by <BI-n> | --merged-into <BI-n>] [--cascade]) [--interpretation <text>] [--json]" }),
+        new CliVerbDescriptor("Commands", "issue", "issue comment",
             new[] {
-                "backlog label add <BI-n> <label>[,<label>...] --project <fwdata> [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog label remove",
+                "issue comment <BI-n> --project <fwdata> --text <text> [--json]" }),
+        new CliVerbDescriptor("Commands", "issue", "issue label add",
             new[] {
-                "backlog label remove <BI-n> <label>[,<label>...] --project <fwdata> [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog label define",
+                "issue label add <BI-n> <label>[,<label>...] --project <fwdata> [--interpretation <text>] [--json]" }),
+        new CliVerbDescriptor("Commands", "issue", "issue label remove",
             new[] {
-                "backlog label define <label> --description <text> --project <fwdata> [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog label list",
+                "issue label remove <BI-n> <label>[,<label>...] --project <fwdata> [--interpretation <text>] [--json]" }),
+        new CliVerbDescriptor("Commands", "issue", "issue link",
             new[] {
-                "backlog label list --project <fwdata> [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog link",
+                "issue link <BI-n> --project <fwdata> (--blocked-by <BI-n|ref> | --found-during <BI-n|proposal|ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <section-id> | --needs-decision <role> --ask <question>) [--interpretation <text>] [--json]" }),
+        new CliVerbDescriptor("Commands", "issue", "issue unlink",
             new[] {
-                "backlog link <BI-n> --project <fwdata> (--blocked-by <BI-n|ref> | --found-during <BI-n|proposal|ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <section-id> | --needs-decision <role> --ask <question>) [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog unlink",
-            new[] {
-                "backlog unlink <BI-n> --project <fwdata> (--blocked-by <ref> | --found-during <ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <section-id> | --needs-decision [<role>] [--answer <text>]) [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog export",
-            new[] {
-                "backlog export --project <fwdata> [--out <items.jsonl> [--force]] [--json]" }),
-        new CliVerbDescriptor("Commands", "backlog", "backlog import",
-            new[] {
-                "backlog import --project <fwdata> --file <items.jsonl> [--json]" }),
+                "issue unlink <BI-n> --project <fwdata> (--blocked-by <ref> | --found-during <ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <section-id> | --needs-decision [<role>] [--answer <text>]) [--interpretation <text>] [--json]" }),
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis add",
             new[] { "hypothesis add --project <fwdata> --file <hypothesis.json> [--json]" }),
         new CliVerbDescriptor("Commands", "hypothesis", "hypothesis test",
