@@ -208,13 +208,14 @@ public sealed class WarmPanGlossPoolTests : IDisposable
     }
 
     [Fact]
-    public async Task AWordInFlightKeepsTheSessionOpenPastTheIdleTimeAndUseRestartsTheClock()
+    public async Task AWordInFlightKeepsTheSessionOpenPastTheIdleTime()
     {
         using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
         using var installed = TimingLanes.Use(lane);
         var (grammar, startLog, requestLog) = Project("idle-busy");
         using var pool = Pool();
-        Assert.Equal(WarmSessionState.Ready, await pool.Prewarm(grammar, "t1", grammar));
+        Assert.IsType<WarmParseResult.Completed>(
+            await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None));
         lane.Advance(TimeSpan.FromMinutes(9));
 
         var pending = pool.TryWordAsync(grammar, "t1", grammar, "hang", true, CancellationToken.None);

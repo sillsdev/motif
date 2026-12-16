@@ -152,7 +152,7 @@ public sealed record WarmPanGlossOptions
 }
 
 /// <summary>
-/// One resident <c>pangloss serve</c> per open project, so a word costs a parse instead of a load (ADR 0046 D8). The
+/// One resident <c>pangloss serve</c> per open project, so a word costs a parse instead of a load. The
 /// process lives in its own containment job with the memory ceiling for its whole life. One caller uses a session at
 /// a time and the others wait their turn on it, with no slots and no queue. The parser work limit travels with each
 /// request, and a session closes after sitting idle. A cancel or a hang kills the process; ordinary session failures
