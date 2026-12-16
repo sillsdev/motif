@@ -286,7 +286,7 @@ public static class SourceIndexRefresh
     // Keeps the source handle open until the CLI regression has started its LibLCM reopen.
     private static Action? ReadObserverForTest(CancellationToken cancellationToken)
     {
-        var marker = MotifSettings.Text(MotifSettings.TestSourceIndexReadMarker);
+        var marker = TestPoints.SourceIndexReadMarker.Value;
         return string.IsNullOrEmpty(marker) ? null : () =>
         {
             using var watcher = new FileSystemWatcher(Path.GetDirectoryName(marker)!, Path.GetFileName(marker) + ".release");

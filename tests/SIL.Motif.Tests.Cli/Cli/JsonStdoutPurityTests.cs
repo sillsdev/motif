@@ -25,8 +25,8 @@ public sealed class JsonStdoutPurityTests
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             [MotifSettings.WorkerRoot] = root,
-            ["MOTIF_TEST_SUPPRESS_KICK"] = "1",
         };
+        using var noKick = TestPoints.SuppressKick.Set(true);
         var exit = SIL.Motif.Cli.Program.Run(args, output, error, environment, static (_, _) => { });
         return (exit, output.ToString(), error.ToString());
     }

@@ -105,8 +105,6 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
         start.Environment[MotifSettings.WorkerRoot] = root;
         start.Environment[RunnerOptions.NamespaceVariable] = ownerNamespace;
         start.Environment[RunnerOptions.IdleVariable] = "1";
-        start.Environment.Remove(MotifSettings.WorkerExecutable);
-        start.Environment.Remove(MotifSettings.SuppressKick);
 
         using var process = Process.Start(start) ?? throw new InvalidOperationException("The packaged CLI did not start.");
         var standardOutput = process.StandardOutput.ReadToEndAsync();

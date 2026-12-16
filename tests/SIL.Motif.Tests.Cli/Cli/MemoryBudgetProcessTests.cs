@@ -95,8 +95,8 @@ public sealed class MemoryBudgetProcessTests(PristineProjectFixture pristine) : 
     [Fact]
     public async Task OpeningARealProjectUnderASmallBudgetRaisesTheLimitForTheOpenAndKeepsTheBudgetAfterIt()
     {
-        var result = await CliProcess.RunWithEnvironmentAsync(_root,
-            new Dictionary<string, string> { [MotifSettings.MemoryBudget.Name] = "64M", [MotifSettings.SuppressKick] = "1" },
+        var result = await CliProcess.RunWithoutRunnerAsync(_root,
+            new Dictionary<string, string> { [MotifSettings.MemoryBudget.Name] = "64M" },
             "baseline", "capture", "--project", pristine.CopyProjectFile(), "--json");
 
         Assert.True(result.ExitCode == 0, result.Error);

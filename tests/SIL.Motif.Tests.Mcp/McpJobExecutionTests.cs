@@ -123,10 +123,8 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
             start.Environment[RunnerOptions.IdleVariable] = "1";
             start.Environment[RunnerOptions.LeaseVariable] = "1";
             start.Environment[PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath;
-            start.Environment.Remove(MotifSettings.SuppressKick);
-            start.Environment.Remove(MotifSettings.WorkerExecutable);
             if (workerExecutable is not null)
-                start.Environment[MotifSettings.WorkerExecutable] = workerExecutable;
+                CliProcess.UnderFaultHost(start, "--worker-exe", workerExecutable);
             start.Environment.Remove("ICU_DATA");
 
             var process = Process.Start(start) ?? throw new InvalidOperationException("motif mcp did not start.");
