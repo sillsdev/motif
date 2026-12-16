@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using SIL.Machine.Corpora;
 using SIL.Scripture;
 
@@ -36,8 +35,6 @@ public static class NormalizedVerses
 
     private static readonly Lazy<(string[] Ids, Dictionary<string, int> Index, HashSet<int> Books)> List = new(BuildList);
 
-    private static readonly ConditionalWeakTable<ScrVers, Dictionary<string, List<int>>> Reaches = new();
-
     /// <summary>Machine's reference list, in list order. A line number is only meaningful against the list a file was written for.</summary>
     public static IReadOnlyList<string> Listed => List.Value.Ids;
 
@@ -57,19 +54,12 @@ public static class NormalizedVerses
         reason = null;
         if (own.VerseNum < 1) { reason = NoVerseNumber; return []; }
         var hits = new SortedSet<int>();
-        foreach (var verse in own.AllVerses())
-        {
-            var key = Key(verse);
-            if (Reaches.GetValue(own.Versification, ReachFrom).TryGetValue(key, out var found))
-                foreach (var position in found) hits.Add(position);
-            var converted = verse.Clone();
-            converted.ChangeVersification(ScrVers.Original);
-            if (List.Value.Index.TryGetValue(Id(converted), out var listed)) hits.Add(listed);
-        }
+        var converted = own.Clone();
+        converted.ChangeVersification(ScrVers.Original);
+        foreach (var verse in converted.AllVerses())
+            if (List.Value.Index.TryGetValue(Id(verse), out var listed)) hits.Add(listed);
         if (hits.Count > 0) return [.. hits.Select(position => List.Value.Ids[position])];
-        var book = own.Clone();
-        book.ChangeVersification(ScrVers.Original);
-        reason = List.Value.Books.Contains(book.BookNum) ? VerseNotListed : BookNotListed;
+        reason = List.Value.Books.Contains(converted.BookNum) ? VerseNotListed : BookNotListed;
         return [];
     }
 
@@ -103,27 +93,6 @@ public static class NormalizedVerses
         var segments = texts.OrderBy(pair => pair.Key).Select(pair => new ScriptureSegment(List.Value.Ids[pair.Key],
             string.Join(' ', pair.Value.Select(row => row.Text)), [.. pair.Value.Select(row => row.Own).Distinct()])).ToList();
         return new(segments, unplaced);
-    }
-
-    private static string Key(VerseRef verse) => $"{verse.BookNum} {verse.ChapterNum}:{verse.VerseNum}";
-
-    // Machine spreads one source verse over two Segments only in this direction.
-    private static Dictionary<string, List<int>> ReachFrom(ScrVers own)
-    {
-        var map = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        for (var position = 0; position < List.Value.Ids.Length; position++)
-        {
-            var listed = new VerseRef(List.Value.Ids[position], ScrVers.Original);
-            var converted = listed.Clone();
-            converted.ChangeVersificationWithSegments(own);
-            foreach (var verse in converted.AllVerses())
-            {
-                var key = Key(verse);
-                if (!map.TryGetValue(key, out var positions)) map[key] = positions = [];
-                if (!positions.Contains(position)) positions.Add(position);
-            }
-        }
-        return map;
     }
 
     private static (string[], Dictionary<string, int>, HashSet<int>) BuildList()

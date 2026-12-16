@@ -42,6 +42,12 @@ public sealed class NormalizedVerseTests
             report.AppendLine(table.Replace("\n", " | "));
             foreach (var segment in result.Segments) report.AppendLine($"  {segment.Id} <- {string.Join(",", segment.From)}: {segment.Text}");
             foreach (var lost in result.Unplaced) report.AppendLine($"  UNPLACED {lost}");
+            var stylesheet = new UsfmTokenizer().Stylesheet;
+            var corpus = new ScriptureTextCorpus(versification, new UsfmMemoryText(stylesheet, new UTF8Encoding(false), "MAT", Book("MAT", "\\v 1 t1\n\\v 2 t2\n\\v 3 t3\n\\v 4 t4\n"), versification));
+            foreach (var (text, refRef, own) in corpus.ExtractScripture().Where(line => line.Text.Length > 0 && line.RefCorpusVerseRef.BookNum == 40 && line.RefCorpusVerseRef.ChapterNum == 1))
+                report.AppendLine($"  MACHINE {refRef} <- {own}: {text}");
+            foreach (var verse in new[] { "MAT 1:1", "MAT 1:2", "MAT 1:3", "MAT 1:4" })
+                report.AppendLine($"  place {verse} -> [{string.Join(",", NormalizedVerses.Place(new VerseRef(verse, versification), out _))}]");
         }
         foreach (var (name, v) in new[] { ("Vulgate", ScrVers.Vulgate), ("English", ScrVers.English) })
             foreach (var verse in new[] { "PSA 3:1", "PSA 9:22", "PSA 10:1", "PSA 113:1", "PSA 114:1" })
