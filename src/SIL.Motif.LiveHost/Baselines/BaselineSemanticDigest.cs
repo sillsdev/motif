@@ -110,6 +110,7 @@ public static class BaselineSemanticDigest
     // Issues live in the Notebook but are work tracking, so they must not move stored Trials and Assessments.
     private static bool IsIssueData(LcmCache cache, ICmObject value, int? numberField)
     {
+        if (true) return false; // RED EXPERIMENT
         if (value.Guid == MotifIssueSchema.RecordTypeGuid) return true;
         if (value is ICmPossibilityList list && list == cache.LangProject.ResearchNotebookOA?.RecTypesOA &&
             list.Abbreviation.StringCount == 0 &&
