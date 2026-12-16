@@ -191,7 +191,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var report = new ReportView("motif.proposal-review-report", 1, "pending", digest, DetailLevel.Summary,
             pins, new Freshness(FreshnessRelation.Unknown, ["freshness-not-checked"]), summary, evidence,
             limitations, DetailAvailability.Available, [], null, null, null, [])
-        { Losses = losses, StoppedWords = named.StoppedWords, HeldWords = unwaivedHeld,
+        { Losses = losses, StoppedWords = named.StoppedWords, StoppedWordsTotal = named.StoppedTotal, HeldWords = unwaivedHeld,
             HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived,
             ExpectedCappedWords = named.ExpectedCappedWords is { Count: > 0 } capped ? capped : null,
             GainTargets = named.GainTargetRows,

@@ -160,10 +160,10 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         var jobId = request.JobId;
         if (request.ReportId is not null)
         {
-            var old = new ReviewReportRepository(_database).ReadManifest(new ReviewReportId(request.ReportId));
-            if (old is null || old.Summary.Pins.ProjectKey != request.ProjectKey || old.Summary.Pins.ProposalId != request.ProposalId)
+            var old = new ReviewReportRepository(_database).ReadPins(new ReviewReportId(request.ReportId));
+            if (old is null || old.ProjectKey != request.ProjectKey || old.ProposalId != request.ProposalId)
                 return Refused(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The report was not found for this Proposal.");
-            jobId = old.Summary.Pins.TrialJobId;
+            jobId = old.TrialJobId;
         }
         var job = SelectJob(request.ProjectKey, request.ProposalId, jobId);
         if (job is null) return CommandOutcome<TrialReviewResult>.Success(NoTrial(request.ProposalId));
@@ -207,10 +207,10 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Validate() is { } problem) return Invalid(problem);
-        var stored = new ReviewReportRepository(_database).ReadManifest(request.ReportId);
-        if (stored is null || stored.Summary.Pins.ProjectKey != request.ProjectKey)
+        var pins = new ReviewReportRepository(_database).ReadPins(request.ReportId);
+        if (pins is null || pins.ProjectKey != request.ProjectKey)
             return Refused(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The report was not found.");
-        return Read(new ReviewReadRequest(request.ProjectKey, stored.Summary.Pins.ProposalId, ReportId: request.ReportId.Value,
+        return Read(new ReviewReadRequest(request.ProjectKey, pins.ProposalId, ReportId: request.ReportId.Value,
             Detail: DetailLevel.Full, Section: request.Section, Set: request.Set, Outcome: request.Outcome,
             Flag: request.Flag, Filter: request.Filter, Cursor: request.Cursor, Limit: request.Limit));
     }
@@ -406,8 +406,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
     {
         if (LatestReport(job.ProjectKey, proposal, job.JobId) is { } identity)
         {
-            var saved = new ReviewReportRepository(_database).ReadManifest(new ReviewReportId(identity.Id));
-            if (saved is not null) return Freshness(saved.Summary.Pins, newest, currentIntent, currentBaseline);
+            var saved = new ReviewReportRepository(_database).ReadPins(new ReviewReportId(identity.Id));
+            if (saved is not null) return Freshness(saved, newest, currentIntent, currentBaseline);
         }
         var pins = TrialJobPins.ReadPins(job, TrialJobInput.Parse(job.InputJson), new AssessmentRepository(_database),
             readBefore);

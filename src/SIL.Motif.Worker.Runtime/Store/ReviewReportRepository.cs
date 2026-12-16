@@ -307,6 +307,16 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             JsonSerializer.Deserialize<string[]>(reader.GetString(3))!);
     }
 
+    /// <summary>Reads only a report's pins, so a caller that needs no summary does not load or parse it.</summary>
+    public ReportPins? ReadPins(ReviewReportId id)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT json_extract(SummaryJson,'$.pins') FROM ReviewReports WHERE ReportId=$id;";
+        command.Parameters.AddWithValue("$id", id.Value);
+        return command.ExecuteScalar() is string json ? JsonSerializer.Deserialize<ReportPins>(json, ReviewJson.Options) : null;
+    }
+
     private sealed record SideTotals(long ApprovedMatched, long ApprovedMissing, long ApprovedUnknown,
         long ReferenceMatched, long ReferenceMissing, long ReferenceUnknown);
 

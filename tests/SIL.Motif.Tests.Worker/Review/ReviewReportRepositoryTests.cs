@@ -455,6 +455,24 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
         DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words([]), SavedUtc: null);
 
+    [Fact]
+    public async Task EveryStoppedCaseIsStreamedFromTheRetainedCasesAndPinsReadWithoutTheSummary()
+    {
+        const int stopped = 300;
+        var stoppedCases = Enumerable.Range(0, stopped).Select(number => Case("s" + number.ToString("D4")) with
+        {
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = true },
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = false, StopReasons = ["time-limit"], StopDetails = ["slow"] },
+        });
+        var id = await _repository.PublishAsync(Publication("stopped"), Cases([Case("fine"), .. stoppedCases]), CancellationToken.None);
+        var streamed = _repository.StreamStoppedCases("project", id).ToArray();
+        Assert.Equal(stopped, streamed.Length);
+        Assert.All(streamed, row => { Assert.Equal(Side.After, row.Side); Assert.Equal(["time-limit"], row.Reasons); Assert.Equal(["slow"], row.Details); });
+        Assert.Equal(streamed.Select(row => row.CaseKey).Order(StringComparer.Ordinal), streamed.Select(row => row.CaseKey));
+        Assert.Equal(JsonSerializer.Serialize(_repository.ReadManifest(id)!.Summary.Pins, ReviewJson.Options), JsonSerializer.Serialize(_repository.ReadPins(id), ReviewJson.Options));
+        Assert.Null(_repository.ReadPins(new ReviewReportId("review-report/absent")));
+    }
+
     private static ReviewCaseDelta Case(string key) => new(key, key, key, "ws", false, false, false, [], [], [], []);
     private static async IAsyncEnumerable<ReviewCaseDelta> Cases(params ReviewCaseDelta[] cases)
     {

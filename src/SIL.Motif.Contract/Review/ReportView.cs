@@ -277,9 +277,16 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GainTarget>? GainTargets { get; init; }
 
-    /// <summary>Every stopped case, retained independently of the optional detail index.</summary>
+    /// <summary>The first <see cref="StoppedWordsShown"/> stopped cases in case-key then side order; <see cref="StoppedWordsTotal"/> counts them all.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialStoppedWord>? StoppedWords { get; init; }
+
+    /// <summary>How many stopped cases the Trial had; the full list is the <c>stopped</c> rows of <c>proposal trial --out</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? StoppedWordsTotal { get; init; }
+
+    /// <summary>The most stopped cases a report summary names; a bound on an unbounded list.</summary>
+    public const int StoppedWordsShown = 25;
 
     /// <summary>Intended losses declared after the Trial, kept apart from the list the Trial was queued with; null when none were.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

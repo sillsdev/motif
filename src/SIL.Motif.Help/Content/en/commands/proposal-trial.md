@@ -10,13 +10,14 @@ With no selector the command reads the gate Trial for this Proposal: the newest 
 
 ## Read
 
-The answer is `motif.trial.summary.v1`: the identity and pins, `freshness.relation`, `gate` (`state`, `reason`), `declaredGate`, `retirementAttestation`, `lossDeclarations` and the counts. Each `top.*` list (`unexpectedLosses`, `stopped`, `lost`, `held`) shows its first `--limit` words (1 to 200, default 5) and `omitted`, the count left out. A header that alone passes 8 KB is refused as `trial.summary-over-budget`; write the whole report instead.
+The answer is `motif.trial.summary.v1`: the identity and pins, `freshness.relation`, `gate` (`state`, `reason`), `declaredGate`, `retirementAttestation`, `lossDeclarations` and the counts. `counts.stopped` is the exact stopped count, and `top.stopped` names at most 25 of them whatever `--limit` is. Each `top.*` list (`unexpectedLosses`, `stopped`, `lost`, `held`) shows its first `--limit` words (1 to 200, default 5) and `omitted`, the count left out. A header that alone passes 8 KB is refused as `trial.summary-over-budget`; write the whole report instead.
 
 ## Write the whole report
 
-`--out <file.jsonl>` writes one JSON object per line and answers with a receipt: `path`, `rows`, `bytes`, `sha256`, `select`, `reportId`, `reportDigest`, `trialJobId`, the attestation counts and, for rows, `retirementRows`, `signatureRows`, `witnessRows` and `lossLists`.
+`--out <file.jsonl>` writes one JSON object per line and answers with a receipt: `path`, `rows`, `bytes`, `sha256`, `select`, `reportId`, `reportDigest`, `trialJobId`, the attestation counts and, for rows, `retirementRows`, `signatureRows`, `witnessRows`, `stoppedRows` and `lossLists`.
 
-- Line 1 is `{"kind":"report","row":R}`, where R is the whole stored report with every list in full (`stoppedWords`, `heldWords`, `gate.*`, `losses.*`, `regressions`).
+- Line 1 is `{"kind":"report","row":R}`, where R is the whole stored report with every list in full (`heldWords`, `gate.*`, `losses.*`, `regressions`).
+- `stoppedWords` in R is capped at the first 25 stopped cases (case key, then side); `stoppedWordsTotal` is the exact count. Every stopped case is a `{"kind":"stopped","row":...}` line, streamed from the retained cases (so it needs the report detail; `--select report` writes none).
 - `{"kind":"retirement"|"signature"|"loss"|"witness","row":...}` lines follow. A `witness` row is one measured word with its forms and Readings on both sides.
 - `--select report`, `--select rows` or `--select report,rows` (the default) chooses the lines. `--select report` writes line 1 only.
 

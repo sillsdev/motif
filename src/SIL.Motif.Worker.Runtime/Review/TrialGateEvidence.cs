@@ -11,7 +11,12 @@ internal sealed class TrialGateEvidence
     private readonly HashSet<string> _noParse = new(StringComparer.Ordinal);
     private readonly HashSet<string> _approved = new(StringComparer.Ordinal);
     private readonly List<TrialLostReading> _readings = [];
-    private readonly List<TrialStoppedWord> _stopped = [];
+    private readonly SortedSet<TrialStoppedWord> _stopped = new(Comparer<TrialStoppedWord>.Create((left, right) =>
+    {
+        var byCase = string.CompareOrdinal(left.CaseKey, right.CaseKey);
+        return byCase != 0 ? byCase : left.Side.CompareTo(right.Side);
+    }));
+    private long _stoppedTotal;
     private readonly HashSet<string> _blockingStopped = new(StringComparer.Ordinal);
     private readonly HashSet<string> _declaredCapped;
     private readonly Dictionary<string, string> _expectedCapped = new(StringComparer.Ordinal);
@@ -52,7 +57,7 @@ internal sealed class TrialGateEvidence
                 reading.Approved, reading.ReferenceConfirmed, reading.AssertionIds));
         foreach (var (side, facts) in new[] { (Side.Before, item.Before), (Side.After, item.After) })
             if (facts.Completion is Completion.Stopped or Completion.Unavailable)
-                _stopped.Add(new TrialStoppedWord(item.CaseKey, item.Word, side, facts.StopReasons, facts.StopDetails ?? []) { Outcome = facts.Outcome });
+                NoteStopped(new TrialStoppedWord(item.CaseKey, item.Word, side, facts.StopReasons, facts.StopDetails ?? []) { Outcome = facts.Outcome });
         NoteGainTarget(item);
         var declared = _declaredCapped.Contains(Key(item.Word));
         if (declared) _declaredSeen.Add(Key(item.Word));
@@ -60,6 +65,14 @@ internal sealed class TrialGateEvidence
         else if (item.Before.Parsed == true && !item.NewNoParse &&
             item.After.Completion is Completion.Stopped or Completion.Unavailable)
             _blockingStopped.Add(item.Word);
+    }
+
+    // Only the first cases in order are kept, so memory does not grow with the stopped count.
+    private void NoteStopped(TrialStoppedWord stopped)
+    {
+        _stoppedTotal++;
+        _stopped.Add(stopped);
+        if (_stopped.Count > ReportView.StoppedWordsShown) _stopped.Remove(_stopped.Max!);
     }
 
     // A target is gained in any case that gained it, else already parsed in any case that parsed before.
@@ -157,7 +170,8 @@ internal sealed class TrialGateEvidence
     internal TrialLosses Losses => new(_noParse.Order(StringComparer.Ordinal).ToArray(),
         _approved.Order(StringComparer.Ordinal).ToArray(),
         _readings.OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal).ToArray());
-    internal IReadOnlyList<TrialStoppedWord> StoppedWords => _stopped;
+    internal IReadOnlyList<TrialStoppedWord> StoppedWords => _stopped.ToArray();
+    internal long StoppedTotal => _stoppedTotal;
     /// <summary>Declared words that stopped at the parser work limit; they do not fail the gate.</summary>
     internal IReadOnlyList<string> ExpectedCappedWords =>
         _expectedCapped.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "\t" + pair.Value).ToArray();
