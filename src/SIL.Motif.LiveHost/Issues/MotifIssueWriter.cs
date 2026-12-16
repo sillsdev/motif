@@ -58,11 +58,13 @@ public sealed class MotifIssueEditor
     private static readonly Regex IdPattern = new(@"^BI-(\d+)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private readonly LcmCache _cache;
     private readonly MotifIssueFieldIds _fields;
+    private readonly MotifIssueText _text;
 
     internal MotifIssueEditor(LcmCache cache, MotifIssueFieldIds fields)
     {
         _cache = cache;
         _fields = fields;
+        _text = new MotifIssueText(cache);
     }
 
     /// <summary>The issues as they stand now.</summary>
@@ -125,9 +127,12 @@ public sealed class MotifIssueEditor
         }
         if (intent is not null)
         {
-            var kept = Paragraphs(record.DescriptionOA).Where(p => p.StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal)).ToList();
-            var lines = Lines(intent);
-            ReplaceParagraphs(record, r => r.DescriptionOA, (r, t) => r.DescriptionOA = t, [.. lines, .. kept]);
+            var fresh = _text.Parse(intent);
+            var description = record.DescriptionOA ?? CreateText(t => record.DescriptionOA = t);
+            foreach (var old in description.ParagraphsOS.OfType<IStTxtPara>()
+                         .Where(p => !(p.Contents?.Text ?? "").StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal)).ToList())
+                description.ParagraphsOS.Remove(old);
+            for (var index = 0; index < fresh.Count; index++) InsertParagraph(description, index, fresh[index]);
         }
         UpdateData(record, values =>
         {
@@ -244,40 +249,38 @@ public sealed class MotifIssueEditor
         Set(record, _fields.Data, MotifIssueData.Serialize(values));
     }
 
-    private static string[] Lines(string text) => Regex.Split(text, "\r\n|[\n\r\u2028\u2029]")
-        .Select(line => line.Trim()).Where(line => line.Length > 0).ToArray();
-
     private static List<string> Paragraphs(IStText? text) =>
         text?.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents?.Text ?? "").ToList() ?? [];
 
-    private void AppendParagraphs(IRnGenericRec record, Func<IRnGenericRec, IStText?> get, Action<IRnGenericRec, IStText> set, string text)
+    private void AppendParagraphs(IRnGenericRec record, Func<IRnGenericRec, IStText?> get, Action<IRnGenericRec, IStText> set, string markdown)
     {
-        var text0 = get(record);
-        if (text0 is null)
-        {
-            text0 = _cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
-            set(record, text0);
-        }
-        foreach (var line in Lines(text)) AddParagraph(text0, line);
+        var target = get(record) ?? CreateText(text => set(record, text));
+        var paragraphs = _text.Parse(markdown);
+        for (var index = 0; index < paragraphs.Count; index++) InsertParagraph(target, target.ParagraphsOS.Count, paragraphs[index]);
     }
 
-    private void ReplaceParagraphs(IRnGenericRec record, Func<IRnGenericRec, IStText?> get, Action<IRnGenericRec, IStText> set, IReadOnlyList<string> lines)
+    private IStText CreateText(Action<IStText> set)
     {
-        var existing = get(record);
-        if (existing is null)
-        {
-            existing = _cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
-            set(record, existing);
-        }
-        existing.ParagraphsOS.Clear();
-        foreach (var line in lines) AddParagraph(existing, line);
+        var created = _cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+        set(created);
+        return created;
     }
 
-    private void AddParagraph(IStText text, string line)
+    private void InsertParagraph(IStText text, int index, SIL.TextEditing.LCModel.TextParagraph source)
     {
         var paragraph = _cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
-        text.ParagraphsOS.Add(paragraph);
-        paragraph.Contents = Make(line);
+        text.ParagraphsOS.Insert(index, paragraph);
+        paragraph.Contents = source.Contents;
+        if (source.StyleRules is not null) paragraph.StyleRules = source.StyleRules;
+    }
+
+    /// <summary>Names or stops naming an issue in the record's See Also field, which FieldWorks shows as a link.</summary>
+    public void SeeAlso(Guid issue, Guid other, bool add)
+    {
+        var record = Record(issue);
+        var target = Record(other);
+        if (add && !record.SeeAlsoRC.Contains(target)) record.SeeAlsoRC.Add(target);
+        else if (!add && record.SeeAlsoRC.Contains(target)) record.SeeAlsoRC.Remove(target);
     }
 
     private static IReadOnlyList<MotifIssueNode> SiblingsOf(MotifIssueTree tree, Guid? parent) =>

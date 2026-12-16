@@ -60,6 +60,8 @@ public static partial class IssueCommands
             Put(data, "links", Join(links, ", "));
             var by = CallerIdentity.Creator;
             var created = editor.Add(new MotifIssueNew(request.Title, Clean(request.Intent), parent, request.At, by, Session(), data));
+            foreach (var token in links.Where(t => Guid.TryParse(SplitToken(t).Target, out _)))
+                editor.SeeAlso(created.Guid, Guid.Parse(SplitToken(token).Target), add: true);
             Record(editor, created.Guid, request.Interpretation, by);
             return Shown(editor, created.Guid, $"Added {created.DisplayId}.");
         });
@@ -253,6 +255,10 @@ public static partial class IssueCommands
             {
                 tokens.Add(token);
                 editor.ChangeData(node.Guid, values => values["links"] = Join(tokens, ", ")!, by);
+                if (Guid.TryParse(SplitToken(token).Target, out var linkedIssue) && kind != IssueLinkKinds.Guide)
+                    editor.SeeAlso(node.Guid, linkedIssue, add: true);
+                if (proposalId is not null)
+                    editor.Comment(node.Guid, "Link", by, $"{kind} Proposal {value} ({proposalId})");
                 if (kind == IssueLinkKinds.NeedsDecision) editor.Question(node.Guid, $"Needs {value}: {request.Question!.Trim()}");
             }
             Record(editor, node.Guid, request.Interpretation, by);
@@ -296,6 +302,8 @@ public static partial class IssueCommands
                     editor.Question(node.Guid, $"Decided by {role}: {Clean(request.Answer) ?? "decided"}");
                 }
                 else tokens.RemoveAt(index);
+                if (Guid.TryParse(SplitToken(hit).Target, out var unlinked) && !tokens.Any(t => SplitToken(t).Target == unlinked.ToString()))
+                    editor.SeeAlso(node.Guid, unlinked, add: false);
             }
             editor.ChangeData(node.Guid, values =>
             {
@@ -511,4 +519,5 @@ public static class IssueLinkKinds
     public const string NeedsDecision = "needs-decision";
     public const string Resolves = "resolves";
     public const string Decided = "decided";
+    public const string SeeAlso = "see-also";
 }

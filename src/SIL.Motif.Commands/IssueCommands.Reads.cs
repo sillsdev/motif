@@ -201,6 +201,9 @@ internal static class IssueViews
                     break;
             }
         }
+        var named = IssueCommands.LinkTokens(node).Select(t => IssueCommands.SplitToken(t).Target).ToHashSet(StringComparer.Ordinal);
+        foreach (var other in node.SeeAlso.Where(guid => byGuid.ContainsKey(guid) && !named.Contains(guid.ToString())))
+            links.Add(new IssueLinkItem(IssueLinkKinds.SeeAlso, byGuid[other].DisplayId, false, null, false, null));
         var blocked = !closed && links.Any(link => link.Kind == IssueLinkKinds.BlockedBy && !link.Cleared);
         var children = node.Children;
         IssueRollup? rollup = null;
@@ -219,7 +222,8 @@ internal static class IssueViews
         }
         var closure = node.Description.FirstOrDefault(p => p.StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal));
         var closureText = closure is null ? null : closure.IndexOf("): ", StringComparison.Ordinal) is var at and >= 0 ? closure[(at + 3)..] : null;
-        var intent = string.Join("\n", node.Description.Where(p => !p.StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal)));
+        var intent = string.Join("\n\n", node.DescriptionMarkdown.Where((_, index) =>
+            !node.Description[index].StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal)));
         var data = node.Data?.Values ?? new Dictionary<string, string>();
         var siblings = node.ParentGuid is { } up && byGuid.TryGetValue(up, out var parent) ? parent.Children : tree.Roots;
         var closedRef = data.GetValueOrDefault("closed-ref") is { } cr ? IssueCommands.SplitToken(cr) : default;
@@ -240,7 +244,7 @@ internal static class IssueViews
             closedRef.Kind == "superseded-by" ? Show(closedRef.Target) : null, closedRef.Kind == "merged-into" ? Show(closedRef.Target) : null,
             links, children.Select(c => c.DisplayId).ToList(), rollup, created, data.GetValueOrDefault("session"),
             node.Created.ToString("O", CultureInfo.InvariantCulture), data.GetValueOrDefault("updated-by") ?? created,
-            node.Modified.ToString("O", CultureInfo.InvariantCulture), node.Guid.ToString(), node.Discussion);
+            node.Modified.ToString("O", CultureInfo.InvariantCulture), node.Guid.ToString(), node.DiscussionMarkdown);
     }
 
     private static string? Paragraph(IReadOnlyList<string> paragraphs, string prefix) =>

@@ -139,8 +139,17 @@ public sealed record MotifIssueNode
     /// <summary>The paragraphs of the record's Description: the intent, then the closure paragraph when closed.</summary>
     public IReadOnlyList<string> Description { get; init; } = [];
 
+    /// <summary>The Description paragraphs as FieldWorks Markdown, one for each of <see cref="Description"/>.</summary>
+    public IReadOnlyList<string> DescriptionMarkdown { get; init; } = [];
+
     /// <summary>The paragraphs of the record's Discussion: dated comments and interpretations.</summary>
     public IReadOnlyList<string> Discussion { get; init; } = [];
+
+    /// <summary>The Discussion paragraphs as FieldWorks Markdown, one for each of <see cref="Discussion"/>.</summary>
+    public IReadOnlyList<string> DiscussionMarkdown { get; init; } = [];
+
+    /// <summary>The issues the record names in its See Also field, which FieldWorks shows as links.</summary>
+    public IReadOnlyList<Guid> SeeAlso { get; init; } = [];
 
     /// <summary>The paragraphs of the record's Further questions: the open and answered decisions.</summary>
     public IReadOnlyList<string> Questions { get; init; } = [];
@@ -247,6 +256,9 @@ public static class MotifIssueReader
         public required DateTime Created;
         public DateTime Modified;
         public IReadOnlyList<string> Description = [];
+        public IReadOnlyList<string> DescriptionMarkdown = [];
+        public IReadOnlyList<string> DiscussionMarkdown = [];
+        public IReadOnlyList<Guid> SeeAlso = [];
         public IReadOnlyList<string> Discussion = [];
         public IReadOnlyList<string> Questions = [];
         public required string RawData;
@@ -266,6 +278,7 @@ public static class MotifIssueReader
         var records = new List<Raw>();
         var notebook = cache.LangProject.ResearchNotebookOA;
         if (notebook is null || MotifIssueSchema.TryResolveFields(cache) is not { } fields) return records;
+        var text = new MotifIssueText(cache);
         foreach (var record in notebook.RecordsOC.OfType<IRnGenericRec>())
         {
             var number = Text(cache, record, fields.Number);
@@ -284,6 +297,9 @@ public static class MotifIssueReader
                 Created = record.DateCreated,
                 Modified = record.DateModified,
                 Description = Paragraphs(record.DescriptionOA),
+                DescriptionMarkdown = Markdown(text, record.DescriptionOA),
+                DiscussionMarkdown = Markdown(text, record.DiscussionOA),
+                SeeAlso = record.SeeAlsoRC.Select(other => other.Guid).ToArray(),
                 Discussion = Paragraphs(record.DiscussionOA),
                 Questions = Paragraphs(record.FurtherQuestionsOA),
                 RawData = data,
@@ -305,6 +321,9 @@ public static class MotifIssueReader
         }
         return records;
     }
+
+    private static string[] Markdown(MotifIssueText text, IStText? stText) =>
+        stText is null ? [] : stText.ParagraphsOS.OfType<IStTxtPara>().Select(text.ToMarkdown).ToArray();
 
     private static string[] Paragraphs(IStText? text) =>
         text is null ? [] : text.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents?.Text ?? "").ToArray();
@@ -387,6 +406,9 @@ public static class MotifIssueReader
                 Created = record.Created,
                 Modified = record.Modified,
                 Description = record.Description,
+                DescriptionMarkdown = record.DescriptionMarkdown,
+                DiscussionMarkdown = record.DiscussionMarkdown,
+                SeeAlso = record.SeeAlso,
                 Discussion = record.Discussion,
                 Questions = record.Questions,
                 RawData = record.RawData,

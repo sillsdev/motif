@@ -7,7 +7,9 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host;
+using SIL.Motif.Worker.Store;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Tests.TestFixtures;
@@ -281,6 +283,64 @@ public sealed class IssueWriterTests : IDisposable
         Assert.True(link.Cleared);
         Assert.Equal("Yes.", link.Answer);
         Assert.False(Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-1", BlockedBy: "BI-2"))).Blocked);
+    }
+
+    [Fact]
+    public void ARichMultiParagraphDescriptionKeepsItsRunsWritingSystemsAndLinks()
+    {
+        var project = NewProject();
+        var link = $"silfw://localhost/link?database={NewLangProjFixture.ProjectName}&tool=phonemeEdit&guid={Guid.NewGuid()}&tag=";
+        var intent = $"First paragraph with **bold** text, [una palabra]{{ws=es}} and [a phoneme]({link}).\n\nSecond paragraph.";
+
+        var added = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Rich", Intent: intent)));
+
+        Assert.Equal(intent, added.Intent);
+        var loader = new FwDataProjectLoader();
+        using var cache = loader.LoadCache(project);
+        var record = cache.LangProject.ResearchNotebookOA.RecordsOC.Single(r => r.Title.Text == "Rich");
+        var paragraphs = record.DescriptionOA.ParagraphsOS.OfType<IStTxtPara>().ToList();
+        Assert.Equal(2, paragraphs.Count);
+        var runs = Enumerable.Range(0, paragraphs[0].Contents.RunCount).Select(i => paragraphs[0].Contents.get_Properties(i)).ToList();
+        Assert.Contains(runs, props => props.GetIntPropValues((int)FwTextPropType.ktptBold, out _) == (int)FwTextToggleVal.kttvForceOn);
+        var spanishWs = cache.WritingSystemFactory.GetWsFromStr(NewLangProjFixture.SecondVernacularTag);
+        Assert.Contains(runs, props => props.GetIntPropValues((int)FwTextPropType.ktptWs, out _) == spanishWs);
+        Assert.Contains(runs, props => props.GetStrPropValue((int)FwTextPropType.ktptObjData) is { Length: > 0 });
+    }
+
+    [Fact]
+    public void AnIssueLinkShowsInFieldWorksAsASeeAlsoReferenceTheReaderResolves()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        Add(project, "Two");
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", FollowUpOf: "BI-2")));
+
+        using (var cache = new FwDataProjectLoader().LoadCache(project))
+        {
+            var one = cache.LangProject.ResearchNotebookOA.RecordsOC.Single(r => r.Title.Text == "One");
+            Assert.Equal(["Two"], one.SeeAlsoRC.Select(r => r.Title.Text).ToArray());
+        }
+        Assert.Contains(Show(project, "BI-1").Links, l => l.Kind == "follow-up-of" && l.Ref == "BI-2");
+
+        Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-1", FollowUpOf: "BI-2")));
+        using var after = new FwDataProjectLoader().LoadCache(project);
+        Assert.Empty(after.LangProject.ResearchNotebookOA.RecordsOC.Single(r => r.Title.Text == "One").SeeAlsoRC);
+    }
+
+    [Fact]
+    public void AnIssueToProposalLinkIsAReadableNoteInTheRecordsDiscussion()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var id = CanonicalId.Mint();
+        using (var database = ProjectMotifDatabase.Open(project))
+            new ProposalRepository(database).CreateDraft("plural", id,
+                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""");
+
+        var shown = Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", ResolvedBy: "plural")));
+
+        Assert.Contains(shown.Comments, c => c.Contains("resolved-by Proposal plural", StringComparison.Ordinal) && c.Contains(id.Value, StringComparison.Ordinal));
+        Assert.Contains(shown.Links, l => l.Kind == "resolves" && l.Ref == id.Value);
     }
 
     private static MotifIssueNew New(string title, IReadOnlyDictionary<string, string>? data = null) =>
