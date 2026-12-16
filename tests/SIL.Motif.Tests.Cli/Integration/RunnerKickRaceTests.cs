@@ -110,6 +110,29 @@ public sealed class RunnerKickRaceTests : IDisposable
         Assert.Equal(JobStatus.Completed, completed.Status);
     }
 
+    // The harness ends the CLI's process group when it exits, so the runner must never have been in it.
+    [Fact]
+    public async Task AKickedRunnerSurvivesTheCliExitingBeforeItHasDetached()
+    {
+        if (HostPlatform.IsWindows) return;
+        var project = _projects.CopyProjectFile();
+        var tools = Path.Combine(_root, "tools");
+        Directory.CreateDirectory(tools);
+        var marker = Path.Combine(_root, "runner-started");
+        var worker = Path.Combine(tools, "fake-worker");
+        File.WriteAllText(worker, "#!/bin/sh\necho started > '" + marker + "'\n");
+        File.SetUnixFileMode(worker, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var options = new JobRunnerLaunchOptions(_root, null) { OwnerNamespace = _ownerNamespace, WorkerExecutable = worker };
+        var start = CliProcess.Start(options, "baseline", "capture", "--project", project);
+        start.Environment.Remove(MotifSettings.SuppressKick);
+        var run = await TestChildren.RunAsync(start, CliBound);
+        Assert.True(run.ExitCode == 0, run.Error);
+
+        await Wait.UntilAsync(() => File.Exists(marker), "The runner the CLI kicked starts after the CLI has exited",
+            detail: () => "runner log " + LatestRunnerLog());
+    }
+
     private Task WaitForWakeWaiter(string ownerName, string project, string jobId, string stderr)
     {
         var name = ownerName + ".WakeWaiter";

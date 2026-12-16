@@ -2,6 +2,7 @@ using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Processes;
 using SIL.Motif.Tests.TestFixtures;
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using Xunit;
 
@@ -131,12 +132,33 @@ public sealed class ToolAndDetachedProcessTests
     }
 
     [RequiresNonWindowsFact]
-    public void ADetachedChildWithNeitherSetsidNorPerlIsRefusedNotStartedInTheCallersGroup()
+    [UnsupportedOSPlatform("windows")]
+    public void ADetachedChildLeadsAProcessGroupOfItsOwnAndItsOutputReachesTheLogFromItsFirstByte()
     {
-        var failure = DetachedChild.Start(new ProcessSpec("/bin/sh", ["-c", "exit 0"]) { Environment = ProcessEnvironment.Inherit },
-            searchPath: Path.Combine(Path.GetTempPath(), "motif-empty-path"));
-        Assert.NotNull(failure);
-        Assert.Contains("setsid", failure);
+        var directory = Directory.CreateTempSubdirectory("motif-detached-");
+        try
+        {
+            var log = Path.Combine(directory.FullName, "start.log");
+            var report = Path.Combine(directory.FullName, "session");
+            var script = "echo out-first; echo err-first >&2; echo \"$$ $(ps -o pgid= -p $$)\" > '" + report + "'";
+            Assert.Null(DetachedChild.Start(new ProcessSpec("/bin/sh", ["-c", script]) { Environment = ProcessEnvironment.Inherit }, log));
+            Wait.UntilAsync(() => File.Exists(report) && File.ReadAllText(report).Contains('\n') && File.ReadAllText(log).Contains("err-first"), "The detached child ran").GetAwaiter().GetResult();
+            var ids = File.ReadAllText(report).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            Assert.Equal(ids[0], ids[1]);
+            Assert.NotEqual(RunPs("-o pgid= -p " + Environment.ProcessId), ids[1]);
+            var text = File.ReadAllText(log);
+            Assert.StartsWith("out-first", text);
+            Assert.Contains("err-first", text);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private static string RunPs(string arguments)
+    {
+        using var ps = Process.Start(new ProcessStartInfo("ps", arguments) { RedirectStandardOutput = true })!;
+        var output = ps.StandardOutput.ReadToEnd().Trim();
+        ps.WaitForExit();
+        return output;
     }
 
     [RequiresNonWindowsFact]

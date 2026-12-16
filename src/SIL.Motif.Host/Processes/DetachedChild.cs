@@ -11,22 +11,26 @@ namespace SIL.Motif.Host.Processes;
 internal static class DetachedChild
 {
     /// <summary>Null when the child started; otherwise why it did not. A <paramref name="logPath"/> receives what the child writes to its output and error.</summary>
-    internal static string? Start(ProcessSpec spec, string? logPath = null, string? searchPath = null)
+    internal static string? Start(ProcessSpec spec, string? logPath = null)
     {
         try
         {
             var isWindows = HostPlatform.IsWindows;
             if (isWindows) MakeOwnStandardHandlesNonInheritable();
             else MarkOpenDescriptorsCloseOnExec();
-            var redirect = !isWindows || logPath is not null;
+            if (!isWindows)
+            {
+                StartInOwnSession(spec.Describe(redirectInput: false), logPath);
+                return null;
+            }
+            var redirect = logPath is not null;
             var start = spec.Describe(redirectInput: redirect);
             start.RedirectStandardOutput = redirect;
             start.RedirectStandardError = redirect;
-            if (!HostPlatform.IsWindows) InOwnProcessGroup(start, searchPath, logPath);
             var process = Process.Start(start);
             if (process is null) return "the operating system returned no process";
             if (!redirect) process.Dispose();
-            else _ = DrainAndDisposeAsync(process, isWindows ? logPath : null);
+            else _ = DrainAndDisposeAsync(process, logPath);
             return null;
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or Win32Exception)
@@ -35,31 +39,29 @@ internal static class DetachedChild
         }
     }
 
-    // A session of its own keeps the runner out of its caller's group kill.
+    // A session leader from its first instruction cannot be caught by its caller's group kill.
     [UnsupportedOSPlatform("windows")]
-    private static void InOwnProcessGroup(ProcessStartInfo start, string? searchPath, string? logPath)
+    private static void StartInOwnSession(ProcessStartInfo start, string? logPath)
     {
-        // The wrapper would hide a spawn failure behind a successful start, so refuse here what the OS would refuse.
-        if (!Path.IsPathRooted(start.FileName)) throw new Win32Exception(2, $"The program '{start.FileName}' is not an absolute path.");
-        if (!File.Exists(start.FileName)) throw new Win32Exception(2, $"The file '{start.FileName}' does not exist.");
-        if (!IsExecutable(start.FileName)) throw new Win32Exception(13, $"The file '{start.FileName}' is not executable.");
-        var arguments = start.ArgumentList.ToList();
+        if (start.WorkingDirectory.Length > 0) throw new InvalidOperationException("A detached child on Unix cannot change its working directory.");
+        var program = ResolveProgram(start);
+        var environment = start.Environment.Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!);
+        SessionLeaderSpawn.ReapInBackground(SessionLeaderSpawn.Start(program, start.ArgumentList.ToList(), environment, logPath));
+    }
+
+    [UnsupportedOSPlatform("windows")]
+    private static string ResolveProgram(ProcessStartInfo start)
+    {
         var program = start.FileName;
-        if (logPath is not null)
+        if (!Path.IsPathRooted(program))
         {
-            // The shell sends the child's output to the log first, so a death before its own logging is kept.
-            arguments.InsertRange(0, ["-c", "log=$1; shift; exec \"$@\" >>\"$log\" 2>&1", "sh", logPath, program]);
-            program = "/bin/sh";
+            if (program.Contains('/') || FindOnPath(program, start.Environment.TryGetValue("PATH", out var path) ? path : null) is not { } found)
+                throw new Win32Exception(2, $"The program '{program}' is not an absolute path and was not found on PATH.");
+            program = found;
         }
-        string[] wrapper;
-        if (FindOnPath("setsid", searchPath) is { } setsid) wrapper = [setsid, program];
-        else if (FindOnPath("perl", searchPath) is { } perl)
-            wrapper = [perl, "-e", "use POSIX qw(setsid); setsid(); exec @ARGV or exit 127", program];
-        else
-            throw new Win32Exception(2, "Neither setsid nor perl was found on PATH, and the runner cannot be kept out of its caller's process group without one; install util-linux (setsid) or perl.");
-        start.ArgumentList.Clear();
-        foreach (var argument in wrapper.Skip(1).Concat(arguments)) start.ArgumentList.Add(argument);
-        start.FileName = wrapper[0];
+        if (!File.Exists(program)) throw new Win32Exception(2, $"The file '{program}' does not exist.");
+        if (!IsExecutable(program)) throw new Win32Exception(13, $"The file '{program}' is not executable.");
+        return program;
     }
 
     [UnsupportedOSPlatform("windows")]
@@ -69,7 +71,7 @@ internal static class DetachedChild
     [UnsupportedOSPlatform("windows")]
     private static string? FindOnPath(string name, string? searchPath)
     {
-        foreach (var directory in (searchPath ?? Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var directory in (searchPath ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             var candidate = Path.Combine(directory, name);
             if (File.Exists(candidate) && IsExecutable(candidate)) return candidate;
