@@ -485,8 +485,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                 {
                     if (point != SelectionReaderPausePoint.BeforeCachePublication) return;
                     reached.Set();
-                    if (!resume.Wait(TimeSpan.FromSeconds(10)))
-                        throw new TimeoutException("The paused detail read was not released.");
+                    Wait.Bound(resume, "The paused detail read was not released.");
                 },
             });
         Assert.True(opened.Succeeded, opened.Refusal?.Message);
@@ -505,8 +504,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             summary.Value.Dispose();
             occurrenceReading = reader.ReadOccurrencesAsync(word.Key, new OccurrenceRange(0, 1));
         }
-        Assert.True(await Task.Run(() => reached.Wait(TimeSpan.FromSeconds(10))),
-            "The detail read did not reach its cache publication pause.");
+        await Task.Run(() => Wait.Bound(reached, "The detail read did not reach its cache publication pause."));
 
         Task? disposal = null;
         try
@@ -1282,16 +1280,14 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                     Volatile.Read(ref armed) == 0 || Interlocked.CompareExchange(ref paused, 1, 0) != 0)
                     return;
                 reached.Set();
-                if (!resume.Wait(TimeSpan.FromSeconds(10)))
-                    throw new TimeoutException("The older presentation snapshot was not released.");
+                Wait.Bound(resume, "The older presentation snapshot was not released.");
             },
         });
         Assert.True(opened.Succeeded, opened.Refusal?.Message);
         using var reader = opened.Value!;
         Volatile.Write(ref armed, 1);
         var olderTask = reader.ReadPresentationAsync();
-        Assert.True(await Task.Run(() => reached.Wait(TimeSpan.FromSeconds(10))),
-            "The first presentation read did not reach its publication pause.");
+        await Task.Run(() => Wait.Bound(reached, "The first presentation read did not reach its publication pause."));
 
         var pending = PendingChanges.Load(new PendingChangesRequest(projectPath, "1.0"));
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
@@ -1342,7 +1338,6 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         var validationPauseUsed = 0;
         var snapshotPauseUsed = 0;
         // A paused read holds on while the test thread does several reads and writes; only a failure pays this.
-        var pauseBound = Wait.Scaled(TimeSpan.FromMinutes(3));
         var opened = await SelectionReader.OpenAsync(database, new SelectionReadRequest(
             ProjectWorkspaceKey.Compute(project), [text.TextId], [])
         {
@@ -1353,15 +1348,13 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                     Interlocked.CompareExchange(ref validationPauseUsed, 1, 0) == 0)
                 {
                     firstValidationReached.Set();
-                    if (!resumeFirstValidation.Wait(pauseBound))
-                        throw new TimeoutException("The first presentation read was not resumed.");
+                    Wait.Bound(resumeFirstValidation, "The first presentation read was not resumed.", TimeSpan.FromMinutes(3));
                 }
                 if (point == SelectionReaderPausePoint.AfterPresentationStateLoad &&
                     Interlocked.CompareExchange(ref snapshotPauseUsed, 1, 0) == 0)
                 {
                     oldSnapshotReached.Set();
-                    if (!resumeOldSnapshot.Wait(pauseBound))
-                        throw new TimeoutException("The old presentation snapshot was not resumed.");
+                    Wait.Bound(resumeOldSnapshot, "The old presentation snapshot was not resumed.", TimeSpan.FromMinutes(3));
                 }
             },
         });
@@ -1499,8 +1492,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                     Volatile.Read(ref armed) == 0 || Interlocked.CompareExchange(ref paused, 1, 0) != 0)
                     return;
                 reached.Set();
-                if (!resume.Wait(TimeSpan.FromSeconds(10)))
-                    throw new TimeoutException("The detail read was not released after context validation.");
+                Wait.Bound(resume, "The detail read was not released after context validation.");
             },
         });
         Assert.True(opened.Succeeded, opened.Refusal?.Message);
@@ -1517,8 +1509,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         var pendingRead = reader.ReadLinesAsync(text.TextId, range);
         try
         {
-            Assert.True(await Task.Run(() => reached.Wait(TimeSpan.FromSeconds(10))),
-                "The detail read did not reach its context-validation pause.");
+            await Task.Run(() => Wait.Bound(reached, "The detail read did not reach its context-validation pause."));
             switch (change)
             {
                 case "refresh":
@@ -1665,15 +1656,13 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             {
                 if (point != SelectionReaderPausePoint.AfterIndexSnapshot) return;
                 reached.Set();
-                if (!resume.Wait(TimeSpan.FromSeconds(10)))
-                    throw new TimeoutException("The paused Selection snapshot was not released.");
+                Wait.Bound(resume, "The paused Selection snapshot was not released.");
             },
         };
         var opening = SelectionReader.OpenAsync(database, request);
         try
         {
-            Assert.True(await Task.Run(() => reached.Wait(TimeSpan.FromSeconds(10))),
-                "Open did not reach its snapshot pause.");
+            await Task.Run(() => Wait.Bound(reached, "Open did not reach its snapshot pause."));
             switch (change)
             {
                 case "refresh":

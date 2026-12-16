@@ -61,8 +61,8 @@ public sealed class RunnerKickRaceTests : IDisposable
         var runners = Enumerable.Range(0, 2).Select(_ => StartRunner(options, wake)).ToArray();
         try
         {
-            var first = await Task.WhenAll(runners.Select(runner =>
-                runner.StandardOutput.ReadLineAsync().WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60)))));
+            var first = await Task.WhenAll(runners.Select(runner => Wait.Bound(
+                runner.StandardOutput.ReadLineAsync(), "a runner printed its first line", TimeSpan.FromSeconds(60))));
 
             Assert.Equal(1, first.Count(line => line is not null && line.StartsWith("existing runner:", StringComparison.Ordinal)));
             Assert.Equal(1, first.Count(line => !string.IsNullOrWhiteSpace(line) &&
@@ -178,12 +178,13 @@ public sealed class RunnerKickRaceTests : IDisposable
 
     public void Dispose()
     {
-        for (var attempt = 0; attempt < 20; attempt++)
+        // A killed runner may still hold a file for a moment, so deleting waits for it to let go.
+        Wait.For(() =>
         {
-            try { Directory.Delete(_root, true); return; }
-            catch (DirectoryNotFoundException) { return; }
-            catch (IOException) { Thread.Sleep(250); }
-            catch (UnauthorizedAccessException) { Thread.Sleep(250); }
-        }
+            try { Directory.Delete(_root, true); return true; }
+            catch (DirectoryNotFoundException) { return true; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }, TimeSpan.FromSeconds(5));
     }
 }

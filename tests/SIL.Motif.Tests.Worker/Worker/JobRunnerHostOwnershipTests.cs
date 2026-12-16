@@ -141,7 +141,7 @@ public sealed class JobRunnerHostOwnershipTests
         var error = child.Error;
         try
         {
-            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(45));
+            await Wait.Bound(child.WaitForExitAsync(), "the child test run exited", TimeSpan.FromSeconds(45));
             Assert.True(child.ExitCode == 0,
                 "Child test failed. stdout: " + await output + " stderr: " + await error);
         }
@@ -189,7 +189,7 @@ public sealed class JobRunnerHostOwnershipTests
         exiting.Dispose();
         clock.Advance(TimeSpan.FromSeconds(1));
 
-        Assert.True(await retrying.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(await Wait.Bound(retrying, "the kicked runner took ownership after the release"));
         Assert.True(kicked.IsOwner);
     }
 
@@ -238,11 +238,11 @@ public sealed class JobRunnerHostOwnershipTests
                 exiting.SetRuntimeRegistryDisposeOverrideForTests(registry =>
                 {
                     disposalEntered.TrySetResult();
-                    try { releaseDisposal.Task.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult(); }
+                    try { Wait.Bound(releaseDisposal.Task, "the test released the held disposal").GetAwaiter().GetResult(); }
                     finally { registry.Dispose(); }
                 });
                 disposing = Task.Run(exiting.Dispose);
-                await disposalEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                await Wait.Bound(disposalEntered.Task, "the retiring owner began disposing");
 
                 const string jobId = "queued-during-retirement";
                 using (var enqueueStore = catalog.OpenOwned(project, TimeSpan.FromSeconds(10)))
@@ -264,9 +264,9 @@ public sealed class JobRunnerHostOwnershipTests
                 Assert.False(disposing.IsCompleted);
 
                 releaseDisposal.TrySetResult();
-                await disposing.WaitAsync(TimeSpan.FromSeconds(10));
+                await Wait.Bound(disposing, "the retiring owner finished disposing");
                 clock.Advance(TimeSpan.FromMilliseconds(50));
-                Assert.True(await retrying.WaitAsync(TimeSpan.FromSeconds(10)));
+                Assert.True(await Wait.Bound(retrying, "the kicked runner took ownership once the owner was gone"));
                 Assert.True(kicked.IsOwner);
                 using var reopened = catalog.OpenOwned(project, TimeSpan.FromSeconds(10));
                 Assert.Equal(JobStatus.Queued, new JobRepository(reopened).Get(jobId)!.Status);
@@ -277,11 +277,11 @@ public sealed class JobRunnerHostOwnershipTests
                 clock.Advance(TimeSpan.FromSeconds(3));
                 try
                 {
-                    if (disposing is not null) await disposing.WaitAsync(TimeSpan.FromSeconds(10));
+                    if (disposing is not null) await Wait.Bound(disposing, "the retiring owner finished disposing");
                 }
                 finally
                 {
-                    if (retrying is not null) await retrying.WaitAsync(TimeSpan.FromSeconds(10));
+                    if (retrying is not null) await Wait.Bound(retrying, "the kicked runner finished retrying");
                 }
             }
         }
@@ -323,9 +323,9 @@ public sealed class JobRunnerHostOwnershipTests
                 foreach (var clock in clocks) clock.Advance(TimeSpan.FromSeconds(3));
 
                 // Wait for the two losers to return; a fixed delay raced thread-pool scheduling under load.
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 while (attempts.Count(attempt => attempt.IsCompleted) < 2)
-                    await Task.WhenAny(attempts.Where(attempt => !attempt.IsCompleted)).WaitAsync(deadline.Token);
+                    await Wait.Bound(Task.WhenAny(attempts.Where(attempt => !attempt.IsCompleted)),
+                        "two of the kicked runners gave up");
                 Assert.Equal(2, attempts.Count(attempt => attempt.IsCompleted));
                 Assert.Equal(2, attempts.Count(attempt => attempt.IsCompletedSuccessfully && !attempt.Result));
                 Assert.Equal(1, attempts.Count(attempt => !attempt.IsCompleted));
@@ -335,7 +335,7 @@ public sealed class JobRunnerHostOwnershipTests
                 // An advance before the waiter re-arms its poll timer finds none due and is lost.
                 await clocks[waiter].WaitForTimersAsync(2);
                 clocks[waiter].Advance(TimeSpan.FromMilliseconds(50));
-                Assert.True(await attempts[waiter].WaitAsync(TimeSpan.FromSeconds(10)));
+                Assert.True(await Wait.Bound(attempts[waiter], "the last kicked runner took ownership"));
             }
             finally
             {
@@ -374,7 +374,7 @@ public sealed class JobRunnerHostOwnershipTests
         Assert.False(retrying.IsCompleted);
         clock.Advance(TimeSpan.FromSeconds(4));
 
-        Assert.False(await retrying.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.False(await Wait.Bound(retrying, "the probe gave up at the extra wait bound"));
         Assert.True(attempts > 0);
         Assert.Single(warnings);
         Assert.Contains("queued work", warnings[0], StringComparison.OrdinalIgnoreCase);

@@ -130,7 +130,7 @@ public sealed class JobRunnerLoopTests : IDisposable
 
         try
         {
-            await handlerStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(handlerStarted.Task, "the handler started");
             var initialLease = jobs.Get("job-1")!.LeaseUntilUtc;
             lane.Advance(TimeSpan.FromSeconds(1));
 
@@ -172,7 +172,7 @@ public sealed class JobRunnerLoopTests : IDisposable
 
         try
         {
-            await handlerStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(handlerStarted.Task, "the handler started");
             lane.Advance(TimeSpan.FromSeconds(1));
             lane.Advance(TimeSpan.FromSeconds(1));
         }
@@ -202,7 +202,7 @@ public sealed class JobRunnerLoopTests : IDisposable
         var loop = Loop(claims, async (_, token) =>
         {
             handlerStarted.SetResult();
-            try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
+            try { await Wait.UntilCancelled(token); }
             catch (OperationCanceledException)
             {
                 handlerCancelled.TrySetResult();
@@ -214,9 +214,9 @@ public sealed class JobRunnerLoopTests : IDisposable
 
         try
         {
-            await handlerStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(handlerStarted.Task, "the handler started");
             lane.Advance(TimeSpan.FromSeconds(1));
-            await handlerCancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(handlerCancelled.Task, "the handler saw its cancellation");
         }
         finally
         {
@@ -235,7 +235,7 @@ public sealed class JobRunnerLoopTests : IDisposable
         jobs.Create("job-1", Project, "demo", "{}", Stamp());
         using var stopping = new CancellationTokenSource();
 
-        await Loop(async (_, _) => { stopping.Cancel(); await Task.Delay(50); return JobOutcome.Completed; })
+        await Loop(async (_, _) => { stopping.Cancel(); await Task.Yield(); return JobOutcome.Completed; })
             .RunUntilIdleAsync(stopping.Token);
 
         // Cancelled mid-handler, the row must still reach a terminal state rather than stay leased.
@@ -253,7 +253,7 @@ public sealed class JobRunnerLoopTests : IDisposable
         var running = Loop(async (_, token) =>
         {
             started.TrySetResult();
-            await Task.Delay(TimeSpan.FromSeconds(5), token);
+            await Wait.UntilCancelled(token);
             return JobOutcome.Completed;
         }, lease: TimeSpan.FromMilliseconds(300)).RunUntilIdleAsync(CancellationToken.None);
 

@@ -192,6 +192,9 @@ public static class Wait
         return process.WaitForExit(Scaled(timeout));
     }
 
+    /// <summary>A task that ends only when <paramref name="token"/> is cancelled, for a fake handler that works until told to stop.</summary>
+    public static Task UntilCancelled(CancellationToken token) => new TaskCompletionSource().Task.WaitAsync(token);
+
     /// <summary>The failure text: what was awaited, then the state <paramref name="detail"/> reads.</summary>
     internal static string Describe(string why, Func<string>? detail)
     {
