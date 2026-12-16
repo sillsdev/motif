@@ -167,11 +167,10 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
         }
     }
 
-    [Trait("Quarantine", "#576")]
     [Fact]
     public void ALaunchedRunnerDoesNotInheritALockTheCallerHolds()
     {
-        if (!HostPlatform.IsLinux)
+        if (HostPlatform.IsWindows)
             return;
         var directory = Path.Combine(Path.GetTempPath(), "motif-fd-leak-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -188,7 +187,6 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
         try
         {
             Assert.True(descriptor >= 0, "The lock file did not open.");
-            Assert.Equal(0, FdLock.Flock(descriptor, FdLock.Exclusive));
             var launcher = new ProcessRunnerLauncher(IsolatedRunner.Options(Path.Combine(directory, "root")) with
             {
                 WorkerExecutable = runner,
@@ -200,19 +198,9 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
             while (!File.Exists(pidFile) && DateTime.UtcNow < deadline)
                 Thread.Sleep(20);
             Assert.True(File.Exists(pidFile), "The fake runner never started.");
-            runnerProcess = Process.GetProcessById(int.Parse(File.ReadAllText(pidFile).Trim(), CultureInfo.InvariantCulture));
-            // The caller closes its descriptor; the lock outlives that only in a process that inherited it.
-            FdLock.Close(descriptor);
-            descriptor = -1;
-            var other = FdLock.Open(lockFile);
-            try
-            {
-                Assert.Equal(0, FdLock.Flock(other, FdLock.Exclusive | FdLock.NonBlocking));
-            }
-            finally
-            {
-                FdLock.Close(other);
-            }
+            var runnerId = int.Parse(File.ReadAllText(pidFile).Trim(), CultureInfo.InvariantCulture);
+            runnerProcess = Process.GetProcessById(runnerId);
+            Assert.False(HoldsFile(runnerId, lockFile), "The runner inherited the caller's descriptor. Holders:\n" + HoldersOf(lockFile));
         }
         finally
         {
@@ -224,14 +212,65 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
         }
     }
 
+    [Fact]
+    public void TheDescriptorCheckSeesAChildThatDoesInheritTheFile()
+    {
+        if (HostPlatform.IsWindows)
+            return;
+        var directory = Path.Combine(Path.GetTempPath(), "motif-fd-control-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var lockFile = Path.Combine(directory, "caller.lock");
+        File.WriteAllText(lockFile, "");
+        var descriptor = FdLock.Open(lockFile);
+        Process? child = null;
+        try
+        {
+            Assert.True(descriptor >= 0, "The lock file did not open.");
+            // Process.Start leaves a descriptor opened without O_CLOEXEC in the child.
+            child = Process.Start(new ProcessStartInfo("/bin/sleep", "60") { UseShellExecute = false })!;
+            Assert.True(HoldsFile(child.Id, lockFile), "The check missed an inherited descriptor. Holders:\n" + HoldersOf(lockFile));
+        }
+        finally
+        {
+            try { child?.Kill(); }
+            catch (InvalidOperationException) { }
+            child?.Dispose();
+            FdLock.Close(descriptor);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static bool HoldsFile(int processId, string path)
+    {
+        var name = Path.GetFileName(path);
+        if (HostPlatform.IsLinux)
+        {
+            return Directory.EnumerateFileSystemEntries($"/proc/{processId}/fd")
+                .Select(entry => new FileInfo(entry).LinkTarget)
+                .Any(target => target is not null && target.EndsWith("/" + name, StringComparison.Ordinal));
+        }
+        return RunLsof("-Fn -p " + processId.ToString(CultureInfo.InvariantCulture))
+            .Split('\n').Any(line => line.StartsWith('n') && line.EndsWith("/" + name, StringComparison.Ordinal));
+    }
+
+    private static string HoldersOf(string path) => RunLsof("\"" + path + "\"");
+
+    private static string RunLsof(string arguments)
+    {
+        using var lsof = Process.Start(new ProcessStartInfo("lsof", arguments)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        })!;
+        var output = lsof.StandardOutput.ReadToEnd();
+        lsof.WaitForExit();
+        return output;
+    }
+
     private static class FdLock
     {
-        public const int Exclusive = 2;
-        public const int NonBlocking = 4;
-
         public static int Open(string path) => NativeCalls.OpenDescriptor(path);
-
-        public static int Flock(int descriptor, int operation) => NativeCalls.Flock(descriptor, operation);
 
         public static void Close(int descriptor)
         {

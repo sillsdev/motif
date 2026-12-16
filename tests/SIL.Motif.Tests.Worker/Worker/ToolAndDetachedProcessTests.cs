@@ -140,11 +140,20 @@ public sealed class ToolAndDetachedProcessTests
         {
             var log = Path.Combine(directory.FullName, "start.log");
             var report = Path.Combine(directory.FullName, "session");
-            var script = "echo out-first; echo err-first >&2; echo \"$$ $(ps -o pgid= -p $$)\" > '" + report + "'";
+            var script = "echo out-first; echo err-first >&2; echo \"$$ $(ps -o pgid= -p $$)\" > '" + report + "'; exec sleep 30";
             Assert.Null(DetachedChild.Start(new ProcessSpec("/bin/sh", ["-c", script]) { Environment = ProcessEnvironment.Inherit }, log));
             Wait.UntilAsync(() => File.Exists(report) && File.ReadAllText(report).Contains('\n') && File.ReadAllText(log).Contains("err-first"), "The detached child ran").GetAwaiter().GetResult();
             var ids = File.ReadAllText(report).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             Assert.Equal(ids[0], ids[1]);
+            var child = int.Parse(ids[0], System.Globalization.CultureInfo.InvariantCulture);
+            try
+            {
+                // Only the three descriptors the spawn set up reach the child.
+                if (HostPlatform.IsLinux)
+                    Wait.UntilAsync(() => string.Join(",", Directory.GetFileSystemEntries($"/proc/{child}/fd").Select(Path.GetFileName).Order()) == "0,1,2",
+                        "The detached child inherited a descriptor").GetAwaiter().GetResult();
+            }
+            finally { Process.GetProcessById(child).Kill(); }
             Assert.NotEqual(RunPs("-o pgid= -p " + Environment.ProcessId), ids[1]);
             var text = File.ReadAllText(log);
             Assert.StartsWith("out-first", text);

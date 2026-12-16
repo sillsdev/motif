@@ -10,12 +10,13 @@ namespace SIL.Motif.Host.Processes;
 [UnsupportedOSPlatform("windows")]
 internal static partial class SessionLeaderSpawn
 {
-    // Values from glibc's spawn.h and Apple's sys/spawn.h, which differ.
-    private static short SetSession => HostPlatform.IsLinux ? (short)0x80 : (short)0x400;
+    // Flags are glibc's and Apple's; only macOS closes inherited descriptors itself.
+    private static short Flags => HostPlatform.IsLinux ? (short)0x80 : (short)(0x400 | 0x4000);
     private static int Create => HostPlatform.IsLinux ? 0x40 : 0x200;
     private static int Append => HostPlatform.IsLinux ? 0x400 : 0x8;
     private const int WriteOnly = 1;
     private const int LogMode = 0x1a4;
+    private const int Interrupted = 4;
     private const string NullDevice = "/dev/null";
 
     [LibraryImport("libc", EntryPoint = "posix_spawn_file_actions_addopen", StringMarshalling = StringMarshalling.Utf8)]
@@ -43,7 +44,7 @@ internal static partial class SessionLeaderSpawn
             Check(UnixNative.SpawnFileActionsAddDup2(actions, 1, 2), "pointing standard error at the start log");
             Check(UnixNative.SpawnAttributesInit(attributes), "initializing attributes");
             attributesReady = true;
-            Check(UnixNative.SpawnAttributesSetFlags(attributes, SetSession), "requesting a session of its own");
+            Check(UnixNative.SpawnAttributesSetFlags(attributes, Flags), "requesting a session of its own");
 
             path = UnixNative.Utf8(program);
             argv = UnixNative.StringVector([program, .. arguments], out argumentStrings);
@@ -66,7 +67,12 @@ internal static partial class SessionLeaderSpawn
 
     /// <summary>Reaps the child when it ends, so a long-lived caller leaves no zombie.</summary>
     internal static void ReapInBackground(int processId) =>
-        new Thread(() => _ = UnixNative.WaitPid(processId, out _, 0)) { IsBackground = true, Name = "reap " + processId }.Start();
+        new Thread(() =>
+        {
+            int result;
+            do result = UnixNative.WaitPid(processId, out _, 0);
+            while (result < 0 && UnixNative.LastError == Interrupted);
+        }, maxStackSize: 64 * 1024) { IsBackground = true, Name = "reap " + processId }.Start();
 
     private static void Check(int error, string operation)
     {
