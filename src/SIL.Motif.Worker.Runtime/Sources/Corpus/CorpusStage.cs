@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Sources.Adapter;
 
 namespace SIL.Motif.Worker.Sources;
@@ -14,8 +15,9 @@ internal sealed class CorpusStage : IDisposable
     private readonly IWordSpanTokeniser _tokeniser;
     private readonly bool _repairPublicForms;
     private readonly Dictionary<string, (long Id, string Nfd, string Key)> _forms = new(StringComparer.Ordinal);
-    private readonly SqliteCommand _place;
-    private readonly SqliteCommand _form;
+    private readonly RowInserter.Statement<CorpusOccurrenceRow> _place;
+    private readonly RowInserter.Statement<CorpusFormRow> _form;
+    private readonly RowInserter.Statement<CorpusDocumentRow> _document;
     private SqliteTransaction? _transaction;
     private int _pending;
     private int _ordinal;
@@ -33,19 +35,12 @@ internal sealed class CorpusStage : IDisposable
             INSERT INTO IndexedCorpusGenerations VALUES ($id,$source,$binding,'[]','',0,0,0,0,'',1);
             """, ("$id", Id), ("$source", sourceId), ("$binding", JsonSerializer.Serialize(input.Binding)));
         create.ExecuteNonQuery();
-        _place = Prepared("""
-            INSERT INTO IndexedCorpusOccurrences VALUES ($shard,$ordinal,$form,$segment,$word,$offset,$length,$verse,$surface);
-            """, "$shard", "$ordinal", "$form", "$segment", "$word", "$offset", "$length", "$verse", "$surface");
-        _form = Prepared("""
-            INSERT INTO IndexedCorpusForms (FormKey,WritingSystem,FormNfd) VALUES ($key,$ws,$nfd)
-            ON CONFLICT (FormKey) DO UPDATE SET FormKey=excluded.FormKey
-            WHERE WritingSystem=excluded.WritingSystem AND FormNfd IS excluded.FormNfd
-            RETURNING Id;
-            """, "$key", "$ws", "$nfd");
+        _place = new RowInserter.Statement<CorpusOccurrenceRow>(connection, "INSERT");
+        _form = new RowInserter.Statement<CorpusFormRow>(connection, "INSERT",
+            " ON CONFLICT (FormKey) DO UPDATE SET FormKey=excluded.FormKey " +
+            "WHERE WritingSystem=excluded.WritingSystem AND FormNfd IS excluded.FormNfd RETURNING Id");
+        _document = new RowInserter.Statement<CorpusDocumentRow>(connection, "INSERT");
     }
-
-    private SqliteCommand Prepared(string sql, params string[] parameters) =>
-        CorpusSql.Command(_connection, null, sql, parameters.Select(name => (name, (object?)null)).ToArray());
 
     public CorpusDocumentVersion Add(CorpusInputDocument document, CancellationToken cancellationToken)
     {
@@ -74,7 +69,7 @@ internal sealed class CorpusStage : IDisposable
                 var hasBytes = _input.Sikor is null && segment.Verse is null;
                 long? offset = hasBytes ? segment.ByteOffset + span.Utf8Start : null;
                 int? length = hasBytes ? span.Utf8Length : null;
-                Run(_place, shard, ++ordinal, form.Id, segment.Number, word, offset, length, segment.Verse, surface);
+                Run(_place, new CorpusOccurrenceRow(shard, ++ordinal, form.Id, segment.Number, word, offset, length, segment.Verse, surface));
                 digest.Append(ordinal, form.Id, form.Key, segment.Number, word, offset, length, segment.Verse, surface);
                 Advance();
             }
@@ -90,13 +85,8 @@ internal sealed class CorpusStage : IDisposable
 
     public void AddDocument(CorpusDocumentVersion version)
     {
-        using var command = CorpusSql.Command(_connection, Transaction(), """
-            INSERT INTO IndexedCorpusDocuments
-            VALUES ($generation,$ordinal,$id,$container,$position,$raw,$text,$metadata,$shard,$tokens);
-            """, ("$generation", Id), ("$ordinal", ++_ordinal), ("$id", version.Id), ("$container", version.Container),
-            ("$position", version.Position), ("$raw", version.RawHash), ("$text", version.TextHash),
-            ("$metadata", version.Metadata), ("$shard", version.ShardId), ("$tokens", version.Tokens));
-        command.ExecuteNonQuery();
+        Run(_document, new CorpusDocumentRow(Id, ++_ordinal, version.Id, version.Container, version.Position,
+            version.RawHash, version.TextHash, version.Metadata, version.ShardId, version.Tokens));
         Advance();
     }
 
@@ -108,8 +98,8 @@ internal sealed class CorpusStage : IDisposable
         var key = _input.Sikor is { } privateInput
             ? privateInput.Protect("form", CorpusContent.Digest(new[] { writingSystem, nfd }))
             : CorpusContent.Digest(new WordformKey(writingSystem, nfd));
-        Assign(_form, key, writingSystem, _input.Sikor is null ? nfd : null);
-        var id = _form.ExecuteScalar() as long?;
+        _form.Transaction = Transaction();
+        var id = _form.RunScalar(new CorpusFormRow(key, writingSystem, _input.Sikor is null ? nfd : null)) as long?;
         if (id is null && _repairPublicForms) id = RepairPublicForm(key, writingSystem, nfd);
         if (id is null) throw new InvalidDataException("A Corpus Wordform key collision was found.");
         if (_forms.Count >= 100_000) _forms.Clear();
@@ -142,17 +132,10 @@ internal sealed class CorpusStage : IDisposable
 
     private SqliteTransaction Transaction() => _transaction ??= _connection.BeginTransaction();
 
-    private void Run(SqliteCommand command, params object?[] values)
+    private void Run<TRow>(RowInserter.Statement<TRow> statement, in TRow row) where TRow : struct, IStoredRow
     {
-        Assign(command, values);
-        command.ExecuteNonQuery();
-    }
-
-    private void Assign(SqliteCommand command, params object?[] values)
-    {
-        command.Transaction = Transaction();
-        for (var i = 0; i < values.Length; i++)
-            command.Parameters[i].Value = values[i] ?? DBNull.Value;
+        statement.Transaction = Transaction();
+        statement.Run(row);
     }
 
     private void Advance()
@@ -224,6 +207,7 @@ internal sealed class CorpusStage : IDisposable
     {
         _place.Dispose();
         _form.Dispose();
+        _document.Dispose();
         _transaction?.Dispose();
     }
 }

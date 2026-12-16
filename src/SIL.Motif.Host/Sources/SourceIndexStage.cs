@@ -69,26 +69,26 @@ public sealed class SourceIndexStage : IDisposable
                     schema.ExecuteNonQuery();
                 }
                 _writer = new StageWriter(_connection, _transaction);
-                _writer.Insert("SourceIndexState", [state.SourceId, state.Kind, state.Generation, state.SourceDigest,
-                    state.IdentityJson, state.Status, state.TokenizerVersion, state.AnchorVersion]);
+                _writer.Insert(new SourceIndexStateRow(state.SourceId, state.Kind, state.Generation, state.SourceDigest,
+                    state.IdentityJson, state.Status, state.TokenizerVersion, state.AnchorVersion));
             }
             catch { Dispose(); throw; }
         }
 
         /// <summary>Appends a Passage row; its places must follow.</summary>
         public void AddPassage(SourcePassage row) =>
-            _writer.Insert("SourcePassages", [_stage.State.SourceId, row.PassageId, row.Locator, row.ContentHash,
-                row.TotalPlaces, row.EligiblePlaces]);
+            _writer.Insert(new SourcePassageRow(_stage.State.SourceId, row.PassageId, row.Locator, row.ContentHash,
+                row.TotalPlaces, row.EligiblePlaces));
 
         /// <summary>Appends a wordform; a key already staged is kept as it is.</summary>
         public void AddWordform(SourceWordform row) =>
-            _writer.Insert("SourceWordforms", [_stage.State.SourceId, row.WordformKey, row.WritingSystem,
-                row.Normalized, row.Display, row.FieldWorksId], "INSERT OR IGNORE");
+            _writer.Insert(new SourceWordformRow(_stage.State.SourceId, row.WordformKey, row.WritingSystem,
+                row.Normalized, row.Display, row.FieldWorksId), "INSERT OR IGNORE");
 
         /// <summary>Appends one place of an already appended Passage.</summary>
         public void AddPlace(SourceWordPlace row) =>
-            _writer.Insert("SourceWordPlaces", [_stage.State.SourceId, row.PassageId, row.Ordinal, row.Anchor,
-                row.Verse, row.Surface, row.WordformKey, row.ReadingKey, row.Signature, row.State]);
+            _writer.Insert(new SourceWordPlaceRow(_stage.State.SourceId, row.PassageId, row.Ordinal, row.Anchor,
+                row.Verse, row.Surface, row.WordformKey, row.ReadingKey, row.Signature, row.State));
 
         /// <summary>
         /// Copies one Passage, its places and their wordforms from the previous generation, when that generation still
@@ -179,27 +179,22 @@ public sealed class SourceIndexStage : IDisposable
 
     private sealed class StageWriter(SqliteConnection connection, SqliteTransaction transaction) : IDisposable
     {
-        private readonly Dictionary<string, SqliteCommand> _commands = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, IDisposable> _statements = new(StringComparer.Ordinal);
 
-        public void Insert(string table, object?[] values, string verb = "INSERT")
+        public void Insert<TRow>(TRow row, string verb = "INSERT") where TRow : struct, IStoredRow
         {
-            var cacheKey = verb + " " + table;
-            if (!_commands.TryGetValue(cacheKey, out var command))
+            var cacheKey = verb + " " + TRow.Table;
+            if (!_statements.TryGetValue(cacheKey, out var cached))
             {
-                command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = $"{verb} INTO {table} VALUES ({string.Join(",", Enumerable.Range(0, values.Length).Select(i => "$p" + i))});";
-                for (var i = 0; i < values.Length; i++) command.Parameters.AddWithValue("$p" + i, DBNull.Value);
-                command.Prepare();
-                _commands.Add(cacheKey, command);
+                cached = new RowInserter.Statement<TRow>(connection, verb) { Transaction = transaction };
+                _statements.Add(cacheKey, cached);
             }
-            for (var i = 0; i < values.Length; i++) command.Parameters[i].Value = values[i] ?? DBNull.Value;
-            command.ExecuteNonQuery();
+            ((RowInserter.Statement<TRow>)cached).Run(row);
         }
 
         public void Dispose()
         {
-            foreach (var command in _commands.Values) command.Dispose();
+            foreach (var statement in _statements.Values) statement.Dispose();
         }
     }
 

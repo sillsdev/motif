@@ -484,8 +484,10 @@ public sealed class AssessmentRepository : IAssessmentRepository
     private static void InsertPrepared(
         SqliteConnection connection, SqliteTransaction transaction, IReadOnlyList<PreparedAssessment> assessments)
     {
-        var payloads = HashWordPayloads(assessments.SelectMany(prepared => prepared.Words));
-        InsertRows(connection, transaction, "AssessmentWordPayloads", ["Hash", "Payload"], payloads.Values.ToArray(),
+        var collector = new PayloadCollector();
+        foreach (var prepared in assessments)
+            foreach (var word in prepared.Words) word.Write(collector);
+        InsertRows(connection, transaction, collector.Payloads.Select(payload => new PayloadRow(payload)).ToArray(),
             " ON CONFLICT(Hash) DO UPDATE SET Payload = CASE WHEN Payload = excluded.Payload THEN Payload ELSE NULL END");
         var wordOwners = new List<PreparedAssessment>();
         foreach (var prepared in assessments)
@@ -503,17 +505,17 @@ public sealed class AssessmentRepository : IAssessmentRepository
             switch (assessment.Material)
             {
                 case AssessmentRecordMaterial.Words:
-                    var owner = prepared.Words.Count == 0 ? null : wordOwners.FirstOrDefault(candidate =>
+                    var owner = prepared.Words.Length == 0 ? null : wordOwners.FirstOrDefault(candidate =>
                         SameWordSet(candidate, prepared));
                     if (owner is null)
                     {
                         InsertWordsAndAnalyses(connection, transaction, prepared);
-                        if (prepared.Words.Count != 0) wordOwners.Add(prepared);
+                        if (prepared.Words.Length != 0) wordOwners.Add(prepared);
                     }
                     else
                     {
-                        InsertRows(connection, transaction, "AssessmentWordSetBindings",
-                            ["AssessmentId", "OwnerAssessmentId"], [[assessment.AssessmentId, owner.Record.AssessmentId]]);
+                        InsertRows(connection, transaction,
+                            [new AssessmentWordSetBindingRow(assessment.AssessmentId, owner.Record.AssessmentId)]);
                     }
                     break;
                 case AssessmentRecordMaterial.PhonologyExamples examples:
@@ -526,20 +528,11 @@ public sealed class AssessmentRepository : IAssessmentRepository
 
     private static bool SameWordSet(PreparedAssessment left, PreparedAssessment right)
     {
-        if (left.Words.Count != right.Words.Count || left.Analyses.Count != right.Analyses.Count) return false;
-        for (var i = 0; i < left.Words.Count; i++)
-            if (!SameValues(left.Words[i], right.Words[i], 2)) return false;
-        for (var i = 0; i < left.Analyses.Count; i++)
-            if (left.Analyses[i].Word != right.Analyses[i].Word ||
-                !SameValues(left.Analyses[i].Values, right.Analyses[i].Values, 1)) return false;
-        return true;
-    }
-
-    private static bool SameValues(object?[] left, object?[] right, int start)
-    {
-        for (var i = start; i < left.Length; i++)
-            if (left[i] is byte[] bytes ? right[i] is not byte[] other || !bytes.AsSpan().SequenceEqual(other)
-                : !Equals(left[i], right[i])) return false;
+        if (left.Words.Length != right.Words.Length || left.Analyses.Length != right.Analyses.Length) return false;
+        for (var i = 0; i < left.Words.Length; i++)
+            if (!left.Words[i].SameContent(right.Words[i])) return false;
+        for (var i = 0; i < left.Analyses.Length; i++)
+            if (!left.Analyses[i].SameContent(right.Analyses[i])) return false;
         return true;
     }
 
@@ -549,83 +542,38 @@ public sealed class AssessmentRepository : IAssessmentRepository
         string? InvocationJson,
         string? SelectionWordsJson,
         string? SelectionProvenanceJson,
-        IReadOnlyList<object?[]> Words,
-        IReadOnlyList<(int Word, object?[] Values)> Analyses);
-
-    internal static readonly string[] WordColumns =
-    [
-        "AssessedWordId", "AssessmentId", "OrdinalIndex", "Word", "Outcome", "ElapsedMs", "RawSignature",
-        "MorphologyJson", "CorrectnessJson", "ProjectStanding", "OccurrenceCount", "ReadingGradesJson",
-        "MissedApprovedCount", "MissedApprovedJson", "IsIncomplete", "Attempts", "AnalysisComparisonJson",
-        "ParserWork", "LowercaseOf",
-    ];
-
-    private static readonly string[] PayloadColumnNames =
-        ["MorphologyJson", "CorrectnessJson", "ReadingGradesJson", "MissedApprovedJson", "AnalysisComparisonJson"];
-
-    // Looked up by name so a column added or removed before them cannot shift which ones are hashed.
-    private static readonly int[] PayloadColumnIndexes = PayloadColumnNames.Select(name =>
-    {
-        var index = Array.IndexOf(WordColumns, name);
-        return index >= 0 ? index : throw new InvalidOperationException($"AssessedWords has no column {name}.");
-    }).ToArray();
-
-    internal static Dictionary<string, object?[]> HashWordPayloads(IEnumerable<object?[]> wordRows)
-    {
-        var payloads = new Dictionary<string, object?[]>(StringComparer.Ordinal);
-        foreach (var row in wordRows)
-            foreach (var index in PayloadColumnIndexes)
-                if (row[index] is byte[] payload)
-                {
-                    var hash = SHA256.HashData(payload);
-                    var key = Convert.ToHexString(hash);
-                    if (payloads.TryGetValue(key, out var existing) &&
-                        !payload.AsSpan().SequenceEqual((byte[])existing[1]!))
-                        throw new InvalidDataException("Word payload hash collision.");
-                    payloads[key] = [hash, payload];
-                    row[index] = hash;
-                }
-        return payloads;
-    }
-
-    private static readonly string[] AnalysisColumns =
-        ["AssessedWordId", "OrdinalIndex", "CategoryGuid", "MorphemeGuidsJson", "RootIndex", "IdentityDigest"];
+        AssessedWordRow[] Words,
+        AnalysisRow[] Analyses);
 
     private static PreparedAssessment Prepare(NewAssessmentRecord assessment)
     {
         var rows = (assessment.Material as AssessmentRecordMaterial.Words)?.Rows ?? [];
-        var wordRows = new object?[rows.Count][];
-        var wordAnalyses = new (int, object?[])[rows.Count][];
+        var wordRows = new AssessedWordRow[rows.Count];
+        var wordAnalyses = new AnalysisRow[rows.Count][];
         // Serializing and compressing each word is independent, so the rows are built in parallel and kept in order.
         try
         {
         Parallel.For(0, rows.Count, new ParallelOptions { MaxDegreeOfParallelism = PrepareParallelism }, wordIndex =>
         {
             var word = rows[wordIndex];
-            wordRows[wordIndex] =
-            [
-                null, assessment.AssessmentId, wordIndex, word.Word, word.Outcome, word.ElapsedMs,
+            wordRows[wordIndex] = new AssessedWordRow(
+                AssessedWordId: 0, assessment.AssessmentId, wordIndex, word.Word, word.Outcome, word.ElapsedMs,
                 word.RawSignature,
-                word.Morphology is null ? null : Compress(JsonSerializer.Serialize(word.Morphology, ParseMorphEvidence.StoredJsonOptions)),
-                word.Correctness is null ? null : Compress(JsonSerializer.Serialize(word.Correctness, ParseMorphEvidence.JsonOptions)),
+                Payload(word.Morphology, ParseMorphEvidence.StoredJsonOptions),
+                Payload(word.Correctness, ParseMorphEvidence.JsonOptions),
                 word.ProjectStanding, word.OccurrenceCount,
-                word.ReadingGrades is null ? null : Compress(JsonSerializer.Serialize(word.ReadingGrades)),
+                Payload(word.ReadingGrades, null),
                 word.MissedApprovedCount,
-                word.MissedApproved is null ? null : Compress(JsonSerializer.Serialize(word.MissedApproved, ParseMorphEvidence.JsonOptions)),
-                word.IsIncomplete ? 1 : 0, word.Attempts,
-                word.AnalysisComparison is null ? null
-                    : Compress(JsonSerializer.Serialize(word.AnalysisComparison, ParseMorphEvidence.JsonOptions)),
-                word.ParserWork, word.LowercaseOf,
-            ];
-            var own = new (int, object?[])[word.Analyses.Count];
+                Payload(word.MissedApproved, ParseMorphEvidence.JsonOptions),
+                word.IsIncomplete, word.Attempts,
+                Payload(word.AnalysisComparison, ParseMorphEvidence.JsonOptions),
+                word.ParserWork, word.LowercaseOf);
+            var own = new AnalysisRow[word.Analyses.Count];
             for (var analysisIndex = 0; analysisIndex < own.Length; analysisIndex++)
             {
                 var analysis = word.Analyses[analysisIndex];
-                own[analysisIndex] = (wordIndex,
-                [
-                    null, analysisIndex, analysis.CategoryGuid, JsonSerializer.Serialize(analysis.MorphemeGuids),
-                    analysis.RootIndex, analysis.IdentityDigest,
-                ]);
+                own[analysisIndex] = new AnalysisRow(wordIndex, 0, analysisIndex, analysis.CategoryGuid,
+                    JsonSerializer.Serialize(analysis.MorphemeGuids), analysis.RootIndex, analysis.IdentityDigest);
             }
             wordAnalyses[wordIndex] = own;
         });
@@ -634,16 +582,18 @@ public sealed class AssessmentRepository : IAssessmentRepository
         {
             ExceptionDispatchInfo.Capture(failure.InnerExceptions[0]).Throw();
         }
-        var words = new List<object?[]>(wordRows);
-        var analyses = wordAnalyses.SelectMany(own => own).ToList();
+        var analyses = wordAnalyses.SelectMany(own => own).ToArray();
         var wordsMaterial = assessment.Material as AssessmentRecordMaterial.Words;
         var selection = (assessment.Subject as AssessmentSubject.Words)?.Selection;
         return new PreparedAssessment(assessment,
             wordsMaterial?.Invocation is null ? null : JsonSerializer.Serialize(wordsMaterial.Invocation, InvocationJsonOptions),
             selection is null ? null : JsonSerializer.Serialize(selection.Words),
             selection?.Provenance is null ? null : JsonSerializer.Serialize(selection.Provenance),
-            words, analyses);
+            wordRows, analyses);
     }
+
+    private static StoredPayload? Payload<T>(T? value, JsonSerializerOptions? options) where T : class =>
+        value is null ? null : new StoredPayload(Compress(JsonSerializer.Serialize(value, options)));
 
     private static void ValidateRecord(NewAssessmentRecord assessment)
     {
@@ -719,7 +669,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         RepositoryReadCounters.QueryExecuted();
         using var reader = command.ExecuteReader();
         var records = new List<AssessmentRecord>();
-        while (reader.Read()) records.Add(ReadHeader(reader));
+        for (var columns = new NamedColumns(reader); reader.Read();) records.Add(ReadHeader(columns));
         return records;
     }
 
@@ -736,7 +686,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         RepositoryReadCounters.QueryExecuted();
         using var reader = command.ExecuteReader();
         var records = new List<AssessmentRecord>();
-        while (reader.Read()) records.Add(ReadHeader(reader));
+        for (var columns = new NamedColumns(reader); reader.Read();) records.Add(ReadHeader(columns));
         return records;
     }
 
@@ -751,7 +701,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         RepositoryReadCounters.QueryExecuted();
         using var reader = command.ExecuteReader();
         var records = new List<AssessmentRecord>();
-        while (reader.Read()) records.Add(ReadHeader(reader));
+        for (var columns = new NamedColumns(reader); reader.Read();) records.Add(ReadHeader(columns));
         return records;
     }
 
@@ -768,7 +718,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         RepositoryReadCounters.QueryExecuted();
         using var reader = command.ExecuteReader();
         var records = new List<AssessmentRecord>();
-        while (reader.Read()) records.Add(ReadHeader(reader));
+        for (var columns = new NamedColumns(reader); reader.Read();) records.Add(ReadHeader(columns));
         return records;
     }
 
@@ -784,7 +734,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         command.Parameters.AddWithValue("$count", count);
         using var reader = command.ExecuteReader();
         var records = new List<AssessmentRecord>();
-        while (reader.Read()) records.Add(ReadHeader(reader));
+        for (var columns = new NamedColumns(reader); reader.Read();) records.Add(ReadHeader(columns));
         return records;
     }
 
@@ -811,7 +761,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             command.Parameters.AddWithValue("$kind", kind);
             RepositoryReadCounters.QueryExecuted();
             using var reader = command.ExecuteReader();
-            while (reader.Read()) headers.Add(ReadHeader(reader));
+            for (var columns = new NamedColumns(reader); reader.Read();) headers.Add(ReadHeader(columns));
         }
 
         return headers.Select(header => header with
@@ -854,7 +804,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             command.Parameters.AddWithValue("$selectionWords", JsonSerializer.Serialize(selectionWords));
             RepositoryReadCounters.QueryExecuted();
             using var reader = command.ExecuteReader();
-            header = reader.Read() ? ReadHeader(reader) : null;
+            header = reader.Read() ? ReadHeader(new NamedColumns(reader)) : null;
         }
         if (header is null) return null;
         return header with
@@ -883,7 +833,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         RepositoryReadCounters.QueryExecuted();
         using var reader = command.ExecuteReader();
         if (!reader.Read()) return null;
-        var header = ReadHeader(reader);
+        var header = ReadHeader(new NamedColumns(reader));
         return header with
         {
             Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId,
@@ -909,7 +859,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         command.Parameters.AddWithValue("$selectionName", selectionName);
         RepositoryReadCounters.QueryExecuted();
         using var reader = command.ExecuteReader();
-        return reader.Read() ? ReadHeader(reader) : null;
+        return reader.Read() ? ReadHeader(new NamedColumns(reader)) : null;
     }
 
     internal IReadOnlyList<AssessmentRecord> ReadReplacementHeaders(
@@ -929,7 +879,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         RepositoryReadCounters.QueryExecuted();
         using var reader = command.ExecuteReader();
         var rows = new List<AssessmentRecord>();
-        while (reader.Read()) rows.Add(ReadHeader(reader));
+        for (var columns = new NamedColumns(reader); reader.Read();) rows.Add(ReadHeader(columns));
         return rows;
     }
 
@@ -999,7 +949,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 command.Parameters.AddWithValue("$ids", JsonSerializer.Serialize(assessmentIds));
             RepositoryReadCounters.QueryExecuted();
             using var reader = command.ExecuteReader();
-            while (reader.Read()) headers.Add(ReadHeader(reader));
+            for (var columns = new NamedColumns(reader); reader.Read();) headers.Add(ReadHeader(columns));
         }
 
         var selectedForms = wordForms.ToHashSet(StringComparer.Ordinal);
@@ -1026,7 +976,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             command.Parameters.AddWithValue("$baseline", baselineToken);
             RepositoryReadCounters.QueryExecuted();
             using var reader = command.ExecuteReader();
-            if (reader.Read()) header = ReadHeader(reader);
+            if (reader.Read()) header = ReadHeader(new NamedColumns(reader));
         }
         return header is null ? null : header with
         {
@@ -1179,7 +1129,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
     private static void InsertWordsAndAnalyses(
         SqliteConnection connection, SqliteTransaction transaction, PreparedAssessment prepared)
     {
-        if (prepared.Words.Count == 0) return;
+        if (prepared.Words.Length == 0) return;
         // AUTOINCREMENT never reuses an id, so the next one is past both the sequence and the table.
         using var next = connection.CreateCommand();
         next.Transaction = transaction;
@@ -1189,15 +1139,17 @@ public sealed class AssessmentRepository : IAssessmentRepository
             """;
         var highWater = (long)next.ExecuteScalar()!;
         // Ids never wrap or repeat; the Assessment rolls back instead (pinned by `IdAllocationNeverWraps`).
-        if (highWater > long.MaxValue - prepared.Words.Count)
+        if (highWater > long.MaxValue - prepared.Words.Length)
             throw new InvalidOperationException(
                 "The project's store has no assessed-word ids left, so the Assessment was not recorded.");
         var firstId = highWater + 1;
-        for (var index = 0; index < prepared.Words.Count; index++) prepared.Words[index][0] = checked(firstId + index);
-        InsertRows(connection, transaction, "AssessedWords", WordColumns, prepared.Words);
-        foreach (var (word, values) in prepared.Analyses) values[0] = checked(firstId + word);
-        InsertRows(connection, transaction, "ParsedAnalyses", AnalysisColumns,
-            prepared.Analyses.Select(analysis => analysis.Values).ToArray());
+        for (var index = 0; index < prepared.Words.Length; index++)
+            prepared.Words[index] = prepared.Words[index] with { AssessedWordId = checked(firstId + index) };
+        InsertRows(connection, transaction, prepared.Words);
+        for (var index = 0; index < prepared.Analyses.Length; index++)
+            prepared.Analyses[index] = prepared.Analyses[index] with
+                { AssessedWordId = checked(firstId + prepared.Analyses[index].WordIndex) };
+        InsertRows(connection, transaction, prepared.Analyses);
     }
 
     private static readonly int PrepareParallelism = Math.Clamp(Environment.ProcessorCount, 1, 8);
@@ -1205,62 +1157,18 @@ public sealed class AssessmentRepository : IAssessmentRepository
     // Many rows per statement keep the write lock to a few statements per hundred words.
     private const int RowsPerStatement = 100;
 
-    private static void InsertRows(SqliteConnection connection, SqliteTransaction transaction, string table,
-        IReadOnlyList<string> columns, IReadOnlyList<object?[]> rows, string suffix = "")
-    {
-        // The full-batch statement is compiled once and re-run; a shorter remainder gets its own statement.
-        var fullBatches = rows.Count / RowsPerStatement;
-        var remainder = rows.Count % RowsPerStatement;
-        if (fullBatches > 0)
-        {
-            using var command = BatchCommand(connection, transaction, table, columns, RowsPerStatement, suffix);
-            for (var batch = 0; batch < fullBatches; batch++) RunBatch(command, columns.Count, rows, batch * RowsPerStatement, RowsPerStatement);
-        }
-        if (remainder > 0)
-        {
-            using var command = BatchCommand(connection, transaction, table, columns, remainder, suffix);
-            RunBatch(command, columns.Count, rows, fullBatches * RowsPerStatement, remainder);
-        }
-    }
-
-    private static SqliteCommand BatchCommand(SqliteConnection connection, SqliteTransaction transaction, string table,
-        IReadOnlyList<string> columns, int count, string suffix)
-    {
-        var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        var sql = new StringBuilder("INSERT INTO ").Append(table).Append(" (").AppendJoin(", ", columns).Append(") VALUES ");
-        for (var row = 0; row < count; row++)
-        {
-            sql.Append(row == 0 ? "(" : ", (");
-            for (var column = 0; column < columns.Count; column++)
-            {
-                var name = "$p" + (row * columns.Count + column).ToString(CultureInfo.InvariantCulture);
-                sql.Append(column == 0 ? name : ", " + name);
-                command.Parameters.Add(command.CreateParameter()).ParameterName = name;
-            }
-            sql.Append(')');
-        }
-        command.CommandText = sql.Append(suffix).Append(';').ToString();
-        command.Prepare();
-        return command;
-    }
-
-    private static void RunBatch(SqliteCommand command, int columnCount, IReadOnlyList<object?[]> rows, int start, int count)
-    {
-        for (var row = 0; row < count; row++)
-            for (var column = 0; column < columnCount; column++)
-                command.Parameters[row * columnCount + column].Value = rows[start + row][column] ?? DBNull.Value;
-        command.ExecuteNonQuery();
-    }
+    private static void InsertRows<TRow>(SqliteConnection connection, SqliteTransaction transaction,
+        IReadOnlyList<TRow> rows, string suffix = "") where TRow : struct, IStoredRow =>
+        RowInserter.InsertBatched(connection, transaction, rows, RowsPerStatement, suffix);
 
     private const string HeaderSelectSql = """
         SELECT AssessmentId, ProposalId, ProposalIntentDigest, Assessor, Kind, ScopeJson, ScopeDigest,
                TokeniserName, TokeniserVersion, BaselineToken, SelectionName, SelectionWordsJson, SelectionSha256,
                SelectionProvenanceJson, OutcomeDigest, SemanticDigest, GrammarSourceSha256, ModelFingerprint,
                Pipeline, DiagnosticCount, SavedUtc,
-               (SELECT EvidenceJson FROM AssessmentInvocations ai WHERE ai.InvocationId = Assessments.InvocationId),
+               (SELECT EvidenceJson FROM AssessmentInvocations ai WHERE ai.InvocationId = Assessments.InvocationId) AS InvocationEvidenceJson,
                ReplacesAssessmentId, SubjectKind, SubjectJson,
-               (SELECT InputProfileJson FROM AssessmentInvocations ai WHERE ai.InvocationId = Assessments.InvocationId)
+               (SELECT InputProfileJson FROM AssessmentInvocations ai WHERE ai.InvocationId = Assessments.InvocationId) AS InvocationInputProfileJson
         FROM Assessments
         """;
 
@@ -1272,50 +1180,52 @@ public sealed class AssessmentRepository : IAssessmentRepository
         command.Parameters.AddWithValue("$id", assessmentId);
         RepositoryReadCounters.QueryExecuted();
         using var reader = command.ExecuteReader();
-        return reader.Read() ? ReadHeader(reader) : null;
+        return reader.Read() ? ReadHeader(new NamedColumns(reader)) : null;
     }
 
     private static AssessmentRecord? GetHeader(SqliteConnection connection, string assessmentId) =>
         ReadHeader(connection, null, assessmentId);
 
-    private static AssessmentRecord ReadHeader(SqliteDataReader reader)
+    private static AssessmentRecord ReadHeader(NamedColumns row)
     {
         RepositoryReadCounters.RecordDeserialized();
-        AssessmentSubject subject = reader.GetString(23) switch
+        AssessmentSubject subject = row.String("SubjectKind") switch
         {
-            "words" => new AssessmentSubject.Words(new Selection(reader.GetString(10),
-                JsonSerializer.Deserialize<List<string>>(reader.GetString(11))!, reader.GetString(12),
-                reader.IsDBNull(13) ? null : JsonSerializer.Deserialize<CorpusProvenance>(reader.GetString(13))),
-                reader.GetString(7), reader.GetString(8)),
+            "words" => new AssessmentSubject.Words(new Selection(row.String("SelectionName"),
+                JsonSerializer.Deserialize<List<string>>(row.String("SelectionWordsJson"))!, row.String("SelectionSha256"),
+                row.OptionalString("SelectionProvenanceJson") is { } provenance
+                    ? JsonSerializer.Deserialize<CorpusProvenance>(provenance) : null),
+                row.String("TokeniserName"), row.String("TokeniserVersion")),
             "phonologyExamples" => new AssessmentSubject.PhonologyExamples(
-                JsonSerializer.Deserialize<SIL.Motif.Contract.Phonology.PhonologyRevisionReference>(reader.GetString(24),
+                JsonSerializer.Deserialize<SIL.Motif.Contract.Phonology.PhonologyRevisionReference>(row.String("SubjectJson"),
                     SIL.Motif.Contract.Phonology.PhonologyJson.CreateOptions())
                 ?? throw new InvalidDataException("Missing phonology subject.")),
             _ => throw new InvalidDataException("Unknown stored Assessment subject."),
         };
         return new AssessmentRecord(
-            AssessmentId: reader.GetString(0),
-            ProposalId: reader.IsDBNull(1) ? null : CanonicalId.Parse(reader.GetString(1)),
-            ProposalIntentDigest: reader.IsDBNull(2) ? null : reader.GetString(2),
-            Assessor: reader.GetString(3),
-            Kind: reader.GetString(4),
-            ScopeJson: reader.GetString(5),
-            ScopeDigest: reader.GetString(6),
+            AssessmentId: row.String("AssessmentId"),
+            ProposalId: row.OptionalString("ProposalId") is { } proposalId ? CanonicalId.Parse(proposalId) : null,
+            ProposalIntentDigest: row.OptionalString("ProposalIntentDigest"),
+            Assessor: row.String("Assessor"),
+            Kind: row.String("Kind"),
+            ScopeJson: row.String("ScopeJson"),
+            ScopeDigest: row.String("ScopeDigest"),
             Subject: subject,
-            BaselineToken: reader.GetString(9),
-            OutcomeDigest: reader.IsDBNull(14) ? null : reader.GetString(14),
-            SemanticDigest: reader.IsDBNull(15) ? null : reader.GetString(15),
-            GrammarSourceSha256: reader.GetString(16),
-            ModelFingerprint: reader.IsDBNull(17) ? null : reader.GetString(17),
-            Pipeline: reader.IsDBNull(18) ? null : reader.GetString(18),
-            DiagnosticCount: reader.IsDBNull(19) ? null : reader.GetInt32(19),
-            SavedUtc: reader.GetString(20),
+            BaselineToken: row.String("BaselineToken"),
+            OutcomeDigest: row.OptionalString("OutcomeDigest"),
+            SemanticDigest: row.OptionalString("SemanticDigest"),
+            GrammarSourceSha256: row.String("GrammarSourceSha256"),
+            ModelFingerprint: row.OptionalString("ModelFingerprint"),
+            Pipeline: row.OptionalString("Pipeline"),
+            DiagnosticCount: row.OptionalInt("DiagnosticCount"),
+            SavedUtc: row.String("SavedUtc"),
             Details: subject is AssessmentSubject.Words
                 ? new AssessmentRecordDetails.Unloaded(
-                    reader.IsDBNull(21) ? null : ReadInvocation(reader.GetString(21), reader.IsDBNull(25) ? null : reader.GetString(25)))
+                    row.OptionalString("InvocationEvidenceJson") is { } evidence
+                        ? ReadInvocation(evidence, row.OptionalString("InvocationInputProfileJson")) : null)
                 : new AssessmentRecordDetails.Unloaded())
         {
-            ReplacesAssessmentId = reader.IsDBNull(22) ? null : reader.GetString(22)
+            ReplacesAssessmentId = row.OptionalString("ReplacesAssessmentId")
         };
     }
 
@@ -1364,16 +1274,9 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return output.ToArray();
     }
 
-    private static T? DecompressJson<T>(SqliteDataReader reader, int ordinal)
+    private static string Decompress(NamedColumns row, string column)
     {
-        using var input = new MemoryStream((byte[])reader.GetValue(ordinal), writable: false);
-        using var compressed = new BrotliStream(input, CompressionMode.Decompress);
-        return JsonSerializer.Deserialize<T>(compressed);
-    }
-
-    private static string Decompress(SqliteDataReader reader, int ordinal)
-    {
-        using var input = new MemoryStream((byte[])reader.GetValue(ordinal), writable: false);
+        using var input = new MemoryStream((byte[])row.Value(column), writable: false);
         using var compressed = new BrotliStream(input, CompressionMode.Decompress);
         using var text = new StreamReader(compressed, Encoding.UTF8);
         return text.ReadToEnd();
@@ -1388,14 +1291,18 @@ public sealed class AssessmentRepository : IAssessmentRepository
         command.CommandText = """
             SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs,
                    pa.CategoryGuid, pa.MorphemeGuidsJson, pa.RootIndex, pa.IdentityDigest, aw.RawSignature,
-                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson), (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson), aw.OrdinalIndex, aw.ProjectStanding, aw.OccurrenceCount,
-                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson), aw.MissedApprovedCount, aw.IsIncomplete, (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson), aw.Attempts, (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson),
+                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
+                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson) AS CorrectnessPayload, aw.OrdinalIndex, aw.ProjectStanding, aw.OccurrenceCount,
+                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson) AS ReadingGradesPayload,
+                   aw.MissedApprovedCount, aw.IsIncomplete,
+                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson) AS MissedApprovedPayload, aw.Attempts,
+                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson) AS AnalysisComparisonPayload,
                    aw.ParserWork,
                    (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) OR
                    (aw.CorrectnessJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson)) OR
                    (aw.ReadingGradesJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson)) OR
                    (aw.AnalysisComparisonJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson)) OR
-                   (aw.MissedApprovedJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson)),
+                   (aw.MissedApprovedJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson)) AS PayloadMissing,
                    aw.LowercaseOf
             FROM AssessedWords aw
             LEFT JOIN ParsedAnalyses pa ON pa.AssessedWordId = aw.AssessedWordId
@@ -1430,12 +1337,13 @@ public sealed class AssessmentRepository : IAssessmentRepository
 
         RepositoryReadCounters.QueryExecuted();
         using var reader = command.ExecuteReader();
+        var row = new NamedColumns(reader);
         while (reader.Read())
         {
-            var wordId = reader.GetInt64(0);
+            var wordId = row.Long("AssessedWordId");
             if (wordId != currentWordId)
             {
-                if (reader.GetBoolean(21)) throw new InvalidDataException("An Assessment word payload is missing.");
+                if (row.Bool("PayloadMissing")) throw new InvalidDataException("An Assessment word payload is missing.");
                 if (currentWordId is not null)
                 {
                     RepositoryReadCounters.RecordDeserialized();
@@ -1446,40 +1354,40 @@ public sealed class AssessmentRepository : IAssessmentRepository
                         MissedApproved = currentMissedApproved, IsIncomplete = currentIncomplete,
                         Attempts = currentAttempts, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf });
                 }
-                if (wordForms is null && reader.GetInt32(11) != words.Count)
+                if (wordForms is null && row.Int("OrdinalIndex") != words.Count)
                     throw new InvalidDataException("Assessment case ordinals must be contiguous and begin at zero.");
                 currentWordId = wordId;
-                currentWord = reader.GetString(1);
-                currentOutcome = reader.GetString(2);
-                currentElapsedMs = reader.IsDBNull(3) ? null : reader.GetInt32(3);
-                currentSignature = reader.IsDBNull(8) ? null : reader.GetString(8);
-                currentMorphology = reader.IsDBNull(9) ? null
-                    : JsonSerializer.Deserialize<ParseWordEvidence>(Decompress(reader, 9), ParseMorphEvidence.StoredJsonOptions);
-                currentCorrectness = reader.IsDBNull(10) ? null
-                    : JsonSerializer.Deserialize<WordCorrectness>(Decompress(reader, 10), ParseMorphEvidence.JsonOptions);
-                currentStanding = reader.IsDBNull(12) ? null : reader.GetString(12);
-                currentOccurrenceCount = reader.IsDBNull(13) ? null : reader.GetInt32(13);
-                currentReadingGrades = reader.IsDBNull(14) ? null : JsonSerializer.Deserialize<string[]>(Decompress(reader, 14));
-                currentMissedApprovedCount = reader.IsDBNull(15) ? null : reader.GetInt32(15);
-                currentIncomplete = reader.GetInt32(16) != 0;
-                currentMissedApproved = reader.IsDBNull(17) ? null
-                    : JsonSerializer.Deserialize<ParserReading[]>(Decompress(reader, 17), ParseMorphEvidence.JsonOptions);
-                currentAttempts = reader.IsDBNull(18) ? null : reader.GetInt32(18);
-                currentComparison = reader.IsDBNull(19) ? null
-                    : JsonSerializer.Deserialize<WordAnalysisComparison>(Decompress(reader, 19), ParseMorphEvidence.JsonOptions);
-                currentParserWork = reader.IsDBNull(20) ? null : reader.GetInt64(20);
-                currentLowercaseOf = reader.IsDBNull(22) ? null : reader.GetString(22);
+                currentWord = row.String("Word");
+                currentOutcome = row.String("Outcome");
+                currentElapsedMs = row.OptionalInt("ElapsedMs");
+                currentSignature = row.OptionalString("RawSignature");
+                currentMorphology = row.IsNull("MorphologyPayload") ? null
+                    : JsonSerializer.Deserialize<ParseWordEvidence>(Decompress(row, "MorphologyPayload"), ParseMorphEvidence.StoredJsonOptions);
+                currentCorrectness = row.IsNull("CorrectnessPayload") ? null
+                    : JsonSerializer.Deserialize<WordCorrectness>(Decompress(row, "CorrectnessPayload"), ParseMorphEvidence.JsonOptions);
+                currentStanding = row.OptionalString("ProjectStanding");
+                currentOccurrenceCount = row.OptionalInt("OccurrenceCount");
+                currentReadingGrades = row.IsNull("ReadingGradesPayload") ? null : JsonSerializer.Deserialize<string[]>(Decompress(row, "ReadingGradesPayload"));
+                currentMissedApprovedCount = row.OptionalInt("MissedApprovedCount");
+                currentIncomplete = row.Int("IsIncomplete") != 0;
+                currentMissedApproved = row.IsNull("MissedApprovedPayload") ? null
+                    : JsonSerializer.Deserialize<ParserReading[]>(Decompress(row, "MissedApprovedPayload"), ParseMorphEvidence.JsonOptions);
+                currentAttempts = row.OptionalInt("Attempts");
+                currentComparison = row.IsNull("AnalysisComparisonPayload") ? null
+                    : JsonSerializer.Deserialize<WordAnalysisComparison>(Decompress(row, "AnalysisComparisonPayload"), ParseMorphEvidence.JsonOptions);
+                currentParserWork = row.OptionalLong("ParserWork");
+                currentLowercaseOf = row.OptionalString("LowercaseOf");
                 currentAnalyses = [];
             }
 
-            if (!reader.IsDBNull(7)) // NULL here means no analysis row; the column itself is NOT NULL.
+            if (!row.IsNull("IdentityDigest")) // NULL here means no analysis row; the column itself is NOT NULL.
             {
                 RepositoryReadCounters.RecordDeserialized();
                 currentAnalyses.Add(new ParsedAnalysis(
-                    CategoryGuid: reader.IsDBNull(4) ? null : reader.GetString(4),
-                    MorphemeGuids: JsonSerializer.Deserialize<List<string>>(reader.GetString(5))!,
-                    RootIndex: reader.GetInt32(6),
-                    IdentityDigest: reader.GetString(7)));
+                    CategoryGuid: row.OptionalString("CategoryGuid"),
+                    MorphemeGuids: JsonSerializer.Deserialize<List<string>>(row.String("MorphemeGuidsJson"))!,
+                    RootIndex: row.Int("RootIndex"),
+                    IdentityDigest: row.String("IdentityDigest")));
             }
         }
 
