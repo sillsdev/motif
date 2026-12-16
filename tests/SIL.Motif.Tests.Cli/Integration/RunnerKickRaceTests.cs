@@ -39,7 +39,7 @@ public sealed class RunnerKickRaceTests : IDisposable
         Assert.True(run.ExitCode == 0, run.Error);
         var jobId = JobProgress.LatestJobId(project, "source-index") ?? string.Empty;
         Assert.False(string.IsNullOrWhiteSpace(jobId));
-        await WaitForWakeWaiter(occupying.OwnerName, run.Error);
+        await WaitForWakeWaiter(occupying.OwnerName, () => run.Error + "\nowner " + occupying.OwnerName + " lockfile " + MachineScope.GetLockPath(occupying.OwnerName, machineWide: true) + "\nstdout " + run.Output + "\njob " + JobProgress.Read(project, jobId).Status);
         Assert.Equal(JobStatus.Queued, JobProgress.Read(project, jobId).Status);
 
         occupying.Dispose();
@@ -110,7 +110,7 @@ public sealed class RunnerKickRaceTests : IDisposable
         Assert.Equal(JobStatus.Completed, completed.Status);
     }
 
-    private static Task WaitForWakeWaiter(string ownerName, string stderr)
+    private static Task WaitForWakeWaiter(string ownerName, Func<string> stderr)
     {
         var name = ownerName + ".WakeWaiter";
         return Wait.UntilAsync(() =>
@@ -121,7 +121,7 @@ public sealed class RunnerKickRaceTests : IDisposable
             waiter.Dispose();
             return true;
         }, "The kicked runner waits beyond its initial ownership retry window",
-            detail: () => stderr + "\nexpected " + MachineScope.GetLockPath(name, machineWide: false) + "\n" + Diagnose(name));
+            detail: () => stderr() + "\nexpected " + MachineScope.GetLockPath(name, machineWide: false) + "\n" + Diagnose(name));
     }
 
     private static string Diagnose(string name)
@@ -132,7 +132,8 @@ public sealed class RunnerKickRaceTests : IDisposable
                 { RedirectStandardOutput = true, UseShellExecute = false })!;
             var text = ps.StandardOutput.ReadToEnd();
             ps.WaitForExit();
-            var locks = string.Join("\n", Directory.EnumerateFiles(MachineScope.TempRoot, "motif-lock-*").Select(f => f + " " + File.GetLastWriteTimeUtc(f).ToString("O")));
+            var dir = Path.GetDirectoryName(MachineScope.GetLockPath(name, machineWide: false))!;
+            var locks = dir + " now " + DateTime.UtcNow.ToString("O") + "\n" + string.Join("\n", Directory.EnumerateFileSystemEntries(dir).Select(f => f + " " + File.GetLastWriteTimeUtc(f).ToString("O")));
             return string.Join("\n", text.Split('\n').Where(l => l.Contains("Worker") || l.Contains("motif"))) + "\n" + locks;
         }
         catch (Exception exception) { return exception.ToString(); }
