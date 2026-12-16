@@ -23,7 +23,8 @@ public sealed class AdhocProhibitionSubjectQueryTests(PristineProjectFixture pri
     private static Seeded Seed(string file)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(file);
+        using var cacheLease = ProjectApplyLease.TryAcquire(file)!;
+        using var cache = loader.LoadCacheForWrite(file, cacheLease);
         var entries = cache.LangProject.LexDbOA.Entries.Where(entry => entry.LexemeFormOA is not null && entry.MorphoSyntaxAnalysesOC.Any()).Take(2).ToArray();
         Seeded result = null!;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

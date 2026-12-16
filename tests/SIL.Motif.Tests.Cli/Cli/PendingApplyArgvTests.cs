@@ -64,7 +64,8 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     {
         var (path, wordformId) = ReleasedProjectWithWord("pending-approval");
         Guid analysisId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {

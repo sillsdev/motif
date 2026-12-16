@@ -39,7 +39,8 @@ public sealed class PendingChangesProposalTargetTests
     {
         Guid first = default, second = default;
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {

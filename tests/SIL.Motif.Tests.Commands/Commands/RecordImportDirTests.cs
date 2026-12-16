@@ -290,7 +290,8 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     private static void EditWhatTheFileCannotShow(Seed seed, Guid entry)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(seed.Project);
+        using var cacheLease = ProjectApplyLease.TryAcquire(seed.Project)!;
+        using var cache = loader.LoadCacheForWrite(seed.Project, cacheLease);
         var target = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => target.DateModified = target.DateModified.AddDays(1));
         loader.Save(cache);
@@ -363,7 +364,8 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     private string WriteHalfRefused(Seed seed, string name)
     {
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(seed.Project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(seed.Project)!)
+        using (var cache = loader.LoadCacheForWrite(seed.Project, cacheLease))
         {
             var target = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Entries[0]);
             var msa = target.MorphoSyntaxAnalysesOC.First();

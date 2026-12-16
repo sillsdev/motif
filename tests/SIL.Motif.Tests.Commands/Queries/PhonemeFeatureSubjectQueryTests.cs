@@ -18,7 +18,8 @@ public sealed class PhonemeFeatureSubjectQueryTests(PristineProjectFixture prist
     {
         var file = pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(file);
+        using var cacheLease = ProjectApplyLease.TryAcquire(file)!;
+        using var cache = loader.LoadCacheForWrite(file, cacheLease);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             var services = cache.ServiceLocator;

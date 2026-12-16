@@ -37,7 +37,8 @@ public sealed class FieldWorksSimulator
         ArgumentNullException.ThrowIfNull(edit);
         var before = File.GetLastWriteTimeUtc(_projectPath);
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_projectPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_projectPath)!)
+        using (var cache = loader.LoadCacheForWrite(_projectPath, cacheLease))
         {
             edit(cache);
             loader.Save(cache);

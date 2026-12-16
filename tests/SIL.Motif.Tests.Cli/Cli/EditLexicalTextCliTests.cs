@@ -48,7 +48,8 @@ public sealed class EditLexicalTextCliTests(PristineProjectFixture pristine)
     {
         var project = pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
+        using (var cache = loader.LoadCacheForWrite(project, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.FirstSenseId)

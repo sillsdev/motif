@@ -77,7 +77,8 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
         ApplyDraft(scenario.Path, PendingChanges.DraftName);
         Guid created;
-        using (var cache = new FwDataProjectLoader().LoadCache(scenario.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(scenario.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(scenario.Path, cacheLease))
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
             var analysis = Assert.Single(wordform.AnalysesOC);

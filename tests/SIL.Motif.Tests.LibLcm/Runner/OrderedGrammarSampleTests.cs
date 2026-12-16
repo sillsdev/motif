@@ -28,7 +28,8 @@ public sealed class OrderedGrammarSampleTests
         {
             Guid templateGuid;
             Guid[] expectedOrder;
-            using (var cache = loader.LoadCache(copiedProject))
+            using (var cacheLease = ProjectApplyLease.TryAcquire(copiedProject)!)
+            using (var cache = loader.LoadCacheForWrite(copiedProject, cacheLease))
             {
                 var template = cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances()
                     .OfType<IMoInflAffixTemplate>()

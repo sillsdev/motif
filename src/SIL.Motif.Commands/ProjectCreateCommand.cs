@@ -97,9 +97,17 @@ public static class ProjectCreateCommand
                 $"'{Path.GetFileName(projectFolder)}' already exists. Motif never overwrites a project; choose another name or folder.",
                 ("projectFolder", projectFolder));
 
+        // The lease on the new project file is what stops two creates of one name from both passing the check above.
+        Directory.CreateDirectory(projectFolder);
+        var lease = ProjectApplyLease.TryAcquire(fwDataPath);
+        if (lease is null) return CommandOutcome<ProjectCreatedResponse>.Refused(ProjectApplyLease.Busy(fwDataPath));
         try
         {
-            using (var cache = loader.CreateBlankProject(fwDataPath, vernacularTag, analysisTag))
+            if (File.Exists(fwDataPath))
+                return Refused("project-create.exists", FailureReason.Refused,
+                    $"'{Path.GetFileName(projectFolder)}' already exists. Motif never overwrites a project; choose another name or folder.",
+                    ("projectFolder", projectFolder));
+            using (var cache = loader.CreateBlankProject(fwDataPath, vernacularTag, analysisTag, lease))
             {
                 FwDataProjectLoader.RequireProjectPath(cache, fwDataPath);
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -111,21 +119,25 @@ public static class ProjectCreateCommand
                 cache.ServiceLocator.WritingSystemManager.Save();
                 loader.Save(cache, fwDataPath);
             }
+            lease.Dispose();
             return Verify(loader, fwDataPath, request.Name);
         }
         catch (ProjectWritingSystemsUnavailableException)
         {
             // A setup problem still leaves nothing behind, so the same name can be created once it is fixed.
+            lease.Dispose();
             RemoveCreatedFolder(projectFolder);
             throw;
         }
         catch (Exception exception)
         {
+            lease.Dispose();
             RemoveCreatedFolder(projectFolder);
             return Refused("project-create.failed", FailureReason.Refused,
                 "LibLCM could not create the project, and Motif removed what it had written.",
                 ("projectFolder", projectFolder), ("exceptionDetail", exception.Message));
         }
+        finally { lease.Dispose(); }
     }
 
     private static void ConfigureVernacular(CoreWritingSystemDefinition vernacular, string? name, IReadOnlyList<string> wordForming)

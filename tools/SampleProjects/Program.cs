@@ -357,10 +357,10 @@ internal static class SampleBuilder
 
         var fwDataPath = Path.Combine(projectFolder, projectName + ".fwdata");
         var progress = new LcmThreadedProgress();
-        using (var cache = LcmCache.CreateCacheWithNewBlankLangProj(
+        using (var cache = FwDataProjectLoader.AdoptFreshProject(LcmCache.CreateCacheWithNewBlankLangProj(
                    new SampleProjectId(fwDataPath), "en", BootstrapVernacularTag, "en",
                    new HeadlessLcmUi(progress.SynchronizeInvoke),
-                   new LcmDirectories(outputRoot, templatesFolder), new LcmSettings()))
+                   new LcmDirectories(outputRoot, templatesFolder), new LcmSettings())))
         {
             Seed(cache, spec);
             cache.ServiceLocator.WritingSystemManager.Save();

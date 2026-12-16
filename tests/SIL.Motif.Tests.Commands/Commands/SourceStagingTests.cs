@@ -167,7 +167,8 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     {
         var path = Project();
         Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT")).Succeeded);
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
         {
             UndoableUnitOfWorkHelper.Do("test", "test", cache.ServiceLocator.GetInstance<IActionHandler>(), () =>
                 OperationHandlerRegistry.Resolve(ScriptureSourceOperationKinds.Create, "test").ApplyAndCaptureEffect(

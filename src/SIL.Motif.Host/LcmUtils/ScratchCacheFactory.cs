@@ -138,7 +138,9 @@ public class ScratchCacheFactory
 
         try
         {
-            return _loader.LoadScratchCache(destFwData);
+            var copy = _loader.LoadScratchCache(destFwData);
+            FwDataProjectLoader.MarkPrivateCopy(copy, fullSource);
+            return copy;
         }
         catch (SIL.Motif.Projection.ProjectWritingSystemsUnavailableException exception)
         {

@@ -275,8 +275,35 @@ public class FwDataProjectLoader
         OpenSerialized(fwDataFilePath, () =>
         {
             using (KeepWritingSystemsInProject ? SuppressGlobalWritingSystemPersistence() : null)
-                return LoadCacheCore(fwDataFilePath, templatesFolder);
+                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Read, null);
         });
+
+    /// <summary>
+    /// Opens a live project that the caller will save. <see cref="Save(LcmCache)"/> accepts only a cache opened this way.
+    /// </summary>
+    /// <remarks>
+    /// The lease must already be held when this is called: a lease taken after the load would let a save write a model
+    /// that never saw another writer's change. It is not re-entrant, so a caller that holds it passes it down.
+    /// </remarks>
+    internal virtual LcmCache LoadCacheForWrite(string fwDataFilePath, ProjectApplyLease lease, string? templatesFolder = null)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        RequireLease(lease, fwDataFilePath);
+        return OpenSerialized(fwDataFilePath, () =>
+        {
+            using (KeepWritingSystemsInProject ? SuppressGlobalWritingSystemPersistence() : null)
+                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Write, lease);
+        });
+    }
+
+    private static void RequireLease(ProjectApplyLease lease, string fwDataFilePath)
+    {
+        if (!lease.IsHeld)
+            throw new InvalidOperationException($"Refusing to use a released project lease for '{fwDataFilePath}'.");
+        if (!string.Equals(lease.FwDataPath, Path.GetFullPath(fwDataFilePath), HostPaths.Comparison))
+            throw new InvalidOperationException(
+                $"Refusing to use the lease for '{lease.FwDataPath}' on '{Path.GetFullPath(fwDataFilePath)}'.");
+    }
 
     /// <summary>
     /// When set, a cache this loader opens saves its writing systems into the project's own <c>WritingSystemStore</c> and never into the
@@ -316,7 +343,7 @@ public class FwDataProjectLoader
     }
 
     // Non-virtual, so LoadScratchCache bypasses the virtual LoadCache: overriding one never double-counts.
-    private static LcmCache LoadCacheCore(string fwDataFilePath, string? templatesFolder)
+    private static LcmCache LoadCacheCore(string fwDataFilePath, string? templatesFolder, OpenMode mode, ProjectApplyLease? lease)
     {
         Init();
 
@@ -340,7 +367,7 @@ public class FwDataProjectLoader
                 if (HoldsProjectFileForTest(fwDataFilePath))
                     throw new IOException("Injected sharing violation.", unchecked((int)0x80070020));
                 var cache = ExclusiveXmlCache.Open(Path.GetFullPath(fwDataFilePath), lcmDirectories, progress);
-                OpenedProjects.Add(cache, new OpenedProject(Path.GetFullPath(fwDataFilePath)));
+                OpenedProjects.Add(cache, new OpenedProject(Path.GetFullPath(fwDataFilePath), mode, lease));
                 return cache;
             }, Thread.Sleep);
         }
@@ -413,9 +440,11 @@ public class FwDataProjectLoader
     /// and to the process's global writing-system repository as any persisted open does. It holds no phonology,
     /// lexicon or texts. The project folder (<c>{projectsFolder}/{name}/</c>) must not exist yet.
     /// </remarks>
-    public virtual LcmCache CreateBlankProject(string fwDataFilePath, string vernacularTag, string analysisTag,
-        string? templatesFolder = null)
+    internal virtual LcmCache CreateBlankProject(string fwDataFilePath, string vernacularTag, string analysisTag,
+        ProjectApplyLease lease, string? templatesFolder = null)
     {
+        ArgumentNullException.ThrowIfNull(lease);
+        RequireLease(lease, fwDataFilePath);
         Init();
         var fullPath = Path.GetFullPath(fwDataFilePath);
         var projectFolder = Path.GetDirectoryName(fullPath)
@@ -442,7 +471,7 @@ public class FwDataProjectLoader
                 Replace(writingSystems.VernacularWritingSystems, writingSystems.CurrentVernacularWritingSystems, vernacular);
                 Replace(writingSystems.AnalysisWritingSystems, writingSystems.CurrentAnalysisWritingSystems, analysis);
             });
-            OpenedProjects.Add(cache, new OpenedProject(fullPath));
+            OpenedProjects.Add(cache, new OpenedProject(fullPath, OpenMode.Write, lease));
             return cache;
         }
         catch
@@ -479,7 +508,7 @@ public class FwDataProjectLoader
         return OpenSerialized(fwDataFilePath, () =>
         {
             using (SuppressGlobalWritingSystemPersistence())
-                return LoadCacheCore(fwDataFilePath, templatesFolder);
+                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Read, null);
         });
     }
 
@@ -598,8 +627,11 @@ public class FwDataProjectLoader
     {
         if (cache is null) throw new ArgumentNullException(nameof(cache));
 
-        if (OpenedProjects.TryGetValue(cache, out var opened)) RequireProjectPath(cache, opened.Path);
-        else if (!string.IsNullOrWhiteSpace(cache.ProjectId.Path)) RequireProjectPath(cache, cache.ProjectId.Path);
+        if (!OpenedProjects.TryGetValue(cache, out var opened))
+            throw new InvalidOperationException(
+                "Refusing to save a cache this loader did not open. Open a live project with LoadCacheForWrite under its lease.");
+        RequireProjectPath(cache, opened.Path);
+        RequireWritable(opened);
 
         var ui = cache.ServiceLocator.GetInstance<ILcmUI>() as HeadlessLcmUi;
         ui?.ThrowReportedErrors();
@@ -609,7 +641,54 @@ public class FwDataProjectLoader
         ui?.ThrowReportedErrors();
     }
 
-    private sealed record OpenedProject(string Path);
+    private enum OpenMode { Read, Write, PrivateCopy }
+
+    private sealed record OpenedProject(string Path, OpenMode Mode, ProjectApplyLease? Lease);
+
+    private static void RequireWritable(OpenedProject opened)
+    {
+        switch (opened.Mode)
+        {
+            case OpenMode.Write when opened.Lease is { IsHeld: true } lease && string.Equals(lease.FwDataPath, opened.Path, HostPaths.Comparison):
+            case OpenMode.PrivateCopy:
+                return;
+            case OpenMode.Write:
+                throw new InvalidOperationException(
+                    $"Refusing to save '{opened.Path}': the project lease it was opened under has been released.");
+            default:
+                throw new InvalidOperationException(
+                    $"Refusing to save '{opened.Path}': it was opened without a held project lease. " +
+                    "Take the lease first and open with LoadCacheForWrite.");
+        }
+    }
+
+    /// <summary>
+    /// Registers a cache a test or tool built outright with LibLCM in an empty folder, so it can save without a lease.
+    /// </summary>
+    /// <remarks>
+    /// Internal, with <c>InternalsVisibleTo</c> granted only to the test support assembly and the sample-project tool, so
+    /// product code cannot mint a saveable cache for a live project with it.
+    /// </remarks>
+    internal static LcmCache AdoptFreshProject(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        OpenedProjects.Add(cache, new OpenedProject(Path.GetFullPath(cache.ProjectId.Path), OpenMode.PrivateCopy, null));
+        return cache;
+    }
+
+    /// <summary>
+    /// Lets a cache opened on a copy this process just made save. Only <see cref="ScratchCacheFactory"/> calls it, after
+    /// copying the project to a destination other than its source, so a live project's cache never carries it.
+    /// </summary>
+    internal static void MarkPrivateCopy(LcmCache cache, string sourceFwDataPath)
+    {
+        if (!OpenedProjects.TryGetValue(cache, out var opened))
+            throw new InvalidOperationException("Only a cache this loader opened can be a private copy.");
+        if (string.Equals(opened.Path, Path.GetFullPath(sourceFwDataPath), HostPaths.Comparison))
+            throw new InvalidOperationException($"Refusing to treat '{opened.Path}' as a private copy of itself.");
+        OpenedProjects.Remove(cache);
+        OpenedProjects.Add(cache, opened with { Mode = OpenMode.PrivateCopy });
+    }
 
     private static readonly ConditionalWeakTable<LcmCache, OpenedProject> OpenedProjects = new();
 

@@ -185,7 +185,8 @@ public sealed class HumanJudgmentReaderTests : IDisposable
         }
 
         string firstDigest;
-        using (var cache = loader.LoadCache(NewLangProjFixture.FwDataPath(_root)))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(NewLangProjFixture.FwDataPath(_root))!)
+        using (var cache = loader.LoadCacheForWrite(NewLangProjFixture.FwDataPath(_root), cacheLease))
         {
             var first = Assert.Single(HumanJudgmentReader.Read(cache).Judgments);
             Assert.Empty(first.Warnings);
@@ -204,7 +205,8 @@ public sealed class HumanJudgmentReaderTests : IDisposable
             loader.Save(cache);
         }
 
-        using (var cache = loader.LoadCache(NewLangProjFixture.FwDataPath(_root)))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(NewLangProjFixture.FwDataPath(_root))!)
+        using (var cache = loader.LoadCacheForWrite(NewLangProjFixture.FwDataPath(_root), cacheLease))
         {
             var edited = Assert.Single(HumanJudgmentReader.Read(cache).Judgments);
             Assert.Empty(edited.Warnings);

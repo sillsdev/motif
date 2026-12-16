@@ -124,7 +124,8 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
     public void InitializingAProjectThatHasOnlyTheJudgmentFieldsAddsTheIssueSchema()
     {
         var project = CreateProject(seed: true);
-        using (var cache = new FwDataProjectLoader().LoadCache(project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease))
         {
             HumanJudgmentFieldDefinition.CreateDefinition(cache);
             new FwDataProjectLoader().Save(cache);
@@ -668,7 +669,8 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         string project, string ownerClass, string name, CellarPropertyType type,
         int writingSystemSelector = WritingSystemServices.kwsAnal)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease);
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             metadata.AddCustomField(ownerClass, name, type, 0, "field label",
@@ -678,7 +680,8 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
 
     private static void RenameReservedField(string project)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease);
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         var field = Assert.Single(ReservedFields(cache));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -688,7 +691,8 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
 
     private static void ChangeFirstAnalysisWritingSystem(string project)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease);
         var systems = cache.ServiceLocator.WritingSystems;
         cache.ServiceLocator.WritingSystemManager.GetOrSet("de", out var changed);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

@@ -26,7 +26,8 @@ public sealed class RedundantStemQueryTests(PristineProjectFixture pristine) : I
         if (_rich is not null) return _rich;
         var rich = _rich = RichGrammarFixture.Add(_file);
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(_file);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_file)!;
+        using var cache = loader.LoadCacheForWrite(_file, cacheLease);
         var services = cache.ServiceLocator;
         var types = services.GetInstance<IMoMorphTypeRepository>();
         var pos = services.GetInstance<IPartOfSpeechRepository>().AllInstances().ToList();

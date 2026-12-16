@@ -73,7 +73,8 @@ public sealed class FootprintPlanAgreementTests
     private void AssertDigestsAgree(Func<LcmCache, IReadOnlyList<OperationEnvelope>> compose)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease);
         var proposal = BuildProposal(compose(cache));
 
         // The Dry Run mutates a throwaway copy, so the live project is still at the state Apply reads.

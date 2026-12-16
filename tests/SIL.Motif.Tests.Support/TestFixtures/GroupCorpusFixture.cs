@@ -76,7 +76,8 @@ public static class GroupCorpusFixture
     public static void AddBahaStem(string path)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(path);
+        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = loader.LoadCacheForWrite(path, cacheLease);
         var services = cache.ServiceLocator;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -96,7 +97,8 @@ public static class GroupCorpusFixture
     public static void AddTwoComponentVariant(string path)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(path);
+        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = loader.LoadCacheForWrite(path, cacheLease);
         var services = cache.ServiceLocator;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -123,7 +125,8 @@ public static class GroupCorpusFixture
     public static void AddTypedVariants(string path, IReadOnlyList<(string Form, Guid[] TypeGuids)> variants)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(path);
+        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = loader.LoadCacheForWrite(path, cacheLease);
         var services = cache.ServiceLocator;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {

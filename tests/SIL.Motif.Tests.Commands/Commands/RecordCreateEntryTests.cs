@@ -161,7 +161,8 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
     {
         var seed = Seeded();
         Guid affixVariant = default;
-        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(seed.Project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(seed.Project, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {

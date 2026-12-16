@@ -435,7 +435,8 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
         var before = GdrQuery.Show(new GdrShowRequest(path, "GDR-1"), catalogs).Value!;
         var oldBaseline = ReadBaseline(path);
         var oldCatalog = catalogs.For(oldBaseline.FwDataPath, oldBaseline.Token);
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {

@@ -44,7 +44,8 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         var loader = new FwDataProjectLoader();
         Guid msaId = default, otherMsaId = default, otherSenseId = default;
         Guid featureId = default, oldValueId = default, newValueId = default, specId = default;
-        using (var cache = loader.LoadCache(project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
+        using (var cache = loader.LoadCacheForWrite(project, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -130,7 +131,8 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         }
 
         var before = await Assess();
-        using (var cache = loader.LoadCache(project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
+        using (var cache = loader.LoadCacheForWrite(project, cacheLease))
         {
             var objects = cache.ServiceLocator.ObjectRepository;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -238,7 +240,8 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     public async Task ACorpusInAnotherWritingSystemShowsItsWarningInEveryAssessAndWritingSystemsOutput()
     {
         var project = _pristine.CopyProjectFile();
-        using (var cache = new FwDataProjectLoader().LoadCache(project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease))
         {
             var seededText = SeededProject.SeedText(cache, _pristine.Seed);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

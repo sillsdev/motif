@@ -212,7 +212,8 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
     {
         var (path, category) = CompoundProject("both", stemName: true);
         string stem, inflectionClass;
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
         {
             var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
             IMoInflClass made = null!;

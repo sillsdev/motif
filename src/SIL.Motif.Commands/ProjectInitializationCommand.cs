@@ -58,10 +58,15 @@ public static class ProjectInitializationCommand
 
         loader ??= new FwDataProjectLoader();
 
+        // Held from before the load to after the verify, so no other writer's change is lost under this save.
+        using var lease = ProjectApplyLease.TryAcquire(projectPath);
+        if (lease is null)
+            return CommandOutcome<ProjectInitializationResponse>.Refused(ProjectApplyLease.Busy(projectPath));
+
         LcmCache? cache;
         try
         {
-            cache = loader.LoadCache(projectPath);
+            cache = loader.LoadCacheForWrite(projectPath, lease);
         }
         catch (ProjectStartupBusyException failure)
         {

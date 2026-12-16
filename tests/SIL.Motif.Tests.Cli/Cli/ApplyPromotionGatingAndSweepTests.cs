@@ -326,7 +326,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         else
         {
             var loader = new FwDataProjectLoader();
-            using var cache = loader.LoadCache(_fwDataPath);
+            using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+            using var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.LangProject.PartsOfSpeechOA.PossibilitiesOS[0].Name.set_String(cache.DefaultAnalWs,
                     TsStringUtils.MakeString("External category", cache.DefaultAnalWs)));
@@ -556,7 +557,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     public void AGuideOnlyProposalAppliesAutonomouslyWithNoTrial()
     {
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -791,7 +793,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         var id = FinalizeAndTrial("released-drift-apply", "proposal gloss");
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(_seed.FirstSenseId).Gloss
@@ -853,7 +856,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         var id = FinalizeAndTrial("precondition-drift-apply", "proposal gloss");
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(_seed.FirstSenseId).Gloss
@@ -875,7 +879,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         var id = FinalizeAndTrial("precondition-target-gone-apply", "proposal gloss");
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(_seed.FirstSenseId).Delete());
@@ -972,7 +977,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var proposalId = ReadyProposal("receipt-edited", "receipt edited gloss");
         var receipt = WriteReceipt(proposalId, "receipt.json");
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.LangProject.PartsOfSpeechOA.PossibilitiesOS[0].Name.set_String(cache.DefaultAnalWs,

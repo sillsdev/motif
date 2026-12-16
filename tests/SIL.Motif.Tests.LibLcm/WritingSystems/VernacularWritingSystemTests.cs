@@ -254,7 +254,8 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
     private (string Project, string Digest, string[] Main) SaveProjectWithExemplars()
     {
         var project = pristine.CopyProjectFile();
-        using var live = new FwDataProjectLoader().LoadCache(project);
+        using var liveLease = ProjectApplyLease.TryAcquire(project)!;
+        using var live = new FwDataProjectLoader().LoadCacheForWrite(project, liveLease);
         EditDefaultVernacularSet(live, "main", found => { found.Characters.Add("\u01B6"); found.Characters.Add("\u00E9"); });
         new FwDataProjectLoader().Save(live);
         var ldml = Directory.EnumerateFiles(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore"), "*.ldml")

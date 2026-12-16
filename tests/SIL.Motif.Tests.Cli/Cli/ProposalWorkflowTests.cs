@@ -503,7 +503,8 @@ public sealed class ProposalWorkflowTests : IDisposable
     private (string FeatStruc, string Feature, string Value) SeedFeatureStructureWithClosedFeature()
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease);
         var msa = (IMoStemMsa)cache.ServiceLocator.GetInstance<ILexSenseRepository>()
             .GetObject(_seed.FirstSenseId).MorphoSyntaxAnalysisRA;
         var featStrucGuid = Guid.NewGuid();
@@ -974,7 +975,8 @@ public sealed class ProposalWorkflowTests : IDisposable
     {
         var loader = new FwDataProjectLoader();
         Guid wordformGuid;
-        using (var cache = loader.LoadCache(_fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
         {
             IWfiWordform wordform = null!;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -1040,7 +1042,8 @@ public sealed class ProposalWorkflowTests : IDisposable
     {
         var loader = new FwDataProjectLoader();
         Guid wordformGuid;
-        using (var cache = loader.LoadCache(_fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
         {
             IWfiWordform wordform = null!;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -1078,7 +1081,8 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName)).Succeeded);
         Assert.True(RunDryRun(created.Value!.ProposalId).Succeeded);
 
-        using (var cache = loader.LoadCache(_fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(wordformGuid);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => wordform.Delete());
@@ -1132,7 +1136,8 @@ public sealed class ProposalWorkflowTests : IDisposable
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, "new gloss");
         Assert.True(RunDryRun(proposalId).Succeeded);
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 ProjectAppliedLog.WriteEntry(cache, new AppliedLogEntry(
@@ -1171,7 +1176,8 @@ public sealed class ProposalWorkflowTests : IDisposable
         var loader = new FwDataProjectLoader();
         const string word = "parser-change";
         Guid wordformGuid;
-        using (var cache = loader.LoadCache(_fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
         {
             IWfiWordform wordform = null!;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

@@ -35,7 +35,8 @@ public sealed class EditPhonemeAcceptanceTests(PristineProjectFixture pristine)
         Guid outsideId;
         int phonemeCount;
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = loader.LoadCacheForWrite(path, cacheLease))
         {
             var set = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0];
             var phoneme = set.PhonemesOC.Single(p => p.CodesOS.Any(code =>

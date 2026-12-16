@@ -250,7 +250,8 @@ public sealed partial class TrialReadingDeltaTests
 
     private static ReadingSignature AddAnalysis(string project, string word, Func<LcmCache, IWfiAnalysis, IWfiWordform, Action>? mark, params int[] formIndexes)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease);
         var forms = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
             .Where(entry => entry.LexemeFormOA is not null && entry.MorphoSyntaxAnalysesOC.Any())
             .Select(entry => (Form: entry.LexemeFormOA, Msa: entry.MorphoSyntaxAnalysesOC.First())).ToArray();
@@ -311,7 +312,8 @@ public sealed partial class TrialReadingDeltaTests
         var job = PublishAndJob(fixture.Project, Change("plain", [plain], []));
         Assert.Equal(["lost"], Kinds(fixture.Project, job, "plain"));
 
-        using (var cache = new FwDataProjectLoader().LoadCache(fixture.Project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fixture.Project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(fixture.Project, cacheLease))
         {
             var analysis = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
                 .Single(item => item.Form.VernacularDefaultWritingSystem.Text == "plain").AnalysesOC.Single();
@@ -366,7 +368,8 @@ public sealed partial class TrialReadingDeltaTests
         using var fixture = new ReviewAcceptanceFixture();
         var helped = AddAnalysis(fixture.Project, "helped", null, 0, 1, 0);
         var dubious = AddAnalysis(fixture.Project, "dubious", null, 1, 0, 1);
-        using (var cache = new FwDataProjectLoader().LoadCache(fixture.Project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fixture.Project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(fixture.Project, cacheLease))
         {
             var id = MotifAssistantAgent.IdentityOf(cache.LangProject.Guid, MotifAssistantAgent.Name, MotifAssistantAgent.Version);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

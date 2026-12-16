@@ -1,10 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
-using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 
-namespace SIL.Motif.Commands;
+namespace SIL.Motif.Host.LcmUtils;
 
 /// <summary>
 /// Excludes pending-Draft writes from an Apply, and admits one Apply at a time across processes.
@@ -26,11 +25,20 @@ internal sealed class ProjectApplyLease : IDisposable
 
     private readonly string _holderPath;
 
+    private int _released;
+
     private ProjectApplyLease(FileStream stream, string fwDataPath)
     {
         _stream = stream;
+        FwDataPath = Path.GetFullPath(fwDataPath);
         _holderPath = PathFor(fwDataPath) + HolderSuffix;
     }
+
+    /// <summary>The full path of the project this lease covers.</summary>
+    public string FwDataPath { get; }
+
+    /// <summary>False once the lease is disposed; a save under a released lease is refused.</summary>
+    public bool IsHeld => Volatile.Read(ref _released) == 0;
 
     /// <summary>Returns the project-adjacent lease path for a FieldWorks project.</summary>
     public static string PathFor(string fwDataPath)
@@ -101,6 +109,7 @@ internal sealed class ProjectApplyLease : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _released, 1) != 0) return;
         // Removed while the lock is still held, so a waiter never reads the name of a process that has let go.
         try { File.Delete(_holderPath); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }

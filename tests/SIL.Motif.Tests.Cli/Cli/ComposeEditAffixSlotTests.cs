@@ -29,7 +29,8 @@ public sealed class ComposeEditAffixSlotTests : IDisposable
         _projectPath = pristine.CopyProjectFile();
         _workerRoot = System.IO.Path.Combine(_root, "worker");
 
-        using var cache = new FwDataProjectLoader().LoadCache(_projectPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_projectPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(_projectPath, cacheLease);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var firstEntry = (ILexEntry)repository.GetObject(pristine.Seed.FirstEntryId);
         var secondEntry = (ILexEntry)repository.GetObject(pristine.Seed.SecondEntryId);

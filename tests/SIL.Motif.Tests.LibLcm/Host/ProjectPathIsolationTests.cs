@@ -24,7 +24,8 @@ public sealed class ProjectPathIsolationTests(PristineProjectFixture pristine, I
     {
         var (livePath, root) = CreateProject(projectSharing);
         var loader = new FwDataProjectLoader();
-        using var live = loader.LoadCache(livePath);
+        using var liveLease = ProjectApplyLease.TryAcquire(livePath)!;
+        using var live = loader.LoadCacheForWrite(livePath, liveLease);
         loader.Save(live);
         var before = File.ReadAllBytes(livePath);
         var candidateRoot = Path.Combine(root, "candidate");
@@ -54,7 +55,8 @@ public sealed class ProjectPathIsolationTests(PristineProjectFixture pristine, I
     {
         var (livePath, root) = CreateProject(projectSharing: true);
         var loader = new FwDataProjectLoader();
-        using var live = loader.LoadCache(livePath);
+        using var liveLease = ProjectApplyLease.TryAcquire(livePath)!;
+        using var live = loader.LoadCacheForWrite(livePath, liveLease);
         var liveBefore = File.ReadAllBytes(livePath);
         using var privateProject = new ScratchCacheFactory(loader).CreateFromFileCopy(livePath,
             Path.Combine(root, "private"));

@@ -54,7 +54,8 @@ public sealed class RewriteRuleSampleTrialTests(ITestOutputHelper output)
 
         try
         {
-            using (var cache = loader.LoadCache(projectPath))
+            using (var cacheLease = ProjectApplyLease.TryAcquire(projectPath)!)
+            using (var cache = loader.LoadCacheForWrite(projectPath, cacheLease))
             {
                 // Keep both test words in one writing-system partition.
                 var form = TsStringUtils.MakeString(words[1], cache.DefaultVernWs);
@@ -156,7 +157,8 @@ public sealed class RewriteRuleSampleTrialTests(ITestOutputHelper output)
             Assert.Equal(0, numbers.GetProperty("touchedWordsCovered").GetInt32());
             output.WriteLine("trial=" + response.RootElement.GetRawText());
 
-            using (var cache = loader.LoadCache(projectPath))
+            using (var cacheLease = ProjectApplyLease.TryAcquire(projectPath)!)
+            using (var cache = loader.LoadCacheForWrite(projectPath, cacheLease))
             {
                 var dryRun = ScratchDryRun.Of(cache, proposal);
                 Assert.Contains(dryRun.ExpectedEffects, effect =>

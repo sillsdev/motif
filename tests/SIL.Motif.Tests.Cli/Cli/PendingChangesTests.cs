@@ -43,7 +43,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid wordformId;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             wordformId = Guid.Empty;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -81,7 +82,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -95,7 +97,8 @@ public sealed class PendingChangesTests
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
                 CanonicalId.FromGuid(wordformId).Value, "still-here")));
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -119,7 +122,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -133,7 +137,8 @@ public sealed class PendingChangesTests
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
                 CanonicalId.FromGuid(wordformId).Value, "gone")));
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(wordformId);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => wordform.Delete());
@@ -155,7 +160,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -169,7 +175,8 @@ public sealed class PendingChangesTests
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
                 CanonicalId.FromGuid(wordformId).Value, "spelling-decision")));
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(wordformId);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => wordform.SpellingStatus = 1);
@@ -194,7 +201,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -210,7 +218,8 @@ public sealed class PendingChangesTests
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(_path, "1.0", PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(wordformId);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => wordform.SpellingStatus = 1);
@@ -239,7 +248,8 @@ public sealed class PendingChangesTests
         Guid analysisId = Guid.Empty;
         string? morphId = null;
         string? msaId = null;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -301,7 +311,8 @@ public sealed class PendingChangesTests
                     ? new ParseAnalysis([new ParseMorph(morphId, msaId, null, null)]) : null,
                 StoredAnalysisId: kind == "add-candidate" ? null : CanonicalId.FromGuid(analysisId).Value)));
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -342,7 +353,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid changedId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -374,7 +386,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -442,7 +455,8 @@ public sealed class PendingChangesTests
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
         Guid analysisId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -496,7 +510,8 @@ public sealed class PendingChangesTests
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
         Guid analysisId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -523,7 +538,8 @@ public sealed class PendingChangesTests
                 CanonicalId.FromGuid(wordformId).Value, "opinion-word",
                 StoredAnalysisId: CanonicalId.FromGuid(analysisId).Value)));
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(analysisId);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -546,7 +562,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -605,7 +622,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -641,7 +659,8 @@ public sealed class PendingChangesTests
         var json = JsonSerializer.Serialize(first.Value);
         Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize<PendingChangesSnapshot>(json)));
 
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(wordformId);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => wordform.Delete());
@@ -694,7 +713,8 @@ public sealed class PendingChangesTests
     public void AWordWithoutUniqueWordformIdentityIsRefusedWithFacts()
     {
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -739,7 +759,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -765,7 +786,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -791,7 +813,8 @@ public sealed class PendingChangesTests
     {
         var loader = new FwDataProjectLoader();
         Guid wordformId = Guid.Empty;
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -803,7 +826,8 @@ public sealed class PendingChangesTests
         Assert.True(older.Succeeded, older.Refusal?.Message);
         const string assessmentId = "stale-assessment";
         RecordParseAssessment(_path, assessmentId, "stale-word");
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -862,7 +886,8 @@ public sealed class PendingChangesTests
     public void WordformLookupAcceptsCanonicallyEquivalentUnicode()
     {
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<IWfiWordformFactory>()

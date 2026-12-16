@@ -275,7 +275,8 @@ public sealed class TraceRefsTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease);
         var services = cache.ServiceLocator;
         IPhRegularRule rule = null!;
         ILexEntry entry = null!;

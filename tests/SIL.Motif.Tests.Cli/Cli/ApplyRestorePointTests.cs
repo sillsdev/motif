@@ -1,3 +1,4 @@
+using SIL.Motif.Host.LcmUtils;
 using System.Security.Cryptography;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;

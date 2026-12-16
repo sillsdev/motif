@@ -62,7 +62,8 @@ public sealed class EditLexicalTextDraftTests(PristineProjectFixture pristine)
     {
         var path = pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = loader.LoadCacheForWrite(path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.FirstSenseId)
@@ -87,7 +88,8 @@ public sealed class EditLexicalTextDraftTests(PristineProjectFixture pristine)
     {
         var path = pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = loader.LoadCacheForWrite(path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.FirstSenseId)

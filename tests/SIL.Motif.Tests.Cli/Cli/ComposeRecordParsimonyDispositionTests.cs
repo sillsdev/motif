@@ -73,7 +73,8 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         {
             var pristine = _pristine;
             ProjectPath = pristine.CopyProjectFile();
-            using var cache = new FwDataProjectLoader().LoadCache(ProjectPath);
+            using var cacheLease = ProjectApplyLease.TryAcquire(ProjectPath)!;
+            using var cache = new FwDataProjectLoader().LoadCacheForWrite(ProjectPath, cacheLease);
             ICmPossibility recordType = null!;
             IMoStemAllomorph duplicate = null!;
             IMoInflAffMsa recipeMsa = null!;
@@ -1092,7 +1093,8 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
     private void SeedReviewedNegativeForRecipeFinding()
     {
-        using var cache = new FwDataProjectLoader().LoadCache(_projectPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_projectPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(_projectPath, cacheLease);
         var recordId = Guid.NewGuid();
         var field = NotebookJudgmentFixture.InitializeReservedField(cache);
         var negative = new HumanJudgment(CanonicalId.FromGuid(cache.LangProject.Guid).Value,

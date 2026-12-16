@@ -489,7 +489,8 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
             previouslyValid.ToJsonString()));
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.Single(composed.Value!.Operations, operation => operation.Kind == CreateRuleKind);
-        using (var live = new FwDataProjectLoader().LoadCache(path))
+        using (var liveLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var live = new FwDataProjectLoader().LoadCacheForWrite(path, liveLease))
         {
             var removedAnchor = live.LangProject.PhonologicalDataOA.PhonRulesOS.Single(rule =>
                 rule.Guid == CanonicalId.Parse(ruleIds[1]).ToGuid());
@@ -520,7 +521,8 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
             ? LangProjectTags.kguidPhRuleWordBdry
             : LangProjectTags.kguidPhRuleMorphBdry;
         var loader = new FwDataProjectLoader();
-        using (var live = loader.LoadCache(path))
+        using (var liveLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var live = loader.LoadCacheForWrite(path, liveLease))
         {
             if (includeReserved) AddStoredBoundaryMarker(live, reservedGuid, representation);
             AddStoredBoundaryMarker(live, strayGuid, representation);
@@ -569,7 +571,8 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
             ? LangProjectTags.kguidPhRuleWordBdry
             : LangProjectTags.kguidPhRuleMorphBdry;
         var loader = new FwDataProjectLoader();
-        using (var live = loader.LoadCache(path))
+        using (var liveLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var live = loader.LoadCacheForWrite(path, liveLease))
         {
             AddStoredBoundaryMarker(live, reservedGuid, representation);
             AddStoredBoundaryMarker(live, strayGuid, representation);
@@ -604,7 +607,8 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var path = project.ProjectId.Path;
         project.Dispose();
         var loader = new FwDataProjectLoader();
-        using (var live = loader.LoadCache(path))
+        using (var liveLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var live = loader.LoadCacheForWrite(path, liveLease))
         {
             AddStoredBoundaryMarker(live, LangProjectTags.kguidPhRuleWordBdry, "#");
             loader.Save(live);

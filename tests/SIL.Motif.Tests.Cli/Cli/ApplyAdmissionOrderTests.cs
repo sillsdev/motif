@@ -28,7 +28,8 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
 
     public ApplyAdmissionOrderTests(PristineProjectFixture pristine) : base(pristine)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(_fwDataPath, cacheLease);
         _text = SeededProject.SeedText(cache, _seed);
         new FwDataProjectLoader().Save(cache);
         WriteGateConfiguration();
@@ -57,7 +58,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         using var mcp = CallerIdentity.Enter(McpCaller);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
-        var result = ProposalCommands.BuildApplyProjection(database, project, proposalId);
+        var result = ProposalCommands.BuildApplyProjection(database, project, proposalId, lease: null);
 
         Assert.Equal(RefusalCodes.ApplyPendingChanges, result.Refusal?.Code);
     }
@@ -139,7 +140,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         Refusal? core;
         using (var database = ProjectMotifDatabase.Open(_fwDataPath))
             core = ProposalCommands.BuildApplyProjection(database,
-                new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)), proposalId).Refusal;
+                new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)), proposalId, lease: null).Refusal;
         // With a Trial required, a door that skipped its rules would refuse for the missing Trial first.
         var workflow = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null)).Refusal;
 
