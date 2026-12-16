@@ -42,7 +42,7 @@ function Test-QuarantineIssue {
             $answer = & $Lookup $issue
             $state = if ($null -ne $answer -and $answer.PSObject.Properties['State']) { [string]$answer.State } else { '' }
             $states[$issue] = if ($state -in 'open', 'closed', 'missing') { $state } else { "unreadable:$state" }
-        } catch { $states[$issue] = "error:$($_.Exception.Message)" }
+        } catch { $states[$issue] = 'error:' + (($_.Exception.Message -replace '\s+', ' ').Trim()) }
     }
     foreach ($t in $Trait) {
         $state = $states[$t.Issue]
