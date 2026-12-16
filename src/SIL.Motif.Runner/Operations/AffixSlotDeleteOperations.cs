@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -17,8 +16,6 @@ public static class AffixSlotDeleteOperationKinds
     /// <summary>Deletes one affix slot.</summary>
     public const string DeleteAffixSlots = "grammar/partOfSpeech/deleteAffixSlots";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(DeleteAffixSlots);
@@ -27,7 +24,6 @@ public static class AffixSlotDeleteOperationKinds
             { Payload = FieldWritePayload.Generic, ChildClasses = ["MoInflAffixSlot"] });
         OperationSlotRegistry.RegisterEntityDeletion(DeleteAffixSlots);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>Lists what still uses an affix slot, for the composer and the handler, so neither cascades.</summary>

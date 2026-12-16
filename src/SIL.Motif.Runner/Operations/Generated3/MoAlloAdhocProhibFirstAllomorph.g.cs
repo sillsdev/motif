@@ -25,7 +25,6 @@ public static class MoAlloAdhocProhibFirstAllomorphOperationKinds
     public const string SetFirstAllomorph = "grammar/moAlloAdhocProhib/setFirstAllomorph";
     public const string ClearFirstAllomorph = "grammar/moAlloAdhocProhib/clearFirstAllomorph";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetFirstAllomorph);

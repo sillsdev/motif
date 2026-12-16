@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
@@ -20,8 +19,6 @@ public static class MoMorphDataActiveParserOperationKinds
 {
     public const string Set = "grammar/moMorphData/setActiveParser";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);
@@ -29,7 +26,6 @@ public static class MoMorphDataActiveParserOperationKinds
             new FieldWriteCapability("MoMorphData", "ActiveParser", RecordWriteVerb.Set) { Payload = FieldWritePayload.Generic });
         OperationSlotRegistry.RegisterScalar(Set, SnapshotFields.MoMorphDataActiveParser);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed <c>after</c> payload <c>{ "value": "XAmple"|"HC" }</c> of the set operation.</summary>

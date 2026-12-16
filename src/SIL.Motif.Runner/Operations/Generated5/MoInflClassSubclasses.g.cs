@@ -17,7 +17,6 @@ public static class MoInflClassSubclassesOperationKinds
 {
     public const string Create = "grammar/moInflClass/createSubclasses";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

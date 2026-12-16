@@ -26,7 +26,6 @@ public static class PartOfSpeechInflectableFeatsOperationKinds
     public const string AddRefInflectableFeats = "grammar/partOfSpeech/addRefInflectableFeats";
     public const string RemoveRefInflectableFeats = "grammar/partOfSpeech/removeRefInflectableFeats";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefInflectableFeats);

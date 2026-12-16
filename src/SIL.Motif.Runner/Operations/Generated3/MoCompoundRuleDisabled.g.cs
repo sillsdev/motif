@@ -25,7 +25,6 @@ public static class MoCompoundRuleDisabledOperationKinds
     public const string SetDisabled = "grammar/moCompoundRule/setDisabled";
     public const string ClearDisabled = "grammar/moCompoundRule/clearDisabled";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetDisabled);

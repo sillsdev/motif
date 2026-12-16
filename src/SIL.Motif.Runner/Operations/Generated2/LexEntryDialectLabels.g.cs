@@ -26,7 +26,6 @@ public static class LexEntryDialectLabelsOperationKinds
     public const string AddRefDialectLabels = "lexical/lexEntry/addRefDialectLabels";
     public const string RemoveRefDialectLabels = "lexical/lexEntry/removeRefDialectLabels";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefDialectLabels);

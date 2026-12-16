@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
@@ -36,8 +35,6 @@ public static class MoMorphDataCompoundRuleBeforeCompoundingOperationKinds
     public static string For(BeforeCompoundingOption option) =>
         option == BeforeCompoundingOption.InflectBeforeCompounding ? SetInflect : SetDerive;
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         Register(SetInflect, BeforeCompoundingOption.InflectBeforeCompounding, "InflectBeforeCompounding",
@@ -45,7 +42,6 @@ public static class MoMorphDataCompoundRuleBeforeCompoundingOperationKinds
         Register(SetDerive, BeforeCompoundingOption.DeriveBeforeCompounding, "DeriveBeforeCompounding",
             SnapshotFields.MoMorphDataCompoundRuleDeriveBeforeCompounding);
     }
-#pragma warning restore CA2255
 
     private static void Register(string kind, BeforeCompoundingOption option, string fieldName, string snapshotField)
     {

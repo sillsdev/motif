@@ -17,7 +17,6 @@ public static class PhPhonDataNaturalClassesOperationKinds
 {
     public const string Create = "grammar/phPhonData/createNaturalClasses";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

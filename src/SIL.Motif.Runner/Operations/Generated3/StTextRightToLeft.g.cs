@@ -25,7 +25,6 @@ public static class StTextRightToLeftOperationKinds
     public const string SetRightToLeft = "system/stText/setRightToLeft";
     public const string ClearRightToLeft = "system/stText/clearRightToLeft";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetRightToLeft);

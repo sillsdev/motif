@@ -81,6 +81,9 @@ public static class Program
             .Concat(HumanJudgmentCatalogWriter.WriteAll(model, repoRoot))
             .ToList();
 
+        // Last: it lists the Register() methods the writers above have just produced.
+        written.AddRange(OperationRegistrationCatalogWriter.WriteAll(repoRoot, repoRoot));
+
         Console.WriteLine($"Wrote {written.Count} generated file(s):");
         foreach (var file in written.OrderBy(f => f.RelativePath, StringComparer.Ordinal))
             Console.WriteLine($"  {file.RelativePath}");

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -15,8 +14,6 @@ public static class AffixProcessDeleteOperationKinds
     public const string Delete = "lexical/moAffixProcess/deleteGraph";
     public const string GraphField = "lexical/moAffixProcess/ownedGraph";
 
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Delete);
@@ -33,7 +30,6 @@ public static class AffixProcessDeleteOperationKinds
             return slots;
         });
     }
-#pragma warning restore CA2255
 }
 
 internal sealed record AffixProcessDeletePayload(CanonicalId Entry, bool Lexeme, CanonicalId? Replacement, string GraphDigest, IReadOnlyList<CanonicalId> Members)

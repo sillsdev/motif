@@ -25,7 +25,6 @@ public static class FsFeatureSpecificationFeatureOperationKinds
     public const string SetFeature = "grammar/fsFeatureSpecification/setFeature";
     public const string ClearFeature = "grammar/fsFeatureSpecification/clearFeature";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetFeature);

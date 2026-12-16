@@ -19,7 +19,6 @@ public static class PhPhonDataPhonRulesOperationKinds
     public const string Create = "grammar/phPhonData/createPhonRules";
     public const string MovePhonRules = "grammar/phPhonData/movePhonRules";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

@@ -17,7 +17,6 @@ public static class PartOfSpeechInflectionClassesOperationKinds
 {
     public const string Create = "grammar/partOfSpeech/createInflectionClasses";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

@@ -25,7 +25,6 @@ public static class MoInflAffMsaPartOfSpeechOperationKinds
     public const string SetPartOfSpeech = "grammar/moInflAffMsa/setPartOfSpeech";
     public const string ClearPartOfSpeech = "grammar/moInflAffMsa/clearPartOfSpeech";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetPartOfSpeech);

@@ -28,7 +28,6 @@ public static class LexicalSenseOperationKinds
     public const string SetGloss = "lexical/lexSense/setGloss";
     public const string ClearGloss = "lexical/lexSense/clearGloss";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetGloss);

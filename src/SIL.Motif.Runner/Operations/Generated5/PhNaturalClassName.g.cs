@@ -25,7 +25,6 @@ public static class PhNaturalClassNameOperationKinds
     public const string SetName = "grammar/phNaturalClass/setName";
     public const string ClearName = "grammar/phNaturalClass/clearName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetName);

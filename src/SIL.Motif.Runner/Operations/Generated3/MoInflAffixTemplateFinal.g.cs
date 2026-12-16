@@ -25,7 +25,6 @@ public static class MoInflAffixTemplateFinalOperationKinds
     public const string SetFinal = "grammar/moInflAffixTemplate/setFinal";
     public const string ClearFinal = "grammar/moInflAffixTemplate/clearFinal";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetFinal);

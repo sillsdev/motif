@@ -25,7 +25,6 @@ public static class FsClosedValueValueOperationKinds
     public const string SetValue = "grammar/fsClosedValue/setValue";
     public const string ClearValue = "grammar/fsClosedValue/clearValue";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetValue);

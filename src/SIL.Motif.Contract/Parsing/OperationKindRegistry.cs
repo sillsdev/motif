@@ -26,7 +26,16 @@ public static class OperationKindRegistry
         "sequence/move",
     };
 
-    public static bool IsKnown(string kind) => !string.IsNullOrEmpty(kind) && Kinds.Contains(kind);
+    private static Action? populate;
+
+    /// <summary>Names the callback that registers the remaining kinds; it runs before the first lookup, so a process that never parses never pays for it.</summary>
+    public static void SetPopulator(Action populator) => populate = populator;
+
+    public static bool IsKnown(string kind)
+    {
+        populate?.Invoke();
+        return !string.IsNullOrEmpty(kind) && Kinds.Contains(kind);
+    }
 
     /// <summary>Registers an additional known kind. <paramref name="kind"/> must have the form <c>group/...</c>.</summary>
     public static void Register(string kind)
@@ -36,5 +45,12 @@ public static class OperationKindRegistry
         Kinds.Add(kind);
     }
 
-    public static IReadOnlyCollection<string> KnownKinds => Kinds;
+    public static IReadOnlyCollection<string> KnownKinds
+    {
+        get
+        {
+            populate?.Invoke();
+            return Kinds;
+        }
+    }
 }

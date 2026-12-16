@@ -26,7 +26,6 @@ public static class LexEntryRefVariantEntryTypesOperationKinds
     public const string AddRefVariantEntryTypes = "lexical/lexEntryRef/addRefVariantEntryTypes";
     public const string RemoveRefVariantEntryTypes = "lexical/lexEntryRef/removeRefVariantEntryTypes";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefVariantEntryTypes);

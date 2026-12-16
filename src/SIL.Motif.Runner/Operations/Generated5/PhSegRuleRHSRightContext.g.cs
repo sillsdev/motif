@@ -17,7 +17,6 @@ public static class PhSegRuleRHSRightContextOperationKinds
 {
     public const string Create = "grammar/phSegRuleRHS/createRightContext";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

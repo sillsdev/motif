@@ -25,7 +25,6 @@ public static class PhSimpleContextBdryFeatureStructureOperationKinds
     public const string SetFeatureStructure = "grammar/phSimpleContextBdry/setFeatureStructure";
     public const string ClearFeatureStructure = "grammar/phSimpleContextBdry/clearFeatureStructure";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetFeatureStructure);

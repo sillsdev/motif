@@ -26,7 +26,6 @@ public static class MoAffixFormInflectionClassesOperationKinds
     public const string AddRefInflectionClasses = "grammar/moAffixForm/addRefInflectionClasses";
     public const string RemoveRefInflectionClasses = "grammar/moAffixForm/removeRefInflectionClasses";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefInflectionClasses);

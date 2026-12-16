@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
@@ -16,8 +15,6 @@ public static class AdhocReferenceOperationKinds
     public const string Delete = "grammar/moAdhocProhib/delete";
     public const string StateField = "grammar/moAdhocProhib/references";
 
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Edit);
@@ -34,7 +31,6 @@ public static class AdhocReferenceOperationKinds
         });
         OperationSlotRegistry.RegisterEntityDeletion(Delete);
     }
-#pragma warning restore CA2255
 }
 
 internal static class AdhocReferenceEditing

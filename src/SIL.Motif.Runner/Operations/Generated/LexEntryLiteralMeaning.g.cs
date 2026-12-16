@@ -25,7 +25,6 @@ public static class LexEntryLiteralMeaningOperationKinds
     public const string SetLiteralMeaning = "lexical/lexEntry/setLiteralMeaning";
     public const string ClearLiteralMeaning = "lexical/lexEntry/clearLiteralMeaning";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetLiteralMeaning);

@@ -19,7 +19,6 @@ public static class StTxtParaContentsOperationKinds
     public const string Set = "analysis/stTxtPara/setContents";
     public const string Clear = "analysis/stTxtPara/clearContents";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);

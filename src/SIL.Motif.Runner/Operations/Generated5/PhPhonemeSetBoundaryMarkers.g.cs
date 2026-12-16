@@ -17,7 +17,6 @@ public static class PhPhonemeSetBoundaryMarkersOperationKinds
 {
     public const string Create = "grammar/phPhonemeSet/createBoundaryMarkers";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

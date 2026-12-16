@@ -26,7 +26,6 @@ public static class LexEntryDoNotShowMainEntryInOperationKinds
     public const string AddRefDoNotShowMainEntryIn = "lexical/lexEntry/addRefDoNotShowMainEntryIn";
     public const string RemoveRefDoNotShowMainEntryIn = "lexical/lexEntry/removeRefDoNotShowMainEntryIn";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefDoNotShowMainEntryIn);

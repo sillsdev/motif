@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -32,8 +31,6 @@ public static class PhonologicalRuleDeleteOperationKinds
     /// <summary>Deletes the listed alpha constraints, and only those nothing refers to when it applies.</summary>
     public const string CollectUnusedFeatConstraints = "grammar/phRegularRule/collectUnusedFeatConstraints";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(DeletePhonRules);
@@ -53,7 +50,6 @@ public static class PhonologicalRuleDeleteOperationKinds
         OperationSlotRegistry.RegisterEntityDeletion(DeletePhonRules);
         OperationSlotRegistry.RegisterEntityDeletion(DeleteContexts);
     }
-#pragma warning restore CA2255
 }
 
 internal sealed class PhonologicalRuleDeleteHandler(string kind) : IOperationHandler

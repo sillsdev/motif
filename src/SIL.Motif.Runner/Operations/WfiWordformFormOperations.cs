@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
@@ -21,8 +20,6 @@ public static class WfiWordformFormOperationKinds
 {
     public const string SetForm = "analysis/wfiWordform/setForm";
 
-#pragma warning disable CA2255 // Load-time registration makes the kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetForm);
@@ -31,7 +28,6 @@ public static class WfiWordformFormOperationKinds
             { Payload = FieldWritePayload.Generic });
         OperationSlotRegistry.RegisterAlternative(SetForm, SnapshotFields.WfiWordformForm);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed <c>after</c> payload <c>{ "ws": tag, "text": text }</c> of the wordform form write.</summary>

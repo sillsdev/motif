@@ -17,7 +17,6 @@ public static class PhRegularRuleRightHandSidesOperationKinds
 {
     public const string Create = "grammar/phRegularRule/createRightHandSides";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

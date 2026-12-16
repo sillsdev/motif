@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -17,8 +16,6 @@ public static class LexSenseRemoveOperationKinds
     /// <summary>Deletes the targeted top-level sense or sub-sense, and the analyses only it used.</summary>
     public const string Remove = "lexical/lexSense/remove";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Remove);
@@ -48,7 +45,6 @@ public static class LexSenseRemoveOperationKinds
             return slots;
         });
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed payload of a sense deletion.</summary>

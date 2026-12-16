@@ -25,7 +25,6 @@ public static class MoInflAffixTemplateDisabledOperationKinds
     public const string SetDisabled = "grammar/moInflAffixTemplate/setDisabled";
     public const string ClearDisabled = "grammar/moInflAffixTemplate/clearDisabled";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetDisabled);

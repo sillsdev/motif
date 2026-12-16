@@ -25,7 +25,6 @@ public static class MoInflClassNameOperationKinds
     public const string SetName = "grammar/moInflClass/setName";
     public const string ClearName = "grammar/moInflClass/clearName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetName);

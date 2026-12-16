@@ -25,7 +25,6 @@ public static class MoStemMsaInflectionClassOperationKinds
     public const string SetInflectionClass = "grammar/moStemMsa/setInflectionClass";
     public const string ClearInflectionClass = "grammar/moStemMsa/clearInflectionClass";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetInflectionClass);

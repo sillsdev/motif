@@ -25,7 +25,6 @@ public static class PartOfSpeechDefaultInflectionClassOperationKinds
     public const string SetDefaultInflectionClass = "grammar/partOfSpeech/setDefaultInflectionClass";
     public const string ClearDefaultInflectionClass = "grammar/partOfSpeech/clearDefaultInflectionClass";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetDefaultInflectionClass);

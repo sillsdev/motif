@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -51,8 +50,6 @@ public static class FsFeatStrucFeatureSpecsOperationKinds
     public const string CreateFeatureSpecs = "grammar/fsFeatStruc/createFeatureSpecs";
     public const string DeleteFeatureSpecs = "grammar/fsFeatStruc/deleteFeatureSpecs";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(CreateFeatureSpecs);
@@ -65,7 +62,6 @@ public static class FsFeatStrucFeatureSpecsOperationKinds
         OperationSlotRegistry.RegisterOwningCreate(CreateFeatureSpecs, SnapshotFields.FsFeatStrucFeatureSpecs, false);
         OperationSlotRegistry.RegisterEntityDeletion(DeleteFeatureSpecs);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>

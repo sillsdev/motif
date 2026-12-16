@@ -63,7 +63,6 @@ public static class BooleanFieldEmitter
             public const string Set__FIELDNAME__ = "__SETKIND__";
             public const string Clear__FIELDNAME__ = "__CLEARKIND__";
 
-            [ModuleInitializer]
             internal static void Register()
             {
                 OperationKindRegistry.Register(Set__FIELDNAME__);

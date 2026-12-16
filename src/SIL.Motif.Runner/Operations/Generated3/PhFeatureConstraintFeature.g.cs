@@ -25,7 +25,6 @@ public static class PhFeatureConstraintFeatureOperationKinds
     public const string SetFeature = "grammar/phFeatureConstraint/setFeature";
     public const string ClearFeature = "grammar/phFeatureConstraint/clearFeature";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetFeature);

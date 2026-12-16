@@ -26,7 +26,6 @@ public static class PhSegmentRuleDirectionOperationKinds
     public const string SetDirection = "grammar/phSegmentRule/setDirection";
     public const string ClearDirection = "grammar/phSegmentRule/clearDirection";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetDirection);

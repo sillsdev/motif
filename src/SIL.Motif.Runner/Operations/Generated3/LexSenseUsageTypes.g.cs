@@ -26,7 +26,6 @@ public static class LexSenseUsageTypesOperationKinds
     public const string AddRefUsageTypes = "lexical/lexSense/addRefUsageTypes";
     public const string RemoveRefUsageTypes = "lexical/lexSense/removeRefUsageTypes";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefUsageTypes);

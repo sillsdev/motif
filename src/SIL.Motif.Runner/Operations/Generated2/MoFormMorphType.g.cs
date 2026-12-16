@@ -25,7 +25,6 @@ public static class MoFormMorphTypeOperationKinds
     public const string SetMorphType = "grammar/moForm/setMorphType";
     public const string ClearMorphType = "grammar/moForm/clearMorphType";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetMorphType);

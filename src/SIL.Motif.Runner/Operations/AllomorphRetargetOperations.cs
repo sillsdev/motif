@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -20,8 +19,6 @@ public static class AllomorphRetargetOperationKinds
     public const string SetBundleMorph = "analysis/wfiMorphBundle/setMorph";
     public const string RetargetAdhocReferences = "grammar/moAlloAdhocProhib/retargetReferences";
 
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetBundleMorph);
@@ -32,7 +29,6 @@ public static class AllomorphRetargetOperationKinds
         OperationSlotRegistry.RegisterMany(SetBundleMorph, CompoundOperationSlots.RetargetBundle);
         OperationSlotRegistry.RegisterMany(RetargetAdhocReferences, CompoundOperationSlots.RetargetAdhoc);
     }
-#pragma warning restore CA2255
 }
 
 public sealed record BundleMorphRetargetPayload(

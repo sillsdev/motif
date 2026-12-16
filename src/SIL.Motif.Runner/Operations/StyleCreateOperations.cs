@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
@@ -25,15 +24,12 @@ public static class StyleCreateOperationKinds
     /// </summary>
     public const string Create = "styles/style/create";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);
         OperationHandlerRegistry.Register(Create, StyleCreateHandler.Instance);
         OperationSlotRegistry.RegisterOwningCreate(Create, SnapshotFields.StyleDefinitions, false);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>One standard style: what FieldWorks' stylesheet says about it, kept as data.</summary>

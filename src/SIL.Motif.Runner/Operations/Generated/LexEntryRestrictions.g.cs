@@ -25,7 +25,6 @@ public static class LexEntryRestrictionsOperationKinds
     public const string SetRestrictions = "lexical/lexEntry/setRestrictions";
     public const string ClearRestrictions = "lexical/lexEntry/clearRestrictions";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetRestrictions);

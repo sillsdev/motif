@@ -25,7 +25,6 @@ public static class LexSenseDefinitionOperationKinds
     public const string SetDefinition = "lexical/lexSense/setDefinition";
     public const string ClearDefinition = "lexical/lexSense/clearDefinition";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetDefinition);

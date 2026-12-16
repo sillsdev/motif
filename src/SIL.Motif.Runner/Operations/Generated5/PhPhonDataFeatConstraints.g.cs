@@ -17,7 +17,6 @@ public static class PhPhonDataFeatConstraintsOperationKinds
 {
     public const string Create = "grammar/phPhonData/createFeatConstraints";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

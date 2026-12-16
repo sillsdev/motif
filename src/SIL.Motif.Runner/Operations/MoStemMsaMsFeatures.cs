@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -24,8 +23,6 @@ public static class MoStemMsaMsFeaturesOperationKinds
     public const string CreateMsFeatures = "grammar/moStemMsa/createMsFeatures";
     public const string DeleteMsFeatures = "grammar/moStemMsa/deleteMsFeatures";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(CreateMsFeatures);
@@ -39,7 +36,6 @@ public static class MoStemMsaMsFeaturesOperationKinds
         OperationSlotRegistry.RegisterOwningCreate(CreateMsFeatures, SnapshotFields.MoStemMsaMsFeatures, true);
         OperationSlotRegistry.RegisterScalar(DeleteMsFeatures, SnapshotFields.MoStemMsaMsFeatures);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>

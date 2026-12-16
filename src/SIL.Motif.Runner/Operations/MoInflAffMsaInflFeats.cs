@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -26,8 +25,6 @@ public static class MoInflAffMsaInflFeatsOperationKinds
 {
     public const string CreateInflFeats = "grammar/moInflAffMsa/createInflFeats";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(CreateInflFeats);
@@ -36,7 +33,6 @@ public static class MoInflAffMsaInflFeatsOperationKinds
             { Payload = FieldWritePayload.Generic, ChildClasses = ["FsFeatStruc"] });
         OperationSlotRegistry.RegisterOwningCreate(CreateInflFeats, SnapshotFields.MoInflAffMsaInflFeats, true);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The <c>after</c> payload for <see cref="MoInflAffMsaInflFeatsOperationKinds.CreateInflFeats"/>:

@@ -25,7 +25,6 @@ public static class PhSegmentRuleNameOperationKinds
     public const string SetName = "grammar/phSegmentRule/setName";
     public const string ClearName = "grammar/phSegmentRule/clearName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetName);

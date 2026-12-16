@@ -26,7 +26,6 @@ public static class PhSimpleContextNCMinusConstrOperationKinds
     public const string AddRefMinusConstr = "grammar/phSimpleContextNC/addRefMinusConstr";
     public const string RemoveRefMinusConstr = "grammar/phSimpleContextNC/removeRefMinusConstr";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefMinusConstr);

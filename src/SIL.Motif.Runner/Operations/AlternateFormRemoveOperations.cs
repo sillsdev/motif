@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -16,8 +15,6 @@ public static class AlternateFormRemoveOperationKinds
     /// <summary>Deletes the named alternate form from the targeted <c>LexEntry</c>.</summary>
     public const string Remove = "lexical/lexEntry/removeAlternateForm";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Remove);
@@ -34,7 +31,6 @@ public static class AlternateFormRemoveOperationKinds
             ];
         });
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed payload of an alternate-form removal.</summary>

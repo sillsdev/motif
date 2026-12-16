@@ -48,7 +48,6 @@ public static class StringFieldEmitter
             public const string Set = "__SET__";
             public const string Clear = "__CLEAR__";
 
-            [ModuleInitializer]
             internal static void Register()
             {
                 OperationKindRegistry.Register(Set);

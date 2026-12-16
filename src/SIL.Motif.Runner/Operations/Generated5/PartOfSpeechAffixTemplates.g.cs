@@ -19,7 +19,6 @@ public static class PartOfSpeechAffixTemplatesOperationKinds
     public const string Create = "grammar/partOfSpeech/createAffixTemplates";
     public const string MoveAffixTemplates = "grammar/partOfSpeech/moveAffixTemplates";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

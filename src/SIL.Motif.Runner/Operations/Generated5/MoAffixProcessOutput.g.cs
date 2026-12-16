@@ -17,7 +17,6 @@ public static class MoAffixProcessOutputOperationKinds
 {
     public const string Create = "grammar/moAffixProcess/createOutput";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

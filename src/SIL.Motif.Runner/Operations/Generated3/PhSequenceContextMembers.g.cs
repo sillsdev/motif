@@ -28,7 +28,6 @@ public static class PhSequenceContextMembersOperationKinds
     public const string RemoveRefMembers = "grammar/phSequenceContext/removeRefMembers";
     public const string MoveMembers = "grammar/phSequenceContext/moveMembers";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefMembers);

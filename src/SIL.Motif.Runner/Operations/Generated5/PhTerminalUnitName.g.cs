@@ -25,7 +25,6 @@ public static class PhTerminalUnitNameOperationKinds
     public const string SetName = "grammar/phTerminalUnit/setName";
     public const string ClearName = "grammar/phTerminalUnit/clearName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetName);

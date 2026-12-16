@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -29,8 +28,6 @@ public static class TextParagraphsOperationKinds
     /// <summary>The prefix of the slot and effect field: <c>text/</c> plus the field's <c>Class.Field</c> name.</summary>
     public const string FieldPrefix = "text/";
 
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);
@@ -47,7 +44,6 @@ public static class TextParagraphsOperationKinds
         OperationSlotRegistry.Register(Set, operation => new OperationSlot(OperationSlotRegistry.Target(operation),
             FieldPrefix + TextParagraphsPayload.FieldOf(OperationSlotRegistry.After(operation))));
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>

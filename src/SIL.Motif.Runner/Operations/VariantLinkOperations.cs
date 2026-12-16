@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -18,8 +17,6 @@ public static class VariantLinkOperationKinds
 {
     public const string Set = "lexical/lexEntryRef/setVariantLink";
 
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);
@@ -30,7 +27,6 @@ public static class VariantLinkOperationKinds
             new(OperationSlotRegistry.Target(operation), SnapshotFields.LexEntryRefVariantEntryTypes, WholeField: true),
         ]);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>Checks a variant link against the current project, including the reachable variant graph.</summary>

@@ -208,8 +208,7 @@ public static class ReferenceCollectionFieldEmitter
         {
             public const string AddRef__FIELDNAME__ = "__ADDKIND__";
             public const string RemoveRef__FIELDNAME__ = "__REMOVEKIND__";
-        __MOVE_KIND_BLOCK__[ModuleInitializer]
-            internal static void Register()
+        __MOVE_KIND_BLOCK__internal static void Register()
             {
                 OperationKindRegistry.Register(AddRef__FIELDNAME__);
                 OperationKindRegistry.Register(RemoveRef__FIELDNAME__);

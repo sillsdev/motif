@@ -26,7 +26,6 @@ public static class PhSegRuleRHSInputPOSesOperationKinds
     public const string AddRefInputPOSes = "grammar/phSegRuleRHS/addRefInputPOSes";
     public const string RemoveRefInputPOSes = "grammar/phSegRuleRHS/removeRefInputPOSes";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefInputPOSes);

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
@@ -29,8 +28,6 @@ public static class StemNameDeleteOperationKinds
     /// <summary>Deletes one region (a feature structure) of a stem name.</summary>
     public const string DeleteRegions = "grammar/moStemName/deleteRegions";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(DeleteStemNames);
@@ -40,7 +37,6 @@ public static class StemNameDeleteOperationKinds
         OperationSlotRegistry.RegisterEntityDeletion(DeleteStemNames);
         OperationSlotRegistry.RegisterEntityDeletion(DeleteRegions);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>What still uses a stem name, and the guards both the composer and the handler apply, so neither cascades.</summary>

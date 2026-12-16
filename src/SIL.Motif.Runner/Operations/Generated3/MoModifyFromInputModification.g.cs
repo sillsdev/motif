@@ -25,7 +25,6 @@ public static class MoModifyFromInputModificationOperationKinds
     public const string SetModification = "grammar/moModifyFromInput/setModification";
     public const string ClearModification = "grammar/moModifyFromInput/clearModification";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetModification);

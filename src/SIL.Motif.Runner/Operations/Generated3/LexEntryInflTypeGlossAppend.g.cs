@@ -25,7 +25,6 @@ public static class LexEntryInflTypeGlossAppendOperationKinds
     public const string SetGlossAppend = "lexical/lexEntryInflType/setGlossAppend";
     public const string ClearGlossAppend = "lexical/lexEntryInflType/clearGlossAppend";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetGlossAppend);

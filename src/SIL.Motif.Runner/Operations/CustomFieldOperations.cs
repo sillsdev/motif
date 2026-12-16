@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
@@ -65,8 +64,6 @@ public static class CustomFieldOperationKinds
     /// <summary>The slot and effect field of one custom field.</summary>
     public static string SlotField(string name) => "customField/" + name;
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         RegisterKind(SetAlternative, new CustomFieldHandler(SetAlternative, ["field", "ws", "text"],
@@ -100,7 +97,6 @@ public static class CustomFieldOperationKinds
             OperationSlotRegistry.Register(kind, operation => new OperationSlot(OperationSlotRegistry.Target(operation), FieldOf(operation),
                 OperationSlotRegistry.MemberKey(ClosedPayloadParsing.GetRequiredCanonicalId(OperationSlotRegistry.After(operation), "member", kind))));
     }
-#pragma warning restore CA2255
 
     private static void RegisterKind(string kind, IOperationHandler handler, string type, RecordWriteVerb verb, bool alternative)
     {

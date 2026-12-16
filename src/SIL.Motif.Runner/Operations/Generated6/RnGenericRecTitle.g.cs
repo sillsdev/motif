@@ -19,7 +19,6 @@ public static class RnGenericRecTitleOperationKinds
     public const string Set = "system/rnGenericRec/setTitle";
     public const string Clear = "system/rnGenericRec/clearTitle";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);

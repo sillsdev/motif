@@ -17,7 +17,6 @@ public static class CmPossibilityListPossibilitiesOperationKinds
 {
     public const string Create = "lists/cmPossibilityList/createPossibilities";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

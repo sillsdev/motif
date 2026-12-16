@@ -17,7 +17,6 @@ public static class PhNCFeaturesFeaturesOperationKinds
 {
     public const string Create = "grammar/phNCFeatures/createFeatures";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

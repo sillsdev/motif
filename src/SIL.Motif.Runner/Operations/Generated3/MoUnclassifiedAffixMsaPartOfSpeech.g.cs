@@ -25,7 +25,6 @@ public static class MoUnclassifiedAffixMsaPartOfSpeechOperationKinds
     public const string SetPartOfSpeech = "grammar/moUnclassifiedAffixMsa/setPartOfSpeech";
     public const string ClearPartOfSpeech = "grammar/moUnclassifiedAffixMsa/clearPartOfSpeech";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetPartOfSpeech);

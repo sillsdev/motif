@@ -26,7 +26,6 @@ public static class MoStemMsaFromPartsOfSpeechOperationKinds
     public const string AddRefFromPartsOfSpeech = "grammar/moStemMsa/addRefFromPartsOfSpeech";
     public const string RemoveRefFromPartsOfSpeech = "grammar/moStemMsa/removeRefFromPartsOfSpeech";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefFromPartsOfSpeech);

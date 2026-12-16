@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
@@ -25,8 +24,6 @@ public static class WfiAnalysisAgentEvaluationOperationKinds
 {
     public const string Add = "analysis/wfiAnalysis/addAgentEvaluations";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Add);
@@ -35,7 +32,6 @@ public static class WfiAnalysisAgentEvaluationOperationKinds
             OperationSlotRegistry.Target(operation), SnapshotFields.WfiAnalysisEvaluations,
             OperationSlotRegistry.MemberKey(AgentEvaluationPayload.Parse(OperationSlotRegistry.After(operation)).AgentId)));
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The parsed closed payload of <see cref="WfiAnalysisAgentEvaluationOperationKinds.Add"/>.</summary>

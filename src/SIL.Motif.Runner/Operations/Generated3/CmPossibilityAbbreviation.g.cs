@@ -25,7 +25,6 @@ public static class CmPossibilityAbbreviationOperationKinds
     public const string SetAbbreviation = "lists/cmPossibility/setAbbreviation";
     public const string ClearAbbreviation = "lists/cmPossibility/clearAbbreviation";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetAbbreviation);

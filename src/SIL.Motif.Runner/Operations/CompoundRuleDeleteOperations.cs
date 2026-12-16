@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -22,15 +21,12 @@ public static class CompoundRuleDeleteOperationKinds
     /// <summary>Deletes one endocentric or exocentric compound rule.</summary>
     public const string Delete = "grammar/moMorphData/deleteCompoundRules";
 
-#pragma warning disable CA2255 // Load-time registration makes the kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Delete);
         OperationHandlerRegistry.Register(Delete, CompoundRuleDeleteHandler.Instance);
         OperationSlotRegistry.RegisterEntityDeletion(Delete);
     }
-#pragma warning restore CA2255
 }
 
 internal sealed class CompoundRuleDeleteHandler : IOperationHandler

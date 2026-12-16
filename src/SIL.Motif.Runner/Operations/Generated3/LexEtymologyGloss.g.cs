@@ -25,7 +25,6 @@ public static class LexEtymologyGlossOperationKinds
     public const string SetGloss = "lexical/lexEtymology/setGloss";
     public const string ClearGloss = "lexical/lexEtymology/clearGloss";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetGloss);

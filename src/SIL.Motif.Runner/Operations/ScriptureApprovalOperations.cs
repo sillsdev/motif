@@ -137,8 +137,6 @@ public static class ScriptureApprovalOperationKinds
     /// <summary>Clears an Occurrence's approval: {passage, anchor, installation}; the target is the Source's item.</summary>
     public const string Clear = "scripture/source/clearOccurrence";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         foreach (var kind in new[] { Approve, Clear }) OperationKindRegistry.Register(kind);
@@ -151,7 +149,6 @@ public static class ScriptureApprovalOperationKinds
                     ClosedPayloadParsing.GetRequiredString(OperationSlotRegistry.After(operation), "anchor", Approve)),
             ]);
     }
-#pragma warning restore CA2255
 }
 
 

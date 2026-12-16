@@ -25,7 +25,6 @@ public static class PhSegmentRuleDisabledOperationKinds
     public const string SetDisabled = "grammar/phSegmentRule/setDisabled";
     public const string ClearDisabled = "grammar/phSegmentRule/clearDisabled";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetDisabled);

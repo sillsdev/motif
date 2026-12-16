@@ -25,7 +25,6 @@ public static class MoEndoCompoundHeadLastOperationKinds
     public const string SetHeadLast = "grammar/moEndoCompound/setHeadLast";
     public const string ClearHeadLast = "grammar/moEndoCompound/clearHeadLast";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetHeadLast);

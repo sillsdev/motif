@@ -25,7 +25,6 @@ public static class LexEntryBibliographyOperationKinds
     public const string SetBibliography = "lexical/lexEntry/setBibliography";
     public const string ClearBibliography = "lexical/lexEntry/clearBibliography";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetBibliography);

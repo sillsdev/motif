@@ -26,7 +26,6 @@ public static class MoInflAffMsaSlotsOperationKinds
     public const string AddRefSlots = "grammar/moInflAffMsa/addRefSlots";
     public const string RemoveRefSlots = "grammar/moInflAffMsa/removeRefSlots";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefSlots);

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -25,8 +24,6 @@ public static class PhonemeDeleteOperationKinds
     /// <summary>Deletes one written representation of a phoneme that keeps at least one other.</summary>
     public const string DeleteCodes = "grammar/phTerminalUnit/deleteCodes";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(DeletePhonemes);
@@ -40,7 +37,6 @@ public static class PhonemeDeleteOperationKinds
         OperationSlotRegistry.RegisterEntityDeletion(DeletePhonemes);
         OperationSlotRegistry.RegisterEntityDeletion(DeleteCodes);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>Resolves, checks, deletes and re-reads one phoneme or code, for either deletion kind.</summary>

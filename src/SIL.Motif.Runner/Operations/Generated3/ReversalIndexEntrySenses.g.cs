@@ -26,7 +26,6 @@ public static class ReversalIndexEntrySensesOperationKinds
     public const string AddRefSenses = "lexical/reversalIndexEntry/addRefSenses";
     public const string RemoveRefSenses = "lexical/reversalIndexEntry/removeRefSenses";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefSenses);

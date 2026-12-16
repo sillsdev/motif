@@ -26,7 +26,6 @@ public static class PhSegRuleRHSReqRuleFeatsOperationKinds
     public const string AddRefReqRuleFeats = "grammar/phSegRuleRHS/addRefReqRuleFeats";
     public const string RemoveRefReqRuleFeats = "grammar/phSegRuleRHS/removeRefReqRuleFeats";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefReqRuleFeats);

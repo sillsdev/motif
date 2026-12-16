@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -28,8 +27,6 @@ public static class LexEntryAlternateFormsCreateOperationKinds
 {
     public const string CreateAlternateForms = "lexical/lexEntry/createAlternateForms";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(CreateAlternateForms);
@@ -38,7 +35,6 @@ public static class LexEntryAlternateFormsCreateOperationKinds
             { Payload = FieldWritePayload.Generic, ChildClasses = ["MoStemAllomorph", "MoAffixAllomorph", "MoAffixProcess"] });
         OperationSlotRegistry.RegisterOwningCreate(CreateAlternateForms, SnapshotFields.LexEntryAlternateForms, false);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The <c>after</c> payload for <see cref="LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms"/>:

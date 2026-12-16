@@ -17,7 +17,6 @@ public static class PhSegmentRuleStrucDescOperationKinds
 {
     public const string Create = "grammar/phSegmentRule/createStrucDesc";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

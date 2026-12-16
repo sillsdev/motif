@@ -25,7 +25,6 @@ public static class LexSenseGeneralNoteOperationKinds
     public const string SetGeneralNote = "lexical/lexSense/setGeneralNote";
     public const string ClearGeneralNote = "lexical/lexSense/clearGeneralNote";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetGeneralNote);

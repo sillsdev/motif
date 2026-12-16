@@ -25,7 +25,6 @@ public static class MoInflAffixSlotOptionalOperationKinds
     public const string SetOptional = "grammar/moInflAffixSlot/setOptional";
     public const string ClearOptional = "grammar/moInflAffixSlot/clearOptional";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetOptional);

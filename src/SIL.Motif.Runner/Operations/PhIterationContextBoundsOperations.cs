@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -20,15 +19,12 @@ public static class PhIterationContextBoundsOperationKinds
     /// <summary>The snapshot field that holds both counts.</summary>
     public const string BoundsField = "grammar/phIterationContext/bounds";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetBounds);
         OperationHandlerRegistry.Register(SetBounds, new PhIterationContextBoundsHandler());
         OperationSlotRegistry.RegisterScalar(SetBounds, BoundsField);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>Reads and writes the repeat counts of one iteration context.</summary>

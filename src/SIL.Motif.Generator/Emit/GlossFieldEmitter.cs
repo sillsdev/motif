@@ -51,7 +51,6 @@ public static class GlossFieldEmitter
             public const string SetGloss = "__SETKIND__";
             public const string ClearGloss = "__CLEARKIND__";
 
-            [ModuleInitializer]
             internal static void Register()
             {
                 OperationKindRegistry.Register(SetGloss);

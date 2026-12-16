@@ -25,7 +25,6 @@ public static class MoStemAllomorphStemNameOperationKinds
     public const string SetStemName = "grammar/moStemAllomorph/setStemName";
     public const string ClearStemName = "grammar/moStemAllomorph/clearStemName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetStemName);

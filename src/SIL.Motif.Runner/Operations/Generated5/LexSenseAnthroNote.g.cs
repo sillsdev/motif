@@ -25,7 +25,6 @@ public static class LexSenseAnthroNoteOperationKinds
     public const string SetAnthroNote = "lexical/lexSense/setAnthroNote";
     public const string ClearAnthroNote = "lexical/lexSense/clearAnthroNote";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetAnthroNote);

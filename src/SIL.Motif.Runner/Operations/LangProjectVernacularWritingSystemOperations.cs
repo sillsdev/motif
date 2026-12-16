@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.WritingSystems;
@@ -30,8 +29,6 @@ public static class LangProjectVernacularWritingSystemOperationKinds
     public const string AddVernacular = "writingSystems/langProject/addVernacular";
     public const string SetDefaultVernacular = "writingSystems/langProject/setDefaultVernacular";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddVernacular);
@@ -44,7 +41,6 @@ public static class LangProjectVernacularWritingSystemOperationKinds
         OperationSlotRegistry.Register(SetDefaultVernacular, operation => new OperationSlot(
             OperationSlotRegistry.Target(operation), SnapshotFields.LangProjectWritingSystemDefaultVernacular, ""));
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed <c>after</c> payloads of the two vernacular writing-system operations.</summary>

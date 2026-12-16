@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -26,8 +25,6 @@ public static class MsaReferenceRetargetOperationKinds
     /// <summary>Points a morph bundle at another grammatical info.</summary>
     public const string SetBundleMsa = "analysis/wfiMorphBundle/setMsa";
 
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(RetargetProhibitionMorphemes);
@@ -51,7 +48,6 @@ public static class MsaReferenceRetargetOperationKinds
         OperationSlotRegistry.Register(SetBundleMsa,
             operation => new OperationSlot(OperationSlotRegistry.Target(operation), SnapshotFields.WfiMorphBundleMsa));
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed <c>after</c> payload: the grammatical info to leave and the one to point at.</summary>

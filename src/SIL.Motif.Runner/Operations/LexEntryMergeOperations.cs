@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
@@ -19,8 +18,6 @@ public static class LexEntryMergeOperationKinds
     /// <summary>Merges the targeted entry into the entry named by <c>into</c>; the targeted entry ceases to exist.</summary>
     public const string Merge = "lexical/lexEntry/merge";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Merge);
@@ -37,7 +34,6 @@ public static class LexEntryMergeOperationKinds
             ];
         });
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed payload of an entry merge.</summary>

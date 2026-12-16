@@ -26,7 +26,6 @@ public static class PhNCSegmentsSegmentsOperationKinds
     public const string AddRefSegments = "grammar/phNCSegments/addRefSegments";
     public const string RemoveRefSegments = "grammar/phNCSegments/removeRefSegments";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefSegments);

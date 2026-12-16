@@ -16,7 +16,6 @@ public static class LexEntryAlternateFormsOperationKinds
 {
     public const string MoveAlternateForms = "lexical/lexEntry/moveAlternateForms";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(MoveAlternateForms);

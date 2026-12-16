@@ -26,7 +26,6 @@ public static class LexExampleSentenceDoNotPublishInOperationKinds
     public const string AddRefDoNotPublishIn = "lexical/lexExampleSentence/addRefDoNotPublishIn";
     public const string RemoveRefDoNotPublishIn = "lexical/lexExampleSentence/removeRefDoNotPublishIn";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefDoNotPublishIn);

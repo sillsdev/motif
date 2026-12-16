@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
@@ -17,15 +16,12 @@ namespace SIL.Motif.Runner.Operations;
 public static class EditMorphTypeOperationKinds
 {
     public const string Set = "grammar/moForm/editMorphType";
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);
         OperationHandlerRegistry.Register(Set, EditMorphTypeHandler.Instance);
         OperationSlotRegistry.RegisterScalar(Set, SnapshotFields.MoFormMorphType);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>

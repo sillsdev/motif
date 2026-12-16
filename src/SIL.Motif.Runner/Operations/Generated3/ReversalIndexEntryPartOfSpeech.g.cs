@@ -25,7 +25,6 @@ public static class ReversalIndexEntryPartOfSpeechOperationKinds
     public const string SetPartOfSpeech = "lexical/reversalIndexEntry/setPartOfSpeech";
     public const string ClearPartOfSpeech = "lexical/reversalIndexEntry/clearPartOfSpeech";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetPartOfSpeech);

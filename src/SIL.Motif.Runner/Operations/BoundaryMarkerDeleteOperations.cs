@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.Motif.Contract.Ids;
@@ -18,8 +17,6 @@ public static class BoundaryMarkerDeleteOperationKinds
     /// <summary>Deletes one boundary marker and the codes it owns.</summary>
     public const string DeleteBoundaryMarkers = "grammar/phPhonemeSet/deleteBoundaryMarkers";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(DeleteBoundaryMarkers);
@@ -28,7 +25,6 @@ public static class BoundaryMarkerDeleteOperationKinds
             { Payload = FieldWritePayload.Generic, ChildClasses = ["PhBdryMarker"] });
         OperationSlotRegistry.RegisterEntityDeletion(DeleteBoundaryMarkers);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>Decides whether a boundary marker is a stray duplicate that can go, for the composer and the handler.</summary>

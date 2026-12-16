@@ -26,7 +26,6 @@ public static class MoAlloAdhocProhibRestOfAllosOperationKinds
     public const string AddRefRestOfAllos = "grammar/moAlloAdhocProhib/addRefRestOfAllos";
     public const string RemoveRefRestOfAllos = "grammar/moAlloAdhocProhib/removeRefRestOfAllos";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefRestOfAllos);

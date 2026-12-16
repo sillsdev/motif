@@ -25,7 +25,6 @@ public static class LexPronunciationFormOperationKinds
     public const string SetForm = "lexical/lexPronunciation/setForm";
     public const string ClearForm = "lexical/lexPronunciation/clearForm";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetForm);

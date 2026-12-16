@@ -25,7 +25,6 @@ public static class MoCopyFromInputContentOperationKinds
     public const string SetContent = "grammar/moCopyFromInput/setContent";
     public const string ClearContent = "grammar/moCopyFromInput/clearContent";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetContent);

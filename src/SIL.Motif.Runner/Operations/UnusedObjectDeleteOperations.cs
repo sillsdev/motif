@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -33,8 +32,6 @@ public static class UnusedObjectDeleteOperationKinds
     /// <summary>Deletes one Note of a Text Segment.</summary>
     public const string DeleteTextSegmentNote = "texts/segment/deleteNotes";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         foreach (var kind in new[] { DeleteExceptionFeature, DeleteEnvironment, DeleteNaturalClass, DeleteInflectionClass, DeleteTextSegmentNote })
@@ -44,7 +41,6 @@ public static class UnusedObjectDeleteOperationKinds
             OperationSlotRegistry.RegisterEntityDeletion(kind);
         }
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>Resolves, checks, deletes and re-reads one unreferenced object, for any of these kinds.</summary>

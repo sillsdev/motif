@@ -17,7 +17,6 @@ public static class PhMetathesisRuleStrucChangeOperationKinds
 {
     public const string Set = "grammar/phMetathesisRule/setStrucChange";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);

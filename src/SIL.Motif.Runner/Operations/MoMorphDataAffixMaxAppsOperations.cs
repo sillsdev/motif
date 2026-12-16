@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Xml.Linq;
 using SIL.LCModel;
@@ -24,8 +23,6 @@ public static class MoMorphDataAffixMaxAppsOperationKinds
 {
     public const string Set = "grammar/moMorphData/setAffixMaxApps";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);
@@ -36,7 +33,6 @@ public static class MoMorphDataAffixMaxAppsOperationKinds
             OperationSlotRegistry.MemberKey(ClosedPayloadParsing.GetRequiredCanonicalId(
                 OperationSlotRegistry.After(operation), "msa", Set))));
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed <c>after</c> payload <c>{ "msa": id, "maxApps": n }</c> of the set operation.</summary>

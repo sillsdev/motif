@@ -17,7 +17,6 @@ public static class PhPhonDataEnvironmentsOperationKinds
 {
     public const string Create = "grammar/phPhonData/createEnvironments";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

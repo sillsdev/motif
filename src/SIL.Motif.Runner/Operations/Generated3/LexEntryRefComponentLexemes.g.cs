@@ -26,7 +26,6 @@ public static class LexEntryRefComponentLexemesOperationKinds
     public const string AddRefComponentLexemes = "lexical/lexEntryRef/addRefComponentLexemes";
     public const string RemoveRefComponentLexemes = "lexical/lexEntryRef/removeRefComponentLexemes";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefComponentLexemes);

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -22,8 +21,6 @@ public static class DecisionEvidenceOperationKinds
 {
     public const string Record = DecisionEvidence.RecordKind;
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Record);
@@ -31,7 +28,6 @@ public static class DecisionEvidenceOperationKinds
         OperationSlotRegistry.Register(Record, operation => new OperationSlot(
             OperationSlotRegistry.Target(operation), SnapshotFields.DecisionEvidenceRecorded));
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed, empty payload of <see cref="DecisionEvidenceOperationKinds.Record"/>.</summary>

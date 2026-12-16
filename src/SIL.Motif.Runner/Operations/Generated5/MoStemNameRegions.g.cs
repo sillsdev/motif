@@ -17,7 +17,6 @@ public static class MoStemNameRegionsOperationKinds
 {
     public const string Create = "grammar/moStemName/createRegions";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

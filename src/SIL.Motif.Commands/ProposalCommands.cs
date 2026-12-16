@@ -64,20 +64,20 @@ namespace SIL.Motif.Commands;
 /// <see cref="ProjectAppliedLog.ReadAll"/>, and <see cref="FwDataProjectLoader"/> through the shared handlers.
 /// </para>
 /// <para>
-/// The static constructor force-loads the Runner assembly's module initializers up front. Kind
+/// The static constructor wires the Contract parser to the Runner's lazy registrations up front. Kind
 /// constants such as <c>LexicalSenseOperationKinds.SetGloss</c> are compiler-inlined literals, so a
 /// command that only ever touches Contract's <see cref="ProposalJsonParser"/> (building or
-/// finalizing a draft) would never otherwise trigger the Runner assembly to load and register its
-/// kinds, and "Unknown operation kind" would fire even though a later DryRun/Apply in the same
-/// process would have worked. Forcing it here once, up front, makes registration independent of
-/// which command runs first.
+/// finalizing a draft) would never otherwise load the Runner assembly, and "Unknown operation kind"
+/// would fire even though a later DryRun/Apply in the same process would have worked. Wiring it here
+/// once, up front, makes registration independent of which command runs first; the kinds themselves
+/// register on the parser's first lookup.
 /// </para>
 /// </remarks>
 public static partial class ProposalCommands
 {
     static ProposalCommands()
     {
-        OperationRegistryBootstrap.Initialize();
+        OperationRegistryBootstrap.WireParser();
     }
 
     // Stored and compared JSON must read the same on every OS, so indentation never uses Windows CRLF.

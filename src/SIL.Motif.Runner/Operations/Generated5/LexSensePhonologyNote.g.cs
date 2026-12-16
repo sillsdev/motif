@@ -25,7 +25,6 @@ public static class LexSensePhonologyNoteOperationKinds
     public const string SetPhonologyNote = "lexical/lexSense/setPhonologyNote";
     public const string ClearPhonologyNote = "lexical/lexSense/clearPhonologyNote";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetPhonologyNote);

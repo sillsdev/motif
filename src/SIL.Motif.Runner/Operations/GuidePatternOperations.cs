@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -46,8 +45,6 @@ public static class GuidePatternOperationKinds
     /// </summary>
     public const string Approve = "guide/pattern/approve";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);
@@ -77,7 +74,6 @@ public static class GuidePatternOperationKinds
         OperationSlotRegistry.Register(Reaffirm, operation => new OperationSlot(OperationSlotRegistry.Target(operation), SnapshotFields.GuideSections,
             OperationSlotRegistry.MemberKey(operation.OperationId)));
     }
-#pragma warning restore CA2255
 }
 
 internal sealed class GuidePatternCreateHandler : IOperationHandler

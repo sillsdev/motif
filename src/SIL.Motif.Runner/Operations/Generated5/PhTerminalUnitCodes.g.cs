@@ -17,7 +17,6 @@ public static class PhTerminalUnitCodesOperationKinds
 {
     public const string Create = "grammar/phTerminalUnit/createCodes";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

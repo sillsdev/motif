@@ -25,7 +25,6 @@ public static class LexEntryInflTypeGlossPrependOperationKinds
     public const string SetGlossPrepend = "lexical/lexEntryInflType/setGlossPrepend";
     public const string ClearGlossPrepend = "lexical/lexEntryInflType/clearGlossPrepend";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetGlossPrepend);

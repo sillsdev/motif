@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -24,8 +23,6 @@ public static class MoDerivAffMsaMsFeaturesOperationKinds
     public const string CreateFromMsFeatures = "grammar/moDerivAffMsa/createFromMsFeatures";
     public const string CreateToMsFeatures = "grammar/moDerivAffMsa/createToMsFeatures";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(CreateFromMsFeatures);
@@ -39,7 +36,6 @@ public static class MoDerivAffMsaMsFeaturesOperationKinds
         OperationSlotRegistry.RegisterOwningCreate(CreateFromMsFeatures, SnapshotFields.MoDerivAffMsaFromMsFeatures, true);
         OperationSlotRegistry.RegisterOwningCreate(CreateToMsFeatures, SnapshotFields.MoDerivAffMsaToMsFeatures, true);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The <c>after</c> payload for both derivational create kinds: <c>{}</c>. Closed: any property is rejected.</summary>

@@ -25,7 +25,6 @@ public static class PhNaturalClassAbbreviationOperationKinds
     public const string SetAbbreviation = "grammar/phNaturalClass/setAbbreviation";
     public const string ClearAbbreviation = "grammar/phNaturalClass/clearAbbreviation";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetAbbreviation);

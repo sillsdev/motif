@@ -25,7 +25,6 @@ public static class LexSenseDiscourseNoteOperationKinds
     public const string SetDiscourseNote = "lexical/lexSense/setDiscourseNote";
     public const string ClearDiscourseNote = "lexical/lexSense/clearDiscourseNote";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetDiscourseNote);

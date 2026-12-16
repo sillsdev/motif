@@ -17,7 +17,6 @@ public static class PartOfSpeechStemNamesOperationKinds
 {
     public const string Create = "grammar/partOfSpeech/createStemNames";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

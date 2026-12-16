@@ -17,7 +17,6 @@ public static class PhPhonemeFeaturesOperationKinds
 {
     public const string Create = "grammar/phPhoneme/createFeatures";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -15,8 +14,6 @@ public static class LexEntryRemoveOperationKinds
     /// <summary>Deletes the targeted entry with its forms, senses, grammatical info and entry references.</summary>
     public const string Remove = "lexical/lexEntry/remove";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Remove);
@@ -32,7 +29,6 @@ public static class LexEntryRemoveOperationKinds
             ];
         });
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed payload of an entry deletion.</summary>

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -21,8 +20,6 @@ public static class AttributionOperationKinds
     public const string AppendToBibliography = "lexical/lexEntry/appendBibliography";
     public const string AppendToDescription = "project/langProject/appendDescription";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AppendToBibliography);
@@ -34,7 +31,6 @@ public static class AttributionOperationKinds
         OperationSlotRegistry.RegisterAlternative(AppendToBibliography, SnapshotFields.LexEntryBibliography);
         OperationSlotRegistry.RegisterAlternative(AppendToDescription, SnapshotFields.LangProjectDescription);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed <c>after</c> payload <c>{ "ws": tag, "text": item, "separator": joiner }</c> of an append operation.</summary>

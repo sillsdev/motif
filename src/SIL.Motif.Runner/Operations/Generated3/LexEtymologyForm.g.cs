@@ -25,7 +25,6 @@ public static class LexEtymologyFormOperationKinds
     public const string SetForm = "lexical/lexEtymology/setForm";
     public const string ClearForm = "lexical/lexEtymology/clearForm";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetForm);

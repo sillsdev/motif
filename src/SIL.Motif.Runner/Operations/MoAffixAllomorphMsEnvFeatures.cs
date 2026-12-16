@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -26,8 +25,6 @@ public static class MoAffixAllomorphMsEnvFeaturesOperationKinds
 {
     public const string CreateMsEnvFeatures = "grammar/moAffixAllomorph/createMsEnvFeatures";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(CreateMsEnvFeatures);
@@ -36,7 +33,6 @@ public static class MoAffixAllomorphMsEnvFeaturesOperationKinds
             { Payload = FieldWritePayload.Generic, ChildClasses = ["FsFeatStruc"] });
         OperationSlotRegistry.RegisterOwningCreate(CreateMsEnvFeatures, SnapshotFields.MoAffixAllomorphMsEnvFeatures, true);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The <c>after</c> payload for <see cref="MoAffixAllomorphMsEnvFeaturesOperationKinds.CreateMsEnvFeatures"/>:

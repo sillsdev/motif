@@ -25,7 +25,6 @@ public static class MoInsertNCContentOperationKinds
     public const string SetContent = "grammar/moInsertNC/setContent";
     public const string ClearContent = "grammar/moInsertNC/clearContent";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetContent);

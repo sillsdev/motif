@@ -26,7 +26,6 @@ public static class MoStemAllomorphPhoneEnvOperationKinds
     public const string AddRefPhoneEnv = "grammar/moStemAllomorph/addRefPhoneEnv";
     public const string RemoveRefPhoneEnv = "grammar/moStemAllomorph/removeRefPhoneEnv";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefPhoneEnv);

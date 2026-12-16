@@ -26,7 +26,6 @@ public static class MoStemMsaProdRestrictOperationKinds
     public const string AddRefProdRestrict = "grammar/moStemMsa/addRefProdRestrict";
     public const string RemoveRefProdRestrict = "grammar/moStemMsa/removeRefProdRestrict";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefProdRestrict);

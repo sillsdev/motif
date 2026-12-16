@@ -25,7 +25,6 @@ public static class FsFeatDefnNameOperationKinds
     public const string SetName = "grammar/fsFeatDefn/setName";
     public const string ClearName = "grammar/fsFeatDefn/clearName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetName);

@@ -26,7 +26,6 @@ public static class MoAlloAdhocProhibAllomorphsOperationKinds
     public const string AddRefAllomorphs = "grammar/moAlloAdhocProhib/addRefAllomorphs";
     public const string RemoveRefAllomorphs = "grammar/moAlloAdhocProhib/removeRefAllomorphs";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefAllomorphs);

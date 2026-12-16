@@ -25,7 +25,6 @@ public static class MoDerivAffMsaToInflectionClassOperationKinds
     public const string SetToInflectionClass = "grammar/moDerivAffMsa/setToInflectionClass";
     public const string ClearToInflectionClass = "grammar/moDerivAffMsa/clearToInflectionClass";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetToInflectionClass);

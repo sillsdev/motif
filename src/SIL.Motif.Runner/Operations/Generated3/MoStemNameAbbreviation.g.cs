@@ -25,7 +25,6 @@ public static class MoStemNameAbbreviationOperationKinds
     public const string SetAbbreviation = "grammar/moStemName/setAbbreviation";
     public const string ClearAbbreviation = "grammar/moStemName/clearAbbreviation";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetAbbreviation);

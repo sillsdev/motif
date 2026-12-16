@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.Motif.Contract.Ids;
@@ -29,8 +28,6 @@ public static class AffixProcessMemberDeleteOperationKinds
     /// <summary>Deletes one simple or iteration context that a sequence or iteration no longer holds and nothing else uses.</summary>
     public const string DeleteContext = "grammar/phPhonData/deleteContext";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(DeleteInput);
@@ -49,7 +46,6 @@ public static class AffixProcessMemberDeleteOperationKinds
         OperationSlotRegistry.RegisterEntityDeletion(DeleteOutput);
         OperationSlotRegistry.RegisterEntityDeletion(DeleteContext);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>Deletes one member of an affix process's Input or Output sequence, or a context a sequence has dropped.</summary>

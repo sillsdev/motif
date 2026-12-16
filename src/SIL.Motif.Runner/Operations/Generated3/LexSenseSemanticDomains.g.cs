@@ -26,7 +26,6 @@ public static class LexSenseSemanticDomainsOperationKinds
     public const string AddRefSemanticDomains = "lexical/lexSense/addRefSemanticDomains";
     public const string RemoveRefSemanticDomains = "lexical/lexSense/removeRefSemanticDomains";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefSemanticDomains);

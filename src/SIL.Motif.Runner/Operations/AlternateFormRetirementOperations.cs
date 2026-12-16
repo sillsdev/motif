@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -19,15 +18,12 @@ public static class AlternateFormRetirementOperationKinds
 {
     public const string DeleteAlternateForm = "lexical/lexEntry/deleteAlternateForm";
 
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(DeleteAlternateForm);
         OperationHandlerRegistry.Register(DeleteAlternateForm, AlternateFormDeleteHandler.Instance);
         OperationSlotRegistry.RegisterMany(DeleteAlternateForm, CompoundOperationSlots.DeleteAlternateForms);
     }
-#pragma warning restore CA2255
 }
 
 public sealed record AlternateFormDeletePayload(

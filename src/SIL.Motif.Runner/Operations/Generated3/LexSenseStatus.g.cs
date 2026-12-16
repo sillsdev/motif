@@ -25,7 +25,6 @@ public static class LexSenseStatusOperationKinds
     public const string SetStatus = "lexical/lexSense/setStatus";
     public const string ClearStatus = "lexical/lexSense/clearStatus";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetStatus);

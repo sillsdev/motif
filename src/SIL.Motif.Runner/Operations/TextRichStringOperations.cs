@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
@@ -35,8 +34,6 @@ public static class TextRichStringOperationKinds
         .Where(pair => pair.value is not null)
         .ToDictionary(pair => pair.name, pair => pair.value!, StringComparer.Ordinal);
 
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);
@@ -53,7 +50,6 @@ public static class TextRichStringOperationKinds
             return new OperationSlot(OperationSlotRegistry.Target(operation), SlotField(field), ws);
         });
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>

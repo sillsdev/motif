@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
@@ -18,15 +17,12 @@ namespace SIL.Motif.Runner.Operations;
 public static class CliticAttachmentOperationKinds
 {
     public const string Set = "grammar/moStemMsa/editFromPartsOfSpeech";
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);
         OperationHandlerRegistry.Register(Set, CliticAttachmentHandler.Instance);
         OperationSlotRegistry.RegisterMany(Set, CliticAttachmentEdit.Slots);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The checks shared by composing and applying; each refusal is catalogued.</summary>

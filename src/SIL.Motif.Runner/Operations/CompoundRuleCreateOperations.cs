@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -19,15 +18,12 @@ public static class CompoundRuleCreateOperationKinds
 {
     public const string Create = "grammar/moMorphData/createCompoundRule";
 
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);
         OperationHandlerRegistry.Register(Create, CompoundRuleCreateHandler.Instance);
         OperationSlotRegistry.RegisterOwningCreate(Create, SnapshotFields.MoMorphDataCompoundRules, false);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>

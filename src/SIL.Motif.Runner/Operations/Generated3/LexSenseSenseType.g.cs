@@ -25,7 +25,6 @@ public static class LexSenseSenseTypeOperationKinds
     public const string SetSenseType = "lexical/lexSense/setSenseType";
     public const string ClearSenseType = "lexical/lexSense/clearSenseType";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetSenseType);

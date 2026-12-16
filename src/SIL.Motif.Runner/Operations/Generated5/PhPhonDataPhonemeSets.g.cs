@@ -17,7 +17,6 @@ public static class PhPhonDataPhonemeSetsOperationKinds
 {
     public const string Create = "grammar/phPhonData/createPhonemeSets";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

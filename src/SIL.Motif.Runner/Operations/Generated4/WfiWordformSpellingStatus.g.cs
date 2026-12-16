@@ -26,7 +26,6 @@ public static class WfiWordformSpellingStatusOperationKinds
     public const string SetSpellingStatus = "analysis/wfiWordform/setSpellingStatus";
     public const string ClearSpellingStatus = "analysis/wfiWordform/clearSpellingStatus";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetSpellingStatus);

@@ -26,7 +26,6 @@ public static class LexEntryInflTypeSlotsOperationKinds
     public const string AddRefSlots = "lexical/lexEntryInflType/addRefSlots";
     public const string RemoveRefSlots = "lexical/lexEntryInflType/removeRefSlots";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefSlots);

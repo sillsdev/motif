@@ -25,7 +25,6 @@ public static class PhCodeRepresentationOperationKinds
     public const string SetRepresentation = "grammar/phCode/setRepresentation";
     public const string ClearRepresentation = "grammar/phCode/clearRepresentation";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetRepresentation);

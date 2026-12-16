@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -16,8 +15,6 @@ public static class ComplexFormRefCreateOperationKinds
 {
     public const string Create = "lexical/lexEntry/createComplexFormRef";
 
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);
@@ -26,7 +23,6 @@ public static class ComplexFormRefCreateOperationKinds
             { Payload = FieldWritePayload.Generic, ChildClasses = ["LexEntryRef"] });
         OperationSlotRegistry.RegisterOwningCreate(Create, SnapshotFields.LexEntryEntryRefs, false);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>

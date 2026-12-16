@@ -25,7 +25,6 @@ public static class FsSymFeatValNameOperationKinds
     public const string SetName = "grammar/fsSymFeatVal/setName";
     public const string ClearName = "grammar/fsSymFeatVal/clearName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetName);

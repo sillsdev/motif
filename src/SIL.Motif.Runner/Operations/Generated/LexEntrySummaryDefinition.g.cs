@@ -25,7 +25,6 @@ public static class LexEntrySummaryDefinitionOperationKinds
     public const string SetSummaryDefinition = "lexical/lexEntry/setSummaryDefinition";
     public const string ClearSummaryDefinition = "lexical/lexEntry/clearSummaryDefinition";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetSummaryDefinition);

@@ -25,7 +25,6 @@ public static class PhEnvironmentNameOperationKinds
     public const string SetName = "grammar/phEnvironment/setName";
     public const string ClearName = "grammar/phEnvironment/clearName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetName);

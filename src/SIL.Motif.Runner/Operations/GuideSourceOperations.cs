@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -29,15 +28,12 @@ public static class GuideSourceOperationKinds
     /// </summary>
     public const string Create = "guide/source/create";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);
         OperationHandlerRegistry.Register(Create, GuideSourceCreateHandler.Instance);
         OperationSlotRegistry.RegisterOwningCreate(Create, SnapshotFields.GuideSections, false);
     }
-#pragma warning restore CA2255
 }
 
 internal sealed class GuideSourceCreateHandler : IOperationHandler

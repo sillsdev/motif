@@ -25,7 +25,6 @@ public static class MoStemNameNameOperationKinds
     public const string SetName = "grammar/moStemName/setName";
     public const string ClearName = "grammar/moStemName/clearName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetName);

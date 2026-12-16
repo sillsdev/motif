@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -18,8 +17,6 @@ public static class WfiAnalysisOperationKinds
     public const string DeleteAnalysis = "analysis/wfiAnalysis/delete";
     public const string CreateAnalysis = "analysis/wfiWordform/createAnalyses";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         foreach (var kind in new[] { AddRefEvaluations, RemoveRefEvaluations, DeleteAnalysis, CreateAnalysis })
@@ -37,7 +34,6 @@ public static class WfiAnalysisOperationKinds
         OperationSlotRegistry.RegisterEntityDeletion(DeleteAnalysis);
         OperationSlotRegistry.RegisterOwningCreate(CreateAnalysis, SnapshotFields.WfiWordformAnalyses, false);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed payload naming the default human agent's positive or negative evaluation.</summary>

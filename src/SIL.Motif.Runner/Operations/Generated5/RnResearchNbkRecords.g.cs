@@ -17,7 +17,6 @@ public static class RnResearchNbkRecordsOperationKinds
 {
     public const string Create = "system/rnResearchNbk/createRecords";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

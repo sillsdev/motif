@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -16,8 +15,6 @@ public static class MoInsertPhonesReplaceOperationKinds
     /// <summary>Replaces the <c>member</c> of <c>MoInsertPhones.Content</c> with <c>with</c> at the same position.</summary>
     public const string ReplaceRefContent = "grammar/moInsertPhones/replaceRefContent";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(ReplaceRefContent);
@@ -33,7 +30,6 @@ public static class MoInsertPhonesReplaceOperationKinds
             ];
         });
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed payload of a replacement: the phoneme or boundary marker the step holds and the one that takes its place.</summary>

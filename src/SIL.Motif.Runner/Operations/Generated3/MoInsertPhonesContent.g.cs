@@ -26,7 +26,6 @@ public static class MoInsertPhonesContentOperationKinds
     public const string AddRefContent = "grammar/moInsertPhones/addRefContent";
     public const string RemoveRefContent = "grammar/moInsertPhones/removeRefContent";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefContent);

@@ -28,7 +28,6 @@ public static class MoAffixAllomorphPositionOperationKinds
     public const string RemoveRefPosition = "grammar/moAffixAllomorph/removeRefPosition";
     public const string MovePosition = "grammar/moAffixAllomorph/movePosition";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefPosition);

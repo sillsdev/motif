@@ -25,7 +25,6 @@ public static class MoDerivAffMsaFromPartOfSpeechOperationKinds
     public const string SetFromPartOfSpeech = "grammar/moDerivAffMsa/setFromPartOfSpeech";
     public const string ClearFromPartOfSpeech = "grammar/moDerivAffMsa/clearFromPartOfSpeech";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetFromPartOfSpeech);

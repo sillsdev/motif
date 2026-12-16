@@ -463,7 +463,6 @@ public static class OwningCreateCatalogWriter
         {
             public const string Create = "__KIND__";
 
-            [ModuleInitializer]
             internal static void Register()
             {
                 OperationKindRegistry.Register(Create);
@@ -499,7 +498,6 @@ public static class OwningCreateCatalogWriter
         {
             public const string Move__FIELD__ = "__KIND__";
 
-            [ModuleInitializer]
             internal static void Register()
             {
                 OperationKindRegistry.Register(Move__FIELD__);

@@ -26,7 +26,6 @@ public static class LexSenseDomainTypesOperationKinds
     public const string AddRefDomainTypes = "lexical/lexSense/addRefDomainTypes";
     public const string RemoveRefDomainTypes = "lexical/lexSense/removeRefDomainTypes";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefDomainTypes);

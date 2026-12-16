@@ -25,7 +25,6 @@ public static class PhIterationContextMemberOperationKinds
     public const string SetMember = "grammar/phIterationContext/setMember";
     public const string ClearMember = "grammar/phIterationContext/clearMember";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetMember);

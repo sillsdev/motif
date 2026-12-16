@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Canonicalization;
@@ -14,15 +13,12 @@ namespace SIL.Motif.Runner.Operations;
 
 public static partial class RetireRedundantZeroAffixOperationKinds
 {
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(DeleteGraph);
         OperationHandlerRegistry.Register(DeleteGraph, RetireRedundantZeroAffixGraphDeleteHandler.Instance);
         OperationSlotRegistry.RegisterEntityDeletion(DeleteGraph);
     }
-#pragma warning restore CA2255
 }
 
 public sealed record RetireRedundantZeroAffixPayload(string GraphDigest,

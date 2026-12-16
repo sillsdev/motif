@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -17,8 +16,6 @@ public static class AnswerOperationKinds
 {
     public const string Record = AnswerOperations.RecordKind;
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Record);
@@ -27,7 +24,6 @@ public static class AnswerOperationKinds
             OperationSlotRegistry.Target(operation), SnapshotFields.AnswerRecorded,
             AnswerRecord.Parse(operation.After!.Value).Slot));
     }
-#pragma warning restore CA2255
 }
 
 internal sealed class RecordAnswerHandler : IOperationHandler

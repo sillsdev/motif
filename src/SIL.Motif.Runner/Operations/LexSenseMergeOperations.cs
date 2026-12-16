@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -15,8 +14,6 @@ public static class LexSenseMergeOperationKinds
     /// <summary>Merges the targeted sense into the sense named by <c>into</c>; the targeted sense ceases to exist.</summary>
     public const string Merge = "lexical/lexSense/merge";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Merge);
@@ -34,7 +31,6 @@ public static class LexSenseMergeOperationKinds
             ];
         });
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed payload of a sense merge.</summary>

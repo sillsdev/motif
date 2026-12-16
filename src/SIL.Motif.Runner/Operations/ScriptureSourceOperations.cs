@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -98,8 +97,6 @@ public static class ScriptureSourceOperationKinds
     /// </summary>
     public static void RequireCompatibleFields(LcmCache cache) => ScriptureSourceSupport.RequireCompatible(cache);
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         foreach (var kind in new[] { Create, SetName, SetContext, SetVersification, SetStatus })
@@ -124,7 +121,6 @@ public static class ScriptureSourceOperationKinds
         OperationSlotRegistry.RegisterScalar(SetVersification, SnapshotFields.CmPossibilityMotifSourceVersification);
         OperationSlotRegistry.RegisterScalar(SetStatus, SnapshotFields.CmPossibilityMotifSourceStatus);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>Finds the Sources list and its items in a project copy, for the code that composes and checks Source edits.</summary>

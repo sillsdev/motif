@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -17,15 +16,12 @@ public static class AdhocProhibitionCreateOperationKinds
 {
     public const string Create = "grammar/moMorphData/createAdhocProhibition";
 
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);
         OperationHandlerRegistry.Register(Create, AdhocProhibitionCreateHandler.Instance);
         OperationSlotRegistry.RegisterOwningCreate(Create, SnapshotFields.MoMorphDataAdhocCoProhibitions, false);
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>The closed <c>after</c> payload: the kind, the first morpheme or allomorph, the rest in order and the adjacency.</summary>

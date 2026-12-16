@@ -25,7 +25,6 @@ public static class MoInflClassAbbreviationOperationKinds
     public const string SetAbbreviation = "grammar/moInflClass/setAbbreviation";
     public const string ClearAbbreviation = "grammar/moInflClass/clearAbbreviation";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetAbbreviation);

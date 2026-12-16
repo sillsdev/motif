@@ -25,7 +25,6 @@ public static class LexSenseSocioLinguisticsNoteOperationKinds
     public const string SetSocioLinguisticsNote = "lexical/lexSense/setSocioLinguisticsNote";
     public const string ClearSocioLinguisticsNote = "lexical/lexSense/clearSocioLinguisticsNote";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetSocioLinguisticsNote);

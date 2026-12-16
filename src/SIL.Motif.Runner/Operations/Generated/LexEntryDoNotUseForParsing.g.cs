@@ -25,7 +25,6 @@ public static class LexEntryDoNotUseForParsingOperationKinds
     public const string SetDoNotUseForParsing = "lexical/lexEntry/setDoNotUseForParsing";
     public const string ClearDoNotUseForParsing = "lexical/lexEntry/clearDoNotUseForParsing";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetDoNotUseForParsing);

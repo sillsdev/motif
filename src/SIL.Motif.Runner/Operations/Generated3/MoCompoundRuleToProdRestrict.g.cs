@@ -26,7 +26,6 @@ public static class MoCompoundRuleToProdRestrictOperationKinds
     public const string AddRefToProdRestrict = "grammar/moCompoundRule/addRefToProdRestrict";
     public const string RemoveRefToProdRestrict = "grammar/moCompoundRule/removeRefToProdRestrict";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefToProdRestrict);

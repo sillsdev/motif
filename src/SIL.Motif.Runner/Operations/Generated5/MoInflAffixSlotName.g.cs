@@ -25,7 +25,6 @@ public static class MoInflAffixSlotNameOperationKinds
     public const string SetName = "grammar/moInflAffixSlot/setName";
     public const string ClearName = "grammar/moInflAffixSlot/clearName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetName);

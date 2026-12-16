@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Model.Snapshot;
@@ -21,8 +20,6 @@ public static class LexDbEntriesOperationKinds
 {
     public const string Create = "lexical/lexDb/createEntries";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);
@@ -39,5 +36,4 @@ public static class LexDbEntriesOperationKinds
                 .TryGetObject(guid, out var found) && found is ILexEntry));
         OperationSlotRegistry.RegisterOwningCreate(Create, SnapshotFields.LexDbEntries, false);
     }
-#pragma warning restore CA2255
 }

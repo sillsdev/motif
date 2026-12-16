@@ -17,7 +17,6 @@ public static class LexEntrySensesOperationKinds
 {
     public const string Create = "lexical/lexEntry/createSenses";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

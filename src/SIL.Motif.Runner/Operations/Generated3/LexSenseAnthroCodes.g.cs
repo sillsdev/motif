@@ -26,7 +26,6 @@ public static class LexSenseAnthroCodesOperationKinds
     public const string AddRefAnthroCodes = "lexical/lexSense/addRefAnthroCodes";
     public const string RemoveRefAnthroCodes = "lexical/lexSense/removeRefAnthroCodes";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefAnthroCodes);

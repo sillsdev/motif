@@ -25,7 +25,6 @@ public static class LexSenseSemanticsNoteOperationKinds
     public const string SetSemanticsNote = "lexical/lexSense/setSemanticsNote";
     public const string ClearSemanticsNote = "lexical/lexSense/clearSemanticsNote";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetSemanticsNote);

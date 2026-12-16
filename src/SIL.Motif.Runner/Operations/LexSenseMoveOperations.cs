@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -16,8 +15,6 @@ public static class LexSenseMoveOperationKinds
     /// <summary>Moves the targeted <c>LexSense</c> to the end of a new entry's senses and points it at that entry's analysis.</summary>
     public const string MoveToEntry = "lexical/lexSense/moveToEntry";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(MoveToEntry);
@@ -42,7 +39,6 @@ public static class LexSenseMoveOperationKinds
             return slots;
         });
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>

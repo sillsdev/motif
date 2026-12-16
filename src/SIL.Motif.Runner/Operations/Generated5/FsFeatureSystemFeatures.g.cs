@@ -17,7 +17,6 @@ public static class FsFeatureSystemFeaturesOperationKinds
 {
     public const string Create = "grammar/fsFeatureSystem/createFeatures";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

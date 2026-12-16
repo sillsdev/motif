@@ -23,7 +23,14 @@ public static class OperationSlotRegistry
     private sealed record Policy(Func<OperationEnvelope, IReadOnlyList<OperationSlot>> Select, string? Exemption);
     private static readonly Dictionary<string, Policy> Policies = new(StringComparer.Ordinal);
 
-    public static IReadOnlyCollection<string> RegisteredKinds => Policies.Keys;
+    public static IReadOnlyCollection<string> RegisteredKinds
+    {
+        get
+        {
+            OperationRegistryBootstrap.Initialize();
+            return Policies.Keys;
+        }
+    }
 
     public static void Register(string kind, Func<OperationEnvelope, OperationSlot?> selector) =>
         RegisterMany(kind, operation => selector(operation) is { } slot ? [slot] : []);
@@ -43,6 +50,7 @@ public static class OperationSlotRegistry
 
     public static IReadOnlyList<OperationSlot> Resolve(OperationEnvelope operation)
     {
+        OperationRegistryBootstrap.Initialize();
         if (!Policies.TryGetValue(operation.Kind, out var policy))
             throw new ContractParseException($"Operation kind '{operation.Kind}' has no registered slot policy.");
         return policy.Select(operation).Select(slot => slot with { Target = ByGuid(slot.Target) }).ToArray();
@@ -57,8 +65,11 @@ public static class OperationSlotRegistry
     /// <summary>A member discriminator that compares by GUID, for the same reason as <see cref="ByGuid"/>.</summary>
     public static string MemberKey(CanonicalId member) => ByGuid(member).Value;
 
-    public static string? ExemptionReason(string kind) => Policies.TryGetValue(kind, out var policy)
-        ? policy.Exemption : null;
+    public static string? ExemptionReason(string kind)
+    {
+        OperationRegistryBootstrap.Initialize();
+        return Policies.TryGetValue(kind, out var policy) ? policy.Exemption : null;
+    }
 
     public static void RegisterScalar(string kind, string field) =>
         Register(kind, operation => new OperationSlot(Target(operation), field));

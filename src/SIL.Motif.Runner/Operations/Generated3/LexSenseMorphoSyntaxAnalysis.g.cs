@@ -25,7 +25,6 @@ public static class LexSenseMorphoSyntaxAnalysisOperationKinds
     public const string SetMorphoSyntaxAnalysis = "lexical/lexSense/setMorphoSyntaxAnalysis";
     public const string ClearMorphoSyntaxAnalysis = "lexical/lexSense/clearMorphoSyntaxAnalysis";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetMorphoSyntaxAnalysis);

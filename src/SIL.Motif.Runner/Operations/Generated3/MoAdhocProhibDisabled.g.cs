@@ -25,7 +25,6 @@ public static class MoAdhocProhibDisabledOperationKinds
     public const string SetDisabled = "grammar/moAdhocProhib/setDisabled";
     public const string ClearDisabled = "grammar/moAdhocProhib/clearDisabled";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetDisabled);

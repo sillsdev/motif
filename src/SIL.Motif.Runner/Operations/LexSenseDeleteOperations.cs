@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
@@ -21,8 +20,6 @@ public static class LexSenseDeleteOperationKinds
     /// <summary>Deletes the targeted <c>LexSense</c> and the <c>MoMorphSynAnalysis</c> its payload names, if any.</summary>
     public const string DeleteSense = "lexical/lexSense/delete";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(DeleteSense);
@@ -35,7 +32,6 @@ public static class LexSenseDeleteOperationKinds
             return slots;
         });
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>

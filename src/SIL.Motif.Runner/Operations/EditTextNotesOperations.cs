@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -26,15 +25,12 @@ namespace SIL.Motif.Runner.Operations;
 public static class EditTextNotesOperationKinds
 {
     public const string Set = "texts/segment/setNotes";
-#pragma warning disable CA2255
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);
         OperationHandlerRegistry.Register(Set, EditTextNotesHandler.Instance);
         OperationSlotRegistry.RegisterScalar(Set, SnapshotFields.TextSegmentNotes);
     }
-#pragma warning restore CA2255
 }
 
 internal sealed class EditTextNotesHandler : IOperationHandler

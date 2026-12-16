@@ -35,7 +35,7 @@ namespace SIL.Motif.Commands;
 /// <summary>Queues a Baseline measure and reads its stored Parsimony Report.</summary>
 public static class ParsimonyCommands
 {
-    static ParsimonyCommands() => OperationRegistryBootstrap.Initialize();
+    static ParsimonyCommands() => OperationRegistryBootstrap.WireParser();
 
     /// <summary>The exact text required before a reviewed negative is staged in a Draft.</summary>
     public const string ReviewedNegativeConfirmationPhrase =

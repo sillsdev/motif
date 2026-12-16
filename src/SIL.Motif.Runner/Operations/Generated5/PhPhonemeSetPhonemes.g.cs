@@ -17,7 +17,6 @@ public static class PhPhonemeSetPhonemesOperationKinds
 {
     public const string Create = "grammar/phPhonemeSet/createPhonemes";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

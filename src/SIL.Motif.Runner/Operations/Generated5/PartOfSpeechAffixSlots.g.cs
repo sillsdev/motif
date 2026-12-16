@@ -17,7 +17,6 @@ public static class PartOfSpeechAffixSlotsOperationKinds
 {
     public const string Create = "grammar/partOfSpeech/createAffixSlots";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

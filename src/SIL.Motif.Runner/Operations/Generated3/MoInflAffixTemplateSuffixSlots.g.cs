@@ -28,7 +28,6 @@ public static class MoInflAffixTemplateSuffixSlotsOperationKinds
     public const string RemoveRefSuffixSlots = "grammar/moInflAffixTemplate/removeRefSuffixSlots";
     public const string MoveSuffixSlots = "grammar/moInflAffixTemplate/moveSuffixSlots";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefSuffixSlots);

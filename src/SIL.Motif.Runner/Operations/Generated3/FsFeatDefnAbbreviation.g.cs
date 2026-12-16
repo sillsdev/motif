@@ -25,7 +25,6 @@ public static class FsFeatDefnAbbreviationOperationKinds
     public const string SetAbbreviation = "grammar/fsFeatDefn/setAbbreviation";
     public const string ClearAbbreviation = "grammar/fsFeatDefn/clearAbbreviation";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetAbbreviation);

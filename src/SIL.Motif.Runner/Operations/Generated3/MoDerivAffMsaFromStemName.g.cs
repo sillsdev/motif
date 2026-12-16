@@ -25,7 +25,6 @@ public static class MoDerivAffMsaFromStemNameOperationKinds
     public const string SetFromStemName = "grammar/moDerivAffMsa/setFromStemName";
     public const string ClearFromStemName = "grammar/moDerivAffMsa/clearFromStemName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetFromStemName);

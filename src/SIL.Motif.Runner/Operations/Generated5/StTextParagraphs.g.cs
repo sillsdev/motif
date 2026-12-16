@@ -17,7 +17,6 @@ public static class StTextParagraphsOperationKinds
 {
     public const string Create = "system/stText/createParagraphs";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

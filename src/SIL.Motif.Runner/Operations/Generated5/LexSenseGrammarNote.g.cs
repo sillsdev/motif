@@ -25,7 +25,6 @@ public static class LexSenseGrammarNoteOperationKinds
     public const string SetGrammarNote = "lexical/lexSense/setGrammarNote";
     public const string ClearGrammarNote = "lexical/lexSense/clearGrammarNote";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetGrammarNote);

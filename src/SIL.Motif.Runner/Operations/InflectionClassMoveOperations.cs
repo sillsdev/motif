@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -18,8 +17,6 @@ public static class MoInflClassMoveOperationKinds
     /// <summary>The slot field that says which class or category owns an inflection class.</summary>
     internal const string OwnerField = "grammar/moInflClass/owner";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(MoveToOwner);
@@ -37,7 +34,6 @@ public static class MoInflClassMoveOperationKinds
             ];
         });
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>

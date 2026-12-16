@@ -25,7 +25,6 @@ public static class MoMorphAdhocProhibFirstMorphemeOperationKinds
     public const string SetFirstMorpheme = "grammar/moMorphAdhocProhib/setFirstMorpheme";
     public const string ClearFirstMorpheme = "grammar/moMorphAdhocProhib/clearFirstMorpheme";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetFirstMorpheme);

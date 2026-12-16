@@ -25,7 +25,6 @@ public static class CmPossibilityNameOperationKinds
     public const string SetName = "lists/cmPossibility/setName";
     public const string ClearName = "lists/cmPossibility/clearName";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetName);

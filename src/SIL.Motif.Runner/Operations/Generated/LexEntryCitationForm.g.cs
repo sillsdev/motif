@@ -25,7 +25,6 @@ public static class LexEntryCitationFormOperationKinds
     public const string SetCitationForm = "lexical/lexEntry/setCitationForm";
     public const string ClearCitationForm = "lexical/lexEntry/clearCitationForm";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetCitationForm);

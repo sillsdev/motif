@@ -20,7 +20,6 @@ public static class PhEnvironmentStringRepresentationOperationKinds
     public const string Set = "grammar/phEnvironment/setStringRepresentation";
     public const string Clear = "grammar/phEnvironment/clearStringRepresentation";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);

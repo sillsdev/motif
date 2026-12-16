@@ -25,7 +25,6 @@ public static class PhPhonRuleFeatItemOperationKinds
     public const string SetItem = "grammar/phPhonRuleFeat/setItem";
     public const string ClearItem = "grammar/phPhonRuleFeat/clearItem";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetItem);

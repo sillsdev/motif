@@ -21,7 +21,7 @@ public static class OperationHandlerRegistry
 
     /// <summary>Registers <paramref name="handler"/> for <paramref name="kind"/>. Throws if
     /// <paramref name="kind"/> is already registered — every generated kind file registers exactly
-    /// once, via its own <c>[ModuleInitializer]</c>, so a duplicate means a real bug (a name
+    /// once, via <see cref="OperationRegistryBootstrap"/>, so a duplicate means a real bug (a name
     /// collision between two generated fields), not a legitimate re-registration.</summary>
     /// <param name="kind">The same kind the parser registers.</param>
     /// <param name="handler">The executable handler.</param>
@@ -55,6 +55,7 @@ public static class OperationHandlerRegistry
     /// </summary>
     public static IOperationHandler Resolve(string kind, string context)
     {
+        OperationRegistryBootstrap.Initialize();
         if (Handlers.TryGetValue(kind, out var registration))
             return registration.Handler;
 
@@ -62,8 +63,19 @@ public static class OperationHandlerRegistry
     }
 
     /// <summary>The registered handler's declared direct field edits, empty for a semantic operation without one.</summary>
-    public static IReadOnlyList<FieldWriteCapability> FieldWrites(string kind) => Handlers[kind].FieldWrites;
+    public static IReadOnlyList<FieldWriteCapability> FieldWrites(string kind)
+    {
+        OperationRegistryBootstrap.Initialize();
+        return Handlers[kind].FieldWrites;
+    }
 
     /// <summary>Every currently registered kind, for catalog enumeration and parity checks.</summary>
-    public static IReadOnlyCollection<string> RegisteredKinds => Handlers.Keys;
+    public static IReadOnlyCollection<string> RegisteredKinds
+    {
+        get
+        {
+            OperationRegistryBootstrap.Initialize();
+            return Handlers.Keys;
+        }
+    }
 }

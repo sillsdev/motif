@@ -25,7 +25,6 @@ public static class MoFormFormOperationKinds
     public const string SetForm = "grammar/moForm/setForm";
     public const string ClearForm = "grammar/moForm/clearForm";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetForm);

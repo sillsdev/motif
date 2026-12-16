@@ -17,7 +17,6 @@ public static class LexEntryMorphoSyntaxAnalysesOperationKinds
 {
     public const string Create = "lexical/lexEntry/createMorphoSyntaxAnalyses";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

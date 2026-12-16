@@ -17,7 +17,6 @@ public static class RnGenericRecDescriptionOperationKinds
 {
     public const string Create = "system/rnGenericRec/createDescription";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

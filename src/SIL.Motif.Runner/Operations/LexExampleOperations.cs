@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -22,8 +21,6 @@ public static class LexExampleOperationKinds
     /// <summary>The slot field that says which sense owns an example.</summary>
     internal const string OwnerField = "lexical/lexExampleSentence/owner";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);
@@ -59,7 +56,6 @@ public static class LexExampleOperationKinds
             ];
         });
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>One writing-system alternative of an example or translation.</summary>

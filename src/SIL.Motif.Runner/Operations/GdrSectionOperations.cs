@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using SIL.LCModel;
@@ -37,8 +36,6 @@ public static class GdrSectionOperationKinds
     /// </summary>
     public const string Move = "guide/section/move";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);
@@ -48,7 +45,6 @@ public static class GdrSectionOperationKinds
         OperationHandlerRegistry.Register(Move, GdrSectionMoveHandler.Instance);
         OperationSlotRegistry.RegisterScalar(Move, "guide/section/parent");
     }
-#pragma warning restore CA2255
 }
 
 /// <summary>Finds the Grammar Guide list and numbers new sections, for the code that composes and applies them.</summary>

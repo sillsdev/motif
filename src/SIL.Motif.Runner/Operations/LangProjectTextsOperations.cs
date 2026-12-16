@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -29,15 +28,12 @@ public static class LangProjectTextsOperationKinds
 {
     public const string Create = "texts/langProject/createTexts";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);
         OperationHandlerRegistry.Register(Create, new CreateTextHandler());
         OperationSlotRegistry.RegisterOwningCreate(Create, SnapshotFields.LangProjectTexts, false);
     }
-#pragma warning restore CA2255
 }
 
 internal sealed class CreateTextHandler : IOperationHandler

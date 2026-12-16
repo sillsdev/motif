@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -20,8 +19,6 @@ public static class MorphoSyntaxAnalysisDeleteOperationKinds
     /// <summary>Deletes an unreferenced grammatical info from its entry.</summary>
     public const string Delete = "lexical/lexEntry/deleteMorphoSyntaxAnalyses";
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Delete);
@@ -29,7 +26,6 @@ public static class MorphoSyntaxAnalysisDeleteOperationKinds
             new FieldWriteCapability("LexEntry", "MorphoSyntaxAnalyses", RecordWriteVerb.RemoveObject) { Payload = FieldWritePayload.Generic });
         OperationSlotRegistry.RegisterEntityDeletion(Delete);
     }
-#pragma warning restore CA2255
 }
 
 internal sealed class MorphoSyntaxAnalysisDeleteHandler : IOperationHandler

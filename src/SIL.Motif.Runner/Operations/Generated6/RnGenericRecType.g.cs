@@ -25,7 +25,6 @@ public static class RnGenericRecTypeOperationKinds
     public const string SetType = "system/rnGenericRec/setType";
     public const string ClearType = "system/rnGenericRec/clearType";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetType);

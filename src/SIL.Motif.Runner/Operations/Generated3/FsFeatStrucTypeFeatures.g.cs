@@ -26,7 +26,6 @@ public static class FsFeatStrucTypeFeaturesOperationKinds
     public const string AddRefFeatures = "grammar/fsFeatStrucType/addRefFeatures";
     public const string RemoveRefFeatures = "grammar/fsFeatStrucType/removeRefFeatures";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefFeatures);

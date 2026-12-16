@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
@@ -40,8 +39,6 @@ public static class LangProjectWritingSystemOperationKinds
 {
     public const string SetCharacterClass = "writingSystems/langProject/setCharacterClass";
 
-#pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetCharacterClass);
@@ -54,7 +51,6 @@ public static class LangProjectWritingSystemOperationKinds
                 $"{payload.WritingSystem}/{Notation(character)}")).ToArray();
         });
     }
-#pragma warning restore CA2255
 
     internal static string Notation(int codePoint) => "U+" + codePoint.ToString("X4", System.Globalization.CultureInfo.InvariantCulture);
 }

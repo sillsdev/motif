@@ -24,7 +24,6 @@ public static class LexEntryLexemeFormOperationKinds
     public const string CreateLexemeForm = "lexical/lexEntry/createLexemeForm";
     public const string DeleteLexemeForm = "lexical/lexEntry/deleteLexemeForm";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(CreateLexemeForm);

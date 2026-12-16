@@ -26,7 +26,6 @@ public static class MoMorphAdhocProhibRestOfMorphsOperationKinds
     public const string AddRefRestOfMorphs = "grammar/moMorphAdhocProhib/addRefRestOfMorphs";
     public const string RemoveRefRestOfMorphs = "grammar/moMorphAdhocProhib/removeRefRestOfMorphs";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefRestOfMorphs);

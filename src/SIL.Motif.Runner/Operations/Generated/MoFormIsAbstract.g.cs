@@ -25,7 +25,6 @@ public static class MoFormIsAbstractOperationKinds
     public const string SetIsAbstract = "grammar/moForm/setIsAbstract";
     public const string ClearIsAbstract = "grammar/moForm/clearIsAbstract";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetIsAbstract);

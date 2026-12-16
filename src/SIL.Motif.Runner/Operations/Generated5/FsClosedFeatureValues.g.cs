@@ -17,7 +17,6 @@ public static class FsClosedFeatureValuesOperationKinds
 {
     public const string Create = "grammar/fsClosedFeature/createValues";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

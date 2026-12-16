@@ -25,7 +25,6 @@ public static class LexEntryCommentOperationKinds
     public const string SetComment = "lexical/lexEntry/setComment";
     public const string ClearComment = "lexical/lexEntry/clearComment";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(SetComment);

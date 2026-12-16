@@ -26,7 +26,6 @@ public static class MoAffixAllomorphPhoneEnvOperationKinds
     public const string AddRefPhoneEnv = "grammar/moAffixAllomorph/addRefPhoneEnv";
     public const string RemoveRefPhoneEnv = "grammar/moAffixAllomorph/removeRefPhoneEnv";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefPhoneEnv);

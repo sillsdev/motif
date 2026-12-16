@@ -70,7 +70,6 @@ public static class LexEntryLexemeFormEmitter
             public const string CreateLexemeForm = "__CREATEKIND__";
             public const string DeleteLexemeForm = "__DELETEKIND__";
 
-            [ModuleInitializer]
             internal static void Register()
             {
                 OperationKindRegistry.Register(CreateLexemeForm);

@@ -17,7 +17,6 @@ public static class PhSegRuleRHSStrucChangeOperationKinds
 {
     public const string Create = "grammar/phSegRuleRHS/createStrucChange";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Create);

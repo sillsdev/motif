@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -28,15 +27,12 @@ public static class HumanJudgmentCustomFieldOperationKinds
     /// </summary>
     public static void RequireCompatibleField(LcmCache cache) => HumanJudgmentCustomFieldHandler.RequireCompatible(cache);
 
-#pragma warning disable CA2255 // Load-time registration makes this kind available before parsing and dispatch.
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(Set);
         OperationHandlerRegistry.Register(Set, HumanJudgmentCustomFieldHandler.Instance);
         OperationSlotRegistry.RegisterScalar(Set, SnapshotFields.RnGenericRecMotifHumanJudgment);
     }
-#pragma warning restore CA2255
 }
 
 internal sealed class HumanJudgmentCustomFieldHandler : IOperationHandler

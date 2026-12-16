@@ -26,7 +26,6 @@ public static class MoInflAffMsaFromProdRestrictOperationKinds
     public const string AddRefFromProdRestrict = "grammar/moInflAffMsa/addRefFromProdRestrict";
     public const string RemoveRefFromProdRestrict = "grammar/moInflAffMsa/removeRefFromProdRestrict";
 
-    [ModuleInitializer]
     internal static void Register()
     {
         OperationKindRegistry.Register(AddRefFromProdRestrict);
