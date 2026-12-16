@@ -218,17 +218,34 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
 
         var proposalId = CreateMeasuredProposal(projectPath, "disposed-demo",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, SeededProject.FirstGloss + " disposed");
-        var previous = Environment.GetEnvironmentVariable("MOTIF_TEST_DISPOSED_IN_APPLY_FOR");
+        ProposalCommands.DisposedInApplyForTest.Value = projectPath;
         try
         {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_DISPOSED_IN_APPLY_FOR", projectPath);
             Assert.Throws<ObjectDisposedException>(() => ProposalCommands.Apply(new ApplyRequest(
                 projectPath, "1.0", proposalId, Force: true)));
         }
-        finally
+        finally { ProposalCommands.DisposedInApplyForTest.Value = null; }
+    }
+
+    // A parallel test setting its own fault between this set and the Apply must not change this one.
+    [Fact]
+    public async Task ADisposedFaultSetForAnotherProjectBetweenTheSetAndTheApplyDoesNotDisturbThisOne()
+    {
+        var seed = pristine.Seed;
+        string projectPath;
+        using (var scratch = pristine.NewScratch())
+            projectPath = scratch.ProjectId.Path;
+        var proposalId = CreateMeasuredProposal(projectPath, "disposed-isolated",
+            CanonicalId.FromGuid(seed.FirstSenseId).Value, SeededProject.FirstGloss + " isolated");
+        ProposalCommands.DisposedInApplyForTest.Value = projectPath;
+        try
         {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_DISPOSED_IN_APPLY_FOR", previous);
+            await Task.Run(() => ProposalCommands.DisposedInApplyForTest.Value = Path.Combine(Path.GetTempPath(), "another-project.fwdata"));
+
+            Assert.Throws<ObjectDisposedException>(() => ProposalCommands.Apply(new ApplyRequest(
+                projectPath, "1.0", proposalId, Force: true)));
         }
+        finally { ProposalCommands.DisposedInApplyForTest.Value = null; }
     }
 
     [Fact]

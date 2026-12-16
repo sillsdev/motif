@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Canonicalization;
@@ -2476,7 +2477,7 @@ public static partial class ProposalCommands
                     ApplySaveCheck.RequireOnDisk(project.FullFwDataPath, receipt.AppliedLogEntry.ProposalId);
                 }
 
-                if (IsTestTarget(MotifSettings.TestDisposedInApplyFor, project.FullFwDataPath))
+                if (DisposedInApplyForTest.Value is { } disposedFor && IsSamePath(disposedFor, project.FullFwDataPath))
                     throw new ObjectDisposedException("SQLitePCL.sqlite3");
 
                 try
@@ -2760,13 +2761,17 @@ public static partial class ProposalCommands
     private static bool ShouldFailAfterReceiptForTest(string fwDataPath) =>
         IsTestTarget(MotifSettings.TestFailAfterReceiptFor, fwDataPath);
 
+    // Per async flow, so a parallel test's fault cannot replace it.
+    internal static readonly AsyncLocal<string?> DisposedInApplyForTest = new();
+
     private static bool IsTestTarget(Setting variable, string fwDataPath)
     {
         var requestedPath = MotifSettings.Text(variable);
-        if (requestedPath is null) return false;
-        var comparison = HostPaths.Comparison;
-        return string.Equals(Path.GetFullPath(requestedPath), Path.GetFullPath(fwDataPath), comparison);
+        return requestedPath is not null && IsSamePath(requestedPath, fwDataPath);
     }
+
+    private static bool IsSamePath(string requestedPath, string fwDataPath) =>
+        string.Equals(Path.GetFullPath(requestedPath), Path.GetFullPath(fwDataPath), HostPaths.Comparison);
 
     /// <summary>The applied-change log one page at a time: as many entries as fit the read budget, or <c>limit</c> from <c>cursor</c>; <c>out</c> writes them all.</summary>
     public static CommandOutcome<AppliedLogProjection> Log(LogRequest request)
