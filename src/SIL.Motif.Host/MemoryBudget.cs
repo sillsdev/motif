@@ -104,7 +104,7 @@ public static class MemoryBudget
         }
         _ledger = new MemoryBudgetLedger(setting ?? MemoryBudgetLedger.DefaultBudgetBytes);
         _applier(_ledger.LimitBytes);
-        // The configured limit is read from the runtime's own settings; TotalAvailableMemoryBytes is not updated on every platform.
+        // Some platforms never update the available-memory figure, so the configured limit is read instead.
         if (!GC.GetConfigurationVariables().TryGetValue("GCHeapHardLimit", out var applied) || Convert.ToUInt64(applied, CultureInfo.InvariantCulture) != (ulong)_ledger.LimitBytes)
             _startupNotice = $"The runtime reports a heap limit of {applied} bytes after the budget was set to {_ledger.LimitBytes} bytes, so this system does not enforce the memory budget.";
         CurrentFlow.Value = new Flow(command);
