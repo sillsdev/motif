@@ -261,7 +261,7 @@ public static class ProjectCopyCommand
         try { sets = ProjectConfigurationFile.Parse(File.ReadAllText(sourceConfig), sourceConfig).ReviewWordSets; }
         catch (ProjectConfigurationException exception)
         {
-            refusal = Refused(RefusalCodes.ProjectCopyFailed, FailureReason.InvalidArgument,
+            refusal = Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,
                 "The project's settings could not be read, so the files they name cannot be copied: " + exception.Message,
                 ("projectPath", source), ("to", destination));
             return found;
