@@ -791,7 +791,6 @@ public sealed class PanGlossAssessorTests : IDisposable
                 TimeSpan.FromMilliseconds(700), 123), _candidate, CancellationToken.None);
 
         Assert.Equal(1, invoker.Calls);
-        Assert.Equal(produced[0].Invocation, produced[1].Invocation);
         var batch = Assert.IsType<AssessmentRaw.Batch>(produced[0].Raw).Analysis;
         Assert.Equal(1, batch.Incomplete);
         Assert.Equal(1, batch.Adjudicated);

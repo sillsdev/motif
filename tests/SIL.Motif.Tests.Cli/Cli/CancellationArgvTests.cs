@@ -23,82 +23,48 @@ public sealed class CancellationArgvTests : IDisposable
         Directory.CreateDirectory(_workerRoot);
     }
 
-    [Fact]
-    public async Task InterruptingStatsStopsTheParserAndReturnsItsCancellationRefusal()
-    {
-        var project = _pristine.CopyProjectFile();
-        await CaptureBaseline(project);
-        var selection = await CliProcess.RunAsync(_workerRoot, null, false, "selection", "set-default",
-            "--project", project, "--name", "Default", "--add-words", "motifa", "--json");
-        Assert.True(selection.ExitCode == 0, selection.FailureDetails);
-        var assessment = await CliProcess.RunAsync(_workerRoot, null, false, "assess", project, "--json");
-        Assert.True(assessment.ExitCode == 0, assessment.FailureDetails);
-
-        var heartbeat = Path.Combine(_root, "stats-parser-heartbeat.txt");
-        var processIdPath = Path.Combine(_root, "stats-parser-process-id.txt");
-        var parser = CopyFakeParser(new { heartbeatPath = heartbeat, processIdPath });
-        using var launched = InterruptibleCli.Start(CliProcess.CreateStartInfo(
-            _workerRoot, parser, false, "stats", project, "--json"));
-
-        var parserId = await WaitForParser(launched, heartbeat, processIdPath);
-        Assert.True(launched.Interrupt(), "Could not send Ctrl+Break to the CLI process group.");
-        await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
-        var error = launched.ReadStderr();
-        Assert.True(launched.ExitCode == 2, $"Expected cancelled exit code 2.{Environment.NewLine}{error}");
-        var failure = ProjectionJson.Deserialize<FailureEnvelope>(error)!;
-        Assert.Equal("stats.cancelled", failure.Code);
-        Assert.Equal(FailureReason.Refused, failure.Reason);
-        await AssertProcessStopped(parserId);
-    }
-
     [RequiresNonWindowsFact]
-    public async Task InterruptingStatsStartedWithInterruptIgnoredStillStopsTheParser()
+    public async Task InterruptingAssessStartedWithInterruptIgnoredStillStopsTheParser()
     {
         // A background job in a POSIX shell script inherits SIGINT ignored; the CLI's Ctrl+C contract must hold anyway.
         var project = _pristine.CopyProjectFile();
         await CaptureBaseline(project);
-        var selection = await CliProcess.RunAsync(_workerRoot, null, false, "selection", "set-default",
-            "--project", project, "--name", "Default", "--add-words", "motifa", "--json");
-        Assert.True(selection.ExitCode == 0, selection.FailureDetails);
-        var assessment = await CliProcess.RunAsync(_workerRoot, null, false, "assess", project, "--json");
-        Assert.True(assessment.ExitCode == 0, assessment.FailureDetails);
+        var wordsPath = Path.Combine(_root, "words.txt");
+        File.WriteAllText(wordsPath, "motifa" + Environment.NewLine);
         var heartbeat = Path.Combine(_root, "ignored-interrupt-heartbeat.txt");
         var processIdPath = Path.Combine(_root, "ignored-interrupt-process-id.txt");
         var parser = CopyFakeParser(new { heartbeatPath = heartbeat, processIdPath });
-        using var launched = InterruptibleCli.StartWithInterruptIgnored(CliProcess.CreateStartInfo(
-            _workerRoot, parser, false, "stats", project, "--json"));
+        var start = CliProcess.CreateStartInfo(_workerRoot, parser, false, "assess", project, "--words", wordsPath, "--json");
+        using var launched = InterruptibleCli.StartWithInterruptIgnored(start);
 
         var parserId = await WaitForParser(launched, heartbeat, processIdPath);
         Assert.True(launched.Interrupt(), "Could not send SIGINT to the CLI process.");
         await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
         var error = launched.ReadStderr();
         Assert.True(launched.ExitCode == 2, $"Expected cancelled exit code 2.{Environment.NewLine}{error}");
-        Assert.Equal("stats.cancelled", ProjectionJson.Deserialize<FailureEnvelope>(error)!.Code);
+        Assert.Equal("assessment.cancelled", ProjectionJson.Deserialize<FailureEnvelope>(error)!.Code);
         await AssertProcessStopped(parserId);
     }
 
     [RequiresNonWindowsFact]
-    public async Task TerminatingStatsWithSigtermCancelsItAndStopsTheParserLikeCtrlC()
+    public async Task TerminatingAssessWithSigtermCancelsItAndStopsTheParserLikeCtrlC()
     {
         var project = _pristine.CopyProjectFile();
         await CaptureBaseline(project);
-        var selection = await CliProcess.RunAsync(_workerRoot, null, false, "selection", "set-default",
-            "--project", project, "--name", "Default", "--add-words", "motifa", "--json");
-        Assert.True(selection.ExitCode == 0, selection.FailureDetails);
-        var assessment = await CliProcess.RunAsync(_workerRoot, null, false, "assess", project, "--json");
-        Assert.True(assessment.ExitCode == 0, assessment.FailureDetails);
+        var wordsPath = Path.Combine(_root, "words.txt");
+        File.WriteAllText(wordsPath, "motifa" + Environment.NewLine);
         var heartbeat = Path.Combine(_root, "sigterm-heartbeat.txt");
         var processIdPath = Path.Combine(_root, "sigterm-process-id.txt");
         var parser = CopyFakeParser(new { heartbeatPath = heartbeat, processIdPath });
-        using var launched = InterruptibleCli.Start(CliProcess.CreateStartInfo(
-            _workerRoot, parser, false, "stats", project, "--json"));
+        var start = CliProcess.CreateStartInfo(_workerRoot, parser, false, "assess", project, "--words", wordsPath, "--json");
+        using var launched = InterruptibleCli.Start(start);
 
         var parserId = await WaitForParser(launched, heartbeat, processIdPath);
         Assert.True(launched.Terminate(), "Could not send SIGTERM to the CLI process.");
         await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
         var error = launched.ReadStderr();
         Assert.True(launched.ExitCode == 2, $"Expected cancelled exit code 2.{Environment.NewLine}{error}");
-        Assert.Equal("stats.cancelled", ProjectionJson.Deserialize<FailureEnvelope>(error)!.Code);
+        Assert.Equal("assessment.cancelled", ProjectionJson.Deserialize<FailureEnvelope>(error)!.Code);
         await AssertProcessStopped(parserId);
     }
 

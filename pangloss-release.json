@@ -32,15 +32,7 @@
         "--work-cap": true,
         "--threads": true,
         "--analyses": true,
-        "--stats": false,
-        "--cache": true,
-        "--stats-manifest": true,
         "--capture-cap-mib": true
-      },
-      "stats": {
-        "--cache": true,
-        "--group": true,
-        "--json": false
       },
       "import": {
         "--out": true
@@ -67,8 +59,6 @@
       "facts": {
         "--out": true,
         "--context": true,
-        "--stats": true,
-        "--stats-manifest": true,
         "--json": false,
         "--light": false
       }

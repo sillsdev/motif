@@ -73,7 +73,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         var retained = NewRetained("atomic") with
         {
             Members = [new RetainedInvocationMember("Coverage", "atomic-parse"),
-                new RetainedInvocationMember("PhonologyExamples", "atomic-timing")]
+                new RetainedInvocationMember("Correctness", "atomic-correctness")]
         };
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
@@ -81,7 +81,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
             command.CommandText = """
                 CREATE TRIGGER FailSecondRetainedMember
                 AFTER INSERT ON RetainedInvocationMembers
-                WHEN NEW.Kind = 'PhonologyExamples'
+                WHEN NEW.Kind = 'Correctness'
                 BEGIN SELECT RAISE(ABORT, 'forced member failure'); END;
                 """;
             command.ExecuteNonQuery();
@@ -89,7 +89,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
 
         Assert.Throws<SqliteException>(() => repository.Record(retained, [
             NewAssessment("atomic-parse", "Coverage", "atomic"),
-            NewAssessment("atomic-timing", "PhonologyExamples", "atomic")
+            NewAssessment("atomic-correctness", "Correctness", "atomic")
         ]));
 
         using var verificationConnection = database.OpenConnection();
@@ -306,12 +306,12 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         var retained = NewRetained("old") with
         {
             Members = [new RetainedInvocationMember("Coverage", "old-parse"),
-                new RetainedInvocationMember("PhonologyExamples", "old-timing")],
+                new RetainedInvocationMember("Correctness", "old-timing")],
         };
         var invocations = new RetainedInvocationRepository(database);
         invocations.Record(retained, [
             NewAssessment("old-parse", "Coverage", "old") with { SavedUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O") },
-            NewAssessment("old-timing", "PhonologyExamples", "old") with { SavedUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O") },
+            NewAssessment("old-timing", "Correctness", "old") with { SavedUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O") },
         ]);
         var assessments = new AssessmentRepository(database);
         assessments.Record(NewAssessment("new-parse", "Coverage", "new-parse") with
@@ -325,7 +325,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         }
         Assert.Equal(2, invocations.Get("old").Members.Count);
 
-        assessments.Record(NewAssessment("new-timing", "PhonologyExamples", "new-timing") with
+        assessments.Record(NewAssessment("new-timing", "Correctness", "new-timing") with
             { SavedUtc = DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O") });
         using (var transaction = connection.BeginTransaction())
         {

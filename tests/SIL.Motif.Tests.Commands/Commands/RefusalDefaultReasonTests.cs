@@ -25,7 +25,6 @@ public sealed class RefusalDefaultReasonTests
     private static readonly Dictionary<string, (string Reasons, string Why)> Split = new(StringComparer.Ordinal)
     {
         ["baseline.text-words-unreadable"] = ("Refused+StoreInconsistent", PerSite),
-        ["comparison.assessment-not-found"] = ("InvalidArgument+NotFound", PerSite),
         ["evidence.guide-unresolved"] = ("InvalidArgument+NotFound", PerSite),
         ["draft.invalid"] = ("InvalidArgument+Refused", PerSite),
         ["hand-analysis.invalid-link"] = ("InvalidArgument+Refused", PerSite),

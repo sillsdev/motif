@@ -2184,7 +2184,7 @@ public static partial class ProposalCommands
         var digest = parity.AppliedGrammarDigest;
         var before = assessments.ListByProposal(proposalId).LastOrDefault(record =>
             record.Kind == AssessmentKinds.Coverage && record.Invocation?.InvocationId == invocation.InvocationId);
-        if (before is null) return BeforeEvidenceReport.Unbound("the Trial's parse-time assessment was not found");
+        if (before is null) return BeforeEvidenceReport.Unbound("the Trial's coverage assessment was not found");
         if (ShouldFailBindForTest(current.ProjectId.Path))
             throw new IOException("Injected before-evidence binding failure.");
         var binding = new BeforeAssessmentBindingRepository(database);

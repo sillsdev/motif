@@ -1025,7 +1025,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal(parseWords.Select(word => word.ReadingGrades),
             assessed.Value.Words.Select(word => word.ReadingGrades));
         Assert.StartsWith("1 search completed; 1 incomplete", assessed.Value.CompletionSummary, StringComparison.Ordinal);
-        Assert.Contains("2 words; 1 object timing rows", assessed.Value.SummaryMarkdown, StringComparison.Ordinal);
+        Assert.Contains("2 words", assessed.Value.SummaryMarkdown, StringComparison.Ordinal);
 
         var renamed = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
             seeded.FwDataPath, "Renamed default", [seeded.Seeded.TextId], []));
@@ -1098,7 +1098,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var uses = ObjectUsesQuery.Query(new ObjectUsesRequest(seeded.FwDataPath, ObjectUseRef.ForMorpheme(first)));
 
         Assert.True(uses.Succeeded, uses.Refusal?.Message);
-        Assert.Equal(("lex_entry", entryKey), (uses.Value!.Ref!.TimingKind, uses.Value.Ref.TimingKey));
         var facts = uses.Value.Facts!;
         Assert.Equal((SeededProject.FirstForm, "stem"), (facts.Entry!.Headword, facts.Entry.MorphType));
         Assert.Equal(("Lexicon Edit", entryKey), (facts.Entry.FieldWorks!.ToolName, facts.Entry.FieldWorks.ObjectId));
@@ -1249,8 +1248,8 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             ProjectDatabaseCatalog.DatabasePathFor(project), project, MotifSchema.CurrentSchema, new Version(1, 0));
         var retained = new RetainedInvocationRepository(database).Get(response.InvocationId!);
         Assert.Equal(response.InvocationId, retained.InvocationId);
-        Assert.Equal(2, retained.Members.Count);
-        Assert.Equal(2, retained.Assessments.Count);
+        Assert.Single(retained.Members);
+        Assert.Single(retained.Assessments);
         Assert.All(retained.Assessments, assessment =>
             Assert.Equal(response.InvocationId, assessment.Invocation!.InvocationId));
         Assert.All(retained.Assessments, assessment =>

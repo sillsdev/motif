@@ -550,7 +550,6 @@ public sealed class HelpCatalogTests
         Assert.Contains("## Allomorph order", modelling, StringComparison.Ordinal);
         Assert.Contains("Features, their values, and inflection classes link by reference, not by name:",
             modelling, StringComparison.Ordinal);
-        Assert.Contains("[Timing](cmd:query%20timing)", modelling, StringComparison.Ordinal);
         Assert.Contains("choose **Refresh**", modelling, StringComparison.Ordinal);
     }
 

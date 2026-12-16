@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using System.Diagnostics;
 using System.Text.Json;
 using SIL.Motif.Tests.TestFixtures;
@@ -25,38 +24,22 @@ public sealed class FakePanGlossBatchTests : IDisposable
     }
 
     [Fact]
-    public void Batch_WritesOneTsvRowPerWord_AndACacheWhenAsked()
+    public void Batch_WritesOneTsvRowPerWord()
     {
         var project = Path.Combine(_root, "p.fwdata");
         File.WriteAllText(project, "never read");
         var words = Path.Combine(_root, "words.txt");
         File.WriteAllLines(words, ["motifa", "zzz"]);
         var outPath = Path.Combine(_root, "out.tsv");
-        var cache = Path.Combine(_root, "cache.bin");
         FakeParser.Behave(_root, new { words = new[] { new { word = "motifa", outcome = "complete" } } });
 
-        var result = Run("batch", project, words, "--out", outPath, "--word-timeout-ms", "1000", "--threads", "1",
-            "--stats", "--cache", cache);
+        var result = Run("batch", project, words, "--out", outPath, "--word-timeout-ms", "1000", "--threads", "1");
 
         Assert.True(result.ExitCode == 0, result.FailureDetails);
         var rows = File.ReadAllText(outPath).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(2, rows.Length);
         Assert.Equal(["0", "motifa", "3", "ok", "motifa-sig"], rows[0].TrimEnd('\r').Split('\t'));
         Assert.Equal(["1", "zzz", "3", "ok", "-"], rows[1].TrimEnd('\r').Split('\t'));
-        Assert.True(File.Exists(cache));
-        using var connection = new SqliteConnection($"Data Source={cache};Pooling=False");
-        connection.Open();
-        using var query = connection.CreateCommand();
-        query.CommandText = "SELECT form, elapsed_ns, passes FROM word ORDER BY word_id;";
-        using var reader = query.ExecuteReader();
-        var cachedWords = new List<string>();
-        while (reader.Read())
-        {
-            cachedWords.Add(reader.GetString(0));
-            Assert.Equal(0, reader.GetInt64(1));
-            Assert.Equal(1, reader.GetInt64(2));
-        }
-        Assert.Equal(["motifa", "zzz"], cachedWords);
         var argv = JsonSerializer.Deserialize<string[]>(File.ReadAllText(Path.Combine(_root, "_pangloss-argv.json")));
         Assert.Equal("batch", argv![0]);
     }

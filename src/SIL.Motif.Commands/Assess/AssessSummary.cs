@@ -60,7 +60,6 @@ public static class AssessSummary
         })!.AsObject();
         result["words"] = DetailedWords(response.Words, degree);
         if (StoppedNode(response.Words) is { } stopped) result["stoppedWords"] = stopped;
-        result["costComparison"] = new JsonObject { ["state"] = "unavailable", ["reason"] = "No paired Assessment was selected." };
         if (Scope(response) is { } scope) result["scope"] = scope;
         return result;
     }
@@ -148,7 +147,6 @@ public static class AssessSummary
                 ["inputWords"] = inputWords,
                 ["lowercaseWords"] = lowercaseWords,
                 ["nextCursor"] = SIL.Motif.Contract.Responses.ResultPaging.NextCursor(offset, page.Length, words.Count),
-                ["costComparison"] = new JsonObject { ["state"] = "unavailable", ["reason"] = "No paired Assessment was selected." },
             };
             if (!string.IsNullOrEmpty(invocationId)) result["invocation"] = invocationId;
             if (stopped is not null) result["stoppedWords"] = stopped.DeepClone();

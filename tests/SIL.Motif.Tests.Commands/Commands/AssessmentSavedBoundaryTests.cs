@@ -40,7 +40,6 @@ public sealed class AssessmentSavedBoundaryTests(PristineProjectFixture pristine
             Assert.True(result.Succeeded);
             Assert.True(Directory.Exists(run));
             Assert.True(File.Exists(Path.Combine(run, "source.fwdata")));
-            Assert.True(File.Exists(Path.Combine(run, "stats.sqlite")));
             using var connection = new SqliteConnection($"Data Source={databasePath};Pooling=False");
             connection.Open();
             using var count = connection.CreateCommand();

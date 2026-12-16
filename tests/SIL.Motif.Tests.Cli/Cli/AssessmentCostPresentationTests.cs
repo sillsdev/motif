@@ -38,7 +38,6 @@ public sealed class AssessmentCostPresentationTests
             Assert.DoesNotContain("parserWork", measured.ToJsonString(), StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("elapsedMs", output, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("attempts", output, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("costComparison", output, StringComparison.Ordinal);
             // A lone word is the whole run's work, shown as a share and never as a count (#482).
             Assert.DoesNotContain("workUnits", output, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("9876", output, StringComparison.Ordinal);

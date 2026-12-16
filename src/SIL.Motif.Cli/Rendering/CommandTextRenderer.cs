@@ -1616,7 +1616,6 @@ public static class CommandTextRenderer
             text.AppendLine($"  {word!["word"]}: {word["outcome"]}" +
                 (word["reading"] is { } reading ? " (" + reading + ")" : string.Empty) +
                 (word["stoppedBy"] is { } stoppedBy ? ", stopped by " + stoppedBy : string.Empty));
-        text.AppendLine("Parser work comparison unavailable: no paired Assessment was selected.");
         if (page["nextCursor"] is { } next)
             text.AppendLine($"More: motif assess <project> --summary --cursor {next}");
         return new CommandResult(0, text.ToString());

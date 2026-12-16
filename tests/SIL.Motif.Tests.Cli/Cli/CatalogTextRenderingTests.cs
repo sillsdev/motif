@@ -224,7 +224,6 @@ public sealed class CatalogTextRenderingTests
         Assert.Contains("300/555 occurrences covered (12%)", rendered.Output);
         Assert.Contains("33/115 approved kept  18 violations  63 unknown", rendered.Output);
         Assert.Contains("rejected analyses rebuilt 2  rejected words matched 1/9", rendered.Output);
-        Assert.Contains("comparison unavailable", rendered.Output);
         Assert.DoesNotContain(" ms", rendered.Output);
 
     }
@@ -329,24 +328,6 @@ public sealed class CatalogTextRenderingTests
         Assert.Contains(expected, text, StringComparison.Ordinal);
         Assert.Contains("Time safety net: ", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Parser work limit", text, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void OverviewTextSaysWhenWorkWasNotRecordedInsteadOfShowingATimeInItsPlace()
-    {
-        using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
-        var response = new OverviewResponse(
-            "Aweti", DateTimeOffset.Parse("2026-09-24T12:00:00Z"), null, 2, 1, 0, 2, 2, 0, "assessment/1",
-            DateTimeOffset.Parse("2026-09-24T11:30:00Z"), 0.8, null, null,
-            new OverviewTextCoverage(2, 0, 0, 0, 2, 2), new OverviewAccuracy(0, 0, 0, 0, 0, 0, 0, 0),
-            new OverviewTiming(400, 500, [new SlowWordTiming("Akjulule", 1007)], 0) { MeasuredWordCount = 1 },
-            null);
-
-        var output = CommandTextRenderer.Render(CommandOutcome<OverviewResponse>.Success(response), asJson: false).Output;
-
-        Assert.Contains("Work       comparison unavailable", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("1,007", output, StringComparison.Ordinal);
-
     }
 
     [Fact]
