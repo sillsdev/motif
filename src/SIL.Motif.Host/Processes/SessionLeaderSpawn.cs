@@ -10,8 +10,7 @@ namespace SIL.Motif.Host.Processes;
 [UnsupportedOSPlatform("windows")]
 internal static partial class SessionLeaderSpawn
 {
-    // Flag values from glibc spawn.h and Apple sys/spawn.h, which differ.
-    // macOS also closes inherited descriptors; Linux marks them close-on-exec before the spawn.
+    // Flags are glibc's and Apple's; only macOS closes inherited descriptors itself.
     private static short Flags => HostPlatform.IsLinux ? (short)0x80 : (short)(0x400 | 0x4000);
     private static int Create => HostPlatform.IsLinux ? 0x40 : 0x200;
     private static int Append => HostPlatform.IsLinux ? 0x400 : 0x8;
