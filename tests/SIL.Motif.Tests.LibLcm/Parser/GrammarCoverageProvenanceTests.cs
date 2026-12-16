@@ -14,7 +14,7 @@ public sealed class GrammarCoverageProvenanceTests
     public void TheFigureCitesTheCorpusAndGrammarItWasComputedFrom()
     {
         var selection = Selection.Create("selection/sample", ["motifa", "zzznotaword"]);
-        var report = AssessReportParser.Parse(ReportJson);
+        var report = Report;
         var batch = new BatchAnalysis(
             [new WordAnalysis(0, "motifa", 3, WordOutcome.Analysed, "sig-1"),
              new WordAnalysis(1, "zzznotaword", 2, WordOutcome.NoAnalysis, "sig-2")],
@@ -39,7 +39,7 @@ public sealed class GrammarCoverageProvenanceTests
              new WordAnalysis(2, "c", 1, WordOutcome.TimedOut, "s")],
             5000, @"C:\projects\sample.fwdata", []);
 
-        var figure = GrammarCoverageFigure.Compute(batch, selection, AssessReportParser.Parse(ReportJson));
+        var figure = GrammarCoverageFigure.Compute(batch, selection, Report);
 
         Assert.Equal(selection.Words.Count, batch.Analysed + batch.NoAnalysis + batch.TimedOut + batch.Capped + batch.Skipped);
         Assert.True(figure.Adjudicated <= selection.Words.Count);
@@ -47,19 +47,7 @@ public sealed class GrammarCoverageProvenanceTests
         Assert.InRange(figure.Fraction!.Value, 0.0, 1.0);
     }
 
-    private const string ReportJson = """
-        {
-          "keyTable": ["11111111-1111-1111-1111-111111111111"],
-          "cases": [
-            { "input": "motifa", "outcome": "complete",
-              "analyses": [ { "identity": { "morphemes": [0], "rootIndex": 0 },
-                              "identityDigest": "digest-1" } ] }
-          ],
-          "outcomeDigest": "sha256:aaaa",
-          "semanticDigest": "sha256:bbbb",
-          "provenance": { "sourceSha256": "sha256:cccc", "modelFingerprint": "fp-1" },
-          "execution": { "pipeline": "foma-confirm" },
-          "diagnostics": []
-        }
-        """;
+    private static readonly AssessReport Report = new(
+        [new AssessedWord("motifa", "complete", [new ParsedAnalysis(null, ["11111111-1111-1111-1111-111111111111"], 0, "digest-1")])],
+        "sha256:aaaa", "sha256:bbbb", "sha256:cccc", "fp-1", "foma-confirm", 0);
 }
