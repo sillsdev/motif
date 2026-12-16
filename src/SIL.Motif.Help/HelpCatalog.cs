@@ -64,6 +64,33 @@ public sealed record HelpEntry(
     IReadOnlyList<string>? Guides = null,
     string? Redirect = null)
 {
+    private string? _page = HelpPage;
+    private Func<string?>? _readPage;
+
+    /// <summary>Creates an entry whose page body is read from its embedded resource the first time it is asked for.</summary>
+    internal HelpEntry(
+        HelpEntryKind kind, string code, string slug, string title, string description, string source,
+        Func<string?> readPage, string url, IReadOnlyDictionary<string, string>? fields, IReadOnlyList<string>? goals,
+        IReadOnlyList<string>? guides, string? redirect)
+        : this(kind, code, slug, title, description, source, (string?)null, url, fields, goals, guides, redirect) =>
+        _readPage = readPage;
+
+    /// <summary>The optional full Markdown page, read on first use.</summary>
+    public string? HelpPage
+    {
+        get
+        {
+            if (_readPage is { } read)
+            {
+                _page = read();
+                _readPage = null;
+            }
+
+            return _page;
+        }
+        init => _page = value;
+    }
+
     /// <summary>The one-line nudge naming this entry's encoding guides, worded for the CLI, or null when it has none.</summary>
     public string? GuideLine => Guides is { Count: > 0 }
         ? "Research first: read encoding guide " + string.Join(", ", Guides) +
@@ -91,7 +118,31 @@ public sealed record HelpEntry(
 /// Distinctive words and phrases a person uses for the Subject, which a composer search routes a goal by.
 /// </param>
 public sealed record SubjectHelp(
-    string Id, string Title, string Description, string? HelpPage = null, IReadOnlyList<string>? Terms = null);
+    string Id, string Title, string Description, string? HelpPage = null, IReadOnlyList<string>? Terms = null)
+{
+    private string? _page = HelpPage;
+    private Func<string?>? _readPage;
+
+    /// <summary>Creates a Subject whose page is read from its embedded resource the first time it is asked for.</summary>
+    internal SubjectHelp(string id, string title, string description, Func<string?> readPage, IReadOnlyList<string>? terms)
+        : this(id, title, description, (string?)null, terms) => _readPage = readPage;
+
+    /// <summary>The Subject's full page, read on first use.</summary>
+    public string? HelpPage
+    {
+        get
+        {
+            if (_readPage is { } read)
+            {
+                _page = read();
+                _readPage = null;
+            }
+
+            return _page;
+        }
+        init => _page = value;
+    }
+}
 
 /// <summary>Loads embedded Motif Help content and resolves its stable cross-links and documentation URLs.</summary>
 public sealed class HelpCatalog
@@ -106,18 +157,24 @@ public sealed class HelpCatalog
         @"\[(?<text>[^\]]+)\]\([^)]+\)", RegexOptions.CultureInvariant);
     private static readonly Regex MarkdownMarksPattern = new(@"[*_`]", RegexOptions.CultureInvariant);
     private readonly Dictionary<(HelpEntryKind Kind, string Code), HelpEntry> _byCode;
+    private readonly Lazy<IReadOnlyList<HelpEntry>> _guides;
+    private readonly Lazy<IReadOnlyList<HelpEntry>> _entries;
+    private readonly Lazy<Dictionary<string, HelpEntry>> _guideByCode;
 
     private readonly IReadOnlyDictionary<string, string> _refusalWhy;
 
     private HelpCatalog(
-        string locale, IReadOnlyList<HelpEntry> entries, IReadOnlyDictionary<string, string> refusalWhy,
-        IReadOnlyList<SubjectHelp> subjects)
+        string locale, IReadOnlyList<HelpEntry> entries, Func<IReadOnlyList<HelpEntry>> readGuides,
+        IReadOnlyDictionary<string, string> refusalWhy, IReadOnlyList<SubjectHelp> subjects)
     {
         Subjects = subjects;
         _refusalWhy = refusalWhy;
         Locale = locale;
-        Entries = entries;
         _byCode = entries.ToDictionary(entry => (entry.Kind, entry.Code));
+        // Guide titles come from the page text, so the Guide entries are built when first asked for.
+        _guides = new Lazy<IReadOnlyList<HelpEntry>>(readGuides);
+        _guideByCode = new Lazy<Dictionary<string, HelpEntry>>(() => _guides.Value.ToDictionary(entry => entry.Code));
+        _entries = new Lazy<IReadOnlyList<HelpEntry>>(() => entries.Concat(_guides.Value).ToArray());
     }
 
     /// <summary>The root used for links to the Motif documentation site.</summary>
@@ -130,7 +187,7 @@ public sealed class HelpCatalog
     public IReadOnlyList<SubjectHelp> Subjects { get; }
 
     /// <summary>All command, interface, glossary, and Guide entries in stable kind and code order.</summary>
-    public IReadOnlyList<HelpEntry> Entries { get; }
+    public IReadOnlyList<HelpEntry> Entries => _entries.Value;
 
     /// <summary>Loads the selected culture, using English for each missing metadata field and page.</summary>
     /// <param name="culture">The requested culture, or the current UI culture when omitted.</param>
@@ -145,16 +202,7 @@ public sealed class HelpCatalog
         foreach (var kind in Enum.GetValues<HelpEntryKind>())
         {
             if (kind == HelpEntryKind.Guide)
-            {
-                var localizedGuides = locale == EnglishLocale
-                    ? Array.Empty<KeyValuePair<string, string>>()
-                    : ReadGuidePages(locale);
-                entries.AddRange(BuildGuideEntries(
-                    locale,
-                    WithGeneratedShortcutPage(EnglishLocale, locale == EnglishLocale ? selectedCulture : null),
-                    locale == EnglishLocale ? localizedGuides : WithGeneratedShortcutPage(locale, selectedCulture)));
                 continue;
-            }
 
             var english = ReadMetadata(EnglishLocale, kind);
             var localized = locale == EnglishLocale ? new Dictionary<string, Metadata>() : ReadMetadata(locale, kind);
@@ -172,17 +220,29 @@ public sealed class HelpCatalog
                 if (title is null || description is null || source is null)
                     throw new InvalidDataException($"Help metadata for '{code}' is incomplete.");
 
-                var page = ReadPage(locale, kind, code) ?? ReadPage(EnglishLocale, kind, code);
                 var slug = CreateSlug(code);
                 var fields = MergeFields(englishMetadata?.Fields, localizedMetadata?.Fields);
                 var goals = localizedMetadata?.Goals ?? englishMetadata?.Goals;
                 entries.Add(new HelpEntry(
-                    kind, code, slug, title, description, source, page, BuildUrl(locale, kind, slug), fields, goals, localizedMetadata?.Guides ?? englishMetadata?.Guides,
+                    kind, code, slug, title, description, source,
+                    () => ReadPage(locale, kind, code) ?? ReadPage(EnglishLocale, kind, code),
+                    BuildUrl(locale, kind, slug), fields, goals, localizedMetadata?.Guides ?? englishMetadata?.Guides,
                     localizedMetadata?.Redirect ?? englishMetadata?.Redirect));
             }
         }
 
-        return new HelpCatalog(locale, entries, ReadRefusalWhy(locale), ReadSubjects(locale));
+        return new HelpCatalog(
+            locale, entries, () =>
+            {
+                var localizedGuides = locale == EnglishLocale
+                    ? Array.Empty<KeyValuePair<string, string>>()
+                    : ReadGuidePages(locale);
+                return BuildGuideEntries(
+                    locale,
+                    WithGeneratedShortcutPage(EnglishLocale, locale == EnglishLocale ? selectedCulture : null),
+                    locale == EnglishLocale ? localizedGuides : WithGeneratedShortcutPage(locale, selectedCulture));
+            },
+            ReadRefusalWhy(locale), ReadSubjects(locale));
     }
 
     /// <summary>
@@ -195,8 +255,9 @@ public sealed class HelpCatalog
     /// <summary>Finds an entry by its kind and exact code.</summary>
     /// <param name="kind">The entry category.</param>
     /// <param name="code">The exact command name, AutomationId, glossary code, or hierarchical Guide code.</param>
-    public HelpEntry? Find(HelpEntryKind kind, string code) =>
-        _byCode.GetValueOrDefault((kind, code));
+    public HelpEntry? Find(HelpEntryKind kind, string code) => kind == HelpEntryKind.Guide
+        ? _guideByCode.Value.GetValueOrDefault(code)
+        : _byCode.GetValueOrDefault((kind, code));
 
     /// <summary>Returns the page Markdown for an entry, or <see langword="null"/> when it has no page.</summary>
     /// <param name="kind">The entry category.</param>
@@ -348,15 +409,18 @@ public sealed class HelpCatalog
                 continue;
             using var document = JsonDocument.Parse(resource);
             foreach (var property in document.RootElement.EnumerateObject())
+            {
+                var subjectId = property.Name;
                 merged[property.Name] = new SubjectHelp(
                     property.Name,
                     property.Value.GetProperty("title").GetString()!,
                     property.Value.GetProperty("description").GetString()!,
-                    ReadResource($"help/{locale}/subjects/{property.Name}.md")
-                        ?? ReadResource($"help/{EnglishLocale}/subjects/{property.Name}.md"),
+                    () => ReadResource($"help/{locale}/subjects/{subjectId}.md")
+                        ?? ReadResource($"help/{EnglishLocale}/subjects/{subjectId}.md"),
                     property.Value.TryGetProperty("terms", out var terms)
                         ? terms.EnumerateArray().Select(term => term.GetString()!).ToArray()
                         : merged.GetValueOrDefault(property.Name)?.Terms);
+            }
         }
 
         return merged.Values.ToArray();

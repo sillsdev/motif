@@ -15,7 +15,8 @@ internal static class CliFlagCheck
     // Flags every verb takes.
     private static readonly string[] Global = ["json", "pick", "autonomous"];
 
-    private static readonly Regex FlagWord = new(@"(?<![\w-])--([a-z][a-z0-9-]*)", RegexOptions.Compiled);
+    // Interpreted: it scans the usage lines once per process, which costs less than compiling it.
+    private static readonly Regex FlagWord = new(@"(?<![\w-])--([a-z][a-z0-9-]*)");
 
     /// <summary>The command words before its first flag, so <c>dry-run --wait</c> joins <c>dry-run</c>.</summary>
     private static string Family(string commandName) =>

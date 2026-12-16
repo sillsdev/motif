@@ -14,7 +14,8 @@ namespace SIL.Motif.Cli;
 /// </summary>
 internal static class CliNext
 {
-    private static readonly HelpCatalog Help = HelpCatalog.Load();
+    /// <summary>The one Help catalogue the CLI process reads; `help` uses it too, so Help loads once.</summary>
+    internal static readonly HelpCatalog Help = HelpCatalog.Load();
 
     /// <summary>The steering sentence for a failure, from its code's Help and next step when it has them.</summary>
     public static string For(FailureReason reason, string? code = null, string? message = null,
