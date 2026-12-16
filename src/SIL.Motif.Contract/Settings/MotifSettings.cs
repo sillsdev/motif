@@ -76,7 +76,7 @@ public static class MotifSettings
         "Set to allow SLDR lookups over the network; by default a project open never goes online.");
 
     public static readonly Setting MachineScope = Operator("MOTIF_MACHINE_SCOPE",
-        "Gives a process and its children their own lock files, PanGloss slots and update gate, so unrelated runs share none.");
+        "Gives a process and its children their own lock files, PanGloss slots and update gate, so unrelated runs share none. It simulates a separate machine and is not for normal use.");
 
     public static readonly Setting Session = Operator("MOTIF_SESSION",
         "Names the session a CLI call is logged under.");

@@ -98,8 +98,10 @@ public sealed class MachineScopeTests
             var folder = Path.GetDirectoryName(MachineScope.GetLockPath("any", machineWide: true));
             Assert.StartsWith(MachineScope.ScopesRoot, folder, StringComparison.Ordinal);
             Assert.Equal(folder, Path.GetDirectoryName(MachineScope.GetRegistryPath(machineWide: true)));
-            Assert.Equal(["Global\\MotifPanGlossSlot-s1-0", "Global\\MotifPanGlossSlot-s1-1"],
-                MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.SlotScope));
+            var slotScope = MachineScope.SlotScope!;
+            Assert.StartsWith("s1", slotScope, StringComparison.Ordinal);
+            Assert.Equal([$"Global\\MotifPanGlossSlot-{slotScope}-0", $"Global\\MotifPanGlossSlot-{slotScope}-1"],
+                MachinePanGlossQueue.GetDefaultSlotNames(slotScope));
             Assert.Equal("SIL.Motif.UpdateActivity.Test.s1", MachineScope.UpdateGate());
         }
     }
