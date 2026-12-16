@@ -102,9 +102,11 @@ Assert-True ($calls.Count -eq 1) 'One issue must be asked about once.'
 
 # The script, with a fake gh on PATH answering from a body file and an exit code.
 $work = Join-Path ([IO.Path]::GetTempPath()) "quarantine-script-$([guid]::NewGuid().ToString('N'))"
-New-Item -ItemType Directory -Path (Join-Path $work 'bin'), (Join-Path $work 'tests') | Out-Null
+# The tests sit below a folder named bin, as on Windows where TEMP is <repo>/bin/t; the scan must still read them.
+$testsDir = Join-Path $work 'bin/t/tests'
+New-Item -ItemType Directory -Path (Join-Path $work 'bin'), $testsDir | Out-Null
 try {
-    [IO.File]::WriteAllText((Join-Path $work 'tests/T.cs'), "public class T {`n    [Trait(""Quarantine"", ""#42"")]`n    [Fact] public void M() { }`n}")
+    [IO.File]::WriteAllText((Join-Path $testsDir 'T.cs'), "public class T {`n    [Trait(""Quarantine"", ""#42"")]`n    [Fact] public void M() { }`n}")
     if ($IsWindows) {
         [IO.File]::WriteAllText((Join-Path $work 'bin/gh.cmd'), "@echo off`r`ntype ""%FAKE_GH_BODY%""`r`nexit /b %FAKE_GH_EXIT%`r`n")
     } else {
@@ -114,7 +116,7 @@ try {
     }
     $bodyFile = Join-Path $work 'body.txt'
     $cases = @(
-        @{ Name = 'open'; Body = '{"state":"open"}'; Exit = 0; Code = 0; Match = 'names an open issue' }
+        @{ Name = 'open'; Body = '{"state":"open"}'; Exit = 0; Code = 0; Match = '1 quarantine trait\(s\) checked[\s\S]*names an open issue' }
         @{ Name = 'closed'; Body = '{"state":"closed"}'; Exit = 0; Code = 1; Match = 'T\.M \(.*T\.cs\) is quarantined on #42, which is closed' }
         @{ Name = '404'; Body = 'gh: Not Found (HTTP 404)'; Exit = 1; Code = 1; Match = 'does not exist' }
         @{ Name = '401'; Body = 'gh: Bad credentials (HTTP 401)'; Exit = 1; Code = 1; Match = "COULDN'T CHECK .*HTTP 401" }
@@ -128,7 +130,7 @@ try {
         $saved = $env:PATH
         $env:PATH = (Join-Path $work 'bin') + [IO.Path]::PathSeparator + $saved
         try {
-            $out = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'check-stale-quarantine.ps1') -Repo 'o/r' -TestsRoot (Join-Path $work 'tests') 2>&1 | Out-String
+            $out = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'check-stale-quarantine.ps1') -Repo 'o/r' -TestsRoot $testsDir 2>&1 | Out-String
             $code = $LASTEXITCODE
         } finally { $env:PATH = $saved }
         Assert-True ($code -eq $case.Code) "gh answer '$($case.Name)': exit $code, expected $($case.Code). $out"
