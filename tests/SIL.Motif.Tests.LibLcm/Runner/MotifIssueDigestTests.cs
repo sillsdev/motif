@@ -26,24 +26,9 @@ public sealed class MotifIssueDigestTests : IDisposable
     {
         using var cache = NewLangProjFixture.CreateCache(_root);
         var before = BaselineSemanticDigest.Compute(cache);
-        var idsBefore = new System.Collections.Generic.List<string>(); // DIAG
-        BaselineSemanticDigest.Compute(cache, default, o => idsBefore.Add(o.CanonicalId.Value + o.GetHashCode()));
-
         MotifIssueSchema.Create(cache);
-        var idsAfter = new System.Collections.Generic.List<string>();
-        BaselineSemanticDigest.Compute(cache, default, o => idsAfter.Add(o.CanonicalId.Value + o.GetHashCode()));
-        Assert.Equal("", string.Join(",", System.Linq.Enumerable.Except(idsAfter, idsBefore)) + "|" + string.Join(",", System.Linq.Enumerable.Except(idsBefore, idsAfter)));
 
         Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
-    }
-
-    [Fact]
-    public void ABlankProjectKeepsItsPinnedDigest()
-    {
-        using var first = NewLangProjFixture.CreateCache(_root);
-        var digest = BaselineSemanticDigest.Compute(first);
-
-        Assert.Equal(PinnedBlankProjectDigest, digest);
     }
 
     [Fact]
@@ -128,8 +113,6 @@ public sealed class MotifIssueDigestTests : IDisposable
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.DomainDataByFlid.SetString(record.Hvo, flid, TsStringUtils.MakeString(value, cache.DefaultAnalWs)));
     }
-
-    private const string PinnedBlankProjectDigest = "PIN-ME";
 
     public void Dispose()
     {

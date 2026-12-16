@@ -111,6 +111,10 @@ public static class BaselineSemanticDigest
     private static bool IsIssueData(LcmCache cache, ICmObject value, int? numberField)
     {
         if (value.Guid == MotifIssueSchema.RecordTypeGuid) return true;
+        if (value is ICmPossibilityList list && list == cache.LangProject.ResearchNotebookOA?.RecTypesOA &&
+            list.PossibilitiesOS.Count > 0 &&
+            list.PossibilitiesOS.All(item => item.Guid == MotifIssueSchema.RecordTypeGuid))
+            return true;
         for (var current = value; current is not null; current = current.Owner)
             if (current is IRnGenericRec record && MotifIssueSchema.IsIssueRecord(cache, record, numberField))
                 return true;
