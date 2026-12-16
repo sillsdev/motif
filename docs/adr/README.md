@@ -46,6 +46,7 @@ Decisions in force are edited in place; new topics receive new numbers.
 - [ADR 0044](0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md)
 - [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md)
 - [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md)
+- [ADR 0047](0047-issues-and-epics-are-notebook-records-recognised-by-their-own-fields.md)
 
 ## Historical crosswalk
 

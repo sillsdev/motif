@@ -6,7 +6,7 @@ A grammar lane needs a list of the changes it plans and the questions it has ope
 
 ## Decisions
 
-### D1. The Backlog lives in the project's Motif store, not in a FieldWorks Notebook
+### D1. The Backlog lives in the project's Motif store, not in a FieldWorks Notebook (superseded by [ADR 0047](0047-issues-and-epics-are-notebook-records-recognised-by-their-own-fields.md))
 
 ADR 0037 asks whether FieldWorks already has the answer, and the Notebook is the nearest thing: a record with a title, text, a status and a hierarchy. It is the wrong place for this list. A Notebook record is project data a linguist reads and a send/receive carries to every colleague, so a lane's working list of planned grammar changes would appear in the project, and each edit would change the project's data and every digest taken from it. The Backlog is working state of the person or agent building the grammar, like a Draft. It is stored in the Motif store beside the Proposals (four tables: items, defined labels, the labels on items and Proposals, and links) and nothing in it writes the FieldWorks project.
 

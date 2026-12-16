@@ -39,8 +39,10 @@ that uses it. Definition should have ensure semantics:
 - same class/name with incompatible structure: conflict;
 - similar label or content: never infer a match.
 
-Motif's own reserved `MotifJudgmentData` and `MotifJudgmentId` String fields on `RnGenericRec` are the only
-definitions Motif installs for itself, and only through the confirmed `project initialize` command
+Motif's own reserved String fields on `RnGenericRec` (`MotifJudgmentData` and `MotifJudgmentId`, then
+`MotifIssueNumber`, `MotifIssueStatus`, `MotifIssueParent`, `MotifIssuePos` and `MotifIssueData`), the "Motif issue"
+Notebook record type, and a Notebook with its type list when a project has none, are the only definitions Motif
+installs for itself, and only through the confirmed `project initialize` command
 ([ADR 0003](adr/0003-motif-writes-only-what-fieldworks-can-create.md)).
 
 ### Rare: metadata update or destructive migration

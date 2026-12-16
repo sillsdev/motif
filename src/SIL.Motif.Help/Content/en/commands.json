@@ -3006,7 +3006,7 @@
   },
   "project initialize": {
     "title": "Prepare a project for Motif",
-    "description": "Creates Motif's reserved human judgment field in a FieldWorks project after explicit confirmation. It does not add a judgment or create a writing system.",
+    "description": "Creates Motif's reserved judgment and issue fields and the \"Motif issue\" record type (and a Notebook if the project has none) in a FieldWorks project after explicit confirmation. It does not add a judgment, an issue or a writing system.",
     "source": "Hand-written from the project initialization contract and command behavior."
   },
   "project tag": {
