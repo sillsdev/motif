@@ -183,7 +183,6 @@ public sealed class ReviewReportExpandedTests
             ["ReviewSummary"] = "notice flags incomplete wordforms approved sampledTokens paradigmCells controls negatives parserWork warnings parsimony effects sectionCounts gains ruleAttempts",
             ["FlagFact"] = "id text wordCount readingCount evidenceState sectionIds sampleEventIds facts",
             ["WorkChange"] = "kind percentChange wordCount scopeDigest comparison reasonCodes",
-            ["RuleWorkRow"] = "rowKind kind key identityQuality scope name status percentChange unavailableReason",
             ["WordRow"] = "rowKind caseKey wordKey word writingSystemId before after flagIds causes setIds membershipsTotal expectationsTotal work attribution links samplePositions samplePositionsTotal",
             ["TokenRow"] = "rowKind caseId wordKey occurrenceId weight sourceLocator before after links",
             ["CellRow"] = "rowKind setId cellId lexemeId features variantCount before after links",
