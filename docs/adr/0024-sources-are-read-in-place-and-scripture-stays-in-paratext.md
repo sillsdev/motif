@@ -439,12 +439,21 @@ translations, whole-Bible extracts and alignment. Translations and whole-Bible e
 the rig's tools are ready; no storage for a translation is added.
 
 **Scripture ID.** A Segment is one normalized verse: `BOOK c:v` in Machine's `ScrVers.Original`, with Machine's
-three-letter book id, such as `MAT 1:2`. It has no part letter and no versification name. Its line number is its
-index in Machine's reference list (`ScriptureTextCorpus.CreateVersificationRefCorpus()`, 41,899 verses at 3.9.7),
-derived on demand and never stored or compared as an identity. That list and the eBible `vref.txt` differ at
-3.9.7 by three Esther (Greek) verses (`vref.txt` has ESG 8:40, 8:41 and 10:14; Machine's list has ESG 4:6, 9:5 and
-9:30), and agree in order otherwise. Machine's list is the authority; a file Motif writes would differ from
-`vref.txt` in those three lines.
+three-letter book id, such as `MAT 1:2`. It has no part letter and no versification name. Machine's reference list
+(`ScriptureTextCorpus.CreateVersificationRefCorpus()`, 41,899 verses at 3.9.7) says which Segments exist.
+
+**Line numbers.** A line number means something only together with the reference list its file was written
+against; for the eBible format that list is its `vref.txt`. Machine's list and `vref.txt` both hold 41,899 verses
+at 3.9.7, so a length check passes, yet they differ in the Greek Esther section: `vref.txt` has ESG 8:40, 8:41
+and 10:14 that Machine's list lacks, and Machine's list has ESG 4:6, 9:5 and 9:30 that `vref.txt` lacks. The
+extra and missing verses sit in different places, so every line between them shifts: lines 31,848 (`vref.txt`
+ESG 4:7, Machine ESG 4:6) to 32,025 (ESG 10:14 against ESG 10:13) differ, 154 of the 178 lines in that span
+(counted by comparing the two lists line by line). Rules:
+- Motif reads and writes the format against the list the file names, `vref.txt` for eBible, matching by
+  reference, and never uses an index into Machine's list for a file.
+- A verse in one list and not the other is reported, as having no line or as having no Segment.
+- A file whose line count does not match its list is refused.
+- A line number is derived for display and never stored as an identity.
 
 **Conversion.** Machine converts: `VerseRef.ChangeVersificationWithSegments(ScrVers.Original)`, then the part
 letter is dropped. A Paratext Source uses the versification of its Settings.xml, with the project's `custom.vrs`
@@ -485,8 +494,9 @@ derived: convert the verse with the Source's versification as above. An anchor t
 **FieldWorks.** A FieldWorks Text's Segment is its FieldWorks segment, identified by the segment GUID; an
 Occurrence is `<segment GUID>#<occurrence index>`, as the Texts index builds it today. Its line number, the
 verse column of the index, is derived from paragraph order and is not an identity. A FieldWorks Text that holds
-scripture is still a FieldWorks Text with GUID Segments: Motif does not read scripture from FieldWorks (D1), and
-it gets no normalized verse. Scripture is tied to a verse through its Paratext Source.
+scripture is still a FieldWorks Text with GUID Segments, and today it gets no normalized verse: Motif does not
+read scripture from FieldWorks (D1). Tying such a Text to verses is not built and is not ruled out. Scripture is
+tied to a verse through its Paratext Source.
 
 **Plain-text and JSONL corpora.** A plain-text Segment is a line, identified by the Document (its relative path)
 and its one-based line number; a JSONL Segment is a line of the Document's `text`, identified by the Document id
@@ -502,7 +512,8 @@ letters stays inside the word, optional case folding) is a second rule that toda
 tests, and a word list is read with the declared writing system's tokeniser; a corpus with no declared writing
 system refuses to load, naming the missing declaration. Case folding and NFC merging in `CorpusWordList.FromCounts`
 stay, since they are about merging forms and not about splitting. This is not built; it follows the ID function
-as its own slice.
+as its own slice, and that slice first lists the existing word lists and rig tools that have no declared writing
+system, since those are what the refusal would stop.
 
 **Token offsets and morph spans.** At a place (Segment and word number) a reader needs the original token, with
 its original case and normalization, its offsets, and a way to put a reading's morph spans onto it. Rules:
