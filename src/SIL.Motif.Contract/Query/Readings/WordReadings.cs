@@ -38,22 +38,67 @@ public static class ReadingStates
     public static bool MayBeIncomplete(string state) => state is Capped or TimedOut or Failed;
 }
 
-/// <summary>One morph of a reading: its form and analysis ids, the surface text it occupies and, when known, its entry and class.</summary>
+/// <summary>One sense of an entry that uses an analysis: its id and its glosses by writing system.</summary>
+/// <param name="Id">The sense id.</param>
+/// <param name="Glosses">The gloss in each analysis writing system of the project, in the project's order; null for a writing system in which the sense has no gloss. Never another language's gloss.</param>
+public sealed record LexiconSense(string Id, IReadOnlyDictionary<string, string?> Glosses)
+{
+    /// <summary>The gloss in one writing system; null when the sense has none there, or the project has no such writing system.</summary>
+    public string? GlossIn(string writingSystem) => Glosses.GetValueOrDefault(writingSystem);
+}
+
+/// <summary>
+/// What the project's lexicon says about a morph's analysis. A morph holds one only when the lexicon was read, so a gloss of a lexicon that was not
+/// read cannot be asked for; <see cref="NotFound"/> is a lexicon that was read and has no such analysis.
+/// </summary>
+/// <param name="Found">False when the lexicon that was read has no analysis with the morph's id; every other member is then empty.</param>
+/// <param name="Entry">The entry that owns the analysis.</param>
+/// <param name="Headword">The entry's headword as FieldWorks shows it.</param>
+/// <param name="Kind">One of <see cref="MorphKinds"/>.</param>
+/// <param name="MorphType">The entry's morph type by its English name (stem, prefix, suffix, enclitic, ...); null when it has none or no English name.</param>
+/// <param name="Category">The part of speech of a stem or an inflectional affix; null for a derivational one (see <see cref="FromCategory"/>) or none.</param>
+/// <param name="FromCategory">For a derivational analysis, the part of speech it attaches to.</param>
+/// <param name="ToCategory">For a derivational analysis, the part of speech it makes.</param>
+/// <param name="RootClasses">For a stem, the names and abbreviations of its part of speech and of every category above it; null otherwise.</param>
+/// <param name="Senses">Every sense of the entry that uses this analysis, in FieldWorks order: one is resolved, several are ambiguous, none means the analysis has no sense.</param>
+/// <param name="GlossWritingSystem">The analysis writing system a one-line view reads <see cref="Gloss"/> in (the project's first); null when the project has none.</param>
+public sealed record MorphLexicon(bool Found, string? Entry = null, string? Headword = null, string? Kind = null, string? MorphType = null, string? Category = null,
+    string? FromCategory = null, string? ToCategory = null, [property: JsonIgnore] IReadOnlyList<string>? RootClasses = null, IReadOnlyList<LexiconSense>? Senses = null,
+    [property: JsonIgnore] string? GlossWritingSystem = null)
+{
+    /// <summary>A lexicon that was read and has no analysis with the morph's id.</summary>
+    public static MorphLexicon NotFound { get; } = new(false);
+
+    /// <summary>A lexicon part that holds only a kind, for a reading built from identity alone that no output shows; null when the kind is null.</summary>
+    public static MorphLexicon? OfKind(string? kind) => kind is null ? null : new(true, Kind: kind);
+
+    /// <summary>The first sense's gloss in <see cref="GlossWritingSystem"/> for a one-line view; null when there is no sense or it has no gloss there.</summary>
+    [JsonIgnore]
+    public string? Gloss => GlossWritingSystem is { } writingSystem && Senses is { Count: > 0 } senses ? senses[0].GlossIn(writingSystem) : null;
+
+    /// <summary>The gloss as a one-line view shows it: the first sense's gloss, then <c>(+n)</c> for the n other senses that use the analysis; empty when there is neither.</summary>
+    [JsonIgnore]
+    public string GlossLabel => (Gloss ?? "") + (Senses is { Count: > 1 } senses ? $"(+{senses.Count - 1})" : "");
+}
+
+/// <summary>One morph of a reading: its form and analysis ids, the surface text it occupies and, when the lexicon was read, what it says.</summary>
 /// <param name="Form">The form (allomorph) id PanGloss reports.</param>
 /// <param name="Msa">The morphosyntactic analysis id.</param>
 /// <param name="Text">The surface text of the morph; empty when PanGloss placed no span.</param>
 /// <param name="Start">Where the text starts in the surface, or -1 when no span was placed.</param>
 /// <param name="End">Where the text ends (exclusive), or -1.</param>
 /// <param name="InflType">PanGloss's inflection type, when it gives one.</param>
-/// <param name="Entry">The lexical entry id: from the project lexicon, or from PanGloss when its batch names it; null when neither is known.</param>
-/// <param name="Kind">One of <see cref="MorphKinds"/> from the project lexicon; null when no project was named.</param>
+/// <param name="Entry">An entry id the reading's own identity or an export names, <see cref="EntryId"/> prefers it to the lexicon's.</param>
+/// <param name="Lexicon">What the project's lexicon says; null when the lexicon was not read.</param>
 /// <param name="Signature">PanGloss's own signature of the morph when its batch gives one; null today.</param>
-/// <param name="Gloss">The entry's gloss from the project lexicon; null when none.</param>
 /// <param name="Slot">The template slot id the reading's derivation filled with this affix, from PanGloss's <c>--rules-fired</c>; null when it fills no slot or the parser did not say.</param>
-/// <param name="RootClasses">For a stem, the names and abbreviations of its analysis's part of speech and of every category above it; null for any other morph, a stem with no category, or when no project was named.</param>
 public sealed record ReadingMorph(string Form, string Msa, string Text, int Start, int End, string? InflType = null,
-    string? Entry = null, string? Kind = null, string? Signature = null, string? Gloss = null, [property: JsonIgnore] IReadOnlyList<string>? RootClasses = null, [property: JsonIgnore] string? Slot = null)
+    string? Entry = null, MorphLexicon? Lexicon = null, string? Signature = null, [property: JsonIgnore] string? Slot = null)
 {
+    /// <summary>The entry of the morph: the one the stored row, the reading's identity or an export names, else the lexicon's.</summary>
+    [JsonIgnore]
+    public string? EntryId => Entry ?? Lexicon?.Entry;
+
     /// <summary>The identity two readings compare a morph by.</summary>
     [JsonIgnore]
     public (string Form, string Msa) Key => (Form, Msa);
@@ -120,7 +165,7 @@ public sealed record ReadingTarget(string Kind, string Id)
     /// <summary>Whether a morph is the one named.</summary>
     public bool Matches(ReadingMorph morph) => Kind switch
     {
-        "entry" => string.Equals(morph.Entry, Id, StringComparison.OrdinalIgnoreCase),
+        "entry" => string.Equals(morph.EntryId, Id, StringComparison.OrdinalIgnoreCase),
         "msa" => string.Equals(morph.Msa, Id, StringComparison.OrdinalIgnoreCase),
         "form" => string.Equals(morph.Form, Id, StringComparison.OrdinalIgnoreCase),
         "id" => string.Equals(morph.Msa, Id, StringComparison.OrdinalIgnoreCase) || string.Equals(morph.Form, Id, StringComparison.OrdinalIgnoreCase),

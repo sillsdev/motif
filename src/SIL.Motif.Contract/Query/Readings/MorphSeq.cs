@@ -47,20 +47,21 @@ public sealed record MorphItem(string Kind, string Value, string Text)
     {
         switch (Kind)
         {
-            case "entry": return morph => string.Equals(morph.Entry, Value, StringComparison.OrdinalIgnoreCase);
+            case "entry": return morph => string.Equals(morph.EntryId, Value, StringComparison.OrdinalIgnoreCase);
             case "msa": case "form": case "id":
                 var target = new ReadingTarget(Kind, Value);
                 return target.Matches;
             case "root": case "pfx": case "sfx":
-                return morph => entry is not null && string.Equals(morph.Entry, entry, StringComparison.OrdinalIgnoreCase);
+                return morph => entry is not null && string.Equals(morph.EntryId, entry, StringComparison.OrdinalIgnoreCase);
             case "text": return morph => string.Equals(morph.Text, Value, StringComparison.OrdinalIgnoreCase);
             case RootClassKind:
                 var category = Value.Normalize(System.Text.NormalizationForm.FormD);
-                return morph => morph.Kind == MorphKinds.Stem && morph.RootClasses is { } classes &&
+                return morph => morph.Lexicon is { Kind: MorphKinds.Stem, RootClasses: { } classes } &&
                                 classes.Any(name => string.Equals(name, category, StringComparison.OrdinalIgnoreCase));
             default:
-                return morph => string.Equals(morph.Gloss, Value, StringComparison.OrdinalIgnoreCase) ||
-                                string.Equals(morph.Kind, Value, StringComparison.OrdinalIgnoreCase) ||
+                // A class token names any gloss of any sense in any analysis writing system, the kind, or the inflection type.
+                return morph => morph.Lexicon is { Senses: { } senses } && senses.Any(sense => sense.Glosses.Values.Any(gloss => string.Equals(gloss, Value, StringComparison.OrdinalIgnoreCase))) ||
+                                string.Equals(morph.Lexicon?.Kind, Value, StringComparison.OrdinalIgnoreCase) ||
                                 string.Equals(morph.InflType, Value, StringComparison.OrdinalIgnoreCase);
         }
     }

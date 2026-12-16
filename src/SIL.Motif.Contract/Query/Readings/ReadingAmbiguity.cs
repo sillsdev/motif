@@ -32,7 +32,7 @@ public static class ReadingAmbiguity
 
     /// <summary>One morph as its text, then <c>.</c> and its gloss when the project gives one; the head of its analysis id when no text was placed.</summary>
     public static string Label(ReadingMorph morph) =>
-        (morph.Text.Length > 0 ? morph.Text : morph.Msa.Length >= 8 ? morph.Msa[..8] : morph.Msa) + (morph.Gloss is { Length: > 0 } ? "." + morph.Gloss : "");
+        (morph.Text.Length > 0 ? morph.Text : morph.Msa.Length >= 8 ? morph.Msa[..8] : morph.Msa) + (morph.Lexicon is { GlossLabel: { Length: > 0 } label } ? "." + label : "");
 
     /// <summary>
     /// The distinct alternatives of the readings in canonical order (by identity, then span, so a gloss edit never reorders them); empty for fewer than two readings or when every

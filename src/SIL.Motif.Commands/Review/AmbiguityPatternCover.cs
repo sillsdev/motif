@@ -105,7 +105,7 @@ internal static class AmbiguityPatternCover
     // A Trial Reading as the read side's reading: identity only, so every morph sits at one span.
     internal static WordReading WordReadingOf(ReadingSignature reading) =>
         new([.. reading.Morphemes.Select(morpheme => new ReadingMorph(morpheme.AllomorphId ?? "", morpheme.MsaId ?? "", "", 0, 0,
-            Entry: morpheme.EntryId, Kind: morpheme.IsStem ? MorphKinds.Stem : MorphKinds.Inflectional))]);
+            Entry: morpheme.EntryId, Lexicon: MorphLexicon.OfKind(morpheme.IsStem ? MorphKinds.Stem : MorphKinds.Inflectional)))]);
 
     private static bool IsCandidate(ReadingDeltaForm form) =>
         form.Classes.Contains(ReadingDeltaClasses.Doubled) || form.Classes.Contains(ReadingDeltaClasses.NewCompetingParse);

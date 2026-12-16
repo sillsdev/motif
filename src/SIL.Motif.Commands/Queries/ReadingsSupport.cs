@@ -11,19 +11,22 @@ namespace SIL.Motif.Commands.Queries;
 /// <summary>Which entry owns an analysis and what class of morph it is, read from a project's lexicon.</summary>
 internal sealed class MorphCatalog
 {
-    private readonly Dictionary<string, (string Entry, string Kind, string? Gloss)> _byMsa;
+    private readonly Dictionary<string, MorphLexicon> _byMsa;
     private readonly HashSet<string> _entries;
 
     private IReadOnlySet<string> _allomorphs = new HashSet<string>();
-    private IReadOnlyDictionary<string, IReadOnlyList<string>> _rootClasses = new Dictionary<string, IReadOnlyList<string>>();
     private IReadOnlyList<LexiconCategory> _categories = [];
 
-    private MorphCatalog(Dictionary<string, (string, string, string?)> byMsa, HashSet<string> entries, LexiconForms? forms = null)
+    private MorphCatalog(Dictionary<string, MorphLexicon> byMsa, HashSet<string> entries, string? glossWritingSystem, LexiconForms? forms = null)
     {
         _byMsa = byMsa;
         _entries = entries;
+        GlossWritingSystem = glossWritingSystem;
         Forms = forms;
     }
+
+    /// <summary>The analysis writing system whose gloss a one-line view shows (the project's first); null when the project has none.</summary>
+    public string? GlossWritingSystem { get; }
 
     /// <summary>Whether the project has an allomorph with this id, whether or not any parse carries it.</summary>
     public bool HasAllomorph(string id) => _allomorphs.Contains(id);
@@ -38,7 +41,8 @@ internal sealed class MorphCatalog
     /// <summary>The same catalog that also knows which part of speech each stem analysis has and the project's categories; a test supplies them.</summary>
     internal MorphCatalog WithCategories(IEnumerable<(string Msa, IReadOnlyList<string> Classes)> stems, IEnumerable<LexiconCategory> categories)
     {
-        _rootClasses = stems.ToDictionary(stem => stem.Msa, stem => stem.Classes, StringComparer.OrdinalIgnoreCase);
+        foreach (var (msa, classes) in stems)
+            if (_byMsa.TryGetValue(msa, out var known)) _byMsa[msa] = known with { RootClasses = classes };
         _categories = [.. categories];
         return this;
     }
@@ -47,7 +51,7 @@ internal sealed class MorphCatalog
     /// The names and abbreviations of a stem analysis's part of speech and of every category above it; null for an analysis that is no stem,
     /// a stem with no category, or an analysis the project lacks.
     /// </summary>
-    public IReadOnlyList<string>? RootClassesOf(string msa) => _rootClasses.GetValueOrDefault(msa);
+    public IReadOnlyList<string>? RootClassesOf(string msa) => _byMsa.GetValueOrDefault(msa)?.RootClasses;
 
     /// <summary>Whether a part of speech of the project has this name or abbreviation, ignoring case.</summary>
     public bool HasCategory(string name) => CategoryNames().Any(known => string.Equals(known, name.Normalize(NormalizationForm.FormD), StringComparison.OrdinalIgnoreCase));
@@ -107,11 +111,14 @@ internal sealed class MorphCatalog
     /// <summary>The number of analyses the catalog knows.</summary>
     public int Analyses => _byMsa.Count;
 
-    /// <summary>The owner and class of an analysis; null when the project has no such analysis.</summary>
-    public (string Entry, string Kind, string? Gloss)? Of(string msa) => _byMsa.TryGetValue(msa, out var found) ? found : null;
+    /// <summary>What the lexicon says about an analysis; <see cref="MorphLexicon.NotFound"/> when the project has no such analysis.</summary>
+    public MorphLexicon Lexicon(string msa) => _byMsa.GetValueOrDefault(msa) ?? MorphLexicon.NotFound;
+
+    /// <summary>The lexicon entry of an analysis; null when the project has no such analysis.</summary>
+    public MorphLexicon? Of(string msa) => _byMsa.GetValueOrDefault(msa);
 
     /// <summary>Whether any analysis of the project carries this class token as its gloss or class.</summary>
-    public bool Names(MorphItem item) => _byMsa.Any(pair => item.Matcher()(new ReadingMorph("", pair.Key, "", 0, 0, null, pair.Value.Entry, pair.Value.Kind, null, pair.Value.Gloss)));
+    public bool Names(MorphItem item) => _byMsa.Any(pair => item.Matcher()(new ReadingMorph("", pair.Key, "", 0, 0, Lexicon: pair.Value)));
 
     /// <summary>Whether the project has an entry with this id.</summary>
     public bool HasEntry(string entry) => _entries.Contains(entry);
@@ -121,26 +128,42 @@ internal sealed class MorphCatalog
         ? [.. _byMsa.Where(pair => string.Equals(pair.Value.Entry, entry, StringComparison.OrdinalIgnoreCase)).Select(pair => pair.Key).Order(StringComparer.Ordinal)]
         : null;
 
+    /// <summary>The writing system a test catalog's glosses are in.</summary>
+    internal const string TestWritingSystem = "en";
+
     /// <summary>Builds a catalog from a catalog of analyses; a test supplies its own.</summary>
     internal static MorphCatalog From(IEnumerable<(string Msa, string Entry, string Kind)> rows) =>
         From(rows.Select(row => (row.Msa, row.Entry, row.Kind, (string?)null)));
 
-    /// <summary>Builds a catalog whose analyses also carry the gloss of their entry.</summary>
+    /// <summary>Builds a catalog whose analyses also carry one sense with the gloss of their entry, in <see cref="TestWritingSystem"/>.</summary>
     internal static MorphCatalog From(IEnumerable<(string Msa, string Entry, string Kind, string? Gloss)> rows)
     {
-        var map = new Dictionary<string, (string, string, string?)>(StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, MorphLexicon>(StringComparer.OrdinalIgnoreCase);
         var entries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (msa, entry, kind, gloss) in rows) { map[msa] = (entry, kind, gloss); entries.Add(entry); }
-        return new MorphCatalog(map, entries);
+        foreach (var (msa, entry, kind, gloss) in rows)
+        {
+            IReadOnlyList<LexiconSense> senses = gloss is null ? [] : [new LexiconSense(msa + "-sense", new Dictionary<string, string?> { [TestWritingSystem] = gloss })];
+            map[msa] = new MorphLexicon(true, entry, entry, kind, null, Senses: senses, GlossWritingSystem: TestWritingSystem);
+            entries.Add(entry);
+        }
+        return new MorphCatalog(map, entries, TestWritingSystem);
+    }
+
+    /// <summary>Builds a catalog from analyses with their senses; a test supplies its own.</summary>
+    internal static MorphCatalog From(IEnumerable<LexiconAnalysis> rows, string? glossWritingSystem)
+    {
+        var map = new Dictionary<string, MorphLexicon>(StringComparer.OrdinalIgnoreCase);
+        var entries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows) { map[row.Msa] = row.ToMorphLexicon() with { GlossWritingSystem = glossWritingSystem }; entries.Add(row.Entry); }
+        return new MorphCatalog(map, entries, glossWritingSystem);
     }
 
     /// <summary>Reads the catalog by streaming the project file, with no LibLCM load; <paramref name="withForms"/> also reads the forms of the entries.</summary>
     internal static MorphCatalog FromFwdata(string path, bool withForms)
     {
         var lexicon = FwdataLexicon.Read(path, withForms);
-        var catalog = From(lexicon.Analyses.Select(row => (row.Msa, row.Entry, row.Kind, row.Gloss)));
-        var stems = lexicon.Analyses.Where(row => row.RootClasses is not null).ToDictionary(row => row.Msa, row => row.RootClasses!, StringComparer.OrdinalIgnoreCase);
-        return new MorphCatalog(catalog._byMsa, catalog._entries, lexicon.Forms) { _allomorphs = lexicon.Allomorphs, _rootClasses = stems, _categories = [.. lexicon.Categories] };
+        var catalog = From(lexicon.Analyses, lexicon.AnalysisWritingSystems.FirstOrDefault());
+        return new MorphCatalog(catalog._byMsa, catalog._entries, catalog.GlossWritingSystem, lexicon.Forms) { _allomorphs = lexicon.Allomorphs, _categories = [.. lexicon.Categories] };
     }
 
     internal static string KindOf(string className) => className switch
@@ -279,7 +302,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         var morphs = analysis.Morphs.Select(morph => ToMorph(morph, analysis.Problem is not null)).ToList();
         var byMorphs = form == SignatureForm.Morphs && identity is not null;
         if (byMorphs)
-            morphs = [.. morphs.Select(morph => morph with { Entry = identity!.EntryOf(morph.Form) ?? morph.Entry })];
+            morphs = [.. morphs.Select(morph => morph with { Entry = identity!.EntryOf(morph.Form) ?? morph.EntryId })];
         return new WordReading(morphs, analysis.Signature,
             identity?.Identity(analysis.Morphs.Select(morph => (morph.Form, morph.Msa, morph.InflType)).ToList(), form),
             byMorphs ? ShapeOf(morphs) : null);
@@ -287,16 +310,15 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
 
     /// <summary>The shape of a reading under <c>--signature morphs</c>: each morph as entry (form when none), MSA, inflection type and surface text.</summary>
     internal static string ShapeOf(IEnumerable<ReadingMorph> morphs) =>
-        string.Join("+", morphs.Select(morph => (morph.Entry ?? morph.Form) + "/" + morph.Msa + "/" + morph.InflType + "/" + morph.Text));
+        string.Join("+", morphs.Select(morph => (morph.EntryId ?? morph.Form) + "/" + morph.Msa + "/" + morph.InflType + "/" + morph.Text));
 
     private ReadingMorph ToMorph(IndexedMorph morph, bool untrusted)
     {
-        var known = catalog?.Of(morph.Msa);
         var runs = untrusted ? null : morph.Runs;
         var placed = runs is { Count: > 0 };
         return new ReadingMorph(morph.Form, morph.Msa, placed ? string.Concat(runs!.Select(run => run.Text)) : "",
             placed ? runs![0].Start : -1, placed ? runs![^1].Start + runs[^1].Text.Length : -1, morph.InflType,
-            morph.Entry ?? known?.Entry, known?.Kind, morph.Signature, known?.Gloss, catalog?.RootClassesOf(morph.Msa), morph.Slot);
+            morph.Entry, catalog?.Lexicon(morph.Msa), morph.Signature, morph.Slot);
     }
 
     /// <summary>What the parse covers, and whether its counts can be trusted.</summary>
@@ -310,7 +332,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             types++;
             if (catalog is not null && Get(word) is { } parsed)
                 foreach (var morph in parsed.Readings.SelectMany(reading => reading.Morphs))
-                    if (morph.Kind is null && catalog.Of(morph.Msa) is null) unknown.Add(morph.Msa);
+                    if (morph.Lexicon is { Found: false }) unknown.Add(morph.Msa);
             switch (Get(word)?.State ?? ReadingStates.Failed)
             {
                 case ReadingStates.Capped: capped++; break;
