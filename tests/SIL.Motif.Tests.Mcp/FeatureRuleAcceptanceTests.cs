@@ -89,7 +89,7 @@ public sealed class FeatureRuleAcceptanceTests(PristineProjectFixture pristine)
         Assert.Contains("alpha", refusal.StructuredContent!.Value.GetProperty("message").GetString());
         Assert.Equal(staged, ReadDraft("mcp-alpha"));
         Assert.Equal(hash, SHA256.HashData(File.ReadAllBytes(path)));
-        using var reopened = loader.LoadScratchCache(path);
+        using var reopened = loader.LoadPrivateCache(path);
         Assert.Empty(reopened.LangProject.PhonologicalDataOA.PhonRulesOS);
         Assert.Empty(reopened.LangProject.PhonologicalDataOA.FeatConstraintsOS);
 

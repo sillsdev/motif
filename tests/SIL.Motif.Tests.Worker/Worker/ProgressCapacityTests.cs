@@ -37,7 +37,7 @@ public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITest
         try
         {
             SeededText seededText;
-            using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+            using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
             {
                 seededText = SeededProject.SeedText(cache, pristine.Seed);
                 new FwDataProjectLoader().Save(cache);
@@ -114,7 +114,7 @@ public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITest
             Assert.Equal(3, selectedQueries);
             Assert.Equal(3, selectedRows);
 
-            using var updatedCache = new FwDataProjectLoader().LoadScratchCache(path);
+            using var updatedCache = new FwDataProjectLoader().LoadPrivateCache(path);
             var analysis = updatedCache.ServiceLocator.GetInstance<IWfiAnalysisRepository>()
                 .GetObject(seededText.ApprovedAnalysisId);
             NonUndoableUnitOfWorkHelper.Do(updatedCache.ActionHandlerAccessor,

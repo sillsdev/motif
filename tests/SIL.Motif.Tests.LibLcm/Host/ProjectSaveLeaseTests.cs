@@ -37,7 +37,7 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
     {
         var path = pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadScratchCache(path);
+        using var cache = loader.LoadPrivateCache(path);
 
         Assert.Throws<InvalidOperationException>(() => loader.Save(cache));
     }

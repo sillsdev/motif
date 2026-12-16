@@ -57,7 +57,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
         new FwDataProjectLoader().Save(cache);
         var secondToken = await refresh.RefreshAsync(cache, project, CancellationToken.None);
         var current = repository.GetCurrentTextWords(projectKey, [firstText.TextId, secondText.TextId])!;
-        using var fresh = new FwDataProjectLoader().LoadScratchCache(current.Baseline.FwDataPath);
+        using var fresh = new FwDataProjectLoader().LoadPrivateCache(current.Baseline.FwDataPath);
         var expected = TextWordsProjectionBuilder.Build(fresh, CancellationToken.None, includeCoverage: true);
         var stored = repository.GetCurrentTextWords(
             projectKey, expected.Texts.Select(text => text.TextId).ToArray())!;

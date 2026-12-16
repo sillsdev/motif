@@ -891,7 +891,7 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine) : 
         document.Set("MAT 1:1#2", new(world.LampA.ToGuid(), verse, "The", "unused"));
 
         // Scratch and disposed, so no shared writing systems or open cache are left to load.
-        using var cache = new FwDataProjectLoader().LoadScratchCache(world.Path);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(world.Path);
         var evaluated = Assert.Single(SourceApprovals.Evaluate(cache, document, passage));
 
         Assert.Equal((ApprovalState.Stale, "The word at this number changed."), (evaluated.State, evaluated.Reason));

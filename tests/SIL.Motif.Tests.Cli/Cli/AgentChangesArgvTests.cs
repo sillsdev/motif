@@ -367,7 +367,7 @@ public sealed class AgentChangesArgvTests : IDisposable
     private static void EditSentenceWord(string project, Guid paragraphId, Guid segmentId,
         string replacementForm, string contents)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(project);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(paragraphId);
         var segment = cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(segmentId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -453,7 +453,7 @@ public sealed class AgentChangesArgvTests : IDisposable
 
     private static string AddWordform(string project, string word)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(project);
         Guid wordformId = Guid.Empty;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()

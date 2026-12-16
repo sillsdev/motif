@@ -663,16 +663,16 @@ public class FwDataProjectLoader
     }
 
     /// <summary>
-    /// Registers a cache a test or tool built outright with LibLCM in an empty folder, so it can save without a lease.
+    /// Registers a cache a test or tool built or opened on a project of its own, so it can save without a lease.
     /// </summary>
     /// <remarks>
     /// Internal, with <c>InternalsVisibleTo</c> granted only to the test support assembly and the sample-project tool, so
     /// product code cannot mint a saveable cache for a live project with it.
     /// </remarks>
-    internal static LcmCache AdoptFreshProject(LcmCache cache)
+    internal static LcmCache AdoptPrivateProject(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        OpenedProjects.Add(cache, new OpenedProject(Path.GetFullPath(cache.ProjectId.Path), OpenMode.PrivateCopy, null));
+        OpenedProjects.AddOrUpdate(cache, new OpenedProject(Path.GetFullPath(cache.ProjectId.Path), OpenMode.PrivateCopy, null));
         return cache;
     }
 

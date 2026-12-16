@@ -259,7 +259,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     {
         var scenario = NewScenario("remove-changed-reading");
         Guid analysisId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(scenario.Path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -287,7 +287,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var stagedChange = Assert.Single(staged.Value!.Changes);
         Assert.Equal(ChangeFitStatus.Fits, Assert.Single(staged.Value.FitSummary).Status);
 
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(scenario.Path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -314,7 +314,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var scenario = NewScenario("remove-bulk");
         Guid analysisId = Guid.Empty;
         Guid textId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(scenario.Path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -405,7 +405,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     {
         var scenario = NewScenario("stamp-put-agent");
         Guid analysisId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(scenario.Path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -440,7 +440,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     {
         var scenario = NewScenario("stamp-remove-" + byAgent);
         Guid analysisId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(scenario.Path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -533,7 +533,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     {
         const string otherWord = "accept-second-word";
         Guid textId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(scenario.Path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -596,9 +596,9 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var record = repository.GetDraft(name);
         var proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(
             ProposalCommands.DeserializeDraft(record.ProposalJson!)));
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
         {
-            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), name))
+            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), name))
                 ProposalApplier.Apply(cache, proposal, ProposalDryRunner.Run(scratch, proposal).Anchor, "tester");
             new FwDataProjectLoader().Save(cache);
         }
@@ -621,7 +621,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
 
     private static void AssertStoredAnalysisInCurrentBaseline(Scenario scenario, Guid analysisId)
     {
-        using (var source = new FwDataProjectLoader().LoadScratchCache(scenario.Path))
+        using (var source = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
         {
             var sourceWordform = source.ServiceLocator.GetInstance<IWfiWordformRepository>()
                 .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
@@ -633,7 +633,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var fullPath = Path.GetFullPath(scenario.Path);
         var project = new ProjectLocator(fullPath, Path.GetFileNameWithoutExtension(fullPath));
         var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!;
-        using var cache = new FwDataProjectLoader().LoadScratchCache(baseline.FwDataPath);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(baseline.FwDataPath);
         var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
             .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
         Assert.True(wordform.AnalysesOC.Any(item => item.Guid == analysisId),

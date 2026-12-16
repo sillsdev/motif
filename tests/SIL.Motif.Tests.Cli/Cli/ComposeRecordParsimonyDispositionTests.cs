@@ -242,7 +242,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
                 .Get(CanonicalId.Parse(finalized.Value!.ProposalId)).ProposalJson!))).Value!;
 
-        using var live = new FwDataProjectLoader().LoadScratchCache(_projectPath);
+        using var live = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
         Assert.Empty(HumanJudgmentReader.Read(live).Judgments);
 
         var dryRun = ScratchDryRun.Of(live, proposal);
@@ -278,7 +278,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
         new FwDataProjectLoader().Save(live);
         live.Dispose();
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_projectPath);
+        using var reopened = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
         var reopenedJudgment = Assert.Single(HumanJudgmentReader.Read(reopened).Judgments).Judgment;
         Assert.Equal(HumanJudgmentCodec.LogicalDigest(judgment), HumanJudgmentCodec.LogicalDigest(reopenedJudgment));
         Assert.Equal(ParseDisposition(disposition), Assert.IsType<DispositionJudgment>(reopenedJudgment.Body).Disposition);
@@ -327,7 +327,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
                 .Get(CanonicalId.Parse(finalized.Value!.ProposalId)).ProposalJson!))).Value!;
 
-        using (var live = new FwDataProjectLoader().LoadScratchCache(_projectPath))
+        using (var live = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
         {
             var existingJudgments = HumanJudgmentReader.Read(live).Judgments;
             Assert.Contains(existingJudgments, item => item.Judgment.Body is ReviewedNegativeJudgment negative &&
@@ -370,7 +370,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         var refreshed = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
         Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
         var refreshedReport = SaveRecipeReport(refreshed.Value!.Token, recipe);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_projectPath);
+        using var reopened = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
         var reopenedJudgments = HumanJudgmentReader.Read(reopened).Judgments;
         var persisted = Assert.Single(reopenedJudgments,
             item => item.Judgment.Body is DispositionJudgment).Judgment;
@@ -623,7 +623,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     public void FailureAfterEachDispositionWriteRollsBackTheWholeNotebookRevision(int failAfter)
     {
         var proposal = CreateFinalizedDispositionProposal("rollback-" + failAfter);
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(_projectPath))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
         {
             var dryRun = ScratchDryRun.Of(cache, proposal);
             var appliedOperations = 0;
@@ -640,7 +640,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             Assert.Equal(failAfter, appliedOperations);
         }
 
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_projectPath);
+        using var reopened = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
         Assert.Empty(reopened.LangProject.ResearchNotebookOA!.RecordsOC);
         Assert.Empty(HumanJudgmentReader.Read(reopened).Judgments);
         Assert.Empty(ProjectAppliedLog.ReadAll(reopened));
@@ -651,7 +651,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     {
         var proposal = CreateFinalizedDispositionProposal("schema-drift");
         SIL.Motif.Model.DryRun.BoundDryRunAnchor anchor;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(_projectPath))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
             anchor = ScratchDryRun.Of(cache, proposal).Anchor;
         using (var database = ProjectMotifDatabase.Open(_projectPath))
             new ProposalRepository(database).SetAnchor(proposal.ProposalId, JsonSerializer.Serialize(anchor));
@@ -884,7 +884,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     public async Task ApplyThroughCliRefusesWhileFieldWorksHoldsTheProject()
     {
         var proposal = CreateFinalizedDispositionProposal("fieldworks-lock");
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(_projectPath))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
         {
             var anchor = ScratchDryRun.Of(cache, proposal).Anchor;
             using var database = ProjectMotifDatabase.Open(_projectPath);

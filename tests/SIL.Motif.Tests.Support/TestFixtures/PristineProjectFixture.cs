@@ -122,7 +122,7 @@ public sealed class PristineProjectFixture : IDisposable
 
         CopyFieldWorksProjectFiles(_masterFolder, projectFolder);
 
-        return new FwDataProjectLoader().LoadScratchCache(
+        return new FwDataProjectLoader().LoadPrivateCache(
             Path.Combine(projectFolder, NewLangProjFixture.ProjectName + ".fwdata"));
     }
 

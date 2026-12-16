@@ -270,7 +270,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         var heldOutProject = builtHeldOut.RootElement.GetProperty("projectPath").GetString()!;
         var heldOutEntryGuid = Guid.Empty;
         var heldOutMsaGuid = Guid.Empty;
-        using (var heldOutCache = new FwDataProjectLoader().LoadScratchCache(heldOutProject))
+        using (var heldOutCache = new FwDataProjectLoader().LoadPrivateCache(heldOutProject))
         {
             var phonemes = heldOutCache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Single().PhonemesOC;
             var inputPhoneme = phonemes.Single(item =>
@@ -340,7 +340,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.False(string.IsNullOrWhiteSpace(parserPath));
         var words = new[] { "ata", "ira", "ri" };
         ReplaceListedAllomorphsWithRuleIntent retirement;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(projectPath))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath))
         {
             var fixture = BuildOwnerFixture(cache, pristine.Seed);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

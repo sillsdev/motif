@@ -52,7 +52,7 @@ public sealed class SoundSystemComposerTests(PristineProjectFixture pristine)
         Assert.Equal(SoundSystemSnapshots.Compare(before, after).Count, differences.Count);
         var loader = new FwDataProjectLoader();
         loader.Save(live);
-        using var reopened = loader.LoadScratchCache(live.ProjectId.Path);
+        using var reopened = loader.LoadPrivateCache(live.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(after, SoundSystemSnapshots.Read(reopened)));
         var repository = reopened.ServiceLocator.GetInstance<ICmObjectRepository>();
         var phoneme = (IPhPhoneme)repository.GetObject(a.ToGuid());
@@ -97,7 +97,7 @@ public sealed class SoundSystemComposerTests(PristineProjectFixture pristine)
         Execute(cache, description);
         var snapshot = SoundSystemSnapshots.Read(cache);
         new FwDataProjectLoader().Save(cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadPrivateCache(cache.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(snapshot, SoundSystemSnapshots.Read(reopened)));
     }
 
@@ -142,7 +142,7 @@ public sealed class SoundSystemComposerTests(PristineProjectFixture pristine)
         Assert.Equal(feature.ToGuid(), spec.FeatureRA.Guid);
         var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
         loader.Save(cache);
-        using var readBack = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var readBack = loader.LoadPrivateCache(cache.ProjectId.Path);
         var reloaded = readBack.ServiceLocator.GetInstance<IPhPhonemeRepository>().GetObject(literal.ToGuid());
         Assert.Equal(representation, Assert.Single(reloaded.CodesOS).Representation.get_String(readBack.DefaultVernWs).Text);
         var reloadedClass = readBack.ServiceLocator.GetInstance<IPhNCSegmentsRepository>().GetObject(naturalClass.ToGuid());
@@ -292,7 +292,7 @@ public sealed class SoundSystemComposerTests(PristineProjectFixture pristine)
         var a = Compose(live, operations, () => AuthorPhonemeComposer.Build(live, new("a", ["a"])));
         var proposal = Proposal(AuthorNaturalClassComposer.Build(live, new("vowels", "V", [a])));
         new FwDataProjectLoader().Save(live);
-        using var scratchCache = new FwDataProjectLoader().LoadScratchCache(live.ProjectId.Path);
+        using var scratchCache = new FwDataProjectLoader().LoadPrivateCache(live.ProjectId.Path);
         using var scratch = DryRunScratch.Adopt(scratchCache, "sequence drift copy");
         var run = ProposalDryRunner.Run(scratch, proposal);
         NonUndoableUnitOfWorkHelper.Do(live.ActionHandlerAccessor, () =>

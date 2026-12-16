@@ -44,7 +44,7 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         var proposal = ReadFinal(path, "compounds");
         var creates = proposal.Operations.Where(operation => operation.Kind == CompoundRuleCreateOperationKinds.Create).ToArray();
         Assert.Equal(2, creates.Length);
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "compound rules");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), "compound rules");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         var statements = dry.ExpectedEffects.Where(effect => effect.Field == SnapshotFields.MoMorphDataCompoundRules)
             .Select(effect => effect.Preview!.Value.GetProperty("compounds").GetString()).ToArray();
@@ -122,7 +122,7 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         Assert.True(DraftRationale.Write(path, Version, "staged", "Restricted compound.").Succeeded);
 
         var proposal = ReadFinal(path, "staged");
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "staged compound");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), "staged compound");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
         var applied = Assert.IsAssignableFrom<IMoEndoCompound>(Assert.Single(cache.LangProject.MorphologicalDataOA.CompoundRulesOS));

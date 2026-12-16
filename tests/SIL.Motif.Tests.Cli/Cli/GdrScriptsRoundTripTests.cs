@@ -62,7 +62,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
         var held = FromLcm(path, "GDR-2").Paragraphs;
         Assert.Equal(["مرحبا بالعالم|ar"], held[0]);
         Assert.Equal(["English |en", "كتاب|ar", " then |en", D("புத்தகம்") + "|ta", " and ASCII.|en"], held[1]);
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(path);
         var record = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
             .Single(item => item.Abbreviation.AnalysisDefaultWritingSystem.Text == "GDR-2");
         var paragraphs = record.DiscussionOA.ParagraphsOS.Cast<IStTxtPara>().ToArray();
@@ -175,7 +175,7 @@ public sealed class GdrScriptsRoundTripPart3Tests(PristineProjectFixture pristin
         Assert.Contains("مرحبا بالعالم|ar", runs);
         Assert.Contains("كتاب|ar", runs);
         // The {.v} span is the project's default vernacular writing system, not the analysis language.
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(path);
         var defaultVernacular = cache.ServiceLocator.WritingSystemManager.Get(cache.DefaultVernWs).Id;
         Assert.Contains(D("வினைச்சொல்") + "|" + defaultVernacular, runs);
         Assert.DoesNotContain(runs, run => run.EndsWith("|en", StringComparison.Ordinal) && run.Contains('க'));

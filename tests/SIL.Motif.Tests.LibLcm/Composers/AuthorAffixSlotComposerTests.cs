@@ -104,7 +104,7 @@ public sealed class AuthorAffixSlotComposerTests : IDisposable
         Assert.Contains(changes, effect => effect.Field == SnapshotFields.MoInflAffixSlotOptional);
 
         new FwDataProjectLoader().Save(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadPrivateCache(_cache.ProjectId.Path);
         var reopenedRepository = reopened.ServiceLocator.GetInstance<ICmObjectRepository>();
         var reopenedSlot = Assert.IsAssignableFrom<IMoInflAffixSlot>(reopenedRepository.GetObject(slotId.ToGuid()));
         var reopenedMsa = Assert.IsAssignableFrom<IMoInflAffMsa>(reopenedRepository.GetObject(msaId.ToGuid()));

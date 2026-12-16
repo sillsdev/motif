@@ -77,7 +77,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         AssertParserContains(result.After, "pka", fixture.PrefixP, fixture.Conditioned);
         AssertParserContains(result.After, "tka", fixture.PrefixT, fixture.Broad);
         AssertParserContains(result.After, "aka", fixture.PrefixA, fixture.SeparateFallback);
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadPrivateCache(result.AfterProjectPath);
         var broad = Resolve<IMoStemAllomorph>(after, fixture.Broad);
         Assert.Equal(new[] { fixture.AfterT }, broad.PhoneEnvRC.Select(item => CanonicalId.FromGuid(item.Guid).Value));
         output.WriteLine("UnconditionedAllomorph condition edit preserved exact Approved readings, the elsewhere reading, and the held-out positive.");
@@ -103,7 +103,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         AssertParserContains(result.After, "pka", fixture.PrefixP, fixture.Conditioned);
         AssertParserContains(result.After, "tka", fixture.PrefixT, fixture.Broad);
         AssertParserContains(result.After, "aka", fixture.PrefixA, fixture.Broad);
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadPrivateCache(result.AfterProjectPath);
         var entry = Resolve<ILexEntry>(after, fixture.Entry);
         Assert.Equal(new[] { fixture.Conditioned, fixture.Broad },
             entry.AlternateFormsOS.Select(item => CanonicalId.FromGuid(item.Guid).Value));
@@ -221,7 +221,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
             operation.EntityId?.Value == result.AuthoredEnvironmentId);
         Assert.Contains(result.Proposal.Operations, operation => operation.Target?.Value == fixture.TargetAllomorph &&
             operation.DependsOn.Any(dependency => dependency.OperationId == createdEnvironment.OperationId));
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadPrivateCache(result.AfterProjectPath);
         var target = Resolve<IMoStemAllomorph>(after, fixture.TargetAllomorph);
         var shared = Resolve<IMoStemAllomorph>(after, fixture.SharedAllomorph);
         Assert.Equal(new[] { result.AuthoredEnvironmentId },

@@ -367,7 +367,7 @@ public sealed class RetireRedundantZeroAffixComposerTests(PristineProjectFixture
             slotId = fixture.Slot.Guid;
             new FwDataProjectLoader().Save(authored);
         }
-        var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        var cache = new FwDataProjectLoader().LoadPrivateCache(path);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var entry = Assert.IsAssignableFrom<ILexEntry>(repository.GetObject(entryId));
         var msa = Assert.IsAssignableFrom<IMoInflAffMsa>(repository.GetObject(msaId));

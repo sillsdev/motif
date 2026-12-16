@@ -57,7 +57,7 @@ public static class NewLangProjFixture
         var fwDataPath = Path.Combine(projectFolder, ProjectName + ".fwdata");
         var progress = new LcmThreadedProgress();
 
-        var cache = FwDataProjectLoader.Serialized(() => FwDataProjectLoader.AdoptFreshProject(LcmCache.CreateCacheWithNewBlankLangProj(
+        var cache = FwDataProjectLoader.Serialized(() => FwDataProjectLoader.AdoptPrivateProject(LcmCache.CreateCacheWithNewBlankLangProj(
             new LocalProjectId(fwDataPath),
             AnalysisTag,
             VernacularTag,

@@ -133,7 +133,7 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
     /// <summary>What LibLCM holds: the title, and each paragraph's runs as text|tag.</summary>
     protected static (string Title, string[][] Paragraphs, string[] Styles) FromLcm(string path, string abbreviation)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(path);
         var record = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
             .Single(item => item.Abbreviation.AnalysisDefaultWritingSystem.Text == abbreviation);
         var wsm = cache.ServiceLocator.WritingSystemManager;
