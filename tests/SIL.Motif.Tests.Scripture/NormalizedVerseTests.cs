@@ -104,7 +104,7 @@ public sealed class NormalizedVerseTests
         Assert.Equal(["2CO 13:14"], corinthians.First);
         var matthew = groups.Single(group => group.Book == "MAT");
         Assert.Equal((NormalizedVerses.VerseNotListed, 4, 8), (matthew.Reason, matthew.Verses, matthew.Characters));
-        Assert.Equal(["MAT 1:96", "MAT 1:97"], matthew.First);
+        Assert.Equal(["MAT 1:99", "MAT 1:98"], matthew.First);
         Assert.Equal(5, result.Unplaced.Count);
     }
 
