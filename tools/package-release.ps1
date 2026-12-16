@@ -160,6 +160,8 @@ function Publish-MotifProject {
         "-p:Version=$ProductVersion",
         "-p:InformationalVersion=$ProductVersion",
         '-p:MotifPortablePackage=true',
+        # Precompiled code cuts JIT time at start-up; only publish pays for it.
+        '-p:PublishReadyToRun=true',
         '--nologo'
     )
     $arguments += "-p:MotifBinRoot=$BuildOutputRoot"
