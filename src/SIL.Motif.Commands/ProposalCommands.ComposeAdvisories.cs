@@ -4,6 +4,7 @@ using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Runner.Composers;
 
 namespace SIL.Motif.Commands;
 
@@ -152,6 +153,12 @@ public static partial class ProposalCommands
     }
 
     // A merge that keeps equal-text forms apart is read before its step is applied, from the entries as they stand.
+    private static IEnumerable<ComposeAdvisory> NearDuplicateAdvisories(int index, IEnumerable<EntryMatch> matches) =>
+        matches.Select(match => new ComposeAdvisory(ComposeAdvisoryCodes.NearDuplicateEntry,
+            $"Intent {index}: the new entry shares its form '{match.Form}', morph type, category and gloss '{match.Gloss}' with " +
+            $"entry {CanonicalId.FromGuid(match.Entry).Value} from {match.Origin}, and differs in {string.Join(", ", match.Differs)}; " +
+            "it is kept as a separate analysis, so check that it is a different morpheme and not a repeat.", [index]));
+
     private static IEnumerable<ComposeAdvisory> KeptApartAdvisories(LcmCache cache, int index, IReadOnlyList<OperationEnvelope> added)
     {
         foreach (var operation in added)

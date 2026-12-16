@@ -266,6 +266,7 @@ public static class AuthorLexicalEntryComposer
         if (intent.InflectionClasses is not null && msa.Kind == LexicalEntryMsaKind.Derivational)
             throw new InvalidOperationException(LexicalFormAuthoring.DerivationalClassesRefusal(ConstructName));
         var category = withMsa ? RequireMsaReferences(cache, msa, ConstructName) : null!;
+        if (withMsa && withSense && formPayload is null) DuplicateEntryGuard.Require(cache, intent, ids?.Entry.ToGuid());
         var slots = msa.Slots ?? [];
         IReadOnlyList<CanonicalId> environments = intent.Environments is null ? []
             : LexicalFormAuthoring.RequireEnvironments(cache, intent.Environments, ConstructName);

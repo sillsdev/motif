@@ -20,6 +20,7 @@ using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Projection.Retirement;
+using SIL.Motif.Projection.Store;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Commands.Composers;
 using SIL.Motif.Runner.Operations;
@@ -491,6 +492,20 @@ public static partial class ProposalCommands
             ? $"Intent {failure.Index} ({step.Verb}, target '{target}' of forEach intent {origin}): {failure.Message}"
             : $"Intent {failure.Index} ({steps[failure.Index].Verb}): {failure.Message}";
 
+    private static IReadOnlyList<PendingEntry> PendingEntriesOf(ProposalRecord other)
+    {
+        try
+        {
+            return DuplicateEntryGuard.PendingFrom(ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(other)).Operations,
+                other.DraftName is { } name ? $"Draft '{name}'" : $"Proposal {other.ProposalId.Value}");
+        }
+        catch (ContractParseException)
+        {
+            // A Proposal this build cannot read adds no entries to compare against.
+            return [];
+        }
+    }
+
     private static HashSet<string> IdsOf(IEnumerable<OperationEnvelope> operations) =>
         operations.SelectMany(operation => new[] { operation.OperationId.Value, operation.EntityId?.Value, operation.Target?.Value }
             .OfType<string>()).ToHashSet(StringComparer.Ordinal);
@@ -499,7 +514,7 @@ public static partial class ProposalCommands
     internal static CommandOutcome<ComposedOperationsResponse[]> ComposeStepsIntoDraft(
         MotifDatabase database, ProjectLocator project, string draftName, IReadOnlyList<ComposeStep> steps,
         bool describeBatchFailure = false, IReadOnlyList<string>? remove = null, List<ComposeAdvisory>? advisories = null,
-        bool validateOnly = false, bool agent = false)
+        bool validateOnly = false, bool agent = false, List<ComposeAdvisory>? entryWarnings = null)
     {
         agent |= IsAgentCall;
         using var composeScope = ComposeProjectScope.Ensure(database, project);
@@ -559,6 +574,7 @@ public static partial class ProposalCommands
             foreach (var kept in draft.Operations.Where(operation => operation.DependsOn.Any(bridged.ContainsKey)))
                 kept.DependsOn = BridgeDependencies(kept.DependsOn, bridged).ToList();
             IReadOnlyList<ComposeAdvisory> scratchAdvisories = [];
+            IReadOnlyList<ComposeAdvisory> entryAdvisories = [];
             var stepGuides = new OperationGuideRefs?[steps.Count];
             string? shadowedUnreadable = null;
             var shadowedReport = advisories is null ? null : StoredShadowedReport(database, project, out shadowedUnreadable);
@@ -606,7 +622,13 @@ public static partial class ProposalCommands
                 var results = new List<(JsonElement Input, OperationEnvelope[] Added,
                     IReadOnlyList<ComposedRelatedObject>? Related)>();
                 var expansionFailures = new List<ComposeStepException>();
+                // Entries the project's other open Drafts and Proposals would add, read only when an entry is authored.
+                var otherEntries = new Lazy<IReadOnlyList<PendingEntry>>(() => repository.List(new ProposalListFilter())
+                    .Where(other => other.ProposalId.Value != draft.ProposalId && other.ProposalJson is not null &&
+                        other.Status is not (ManifestStatus.Applied or ManifestStatus.Rejected or ManifestStatus.Superseded or ManifestStatus.Withdrawn))
+                    .SelectMany(other => PendingEntriesOf(other)).ToArray());
                 var keptApartAdvisories = new List<ComposeAdvisory>();
+                var nearDuplicateAdvisories = new List<ComposeAdvisory>();
                 for (var index = 0; index < steps.Count; index++)
                 {
                     var step = steps[index];
@@ -647,6 +669,8 @@ public static partial class ProposalCommands
                         // Authored steps mint ids from verb, input and place; a taken id is re-derived with a salt.
                         var projectObjects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
                         var draftIds = draftIdSet ??= IdsOf(validated);
+                        using var duplicateScope = DuplicateEntryGuard.Begin(
+                            () => otherEntries.Value, guid => draftIds.Contains(CanonicalId.FromGuid(guid).Value) ? $"Draft '{draftName}'" : null);
                         using (step.Authored is { } scopedInput ? DerivedIdScope.Begin(string.Join("\n", step.Verb,
                                    CanonicalOrRaw(scopedInput), index.ToString(CultureInfo.InvariantCulture)),
                                    id => draftIds.Contains(id.Value) || removedIds.Contains(id.Value) ||
@@ -743,6 +767,7 @@ public static partial class ProposalCommands
                         slotIndex.Append(added);
                         if (advisories is not null)
                             keptApartAdvisories.AddRange(KeptApartAdvisories(cache, index, added));
+                        nearDuplicateAdvisories.AddRange(NearDuplicateAdvisories(index, DuplicateEntryGuard.TakeNearMatches()));
                         // Later steps read the project as a later single call would, after this step's changes.
                         if (index < steps.Count - 1)
                         {
@@ -785,6 +810,7 @@ public static partial class ProposalCommands
                 }
                 if (expansionFailures.Count > 0) throw new ComposeStepFailures(expansionFailures);
                 // Assigned, not appended, so a retried read leaves one copy.
+                entryAdvisories = nearDuplicateAdvisories;
                 if (advisories is not null)
                 {
                     var composedResults = results.Select(result => (result.Input, result.Added)).ToArray();
@@ -796,6 +822,8 @@ public static partial class ProposalCommands
                 return results;
             });
             advisories?.AddRange(scratchAdvisories);
+            advisories?.AddRange(entryAdvisories);
+            entryWarnings?.AddRange(entryAdvisories);
             draft.Operations = draft.Operations.Where(operation => !replacedSet.Contains(operation.OperationId)).ToList();
             var composeCall = draft.ComposerProvenance
                 .Select(recorded => recorded.TryGetProperty("composeCall", out var earlier) && earlier.ValueKind == JsonValueKind.Number ? earlier.GetInt32() + 1 : 0)

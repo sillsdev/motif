@@ -1,0 +1,317 @@
+using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Runner.Operations;
+using SIL.Motif.Commands;
+using SIL.Motif.Cli.Rendering;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+[Collection(LcmCacheParallelCollections.Group2)]
+public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
+{
+    private const string Verb = "compose-author-lexical-entry";
+
+    private string NewProject(out string vernacular)
+    {
+        using var cache = pristine.NewScratch();
+        vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+        return cache.ProjectId.Path;
+    }
+
+    private static string Entry(string vernacular, string form, string gloss) => JsonSerializer.Serialize(new
+    {
+        form, formWs = vernacular, morphType = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value, gloss, analysisWs = "en",
+        msa = new { kind = "stem", category = "lookup:category:SeededNoun" },
+    });
+
+    [Fact]
+    public void AnEntryAnotherDraftWouldAddIsRefusedAndNamesThatDraft()
+    {
+        var path = NewProject(out var vern);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "b", "B")).Succeeded);
+        var first = ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")));
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+
+        var second = ProposalCommands.ComposeIntent(new(path, "1.0", "b", Verb, Entry(vern, "twice", "again")));
+
+        Assert.False(second.Succeeded);
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, second.Refusal!.Code);
+        Assert.Equal("Draft 'a'", second.Refusal.Facts["origin"]);
+        Assert.True(second.Refusal.Facts.ContainsKey("existingEntry"));
+    }
+
+    [Fact]
+    public void ADifferentGlossIsAnotherEntry()
+    {
+        var path = NewProject(out var vern);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "b", "B")).Succeeded);
+        Assert.True(ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again"))).Succeeded);
+
+        var other = ProposalCommands.ComposeIntent(new(path, "1.0", "b", Verb, Entry(vern, "twice", "other")));
+
+        Assert.True(other.Succeeded, other.Refusal?.Message);
+    }
+
+    [Fact]
+    public void AnEntryTheSameDraftAlreadyAddedIsRefused()
+    {
+        var path = NewProject(out var vern);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
+        Assert.True(ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again"))).Succeeded);
+
+        var again = ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")));
+
+        Assert.False(again.Succeeded);
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, again.Refusal!.Code);
+        Assert.Equal("Draft 'a'", again.Refusal.Facts["origin"]);
+    }
+
+    [Fact]
+    public void AnEntryTheProjectAlreadyHasIsRefusedAndNamesTheProject()
+    {
+        var path = NewProject(out var vern);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
+
+        var again = ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb,
+            Entry(vern, SeededProject.FirstForm, SeededProject.FirstGloss)));
+
+        Assert.False(again.Succeeded);
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, again.Refusal!.Code);
+        Assert.Equal("the project", again.Refusal.Facts["origin"]);
+    }
+
+    private sealed record Grammar(string Path, string Vernacular, string Category, string SlotA, string SlotB, string ClassA, string ClassB,
+        string EnvironmentA, string EnvironmentB);
+
+    private Grammar NewGrammar()
+    {
+        using var cache = pristine.NewScratch();
+        var vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+        var services = cache.ServiceLocator;
+        Guid[] slots = [], classes = [], environments = [];
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var pos = services.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+            slots = [.. Enumerable.Range(0, 2).Select(_ =>
+            {
+                var slot = services.GetInstance<IMoInflAffixSlotFactory>().Create();
+                pos.AffixSlotsOC.Add(slot);
+                return slot.Guid;
+            })];
+            classes = [.. Enumerable.Range(0, 2).Select(_ =>
+            {
+                var inflectionClass = services.GetInstance<IMoInflClassFactory>().Create();
+                pos.InflectionClassesOC.Add(inflectionClass);
+                return inflectionClass.Guid;
+            })];
+            environments = [.. new[] { "/ _ a", "/ _ b" }.Select(text =>
+            {
+                var environment = services.GetInstance<IPhEnvironmentFactory>().Create();
+                cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+                environment.StringRepresentation = TsStringUtils.MakeString(text, cache.DefaultVernWs);
+                return environment.Guid;
+            })];
+        });
+        new FwDataProjectLoader().Save(cache);
+        string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;
+        return new(cache.ProjectId.Path, vernacular, Id(pristine.Seed.PartOfSpeechId), Id(slots[0]), Id(slots[1]), Id(classes[0]), Id(classes[1]),
+            Id(environments[0]), Id(environments[1]));
+    }
+
+    private static string Stem(Grammar grammar, string form, string gloss, string? inflectionClass = null, string? environment = null) =>
+        JsonSerializer.Serialize(new
+        {
+            form, formWs = grammar.Vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value, gloss, analysisWs = "en",
+            msa = new { kind = "stem", category = grammar.Category, inflectionClass },
+            environments = environment is null ? null : new[] { environment },
+        }, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+
+    private static string Suffix(Grammar grammar, string form, string gloss, string slot) => JsonSerializer.Serialize(new
+    {
+        form, formWs = grammar.Vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix).Value, gloss, analysisWs = "en",
+        msa = new { kind = "inflectional", category = grammar.Category, slots = new[] { slot } },
+    });
+
+    private static CommandOutcome<ComposedOperationsResponse> Compose(string path, string draft, string intent) =>
+        ProposalCommands.ComposeIntent(new(path, "1.0", draft, Verb, intent));
+
+    private static void NewDraft(string path, params string[] names)
+    {
+        foreach (var name in names) Assert.True(ProposalCommands.New(new(path, "1.0", name, name)).Succeeded);
+    }
+
+    private static void AssertNearMatch(CommandOutcome<ComposedOperationsResponse> composed, string origin, string differs)
+    {
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        var advisory = Assert.Single(composed.Value!.Advisories!);
+        Assert.Equal(ComposeAdvisoryCodes.NearDuplicateEntry, advisory.Code);
+        Assert.Contains(origin, advisory.Message);
+        Assert.Contains("differs in " + differs, advisory.Message);
+    }
+
+    private static string Affix(Grammar grammar, string kind) => JsonSerializer.Serialize(new
+    {
+        form = "na", formWs = grammar.Vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix).Value, gloss = "plural", analysisWs = "en",
+        msa = new { kind, category = grammar.Category },
+    });
+
+    [Fact]
+    public void AnUnclassifiedAffixIsNotARepeatOfAnInflectionalAffixWithNoSlots()
+    {
+        var grammar = NewGrammar();
+        NewDraft(grammar.Path, "a", "b", "c");
+        Assert.True(Compose(grammar.Path, "a", Affix(grammar, "inflectional")).Succeeded);
+
+        AssertNearMatch(Compose(grammar.Path, "b", Affix(grammar, "unclassified")), "Draft 'a'", "kind");
+        var same = Compose(grammar.Path, "c", Affix(grammar, "inflectional"));
+
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, same.Refusal!.Code);
+    }
+
+    [Fact]
+    public void ANearMatchAdvisoryReachesTheCliTextAndTheJsonAnAgentReads()
+    {
+        var grammar = NewGrammar();
+        NewDraft(grammar.Path, "a", "b");
+        Assert.True(Compose(grammar.Path, "a", Affix(grammar, "inflectional")).Succeeded);
+        var near = Compose(grammar.Path, "b", Affix(grammar, "unclassified"));
+
+        var text = ProposalCommandRenderer.Render(near, asJson: false).Output;
+        var json = ProposalCommandRenderer.Render(near, asJson: true).Output;
+
+        Assert.Contains("Advisory " + ComposeAdvisoryCodes.NearDuplicateEntry, text);
+        Assert.Contains("differs in kind", text);
+        Assert.Contains(ComposeAdvisoryCodes.NearDuplicateEntry, json);
+    }
+
+    [Fact]
+    public void AnEntryInAnotherSlotIsAWarningNamingTheOtherDraftAndTheSameSlotIsRefused()
+    {
+        var grammar = NewGrammar();
+        NewDraft(grammar.Path, "a", "b", "c");
+        Assert.True(Compose(grammar.Path, "a", Suffix(grammar, "na", "plural", grammar.SlotA)).Succeeded);
+
+        AssertNearMatch(Compose(grammar.Path, "b", Suffix(grammar, "na", "plural", grammar.SlotB)), "Draft 'a'", "slots");
+        var same = Compose(grammar.Path, "c", Suffix(grammar, "na", "plural", grammar.SlotA));
+
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, same.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AStemInAnotherInflectionClassIsAWarningAndTheSameClassIsRefused()
+    {
+        var grammar = NewGrammar();
+        NewDraft(grammar.Path, "a", "b", "c");
+        Assert.True(Compose(grammar.Path, "a", Stem(grammar, "kaun", "eat", grammar.ClassA)).Succeeded);
+
+        AssertNearMatch(Compose(grammar.Path, "b", Stem(grammar, "kaun", "eat", grammar.ClassB)), "Draft 'a'", "inflection class");
+        var same = Compose(grammar.Path, "c", Stem(grammar, "kaun", "eat", grammar.ClassA));
+
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, same.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AStemInAnotherEnvironmentIsAWarningAndTheSameEnvironmentIsRefused()
+    {
+        var grammar = NewGrammar();
+        NewDraft(grammar.Path, "a", "b", "c");
+        Assert.True(Compose(grammar.Path, "a", Stem(grammar, "kaun", "eat", environment: grammar.EnvironmentA)).Succeeded);
+
+        AssertNearMatch(Compose(grammar.Path, "b", Stem(grammar, "kaun", "eat", environment: grammar.EnvironmentB)), "Draft 'a'", "environments");
+        var same = Compose(grammar.Path, "c", Stem(grammar, "kaun", "eat", environment: grammar.EnvironmentA));
+
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, same.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AnInflectionFeatureThatDiffersIsAWarningAndTheSameFeatureIsRefused()
+    {
+        var path = NewProject(out var vern);
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        NewDraft(path, "a");
+        var feature = ProposalCommands.ComposeIntent(new(path, "1.0", "a", "compose-author-inflection-feature", JsonSerializer.Serialize(new
+        {
+            name = "Case", ws = "en", values = new[] { new { name = "NOM" }, new { name = "GEN" } }, categories = new[] { category },
+        })));
+        Assert.True(feature.Succeeded, feature.Refusal?.Message);
+        var featureId = feature.Value!.CreatedObjects.Single(item => item.Kind == FsFeatureSystemFeaturesOperationKinds.Create).Id;
+        var values = feature.Value.CreatedObjects.Where(item => item.Kind == FsClosedFeatureValuesOperationKinds.Create).Select(item => item.Id).ToArray();
+        string Suffix(string value) => JsonSerializer.Serialize(new
+        {
+            form = "n", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix).Value, gloss = "case", analysisWs = "en",
+            msa = new { kind = "inflectional", category, inflFeats = new[] { new { feature = featureId, value } } },
+        });
+        Assert.True(Compose(path, "a", Suffix(values[0])).Succeeded);
+
+        var other = Compose(path, "a", Suffix(values[1]));
+        var same = Compose(path, "a", Suffix(values[0]));
+
+        AssertNearMatch(other, "Draft 'a'", "inflection features");
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, same.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AFormInAnotherNormalisationAndAPaddedGlossAreTheSameEntry()
+    {
+        var path = NewProject(out var vern);
+        NewDraft(path, "a", "b");
+        Assert.True(ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "r\u00e9d", "again"))).Succeeded);
+
+        var padded = ProposalCommands.ComposeIntent(new(path, "1.0", "b", Verb, Entry(vern, "re\u0301d", "  again ")));
+
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, padded.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AnEntryInStackedDraftsNamesTheDraftThatHasIt()
+    {
+        var path = NewProject(out var vern);
+        NewDraft(path, "a", "b", "c");
+        Assert.True(Compose(path, "a", Entry(vern, "one", "first")).Succeeded);
+        Assert.True(Compose(path, "b", Entry(vern, "two", "second")).Succeeded);
+
+        var again = Compose(path, "c", Entry(vern, "two", "second"));
+
+        Assert.Equal("Draft 'b'", again.Refusal!.Facts["origin"]);
+    }
+
+    [Fact]
+    public void AnEntryAProposalWouldAddIsRefusedAndNamesTheProposal()
+    {
+        var path = NewProject(out var vern);
+        NewDraft(path, "a", "b");
+        Assert.True(Compose(path, "a", Entry(vern, "twice", "again")).Succeeded);
+        Assert.True(DraftRationale.Write(path, "1.0", "a", "Adds the root.").Succeeded);
+        var finalized = ProposalCommands.Finalize(new(path, "1.0", "a"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+
+        var again = Compose(path, "b", Entry(vern, "twice", "again"));
+
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, again.Refusal!.Code);
+        Assert.Equal("Proposal " + finalized.Value!.ProposalId, again.Refusal.Facts["origin"]);
+    }
+
+    [Fact]
+    public void ARefusalNamesEveryExistingEntry()
+    {
+        var path = NewProject(out var vern);
+        NewDraft(path, "a");
+        var existing = Entry(vern, SeededProject.FirstForm, SeededProject.FirstGloss);
+
+        var refused = Compose(path, "a", existing);
+
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, refused.Refusal!.Code);
+        Assert.Contains(refused.Refusal.Facts["existingEntry"], refused.Refusal.Facts["existingEntries"]);
+    }
+}

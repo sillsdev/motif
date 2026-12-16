@@ -62,7 +62,12 @@ public static partial class ProposalCommands
                     request.Verb, intent, out var answerStep)
                     ? answerStep with { Citation = request.Citation }
                     : ComposeStep.From(composer, intent, request.Citation);
-                return Single(ComposeStepsIntoDraft(database, project, request.DraftName, [step], agent: request.Autonomous));
+                var warnings = new List<ComposeAdvisory>();
+                var composed = Single(ComposeStepsIntoDraft(database, project, request.DraftName, [step], agent: request.Autonomous,
+                    entryWarnings: warnings));
+                return composed.Succeeded && warnings.Count > 0
+                    ? CommandOutcome<ComposedOperationsResponse>.Success(composed.Value! with { Advisories = warnings })
+                    : composed;
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {

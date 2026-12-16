@@ -147,7 +147,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var refusal = ProjectionJson.Deserialize<FailureEnvelope>(run.Error)!;
         Assert.NotEqual(0, run.ExitCode);
         Assert.StartsWith("apply.", refusal.Code);
-        Assert.Contains("Nothing was staged", refusal.Message);
+        Assert.True(refusal.Message.Contains("Nothing was staged", StringComparison.Ordinal), refusal.Message);
         Assert.Equal(before.Json, PendingChanges.MarkPending(path)!.Json);
     }
 

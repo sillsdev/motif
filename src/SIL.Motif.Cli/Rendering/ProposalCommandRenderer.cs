@@ -286,6 +286,8 @@ public static class ProposalCommandRenderer
             foreach (var rule in unchecked_)
                 sb.AppendLine($"  {rule.RuleName} ({rule.RuleId}): {rule.Reason}");
         }
+        foreach (var advisory in r.Advisories ?? [])
+            sb.AppendLine($"Advisory {advisory.Code}: {advisory.Message}");
         sb.AppendLine($"Draft now has {r.OperationCount} operation(s).");
         return sb.ToString();
     }

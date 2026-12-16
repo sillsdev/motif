@@ -734,5 +734,6 @@
   "backlog.not-yours": {"why": "An agent may change only items it created (attribution, not proof of identity). Ask the person to make this change, or add a new item that is a follow-up of this one.", "source": "Hand-written from the Backlog design."},
   "backlog.label-unknown": {"why": "That label is not defined in this project. Define it with backlog label define, then put it on the item.", "source": "Hand-written from the Backlog design."},
   "backlog.id-conflict": {"why": "The file holds an item with an id this store already uses for different content. Ids are never reused: export the other store's items under their own ids, or add the file's item as a new one.", "source": "Hand-written from the Backlog design."},
-  "backlog.file-invalid": {"why": "The file is not Backlog JSONL: a header line, label lines, then item lines, as backlog export writes it. Export again and repeat the call.", "source": "Hand-written from the Backlog design."}
+  "backlog.file-invalid": {"why": "The file is not Backlog JSONL: a header line, label lines, then item lines, as backlog export writes it. Export again and repeat the call.", "source": "Hand-written from the Backlog design."},
+  "author-lexical-entry.duplicate": {"why": "Add a sense to the existing entry with compose-add-sense, or change the gloss, slot, inflection class, feature or environment if this is a different morpheme; the refusal names each existing entry and whether it is in the project, a Draft or a Proposal.", "source": "Hand-written from the duplicate entry check."}
 }

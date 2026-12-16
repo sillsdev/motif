@@ -79,6 +79,10 @@ public sealed record ComposedOperationsResponse(
     /// <summary>The canonical identities of objects the returned operations create.</summary>
     public IReadOnlyList<CreatedObject> CreatedObjects { get; init; } = [];
 
+    /// <summary>Entries that nearly repeat an existing one and were composed anyway; null when there are none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ComposeAdvisory>? Advisories { get; init; }
+
     /// <summary>The most operations one compose response lists; a composer that adds more reports its total.</summary>
     public const int ListedOperationLimit = 25;
 
@@ -159,6 +163,12 @@ public static class ComposeAdvisoryCodes
     /// keeps them apart as separate allomorphs. The same pairs the Dry Run lists as <c>keptApart</c>.
     /// </summary>
     public const string KeptApart = "compose.kept-apart";
+
+    /// <summary>
+    /// A new entry with the form, morph type, category and gloss of an existing entry, but a different slot, inflection
+    /// class, feature or environment; it stays a separate analysis, and this names the entry and where it is.
+    /// </summary>
+    public const string NearDuplicateEntry = "compose.near-duplicate-entry";
 }
 
 /// <summary>

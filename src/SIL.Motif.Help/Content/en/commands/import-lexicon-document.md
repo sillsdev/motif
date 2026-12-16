@@ -8,8 +8,10 @@ Each stem becomes an entry with a stem lexeme form in the default vernacular wri
 
 A stem is not staged, and is counted, when:
 
-- the project already has an entry with its GUID, or one with the same form, part of speech and gloss (`skippedIdentical`);
+- the project already has an entry with its GUID, or one with the whole analysis: the same form, part of speech, gloss, inflection class and exception features (`skippedIdentical`);
 - the document marks it superseded (`skippedSuperseded`).
+
+A stem that shares an existing entry's form, part of speech and gloss but differs in its inflection class or exception features is staged all the same and listed in `nearMatches` (the first 25, `nearMatchCount` the total), each naming the entry it nearly repeats, where that entry is and what differs; the dry run lists them too.
 
 A stem that cannot be mapped is never dropped: it is listed in `unmapped` with its id, stem and reason. `unmappedCount` is the total; a page holds 25 (`--limit`, at most 200), and `nextCursor` names the next page, passed back as `--cursor`. The reasons are an inactive stem, no gloss, a gloss language that is not an analysis language of the project, no or several class signatures, a part of speech or MPR feature that is not an object of the project, an inflection class of another part of speech, an MPR feature that is neither an inflection class nor an exception feature, an empty stem, and a syntactic feature, which Motif does not import yet.
 

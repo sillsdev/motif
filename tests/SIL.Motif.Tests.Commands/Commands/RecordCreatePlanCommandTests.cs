@@ -40,7 +40,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     }
 
     /// <summary>Writes <paramref name="document"/> with every object GUID renamed, and every link to one renamed with it.</summary>
-    internal static string WriteRenamed(RecordDocument document, ProjectRecordSchemaResult schema, Guid? record = null)
+    internal static string WriteRenamed(RecordDocument document, ProjectRecordSchemaResult schema, Guid? record = null, bool repeatsExisting = false)
     {
         var renamed = new Dictionary<Guid, Guid>();
         var root = document.Data.Guid!.Value;
@@ -48,11 +48,12 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         if (record is { } made) { renamed[root] = made; document.Data.Guid = made; }
         var text = RecordFileWriter.Write(document, schema.Schema);
         foreach (var pair in renamed) text = text.Replace(pair.Key.ToString("D"), pair.Value.ToString("D"), StringComparison.OrdinalIgnoreCase);
-        return text;
+        // Most tests need a new entry, so the template's glosses change unless a test wants the repeat.
+        return repeatsExisting ? text : text.Replace("zzcompgloss", "zzcompglossnew", StringComparison.Ordinal).Replace("zzgloss", "zzglossnew", StringComparison.Ordinal);
     }
 
     /// <summary>A saved project with one entry, and a file that would create a second entry like it.</summary>
-    private (string Project, string File, Guid Guid) Fixture(Guid? guid = null, bool withBase = false)
+    private (string Project, string File, Guid Guid) Fixture(Guid? guid = null, bool withBase = false, bool repeatsExisting = false)
     {
         Directory.CreateDirectory(_folder);
         using var cache = pristine.NewScratch();
@@ -87,7 +88,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         read.Document!.Data["head-word"] = null;
         read.Document.Data["homograph-number"] = null;
         var file = Path.Combine(_folder, "create.md");
-        File.WriteAllText(file, WriteRenamed(read.Document, schema, made));
+        File.WriteAllText(file, WriteRenamed(read.Document, schema, made, repeatsExisting));
         return (cache.ProjectId.Path, file, made);
     }
 
@@ -129,6 +130,18 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(1, DraftCount(project));
+    }
+
+    [Fact]
+    public void StagingACreatedEntryThatRepeatsAnExistingOneIsRefusedAsADuplicate()
+    {
+        var (project, file, _) = Fixture(repeatsExisting: true);
+
+        var outcome = RecordImportCommand.Run(new(project, file, "create-draft"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("already has the form 'zzword'", outcome.Refusal!.Message);
+        Assert.Equal(0, DraftCount(project));
     }
 
     [Fact]

@@ -1828,6 +1828,12 @@ public static class CommandTextRenderer
         text.AppendLine($"  source grammar fingerprint: {r.SourceGrammarFingerprint} (Motif does not compare it)");
         foreach (var item in r.Unmapped)
             text.AppendLine($"  unmapped {item.Id}  {item.Stem}: {item.Reason}");
+        if (r.NearMatches is { } near)
+        {
+            text.AppendLine($"  {r.NearMatchCount:N0} stem(s) share form, category and gloss with an existing entry but differ in another part, so they are staged as separate entries:");
+            foreach (var item in near)
+                text.AppendLine($"  near-match {item.Id}  {item.Stem}: entry {item.ExistingEntry} from {item.Origin} differs in {item.Differs}");
+        }
         if (r.NextCursor is { } next)
             text.AppendLine($"  More unmapped stems: --cursor {next} (and --limit <n>).");
         text.AppendLine(r.Mode == "staged"
