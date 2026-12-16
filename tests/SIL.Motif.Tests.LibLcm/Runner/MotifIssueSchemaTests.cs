@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.WritingSystems;
+using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Tests.TestFixtures;
@@ -114,7 +115,7 @@ public sealed class MotifIssueSchemaTests : IDisposable
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             var other = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
-            cache.LangProject.ResearchNotebookOA.ConfidenceLevelsOA = other;
+            cache.LangProject.StatusOA = other;
             cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create(MotifIssueSchema.RecordTypeGuid, other);
         });
 
