@@ -69,7 +69,11 @@ internal sealed class CorpusStage : IDisposable
                 var hasBytes = _input.Sikor is null && segment.Verse is null;
                 long? offset = hasBytes ? segment.ByteOffset + span.Utf8Start : null;
                 int? length = hasBytes ? span.Utf8Length : null;
-                Run(_place, new CorpusOccurrenceRow(shard, ++ordinal, form.Id, segment.Number, word, offset, length, segment.Verse, surface));
+                Run(_place, new CorpusOccurrenceRow
+                {
+                    ShardId = shard, Ordinal = ++ordinal, FormId = form.Id, Segment = segment.Number, Word = word,
+                    ByteOffset = offset, ByteLength = length, Verse = segment.Verse, Surface = surface,
+                });
                 digest.Append(ordinal, form.Id, form.Key, segment.Number, word, offset, length, segment.Verse, surface);
                 Advance();
             }
@@ -85,8 +89,12 @@ internal sealed class CorpusStage : IDisposable
 
     public void AddDocument(CorpusDocumentVersion version)
     {
-        Run(_document, new CorpusDocumentRow(Id, ++_ordinal, version.Id, version.Container, version.Position,
-            version.RawHash, version.TextHash, version.Metadata, version.ShardId, version.Tokens));
+        Run(_document, new CorpusDocumentRow
+        {
+            Generation = Id, Ordinal = ++_ordinal, DocumentId = version.Id, Container = version.Container,
+            Position = version.Position, RawHash = version.RawHash, TextHash = version.TextHash,
+            Metadata = version.Metadata, ShardId = version.ShardId, Tokens = version.Tokens,
+        });
         Advance();
     }
 
@@ -99,7 +107,10 @@ internal sealed class CorpusStage : IDisposable
             ? privateInput.Protect("form", CorpusContent.Digest(new[] { writingSystem, nfd }))
             : CorpusContent.Digest(new WordformKey(writingSystem, nfd));
         _form.Transaction = Transaction();
-        var id = _form.RunScalar(new CorpusFormRow(key, writingSystem, _input.Sikor is null ? nfd : null)) as long?;
+        var id = _form.RunScalar(new CorpusFormRow
+        {
+            FormKey = key, WritingSystem = writingSystem, FormNfd = _input.Sikor is null ? nfd : null,
+        }) as long?;
         if (id is null && _repairPublicForms) id = RepairPublicForm(key, writingSystem, nfd);
         if (id is null) throw new InvalidDataException("A Corpus Wordform key collision was found.");
         if (_forms.Count >= 100_000) _forms.Clear();
@@ -117,9 +128,12 @@ internal sealed class CorpusStage : IDisposable
         long id;
         using (var row = lookup.ExecuteReader())
         {
-            if (!row.Read() || row.IsDBNull(2) || CorpusContent.Digest(new WordformKey(row.GetString(1), row.GetString(2))) == key)
+            if (!row.Read()) return null;
+            var found = new NamedColumns(row);
+            if (found.IsNull("FormNfd") ||
+                CorpusContent.Digest(new WordformKey(found.String("WritingSystem"), found.String("FormNfd"))) == key)
                 return null;
-            id = row.GetInt64(0);
+            id = found.Long("Id");
         }
 
         CorpusProjectionVerification.Invalidate(_connection, transaction, null, [], [id]);

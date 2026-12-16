@@ -487,7 +487,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         var collector = new PayloadCollector();
         foreach (var prepared in assessments)
             foreach (var word in prepared.Words) word.Write(collector);
-        InsertRows(connection, transaction, collector.Payloads.Select(payload => new PayloadRow(payload)).ToArray(),
+        InsertRows(connection, transaction, collector.Payloads.Select(payload => new PayloadRow { Payload = payload }).ToArray(),
             " ON CONFLICT(Hash) DO UPDATE SET Payload = CASE WHEN Payload = excluded.Payload THEN Payload ELSE NULL END");
         var wordOwners = new List<PreparedAssessment>();
         foreach (var prepared in assessments)
@@ -515,7 +515,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
                     else
                     {
                         InsertRows(connection, transaction,
-                            [new AssessmentWordSetBindingRow(assessment.AssessmentId, owner.Record.AssessmentId)]);
+                            [new AssessmentWordSetBindingRow { AssessmentId = assessment.AssessmentId, OwnerAssessmentId = owner.Record.AssessmentId }]);
                     }
                     break;
                 case AssessmentRecordMaterial.PhonologyExamples examples:
@@ -556,24 +556,42 @@ public sealed class AssessmentRepository : IAssessmentRepository
         Parallel.For(0, rows.Count, new ParallelOptions { MaxDegreeOfParallelism = PrepareParallelism }, wordIndex =>
         {
             var word = rows[wordIndex];
-            wordRows[wordIndex] = new AssessedWordRow(
-                AssessedWordId: 0, assessment.AssessmentId, wordIndex, word.Word, word.Outcome, word.ElapsedMs,
-                word.RawSignature,
-                Payload(word.Morphology, ParseMorphEvidence.StoredJsonOptions),
-                Payload(word.Correctness, ParseMorphEvidence.JsonOptions),
-                word.ProjectStanding, word.OccurrenceCount,
-                Payload(word.ReadingGrades, null),
-                word.MissedApprovedCount,
-                Payload(word.MissedApproved, ParseMorphEvidence.JsonOptions),
-                word.IsIncomplete, word.Attempts,
-                Payload(word.AnalysisComparison, ParseMorphEvidence.JsonOptions),
-                word.ParserWork, word.LowercaseOf);
+            wordRows[wordIndex] = new AssessedWordRow
+            {
+                AssessedWordId = 0,
+                AssessmentId = assessment.AssessmentId,
+                OrdinalIndex = wordIndex,
+                Word = word.Word,
+                Outcome = word.Outcome,
+                ElapsedMs = word.ElapsedMs,
+                RawSignature = word.RawSignature,
+                Morphology = Payload(word.Morphology, ParseMorphEvidence.StoredJsonOptions),
+                Correctness = Payload(word.Correctness, ParseMorphEvidence.JsonOptions),
+                ProjectStanding = word.ProjectStanding,
+                OccurrenceCount = word.OccurrenceCount,
+                ReadingGrades = Payload(word.ReadingGrades, null),
+                MissedApprovedCount = word.MissedApprovedCount,
+                MissedApproved = Payload(word.MissedApproved, ParseMorphEvidence.JsonOptions),
+                IsIncomplete = word.IsIncomplete,
+                Attempts = word.Attempts,
+                AnalysisComparison = Payload(word.AnalysisComparison, ParseMorphEvidence.JsonOptions),
+                ParserWork = word.ParserWork,
+                LowercaseOf = word.LowercaseOf,
+            };
             var own = new AnalysisRow[word.Analyses.Count];
             for (var analysisIndex = 0; analysisIndex < own.Length; analysisIndex++)
             {
                 var analysis = word.Analyses[analysisIndex];
-                own[analysisIndex] = new AnalysisRow(wordIndex, 0, analysisIndex, analysis.CategoryGuid,
-                    JsonSerializer.Serialize(analysis.MorphemeGuids), analysis.RootIndex, analysis.IdentityDigest);
+                own[analysisIndex] = new AnalysisRow
+                {
+                    WordIndex = wordIndex,
+                    AssessedWordId = 0,
+                    OrdinalIndex = analysisIndex,
+                    CategoryGuid = analysis.CategoryGuid,
+                    MorphemeGuidsJson = JsonSerializer.Serialize(analysis.MorphemeGuids),
+                    RootIndex = analysis.RootIndex,
+                    IdentityDigest = analysis.IdentityDigest,
+                };
             }
             wordAnalyses[wordIndex] = own;
         });
@@ -1056,7 +1074,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
         {
             if (existing.Read())
             {
-                if (ReadInvocation(existing.GetString(0), existing.IsDBNull(1) ? null : existing.GetString(1)) != invocation)
+                var found = new NamedColumns(existing);
+                if (ReadInvocation(found.String("EvidenceJson"), found.OptionalString("InputProfileJson")) != invocation)
                     throw new InvalidOperationException($"Invocation '{invocation.InvocationId}' already records different evidence.");
                 return;
             }

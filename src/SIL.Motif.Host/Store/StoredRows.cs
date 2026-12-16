@@ -14,10 +14,7 @@ internal interface IRowSink
     void PutPayload(string column, StoredPayload? payload);
 }
 
-/// <summary>
-/// A row of one table. <see cref="Write"/> is the only place its columns are named, in the order they are stored, so a
-/// value cannot be bound to a column other than the one written beside it.
-/// </summary>
+/// <summary>A row of one table; <see cref="Write"/> is the only place its columns are named, each beside its value.</summary>
 internal interface IStoredRow
 {
     static abstract string Table { get; }
@@ -40,11 +37,8 @@ internal sealed class StoredPayload
 
     public string Key => Convert.ToHexString(Hash);
 
-    public bool SameBytes(StoredPayload? other) =>
-        other is not null && Bytes.AsSpan().SequenceEqual(other.Bytes);
-
     public static bool SameBytes(StoredPayload? left, StoredPayload? right) =>
-        left is null ? right is null : left.SameBytes(right);
+        left is null ? right is null : right is not null && left.Bytes.AsSpan().SequenceEqual(right.Bytes);
 }
 
 /// <summary>Inserts typed rows with prepared statements, one statement per batch of rows.</summary>
@@ -69,12 +63,39 @@ internal static class RowInserter
         }
     }
 
-    /// <summary>The columns a row type writes, in order.</summary>
-    public static string[] ColumnsOf<TRow>() where TRow : struct, IStoredRow
+    private static string[] ColumnsOf<TRow>() where TRow : struct, IStoredRow
     {
         var names = new NameSink();
         default(TRow).Write(names);
         return names.Names.ToArray();
+    }
+
+    /// <summary>True when two rows write equal values, apart from the named columns (ids that differ by design).</summary>
+    public static bool SameValues<TRow>(in TRow left, in TRow right, params string[] ignoring) where TRow : struct, IStoredRow
+    {
+        var first = new ValueSink(ignoring);
+        var second = new ValueSink(ignoring);
+        left.Write(first);
+        right.Write(second);
+        if (first.Values.Count != second.Values.Count) return false;
+        for (var index = 0; index < first.Values.Count; index++)
+        {
+            var (a, b) = (first.Values[index], second.Values[index]);
+            if (a is byte[] bytes ? b is not byte[] other || !bytes.AsSpan().SequenceEqual(other) : !Equals(a, b)) return false;
+        }
+        return true;
+    }
+
+    private sealed class ValueSink(string[] ignoring) : IRowSink
+    {
+        public List<object?> Values { get; } = [];
+
+        public void Put(string column, object? value)
+        {
+            if (Array.IndexOf(ignoring, column) < 0) Values.Add(value);
+        }
+
+        public void PutPayload(string column, StoredPayload? payload) => Put(column, payload?.Bytes);
     }
 
     private sealed class NameSink : IRowSink

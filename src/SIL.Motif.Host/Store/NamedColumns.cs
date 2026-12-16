@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
 
-namespace SIL.Motif.Worker.Store;
+namespace SIL.Motif.Host.Store;
 
 // Reads a result row by column name; the names are resolved once per reader, not per row.
 internal sealed class NamedColumns(SqliteDataReader reader)
@@ -10,7 +10,9 @@ internal sealed class NamedColumns(SqliteDataReader reader)
     private static Dictionary<string, int> Resolve(SqliteDataReader reader)
     {
         var ordinals = new Dictionary<string, int>(reader.FieldCount, StringComparer.OrdinalIgnoreCase);
-        for (var index = 0; index < reader.FieldCount; index++) ordinals[reader.GetName(index)] = index;
+        for (var index = 0; index < reader.FieldCount; index++)
+            if (!ordinals.TryAdd(reader.GetName(index), index))
+                throw new InvalidOperationException($"The query returns column '{reader.GetName(index)}' twice; alias one.");
         return ordinals;
     }
 

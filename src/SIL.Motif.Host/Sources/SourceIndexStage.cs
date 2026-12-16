@@ -69,26 +69,40 @@ public sealed class SourceIndexStage : IDisposable
                     schema.ExecuteNonQuery();
                 }
                 _writer = new StageWriter(_connection, _transaction);
-                _writer.Insert(new SourceIndexStateRow(state.SourceId, state.Kind, state.Generation, state.SourceDigest,
-                    state.IdentityJson, state.Status, state.TokenizerVersion, state.AnchorVersion));
+                _writer.Insert(new SourceIndexStateRow
+                {
+                    SourceId = state.SourceId, Kind = state.Kind, Generation = state.Generation,
+                    SourceDigest = state.SourceDigest, IdentityJson = state.IdentityJson, Status = state.Status,
+                    TokenizerVersion = state.TokenizerVersion, AnchorVersion = state.AnchorVersion,
+                });
             }
             catch { Dispose(); throw; }
         }
 
         /// <summary>Appends a Passage row; its places must follow.</summary>
         public void AddPassage(SourcePassage row) =>
-            _writer.Insert(new SourcePassageRow(_stage.State.SourceId, row.PassageId, row.Locator, row.ContentHash,
-                row.TotalPlaces, row.EligiblePlaces));
+            _writer.Insert(new SourcePassageRow
+            {
+                SourceId = _stage.State.SourceId, PassageId = row.PassageId, Locator = row.Locator,
+                ContentHash = row.ContentHash, TotalPlaces = row.TotalPlaces, EligiblePlaces = row.EligiblePlaces,
+            });
 
         /// <summary>Appends a wordform; a key already staged is kept as it is.</summary>
         public void AddWordform(SourceWordform row) =>
-            _writer.Insert(new SourceWordformRow(_stage.State.SourceId, row.WordformKey, row.WritingSystem,
-                row.Normalized, row.Display, row.FieldWorksId), "INSERT OR IGNORE");
+            _writer.Insert(new SourceWordformRow
+            {
+                SourceId = _stage.State.SourceId, WordformKey = row.WordformKey, WritingSystem = row.WritingSystem,
+                Normalized = row.Normalized, Display = row.Display, FieldWorksId = row.FieldWorksId,
+            }, "INSERT OR IGNORE");
 
         /// <summary>Appends one place of an already appended Passage.</summary>
         public void AddPlace(SourceWordPlace row) =>
-            _writer.Insert(new SourceWordPlaceRow(_stage.State.SourceId, row.PassageId, row.Ordinal, row.Anchor,
-                row.Verse, row.Surface, row.WordformKey, row.ReadingKey, row.Signature, row.State));
+            _writer.Insert(new SourceWordPlaceRow
+            {
+                SourceId = _stage.State.SourceId, PassageId = row.PassageId, Ordinal = row.Ordinal, Anchor = row.Anchor,
+                Verse = row.Verse, Surface = row.Surface, WordformKey = row.WordformKey, ReadingKey = row.ReadingKey,
+                Signature = row.Signature, State = row.State,
+            });
 
         /// <summary>
         /// Copies one Passage, its places and their wordforms from the previous generation, when that generation still
@@ -98,12 +112,14 @@ public sealed class SourceIndexStage : IDisposable
         {
             if (!_hasPrevious) return false;
             var source = _stage.State.SourceId;
-            using (var count = Command("SELECT (SELECT COUNT(*) FROM previous.SourceWordPlaces WHERE SourceId=$s AND PassageId=$p)," +
+            using (var count = Command("SELECT (SELECT COUNT(*) FROM previous.SourceWordPlaces WHERE SourceId=$s AND PassageId=$p) AS PlaceCount," +
                 "(SELECT COUNT(*) FROM previous.SourcePassages WHERE SourceId=$s AND PassageId=$p AND ContentHash=$h " +
-                "AND TotalPlaces=$t AND EligiblePlaces=$e);", source, expected))
+                "AND TotalPlaces=$t AND EligiblePlaces=$e) AS PassageCount;", source, expected))
             using (var reader = count.ExecuteReader())
             {
-                if (!reader.Read() || reader.GetInt32(0) != expected.TotalPlaces || reader.GetInt32(1) != 1) return false;
+                if (!reader.Read()) return false;
+                var counts = new NamedColumns(reader);
+                if (counts.Int("PlaceCount") != expected.TotalPlaces || counts.Int("PassageCount") != 1) return false;
             }
             Run("INSERT INTO SourcePassages SELECT * FROM previous.SourcePassages WHERE SourceId=$s AND PassageId=$p;", source, expected);
             Run("INSERT OR IGNORE INTO SourceWordforms SELECT * FROM previous.SourceWordforms WHERE SourceId=$s AND WordformKey IN " +

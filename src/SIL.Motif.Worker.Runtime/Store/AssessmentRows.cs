@@ -3,13 +3,28 @@ using SIL.Motif.Host.Store;
 namespace SIL.Motif.Worker.Store;
 
 // One word of an Assessment; each column is written with its value, and the five payload columns hold hashes.
-internal readonly record struct AssessedWordRow(
-    long AssessedWordId, string AssessmentId, int OrdinalIndex, string Word, string Outcome, int? ElapsedMs,
-    string? RawSignature, StoredPayload? Morphology, StoredPayload? Correctness, string? ProjectStanding,
-    int? OccurrenceCount, StoredPayload? ReadingGrades, int? MissedApprovedCount, StoredPayload? MissedApproved,
-    bool IsIncomplete, int? Attempts, StoredPayload? AnalysisComparison, long? ParserWork, string? LowercaseOf)
-    : IStoredRow
+internal readonly record struct AssessedWordRow : IStoredRow
 {
+    public required long AssessedWordId { get; init; }
+    public required string AssessmentId { get; init; }
+    public required int OrdinalIndex { get; init; }
+    public required string Word { get; init; }
+    public required string Outcome { get; init; }
+    public required int? ElapsedMs { get; init; }
+    public required string? RawSignature { get; init; }
+    public required StoredPayload? Morphology { get; init; }
+    public required StoredPayload? Correctness { get; init; }
+    public required string? ProjectStanding { get; init; }
+    public required int? OccurrenceCount { get; init; }
+    public required StoredPayload? ReadingGrades { get; init; }
+    public required int? MissedApprovedCount { get; init; }
+    public required StoredPayload? MissedApproved { get; init; }
+    public required bool IsIncomplete { get; init; }
+    public required int? Attempts { get; init; }
+    public required StoredPayload? AnalysisComparison { get; init; }
+    public required long? ParserWork { get; init; }
+    public required string? LowercaseOf { get; init; }
+
     public static string Table => "AssessedWords";
 
     public void Write(IRowSink sink)
@@ -35,24 +50,23 @@ internal readonly record struct AssessedWordRow(
         sink.Put("LowercaseOf", LowercaseOf);
     }
 
+    private static readonly string[] Ids = ["AssessedWordId", "AssessmentId"];
+
     // Two Assessments share one stored word set when every word is the same apart from its ids.
-    public bool SameContent(in AssessedWordRow other) =>
-        OrdinalIndex == other.OrdinalIndex && Word == other.Word && Outcome == other.Outcome &&
-        ElapsedMs == other.ElapsedMs && RawSignature == other.RawSignature &&
-        StoredPayload.SameBytes(Morphology, other.Morphology) && StoredPayload.SameBytes(Correctness, other.Correctness) &&
-        ProjectStanding == other.ProjectStanding && OccurrenceCount == other.OccurrenceCount &&
-        StoredPayload.SameBytes(ReadingGrades, other.ReadingGrades) &&
-        MissedApprovedCount == other.MissedApprovedCount && StoredPayload.SameBytes(MissedApproved, other.MissedApproved) &&
-        IsIncomplete == other.IsIncomplete && Attempts == other.Attempts &&
-        StoredPayload.SameBytes(AnalysisComparison, other.AnalysisComparison) &&
-        ParserWork == other.ParserWork && LowercaseOf == other.LowercaseOf;
+    public bool SameContent(in AssessedWordRow other) => RowInserter.SameValues(this, other, Ids);
 }
 
 // One parse of a word; WordIndex says which word row it belongs to and is not stored.
-internal readonly record struct AnalysisRow(
-    int WordIndex, long AssessedWordId, int OrdinalIndex, string? CategoryGuid, string MorphemeGuidsJson, int RootIndex,
-    string IdentityDigest) : IStoredRow
+internal readonly record struct AnalysisRow : IStoredRow
 {
+    public required int WordIndex { get; init; }
+    public required long AssessedWordId { get; init; }
+    public required int OrdinalIndex { get; init; }
+    public required string? CategoryGuid { get; init; }
+    public required string MorphemeGuidsJson { get; init; }
+    public required int RootIndex { get; init; }
+    public required string IdentityDigest { get; init; }
+
     public static string Table => "ParsedAnalyses";
 
     public void Write(IRowSink sink)
@@ -65,15 +79,16 @@ internal readonly record struct AnalysisRow(
         sink.Put("IdentityDigest", IdentityDigest);
     }
 
-    public bool SameContent(in AnalysisRow other) =>
-        WordIndex == other.WordIndex && OrdinalIndex == other.OrdinalIndex && CategoryGuid == other.CategoryGuid &&
-        MorphemeGuidsJson == other.MorphemeGuidsJson && RootIndex == other.RootIndex &&
-        IdentityDigest == other.IdentityDigest;
+    private static readonly string[] Ids = ["AssessedWordId"];
+
+    public bool SameContent(in AnalysisRow other) => WordIndex == other.WordIndex && RowInserter.SameValues(this, other, Ids);
 }
 
 // A payload kept once under its hash, however many word columns point at it.
-internal readonly record struct PayloadRow(StoredPayload Payload) : IStoredRow
+internal readonly record struct PayloadRow : IStoredRow
 {
+    public required StoredPayload Payload { get; init; }
+
     public static string Table => "AssessmentWordPayloads";
 
     public void Write(IRowSink sink)
@@ -83,8 +98,11 @@ internal readonly record struct PayloadRow(StoredPayload Payload) : IStoredRow
     }
 }
 
-internal readonly record struct AssessmentWordSetBindingRow(string AssessmentId, string OwnerAssessmentId) : IStoredRow
+internal readonly record struct AssessmentWordSetBindingRow : IStoredRow
 {
+    public required string AssessmentId { get; init; }
+    public required string OwnerAssessmentId { get; init; }
+
     public static string Table => "AssessmentWordSetBindings";
 
     public void Write(IRowSink sink)
@@ -106,7 +124,7 @@ internal sealed class PayloadCollector : IRowSink
     public void PutPayload(string column, StoredPayload? payload)
     {
         if (payload is null) return;
-        if (_payloads.TryGetValue(payload.Key, out var existing) && !payload.SameBytes(existing))
+        if (_payloads.TryGetValue(payload.Key, out var existing) && !StoredPayload.SameBytes(payload, existing))
             throw new InvalidDataException("Word payload hash collision.");
         _payloads[payload.Key] = payload;
     }

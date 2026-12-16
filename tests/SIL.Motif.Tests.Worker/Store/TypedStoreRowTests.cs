@@ -1,5 +1,8 @@
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host.Sources;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Sources;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -10,9 +13,12 @@ public sealed class TypedStoreRowTests
     private static StoredPayload Bytes(string text) => new(System.Text.Encoding.UTF8.GetBytes(text));
 
     private static AssessedWordRow WordWith(StoredPayload? morphology, StoredPayload? correctness, StoredPayload? readingGrades,
-        StoredPayload? missed, StoredPayload? comparison) =>
-        new(1, "a", 0, "w", "o", null, null, morphology, correctness, null, null, readingGrades, null, missed, false, null,
-            comparison, null, null);
+        StoredPayload? missed, StoredPayload? comparison) => new()
+    {
+        AssessedWordId = 1, AssessmentId = "a", OrdinalIndex = 0, Word = "w", Outcome = "o", IsIncomplete = false,
+        Morphology = morphology, Correctness = correctness, ReadingGrades = readingGrades, MissedApproved = missed,
+        AnalysisComparison = comparison,
+    };
 
     private sealed class RecordingSink : IRowSink
     {
@@ -134,19 +140,79 @@ public sealed class TypedStoreRowTests
     }
 
     [Fact]
-    public void StoreCodeNeverBuildsPositionalObjectRows()
+    public void EachSourceIndexAndCorpusColumnHoldsTheValueWrittenForItsName()
     {
-        var root = SIL.Motif.Tests.TestFixtures.SourceTree.Root;
-        var scanned = new[]
+        var root = Path.Combine(Path.GetTempPath(), "motif-typed-rows-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
         {
-            Path.Combine(root, "src", "SIL.Motif.Worker.Runtime", "Store"),
-            Path.Combine(root, "src", "SIL.Motif.Host", "Sources"),
-            Path.Combine(root, "src", "SIL.Motif.Worker.Runtime", "Sources", "Corpus"),
-        }.SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)).ToArray();
+            using var database = MotifDatabase.OpenOwned(Path.Combine(root, "p.motif.db"),
+                new ProjectLocator(Path.Combine(root, "p.fwdata"), "p"), MotifSchema.CurrentSchema, new Version(1, 0));
+            using var connection = database.OpenConnection();
+            Execute(connection, "PRAGMA foreign_keys=OFF;");
+            using var transaction = connection.BeginTransaction();
 
-        Assert.NotEmpty(scanned);
-        var offenders = scanned.Where(path => File.ReadAllText(path).Contains("object?[]", StringComparison.Ordinal)
-            || File.ReadAllText(path).Contains("object[]", StringComparison.Ordinal)).ToArray();
-        Assert.True(offenders.Length == 0, "Rows are typed (IStoredRow), never object?[]: " + string.Join(", ", offenders));
+            AssertColumns(connection, transaction, new SourceIndexStateRow
+            {
+                SourceId = "s1", Kind = "k2", Generation = "g3", SourceDigest = "d4", IdentityJson = "i5", Status = "t6",
+                TokenizerVersion = "v7", AnchorVersion = "a8",
+            }, ("SourceId", "s1"), ("Kind", "k2"), ("Generation", "g3"), ("SourceDigest", "d4"), ("IdentityJson", "i5"),
+                ("Status", "t6"), ("TokenizerVersion", "v7"), ("AnchorVersion", "a8"));
+            AssertColumns(connection, transaction, new SourcePassageRow
+            {
+                SourceId = "s1", PassageId = "p2", Locator = "l3", ContentHash = "h4", TotalPlaces = 5, EligiblePlaces = 4,
+            }, ("SourceId", "s1"), ("PassageId", "p2"), ("Locator", "l3"), ("ContentHash", "h4"), ("TotalPlaces", 5L),
+                ("EligiblePlaces", 4L));
+            AssertColumns(connection, transaction, new SourceWordformRow
+            {
+                SourceId = "s1", WordformKey = "k2", WritingSystem = "w3", Normalized = "n4", Display = "d5", FieldWorksId = "f6",
+            }, ("SourceId", "s1"), ("WordformKey", "k2"), ("WritingSystem", "w3"), ("Normalized", "n4"), ("Display", "d5"),
+                ("FieldWorksId", "f6"));
+            AssertColumns(connection, transaction, new SourceWordPlaceRow
+            {
+                SourceId = "s1", PassageId = "p2", Ordinal = 3, Anchor = "a4", Verse = "v5", Surface = "u6",
+                WordformKey = "k7", ReadingKey = "r8", Signature = "g9", State = "t10",
+            }, ("SourceId", "s1"), ("PassageId", "p2"), ("Ordinal", 3L), ("Anchor", "a4"), ("Verse", "v5"),
+                ("Surface", "u6"), ("WordformKey", "k7"), ("ReadingKey", "r8"), ("Signature", "g9"), ("State", "t10"));
+            AssertColumns(connection, transaction, new CorpusOccurrenceRow
+            {
+                ShardId = 11, Ordinal = 12, FormId = 13, Segment = 14, Word = 15, ByteOffset = 16, ByteLength = 17,
+                Verse = "v18", Surface = "s19",
+            }, ("ShardId", 11L), ("Ordinal", 12L), ("FormId", 13L), ("Segment", 14L), ("Word", 15L), ("ByteOffset", 16L),
+                ("ByteLength", 17L), ("Verse", "v18"), ("Surface", "s19"));
+            AssertColumns(connection, transaction, new CorpusFormRow { FormKey = "k1", WritingSystem = "w2", FormNfd = "n3" },
+                ("FormKey", "k1"), ("WritingSystem", "w2"), ("FormNfd", "n3"));
+            AssertColumns(connection, transaction, new CorpusDocumentRow
+            {
+                Generation = "g1", Ordinal = 2, DocumentId = "d3", Container = "c4", Position = 5, RawHash = "r6",
+                TextHash = "t7", Metadata = "m8", ShardId = 9, Tokens = 10,
+            }, ("Generation", "g1"), ("Ordinal", 2L), ("DocumentId", "d3"), ("Container", "c4"), ("Position", 5L),
+                ("RawHash", "r6"), ("TextHash", "t7"), ("Metadata", "m8"), ("ShardId", 9L), ("Tokens", 10L));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    private static void Execute(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static void AssertColumns<TRow>(SqliteConnection connection, SqliteTransaction transaction, TRow row,
+        params (string Column, object Expected)[] expected) where TRow : struct, IStoredRow
+    {
+        RowInserter.InsertBatched(connection, transaction, [row], 100);
+        foreach (var (column, value) in expected)
+        {
+            using var read = connection.CreateCommand();
+            read.Transaction = transaction;
+            read.CommandText = $"SELECT {column} FROM {TRow.Table};";
+            Assert.True(value.Equals(read.ExecuteScalar()), $"{TRow.Table}.{column} did not hold {value}.");
+        }
     }
 }

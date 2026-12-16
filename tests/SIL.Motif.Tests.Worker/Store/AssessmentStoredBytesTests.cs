@@ -20,6 +20,8 @@ public sealed class AssessmentStoredBytesTests(ITestOutputHelper output) : IDisp
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-stored-bytes-" + Guid.NewGuid().ToString("N"));
 
     // Taken from the positional writer, so a typed row that stores one byte differently fails here.
+    private const string GoldenLargeDigest = "";
+
     private const string GoldenDigest = "472E7080A9B8FD538FDE701711233C0E38DBBD5232655447BE296B48EAF75D69";
 
     [Fact]
@@ -44,6 +46,45 @@ public sealed class AssessmentStoredBytesTests(ITestOutputHelper output) : IDisp
         Assert.Equal(3, restored[3].Attempts);
         Assert.Equal("word-3", restored[3].LowercaseOf);
         Assert.Equal(7, restored[3].ParserWork);
+    }
+
+    [Fact]
+    public void ALargeAssessmentWithNullsStoresTheBytesThePositionalWriterStored()
+    {
+        Directory.CreateDirectory(_root);
+        var project = new ProjectLocator(Path.Combine(_root, "large.fwdata"), "large");
+        using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "large.motif.db"), project,
+            MotifSchema.CurrentSchema, new Version(1, 0));
+        var repository = new AssessmentRepository(database);
+        // 230 words are two full batches of 100 and a remainder of 30; payloads repeat every 40 words.
+        var words = Enumerable.Range(0, 230).Select(NullableWord).ToArray();
+        repository.Record(NewRecord("large", words));
+        repository.Record(NewRecord("large-same", words));
+
+        var digest = DigestOfStoredRows(database);
+        output.WriteLine(digest);
+        Assert.Equal(GoldenLargeDigest, digest);
+        Assert.Equal(230, repository.Get("large").Words!.Count);
+    }
+
+    // Each always-set column is null for some word, so the null path of every column is stored and read back.
+    private static AssessedWord NullableWord(int index)
+    {
+        var fixture = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("w" + index % 40, index % 2 == 0);
+        bool Null(int every) => index % every == 3;
+        return new AssessedWord(fixture.Word, fixture.Outcome,
+            index % 4 == 0 ? [] : [new ParsedAnalysis(Null(5) ? null : "cat-" + index, ["m-" + index], index, "sha256:" + index),
+                new ParsedAnalysis("cat-b" + index, ["m-b" + index, "n"], 1, "sha256:b" + index)],
+            Null(7) ? null : index * 10, Null(11) ? null : "raw-" + index)
+        {
+            Morphology = Null(13) ? null : fixture.Morphology, Correctness = Null(17) ? null : fixture.Correctness,
+            ReadingGrades = Null(6) ? null : ["grade-" + index % 40],
+            MissedApprovedCount = Null(8) ? null : index, MissedApproved = Null(9) ? null : [],
+            AnalysisComparison = index % 3 == 0 ? new WordAnalysisComparison([], [], []) : null,
+            ProjectStanding = Null(10) ? null : "standing", OccurrenceCount = Null(12) ? null : index,
+            IsIncomplete = index % 2 == 1, Attempts = Null(14) ? null : index, ParserWork = Null(15) ? null : index + 4L,
+            LowercaseOf = Null(16) ? null : "word-" + index,
+        };
     }
 
     internal static AssessedWord Word(int index)

@@ -2,9 +2,17 @@ using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Host.Sources;
 
-internal readonly record struct SourceIndexStateRow(string SourceId, string Kind, string Generation, string SourceDigest,
-    string IdentityJson, string Status, string TokenizerVersion, string AnchorVersion) : IStoredRow
+internal readonly record struct SourceIndexStateRow : IStoredRow
 {
+    public required string SourceId { get; init; }
+    public required string Kind { get; init; }
+    public required string Generation { get; init; }
+    public required string SourceDigest { get; init; }
+    public required string IdentityJson { get; init; }
+    public required string Status { get; init; }
+    public required string TokenizerVersion { get; init; }
+    public required string AnchorVersion { get; init; }
+
     public static string Table => "SourceIndexState";
 
     public void Write(IRowSink sink)
@@ -20,9 +28,15 @@ internal readonly record struct SourceIndexStateRow(string SourceId, string Kind
     }
 }
 
-internal readonly record struct SourcePassageRow(string SourceId, string PassageId, string Locator, string ContentHash,
-    int TotalPlaces, int EligiblePlaces) : IStoredRow
+internal readonly record struct SourcePassageRow : IStoredRow
 {
+    public required string SourceId { get; init; }
+    public required string PassageId { get; init; }
+    public required string Locator { get; init; }
+    public required string ContentHash { get; init; }
+    public required int TotalPlaces { get; init; }
+    public required int EligiblePlaces { get; init; }
+
     public static string Table => "SourcePassages";
 
     public void Write(IRowSink sink)
@@ -36,9 +50,15 @@ internal readonly record struct SourcePassageRow(string SourceId, string Passage
     }
 }
 
-internal readonly record struct SourceWordformRow(string SourceId, string WordformKey, string WritingSystem,
-    string Normalized, string Display, string? FieldWorksId) : IStoredRow
+internal readonly record struct SourceWordformRow : IStoredRow
 {
+    public required string SourceId { get; init; }
+    public required string WordformKey { get; init; }
+    public required string WritingSystem { get; init; }
+    public required string Normalized { get; init; }
+    public required string Display { get; init; }
+    public required string? FieldWorksId { get; init; }
+
     public static string Table => "SourceWordforms";
 
     public void Write(IRowSink sink)
@@ -52,9 +72,19 @@ internal readonly record struct SourceWordformRow(string SourceId, string Wordfo
     }
 }
 
-internal readonly record struct SourceWordPlaceRow(string SourceId, string PassageId, int Ordinal, string Anchor,
-    string Verse, string Surface, string WordformKey, string? ReadingKey, string? Signature, string State) : IStoredRow
+internal readonly record struct SourceWordPlaceRow : IStoredRow
 {
+    public required string SourceId { get; init; }
+    public required string PassageId { get; init; }
+    public required int Ordinal { get; init; }
+    public required string Anchor { get; init; }
+    public required string Verse { get; init; }
+    public required string Surface { get; init; }
+    public required string WordformKey { get; init; }
+    public required string? ReadingKey { get; init; }
+    public required string? Signature { get; init; }
+    public required string State { get; init; }
+
     public static string Table => "SourceWordPlaces";
 
     public void Write(IRowSink sink)

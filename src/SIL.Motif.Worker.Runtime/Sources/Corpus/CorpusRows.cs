@@ -2,9 +2,18 @@ using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Worker.Sources;
 
-internal readonly record struct CorpusOccurrenceRow(long ShardId, long Ordinal, long FormId, int Segment, int Word,
-    long? ByteOffset, int? ByteLength, string? Verse, string? Surface) : IStoredRow
+internal readonly record struct CorpusOccurrenceRow : IStoredRow
 {
+    public required long ShardId { get; init; }
+    public required long Ordinal { get; init; }
+    public required long FormId { get; init; }
+    public required int Segment { get; init; }
+    public required int Word { get; init; }
+    public required long? ByteOffset { get; init; }
+    public required int? ByteLength { get; init; }
+    public required string? Verse { get; init; }
+    public required string? Surface { get; init; }
+
     public static string Table => "IndexedCorpusOccurrences";
 
     public void Write(IRowSink sink)
@@ -21,8 +30,12 @@ internal readonly record struct CorpusOccurrenceRow(long ShardId, long Ordinal, 
     }
 }
 
-internal readonly record struct CorpusFormRow(string FormKey, string WritingSystem, string? FormNfd) : IStoredRow
+internal readonly record struct CorpusFormRow : IStoredRow
 {
+    public required string FormKey { get; init; }
+    public required string WritingSystem { get; init; }
+    public required string? FormNfd { get; init; }
+
     public static string Table => "IndexedCorpusForms";
 
     public void Write(IRowSink sink)
@@ -33,9 +46,19 @@ internal readonly record struct CorpusFormRow(string FormKey, string WritingSyst
     }
 }
 
-internal readonly record struct CorpusDocumentRow(string Generation, int Ordinal, string DocumentId, string Container,
-    int Position, string RawHash, string TextHash, string? Metadata, long ShardId, long Tokens) : IStoredRow
+internal readonly record struct CorpusDocumentRow : IStoredRow
 {
+    public required string Generation { get; init; }
+    public required int Ordinal { get; init; }
+    public required string DocumentId { get; init; }
+    public required string Container { get; init; }
+    public required int Position { get; init; }
+    public required string RawHash { get; init; }
+    public required string TextHash { get; init; }
+    public required string? Metadata { get; init; }
+    public required long ShardId { get; init; }
+    public required long Tokens { get; init; }
+
     public static string Table => "IndexedCorpusDocuments";
 
     public void Write(IRowSink sink)
