@@ -1,6 +1,7 @@
 using System.Globalization;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.LiveHost.Issues;
 
@@ -122,7 +123,8 @@ public sealed record MotifIssueNode
 }
 
 /// <summary>What a lookup by number found.</summary>
-public sealed record MotifIssueLookup(MotifIssueNode? Issue, string? RefusalCode, IReadOnlyList<Guid> Candidates);
+public sealed record MotifIssueLookup(
+    MotifIssueNode? Issue, string? RefusalCode, FailureReason? RefusalReason, IReadOnlyList<Guid> Candidates);
 
 /// <summary>Every issue in a project as a tree, with what was wrong in the stored records.</summary>
 public sealed class MotifIssueTree
@@ -149,9 +151,9 @@ public sealed class MotifIssueTree
         var holders = All.Where(node => node.Number == number).ToArray();
         return holders.Length switch
         {
-            0 => new MotifIssueLookup(null, null, []),
-            1 => new MotifIssueLookup(holders[0], null, [holders[0].Guid]),
-            _ => new MotifIssueLookup(null, RefusalCodes.IssueAmbiguous, holders.Select(n => n.Guid).ToArray()),
+            0 => new MotifIssueLookup(null, null, null, []),
+            1 => new MotifIssueLookup(holders[0], null, null, [holders[0].Guid]),
+            _ => new MotifIssueLookup(null, RefusalCodes.IssueAmbiguous, FailureReason.Refused, holders.Select(n => n.Guid).ToArray()),
         };
     }
 }

@@ -6,6 +6,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Tests.TestFixtures;
@@ -199,6 +200,7 @@ public sealed class MotifIssueReaderTests : IDisposable
         var ambiguous = tree.FindByNumber(5);
         Assert.Null(ambiguous.Issue);
         Assert.Equal(RefusalCodes.IssueAmbiguous, ambiguous.RefusalCode);
+        Assert.Equal(FailureReason.Refused, ambiguous.RefusalReason);
         Assert.Equal(2, ambiguous.Candidates.Count);
         Assert.Equal("Three", tree.FindByNumber(6).Issue!.Title);
         Assert.Null(tree.FindByNumber(7).Issue);
