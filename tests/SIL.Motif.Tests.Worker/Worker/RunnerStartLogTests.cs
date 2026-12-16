@@ -50,7 +50,7 @@ public sealed class RunnerStartLogTests
         Directory.CreateSymbolicLink(link, real);
         var root = Path.Combine(link, "root");
         var path = RunnerStartLog.Allocate(root)!;
-        using var named = AmbientEnvironment.Push(new Dictionary<string, string?> { [RunnerStartLog.PathVariable] = path });
+        using var named = AmbientEnvironment.Push(new Dictionary<string, string?> { [SIL.Motif.Contract.Settings.MotifSettings.RunnerStartLog.Name] = path });
 
         var exit = await WorkerRuntime.RunAsync(["--root", root, "--no-parser"]);
 

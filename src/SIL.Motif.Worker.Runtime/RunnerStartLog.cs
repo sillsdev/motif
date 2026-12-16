@@ -6,9 +6,6 @@ namespace SIL.Motif.Worker;
 /// <summary>What one runner start wrote about itself, kept under the worker root so a runner that died at start-up leaves a trace.</summary>
 public sealed class RunnerStartLog
 {
-    /// <summary>The environment variable that names the file a launcher chose for this start; unset for a runner started by hand.</summary>
-    public const string PathVariable = "MOTIF_RUNNER_START_LOG";
-
     private const string Folder = "runner-logs";
     private const int KeptFiles = 8;
     private const int CapBytes = 8 * 1024;
@@ -44,7 +41,7 @@ public sealed class RunnerStartLog
 
     /// <summary>The log this process writes: the file its launcher named, else a new one under <paramref name="root"/>; null when none can be written.</summary>
     public static RunnerStartLog? Open(string root) =>
-        (Environment.GetEnvironmentVariable(PathVariable) is { Length: > 0 } named ? named : Allocate(root)) is { } path
+        (SIL.Motif.Contract.Settings.MotifSettings.Text(SIL.Motif.Contract.Settings.MotifSettings.RunnerStartLog) is { Length: > 0 } named ? named : Allocate(root)) is { } path
             ? new RunnerStartLog(path)
             : null;
 
