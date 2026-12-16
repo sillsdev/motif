@@ -1684,7 +1684,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
                 bundle.MsaRA = approved.MorphBundlesOS[0].MsaRA;
                 cache.LangProject.DefaultUserAgent.SetEvaluation(disapproved, Opinions.disapproves);
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             approvedExpectations = ApprovedMorphologyReader.Read(cache)[SeededProject.AnalysedWordForm];
         }
 

@@ -53,7 +53,7 @@ internal static class ScratchDryRun
         }
 
         // The host precondition, exercised rather than assumed: the copy is of the file, so commit first.
-        new FwDataProjectLoader().Save(projectCache);
+        new FwDataProjectLoader().SavePrivate(projectCache);
 
         var scratchRoot = Path.Combine(
             Path.GetTempPath(), "SIL.Motif.Tests.Scratch", Guid.NewGuid().ToString("N"));

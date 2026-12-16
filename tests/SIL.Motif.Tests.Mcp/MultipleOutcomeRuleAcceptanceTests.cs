@@ -83,7 +83,7 @@ public sealed class MultipleOutcomeRuleAcceptanceTests(PristineProjectFixture pr
                 foreach (var op in proposal.Operations)
                     OperationHandlerRegistry.Resolve(op.Kind, "persisted outcome fixture").ApplyAndCaptureEffect(baseline, op, []);
             });
-            loader.Save(baseline);
+            loader.SavePrivate(baseline);
         }
         hash = SHA256.HashData(File.ReadAllBytes(path));
         Assert.True(ProposalCommands.New(new(path, "1.0", "edit-outcomes", "Reorder persisted outcomes")).Succeeded);

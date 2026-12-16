@@ -93,7 +93,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
         {
             var glossed = EmptySenseSeed.Add(cache, "glossed", gloss: "has content");
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             glossedSense = Id(glossed.SenseId);
             glossedEntry = Id(glossed.EntryId);
         }

@@ -473,7 +473,7 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
     private static SIL.Motif.Model.DryRun.DryRun DryRun(LcmCache live, Proposal proposal)
     {
         var projectPath = live.ProjectId.Path;
-        new FwDataProjectLoader().Save(live);
+        new FwDataProjectLoader().SavePrivate(live);
         var scratchRoot = Path.Combine(Path.GetTempPath(), "motif-swahili-numeral-proof-" + Guid.NewGuid().ToString("N"));
         using var scratch = DryRunScratch.Adopt(new ScratchCacheFactory().CreateFromFileCopy(projectPath, scratchRoot),
             "copy of the seeded Swahili numeral project", () =>

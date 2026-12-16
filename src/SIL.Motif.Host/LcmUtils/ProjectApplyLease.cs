@@ -34,6 +34,10 @@ internal sealed class ProjectApplyLease : IDisposable
         _holderPath = PathFor(fwDataPath) + HolderSuffix;
     }
 
+    /// <summary>True for the lock file and holder file a lease keeps beside a project.</summary>
+    public static bool IsLeaseFile(string path) =>
+        path.Contains(FileSuffix, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The full path of the project this lease covers.</summary>
     public string FwDataPath { get; }
 

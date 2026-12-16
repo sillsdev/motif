@@ -13,8 +13,7 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
     {
         var path = pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
-        using var cache = loader.LoadCacheForWrite(path, cacheLease);
+        using var cache = loader.LoadCache(path);
 
         var refused = Assert.Throws<InvalidOperationException>(() => loader.Save(cache));
         Assert.Contains("without a held project lease", refused.Message);
@@ -37,7 +36,7 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
     {
         var path = pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadPrivateCache(path);
+        using var cache = loader.LoadScratchCache(path);
 
         Assert.Throws<InvalidOperationException>(() => loader.Save(cache));
     }

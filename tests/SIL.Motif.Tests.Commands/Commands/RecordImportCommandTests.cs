@@ -260,7 +260,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[0].Gloss
                     .set_String(cache.DefaultAnalWs, "changedlater"));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         foreach (var draft in new string?[] { null, "import-stale" })

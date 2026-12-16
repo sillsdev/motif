@@ -48,7 +48,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         {
             first = SeededProject.SeedText(cache, pristine.Seed).TextId;
             second = SeededProject.SeedText(cache, pristine.Seed).TextId;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Capture(path);
         var before = SHA256.HashData(File.ReadAllBytes(path));
@@ -108,7 +108,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
         {
             SeededProject.SeedText(cache, pristine.Seed);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Capture(path);
         var before = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
@@ -145,7 +145,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
             var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
                 () => cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.noopinion));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var occurrenceReads = 0;
         try
@@ -297,7 +297,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
             var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
                 () => cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.noopinion));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Capture(path);
         var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
@@ -399,7 +399,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
             var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
                 () => cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.noopinion));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Capture(path);
         var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));

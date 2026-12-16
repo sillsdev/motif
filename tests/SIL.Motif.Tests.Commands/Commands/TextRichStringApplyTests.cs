@@ -160,7 +160,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         {
             var record = SeededGdrs.Records(cache).PossibilitiesOS[0];
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => record.Name.set_String(cache.DefaultAnalWs, "outside"));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         TextRichStringPayload Edit(string field, RichStringAlternative before, string text) =>
             new(field, "en", [new TextRun(text, "en")], new(before.Text, before.Digest));
@@ -265,7 +265,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
             using var cache = new FwDataProjectLoader().LoadScratchCache(path);
             var record = SeededGdrs.Records(cache).PossibilitiesOS[0];
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => record.Name.set_String(cache.DefaultAnalWs, "outside"));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         if (changedOutside) Recaptured(path);
         var proposalId = finalized.Value!.ProposalId;
@@ -707,7 +707,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         using var cache = new FwDataProjectLoader().LoadScratchCache(path);
         var sense = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.FirstSenseId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => change(cache, sense));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
     }
 
     // The first sense's English Definition is "x" then "y" in Emphasis; its Arabic one is empty.

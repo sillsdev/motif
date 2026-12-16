@@ -777,7 +777,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[0].Gloss
                 .set_String(cache.DefaultAnalWs, gloss));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
     }
 
     [Fact]

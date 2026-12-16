@@ -72,7 +72,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
         using (var live = new FwDataProjectLoader().LoadScratchCache(path))
         {
             Vernacular(live).CharacterSets.Add(new CharacterSetDefinition("main") { Characters = { Open, Close } });
-            new FwDataProjectLoader().Save(live);
+            new FwDataProjectLoader().SavePrivate(live);
             proposal = Propose(PunctuationFor(live));
         }
         var before = Directory.GetFiles(store).ToDictionary(file => file, File.ReadAllBytes);

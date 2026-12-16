@@ -1934,7 +1934,7 @@ public sealed class TrialJobHandlerTests : IDisposable
                 featureValue = new(ReadingFeatureRole.Stem, [CanonicalId.FromGuid(feature.Guid).Value],
                     [CanonicalId.FromGuid(value.Guid).Value]);
             });
-            new FwDataProjectLoader().Save(baseline);
+            new FwDataProjectLoader().SavePrivate(baseline);
         }
         var kept = new ParseAnalysis([new(_seed.FirstLexemeFormId.ToString("D"), msa, null, null)]);
         var removed = new ParseAnalysis([new(_seed.SecondLexemeFormId.ToString("D"), secondMsa, null, null)]);

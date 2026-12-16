@@ -97,7 +97,7 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
                 cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
                 environment.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ a _", cache.DefaultVernWs);
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         foreach (var project in new[] { clean, orphaned })
             Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _managedRoot).Succeeded);

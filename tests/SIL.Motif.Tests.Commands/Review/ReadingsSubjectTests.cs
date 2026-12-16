@@ -127,7 +127,7 @@ public sealed class ReadingsSubjectTests
             {
                 SeededGdrs.Seed(cache);
                 SeededGdrs.SeedLinkedRecord(cache, "GDR-R", SIL.Motif.Contract.Ids.CanonicalId.Parse(entryId).ToGuid());
-                new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+                new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().SavePrivate(cache);
             }
 
             var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "guide is GDR-R", select: "word,morph,guide"));

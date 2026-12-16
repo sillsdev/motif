@@ -565,7 +565,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
                     editCache.DefaultVernWs);
                 editParagraph.ParseIsCurrent = true;
             });
-            new FwDataProjectLoader().Save(editCache);
+            new FwDataProjectLoader().SavePrivate(editCache);
         }
         File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path).AddMinutes(1));
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
