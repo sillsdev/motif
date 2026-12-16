@@ -103,6 +103,8 @@ public static class MemoryBudget
         }
         _ledger = new MemoryBudgetLedger(setting ?? MemoryBudgetLedger.DefaultBudgetBytes);
         _applier(_ledger.LimitBytes);
+        // The runtime reports the limit of the last collection, so one is forced or a fresh process reports the old limit.
+        GC.Collect(0, GCCollectionMode.Forced, true);
         if (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes is var reported && reported > _ledger.LimitBytes)
             _warn($"The runtime reports {reported >> 20} MB available after the budget was set to {_ledger.LimitBytes >> 20} MB, so this system does not enforce the memory budget.");
         CurrentFlow.Value = new Flow(command);
