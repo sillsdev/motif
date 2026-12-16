@@ -312,6 +312,14 @@ _Avoid_: import, corpus copy, home
 **Passage**:
 One chapter of a scripture Source, which is that Source's Document; for any other Corpus, one Document.
 
+**Segment**:
+The unit of text a person reads, approves in and translates by, and the one place an Occurrence sits in. It is the same in every Source and has one ID, which is how a reading is tied to its verse and, later, a verse to its translation. In scripture it is one **normalized verse**: a verse named in Machine's `ScrVers.Original` numbering, whatever versification the Source's own text uses. The ID looks like `MAT 1:2`. A line number means something only with the reference list its file was written against (for the eBible format, its `vref.txt`); it is derived and never stored as an identity. A merged verse keeps the format's `<range>` mark on the lines it covers. In a FieldWorks Text it is the FieldWorks segment, identified by its GUID. In a plain-text or JSONL Document it is a line, identified by its Document's identity and the line number ([ADR 0024](docs/adr/0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md) D19). A Segment is neither a **Passage** (a chapter) nor a Document, and in phonology a *segment* is a sound, which this term does not name.
+_Avoid_: verse (for the ID), sentence, line (for the identity), utterance, row
+
+**Normalized verse**:
+A scripture Segment's ID: book, chapter and verse in `ScrVers.Original`. A verse in another versification is converted to it by SIL.Machine; Motif has no versification table of its own. A verse the list has no place for is reported, never dropped silently.
+_Avoid_: standard verse, vref line number, canonical verse
+
 **Context** (in context):
 The chapters of a Source the work is about now, written as a range such as `GEN-ROM; 1CO 13-15`.
 _Avoid_: scope, selection
@@ -1017,7 +1025,7 @@ itself ([ADR 0024](docs/adr/0024-sources-are-read-in-place-and-scripture-stays-i
 _Avoid_: text, texts, dataset, word list, sample
 
 **Document**:
-One source unit within a Corpus, preserving running text in order with repetitions. Its boundary scopes
+One unit within a Corpus, made of Segments, preserving running text in order with repetitions. Its boundary scopes
 contexts and counts; n-gram models must not run across it. A plain-text document is identified by its path relative to the Source folder; a JSONL document by its id. A rename or changed id keeps approvals marked changed since, and a duplicate JSONL id refuses to load the Source and names the id. It keeps its identity when edited; a content hash
 distinguishes the version a measurement or Harvest used. It is never a FieldWorks Text.
 _Avoid_: text, article, item, record
@@ -1054,8 +1062,7 @@ _Avoid_: token, Occurrence (for the form)
 **Occurrence**:
 One instance of a Wordform at a particular span in source material, retaining its original surface and location.
 Repeated instances remain distinct. A Corpus Occurrence is bound to a Document version and segmentation;
-a FieldWorks Text occurrence uses its saved FieldWorks context. In a Source, it is located by book, chapter,
-verse and word number, such as `MAT 5:3#2`. Sharing a Wordform assigns no approved reading.
+a FieldWorks Text occurrence uses its saved FieldWorks context. In a Source, it is located by its **Segment** and a word number, such as `MAT 5:3#2` (the anchor still names the verse in the Source's own numbering; D19 gives the Segment from it). Sharing a Wordform assigns no approved reading.
 _Avoid_: token, Wordform (for the instance), analysis, word place, Source place
 
 **Disposition**:
