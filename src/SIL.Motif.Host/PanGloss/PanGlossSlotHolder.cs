@@ -73,7 +73,7 @@ internal sealed record PanGlossSlotHolder(
             };
             var temporary = path + "." + Environment.ProcessId + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(bounded));
-            // Windows refuses to replace a file while a reader has it open; the read is brief, so retry a few times.
+            // An open reader blocks the replace on Windows for the moment it reads, so retry a few times.
             for (var attempt = 1; ; attempt++)
             {
                 try
