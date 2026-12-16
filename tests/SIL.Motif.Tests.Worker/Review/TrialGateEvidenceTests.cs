@@ -80,6 +80,26 @@ public sealed class TrialGateEvidenceTests
             Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "b", false))));
 
     [Fact]
+    public void AGoldWordWhoseAfterSideRepeatsAnIdenticalReadingIsHeld() =>
+        Assert.Equal(["w"], Held(Case("w", false, "reference",
+            Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "a", false))));
+
+    [Fact]
+    public void AGoldWordWhoseBothSidesRepeatTheSameReadingTheSameTimesIsNotHeld() =>
+        Assert.Empty(Held(Case("w", false, "reference",
+            Row(Side.Before, "a", false), Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "a", false))));
+
+    [Fact]
+    public void AnApprovedReadingThatAppearsTwiceAfterIsAnExtraReadingAndTheWordIsHeld() =>
+        Assert.Equal(["w"], Held(Case("w", true,
+            Row(Side.Before, "a", true), Row(Side.After, "a", true), Row(Side.After, "a", true))));
+
+    [Fact]
+    public void AnApprovedReadingDoubledBeforeAndAfterIsNotHeld() =>
+        Assert.Empty(Held(Case("w", true,
+            Row(Side.Before, "a", true), Row(Side.Before, "a", true), Row(Side.After, "a", true), Row(Side.After, "a", true))));
+
+    [Fact]
     public void AGoldSetThatIsNotDeclaredHoldsNothingAndNoDeclaredSetsHoldsNothing()
     {
         var item = Case("w", false, "reference", Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "b", false));

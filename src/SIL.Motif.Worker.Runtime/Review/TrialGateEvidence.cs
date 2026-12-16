@@ -114,21 +114,24 @@ internal sealed class TrialGateEvidence
 
         var exactBefore = before.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
         var exactAfter = after.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
+        var had = exactBefore.Select(reading => reading.IdentityDigest).ToHashSet(StringComparer.Ordinal);
+        var copiesBefore = CopyCount(before, had, _ => true);
+        var copiesAfter = CopyCount(after, had, _ => true);
         // Same ordered morphology as a signed observation: a duplicate.
         var novelUnsignedBefore = DistinctMorphology(before.Where(reading => !HasExactIdentity(reading) &&
             !exactBefore.Any(exact => SameMorphology(exact, reading))));
         var novelUnsignedAfter = DistinctMorphology(after.Where(reading => !HasExactIdentity(reading) &&
             !exactAfter.Any(exact => SameMorphology(exact, reading))));
-        var unapprovedBefore = exactBefore.Count(Unapproved);
-        var unapprovedAfter = exactAfter.Count(Unapproved);
+        var unapprovedBefore = CopyCount(before, had, Unapproved, extraOfApproved: true);
+        var unapprovedAfter = CopyCount(after, had, Unapproved, extraOfApproved: true);
         // An unsigned Reading may or may not be a new identity, so it widens the count it sits in.
         var mostBefore = unapprovedBefore + novelUnsignedBefore.Count(Unapproved);
         var mostAfter = unapprovedAfter + novelUnsignedAfter.Count(Unapproved);
-        var morePossible = exactAfter.Length + novelUnsignedAfter.Length > exactBefore.Length + novelUnsignedBefore.Length;
+        var morePossible = copiesAfter + novelUnsignedAfter.Length > copiesBefore + novelUnsignedBefore.Length;
         // Doubled: parsed before and keeps every Reading.
         var keepsAll = before.Length > 0 && novelUnsignedBefore.Length == 0 &&
             exactBefore.All(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
-        if (keepsAll && CompetingParse.Gains(mostBefore, unapprovedAfter) && exactAfter.Length > exactBefore.Length)
+        if (keepsAll && CompetingParse.Gains(mostBefore, unapprovedAfter) && copiesAfter > copiesBefore)
             _held.Add(item.Word);
         else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
         {
@@ -139,6 +142,18 @@ internal sealed class TrialGateEvidence
             else if (allSigned) _replaced.Add(item.Word);
             else _undecided.Add(item.Word);
         }
+    }
+
+    // Copies of a had reading count each, a new reading once, and an approved reading keeps one approved copy.
+    private static int CopyCount(IEnumerable<ReadingRow> rows, IReadOnlySet<string?> had, Func<ReadingRow, bool> unapproved, bool extraOfApproved = false)
+    {
+        var total = 0;
+        foreach (var group in rows.Where(HasExactIdentity).GroupBy(reading => reading.IdentityDigest))
+        {
+            var copies = had.Contains(group.Key) ? group.Count() : 1;
+            total += group.All(unapproved) ? copies : extraOfApproved ? copies - 1 : copies;
+        }
+        return total;
     }
 
     private static ReadingRow[] DistinctMorphology(IEnumerable<ReadingRow> readings)

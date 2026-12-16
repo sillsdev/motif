@@ -1,3 +1,4 @@
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Tests.TestFixtures;
 using System.Security.Cryptography;
 using System.Text;
@@ -71,6 +72,8 @@ public sealed class BaselineCompareQueryTests : IDisposable
         ["merge-after"] = [MergeLine("fb", "m1")],
         ["merge-msa"] = [MergeLine("fb", "m2")],
         ["merge-entry"] = [MergeLine("fb", "m1")],
+        ["dup-before"] = [Line("twin", false, false, R("a"), R("b"))],
+        ["dup-after"] = [Line("twin", false, false, R("a"), R("b"), R("b"))],
         ["feat-a"] = FeatureReadings(false),
         ["feat-b"] = FeatureReadings(true),
         ["feat-missing"] = FeatureReadings(false),
@@ -144,6 +147,19 @@ public sealed class BaselineCompareQueryTests : IDisposable
     {
         Assert.Equal(kind, MergedRow(after, "morphs").Vs!.ChangeKind);
         Assert.NotEqual("same", MergedRow(after, null).Vs!.ChangeKind);
+    }
+
+    [Fact]
+    public void AnIdenticalSecondCopyOfAReadingTheWordHadIsADoubledWord()
+    {
+        var corpus = Path.Combine(_folder, "twin.tsv");
+        File.WriteAllText(corpus, "twin\t5\n");
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, null, GrammarPath: Grammar("g-dup-after", "dup-after"), Sum: "tokens",
+            BaselineGrammarPath: Grammar("b-dup-before", "dup-before")), null, default, _builder, Path.Combine(_folder, "cache"));
+        var row = Assert.Single(Ok(outcome).Rows);
+        Assert.Equal("doubled", row.Vs!.ChangeKind);
+        var judged = DeclaredReadingChanges.Read(null, null, null).Declared!.Judge([("twin", 5, row.Vs.ChangeKind!)]);
+        Assert.False(judged["met"]!.GetValue<bool>());
     }
 
     private static CorpusFormsResponse Ok(CommandOutcome<CorpusFormsResponse> outcome) => outcome.Refusal is null
