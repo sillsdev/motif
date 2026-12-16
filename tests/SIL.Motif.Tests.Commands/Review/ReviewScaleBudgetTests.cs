@@ -24,8 +24,7 @@ public sealed class ReviewScaleBudgetTests : IDisposable
 {
     private const int Words = 60_000;
     private const long Headroom = 640L << 20;
-    // The report keeps every stopped case in its summary by contract, so reading the manifest costs about 16 KB of heap per stopped
-    // word. One in 200 words stopped (200 here) is a bad Trial; one in three (13,000, 21 MB of summary) is not what the page budget covers.
+    // The report keeps every stopped case, about 16 KB of heap to read each; one word in 200 is a bad Trial.
     private const int StoppedEvery = 200;
     private const long PageHeadroom = 48L << 20;
     private const string Job = "job/review";
