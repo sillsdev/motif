@@ -2,6 +2,7 @@ using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -29,8 +30,7 @@ internal sealed record PanGlossSlotHolder(
     internal static string PathFor(IReadOnlyList<string> slotNames)
     {
         var lockPath = MachineScope.GetLockPath(slotNames[0], machineWide: true);
-        if (!HostPlatform.IsWindows ||
-            !string.IsNullOrWhiteSpace(MotifSettings.Text(MotifSettings.TestWorkerLockNamespace)))
+        if (!HostPlatform.IsWindows || MachineScope.Name is not null)
             return lockPath + ".holder";
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
             "SIL", "Motif", Path.GetFileName(lockPath) + ".holder");

@@ -1,4 +1,6 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.Platform;
+
 namespace SIL.Motif.Host;
 
 /// <summary>

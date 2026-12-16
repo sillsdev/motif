@@ -1,6 +1,7 @@
 using SIL.Motif.Generator;
 using SIL.Motif.Host;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Contract.Tooling;
 

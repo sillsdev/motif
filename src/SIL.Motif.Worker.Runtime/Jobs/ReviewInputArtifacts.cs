@@ -60,7 +60,7 @@ public static class ReviewInputArtifacts
 
     private static WorkerMutexOwner NewOwner(string databasePath)
     {
-        return WorkerMutexOwner.ForRoot(MachineScope.ReviewInputs(databasePath));
+        return MachineScope.Lock(LockKind.ReviewInputs, databasePath);
     }
 
     internal static void Sweep(MotifDatabase database)

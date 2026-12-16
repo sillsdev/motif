@@ -18,6 +18,7 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
@@ -185,7 +186,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
 
         var start = CliProcess.CreateStartInfo(_workerRoot, parser, false,
             "assess", project, "--words", words, "--json");
-        start.Environment[MotifSettings.TestUpdateGateNamespace] = Guid.NewGuid().ToString("N");
+        start.Environment[MotifSettings.MachineScope] = Guid.NewGuid().ToString("N");
         var result = await CliProcess.RunAsync(start);
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);

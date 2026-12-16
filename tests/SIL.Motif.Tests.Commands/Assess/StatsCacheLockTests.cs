@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Host.PanGloss;
@@ -100,15 +101,7 @@ public sealed class StatsCacheLockTests : IDisposable
     public void AReleasedLeaseLeavesNoLockFileInTheTemporaryFolder()
     {
         var directory = Path.GetDirectoryName(RunFile("cleanup"))!;
-        // The lease names a case-insensitive filesystem's directories in upper case, as Create does.
-        var leasePath = Path.GetFullPath(directory);
-        leasePath = HostPaths.Key(leasePath);
-        var identity = "machine:Global\\Motif.StatsCache." +
-            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(leasePath)));
-        var lockFolder = Environment.GetEnvironmentVariable("MOTIF_TEST_WORKER_LOCK_NAMESPACE") is { Length: > 0 } ns
-            ? Path.GetFullPath(ns) : "/tmp";
-        var lockFile = Path.Combine(lockFolder, "motif-lock-" +
-            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant());
+        var lockFile = MachineScope.GetLockPath(MachineScope.LockName(LockKind.StatsCache, directory), machineWide: true);
 
         using (var lease = StatsCacheLock.Create(directory))
         {

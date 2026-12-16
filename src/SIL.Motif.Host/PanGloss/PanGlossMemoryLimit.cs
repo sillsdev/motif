@@ -1,4 +1,5 @@
 using System.Globalization;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.PanGloss;
 

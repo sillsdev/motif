@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Store;
 
@@ -36,7 +37,7 @@ public sealed class MachineStoreTests : IDisposable
         Exception? failure = null;
         try
         {
-            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
+            scope = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
             try { registry.Record("w", Path.Combine(_root, "p.fwdata"), DateTimeOffset.UtcNow); }
             catch (Exception exception) { failure = exception; }
         }

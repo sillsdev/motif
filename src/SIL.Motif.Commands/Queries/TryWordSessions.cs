@@ -8,6 +8,7 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using System.Collections.Concurrent;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Commands.Queries;
 

@@ -276,7 +276,7 @@ public sealed class JobClaims : IJobClaimProtocol
 
     internal static WorkerMutexOwner ExecutionLock(string databasePath, string jobId)
     {
-        return WorkerMutexOwner.ForTransientRoot(MachineScope.JobExecution(databasePath, jobId));
+        return MachineScope.Lock(LockKind.JobExecution, databasePath, jobId);
     }
 
     private static string Normalize(string value) => JobTimestamp.FormatUtc(DateTimeOffset.Parse(value,

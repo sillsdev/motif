@@ -22,6 +22,7 @@ using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
@@ -284,7 +285,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         if (root is not null)
         {
-            start.Environment[MotifSettings.TestUpdateGateNamespace] = Guid.NewGuid().ToString("N");
+            start.Environment[MotifSettings.MachineScope] = Guid.NewGuid().ToString("N");
             start.Environment[MotifSettings.WorkerRoot] = root;
             start.Environment["MOTIF_TEST_WORKER_EXE"] = BuildOutput.Worker;
             start.Environment["MOTIF_PANGLOSS_EXE"] = parser;
@@ -294,7 +295,6 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         }
         start.RedirectStandardOutput = true;
         start.RedirectStandardError = true;
-        CliProcess.IsolateSlots(start);
         using var stop = new CancellationTokenSource();
         var run = TestChildren.RunAsync(start, Wait.Scaled(TimeSpan.FromMinutes(30)), stop.Token);
         var project = ProjectArgument(arguments);

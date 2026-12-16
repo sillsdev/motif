@@ -6,6 +6,7 @@ using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Ids;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Worker;
 
@@ -124,7 +125,7 @@ public sealed class ClaimedJobTests : IDisposable
         IDisposable? scope = null;
         try
         {
-            scope = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = _database.FullPath });
+            scope = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = _database.FullPath });
             using var writer = _database.OpenConnection();
             using var writeLock = writer.BeginTransaction(deferred: false);
 

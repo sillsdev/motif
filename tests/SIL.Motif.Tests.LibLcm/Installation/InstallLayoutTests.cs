@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using Xunit;

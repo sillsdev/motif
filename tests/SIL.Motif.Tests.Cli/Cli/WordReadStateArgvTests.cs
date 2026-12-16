@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
@@ -65,7 +66,6 @@ public sealed class WordReadStateArgvTests : IDisposable
         };
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = developerCommands ? "1" : null;
-        CliProcess.IsolateSlots(start);
         return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 

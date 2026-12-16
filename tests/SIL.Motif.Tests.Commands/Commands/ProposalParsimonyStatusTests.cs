@@ -19,6 +19,7 @@ using SIL.Motif.Worker.Parsimony;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -138,7 +139,7 @@ public sealed class ProposalParsimonyStatusTests : IDisposable
     public void WithoutAParserParsimonyIsNotSetUpAndTheTextGroupSaysWhyItWillNotRun()
     {
         // No parser named means the shared resolver; a configured parser that does not exist leaves it none.
-        using var none = SIL.Motif.Host.AmbientEnvironment.Push(new Dictionary<string, string?>
+        using var none = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = "/no/such/pangloss" });
         var status = Read(parser: null);
 

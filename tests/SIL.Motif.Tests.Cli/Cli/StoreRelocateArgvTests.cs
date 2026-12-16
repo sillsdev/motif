@@ -9,6 +9,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
@@ -82,7 +83,6 @@ public sealed class StoreRelocateArgvTests : IDisposable
         };
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = null;
-        CliProcess.IsolateSlots(start);
         return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 

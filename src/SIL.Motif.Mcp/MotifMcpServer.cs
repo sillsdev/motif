@@ -11,6 +11,7 @@ using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Mcp;
 

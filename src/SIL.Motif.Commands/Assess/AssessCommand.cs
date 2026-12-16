@@ -35,6 +35,7 @@ using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Commands.Assess;
 

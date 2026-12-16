@@ -45,7 +45,6 @@ public static class CliInProcess
 
     public static (int ExitCode, string Output, string Error) Run(ProcessStartInfo start, params string[] arguments)
     {
-        CliProcess.IsolateSlots(start);
         var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in start.Environment)
             environment[entry.Key] = entry.Value;

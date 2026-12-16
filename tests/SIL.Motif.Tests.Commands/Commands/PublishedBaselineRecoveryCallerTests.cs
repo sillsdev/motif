@@ -20,6 +20,7 @@ using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -349,7 +350,7 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
     private static IDisposable UseRoot(CapturedProject project) =>
         AmbientEnvironment.Push(new Dictionary<string, string?>
         {
-            [SIL.Motif.Host.MotifSettings.WorkerRoot] = ManagedRootOf(project.Baseline.FwDataPath),
+            [SIL.Motif.Contract.Settings.MotifSettings.WorkerRoot] = ManagedRootOf(project.Baseline.FwDataPath),
         });
 
     // The published path is <root>/baselines/<digest>/<file>.

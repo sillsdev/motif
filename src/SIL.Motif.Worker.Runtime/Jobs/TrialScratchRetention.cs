@@ -13,7 +13,7 @@ internal static class TrialScratchRetention
 {
     private const string RemoveMarker = ".motif-discard-scratch";
 
-    internal static WorkerMutexOwner Lock(string directory) => WorkerMutexOwner.ForRoot(MachineScope.TrialScratch(directory));
+    internal static WorkerMutexOwner Lock(string directory) => MachineScope.Lock(LockKind.TrialScratch, directory);
 
     internal static void PruneProject(MotifDatabase database, string workspaceKey, string currentJobId)
     {

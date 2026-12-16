@@ -16,6 +16,7 @@ using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Sources;
 using Xunit;
 using System.Runtime.Versioning;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Worker;
 

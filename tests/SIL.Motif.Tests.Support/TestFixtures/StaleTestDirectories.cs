@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 namespace SIL.Motif.Tests.TestFixtures;
 
 /// <summary>
@@ -20,7 +21,7 @@ public static class StaleTestDirectories
     /// <summary>The test-owned roots under the temporary directory that <see cref="SweepTemporaryRoots"/> clears.</summary>
     public static readonly string[] TemporaryRoots =
         ["SIL.Motif.Tests.Pristine", "SIL.Motif.Tests.Large", "SIL.Motif.Tests.WritingSystems", WorkerRootsFolder,
-            "SIL.Motif.Tests.WorkerLockRegistries", "SIL.Motif.Tests.CommandScratch", Path.Combine("SIL.Motif.Walkthrough", "engine"),
+            "SIL.Motif.Tests.CommandScratch", Path.Combine("SIL.Motif.Walkthrough", "engine"),
             "SIL.Motif.WalkthroughDiffs", StoredSelectionFixture.TemporaryRootFolder];
 
     /// <summary>Sweeps each of <see cref="TemporaryRoots"/>; never throws.</summary>
@@ -28,6 +29,7 @@ public static class StaleTestDirectories
     {
         foreach (var root in TemporaryRoots)
             Sweep(Path.Combine(Path.GetTempPath(), root), DateTime.UtcNow - StaleAfter);
+        Sweep(MachineScope.ScopesRoot, DateTime.UtcNow - StaleAfter);
     }
 
     /// <summary>

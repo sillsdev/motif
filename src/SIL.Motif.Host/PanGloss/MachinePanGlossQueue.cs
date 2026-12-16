@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using SIL.Motif.Host.Output;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -21,7 +22,7 @@ public enum PanGlossJobClass
 /// </summary>
 /// <remarks>
 /// The slots are machine-wide by default. Test processes can set
-/// <c>MOTIF_TEST_PAN_GLOSS_SLOT_NAMESPACE</c> to isolate their slots; child processes inherit that scope.
+/// <c>MOTIF_MACHINE_SCOPE</c> to isolate their slots; child processes inherit that scope.
 /// A <see cref="PanGlossJobClass.Batch"/> job is admitted in its queue's submission order and holds every capacity
 /// lock for its full run. A <see cref="PanGlossJobClass.Small"/> job queues apart from it and holds only the one
 /// small-lane lock, so one small job runs beside a batch and the others wait only for each other.
@@ -45,8 +46,7 @@ public sealed class MachinePanGlossQueue : IDisposable
     private bool _disposed;
 
     /// <summary>Creates a queue for the machine-wide slots, or an isolated test-process scope when configured.</summary>
-    public MachinePanGlossQueue() : this(GetDefaultSlotNames(
-        MotifSettings.Text(MotifSettings.TestPanGlossSlotNamespace)))
+    public MachinePanGlossQueue() : this(GetDefaultSlotNames(MachineScope.SlotScope))
     {
     }
 

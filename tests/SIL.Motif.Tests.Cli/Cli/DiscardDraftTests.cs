@@ -12,6 +12,7 @@ using SIL.Motif.Worker;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Commands.Catalog;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
@@ -240,7 +241,6 @@ public sealed class DiscardDraftTests : IDisposable
         };
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
-        CliProcess.IsolateSlots(start);
         return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 

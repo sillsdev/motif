@@ -92,13 +92,13 @@ public static class StatsCacheLock
     /// <summary>Creates a lease for the invocation directory.</summary>
     public static WorkerMutexOwner Create(string directory)
     {
-        return WorkerMutexOwner.ForTransientRoot(MachineScope.StatsCache(directory));
+        return MachineScope.Lock(LockKind.StatsCache, directory);
     }
 
     /// <summary>Creates a shared source reader lease or the exclusive lease used by collection.</summary>
     public static WorkerMutexOwner CreateSharedSourceLock(string directory, bool exclusive)
     {
-        return new WorkerMutexOwner(MachineScope.AssessmentSources(directory), true,
-            exclusive ? WorkerLockAccess.Exclusive : WorkerLockAccess.Shared);
+        return MachineScope.Lock(LockKind.AssessmentSources, directory,
+            access: exclusive ? WorkerLockAccess.Exclusive : WorkerLockAccess.Shared);
     }
 }

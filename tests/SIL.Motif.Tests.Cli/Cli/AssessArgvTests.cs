@@ -11,6 +11,7 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
@@ -277,7 +278,6 @@ public sealed class AssessArgvTests : IDisposable
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         if (panGlossExecutablePath is not null)
             start.Environment[PanGlossExecutable.PathVariable] = panGlossExecutablePath;
-        CliProcess.IsolateSlots(start);
         return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 }

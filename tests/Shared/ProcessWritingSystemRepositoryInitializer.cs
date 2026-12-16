@@ -2,6 +2,7 @@ using SIL.Motif.Host;
 using System.Runtime.CompilerServices;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
@@ -31,10 +32,7 @@ internal static class ProcessWritingSystemRepositoryInitializer
 
     private static void ConfigureWorkerLocks()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(MotifSettings.TestWorkerLockRegistryNamespace)))
-            Environment.SetEnvironmentVariable(MotifSettings.TestWorkerLockRegistryNamespace, ProcessIdentity.Name);
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(MotifSettings.TestWorkerLockNamespace)))
-            Environment.SetEnvironmentVariable(MotifSettings.TestWorkerLockNamespace,
-                Path.Combine(TestTempDirectory.RunRoot, "SIL.Motif.Tests.WorkerLockRegistries", ProcessIdentity.Name));
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(MotifSettings.MachineScope)))
+            Environment.SetEnvironmentVariable(MotifSettings.MachineScope, ProcessIdentity.Name);
     }
 }

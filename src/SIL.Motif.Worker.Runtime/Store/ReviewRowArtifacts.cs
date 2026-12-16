@@ -65,7 +65,7 @@ internal static class ReviewRowArtifacts
 
     internal static WorkerMutexOwner Lock(MotifDatabase database, string reportId)
     {
-        return WorkerMutexOwner.ForRoot(MachineScope.ReviewReading(database.FullPath, reportId));
+        return MachineScope.Lock(LockKind.ReviewReading, database.FullPath, reportId);
     }
 
     internal static WorkerMutexOwner Acquire(MotifDatabase database, string reportId)

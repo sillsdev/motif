@@ -1,6 +1,7 @@
 using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Worker.Jobs;
 

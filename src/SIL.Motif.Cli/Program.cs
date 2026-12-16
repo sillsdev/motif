@@ -47,6 +47,7 @@ using SIL.Motif.Worker;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Help;
 using SIL.Motif.Mcp;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Cli;
 

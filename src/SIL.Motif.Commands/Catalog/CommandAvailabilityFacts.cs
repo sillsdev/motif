@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Commands.Catalog;
 

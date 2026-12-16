@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Worker;
 

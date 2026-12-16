@@ -1,101 +1,110 @@
 using System.Diagnostics;
+using SIL.Motif.Host.PanGloss;
 
 namespace SIL.Motif.Host.LcmUtils;
 
 /// <summary>Excludes a Source index read from LibLCM startup on the same project across Motif processes.</summary>
-/// <remarks>Hold on one thread and release before loading a private copy or indexing its contents.</remarks>
+/// <remarks>Release before loading a private copy or indexing its contents.</remarks>
 internal sealed class ProjectStartupGate : IDisposable
 {
     internal static readonly AsyncLocal<Action?> WaitingForWorkerRead = new();
     private static readonly TimeSpan WaitBudget = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan CancellationInterval = TimeSpan.FromMilliseconds(50);
-    private static readonly NamedWaitHandleOptions Scope = new() { CurrentSessionOnly = false };
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(25);
+    private static readonly TimeSpan MarkerBudget = TimeSpan.FromSeconds(1);
 
-    private readonly Mutex _mutex;
-    private readonly Mutex _holderMarker;
+    private readonly WorkerMutexOwner _gate;
+    private readonly WorkerMutexOwner? _holderMarker;
 
-    private ProjectStartupGate(Mutex mutex, Mutex holderMarker)
+    private ProjectStartupGate(WorkerMutexOwner gate, WorkerMutexOwner? holderMarker)
     {
-        _mutex = mutex;
+        _gate = gate;
         _holderMarker = holderMarker;
     }
 
     internal static ProjectStartupGate? Enter(string projectPath, CancellationToken cancellationToken = default,
-        bool sourceIndex = false, bool waitForAvailability = true)
+        bool sourceIndex = false, bool waitForAvailability = true, TimeSpan? waitBudget = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (ProjectFileIdentity.Read(projectPath) is not { } identity) return null;
-        var name = identity.MutexName;
-        var mutex = new Mutex(false, name, Scope);
+        var key = identity.LockKey;
+        var gate = MachineScope.Lock(LockKind.ProjectStartup, key);
+        WorkerMutexOwner? marker = null;
         var acquired = false;
         try
         {
-            acquired = waitForAvailability ? WaitForGate(mutex, cancellationToken) : TryAcquire(mutex, TimeSpan.Zero);
+            acquired = waitForAvailability ? WaitForGate(gate, waitBudget ?? WaitBudget, cancellationToken) : gate.TryAcquire();
             cancellationToken.ThrowIfCancellationRequested();
-            if (!acquired) throw new ProjectStartupBusyException(projectPath, ReadHolderKind(name));
+            if (!acquired) throw new ProjectStartupBusyException(projectPath, ReadHolderKind(key));
             if (ProjectFileIdentity.Read(projectPath) != identity)
                 throw new ProjectStartupBusyException(projectPath, null, fileChanged: true);
 
-            // The named marker's lifetime identifies the current holder across processes.
-            var holderMarker = new Mutex(false, MachineScope.ProjectStartupMarker(name, sourceIndex), Scope);
-            return new ProjectStartupGate(mutex, holderMarker);
+            // The marker lock held for the gate's lifetime identifies the current holder across processes.
+            marker = HoldMarker(key, sourceIndex);
+            return new ProjectStartupGate(gate, marker);
         }
         catch
         {
-            try { if (acquired) mutex.ReleaseMutex(); }
-            finally { mutex.Dispose(); }
+            marker?.Dispose();
+            try { if (acquired) gate.Release(); }
+            finally { gate.Dispose(); }
             throw;
         }
     }
 
-    private static bool WaitForGate(Mutex mutex, CancellationToken cancellationToken)
+    private static WorkerMutexOwner? HoldMarker(string key, bool sourceIndex)
     {
-        if (TryAcquire(mutex, TimeSpan.Zero)) return true;
-        WaitingForWorkerRead.Value?.Invoke();
-        if (!cancellationToken.CanBeCanceled) return TryAcquire(mutex, WaitBudget);
+        var marker = MachineScope.Lock(sourceIndex ? LockKind.ProjectStartupIndexing : LockKind.ProjectStartupOpening, key);
+        // A waiter probing the marker holds it for an instant, so a brief wait keeps the holder identifiable.
+        if (PollAcquire(marker, MarkerBudget, CancellationToken.None)) return marker;
+        marker.Dispose();
+        return null;
+    }
 
+    private static bool WaitForGate(WorkerMutexOwner gate, TimeSpan budget, CancellationToken cancellationToken)
+    {
+        if (gate.TryAcquire()) return true;
+        WaitingForWorkerRead.Value?.Invoke();
+        return PollAcquire(gate, budget, cancellationToken);
+    }
+
+    private static bool PollAcquire(WorkerMutexOwner owner, TimeSpan budget, CancellationToken cancellationToken)
+    {
         var started = Stopwatch.GetTimestamp();
-        // Single-handle waits preserve named mutex support and thread ownership on Unix.
-        while (WaitBudget - Stopwatch.GetElapsedTime(started) is { Ticks: > 0 } remaining)
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (TryAcquire(mutex, remaining < CancellationInterval ? remaining : CancellationInterval)) return true;
+            if (owner.TryAcquire()) return true;
+            var remaining = budget - Stopwatch.GetElapsedTime(started);
+            if (remaining <= TimeSpan.Zero) return false;
+            // A file lock has no timed wait, so the loop polls and cancellation is noticed at each poll.
+            Thread.Sleep(remaining < PollInterval ? remaining : PollInterval);
         }
-        return false;
     }
 
-    private static bool TryAcquire(Mutex mutex, TimeSpan elapsed)
-    {
-        try { return mutex.WaitOne(elapsed); }
-        catch (AbandonedMutexException) { return true; }
-    }
-
-    private static string? ReadHolderKind(string name)
+    private static string? ReadHolderKind(string key)
     {
         try
         {
-            if (Mutex.TryOpenExisting(MachineScope.ProjectStartupMarker(name, sourceIndex: true), Scope, out var index))
-            {
-                index.Dispose();
-                return "The Source index worker";
-            }
-            if (Mutex.TryOpenExisting(MachineScope.ProjectStartupMarker(name, sourceIndex: false), Scope, out var opener))
-            {
-                opener.Dispose();
-                return "Another Motif project opener";
-            }
+            if (IsHeld(LockKind.ProjectStartupIndexing, key)) return "The Source index worker";
+            if (IsHeld(LockKind.ProjectStartupOpening, key)) return "Another Motif project opener";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         return null;
     }
 
+    private static bool IsHeld(LockKind marker, string key)
+    {
+        using var probe = MachineScope.Lock(marker, key);
+        return !probe.TryAcquire();
+    }
+
     public void Dispose()
     {
-        try { _holderMarker.Dispose(); }
+        try { _holderMarker?.Dispose(); }
         finally
         {
-            try { _mutex.ReleaseMutex(); }
-            finally { _mutex.Dispose(); }
+            try { _gate.Release(); }
+            finally { _gate.Dispose(); }
         }
     }
 }

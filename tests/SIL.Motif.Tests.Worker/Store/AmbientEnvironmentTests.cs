@@ -1,5 +1,6 @@
 using SIL.Motif.Host;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Store;
 

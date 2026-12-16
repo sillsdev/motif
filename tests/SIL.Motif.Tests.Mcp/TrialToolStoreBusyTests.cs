@@ -16,6 +16,7 @@ using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Scheduling;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Mcp;
 
@@ -70,7 +71,7 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
         var release = new ManualResetEventSlim();
         var busySeen = 0;
         JobWait.StoreBusyObserved = () => { Interlocked.Increment(ref busySeen); release.Set(); };
-        using var shortTimeout = SIL.Motif.Host.AmbientEnvironment.Push(
+        using var shortTimeout = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(
             new Dictionary<string, string?> { ["MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR"] = databasePath });
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var holder = Task.Run(() =>

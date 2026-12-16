@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Commands;
 

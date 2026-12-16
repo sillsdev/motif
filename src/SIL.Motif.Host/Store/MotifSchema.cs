@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.Store;
 

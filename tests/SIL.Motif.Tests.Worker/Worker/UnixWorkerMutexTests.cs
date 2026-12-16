@@ -4,6 +4,7 @@ using System.Diagnostics;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Worker;
 
@@ -22,14 +23,13 @@ public sealed class UnixWorkerMutexTests
     private const string ReadyPathVariable = "MOTIF_UNIX_WORKER_LOCK_TEST_READY";
     private const string StartPathVariable = "MOTIF_UNIX_WORKER_LOCK_TEST_START";
     private const string OccupancyPathVariable = "MOTIF_UNIX_WORKER_LOCK_TEST_OCCUPANCY";
-    private const string ClearRegistryNamespaceVariable = "MOTIF_UNIX_WORKER_LOCK_TEST_CLEAR_REGISTRY_NAMESPACE";
     private const string IterationsVariable = "MOTIF_UNIX_WORKER_LOCK_TEST_ITERATIONS";
 
     [Fact]
     public void TestLocksLiveUnderTheSweptNamespace()
     {
         var path = MachineScope.GetLockPath("test-" + Guid.NewGuid().ToString("N"), machineWide: true);
-        Assert.Contains(Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.WorkerLockRegistries"), path,
+        Assert.Contains(MachineScope.ScopesRoot, path,
             StringComparison.Ordinal);
     }
 
@@ -110,12 +110,10 @@ public sealed class UnixWorkerMutexTests
     }
 
     [UnixWorkerLockFact]
-    public async Task ProcessesWithDifferentRegistriesCanReacquireOneLockFile()
+    public async Task ProcessesCanReacquireOneLockFile()
     {
         if (Environment.GetEnvironmentVariable(LockNameVariable) is { Length: > 0 } childLockName)
         {
-            if (Environment.GetEnvironmentVariable(ClearRegistryNamespaceVariable) == "1")
-                Environment.SetEnvironmentVariable(MotifSettings.TestWorkerLockRegistryNamespace, null);
             await RunLockStressWorkerAsync(childLockName,
                 Environment.GetEnvironmentVariable(ReadyPathVariable)!,
                 Environment.GetEnvironmentVariable(StartPathVariable)!);
@@ -138,14 +136,11 @@ public sealed class UnixWorkerMutexTests
             for (var index = 0; index < childCount; index++)
             {
                 var childStart = TestChildren.DotnetTestStartInfo(projectPath,
-                    "FullyQualifiedName=SIL.Motif.Tests.Worker.UnixWorkerMutexTests.ProcessesWithDifferentRegistriesCanReacquireOneLockFile");
+                    "FullyQualifiedName=SIL.Motif.Tests.Worker.UnixWorkerMutexTests.ProcessesCanReacquireOneLockFile");
                 childStart.Environment[LockNameVariable] = lockName;
                 childStart.Environment[ReadyPathVariable] = Path.Combine(scratch, $"ready-{index}");
                 childStart.Environment[StartPathVariable] = startPath;
                 childStart.Environment[IterationsVariable] = iterations.ToString();
-                if (index == childCount - 1 &&
-                    Environment.GetEnvironmentVariable(ClearRegistryNamespaceVariable) != "0")
-                    childStart.Environment[ClearRegistryNamespaceVariable] = "1";
 
                 var child = TestChildren.Start(childStart);
                 children.Add((child, child.Output, child.Error));

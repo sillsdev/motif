@@ -23,6 +23,7 @@ using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.AppliedLog;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Commands;
 

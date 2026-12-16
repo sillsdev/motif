@@ -46,6 +46,7 @@ using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.LCModel;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Commands;
 

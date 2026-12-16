@@ -14,7 +14,7 @@ public sealed class BaselineOwnerNameTests
     public void TwoSpellingsOfOneBaselineRootShareAPublicationLockOnlyWhereCaseIsIgnored(string platform, bool shared)
     {
         using var _ = HostPaths.Pretend(OSPlatform.Create(platform.ToUpperInvariant()));
-        Assert.Equal(shared, MachineScope.BaselinePublication("/Data/Baselines") ==
-            MachineScope.BaselinePublication("/data/BASELINES"));
+        Assert.Equal(shared, MachineScope.LockName(LockKind.BaselinePublication, "/Data/Baselines") ==
+            MachineScope.LockName(LockKind.BaselinePublication, "/data/BASELINES"));
     }
 }

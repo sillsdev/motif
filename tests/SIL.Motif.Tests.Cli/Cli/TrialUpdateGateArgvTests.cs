@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Installation;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
@@ -23,7 +24,9 @@ public sealed class TrialUpdateGateArgvTests
     public async Task ATrialRefusedDuringAnUpdateExitsThreeAndKeepsItsCode()
     {
         var gateNamespace = Guid.NewGuid().ToString("N");
-        using var update = MotifUpdateGate.TryAcquireForUpdate("SIL.Motif.UpdateActivity.Test." + gateNamespace);
+        // The gate's lock file lives in the machine scope, so the CLI child must run in the same one.
+        using var scope = AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.MachineScope] = gateNamespace });
+        using var update = MotifUpdateGate.TryAcquireForUpdate();
         Assert.NotNull(update);
 
         var start = new ProcessStartInfo(BuildOutput.Cli)
@@ -34,7 +37,7 @@ public sealed class TrialUpdateGateArgvTests
         };
         foreach (var argument in new[] { "trial", "--project", "missing.fwdata", "proposal/one", "--json" })
             start.ArgumentList.Add(argument);
-        start.Environment[MotifSettings.TestUpdateGateNamespace] = gateNamespace;
+        start.Environment[MotifSettings.MachineScope] = gateNamespace;
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();

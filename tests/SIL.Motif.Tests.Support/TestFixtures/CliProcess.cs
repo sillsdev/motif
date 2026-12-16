@@ -7,6 +7,7 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
@@ -35,21 +36,7 @@ public static class CliProcess
         if (developerCommands)
             start.Environment[MotifSettings.DeveloperCommands] = "1";
         start.Environment.Remove("FAKE_PANGLOSS_BEHAVIOUR_PATH");
-        IsolateSlots(start);
         return start;
-    }
-
-    /// <summary>
-    /// Gives this one CLI run its own PanGloss slot namespace, so no parallel test's parse makes it print a wait notice;
-    /// a start that already names a different namespace keeps it.
-    /// </summary>
-    public static void IsolateSlots(ProcessStartInfo start)
-    {
-        var inherited = Environment.GetEnvironmentVariable(MotifSettings.TestPanGlossSlotNamespace);
-        if (start.Environment.TryGetValue(MotifSettings.TestPanGlossSlotNamespace, out var named) && named != inherited)
-            return;
-        start.Environment[MotifSettings.TestPanGlossSlotNamespace] =
-            inherited + "-" + Guid.NewGuid().ToString("N")[..12];
     }
 
     public static Task<CliProcessResult> RunAsync(
@@ -67,7 +54,6 @@ public static class CliProcess
 
     private static Task<CliProcessResult> RunStartedAsync(ProcessStartInfo start)
     {
-        IsolateSlots(start);
         return TestChildren.RunAsync(start, Timeout);
     }
 
@@ -91,7 +77,6 @@ public static class CliProcess
         start.Environment[RunnerOptions.IdleVariable] = "1";
         start.Environment.Remove(MotifSettings.DeveloperCommands);
         start.Environment.Remove(CommandSurfacePolicy.AutonomousEnvironmentVariable);
-        IsolateSlots(start);
         return start;
     }
 
@@ -100,7 +85,6 @@ public static class CliProcess
     /// <returns>The process exit code, standard output, and standard error.</returns>
     public static async Task<(int ExitCode, string Output, string Error)> RunAsync(ProcessStartInfo start)
     {
-        IsolateSlots(start);
         var run = await TestChildren.RunAsync(start, Timeout);
         return (run.ExitCode, run.Output, run.Error);
     }

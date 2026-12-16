@@ -12,6 +12,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.LCModel.Utils;
 using SIL.WritingSystems;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.LcmUtils;
 

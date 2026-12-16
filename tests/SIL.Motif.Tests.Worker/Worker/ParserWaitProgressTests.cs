@@ -10,6 +10,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Worker;
 
@@ -534,8 +535,7 @@ public sealed class ParserWaitProgressTests : IDisposable
 
     private static string[] UniqueSlotNames(string purpose)
     {
-        var namespaceName = Environment.GetEnvironmentVariable(MotifSettings.TestPanGlossSlotNamespace)
-            ?? "unscoped";
+        var namespaceName = MachineScope.Name ?? "unscoped";
         var suffix = Guid.NewGuid().ToString("N");
         var prefix = $"Global\\MotifPanGlossSlot-{namespaceName}-parser-wait-{purpose}-{suffix}";
         return [$"{prefix}-0", $"{prefix}-1"];

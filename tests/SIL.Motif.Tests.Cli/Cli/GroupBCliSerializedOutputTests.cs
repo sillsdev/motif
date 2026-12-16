@@ -9,6 +9,7 @@ using SIL.Motif.Tests.Scripture.Fixtures;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 

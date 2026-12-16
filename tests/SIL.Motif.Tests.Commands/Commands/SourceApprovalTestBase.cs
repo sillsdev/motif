@@ -20,6 +20,7 @@ using SIL.Motif.Scripture;
 using SIL.Motif.Tests.QueryScale;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Commands;
 
