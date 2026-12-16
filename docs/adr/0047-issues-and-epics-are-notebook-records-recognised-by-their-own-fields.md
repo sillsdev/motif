@@ -24,6 +24,10 @@ A record is an issue when its `MotifIssueNumber` field is filled. A person can r
 
 The merge works per field, so a status change and a move are separate fields: `MotifIssueNumber`, `MotifIssueStatus`, `MotifIssueParent`, `MotifIssuePos` and `MotifIssueData` (machine-written scope, words, links, labels, closure text and author). They are String fields on `RnGenericRec`, listed in one place in code (`MotifIssueSchema`).
 
+### D3a. The data block and the position have one format
+
+`MotifIssueData` is one String field holding `key: value` lines. A line break is `\n`, `\r\n`, `\r`, U+2028 or U+2029 (FieldWorks stores a typed break as U+2028). A key is lower-case ASCII `[a-z][a-z0-9-]*` from a fixed list in `MotifIssueData.Keys`. A value is one line, may contain `: `, and has its leading and trailing spaces trimmed. Multi-line text (the description, the closure paragraph) lives in the record's own fields, never in the data. An empty block, a line without a key, an unknown key or a repeated key refuses that record's data by name and keeps its raw text; nothing is repaired. `MotifIssuePos` is an integer, compared as a number; text that is not an integer counts as a missing position and keeps its raw text.
+
 ### D4. `project initialize` creates them
 
 Through its definition-only path (ADR 0003 D7, D8: FLEx closed, recovery copy, proof) it creates the fields, the Notebook and its record types list if an old project has none, and the issue record type. It is safe to run again and on a project where another machine already created them.

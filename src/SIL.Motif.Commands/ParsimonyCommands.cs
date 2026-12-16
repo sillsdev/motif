@@ -21,6 +21,7 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
+using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Projection;
 using SIL.Motif.Worker.Baselines;
@@ -709,6 +710,8 @@ public static class ParsimonyCommands
                 {
                     foreach (var possibility in possibilities)
                     {
+                        // Issue records are not judgment records, so their type is not a choice here.
+                        if (possibility.Guid == MotifIssueSchema.RecordTypeGuid) continue;
                         var name = WritingSystemTextReader.BestAnalysis(cache, possibility.Name).Text;
                         result.Add(new NotebookRecordType(CanonicalId.FromGuid(possibility.Guid).Value,
                             string.IsNullOrWhiteSpace(name) ? "(unnamed record type)" : name));
