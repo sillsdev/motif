@@ -140,10 +140,8 @@ public static class ProjectSidecarFolders
 
     private static DateTime NewestWrite(string directory)
     {
-        var newest = Directory.GetLastWriteTimeUtc(directory);
-        foreach (var file in SafeEnumerate(() => new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.AllDirectories)))
-            if (file.LastWriteTimeUtc > newest) newest = file.LastWriteTimeUtc;
-        return newest;
+        var files = SafeEnumerate(() => new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.AllDirectories)).ToArray();
+        return files.Length == 0 ? Directory.GetLastWriteTimeUtc(directory) : files.Max(file => file.LastWriteTimeUtc);
     }
 
     private static IEnumerable<T> SafeEnumerate<T>(Func<IEnumerable<T>> source)

@@ -47,7 +47,7 @@ public sealed class ProjectSidecarFoldersTests : IDisposable
     public void ReadingsAndWordListsNoRowNamesAreListedAndRemovedAndTheRestStay()
     {
         Exec("PRAGMA foreign_keys = OFF;");
-        using (var connection = new SqliteConnection("Data Source=" + _database.FullPath + ";Pooling=False"))
+        using (var connection = new SqliteConnection("Data Source=" + _database.FullPath + ";Pooling=False;Foreign Keys=False"))
         {
             connection.Open();
             using var command = connection.CreateCommand();

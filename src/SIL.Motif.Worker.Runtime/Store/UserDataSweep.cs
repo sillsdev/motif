@@ -108,8 +108,7 @@ public sealed class UserDataSweep
 
     private const string TerminalStatuses = "('applied', 'rejected', 'superseded', 'withdrawn')";
 
-    // History that cites a file without needing its bytes (ADR 0023 D11): a Receipt, and a closed Proposal's record.
-    // It still holds runs, which the Assessment retention releases; it does not hold a source or a Baseline.
+    // Receipts and closed Proposals only cite files, so they hold runs but not sources or Baselines.
     private static readonly Dictionary<string, string> HistoricalSql = new(StringComparer.Ordinal)
     {
         ["Receipts"] = "1",
@@ -683,7 +682,7 @@ public sealed class UserDataSweep
 
         internal bool AnyBlock => Blocked.Count > 0 || Unattributable is not null;
 
-        // Why an entry cannot go: an entry with known owners waits only on those stores; any other entry waits on every store.
+        // Known owners are the only stores an entry waits on; any other entry waits on every store.
         internal string? RefusalFor(IReadOnlyList<string>? owners)
         {
             if (owners is null)

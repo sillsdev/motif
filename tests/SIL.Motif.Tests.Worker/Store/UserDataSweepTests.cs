@@ -977,7 +977,7 @@ public sealed class UserDataSweepTests : IDisposable
 
     private static void Exec(string store, string sql, params (string Name, object Value)[] parameters)
     {
-        using var connection = new SqliteConnection("Data Source=" + store + ";Pooling=False");
+        using var connection = new SqliteConnection("Data Source=" + store + ";Pooling=False;Foreign Keys=False");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;

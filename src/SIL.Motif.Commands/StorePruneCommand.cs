@@ -382,7 +382,7 @@ public static class StorePruneCommand
             rows.SourceCandidates ?? [], cancellationToken);
         // The closed Proposal's evidence is gone, so the Baselines it held back may now go too.
         var current = new SIL.Motif.Worker.Baselines.BaselineRepository(database)
-            .GetLatestCaptured(ProjectWorkspaceKey.Compute(project))?.Token.BundleDigest;
+            .GetLatestCaptured(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(project))?.Token.BundleDigest;
         if (current is not null)
             UserDataSweep.ReleaseSupersededBaselines(releaseRoot, database.FullPath, current, cancellationToken, out _);
         return new SupersededRelease(rows.Removed, files.Reclaimed.Pruned, sources);
