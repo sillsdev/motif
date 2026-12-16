@@ -126,7 +126,7 @@ public sealed class HandAnalysisLexiconSeededTests : IDisposable
                 reference.Guid, first.MorphoSyntaxAnalysesOC.Select(m => m.Guid).ToArray(),
                 s.GetInstance<IMoFormRepository>().AllInstances().Where(f => f.Form.get_String(vern).Text == "dup").Select(f => f.Guid).ToArray());
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var vernWs = cache.DefaultVernWs;
         rich = rich with
         {

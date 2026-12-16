@@ -45,7 +45,7 @@ public sealed class RealParserDerivationalFromStemNameTests(PristineProjectFixtu
         var msa = Created(created, LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         names[Created(created, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "pag";
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -53,11 +53,11 @@ public sealed class RealParserDerivationalFromStemNameTests(PristineProjectFixtu
 
         ApplyOps(cache, EditDerivationalAffixRestrictionComposer.Build(cache, new(msa, FromStemName: imprt)));
         Assert.Equal(imprt.ToGuid(), Get<IMoDerivAffMsa>(cache, msa).FromStemNameRA!.Guid);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var withName = (await Readings(tracer, path, "pagkaun", names), await Readings(tracer, path, "paglilit", names));
 
         ApplyOps(cache, EditDerivationalAffixRestrictionComposer.Build(cache, new(msa, ClearFromStemName: true)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var cleared = (await Readings(tracer, path, "pagkaun", names), await Readings(tracer, path, "paglilit", names));
 
         Assert.Equal(["pag+lilit"], withoutName.Item2);

@@ -37,7 +37,7 @@ public sealed class TraceFailureProjectTests(PristineProjectFixture pristine, IT
                 foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().ToArray())
                     entry.Delete();
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             project = cache.ProjectId.Path;
         }
         var captured = BaselineCaptureCommand.Capture(new(project), _root);
@@ -65,7 +65,7 @@ public sealed class TraceFailureProjectTests(PristineProjectFixture pristine, IT
         using (var cache = pristine.NewScratch())
         {
             Seed(cache);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             project = cache.ProjectId.Path;
         }
         var captured = BaselineCaptureCommand.Capture(new(project), _root);

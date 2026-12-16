@@ -29,7 +29,7 @@ public sealed class ComposeAllomorphRequiredFeaturesTests(PristineProjectFixture
             foreach (var operation in operations)
                 OperationHandlerRegistry.Resolve(operation.Kind, "allomorph CLI fixture").ApplyAndCaptureEffect(cache, operation, []);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var form = operations.Single(operation => operation.Kind == LexEntryLexemeFormOperationKinds.CreateLexemeForm).EntityId!.Value;
         var path = cache.ProjectId.Path;
         cache.Dispose();

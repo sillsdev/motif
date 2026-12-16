@@ -23,7 +23,7 @@ public sealed class SetCharacterClassDraftTests(PristineProjectFixture pristine)
         string tag;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
             tag = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
         }

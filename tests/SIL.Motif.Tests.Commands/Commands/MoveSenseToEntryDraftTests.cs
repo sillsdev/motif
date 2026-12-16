@@ -60,7 +60,7 @@ public sealed class MoveSenseToEntryDraftTests(PristineProjectFixture pristine)
                 senses.Add(sense.Guid);
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "split-ayu";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Split ayu")).Succeeded);
         var morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;

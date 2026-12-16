@@ -36,7 +36,7 @@ public sealed class AuthorLexicalEntryParserTests(PristineProjectFixture pristin
                 new AuthorAffixSlotIntent(category, "Synthetic plural", ws, true))), PartOfSpeechAffixSlotsOperationKinds.Create);
             Apply(cache, AuthorAffixTemplateComposer.Build(cache,
                 new AuthorAffixTemplateIntent(category, "Synthetic noun template", ws, [], [slot], true)));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             using (var baselineInvoker = new PanGlossInvoker())
             {
                 var before = await new PanGlossTracer(baselineInvoker).TraceAsync(cache.ProjectId.Path, "mama",
@@ -48,7 +48,7 @@ public sealed class AuthorLexicalEntryParserTests(PristineProjectFixture pristin
             Add("s", MoMorphTypeTags.kguidMorphSuffix, "PL", new(LexicalEntryMsaKind.Inflectional, category, Slots: [slot]));
             Add("n", MoMorphTypeTags.kguidMorphPrefix, "DERIV", new(LexicalEntryMsaKind.Derivational, category, derived));
             Add("t", MoMorphTypeTags.kguidMorphPrefix, "UNC", new(LexicalEntryMsaKind.Unclassified, category));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             projectPath = cache.ProjectId.Path;
 
             void Add(string form, Guid morphType, string gloss, LexicalEntryMsa msa)

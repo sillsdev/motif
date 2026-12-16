@@ -232,7 +232,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
             category.AffixSlotsOC.Add(slot);
             slot.Name.set_String(cache.DefaultAnalWs, "slot");
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new(cache.ProjectId.Path, CanonicalId.FromGuid(slot.Guid).Value, slot.Guid);
     }
 
@@ -321,7 +321,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
                 OperationHandlerRegistry.Resolve(operation.Kind, "compose command fixture")
                     .ApplyAndCaptureEffect(cache, operation, []);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new(cache.ProjectId.Path,
             CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexSenseRepository>()
                 .GetObject(pristine.Seed.FirstSenseId).MorphoSyntaxAnalysisRA.Guid).Value,

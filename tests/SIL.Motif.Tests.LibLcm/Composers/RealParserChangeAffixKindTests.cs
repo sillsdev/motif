@@ -41,19 +41,19 @@ public sealed class RealParserChangeAffixKindTests(PristineProjectFixture pristi
         var info = Created(created, LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         names[Created(created, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "red";
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
         Assert.Equal(["red+kaun"], await Readings(tracer, path, "kaunkaun", names));
 
         info = Flip(cache, new ChangeAffixKindIntent(info, LexicalEntryMsaKind.Inflectional, Slots: [slot]));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Equal([slot.ToGuid()], Get<IMoInflAffMsa>(cache, info).SlotsRC.Select(item => item.Guid));
         Assert.Equal(["red+kaun"], await Readings(tracer, path, "kaunkaun", names));
 
         info = Flip(cache, new ChangeAffixKindIntent(info, LexicalEntryMsaKind.Derivational));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.IsAssignableFrom<IMoDerivAffMsa>(Get<IMoMorphSynAnalysis>(cache, info));
         Assert.Equal(["red+kaun"], await Readings(tracer, path, "kaunkaun", names));
     }
@@ -81,7 +81,7 @@ public sealed class RealParserChangeAffixKindTests(PristineProjectFixture pristi
         var info = Created(prefix, LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         names[Created(prefix, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "mi";
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -90,18 +90,18 @@ public sealed class RealParserChangeAffixKindTests(PristineProjectFixture pristi
 
         var rule = Created(ApplyOps(cache, AuthorAdhocProhibitionComposer.Build(cache,
             new("morpheme", info, [banned.Msa], "anywhere"))), AdhocProhibitionCreateOperationKinds.Create);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Empty(await Readings(tracer, path, "mikaun", names));
         Assert.Equal(["mi+pagi"], await Readings(tracer, path, "mipagi", names));
 
         info = Flip(cache, new ChangeAffixKindIntent(info, LexicalEntryMsaKind.Inflectional, Slots: [slot]));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Equal(info.ToGuid(), Get<IMoMorphAdhocProhib>(cache, rule).FirstMorphemeRA.Guid);
         Assert.Empty(await Readings(tracer, path, "mikaun", names));
         Assert.Equal(["mi+pagi"], await Readings(tracer, path, "mipagi", names));
 
         info = Flip(cache, new ChangeAffixKindIntent(info, LexicalEntryMsaKind.Derivational));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Equal(info.ToGuid(), Get<IMoMorphAdhocProhib>(cache, rule).FirstMorphemeRA.Guid);
         Assert.Empty(await Readings(tracer, path, "mikaun", names));
         Assert.Equal(["mi+pagi"], await Readings(tracer, path, "mipagi", names));

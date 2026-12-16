@@ -64,7 +64,7 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
             var segment = cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(seeded.SecondSegmentId);
             segment.AnalysesRS.Add(duplicate);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         Assert.True(Build(cache));
         var rows = new SourceIndexRepository(_database!)
@@ -145,7 +145,7 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
         var first = SeededProject.SeedText(cache, pristine.Seed);
         var second = SeededProject.SeedText(cache, pristine.Seed);
         var both = new[] { first.TextId.ToString("D"), second.TextId.ToString("D") }.Order().ToArray();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         Assert.Equal(new string[0], BuildCounting(cache));
         var baseline = Dump(_database!);
@@ -161,7 +161,7 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
                 .Create(TsStringUtils.MakeString("motifaddedword", vern));
             cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(second.SecondSegmentId).AnalysesRS.Add(added);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         Assert.Equal([first.TextId.ToString("D")], BuildCounting(cache));
         var afterAdd = Dump(_database!);
@@ -174,7 +174,7 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(first.AnalysedWordformId)
                 .Form.set_String(vern, "motifchangedword"));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         Assert.Equal([second.TextId.ToString("D")], BuildCounting(cache));
         var afterEdit = Dump(_database!);
@@ -188,7 +188,7 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
         using var cache = pristine.NewScratch();
         var first = SeededProject.SeedText(cache, pristine.Seed);
         var second = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         var events = new List<string>();
         FieldWorksTextsIndex.TextRead.Value = id => events.Add("read " + id);
@@ -210,12 +210,12 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
         using var cache = pristine.NewScratch();
         var first = SeededProject.SeedText(cache, pristine.Seed);
         var second = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         Assert.True(Build(cache));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(second.TextId).Delete());
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         Assert.Equal([first.TextId.ToString("D")], BuildCounting(cache));
         var afterDelete = Dump(_database!);
@@ -223,7 +223,7 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
         Assert.Equal(afterDelete, FullRebuildDump(cache));
 
         var third = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         Assert.Equal([first.TextId.ToString("D")], BuildCounting(cache));
         var afterAdd = Dump(_database!);
@@ -237,7 +237,7 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
         using var cache = pristine.NewScratch();
         SeededProject.SeedText(cache, pristine.Seed);
         SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         Assert.True(Build(cache));
         var reused = new List<string>();
@@ -259,7 +259,7 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
         using var cache = pristine.NewScratch();
         var first = SeededProject.SeedText(cache, pristine.Seed);
         var second = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         Assert.True(Build(cache));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -271,7 +271,7 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
             from.AnalysesRS.Clear();
             foreach (var item in moved) into.AnalysesRS.Add(item);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         Assert.Equal([first.TextId.ToString("D")], BuildCounting(cache));
         Assert.Equal(Dump(_database!), FullRebuildDump(cache));
@@ -325,7 +325,7 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
     {
         var cache = pristine.NewScratch();
         seeded = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Open(cache);
         return cache;
     }

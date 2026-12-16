@@ -55,7 +55,7 @@ public sealed class AuthorAffixProcessConformanceTests : IDisposable
         };
         var proposal = Proposal(AuthorAffixProcessComposer.Build(_cache, intent));
         ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "affix-core-parser-tests");
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var importedPath = Path.Combine(Path.GetDirectoryName(_cache.ProjectId.Path)!, "authored-affix-process.json");
         using var invoker = new PanGlossInvoker();
         var outcome = await invoker.RunAsync(new PanGlossRequest.Import(_cache.ProjectId.Path, importedPath),

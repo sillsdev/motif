@@ -40,7 +40,7 @@ public sealed class RewriteLexemeFormParserTests(PristineProjectFixture pristine
                 TsStringUtils.MakeString("ba\u0301go", ws), "gloss", new SandboxGenericMSA { MsaType = MsaType.kStem });
         });
         RealParserProject.PrepareForParsing(_cache, "b", "a", "g", "o");
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         using var invoker = new PanGlossInvoker();
         Assert.Equal(WordOutcome.NoAnalysis, (await ParseAsync(invoker, "bago"))["bago"]);
@@ -49,7 +49,7 @@ public sealed class RewriteLexemeFormParserTests(PristineProjectFixture pristine
             [new(CanonicalId.FromGuid(entry.Guid), _cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id,
                 "ba\u0301go", null)], SetEmptyCitationForm: true, FoldStressMarks: true);
         SoundSystemComposerTests.Execute(_cache, RewriteLexemeFormComposer.Build(_cache, intent));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         Assert.Equal(WordOutcome.Analysed, (await ParseAsync(invoker, "bago"))["bago"]);
     }

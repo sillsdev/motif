@@ -130,7 +130,7 @@ public sealed class SameProjectApplyConcurrencyTests(PristineProjectFixture pris
             wordform.SpellingStatus = 0;
             wordformId = wordform.Guid;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return (cache.ProjectId.Path, wordformId);
     }
 }

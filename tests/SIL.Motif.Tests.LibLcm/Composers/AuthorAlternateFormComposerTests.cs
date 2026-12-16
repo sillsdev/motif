@@ -119,7 +119,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
         Assert.Equal(entries, _cache.LangProject.LexDbOA.Entries.Count());
 
         var digest = BaselineSemanticDigest.Compute(_cache);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         var reloaded = Assert.IsAssignableFrom<IMoAffixAllomorph>(Assert.Single(Get<ILexEntry>(reopened, entry).AlternateFormsOS));
         Assert.Equal([class12.ToGuid()], reloaded.InflectionClassesRC.Select(item => item.Guid));
@@ -829,7 +829,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
         ApplyOps(_cache, operations);
         Assert.Equal([firstId.ToGuid(), operations[0].EntityId!.Value.ToGuid()],
             Get<ILexEntry>(_cache, entry).AlternateFormsOS.Select(form => form.Guid));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         Assert.Equal([firstId.ToGuid(), operations[0].EntityId!.Value.ToGuid()],
             Get<ILexEntry>(reopened, entry).AlternateFormsOS.Select(form => form.Guid));

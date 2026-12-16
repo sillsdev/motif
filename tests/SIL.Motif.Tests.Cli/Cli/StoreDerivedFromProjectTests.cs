@@ -37,7 +37,7 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
         using (var scratch = pristine.NewScratch())
         {
             SeededGdrs.Seed(scratch);
-            new FwDataProjectLoader().Save(scratch);
+            new FwDataProjectLoader().SavePrivate(scratch);
             var source = Path.GetDirectoryName(scratch.ProjectId.Path)!;
             foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
                 Directory.CreateDirectory(Path.Combine(_projectDir, Path.GetRelativePath(source, directory)));

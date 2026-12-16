@@ -377,7 +377,7 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
         using (var scratch = _pristine.NewScratch())
         {
             seed = SeededProject.SeedText(scratch, _pristine.Seed);
-            new FwDataProjectLoader().Save(scratch);
+            new FwDataProjectLoader().SavePrivate(scratch);
             path = scratch.ProjectId.Path;
         }
 

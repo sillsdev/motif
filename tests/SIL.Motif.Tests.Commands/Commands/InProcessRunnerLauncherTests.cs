@@ -27,7 +27,7 @@ public sealed class InProcessRunnerLauncherTests(PristineProjectFixture pristine
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("held-trial", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
         var directory = Path.GetDirectoryName(path)!;
         var root = Path.Combine(directory, "in-process-root");
         var heartbeat = Path.Combine(directory, "held-trial-heartbeat");

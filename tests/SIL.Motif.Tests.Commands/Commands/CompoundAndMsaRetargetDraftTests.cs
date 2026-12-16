@@ -56,7 +56,7 @@ public sealed class CompoundAndMsaRetargetDraftTests(PristineProjectFixture pris
             affix = CanonicalId.FromGuid(infl.Guid).Value;
         });
         SeededGdrs.Seed(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new(cache.ProjectId.Path, rule, noun, verb, affix);
     }
 

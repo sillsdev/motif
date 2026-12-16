@@ -41,7 +41,7 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
         var projectPath = cache.ProjectId.Path;
         var analysisWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var vernacularWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
 
         using var invoker = new PanGlossInvoker();

@@ -131,7 +131,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
             data.EnvironmentsOS.Add(environment);
             environment.StringRepresentation = TsStringUtils.MakeString("/ k a _ #", fromWs);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
         Assert.True(ProposalCommands.New(new(path, version, "route", "Switch to Latin")).Succeeded);

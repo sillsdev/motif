@@ -77,7 +77,7 @@ public sealed class FwHandAnalysisIndexTests : IDisposable, IHandAnalysisProject
         return analysis;
     }
 
-    private void Save() => new FwDataProjectLoader().Save(_cache);
+    private void Save() => new FwDataProjectLoader().SavePrivate(_cache);
 
     private FwHandAnalysisIndex Index() => new(this);
 

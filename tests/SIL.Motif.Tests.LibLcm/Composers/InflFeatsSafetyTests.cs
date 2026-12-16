@@ -84,7 +84,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         if (scenario == "duplicate-feature")
             selection = selection.Concat(Selection(create.EntityId.Value, feature, values[0])).ToArray();
         var proposal = Proposal(selection);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var before = BaselineSemanticDigest.Compute(_cache);
         Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(_cache, proposal));
         Assert.Empty(nativeStructure.FeatureSpecsOC);
@@ -127,7 +127,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         Assert.Null(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA);
         Assert.Equal(3, dryRun.ExpectedEffects.Count);
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-only-tests");
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         var structure = Get<IMoInflAffMsa>(reopened, msa).InflFeatsOA!;
         var spec = Assert.IsAssignableFrom<IFsClosedValue>(Assert.Single(structure.FeatureSpecsOC));

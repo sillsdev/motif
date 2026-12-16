@@ -46,7 +46,7 @@ public sealed class GuideDecideBatchCliTests(PristineProjectFixture pristine) : 
                     style.Type = StyleType.kstParagraph;
                 }
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);

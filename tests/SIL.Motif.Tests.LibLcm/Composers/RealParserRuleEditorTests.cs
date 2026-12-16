@@ -131,7 +131,7 @@ public sealed class RealParserRuleEditorTests(PristineProjectFixture pristine, I
         return readings;
     }
 
-    private static void Save(Chain chain) => new FwDataProjectLoader().Save(chain.Cache);
+    private static void Save(Chain chain) => new FwDataProjectLoader().SavePrivate(chain.Cache);
 
     [RealParserFact]
     public async Task TheNasalChainParsesOnlyOnceTheRulesAreInTheRightOrderAndStopsWhenARuleIsDisabled()

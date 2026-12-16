@@ -78,7 +78,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
             sense.MorphoSyntaxAnalysisRA = msa;
             sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss");
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
         var read = RecordFileReader.Read(exporter.Export(entryId).Text!, schema.Schema, exporter.CreateReadOptions());

@@ -71,7 +71,7 @@ public sealed class RealParserMultiItemRuleTests(PristineProjectFixture pristine
         var category = AddCategory(cache, "Synthetic word");
         var form = AddStem(cache, stem, category).Form;
         var unmodified = (unchanged ?? []).Select(word => (Word: word, Form: AddStem(cache, word, category).Form)).ToArray();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         Assert.Empty(await Readings(surface));
@@ -89,7 +89,7 @@ public sealed class RealParserMultiItemRuleTests(PristineProjectFixture pristine
             direction, input.Select(Item).ToArray(), replacement.Select(Item).ToArray(),
             (left ?? []).Select(letter => new EnvironmentContext(Phoneme: Phoneme(letter))).ToArray(),
             (right ?? []).Select(letter => new EnvironmentContext(Phoneme: Phoneme(letter))).ToArray())));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal([form.Value], await Readings(surface));
         foreach (var word in alsoAccepted ?? []) Assert.Equal([form.Value], await Readings(word));

@@ -25,7 +25,7 @@ public sealed class WalkthroughProject : IDisposable
                 .GetObject(Seed.FirstEntryId).MorphoSyntaxAnalysesOC.Single().Guid;
             RealParserProject.PrepareForParsing(
                 cache, "m", "o", "t", "i", "f", "a", "n", "l", "y", "s", "e", "d", "u", "b");
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             FwDataPath = cache.ProjectId.Path;
         }
         finally

@@ -30,7 +30,7 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         var (vernacular, analysis) = Writing(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "both-new";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Forbid a split")).Succeeded);
         var one = Author(path, draft, "pamil", vernacular, analysis);
@@ -72,7 +72,7 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         var (vernacular, analysis) = Writing(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "dup", "Duplicate")).Succeeded);
         var one = Author(path, "dup", "a", vernacular, analysis);
         var two = Author(path, "dup", "b", vernacular, analysis);
@@ -92,7 +92,7 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         var (vernacular, analysis) = Writing(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "any-of", "Forbid a set")).Succeeded);
         var first = Author(path, "any-of", "pa", vernacular, analysis);
         var one = Author(path, "any-of", "bago", vernacular, analysis);

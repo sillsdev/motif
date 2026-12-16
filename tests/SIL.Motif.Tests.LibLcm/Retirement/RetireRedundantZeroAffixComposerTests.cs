@@ -365,7 +365,7 @@ public sealed class RetireRedundantZeroAffixComposerTests(PristineProjectFixture
             entryId = fixture.Entry.Guid;
             msaId = fixture.Msa.Guid;
             slotId = fixture.Slot.Guid;
-            new FwDataProjectLoader().Save(authored);
+            new FwDataProjectLoader().SavePrivate(authored);
         }
         var cache = new FwDataProjectLoader().LoadPrivateCache(path);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
@@ -508,7 +508,7 @@ public sealed class RetireRedundantZeroAffixParserAcceptanceTests(PristineProjec
         Assert.All(ownedIds, id => Assert.False(repository.TryGetObject(id, out _)));
         Assert.True(repository.TryGetObject(fixture.Slot.Guid, out _));
         Assert.True(fixture.Slot.Optional);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var after = await RetireRedundantZeroAffixComposerTests.AssessReadingSetAsync(path, invoker, words,
             Path.Combine(assessmentRoot, "after"));

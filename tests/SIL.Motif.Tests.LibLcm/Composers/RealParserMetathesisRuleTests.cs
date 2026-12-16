@@ -23,7 +23,7 @@ public sealed class RealParserMetathesisRuleTests(PristineProjectFixture pristin
         RealParserProject.PrepareForParsing(cache, "d", "h", "m", "a");
         var category = AddCategory(cache, "Synthetic word");
         var form = AddStem(cache, "dahma", category).Form;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         Assert.Empty(await Readings("damha"));
@@ -37,7 +37,7 @@ public sealed class RealParserMetathesisRuleTests(PristineProjectFixture pristin
         ApplyOps(cache, AuthorMetathesisRuleComposer.Build(cache, new("h and C swap", PhonologicalRuleDirection.Simultaneous,
             [new(Phoneme: phonemes["a"])], new(NaturalClass: glottal), null, new(NaturalClass: consonants),
             [new(Phoneme: phonemes["a"])])));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal([form.Value], await Readings("damha"));
         Assert.Empty(await Readings("dahma"));

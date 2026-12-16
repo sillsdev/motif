@@ -64,7 +64,7 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
         using (var cache = pristine.NewScratch())
         {
             SeedScripts(cache);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);
@@ -169,7 +169,7 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
                     paragraph.Contents = TsStringUtils.MakeString(line, cache.DefaultAnalWs);
                 }
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);

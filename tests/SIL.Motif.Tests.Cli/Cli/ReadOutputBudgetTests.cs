@@ -327,7 +327,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         {
             SeededGdrs.Seed(cache);
             SeededGdrs.SeedBulk(cache, sections: 150, paragraphs: 60, paragraphLength: 400);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), MachineRoot).Succeeded);
@@ -486,7 +486,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         {
             AddEntryHygieneFindings(cache);
             seed?.Invoke(cache);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
 

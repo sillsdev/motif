@@ -34,7 +34,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         Phonemes(cache, out var target, out var source);
         AddClass(cache, "Vowels", source, target);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "merge", "Merge o into u")).Succeeded);
 
@@ -63,7 +63,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         var newLeft = AddRule(cache, "Left gains", left: target);
         var oldInput = AddRule(cache, "Input kept", input: rounded);
         var shared = AddRule(cache, "Shared", input: both, right: both);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "reach", "Merge o into u")).Succeeded);
 
@@ -94,7 +94,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         var back = AddNamedClass(cache, "Back", target, PhonemeOf(cache, "t"));
         var met = AddRule(cache, "Input gains", input: back);
         var featured = AddFeatureRule(cache, "By features");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "split", "Merge o into u")).Succeeded);
 
@@ -119,7 +119,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         Phonemes(cache, out var target, out var source);
         AddClass(cache, "Vowels", source, target);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "none", "Merge")).Succeeded);
 
@@ -175,7 +175,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
             foreach (var phoneme in new[] { f, b, a })
                 insert.ContentRS.Add((IPhPhoneme)objects.GetObject(phoneme));
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "batch", "Three merges")).Succeeded);
 

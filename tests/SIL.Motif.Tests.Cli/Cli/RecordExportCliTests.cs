@@ -46,7 +46,7 @@ public sealed class RecordExportCliTests : IDisposable
                 sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss" + index);
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         _entry = entryId;
     }
 

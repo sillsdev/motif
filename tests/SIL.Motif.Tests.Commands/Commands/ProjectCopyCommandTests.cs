@@ -34,7 +34,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         _managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(_managedRoot);
         using var cache = pristine.NewScratch();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         _source = cache.ProjectId.Path;
     }
 
@@ -65,7 +65,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         using var cache = _pristine.NewScratch();
         SeededSourceList.AddList(cache, items);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var corpora = Path.Combine(Path.GetDirectoryName(path)!, "corpora");
         Directory.CreateDirectory(corpora);
@@ -155,7 +155,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     private string ProjectWithDeclaredSet(bool writeManifest, string manifest = "SharedSettings/gold.jsonl")
     {
         using var cache = _pristine.NewScratch();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         File.WriteAllText(Path.ChangeExtension(path, ".motif.toml"),
             "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"" + manifest + "\"\n");

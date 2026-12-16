@@ -44,7 +44,7 @@ public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pris
     {
         using var cache = pristine.NewScratch();
         var text = SeedTextWithDigitsAndAnOtherWritingSystemWord(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var project = new ProjectLocator(cache.ProjectId.Path, cache.ProjectId.Name);
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "parity.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
@@ -68,7 +68,7 @@ public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pris
     {
         using var cache = pristine.NewScratch();
         var text = SeedTextWithDigitsAndAnOtherWritingSystemWord(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(path, "Default", [text.Guid], [])).Succeeded);
         var first = Assess(path);
@@ -107,7 +107,7 @@ public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pris
         using var cache = pristine.NewScratch();
         var text = SeedTextWithDigitsAndAnOtherWritingSystemWord(cache);
         SeedAnAffixRestrictedByClassForTheSeededStems(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(path, "Default", [text.Guid], [])).Succeeded);
         Assert.True(Assess(path).Succeeded);

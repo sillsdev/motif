@@ -78,7 +78,7 @@ public sealed class RealParserOptionalRuleContextTests(PristineProjectFixture pr
             PhonologicalRuleDirection.Simultaneous, input, output, left, right));
         ApplyOps(cache, operations);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         var invoker = new PanGlossInvoker();
         return (path, names, (invoker, new PanGlossTracer(invoker)));

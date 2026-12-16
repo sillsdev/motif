@@ -49,7 +49,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
         var beforeDigest = BaselineSemanticDigest.Compute(cache);
         var projectPath = cache.ProjectId.Path;
         var analysisWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
 
         var evidence = EvidenceArchive.Create(output);
@@ -325,7 +325,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
                 $"swahili-affix-features-{replayName}");
             Assert.False(receipt.AlreadyApplied);
             Assert.Equal(dryRun.EffectDigest, receipt.EffectDigest);
-            new FwDataProjectLoader().Save(replay);
+            new FwDataProjectLoader().SavePrivate(replay);
         }
 
         using var reopened = new FwDataProjectLoader().LoadScratchCache(replayPath);
@@ -362,7 +362,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
                     "swahili-affix-features-owner-moved-before-dry-run");
                 Assert.False(receipt.AlreadyApplied);
                 Assert.Equal(dryRun.EffectDigest, receipt.EffectDigest);
-                new FwDataProjectLoader().Save(moved);
+                new FwDataProjectLoader().SavePrivate(moved);
             }
 
             using var reopened = new FwDataProjectLoader().LoadScratchCache(movedPath);
@@ -394,7 +394,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
                     occupied = drifted.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
                     msa.InflFeatsOA = occupied;
                 });
-                new FwDataProjectLoader().Save(drifted);
+                new FwDataProjectLoader().SavePrivate(drifted);
 
                 var driftedDigest = BaselineSemanticDigest.Compute(drifted);
                 Assert.NotEqual(originalDigest, driftedDigest);

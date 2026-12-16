@@ -87,7 +87,7 @@ public sealed class AuthorAdhocProhibitionParserTests(PristineProjectFixture pri
         Assert.Equal(WordOutcome.Analysed, baseline["bago"]);
         SoundSystemComposerTests.Execute(_cache, AuthorAdhocProhibitionComposer.Build(_cache,
             new(kind, CanonicalId.FromGuid(first.Guid), [CanonicalId.FromGuid(rest.Guid)], "anywhere")));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var after = await ParseAsync(invoker, "pabago", "bago");
         Assert.Equal(WordOutcome.NoAnalysis, after["pabago"]);
         Assert.Equal(WordOutcome.Analysed, after["bago"]);

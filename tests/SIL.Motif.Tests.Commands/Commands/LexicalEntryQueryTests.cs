@@ -37,7 +37,7 @@ public sealed class LexicalEntryQueryTests(PristineProjectFixture pristine) : ID
                 second.Gloss.set_String(cache.DefaultAnalWs, "second sense gloss");
                 _secondSense = second.Guid;
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             _path = cache.ProjectId.Path;
         }
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path), _root);

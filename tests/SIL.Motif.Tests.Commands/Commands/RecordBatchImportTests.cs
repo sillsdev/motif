@@ -97,7 +97,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
             link.ComponentLexemesRS.Add(entry);
             link.PrimaryLexemesRS.Add(entry);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new(cache.ProjectId.Path, main, variant, type, complex);
     }
 

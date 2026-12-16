@@ -50,7 +50,7 @@ public sealed class SetNotOnCliticsParserTests(PristineProjectFixture pristine)
             cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create(
                 cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphEnclitic),
                 TsStringUtils.MakeString("n", cache.DefaultVernWs), "clitic", new SandboxGenericMSA { MsaType = MsaType.kStem }));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var invoker = new PanGlossInvoker();
         var before = await ParseAsync(invoker, cache, "kan", "kam");
@@ -58,7 +58,7 @@ public sealed class SetNotOnCliticsParserTests(PristineProjectFixture pristine)
         Assert.Equal(WordOutcome.NoAnalysis, before["kam"]);
 
         SoundSystemComposerTests.Execute(cache, SetNotOnCliticsComposer.Build(cache, new(true, false)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var after = await ParseAsync(invoker, cache, "kan", "kam");
         Assert.Equal(WordOutcome.NoAnalysis, after["kan"]);

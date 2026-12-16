@@ -32,7 +32,7 @@ public sealed class UnresolvedScriptWordsCliTests(PristineProjectFixture pristin
                 cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
                     TsStringUtils.MakeString("scriptonly", tamil.Handle));
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);

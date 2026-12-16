@@ -31,7 +31,7 @@ public sealed class GuideCiteRequiredToolTests(PristineProjectFixture pristine)
             entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value, form = "variant", formWs = vern,
             morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
         })!;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var profile = new ToolProfile("cite-required", null, null, "concise", [], AllTools: true);
         var context = new ServerContext(path, Version, new NoRunnerLauncher(new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)),

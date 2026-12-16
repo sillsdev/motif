@@ -123,7 +123,7 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
                 return environment.Guid;
             })];
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;
         return new(cache.ProjectId.Path, vernacular, Id(pristine.Seed.PartOfSpeechId), Id(slots[0]), Id(slots[1]), Id(classes[0]), Id(classes[1]),
             Id(environments[0]), Id(environments[1]));

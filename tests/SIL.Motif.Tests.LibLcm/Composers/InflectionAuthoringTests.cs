@@ -53,7 +53,7 @@ public sealed class InflectionAuthoringTests : IDisposable
         Assert.Equal("Nume\u0301ro", FsFeatDefnAuthoringSnapshotter.Snapshot(_cache, feature)
             .AlternativesFields[SnapshotFields.FsFeatDefnName][Ws]);
         Assert.All(feature.ValuesOC, value => Assert.Equal(feature.Guid, value.Owner?.Guid));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         var stored = Assert.IsAssignableFrom<IFsClosedFeature>(reopened.ServiceLocator.GetInstance<ICmObjectRepository>()
             .GetObject(featureId.ToGuid()));
@@ -72,7 +72,7 @@ public sealed class InflectionAuthoringTests : IDisposable
         var childId = Created(child.Operations, MoInflClassSubclassesOperationKinds.Create);
         Assert.Equal(defaultId, category.DefaultInflectionClassRA?.Guid);
         Assert.Equal(parentId.ToGuid(), Objects.GetObject(childId.ToGuid()).Owner?.Guid);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         var classes = reopened.ServiceLocator.GetInstance<ICmObjectRepository>();
         Assert.Equal(parentId.ToGuid(), classes.GetObject(childId.ToGuid()).Owner?.Guid);
@@ -95,7 +95,7 @@ public sealed class InflectionAuthoringTests : IDisposable
         var spec = Assert.IsAssignableFrom<IFsClosedValue>(Assert.Single(region.FeatureSpecsOC));
         Assert.Equal(feature.ToGuid(), spec.FeatureRA?.Guid);
         Assert.Equal(value.ToGuid(), spec.ValueRA?.Guid);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         var stored = (IMoStemName)reopened.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(id.ToGuid());
         Assert.Equal(_category.ToGuid(), stored.Owner?.Guid);

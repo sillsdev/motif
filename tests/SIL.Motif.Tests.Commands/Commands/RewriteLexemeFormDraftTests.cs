@@ -25,7 +25,7 @@ public sealed class RewriteLexemeFormDraftTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         var seeds = Enumerable.Range(0, 3).Select(i => EmptySenseSeed.Add(cache, "var" + i)).ToArray();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var ws = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
         Assert.True(ProposalCommands.New(new(path, Version, "d", "Rewrite")).Succeeded);
 

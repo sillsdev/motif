@@ -57,7 +57,7 @@ public sealed class AnswerGrammarDigestTests : IDisposable
         var builder = new PanGlossIndexBuilder(PanGlossExecutable.TryLocate()!, new SIL.Motif.Contract.Query.Corpus.ParseLimitsUsed(SIL.Motif.Contract.Assess.ParserWorkLimit.Default, 180_000, "test"));
         string GrammarDigest()
         {
-            new FwDataProjectLoader().Save(_cache);
+            new FwDataProjectLoader().SavePrivate(_cache);
             using var prepared = builder.Prepare(_cache.ProjectId.Path, default);
             return prepared.Digest;
         }

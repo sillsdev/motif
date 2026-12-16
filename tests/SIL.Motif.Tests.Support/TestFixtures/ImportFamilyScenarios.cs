@@ -208,7 +208,7 @@ public static class ImportFamilyScenarios
             items["example-publish"] = NewItem(cache, "do-not-publish-in").Guid;
             seeded = new Seeded(entry.Guid, sense.Guid, example.Guid, items);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return seeded!;
     }
 
@@ -242,6 +242,6 @@ public static class ImportFamilyScenarios
     {
         if (item.Prepare is null) return;
         item.Prepare(cache, seeded);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
     }
 }

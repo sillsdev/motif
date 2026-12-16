@@ -597,7 +597,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
         var record = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
             .Single(possibility => possibility.Abbreviation.AnalysisDefaultWritingSystem.Text == abbreviation);
         SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => change(cache, record.DiscussionOA));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
     }
 
     // After a FieldWorks edit Apply first asks for a refresh, then checks the field.
@@ -663,7 +663,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
         SeededGdrs.Seed(cache);
         alsoSeed?.Invoke(cache);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         return path;
     }

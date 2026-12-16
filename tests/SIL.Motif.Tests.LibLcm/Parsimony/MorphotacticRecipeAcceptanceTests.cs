@@ -415,7 +415,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         Directory.CreateDirectory(_root);
         var projectPath = cache.ProjectId.Path;
         EnsureReservedField(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var baseline = Token(cache);
         var frozen = FrozenExpectationCapture.Capture(cache, baseline, wordforms, new HashSet<string>(),
             new HashSet<string>());
@@ -451,7 +451,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         {
             dryRun = ProposalDryRunner.Run(scratch, proposal);
             afterPath = scratch.PeekCache().ProjectId.Path;
-            new FwDataProjectLoader().Save(scratch.PeekCache());
+            new FwDataProjectLoader().SavePrivate(scratch.PeekCache());
         }
 
         var after = await AssessAsync(afterPath, invoker, words, Path.Combine(_root, draftName + "-after"), baseline);
@@ -813,7 +813,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
                 tRetained = AddReadingWithIdentity(cache, "tza", "approves", tSibilantRoot);
         });
         var recordType = AddNotebookRecordType(cache, "Parsimony review");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var productiveReadings = new[]
         {
             CanonicalId.FromGuid(pPositive.Analysis).Value,

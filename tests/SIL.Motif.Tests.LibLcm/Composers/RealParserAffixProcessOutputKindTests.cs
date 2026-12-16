@@ -33,7 +33,7 @@ public sealed class RealParserAffixProcessOutputKindTests(PristineProjectFixture
                 [new(Modify: "c", ModifyFeatures: world.Voiced), new(Copy: "rest")])] = "VOICE",
         };
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -65,7 +65,7 @@ public sealed class RealParserAffixProcessOutputKindTests(PristineProjectFixture
             .Single(candidate => candidate.Guid == process.ToGuid()).OutputOS.OfType<IMoModifyFromInput>());
         Assert.IsAssignableFrom<IPhVariable>(modify.ContentRA);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -95,7 +95,7 @@ public sealed class RealParserAffixProcessOutputKindTests(PristineProjectFixture
         var process = Created(ApplyOps(cache, operations), LexEntryLexemeFormOperationKinds.CreateLexemeForm);
         var names = new Dictionary<CanonicalId, string>(world.Names, CanonicalId.ByGuid) { [process] = "VOICE" };
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -118,7 +118,7 @@ public sealed class RealParserAffixProcessOutputKindTests(PristineProjectFixture
                 [new(Copy: "rest"), new(InsertClass: world.BdSegments)])] = "SBD",
         };
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 

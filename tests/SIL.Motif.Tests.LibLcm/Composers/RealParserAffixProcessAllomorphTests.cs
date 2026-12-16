@@ -80,7 +80,7 @@ public sealed class RealParserAffixProcessAllomorphTests(PristineProjectFixture 
         Assert.All(nasalEntries[0].AlternateFormsOS, form => Assert.IsAssignableFrom<IMoAffixProcess>(form));
 
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 

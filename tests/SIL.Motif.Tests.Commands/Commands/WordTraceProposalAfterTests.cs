@@ -426,7 +426,7 @@ public sealed class WordTraceProposalAfterParserTests(PristineProjectFixture pri
             });
             entryId = CanonicalId.FromGuid(entry!.Guid).Value;
             path = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);

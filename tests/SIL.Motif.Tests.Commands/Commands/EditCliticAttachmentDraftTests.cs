@@ -30,7 +30,7 @@ public sealed class EditCliticAttachmentDraftTests(PristineProjectFixture pristi
             category.Name.set_String(cache.DefaultAnalWs, "Noun");
             noun = CanonicalId.FromGuid(category.Guid).Value;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var created = ProposalCommands.New(new(path, "test", "clitic", "Clitic"));
         Assert.True(created.Succeeded);
         var steps = JsonSerializer.Serialize(new
@@ -56,7 +56,7 @@ public sealed class EditCliticAttachmentDraftTests(PristineProjectFixture pristi
         var path = cache.ProjectId.Path;
         var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
         var msa = CanonicalId.FromGuid(entry.SensesOS[0].MorphoSyntaxAnalysisRA.Guid).Value;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, "test", "no-clitic", "Clitic")).Succeeded);
         var intent = JsonSerializer.Serialize(new { target = msa, expectedCategories = Array.Empty<string>(),
             categories = Array.Empty<string>() });

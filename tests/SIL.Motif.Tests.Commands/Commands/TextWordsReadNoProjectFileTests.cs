@@ -57,7 +57,7 @@ public sealed class TextWordsReadNoProjectFileTests : IDisposable
         var secondWs = cache.ServiceLocator.WritingSystemManager.Get(NewLangProjFixture.SecondVernacularTag).Handle;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             wordform.Form.set_String(secondWs, SeededProject.AnalysedWordForm));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var captured = BaselineCaptureCommand.Capture(new(cache.ProjectId.Path), NewManagedRoot());
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var words = TextWordsQuery.Query(new(cache.ProjectId.Path, [text.TextId]));
@@ -93,7 +93,7 @@ public sealed class TextWordsReadNoProjectFileTests : IDisposable
             secondSegment.AnalysesRS[0] = sharedAnalysis;
         });
         secondText = secondText with { AnalysedWordformId = firstText.AnalysedWordformId };
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), NewManagedRoot());
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
@@ -129,12 +129,12 @@ public sealed class TextWordsReadNoProjectFileTests : IDisposable
     {
         using var cache = _pristine.NewScratch();
         var firstText = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), NewManagedRoot());
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var secondText = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var request = new TextWordsRequest(fwDataPath, [firstText.TextId, secondText.TextId]);
         Assert.Equal([firstText.TextId],
             TextWordsQuery.Query(request).Value!.Texts.Select(text => text.TextId));
@@ -166,7 +166,7 @@ public sealed class TextWordsReadNoProjectFileTests : IDisposable
     {
         using var cache = _pristine.NewScratch();
         var scenario = SeedOracleText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         var projectName = Path.GetFileNameWithoutExtension(fwDataPath);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), NewManagedRoot());
@@ -253,7 +253,7 @@ public sealed class TextWordsReadNoProjectFileTests : IDisposable
             segment.AnalysesRS.Add(own);
             (textId, ownId, namesakeId) = (text.Guid, own.Guid, namesake.Guid);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), NewManagedRoot());
         Assert.True(captured.Succeeded, captured.Refusal?.Message);

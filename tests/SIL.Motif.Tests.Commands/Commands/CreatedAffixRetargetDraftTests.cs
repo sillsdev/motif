@@ -66,7 +66,7 @@ public sealed class CreatedAffixRetargetDraftTests(PristineProjectFixture pristi
             rule.FirstAllomorphRA = retired;
         });
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "created-retarget";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Replace a form")).Succeeded);
         var authored = ProposalCommands.ComposeAuthorAlternateForm(new(path, Version, draft, JsonSerializer.Serialize(new

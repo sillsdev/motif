@@ -46,7 +46,7 @@ public sealed class ImportCliTests : IDisposable
             entry.SensesOS.Add(sense);
             sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss");
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
         var read = RecordFileReader.Read(exporter.Export(entryId).Text!, schema.Schema, exporter.CreateReadOptions());
@@ -79,7 +79,7 @@ public sealed class ImportCliTests : IDisposable
                 sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss" + index);
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
         var read = RecordFileReader.Read(exporter.Export(entryId).Text!, schema.Schema, exporter.CreateReadOptions());

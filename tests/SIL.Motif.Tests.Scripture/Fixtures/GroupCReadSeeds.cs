@@ -46,7 +46,7 @@ internal static class GroupCReadSeeds
                 made.Add((text.Guid, title));
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         Directory.CreateDirectory(root);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
@@ -87,7 +87,7 @@ internal static class GroupCReadSeeds
         SeededSourceList.AddList(cache,
             [new SeededSourceList.Item("BIG", "Big", "", "word-list", null, null, new string('p', 30_000), "origin", "CC0", new string('f', 30_000)),
              new SeededSourceList.Item("SMALL", "Small", "", "word-list", null, null, "small", "origin", "CC0", null)]);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         Directory.CreateDirectory(root);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
@@ -100,7 +100,7 @@ internal static class GroupCReadSeeds
     {
         using var cache = pristine.NewScratch();
         SeededSourceList.AddList(cache, [new SeededSourceList.Item("NOTES", "Notes", "", "corpus", null, null, "notes", "Field notes", "CC0", null)]);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         Directory.CreateDirectory(root);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
@@ -126,7 +126,7 @@ internal static class GroupCReadSeeds
         items.AddRange(Enumerable.Range(0, Sources).Select(index => new SeededSourceList.Item("S" + index.ToString("D3"),
             "Source number " + index + " " + new string('n', 40), "MAT 1", "Paratext", "English")));
         SeededSourceList.AddList(cache, [.. items]);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         Directory.CreateDirectory(root);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);

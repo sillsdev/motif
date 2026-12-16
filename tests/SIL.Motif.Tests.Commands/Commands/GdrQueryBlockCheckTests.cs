@@ -516,7 +516,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         SeededGdrs.Seed(cache);
         SeededGdrs.SeedRecord(cache, "GDR-9", "Queries");
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "gdr-check-root");
         Directory.CreateDirectory(root);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);

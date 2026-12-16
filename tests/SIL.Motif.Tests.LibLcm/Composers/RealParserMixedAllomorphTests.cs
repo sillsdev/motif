@@ -98,7 +98,7 @@ public sealed class RealParserMixedAllomorphTests(PristineProjectFixture pristin
 
     private async Task<string[]> Parse(LcmCache cache, IReadOnlyDictionary<CanonicalId, string> names, string word)
     {
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         return await Readings(new PanGlossTracer(invoker), cache.ProjectId.Path, word, names);
     }

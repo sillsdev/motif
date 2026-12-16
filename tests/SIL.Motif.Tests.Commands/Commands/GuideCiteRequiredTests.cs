@@ -36,7 +36,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         {
             entry, form = "variant", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new World(cache.ProjectId.Path, intent, sense);
     }
 

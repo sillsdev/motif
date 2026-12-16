@@ -55,7 +55,7 @@ public sealed class ReadingIdentityResolverTests : IDisposable
             specification.FeatureRA = feature;
             specification.ValueRA = value;
         });
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         return _cache.ProjectId.Path;
     }
 
@@ -94,7 +94,7 @@ public sealed class ReadingIdentityResolverTests : IDisposable
             other = secondForm.Guid.ToString();
             otherMsa = msa.Guid.ToString();
         });
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var reading = Reading()[0];
         return (_cache.ProjectId.Path, reading.Form, alternate, reading.Msa, other, otherMsa,
             _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId).Guid.ToString());

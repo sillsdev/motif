@@ -152,7 +152,7 @@ public sealed class LargeProjectFixture : IDisposable
             }
         });
         RealParserProject.PrepareForParsing(cache, Enumerable.Range('a', 26).Select(c => ((char)c).ToString()).ToArray());
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         clock.Stop();
         return new(words, textIds, clock.Elapsed, selectedWordCount, occurrenceCount, longestTextLength);
     }

@@ -230,7 +230,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         {
             var record = SeededGdrs.Records(cache).PossibilitiesOS[0];
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => record.Name.set_String(cache.DefaultAnalWs, "outside"));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         var refused = Apply(path);
@@ -725,7 +725,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
             sense.Definition.set_String(en, definition.GetString());
         });
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Recaptured(path);
         return path;
     }

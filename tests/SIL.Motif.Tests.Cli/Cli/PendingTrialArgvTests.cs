@@ -40,7 +40,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("signal-word", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "signal-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
@@ -83,7 +83,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("probe-word", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "probe-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
@@ -127,7 +127,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("grammar-word", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "grammar-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
@@ -171,7 +171,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("retention-word", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "retention-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var wordsPath = Path.Combine(Path.GetDirectoryName(path)!, "retention-words.txt");
@@ -240,7 +240,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("pending-trial-word", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "pending-trial-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));

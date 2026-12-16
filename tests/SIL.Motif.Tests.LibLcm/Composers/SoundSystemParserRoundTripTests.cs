@@ -191,7 +191,7 @@ public sealed class SoundSystemParserRoundTripTests(PristineProjectFixture prist
         SoundSystemComposerTests.Execute(cache, AuthorLexemeFormComposer.Build(cache,
             new(CanonicalId.FromGuid(suffix.Guid), CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix), ws, "s",
                 Environments: [environment])));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(cache.ProjectId.Path,
             ["ka", "ks", "kas", "kss"], TimeSpan.FromSeconds(5)), "sound-system round trip", CancellationToken.None);

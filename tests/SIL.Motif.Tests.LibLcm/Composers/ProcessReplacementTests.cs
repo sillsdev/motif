@@ -192,7 +192,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         var secondId = Id(second);
         var processId = Id(process);
         var path = _cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         IReadOnlyList<OperationEnvelope> deletion;
         using (var scratch = new FwDataProjectLoader().LoadScratchCache(path))
         {
@@ -214,7 +214,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         Assert.Equal(msas, entry.MorphoSyntaxAnalysesOC.Select(Id));
         Assert.Equal(survivor.Guid, first.FirstAllomorphRA.Guid);
         Assert.Equal(survivor.Guid, Assert.Single(second.RestOfAllosRS).Guid);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(path);
         Assert.Equal(survivor.Guid, Get<ILexEntry>(reopened, Id(entry)).LexemeFormOA.Guid);
         Assert.Equal(survivor.Guid, Get<IMoAlloAdhocProhib>(reopened, firstId).FirstAllomorphRA.Guid);

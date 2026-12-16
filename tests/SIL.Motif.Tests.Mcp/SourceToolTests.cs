@@ -209,7 +209,7 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
         using var cache = pristine.NewScratch();
         SeededSourceList.AddList(cache, Sources);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var root = Path.Combine(_root, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);

@@ -31,7 +31,7 @@ public sealed class ReviewMergeGapTests : IDisposable
         Func<LcmCache, IReadOnlyList<OperationEnvelope>> next)
     {
         var merge = MergeLexicalEntriesComposer.Build(_cache, new MergeLexicalEntriesIntent(merged, survivor));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.Scratch", Guid.NewGuid().ToString("N"));
         using var copy = new ScratchCacheFactory().CreateFromFileCopy(_cache.ProjectId.Path, root);
         try

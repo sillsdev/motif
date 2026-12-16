@@ -195,7 +195,7 @@ public sealed class BuiltInLayoutTests : IDisposable
         {
             SeededProject.Seed(seeded);
             if (customize is not null) NonUndoableUnitOfWorkHelper.Do(seeded.ActionHandlerAccessor, () => customize(seeded));
-            new FwDataProjectLoader().Save(seeded);
+            new FwDataProjectLoader().SavePrivate(seeded);
         }
         var path = NewLangProjFixture.FwDataPath(project);
         using var cache = new FwDataProjectLoader().LoadScratchCache(path, Path.Combine(root, "source-templates"));

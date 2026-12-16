@@ -239,7 +239,7 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         foreach (var seed in seeds) seed(cache);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         return path;
     }

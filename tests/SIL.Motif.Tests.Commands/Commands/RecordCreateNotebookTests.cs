@@ -67,7 +67,7 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
         if (withoutObservation && cache.ServiceLocator.ObjectRepository.TryGetObject(RnResearchNbkTags.kguidRecObservation, out var observation))
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.DomainDataByFlid.DeleteObj(observation.Hvo));
         if (withJudgmentField) HumanJudgmentFieldDefinition.CreateDefinition(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new(cache.ProjectId.Path, record, parent, other);
     }
 

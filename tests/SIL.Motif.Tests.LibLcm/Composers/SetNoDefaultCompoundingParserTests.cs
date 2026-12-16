@@ -51,7 +51,7 @@ public sealed class SetNoDefaultCompoundingParserTests(PristineProjectFixture pr
         RealParserProject.PrepareForParsing(_cache, "k", "t", "a");
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             _cache.LangProject.MorphologicalDataOA.ParserParameters = "<ParserParameters><HC><Strata /></HC></ParserParameters>");
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         using var invoker = new PanGlossInvoker();
         var before = await ParseAsync(invoker, "ka", "kata");
@@ -59,7 +59,7 @@ public sealed class SetNoDefaultCompoundingParserTests(PristineProjectFixture pr
         Assert.Equal(WordOutcome.Analysed, before["kata"]);
 
         SoundSystemComposerTests.Execute(_cache, SetNoDefaultCompoundingComposer.Build(_cache, new(false, true)));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         var after = await ParseAsync(invoker, "ka", "kata");
         Assert.Equal(WordOutcome.Analysed, after["ka"]);

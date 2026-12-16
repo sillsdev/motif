@@ -273,7 +273,7 @@ public sealed class FeatureStructureNotationRecordTests(PristineProjectFixture p
         {
             built = Build(cache, inflStructure: true);
             path = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             Edit(cache, path, document =>
             {
                 Msa(document, "MoStemMsa").Set("ms-features", new RecordScalar("[cas:nom num:sg]"));
@@ -311,7 +311,7 @@ public sealed class FeatureStructureNotationRecordTests(PristineProjectFixture p
         using var cache = pristine.NewScratch();
         Build(cache, inflStructure: true);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Edit(cache, path, document => Msa(document, "MoInflAffMsa").Set("infl-feats", new RecordScalar(text)), out var plan, out var schema);
         var lowering = new RecordChangeSetLowerer(schema, new RecordWritableFields(schema)).Lower(cache, plan);
         Assert.Empty(lowering.Operations);
@@ -325,7 +325,7 @@ public sealed class FeatureStructureNotationRecordTests(PristineProjectFixture p
         using var cache = pristine.NewScratch();
         var built = Build(cache, inflStructure: true);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Edit(cache, path, document => Msa(document, "MoInflAffMsa").Set("infl-feats", new RecordScalar("[num:sg]")), out var plan, out var schema);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             ((IMoInflAffMsa)cache.ServiceLocator.ObjectRepository.GetObject(built.Infl)).InflFeatsOA.FeatureSpecsOC.First().Delete());
@@ -342,7 +342,7 @@ public sealed class FeatureStructureNotationRecordTests(PristineProjectFixture p
         {
             Build(cache, inflStructure: true, stemStructure: true);
             path = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             Edit(cache, path, document => Msa(document, "MoStemMsa")["ms-features"] = null, out var plan, out var schema);
             Assert.Empty(plan.ChangeSet.Refusals);
             var lowering = new RecordChangeSetLowerer(schema, new RecordWritableFields(schema)).Lower(cache, plan);
@@ -361,7 +361,7 @@ public sealed class FeatureStructureNotationRecordTests(PristineProjectFixture p
         using var cache = pristine.NewScratch();
         Build(cache, inflStructure: false);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Edit(cache, path, document => Msa(document, "MoStemMsa").Set("ms-features", new RecordScalar("[]")), out var plan, out var schema);
         var lowering = new RecordChangeSetLowerer(schema, new RecordWritableFields(schema)).Lower(cache, plan);
         Assert.Empty(lowering.Refusals);

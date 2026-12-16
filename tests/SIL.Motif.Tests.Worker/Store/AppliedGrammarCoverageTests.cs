@@ -148,7 +148,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
                         cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
                     }
                 });
-                new FwDataProjectLoader().Save(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
             }
 
             var parser = FakeParser.Copy(Path.Combine(root, "parser"));
@@ -227,7 +227,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
                         cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
                     }
                 });
-                new FwDataProjectLoader().Save(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
             }
 
             var parser = FakeParser.Copy(Path.Combine(root, "parser"));

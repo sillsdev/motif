@@ -58,7 +58,7 @@ public sealed class RealParserStemNameParadigmTests(PristineProjectFixture prist
         ApplyOps(cache, AuthorStemNameParadigmComposer.Build(cache, new([alternate], affixes, Category: pronoun, Name: "OBL",
             WritingSystem: Anal(cache), Regions: [[new(caseFeature, values[1])], [new(caseFeature, values[2])], [new(caseFeature, values[3])]])));
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);

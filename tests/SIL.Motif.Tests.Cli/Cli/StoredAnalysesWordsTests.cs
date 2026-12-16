@@ -55,7 +55,7 @@ public sealed class StoredAnalysesWordsTests(PristineProjectFixture pristine) : 
                 cache.LangProject.DefaultUserAgent.SetEvaluation(Copy(), Opinions.disapproves);
                 Copy();
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         if (capture)

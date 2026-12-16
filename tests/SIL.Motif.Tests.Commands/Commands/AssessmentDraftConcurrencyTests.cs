@@ -76,7 +76,7 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
     {
         using var cache = pristine.NewScratch();
         SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return cache.ProjectId.Path;
     }
 

@@ -41,7 +41,7 @@ public sealed class RecordExportToolTests(PristineProjectFixture pristine) : IDi
             entry.SensesOS.Add(sense);
             sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss");
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return (cache.ProjectId.Path, entryId);
     }
 

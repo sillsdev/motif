@@ -54,7 +54,7 @@ public sealed class IgnoredEnvironmentRealParserTests(ITestOutputHelper output) 
                 environment.StringRepresentation = TsStringUtils.MakeString("/ _ +a", cache.DefaultVernWs);
                 ((IMoStemAllomorph)entry.LexemeFormOA).PhoneEnvRC.Add(environment);
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var fwDataPath = NewLangProjFixture.FwDataPath(_root);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), Path.Combine(_root, "motif"));

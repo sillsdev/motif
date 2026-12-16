@@ -30,7 +30,7 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests
             _ = AddApprovedRootReadings(cache, "ka", "mi");
             AddReviewedNegative(cache, "to");
             projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,

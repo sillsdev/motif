@@ -37,7 +37,7 @@ public sealed class AuthorAdhocProhibitionAnyOfParserTests(PristineProjectFixtur
             [Msa(stems[0]), Msa(stems[1])]));
         Assert.Equal(2, operations.Count);
         SoundSystemComposerTests.Execute(_cache, operations);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         var after = await ParseAsync(invoker, "pabago", "pagabo", "pagoba", "bago");
         Assert.Equal(WordOutcome.NoAnalysis, after["pabago"]);
@@ -53,7 +53,7 @@ public sealed class AuthorAdhocProhibitionAnyOfParserTests(PristineProjectFixtur
         using var invoker = new PanGlossInvoker();
         SoundSystemComposerTests.Execute(_cache, AuthorAdhocProhibitionComposer.Build(_cache,
             new("morpheme", Msa(prefix), [Msa(stems[0]), Msa(stems[1])], "anywhere")));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         var after = await ParseAsync(invoker, "pabago", "pagabo");
         Assert.Equal(WordOutcome.Analysed, after["pabago"]);
@@ -90,7 +90,7 @@ public sealed class AuthorAdhocProhibitionAnyOfParserTests(PristineProjectFixtur
                 stems.Add(services.GetInstance<ILexEntryFactory>().Create(types.GetObject(MoMorphTypeTags.kguidMorphStem),
                     TsStringUtils.MakeString(form, _cache.DefaultVernWs), form, SandboxGenericMSA.Create(MsaType.kStem, noun)));
         });
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         return (prefix, stems.ToArray());
     }
 

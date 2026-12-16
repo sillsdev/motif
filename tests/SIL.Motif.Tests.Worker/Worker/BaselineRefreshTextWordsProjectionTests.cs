@@ -39,7 +39,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
     {
         using var cache = _pristine.NewScratch();
         var firstText = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var (project, database) = Open(cache);
         using var owned = database;
         var repository = new BaselineRepository(database);
@@ -54,7 +54,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
         Assert.Equal(1, Count(database, "BaselineTextWords", projectKey));
         Assert.Equal(1, Count(database, "BaselineTextReadIndex", projectKey));
         var secondText = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var secondToken = await refresh.RefreshAsync(cache, project, CancellationToken.None);
         var current = repository.GetCurrentTextWords(projectKey, [firstText.TextId, secondText.TextId])!;
         using var fresh = new FwDataProjectLoader().LoadPrivateCache(current.Baseline.FwDataPath);
@@ -86,7 +86,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
     {
         using var cache = _pristine.NewScratch();
         SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var (project, database) = Open(cache);
         using var owned = database;
         var folder = Path.Combine(Path.GetDirectoryName(project.FullFwDataPath)!, "WritingSystemStore");
@@ -106,7 +106,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
     {
         var initial = _pristine.NewScratch();
         SeededProject.SeedText(initial, _pristine.Seed);
-        new FwDataProjectLoader().Save(initial);
+        new FwDataProjectLoader().SavePrivate(initial);
         var (project, database) = Open(initial);
         initial.Dispose();
         using var owned = database;
@@ -134,7 +134,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
             emptyText.Name.set_String(cache.DefaultAnalWs, "Empty");
             emptyText.ContentsOA = cache.ServiceLocator.GetInstance<SIL.LCModel.IStTextFactory>().Create();
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var (project, database) = Open(cache);
         using var owned = database;
         var repository = new BaselineRepository(database);
@@ -160,7 +160,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
         {
             emptyText.Name.set_String(cache.DefaultAnalWs, "Changed");
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         await Assert.ThrowsAsync<SqliteException>(() => refresh.RefreshAsync(cache, project, CancellationToken.None));
 
@@ -263,7 +263,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
         using var cache = _pristine.NewScratch();
         var first = SeededProject.SeedText(cache, _pristine.Seed);
         var second = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var (project, database) = Open(cache);
         var repository = new BaselineRepository(database);
         await new BaselineRefresh(repository, Path.Combine(_root, "managed"))

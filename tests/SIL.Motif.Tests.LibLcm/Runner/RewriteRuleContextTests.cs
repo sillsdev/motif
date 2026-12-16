@@ -233,7 +233,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
         Assert.NotEqual(LangProjectTags.kguidPhRuleWordBdry, actualMarker.Guid);
 
         var snapshot = SoundSystemSnapshots.Read(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var reopened = new FwDataProjectLoader().LoadPrivateCache(cache.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(snapshot, SoundSystemSnapshots.Read(reopened)));
         var repository = reopened.ServiceLocator.GetInstance<ICmObjectRepository>();
@@ -492,7 +492,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
         Assert.Equal(new[] { built.PoolSequenceSegment.ToGuid(), built.PoolSequenceBoundary.ToGuid() },
             poolSequence.MembersRS.Select(member => member.Guid));
 
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var reopened = new FwDataProjectLoader().LoadPrivateCache(cache.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(after, SoundSystemSnapshots.Read(reopened)));
         var reopenedRule = Assert.IsAssignableFrom<IPhRegularRule>(reopened.ServiceLocator

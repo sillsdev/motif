@@ -41,7 +41,7 @@ public sealed class RealParserAllomorphAfterAllomorphProhibitionTests(PristinePr
         var stative = Suffix(cache, "lik", slots[1], verb);
         var stativeK = AlternateSuffix(cache, stative.Entry, "k");
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
@@ -50,7 +50,7 @@ public sealed class RealParserAllomorphAfterAllomorphProhibitionTests(PristinePr
 
         ApplyOps(cache, AuthorAdhocProhibitionComposer.Build(cache, new AuthorAdhocProhibitionIntent(
             AdhocProhibitionPayload.Allomorph, stative.Form, [applicative.Form], "adjacent-to-right")));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Empty(await Readings(tracer, path, "kamelik"));
         Assert.Equal([[kam.Form, applicative.Form, stativeK]], await Readings(tracer, path, "kamek"));

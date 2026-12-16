@@ -36,7 +36,7 @@ public sealed class RealParserInvalidEnvironmentTests(PristineProjectFixture pri
         var unreadable = AddStem(cache, "lok", noun);
         Restrict(cache, readable.Form, "/ _ a");
         Restrict(cache, unreadable.Form, "/ _ +a");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);

@@ -48,7 +48,7 @@ public sealed class AuthorAffixTemplateParserTests(PristineProjectFixture pristi
         var dryRun = ScratchDryRun.Of(cache, proposal);
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.Field == SnapshotFields.PartOfSpeechAffixTemplates);
         ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "author-affix-template-parser-tests");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var after = await Parse(cache.ProjectId.Path, words);
         Assert.Equal(WordOutcome.Analysed, after.Words[0].Outcome);

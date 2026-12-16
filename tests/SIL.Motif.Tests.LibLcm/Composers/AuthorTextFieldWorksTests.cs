@@ -129,7 +129,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Add(writingSystem));
         cache.ServiceLocator.WritingSystemManager.Save();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var operations = AuthorTextDraftBuilder.Build(cache, Parse(new { title = "T", ws,
             paragraphs = new object[] {
                 new { segments = new[] { new { text = "kay" } } },

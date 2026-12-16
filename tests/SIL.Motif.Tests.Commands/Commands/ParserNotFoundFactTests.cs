@@ -101,7 +101,7 @@ public sealed class ParserNotFoundFactTests : IDisposable
     {
         var cache = _pristine.NewScratch();
         SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         using var _ = cache;
         var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.Coverage],

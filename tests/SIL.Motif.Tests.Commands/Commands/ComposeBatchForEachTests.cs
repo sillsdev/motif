@@ -34,7 +34,7 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         var vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, draft, "forEach")).Succeeded);
         return (path, vernacular, analysis);

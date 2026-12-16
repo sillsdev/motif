@@ -22,7 +22,7 @@ public sealed class AuthorTextStageTests(PristineProjectFixture pristine)
         string path, ws, analysisWs;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
             analysisWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);

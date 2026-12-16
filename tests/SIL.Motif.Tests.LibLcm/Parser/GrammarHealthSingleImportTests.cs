@@ -21,7 +21,7 @@ public sealed class GrammarHealthSingleImportTests(PristineProjectFixture pristi
     {
         using var cache = pristine.NewScratch();
         RealParserProject.PrepareForParsing(cache, "m", "o", "t", "i", "f", "a", "b");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var root = Path.Combine(Path.GetTempPath(), "motif-one-import-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try

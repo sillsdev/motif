@@ -39,7 +39,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
             [new(Phoneme: candidate.A)],
             [new(NaturalClass: candidate.Vowels)]));
         Apply(cache, operations);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var executable = PanGlossExecutable.TryLocate()!;
         var retainedDirectory = Path.Combine(Path.GetTempPath(), "allomorph-rule-prefix-root-context-project-" + Guid.NewGuid().ToString("N"));
@@ -80,7 +80,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
             [new(Phoneme: candidate.A)],
             [new(NaturalClass: candidate.Vowels)]));
         Apply(cache, operations);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var executable = PanGlossExecutable.TryLocate()!;
         var retainedDirectory = Path.Combine(Path.GetTempPath(), "allomorph-rule-suffix-root-project-" + Guid.NewGuid().ToString("N"));
@@ -121,7 +121,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         Assert.DoesNotContain(operations, operation => operation.After is { } after &&
             after.TryGetProperty("ref", out var reference) && reference.GetString() == stray.Value);
         Apply(cache, operations);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var executable = PanGlossExecutable.TryLocate()!;
         var retainedDirectory = Path.Combine(Path.GetTempPath(), "morpheme-boundary-rule-project-" + Guid.NewGuid().ToString("N"));
@@ -156,7 +156,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         Apply(cache, ruleOperations);
 
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => prefix.Alternate.Delete());
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var executable = PanGlossExecutable.TryLocate()!;
         var retainedDirectory = Path.Combine(Path.GetTempPath(), "allomorph-rule-prefix-root-project-" + Guid.NewGuid().ToString("N"));
         CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, retainedDirectory);
@@ -273,7 +273,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         Assert.Equal("literal hash marker", marker.Name.get_String(cache.DefaultVernWs)?.Text);
         Assert.Equal("#", marker.CodesOS.Single().Representation.get_String(cache.DefaultVernWs)?.Text);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => prefix.Alternate.Delete());
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var executable = PanGlossExecutable.TryLocate()!;
         var retainedDirectory = Path.Combine(Path.GetTempPath(), "jm-literal-hash-prefix-project-" + Guid.NewGuid().ToString("N"));

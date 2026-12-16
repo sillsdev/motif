@@ -96,7 +96,7 @@ public sealed class SoundSystemComposerTests(PristineProjectFixture pristine)
         var description = AuthorEnvironmentComposer.Build(cache, new("voiced context", [new(NaturalClass: classId)], []));
         Execute(cache, description);
         var snapshot = SoundSystemSnapshots.Read(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var reopened = new FwDataProjectLoader().LoadPrivateCache(cache.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(snapshot, SoundSystemSnapshots.Read(reopened)));
     }
@@ -291,7 +291,7 @@ public sealed class SoundSystemComposerTests(PristineProjectFixture pristine)
         var operations = new List<OperationEnvelope>();
         var a = Compose(live, operations, () => AuthorPhonemeComposer.Build(live, new("a", ["a"])));
         var proposal = Proposal(AuthorNaturalClassComposer.Build(live, new("vowels", "V", [a])));
-        new FwDataProjectLoader().Save(live);
+        new FwDataProjectLoader().SavePrivate(live);
         using var scratchCache = new FwDataProjectLoader().LoadPrivateCache(live.ProjectId.Path);
         using var scratch = DryRunScratch.Adopt(scratchCache, "sequence drift copy");
         var run = ProposalDryRunner.Run(scratch, proposal);

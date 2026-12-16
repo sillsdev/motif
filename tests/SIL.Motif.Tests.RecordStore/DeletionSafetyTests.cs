@@ -246,7 +246,7 @@ public sealed partial class DeletionSafetyTests : IDisposable
                 bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         await LcmRecordBridge.ImportAsync(cache, NewLangProjFixture.FwDataPath(root), Database);
         return seed;
     }

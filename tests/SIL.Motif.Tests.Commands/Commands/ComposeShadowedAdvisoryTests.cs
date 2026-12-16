@@ -47,7 +47,7 @@ public sealed class ComposeShadowedAdvisoryTests(PristineProjectFixture pristine
         });
         var project = new Project(cache.ProjectId.Path, cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs),
             entry.Guid, forms[0].Guid, forms[1].Guid);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(project.Path, Version, draft, "advisories")).Succeeded);
         return project;

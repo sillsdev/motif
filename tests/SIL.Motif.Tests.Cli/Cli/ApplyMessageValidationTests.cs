@@ -22,7 +22,7 @@ public sealed class ApplyMessageValidationTests(PristineProjectFixture pristine)
         string projectPath;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             projectPath = cache.ProjectId.Path;
         }
 
@@ -45,7 +45,7 @@ public sealed class ApplyMessageValidationTests(PristineProjectFixture pristine)
         string projectPath;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             projectPath = cache.ProjectId.Path;
         }
 

@@ -68,7 +68,7 @@ public sealed class RealParserFeatureAgreementTests(PristineProjectFixture prist
             structures[form] = structure;
         }
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -80,7 +80,7 @@ public sealed class RealParserFeatureAgreementTests(PristineProjectFixture prist
         var removal = ApplyOps(cache, RemoveFeatureValueComposer.Build(cache, new(structures["ke"], feature)));
         Assert.Single(removal.Operations, op => op.Kind == FsFeatStrucFeatureSpecsOperationKinds.DeleteFeatureSpecs);
         Assert.Empty(Get<IFsFeatStruc>(cache, structures["ke"]).FeatureSpecsOC);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["ma+ke+tun"], await Readings(tracer, path, "maketun", names));
         Assert.Equal(["pi+ke+tun"], await Readings(tracer, path, "piketun", names));

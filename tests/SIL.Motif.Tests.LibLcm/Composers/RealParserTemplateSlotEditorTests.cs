@@ -133,7 +133,7 @@ public sealed class RealParserTemplateSlotEditorTests(PristineProjectFixture pri
 
     private static string Save(LcmCache cache)
     {
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return cache.ProjectId.Path;
     }
 

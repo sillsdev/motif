@@ -43,7 +43,7 @@ public sealed class RealParserDerivationalAffixRestrictionTests(PristineProjectF
         var msa = Created(created, LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         names[Created(created, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "pag";
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -52,7 +52,7 @@ public sealed class RealParserDerivationalAffixRestrictionTests(PristineProjectF
         Assert.Equal(["pag+palit"], await Readings(tracer, path, "pagpalit", names));
 
         ApplyOps(cache, EditDerivationalAffixRestrictionComposer.Build(cache, new(msa, FromInflectionClass: marked)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["pag+kaun"], await Readings(tracer, path, "pagkaun", names));
         Assert.Empty(await Readings(tracer, path, "paglilit", names));
@@ -61,7 +61,7 @@ public sealed class RealParserDerivationalAffixRestrictionTests(PristineProjectF
         ApplyOps(cache, EditDerivationalAffixRestrictionComposer.Build(cache,
             new(msa, FromInflectionClass: alternateClass)));
         Assert.Equal(alternateClass.ToGuid(), Get<IMoDerivAffMsa>(cache, msa).FromInflectionClassRA!.Guid);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Empty(await Readings(tracer, path, "pagkaun", names));
         Assert.Empty(await Readings(tracer, path, "paglilit", names));
@@ -70,7 +70,7 @@ public sealed class RealParserDerivationalAffixRestrictionTests(PristineProjectF
         ApplyOps(cache, EditDerivationalAffixRestrictionComposer.Build(cache,
             new(msa, ClearFromInflectionClass: true)));
         Assert.Null(Get<IMoDerivAffMsa>(cache, msa).FromInflectionClassRA);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["pag+kaun"], await Readings(tracer, path, "pagkaun", names));
         Assert.Equal(["pag+lilit"], await Readings(tracer, path, "paglilit", names));
@@ -105,7 +105,7 @@ public sealed class RealParserDerivationalAffixRestrictionTests(PristineProjectF
         var msa = Created(created, LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         names[Created(created, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "pag";
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -113,11 +113,11 @@ public sealed class RealParserDerivationalAffixRestrictionTests(PristineProjectF
         Assert.Empty(await Readings(tracer, path, "kupagkaun", names));
 
         ApplyOps(cache, EditDerivationalAffixRestrictionComposer.Build(cache, new(msa, ToInflectionClass: derivedClass)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Equal(["ku+pag+kaun"], await Readings(tracer, path, "kupagkaun", names));
 
         ApplyOps(cache, EditDerivationalAffixRestrictionComposer.Build(cache, new(msa, ClearToInflectionClass: true)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Empty(await Readings(tracer, path, "kupagkaun", names));
     }
 
@@ -144,7 +144,7 @@ public sealed class RealParserDerivationalAffixRestrictionTests(PristineProjectF
         names[Created(created, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "pag";
         ApplyOps(cache, EditDerivationalAffixRestrictionComposer.Build(cache, new(msa, FromInflectionClass: host)));
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -153,7 +153,7 @@ public sealed class RealParserDerivationalAffixRestrictionTests(PristineProjectF
 
         ApplyOps(cache, AuthorAdhocProhibitionComposer.Build(cache, new AuthorAdhocProhibitionIntent(
             AdhocProhibitionPayload.Morpheme, msa, [excluded.Msa], "adjacent-to-left")));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["pag+kaun"], await Readings(tracer, path, "pagkaun", names));
         Assert.Empty(await Readings(tracer, path, "pagpalit", names));

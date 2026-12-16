@@ -32,7 +32,7 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
         using var cache = pristine.NewScratch();
         SeededSourceList.AddList(cache, sources);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var corpora = Path.Combine(Path.GetDirectoryName(path)!, "corpora");
         Directory.CreateDirectory(corpora);
         File.WriteAllText(Path.Combine(corpora, "words.tsv"), Listed("kaon", "kaonan", "bahaan"));

@@ -158,7 +158,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             var proposal = ProposalJsonParser.Parse(json);
             var dryRun = ScratchDryRun.Of(applied, proposal);
             SIL.Motif.Runner.Apply.ProposalApplier.Apply(applied, proposal, dryRun.Anchor, "motif-tests");
-            new FwDataProjectLoader().Save(applied);
+            new FwDataProjectLoader().SavePrivate(applied);
             foreach (var target in targets)
                 Assert.False(applied.ServiceLocator.GetInstance<IMoAdhocProhibRepository>().GetObject(target).Disabled);
         }
@@ -234,7 +234,7 @@ public sealed class TrialJobHandlerTests : IDisposable
                 target = operation.Target!.Value.Value, after = operation.After,
             }).ToArray(),
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return (proposalId, json, [allomorph.Guid, morpheme.Guid]);
     }
 

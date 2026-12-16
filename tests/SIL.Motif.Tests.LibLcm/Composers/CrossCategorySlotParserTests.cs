@@ -57,7 +57,7 @@ public sealed class CrossCategorySlotParserTests(PristineProjectFixture pristine
             ((IMoInflAffMsa)suffix.MorphoSyntaxAnalysesOC.Single()).SlotsRC.Add(
                 (IMoInflAffixSlot)_cache.ServiceLocator.GetObject(seed.Slot.Guid));
         });
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         Assert.Equal(WordOutcome.NoAnalysis, await ParseAsync("bagoan"));
     }
 
@@ -71,7 +71,7 @@ public sealed class CrossCategorySlotParserTests(PristineProjectFixture pristine
             "an", ws, CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix), "rel", analysis,
             new(LexicalEntryMsaKind.Inflectional, CanonicalId.FromGuid(category.Guid),
                 Slots: [CanonicalId.FromGuid(seed.Slot.Guid)]))));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
     }
 
     private Setup Seed(bool copulaUnderVerb)
@@ -105,7 +105,7 @@ public sealed class CrossCategorySlotParserTests(PristineProjectFixture pristine
             services.GetInstance<ILexEntryFactory>().Create(types.GetObject(MoMorphTypeTags.kguidMorphStem),
                 TsStringUtils.MakeString("bago", _cache.DefaultVernWs), "stem", SandboxGenericMSA.Create(MsaType.kStem, copula));
         });
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         return new(verb, copula, slot);
     }
 

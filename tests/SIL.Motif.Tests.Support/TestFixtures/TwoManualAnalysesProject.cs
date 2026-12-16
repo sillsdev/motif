@@ -35,7 +35,7 @@ public static class TwoManualAnalysesProject
             cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
             segment.AnalysesRS.Add(analysis);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return cache.ProjectId.Path;
     }
 }

@@ -297,7 +297,7 @@ public sealed class SourceQueryTests(PristineProjectFixture pristine) : IDisposa
         using var cache = pristine.NewScratch();
         seed(cache);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         if (captureBaseline)
         {
             var root = Path.Combine(_root, Guid.NewGuid().ToString("N"));

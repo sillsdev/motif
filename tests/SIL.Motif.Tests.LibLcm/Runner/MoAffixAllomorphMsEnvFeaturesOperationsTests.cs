@@ -61,7 +61,7 @@ public sealed class MoAffixAllomorphMsEnvFeaturesOperationsTests : IDisposable
 
         Assert.Equal(create.EntityId.Value.ToGuid(), Get<IMoAffixAllomorph>(_cache, form).MsEnvFeaturesOA!.Guid);
         Assert.Empty(Get<IMoAffixAllomorph>(_cache, form).MsEnvFeaturesOA!.FeatureSpecsOC);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         var reloaded = Get<IMoAffixAllomorph>(reopened, form);
         Assert.Equal(create.EntityId.Value.ToGuid(), reloaded.MsEnvFeaturesOA!.Guid);

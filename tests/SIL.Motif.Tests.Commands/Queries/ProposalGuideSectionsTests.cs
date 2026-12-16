@@ -36,7 +36,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         var cache = pristine.NewScratch();
         SeededGdrs.Seed(cache);
         SeededGdrs.SeedLinks(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         if (withBaseline)
         {
             var root = Path.Combine(Path.GetDirectoryName(cache.ProjectId.Path)!, "guide-affected-root");

@@ -53,7 +53,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             var word = second.AnalysesRS[0];
             for (var index = 0; index < 99; index++) second.AnalysesRS.Add(word);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path),
             Path.Combine(_root, "managed"));
@@ -109,7 +109,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -192,7 +192,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath),
             Path.Combine(_root, "managed"));
@@ -250,7 +250,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
         var secondText = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -367,7 +367,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -467,7 +467,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -577,7 +577,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -615,7 +615,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -715,7 +715,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -797,7 +797,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -869,7 +869,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -964,7 +964,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -1030,7 +1030,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                 .GetObject(text.FirstParagraphId);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => paragraph.ParseIsCurrent = true);
         }
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -1103,7 +1103,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -1160,7 +1160,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -1252,7 +1252,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -1317,7 +1317,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -1400,7 +1400,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -1462,7 +1462,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -1514,7 +1514,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             {
                 case "refresh":
                     SeededProject.SeedText(cache, pristine.Seed);
-                    new FwDataProjectLoader().Save(cache);
+                    new FwDataProjectLoader().SavePrivate(cache);
                     var refreshed = await new BaselineRefresh(new BaselineRepository(database), managedRoot)
                         .RefreshAsync(cache, project, CancellationToken.None);
                     Assert.NotEqual(capture.Value!.Token, refreshed);
@@ -1549,7 +1549,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     {
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Path.Combine(_root, "managed"));
         Assert.True(capture.Succeeded, capture.Refusal?.Message);
@@ -1627,7 +1627,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -1667,7 +1667,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             {
                 case "refresh":
                     SeededProject.SeedText(cache, pristine.Seed);
-                    new FwDataProjectLoader().Save(cache);
+                    new FwDataProjectLoader().SavePrivate(cache);
                     var refreshedToken = await new BaselineRefresh(new BaselineRepository(database), managedRoot)
                         .RefreshAsync(cache, project, CancellationToken.None);
                     Assert.NotEqual(capture.Value!.Token, refreshedToken);
@@ -1729,7 +1729,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -1764,7 +1764,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -1968,7 +1968,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             firstParagraph.ParseIsCurrent = true;
             secondParagraph.ParseIsCurrent = true;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -2047,7 +2047,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -2113,7 +2113,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             outside = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString(form, cache.DefaultVernWs)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -2158,7 +2158,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -2201,7 +2201,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         using var cache = pristine.NewScratch();
         var first = SeededProject.SeedText(cache, pristine.Seed);
         var other = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -2285,7 +2285,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -2328,7 +2328,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         using var cache = pristine.NewScratch();
         var chosen = SeededProject.SeedText(cache, pristine.Seed);
         var uncheckedText = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);
@@ -2414,7 +2414,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managedRoot);

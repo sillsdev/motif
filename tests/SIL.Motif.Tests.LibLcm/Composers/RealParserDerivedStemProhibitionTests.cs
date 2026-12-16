@@ -43,7 +43,7 @@ public sealed class RealParserDerivedStemProhibitionTests(PristineProjectFixture
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, noun, Slots: [slot])))),
             LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
@@ -51,13 +51,13 @@ public sealed class RealParserDerivedStemProhibitionTests(PristineProjectFixture
 
         ApplyOps(cache, AuthorAdhocProhibitionComposer.Build(cache, new AuthorAdhocProhibitionIntent(
             AdhocProhibitionPayload.Morpheme, prefix, [stored.Msa], "adjacent-to-left")));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var derived = Assert.Single(await Readings(tracer, path, "kiombaji"));
         Assert.Equal(root.Form, derived[1]);
 
         ApplyOps(cache, AuthorAdhocProhibitionComposer.Build(cache, new AuthorAdhocProhibitionIntent(
             AdhocProhibitionPayload.Morpheme, prefix, [root.Msa, suffix], "adjacent-to-left")));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Empty(await Readings(tracer, path, "kiombaji"));
     }
 

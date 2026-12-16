@@ -40,7 +40,7 @@ public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITest
             using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
             {
                 seededText = SeededProject.SeedText(cache, pristine.Seed);
-                new FwDataProjectLoader().Save(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
             }
             var common = seededText.AnalysedWordformId;
             var texts = new List<ProgressText>();

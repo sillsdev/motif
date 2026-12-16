@@ -31,7 +31,7 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         var noun = Id(pristine.Seed.PartOfSpeechId);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "compounds", "Author compounds")).Succeeded);
         var endocentric = ProposalCommands.ComposeIntent(new(path, Version, "compounds", Verb,
             Json(new { kind = "endocentric", name = "N+N", left = noun, right = noun })));
@@ -64,7 +64,7 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         var noun = Id(pristine.Seed.PartOfSpeechId);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "bad", "Bad compounds")).Succeeded);
 
         var noResult = ProposalCommands.ComposeIntent(new(path, Version, "bad", Verb,
@@ -88,7 +88,7 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         var noun = Id(pristine.Seed.PartOfSpeechId);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "limits", "Limited compounds")).Succeeded);
 
         var unknownFeature = ProposalCommands.ComposeIntent(new(path, Version, "limits", Verb,
@@ -109,7 +109,7 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         var path = cache.ProjectId.Path;
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var noun = Id(pristine.Seed.PartOfSpeechId);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "staged", "Staged feature")).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "staged", "compose-author-exception-feature",
             Json(new { name = "Compoundable", ws })));

@@ -37,7 +37,7 @@ public sealed class RealParserHomographEntryProhibitionTests(PristineProjectFixt
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, verb, Slots: [slot])))),
             LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
@@ -46,7 +46,7 @@ public sealed class RealParserHomographEntryProhibitionTests(PristineProjectFixt
 
         ApplyOps(cache, AuthorAdhocProhibitionComposer.Build(cache, new AuthorAdhocProhibitionIntent(
             AdhocProhibitionPayload.Morpheme, prefix, [second.Msa], "adjacent-to-left")));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var prefixed = await Readings(tracer, path, "mabag");
         Assert.Equal(first.Form, Assert.Single(prefixed)[1]);
@@ -70,7 +70,7 @@ public sealed class RealParserHomographEntryProhibitionTests(PristineProjectFixt
             [new(Copy: "c"), new(Copy: "v"), new(Copy: "c"), new(Copy: "v"), new(Copy: "rest")])));
         var processMsa = Created(process, LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
@@ -78,7 +78,7 @@ public sealed class RealParserHomographEntryProhibitionTests(PristineProjectFixt
 
         ApplyOps(cache, AuthorAdhocProhibitionComposer.Build(cache, new AuthorAdhocProhibitionIntent(
             AdhocProhibitionPayload.Morpheme, processMsa, [second.Msa], "adjacent-to-left")));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var reduplicated = await Readings(tracer, path, "babag");
         Assert.Equal(first.Form, reduplicated.Single().Last());

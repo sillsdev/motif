@@ -176,7 +176,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     {
         var (cache, from) = ProjectWithTarget();
         var seeded = Seed(cache, from, [("tamil", null), .. Enumerable.Range(0, 200).Select(index => ($"{TamilLike[index % TamilLike.Length]}{index}", (string?)null))], null);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
         Assert.True(ProposalCommands.New(new(path, version, "transduce", "Fill ta-Latn")).Succeeded);
@@ -235,7 +235,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     {
         var (cache, from) = ProjectWithTarget();
         var seeded = Seed(cache, from, [("tamil", null)], "ka");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
         var rulesText = "a → A ;\nk → K ;\n";
@@ -264,7 +264,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     public void BadRulesAndBadRequestsAreRefusedBeforeAnyDraftIsTouched()
     {
         var (cache, from) = ProjectWithTarget();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var bad = Path.Combine(Path.GetDirectoryName(path)!, "bad.rules");
         File.WriteAllText(bad, "a → b ;\nc → [d ;\n");
@@ -285,7 +285,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     {
         var (cache, from) = ProjectWithTarget();
         var seeded = Seed(cache, from, [("tamil", null)], "ka");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
         var rulesFile = Path.Combine(Path.GetDirectoryName(path)!, "replay.rules");
@@ -308,7 +308,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     public void RulesFilesThatAreTooBigNotUtf8OrNotAFileAreRefusedWithTheReason()
     {
         var (cache, from) = ProjectWithTarget();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var directory = Path.GetDirectoryName(path)!;
         var big = Path.Combine(directory, "big.rules");
@@ -349,7 +349,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     {
         var (cache, from) = ProjectWithTarget();
         Seed(cache, from, [("tamil", null)], null);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
         var intent = $$"""{"from":"{{from}}","to":"ta-Latn","converter":"Any-Upper"}""";

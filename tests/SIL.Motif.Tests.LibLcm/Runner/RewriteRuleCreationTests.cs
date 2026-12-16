@@ -59,7 +59,7 @@ public sealed class RewriteRuleCreationTests(PristineProjectFixture pristine)
         Assert.Contains(differences, effect => effect.CanonicalId == ids.Rule &&
             effect.Field == SnapshotFields.PhRegularRuleRightHandSides);
 
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(cache.ProjectId.Path);
         var reopenedData = reopened.LangProject.PhonologicalDataOA;
         Assert.Equal(new[] { existing.Guid, ids.Rule.ToGuid() }, reopenedData.PhonRulesOS.Select(item => item.Guid));

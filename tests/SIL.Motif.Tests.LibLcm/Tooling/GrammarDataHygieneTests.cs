@@ -37,7 +37,7 @@ public sealed class GrammarDataHygieneTests
                 var findings = GrammarDataHygiene.Inspect(fwDataPath, fwDataBytes);
                 Assert.Contains(findings, f => f.Rule == "project-carrier" && f.Severity == FindingSeverity.Reject);
                 Assert.Contains(GrammarDataHygiene.Inspect("renamed-project.store", fwDataBytes), f => f.Rule == "project-signature" && f.Severity == FindingSeverity.Reject);
-                new FwDataProjectLoader().Save(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
                 var savedProjectBytes = File.ReadAllBytes(fwDataPath);
                 Assert.Contains(GrammarDataHygiene.Inspect("renamed-saved-project.store", savedProjectBytes),
                     f => f.Rule == "project-signature" && f.Severity == FindingSeverity.Reject);

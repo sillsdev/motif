@@ -71,7 +71,7 @@ public sealed class AddSenseDraftTests(PristineProjectFixture pristine)
             entry.MorphoSyntaxAnalysesOC.Add(other);
         });
         var analysis = CanonicalId.FromGuid(other.Guid).Value;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "senses", "Move a sense")).Succeeded);
 

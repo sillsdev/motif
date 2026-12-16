@@ -248,7 +248,7 @@ public sealed class BaselineCaptureCommandTests : IDisposable
 
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
             () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
 
@@ -385,7 +385,7 @@ public sealed class BaselineCaptureCommandTests : IDisposable
 
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
             () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var recaptured = BaselineCaptureCommand.Capture(request, managedRoot);
         Assert.True(recaptured.Succeeded, recaptured.Refusal?.Message);
         Assert.False(recaptured.Value!.ReusedExistingBytes);

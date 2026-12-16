@@ -46,7 +46,7 @@ public sealed class MoveSenseToEntryParserTests(PristineProjectFixture pristine)
             }
         });
         RealParserProject.PrepareForParsing(_cache, "a", "y", "u", "k");
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         using var invoker = new PanGlossInvoker();
         var before = await ParseAsync(invoker, "ayu", "kaayu");
@@ -57,7 +57,7 @@ public sealed class MoveSenseToEntryParserTests(PristineProjectFixture pristine)
             _cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id,
             CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem));
         SoundSystemComposerTests.Execute(_cache, MoveSenseToEntryComposer.Build(_cache, intent));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         var after = await ParseAsync(invoker, "ayu", "kaayu");
         Assert.Equal(WordOutcome.Analysed, after["ayu"]);

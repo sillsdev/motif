@@ -32,7 +32,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
                 foreach (var target in original.RestOfMorphsRS) duplicate.RestOfMorphsRS.Add(target);
             });
             projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
@@ -54,7 +54,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
             ConfirmSurfaceNegative(cache, recordType, "katn");
             words = fixture.Words;
             projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
@@ -72,7 +72,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
         {
             _ = MakeTemplatePrecedence(cache, includeAlternative: true);
             projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
@@ -92,7 +92,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
             var fixture = MakeRequiredSlot(cache);
             requiredSlot = fixture.RequiredSlot;
             projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
@@ -111,7 +111,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
         {
             _ = MakeAffixPosition(cache);
             projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
@@ -129,7 +129,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
         {
             _ = MakeAdhocSlotOrder(cache, dispositionFindingFixture: true);
             projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,

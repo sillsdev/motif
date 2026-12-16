@@ -32,7 +32,7 @@ public sealed class RealParserNullAllomorphTests(PristineProjectFixture pristine
         var names = new Dictionary<CanonicalId, string>(CanonicalId.ByGuid);
         names[AddStem(cache, "kaun", verb).Form] = "kaun";
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -42,7 +42,7 @@ public sealed class RealParserNullAllomorphTests(PristineProjectFixture pristine
             MorphType(MoMorphTypeTags.kguidMorphSuffix), "pst", Anal(cache),
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, verb, Slots: [slot]))));
         names[Created(nullSuffix, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "∅";
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["kaun+∅"], await Readings(tracer, path, "kaun", names));
     }

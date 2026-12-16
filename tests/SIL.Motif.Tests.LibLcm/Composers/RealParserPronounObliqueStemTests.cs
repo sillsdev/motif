@@ -57,7 +57,7 @@ public sealed class RealParserPronounObliqueStemTests(PristineProjectFixture pri
             names[Created(suffix, LexEntryLexemeFormOperationKinds.CreateLexemeForm).ToGuid()] = form;
         }
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);

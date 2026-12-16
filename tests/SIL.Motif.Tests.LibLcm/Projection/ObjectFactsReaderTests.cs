@@ -29,7 +29,7 @@ public sealed class ObjectFactsReaderTests : IDisposable
     {
         _cache = pristine.NewScratch();
         _grammar = Grammar.Build(_cache);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
     }
 
     public void Dispose()

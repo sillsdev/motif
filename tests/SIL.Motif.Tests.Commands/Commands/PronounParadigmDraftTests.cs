@@ -25,7 +25,7 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var anal = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         Assert.True(ProposalCommands.New(new(path, Version, "case", "Case paradigm")).Succeeded);
 
@@ -64,7 +64,7 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var anal = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         Assert.True(ProposalCommands.New(new(path, Version, "case", "Case paradigm")).Succeeded);
         var missing = CanonicalId.FromGuid(Guid.NewGuid()).Value;
@@ -87,7 +87,7 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var anal = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         Assert.True(ProposalCommands.New(new(path, Version, "case", "Case paradigm")).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-inflection-feature",
@@ -135,7 +135,7 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var anal = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         Assert.True(ProposalCommands.New(new(path, Version, "late", "Late refusal")).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "late", "compose-author-inflection-feature",

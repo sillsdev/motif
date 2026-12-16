@@ -97,7 +97,7 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
                 inflectional = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
                 entry.MorphoSyntaxAnalysesOC.Add(inflectional);
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
             affix = CanonicalId.FromGuid(inflectional.Guid).Value;
             stem = CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId)
@@ -158,7 +158,7 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
             cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(rule);
             rule.Disabled = false;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return (cache.ProjectId.Path, CanonicalId.FromGuid(rule.Guid).Value);
     }
 

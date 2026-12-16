@@ -527,7 +527,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
             var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_entry1);
             SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.DomainDataByFlid.DeleteObj(entry.Hvo));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Captured(path);
 
@@ -659,7 +659,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         _entry1 = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
             .Single(entry => entry.LexemeFormOA?.Form.VernacularDefaultWritingSystem.Text == "entry-1").Guid;
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Captured(path);
         return path;
     }

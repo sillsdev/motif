@@ -47,7 +47,7 @@ public sealed class AuthorCircumfixParserTests(PristineProjectFixture pristine) 
                 services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem),
                 TsStringUtils.MakeString("bago", _cache.DefaultVernWs), "stem", SandboxGenericMSA.Create(MsaType.kStem, verbPos));
         });
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var invoker = new PanGlossInvoker();
         var before = await ParseAsync(invoker, "bago", "kabagoan", "kabago", "bagoan");
         Assert.Equal(WordOutcome.Analysed, before["bago"]);
@@ -57,7 +57,7 @@ public sealed class AuthorCircumfixParserTests(PristineProjectFixture pristine) 
         var analysis = _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultAnalWs);
         SoundSystemComposerTests.Execute(_cache, AuthorCircumfixComposer.Build(_cache, new("ka", "an", ws, "abstract", analysis,
             new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, verb, noun))));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         var after = await ParseAsync(invoker, "bago", "kabagoan", "kabago", "bagoan");
         Assert.Equal(WordOutcome.Analysed, after["kabagoan"]);

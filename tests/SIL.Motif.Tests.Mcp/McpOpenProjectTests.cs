@@ -123,7 +123,7 @@ public sealed class McpOpenProjectTests
     private static string CreateBlankProject(string projectRoot)
     {
         using var cache = NewLangProjFixture.CreateCache(projectRoot);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return cache.ProjectId.Path;
     }
 

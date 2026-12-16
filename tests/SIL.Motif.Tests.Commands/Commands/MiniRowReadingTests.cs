@@ -184,7 +184,7 @@ public sealed class MiniRowReadingTests : IDisposable
     {
         var cache = _pristine.NewScratch();
         var text = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new SeededScratch(cache, text);
     }
 

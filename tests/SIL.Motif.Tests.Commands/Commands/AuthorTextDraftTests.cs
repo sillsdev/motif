@@ -145,7 +145,7 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
             wordform = CanonicalId.FromGuid(created.Guid).Value;
             analysis = CanonicalId.FromGuid(stored.Guid).Value;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return (cache.ProjectId.Path, cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id,
             wordform, analysis);
     }

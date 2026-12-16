@@ -66,7 +66,7 @@ public sealed class FieldWorksJsonStreamTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString(name, cache.DefaultVernWs)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var root = Path.Combine(Path.GetDirectoryName(path)!, name + "-worker");
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);

@@ -30,7 +30,7 @@ public sealed class SourceArgvTests(PristineProjectFixture pristine) : IDisposab
             SeededSourceList.AddList(cache,
                 new("WEB", "World English Bible", "GEN-ROM; 1CO 13-15", "Paratext", "English"),
                 new("OLD", "Old", "GEN", "Paratext", "English", "Removed"));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);

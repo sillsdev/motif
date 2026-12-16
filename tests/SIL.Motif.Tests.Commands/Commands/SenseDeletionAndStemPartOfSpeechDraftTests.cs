@@ -154,7 +154,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
                 }
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "variants", "Variants")).Succeeded);
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "variants", DeleteVerb,
             Json(new { target = Id(unlinked.SenseId), entry = Id(unlinked.EntryId) })));
@@ -198,7 +198,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
             list.PossibilitiesOS.Add(type);
             typeId = type.Guid;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "entry-and-variant";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Add and link")).Succeeded);
         var authored = ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, draft, Json(new
@@ -237,7 +237,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         var path = cache.ProjectId.Path;
         var analysisWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var seed = EmptySenseSeed.Add(cache, "existing-analysis");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "created-category";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Create and use a category")).Succeeded);
         var category = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, Version, draft,
@@ -291,7 +291,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
             list.PossibilitiesOS.Add(type);
             typeId = type.Guid;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "link", "Link variant")).Succeeded);
         var self = ProposalCommands.ComposeIntent(new(path, Version, "link", "compose-link-variant",
             Json(new { target = Id(referenceId), component = Id(seed.EntryId), variantType = Id(typeId) })));
@@ -325,7 +325,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         var path = cache.ProjectId.Path;
         var variantSeeds = Enumerable.Range(0, variants).Select(i => EmptySenseSeed.Add(cache, "var" + i)).ToArray();
         var stemSeeds = Enumerable.Range(0, stems).Select(i => EmptySenseSeed.Add(cache, "stem" + i)).ToArray();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return (path, variantSeeds, stemSeeds);
     }
 

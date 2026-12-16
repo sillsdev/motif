@@ -683,7 +683,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
             morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, SeededProject.AnalysedWordForm, 1,
                 false, false, false, [new ParseAnalysis(approved.Morphs.Select(morph =>
                     new ParseMorph(morph.Form, morph.Msa, morph.InflType, null)).ToArray())], []);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);

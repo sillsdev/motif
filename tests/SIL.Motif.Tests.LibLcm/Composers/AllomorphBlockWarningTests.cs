@@ -280,7 +280,7 @@ public sealed class AllomorphBlockWarningTests : IDisposable
         {
             if (!later.PhoneEnvRC.Contains(environments[second[^1]])) later.PhoneEnvRC.Add(environments[second[^1]]);
         });
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var root = Path.Combine(Path.GetTempPath(), "motif-allomorph-order", Guid.NewGuid().ToString("N"));
         try
         {

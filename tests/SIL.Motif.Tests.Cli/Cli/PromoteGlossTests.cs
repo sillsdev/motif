@@ -44,7 +44,7 @@ public sealed class PromoteGlossTests : IDisposable
         using var scratch = pristine.NewScratch();
         _fwDataPath = scratch.ProjectId.Path;
         SeededGdrs.Seed(scratch);
-        new FwDataProjectLoader().Save(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
     }
 
     private CommandOutcome<CorpusAddedResponse> AddCorpus(
