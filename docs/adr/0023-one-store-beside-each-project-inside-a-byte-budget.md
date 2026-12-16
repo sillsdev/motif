@@ -167,6 +167,8 @@ cannot be read to say what it needs (amended 2026-12-16: a lane that deletes scr
 lists each missing project with when a sweep first saw it missing, and `store prune --forget-missing [<fwdata>]` drops one or all
 of them at once, only when asked. A Plan and an Apply report the bytes kept and set `userDataOverBudget` above the 5 GB target; that is a warning, never a refusal.
 
+Each Baseline and retained source records the stores that use it (`entry-owners/<family>/<key>` under the worker root, one path per line; a first line `*` means earlier users may have left no record and reads as no owner). An entry with a complete record waits only on those stores, so a missing project holds only what it owns; an unrecorded entry waits on every missing or unreadable project as before. Receipts and the records of closed Proposals cite Baselines and sources without needing their bytes (D9, D11), so they hold runs but not these two; an open Proposal, a live Trial or job, a Report and the current Baseline do. An Apply or capture releases the Baselines its project published earlier on that rule without waiting for an age. Prune reports the files, bytes and bytes freed of each project-side folder, and frees review readings and job word lists that no row names.
+
 Budgets are not physical ceilings or admission quotas. Add no project cap, working-space reservation or
 storage-based refusal. Primary corpus files/metadata are uncapped and never evicted. Approximately 10 MB of
 retained evidence per ordinary closed Proposal is a design target, never a reason to trim authored content.

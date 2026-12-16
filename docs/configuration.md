@@ -22,6 +22,8 @@ backups = 2
 
 The default is 2 and the least is 1. It caps the `pre-upgrade-*` folders in `<project>.motif-backups` (the newest verified one is never removed, and `manual` and pre-restore folders are never touched). The machine store keeps the default. The worker root's runs, sources and Baselines target 5 GiB together; `store prune` reports the bytes kept and sets `userDataOverBudget` when they exceed it, and never refuses on size.
 
+Each published Baseline and retained Assessment source records the projects that use it in `entry-owners/` under the worker root, so a project that is gone or unreadable keeps only its own entries; an entry with no complete record keeps the old rule, that any missing or unreadable project keeps it. A Baseline or source that a Receipt or a closed Proposal's record merely cites is released when nothing live names it: only an open Proposal, a Trial or other job still in the store, a Report, or the current Baseline holds one. An Apply, and a Baseline capture, release the Baselines the project published earlier on that rule at once. `store prune` also reports, for each folder beside the project's store (`trial-exports`, `review-evidence`, `review-inputs`, `review-before`, `review-readings` and `job-inputs`), the files and bytes it holds and the bytes nothing references that it frees (`projectFolders`).
+
 The optional `MOTIF_TRACE=1` JSONL trace rotates at 10 MiB, keeping the current file and one previous file
 with a `.1` suffix. `MOTIF_TRACE_MAX_BYTES` selects another positive limit for each file; an individual line larger
 than the limit is dropped. `MOTIF_TRACE_FILE` selects the path; otherwise the trace uses a per-user file in the
