@@ -865,6 +865,32 @@ public sealed class TrialReviewArgvTests
     }
 
     [Fact]
+    public void OutOfAnEvictedReportWithNoStoppedCasesNeedsNoRetainedDetailForThem()
+    {
+        var seed = SeedTrial(_ => ([], []), ["word"]);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            var report = Assert.IsType<AvailableTrialResult>(read.Value).Report;
+            Assert.Equal(0, report.StoppedWordsTotal);
+            using (var database = ProjectMotifDatabase.Open(seed.Project))
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE ReviewReports SET DetailAvailable=0 WHERE ReportId=$id;";
+                command.Parameters.AddWithValue("$id", report.ReportId);
+                command.ExecuteNonQuery();
+            }
+            var file = Path.Combine(seed.Root, "evicted.jsonl");
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, ReportId: report.ReportId),
+                file, new TrialRowsSelection(), force: true);
+            Assert.NotEqual("review.detail-unavailable", outcome.Refusal?.Code);
+            if (outcome.Succeeded) Assert.Equal(0, outcome.Value!.StoppedRows);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
     public void OutDoesNotReplaceAnExistingFileWithoutForce()
     {
         var seed = SeedTrial(_ => ([], []), ["word"]);
@@ -1766,6 +1792,17 @@ public sealed class TrialReviewArgvTests
 
         Assert.Equal(TrialGateState.Green, gate.State);
         Assert.Equal(["word"], gate.ExpectedLosses);
+    }
+
+    [Fact]
+    public void ManyBlockingStoppedWordsStillHoldTheGateButTheStoredGateNamesOnlyTheFirstFewWithTheExactTotal()
+    {
+        var words = Enumerable.Range(0, 60).Select(number => "w" + number.ToString("D3")).ToArray();
+        var gate = Gate(words, [.. words.Select(Analysed)], [.. words.Select(TimedOut)]);
+
+        Assert.Equal(TrialGateState.Unmeasured, gate.State);
+        Assert.Equal(words.Take(ReportView.StoppedWordsShown), gate.StoppedWords);
+        Assert.Equal(60, gate.StoppedWordsTotal);
     }
 
     [Fact]

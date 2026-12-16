@@ -25,6 +25,16 @@ public static class TrialGateEvaluation
     /// <param name="words">The rows behind the flags, when the report can list them.</param>
     public static TrialGate GateOf(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words)
     {
+        var gate = JudgeOf(result, expectedLosses, words);
+        // The decision used every stopped word; the stored gate names only the first few, so it does not grow with them.
+        return gate.StoppedWords.Count <= ReportView.StoppedWordsShown ? gate : gate with
+        {
+            StoppedWords = [.. gate.StoppedWords.Take(ReportView.StoppedWordsShown)], StoppedWordsTotal = gate.StoppedWords.Count,
+        };
+    }
+
+    private static TrialGate JudgeOf(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words)
+    {
         ArgumentNullException.ThrowIfNull(result);
         var summary = result.Report.Summary;
         long Flagged(ReviewFlagId id) => summary.Flags.Where(flag => flag.Id == id).Sum(flag => flag.WordCount ?? 0);

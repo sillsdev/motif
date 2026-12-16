@@ -29,6 +29,10 @@ public sealed record TrialGate(
     [property: JsonRequired] IReadOnlyList<string> UnexpectedLosses,
     [property: JsonRequired] IReadOnlyList<string> StoppedWords) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>How many stopped words the gate judged when <see cref="StoppedWords"/> was cut to the first few; null when it names them all.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? StoppedWordsTotal { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

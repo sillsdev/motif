@@ -3638,6 +3638,7 @@
         "expectedLosses": { "type": "array", "items": { "type": "string" } },
         "unexpectedLosses": { "type": "array", "items": { "type": "string" } },
         "stoppedWords": { "type": "array", "items": { "type": "string" } },
+        "stoppedWordsTotal": { "type": "integer", "minimum": 0 },
         "omittedWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991, "description": "Words the three lists leave out because the read bounded them; lostWords is the whole count." }
       },
       "required": ["state", "reason", "lostWords", "expectedLosses", "unexpectedLosses", "stoppedWords"],
