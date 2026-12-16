@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
