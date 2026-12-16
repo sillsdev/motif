@@ -7,6 +7,7 @@ using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Projection;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Scripture;
+using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker.Store;
@@ -123,6 +124,9 @@ public static class ProjectCopyCommand
                 ("projectPath", source), ("to", destination));
         }
 
+        var manifests = DeclaredManifests(source, destination, config, out var manifestRefusal);
+        if (manifestRefusal is not null) return manifestRefusal;
+
         var staging = Path.Combine(destinationFolder, ".motif-copy-" + Guid.NewGuid().ToString("N"));
         var written = new List<string>();
         var rollback = new Rollback(storePath, root, copyLocator, deleteFile);
@@ -158,6 +162,15 @@ public static class ProjectCopyCommand
                 File.Copy(sourceConfig, config, overwrite: false);
                 rollback.Files.Add(config);
                 written.Add(stem + ".motif.toml");
+            }
+            foreach (var (from, to, name) in manifests)
+            {
+                var folder = Path.GetDirectoryName(to)!;
+                rollback.NoteNewFolders(folder);
+                Directory.CreateDirectory(folder);
+                File.Copy(from, to, overwrite: false);
+                rollback.Files.Add(to);
+                written.Add(name);
             }
             tag = RegisterTag(root, copyLocator, tag, destination);
             rollback.Tag = tag;
@@ -234,6 +247,61 @@ public static class ProjectCopyCommand
         if (corporaRefusal is not null) return Fail(corporaRefusal);
         return CommandOutcome<ProjectCopiedResponse>.Success(
             new ProjectCopiedResponse(source, destination, captured.Value.Token, written, tag!));
+    }
+
+    // Each file the source's settings name, checked at the source and mapped beside the copy's settings.
+    private static List<(string From, string To, string Name)> DeclaredManifests(
+        string source, string destination, string destinationConfig, out CommandOutcome<ProjectCopiedResponse>? refusal)
+    {
+        refusal = null;
+        var found = new List<(string, string, string)>();
+        var sourceConfig = Path.ChangeExtension(source, ".motif.toml");
+        if (!File.Exists(sourceConfig)) return found;
+        IReadOnlyList<ReviewWordSetConfiguration> sets;
+        try { sets = ProjectConfigurationFile.Parse(File.ReadAllText(sourceConfig), sourceConfig).ReviewWordSets; }
+        catch (Exception exception) when (exception is ProjectConfigurationException or IOException or UnauthorizedAccessException)
+        {
+            refusal = Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,
+                "The project's settings could not be read, so the files they name cannot be copied: " + exception.Message,
+                ("projectPath", source), ("to", destination));
+            return found;
+        }
+        var sourceFolder = Path.GetFullPath(Path.GetDirectoryName(sourceConfig)!);
+        var destinationFolder = Path.GetFullPath(Path.GetDirectoryName(destinationConfig)!);
+        foreach (var set in sets.Where(set => set.Manifest is not null))
+        {
+            if (Path.IsPathRooted(set.Manifest)) continue;
+            string from;
+            try { from = set.ResolveManifestPath(sourceConfig)!; }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                refusal = Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,
+                    $"Review word set '{set.Id}' names a manifest path that is not valid: " + exception.Message,
+                    ("projectPath", source), ("to", destination));
+                return found;
+            }
+            var relative = Path.GetRelativePath(sourceFolder, from);
+            if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                refusal = Refused(RefusalCodes.ProjectCopyCorporaUnsupported, FailureReason.InvalidArgument,
+                    $"Review word set '{set.Id}' names manifest {from}, outside the project folder, which a copy does not carry. Move it beside the project or give its absolute path.",
+                    ("projectPath", source), ("to", destination), ("path", from));
+                return found;
+            }
+            if (!File.Exists(from))
+            {
+                refusal = Refused(RefusalCodes.ProjectCopySourceMissing, FailureReason.InvalidArgument,
+                    $"Review word set '{set.Id}' names manifest {from}, which does not exist, so the copy's settings would name a file it lacks. " +
+                    "Restore the file or remove the set, then copy again.",
+                    ("projectPath", source), ("to", destination), ("path", from));
+                return found;
+            }
+            // The corpora copy carries a manifest under corpora, and a second copy of it would fail.
+            if (relative.StartsWith("corpora" + Path.DirectorySeparatorChar, StringComparison.Ordinal)) continue;
+            if (found.All(item => item.Item1 != from))
+                found.Add((from, Path.Combine(destinationFolder, relative), relative.Replace(Path.DirectorySeparatorChar, (char)47)));
+        }
+        return found;
     }
 
     // The tags of the Known projects whose files still exist; a moved or deleted project's tag is free.

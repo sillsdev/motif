@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Config;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
@@ -149,6 +150,96 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Assert.False(File.Exists(Path.Combine(DestinationFolder, "corpora", "abs.tsv")));
         var forms = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Destination));
         Assert.Equal(elsewhere, forms.Value!.Corpus.Source);
+    }
+
+    private string ProjectWithDeclaredSet(bool writeManifest, string manifest = "SharedSettings/gold.jsonl")
+    {
+        using var cache = _pristine.NewScratch();
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        File.WriteAllText(Path.ChangeExtension(path, ".motif.toml"),
+            "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"" + manifest + "\"\n");
+        if (!writeManifest) return path;
+        var manifestFile = Path.Combine(Path.GetDirectoryName(path)!, manifest);
+        Directory.CreateDirectory(Path.GetDirectoryName(manifestFile)!);
+        File.WriteAllLines(manifestFile,
+            ["{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}",
+                "{\"caseId\":\"case-a\",\"word\":\"alpha\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"Gold list\"},\"expectationRefs\":[]}"]);
+        return path;
+    }
+
+    [Fact]
+    public void ACopyCarriesTheManifestOfADeclaredReviewWordSetAndTheCopyReadsIt()
+    {
+        var project = ProjectWithDeclaredSet(writeManifest: true);
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.True(copied.Succeeded, copied.Refusal?.Message);
+        Assert.Contains("SharedSettings/gold.jsonl", copied.Value!.CopiedFiles);
+        var locator = new ProjectLocator(Path.GetFullPath(Destination), "copy");
+        var set = new ProjectConfigurationReader().Read(locator).ReviewWordSets.Single();
+        var manifest = ReviewWordSetManifestReader.Read(set.ResolveManifestPath(ProjectConfigurationReader.PathFor(locator))!, set.Role);
+        Assert.Equal("alpha", manifest.Members.Single().Word);
+    }
+
+    [Theory]
+    [InlineData("SharedSettings/sets/gold.jsonl")]
+    [InlineData("corpora/gold.jsonl")]
+    public void AManifestInASubfolderOrUnderCorporaIsCopiedOnce(string manifest)
+    {
+        var project = ProjectWithDeclaredSet(writeManifest: true, manifest);
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.True(copied.Succeeded, copied.Refusal?.Message);
+        Assert.True(File.Exists(Path.Combine(DestinationFolder, manifest)));
+    }
+
+    [Fact]
+    public void AManifestOutsideTheProjectFolderRefusesTheCopyBeforeAnyWrite()
+    {
+        var project = ProjectWithDeclaredSet(writeManifest: false, "../outside.jsonl");
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.Equal(RefusalCodes.ProjectCopyCorporaUnsupported, copied.Refusal?.Code);
+        AssertNothingLeft();
+    }
+
+    [Fact]
+    public void AnInvalidManifestPathRefusesTheCopyBeforeAnyWrite()
+    {
+        var project = ProjectWithDeclaredSet(writeManifest: false, "bad\\u0000.jsonl");
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.Equal(RefusalCodes.ProjectCopySourceMissing, copied.Refusal?.Code);
+        AssertNothingLeft();
+    }
+
+    [Fact]
+    public void AnInvalidSettingsFileRefusesTheCopyBeforeAnyWrite()
+    {
+        var project = ProjectWithDeclaredSet(writeManifest: false);
+        File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[[review-word-set]\nnot toml");
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.Equal(RefusalCodes.ProjectCopyFailed, copied.Refusal?.Code);
+        AssertNothingLeft();
+    }
+
+    [Fact]
+    public void ADeclaredManifestMissingAtTheSourceRefusesTheCopyNamingIt()
+    {
+        var project = ProjectWithDeclaredSet(writeManifest: false);
+
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+
+        Assert.Equal(RefusalCodes.ProjectCopySourceMissing, copied.Refusal?.Code);
+        Assert.Contains("gold.jsonl", copied.Refusal!.Message);
+        AssertNothingLeft();
     }
 
     [Fact]
