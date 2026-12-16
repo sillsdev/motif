@@ -40,7 +40,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     }
 
     /// <summary>Writes <paramref name="document"/> with every object GUID renamed, and every link to one renamed with it.</summary>
-    internal static string WriteRenamed(RecordDocument document, ProjectRecordSchemaResult schema, Guid? record = null)
+    internal static string WriteRenamed(RecordDocument document, ProjectRecordSchemaResult schema, Guid? record = null, bool repeatsExisting = false)
     {
         var renamed = new Dictionary<Guid, Guid>();
         var root = document.Data.Guid!.Value;
@@ -48,7 +48,8 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         if (record is { } made) { renamed[root] = made; document.Data.Guid = made; }
         var text = RecordFileWriter.Write(document, schema.Schema);
         foreach (var pair in renamed) text = text.Replace(pair.Key.ToString("D"), pair.Value.ToString("D"), StringComparison.OrdinalIgnoreCase);
-        return text;
+        // Most tests need a new entry, so the template's glosses change unless a test wants the repeat.
+        return repeatsExisting ? text : text.Replace("zzcompgloss", "zzcompglossnew", StringComparison.Ordinal).Replace("zzgloss", "zzglossnew", StringComparison.Ordinal);
     }
 
     /// <summary>A saved project with one entry, and a file that would create a second entry like it.</summary>
@@ -87,9 +88,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         read.Document!.Data["head-word"] = null;
         read.Document.Data["homograph-number"] = null;
         var file = Path.Combine(_folder, "create.md");
-        var text = WriteRenamed(read.Document, schema, made);
-        // Most tests need a new entry, so the file's gloss differs unless a test wants the repeat.
-        File.WriteAllText(file, repeatsExisting ? text : text.Replace("zzgloss", "zzglossnew", StringComparison.Ordinal));
+        File.WriteAllText(file, WriteRenamed(read.Document, schema, made, repeatsExisting));
         return (cache.ProjectId.Path, file, made);
     }
 
