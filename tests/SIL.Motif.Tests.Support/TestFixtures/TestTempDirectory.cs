@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
@@ -11,7 +12,8 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// The first use in a process points <c>TMPDIR</c>, <c>TMP</c> and <c>TEMP</c> at <see cref="RunRoot"/>, so every
 /// <c>Path.GetTempPath()</c> in the test process, and in the CLI and runner processes it starts with their
 /// environment, lands under that root. A process exit hook deletes the root, so a run that forgets a directory
-/// still leaves nothing behind, and a run that is killed leaves one folder rather than thousands.
+/// still leaves nothing behind. A run that is killed skips that hook, so the next process to start sweeps the roots
+/// of dead owners (see <see cref="ShouldDeleteRoot"/>).
 /// </para>
 /// <para>
 /// A directory made through <see cref="Create"/> carries a name prefix that <see cref="GuardedPrefixes"/> lists;
@@ -42,6 +44,7 @@ public sealed class TestTempDirectory : IDisposable
         RunRoot = Path.Combine(OriginalTempPath, "motif-tests-" + Environment.ProcessId + "-" +
             process.StartTime.Ticks.ToString("x"));
         Directory.CreateDirectory(RunRoot);
+        SweepDeadRoots(OriginalTempPath, RunRoot, StartTicksOfProcess);
         foreach (var variable in new[] { "TMPDIR", "TMP", "TEMP" })
             Environment.SetEnvironmentVariable(variable, RunRoot);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteTree(RunRoot);
@@ -125,6 +128,69 @@ public sealed class TestTempDirectory : IDisposable
             catch (UnauthorizedAccessException) { continue; }
             foreach (var entry in entries) yield return entry;
         }
+    }
+
+    private static readonly Regex RootName = new(@"^motif-tests-(?<pid>[0-9]{1,10})-(?<ticks>[0-9a-f]{1,16})$",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    /// <summary>How far two reads of one process start time may differ; Linux derives it from boot time, which drifts.</summary>
+    public static readonly TimeSpan StartTimeTolerance = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Decides whether a folder name is the run root of an owner that is gone: true only when the name matches
+    /// exactly and no process has that pid, or the one that does started at another time. Any doubt, including a
+    /// lookup that throws, keeps the folder.
+    /// </summary>
+    /// <param name="folderName">The folder name without its parent path.</param>
+    /// <param name="startTicksOf">The start time in ticks of the process with a pid, or null when there is none.</param>
+    public static bool ShouldDeleteRoot(string folderName, Func<int, long?> startTicksOf)
+    {
+        try
+        {
+            var match = RootName.Match(folderName);
+            if (!match.Success) return false;
+            if (!int.TryParse(match.Groups["pid"].Value, out var pid) ||
+                !long.TryParse(match.Groups["ticks"].Value, System.Globalization.NumberStyles.AllowHexSpecifier,
+                    System.Globalization.CultureInfo.InvariantCulture, out var recorded)) return false;
+            if (startTicksOf(pid) is not { } actual) return true;
+            var difference = Math.Abs(actual - recorded);
+            // The recorded time is local, so a clock change between two runs shifts it by a whole hour.
+            return Math.Min(difference, Math.Abs(difference - TimeSpan.TicksPerHour)) > StartTimeTolerance.Ticks;
+        }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>Deletes the <c>motif-tests-*</c> roots under <paramref name="tempPath"/> that <see cref="ShouldDeleteRoot"/> says are dead; never throws.</summary>
+    /// <returns>The number of roots deleted.</returns>
+    public static int SweepDeadRoots(string tempPath, string ownRoot, Func<int, long?> startTicksOf)
+    {
+        var deleted = 0;
+        try
+        {
+            foreach (var entry in Directory.EnumerateDirectories(tempPath, "motif-tests-*"))
+            {
+                try
+                {
+                    if (string.Equals(Path.GetFullPath(entry), Path.GetFullPath(ownRoot), StringComparison.Ordinal)) continue;
+                    if (new DirectoryInfo(entry).LinkTarget is not null || (File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0) continue;
+                    if (!ShouldDeleteRoot(Path.GetFileName(entry), startTicksOf)) continue;
+                    if (DeleteTree(entry)) deleted++;
+                }
+                catch (Exception) { }
+            }
+        }
+        catch (Exception) { }
+        return deleted;
+    }
+
+    private static long? StartTicksOfProcess(int pid)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            return process.StartTime.Ticks;
+        }
+        catch (ArgumentException) { return null; }
     }
 
     private static bool DeleteTree(string path)
