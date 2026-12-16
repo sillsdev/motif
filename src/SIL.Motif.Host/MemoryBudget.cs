@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime;
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Host;
