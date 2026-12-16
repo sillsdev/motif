@@ -276,7 +276,7 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public async Task ABusyFileIsReadOnceItIsFreeAgain()
+    public void ABusyFileIsReadOnceItIsFreeAgain()
     {
         var path = Synthetic();
         var folder = Directory.CreateTempSubdirectory("busy-file").FullName;
@@ -286,9 +286,11 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
             File.Copy(path, copy);
             var gone = copy + ".away";
             File.Move(copy, gone);
-            var restore = Task.Run(() => { Thread.Sleep(300); File.Move(gone, copy); });
-            Assert.True(FwdataLexicon.Read(copy, withForms: false).Analyses.Count > 0);
-            await restore;
+            var waits = 0;
+            // The file comes back during the first wait, so no clock decides the outcome.
+            var lexicon = FwdataLexicon.Read(copy, withForms: false, () => { waits++; File.Move(gone, copy); });
+            Assert.True(lexicon.Analyses.Count > 0);
+            Assert.Equal(1, waits);
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
