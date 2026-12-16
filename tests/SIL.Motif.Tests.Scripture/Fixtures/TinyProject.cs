@@ -29,6 +29,18 @@ internal sealed class TinyProject : IDisposable
         return new TinyProject(folder);
     }
 
+    /// <summary>A project holding only the given books (file prefix, id, USFM), with an optional <c>custom.vrs</c>.</summary>
+    public static TinyProject CreateWith(int versification, string? customVrs, params (string FilePrefix, string Usfm)[] books)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "motif-tiny-" + System.Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "Settings.xml"), Settings(versification), new UTF8Encoding(false));
+        if (customVrs is not null) File.WriteAllText(Path.Combine(folder, "custom.vrs"), customVrs, new UTF8Encoding(false));
+        foreach (var (prefix, usfm) in books)
+            File.WriteAllText(Path.Combine(folder, prefix + ".SFM"), usfm, new UTF8Encoding(false));
+        return new TinyProject(folder);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(Folder, recursive: true); }
