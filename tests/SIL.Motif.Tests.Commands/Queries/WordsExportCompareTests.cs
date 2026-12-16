@@ -321,6 +321,39 @@ public sealed class WordsExportCompareTests : IDisposable
         Assert.Equal("expect-loss", outcome.Refusal!.Facts["argument"]);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void ABlankExpectationFileIsRefusedForEachFlag(string blank)
+    {
+        foreach (var request in new[]
+        {
+            new SubjectQueryRequest(null, "words", "file:x", Vs: "baseline", ExpectLoss: blank),
+            new SubjectQueryRequest(null, "words", "file:x", Vs: "baseline", ExpectChanged: blank),
+            new SubjectQueryRequest(null, "words", "file:x", Vs: "baseline", ExpectGoldDoubled: blank),
+        })
+        {
+            var outcome = SubjectQueryCommand.Run(request);
+            Assert.False(outcome.Succeeded);
+            Assert.StartsWith("expect-", outcome.Refusal!.Facts["argument"]);
+            Assert.Contains("blank", outcome.Refusal.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("where")]
+    [InlineData("sample")]
+    [InlineData("fold-case")]
+    public void ExpectationsOnANarrowedReadAreRefused(string narrowing)
+    {
+        var request = new SubjectQueryRequest(null, "words", "file:x", Vs: "baseline", ExpectLoss: Declared("l.txt", "a"),
+            Where: narrowing == "where" ? "tokens > 1" : null, Sample: narrowing == "sample" ? "5" : null, FoldCase: narrowing == "fold-case");
+        var outcome = SubjectQueryCommand.Run(request);
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(narrowing, outcome.Refusal!.Facts["argument"]);
+        Assert.Contains("whole word list", outcome.Refusal.Message);
+    }
+
     private string Edited(string source, Func<string[], string[]> edit)
     {
         var path = Path.Combine(_folder, "edited.export");
