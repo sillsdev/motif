@@ -3049,6 +3049,11 @@
     "description": "Writes or replaces what a Proposal changes and why, in Markdown. The Rationale stays outside the Proposal's content, so rewriting it never changes what the Proposal does, and it can be rewritten until the Proposal is applied or closed.",
     "source": "Hand-written from command behavior."
   },
+  "proposal report": {
+    "title": "Report on a Proposal",
+    "description": "The one report on a Proposal: its grammar change, its latest Trial's words gained, lost and changed, parser work and open warnings, and with --parsimony the latest Parsimony Report. It reads stored evidence, starts no Trial and no parser, and says so when there is no Trial yet.",
+    "source": "Authored from the typed command contract."
+  },
   "proposal review": {
     "title": "Review a Proposal's changes",
     "description": "Lists every change in one Proposal in the order to read them: grammar changes first, then word changes. The list carries the Proposal's latest Trial.",

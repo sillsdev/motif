@@ -337,6 +337,8 @@ public static class CommandCatalog
             CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("proposal review", typeof(ProposalReviewRequest), typeof(ProposalReviewResponse),
             CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("proposal report", typeof(ProposalReportRequest), typeof(ProposalReportResponse),
+            CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("proposal rationale", typeof(SetRationaleRequest), typeof(ProposalTextChangedResponse),
             CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("proposal comment add", typeof(AddCommentRequest), typeof(ProposalCommentChangedResponse),

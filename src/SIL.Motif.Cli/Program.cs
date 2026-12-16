@@ -2166,6 +2166,26 @@ try
         }
 
         case "proposal":
+            if (positionals.Count >= 1 && positionals[0] == "report")
+            {
+                if (positionals.Count != 2 || !flags.TryGetValue("project", out var reportProject) ||
+                    flags.Keys.Any(flag => flag is not ("project" or "json" or "format" or "words" or "parsimony")))
+                    return Usage(UsageLineFor("proposal report"), asJson);
+                int? reportWords = null;
+                if (flags.TryGetValue("words", out var wordsText))
+                {
+                    if (!int.TryParse(wordsText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedWords))
+                        return Usage("--words is a whole number. " + UsageLineFor("proposal report"), asJson);
+                    reportWords = parsedWords;
+                }
+                var reportAsJson = asJson || flags.GetValueOrDefault("format") == "json";
+                var reportOutcome = ProposalReport.Read(new ProposalReportRequest(reportProject, positionals[1],
+                    flags.GetValueOrDefault("format"), reportWords, flags.ContainsKey("parsimony")));
+                alreadyRendered = true;
+                CliCallNote.Current?.Refused(reportOutcome.Refusal);
+                result = CommandTextRenderer.Render(reportOutcome, reportAsJson || asJson);
+                break;
+            }
             if (positionals.Count == 1 && positionals[0] == "review" &&
                 flags.TryGetValue("project", out var proposalReviewProject))
             {

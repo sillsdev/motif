@@ -45,6 +45,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ProposalUnknownComposer, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ProposalComposerBlank, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ProposalAppliedStatusConflict, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.ProposalReportInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ProposalUnreadable, FailureReason.Refused),
     ];
 }

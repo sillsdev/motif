@@ -612,6 +612,8 @@ public static class CliVerbCatalog
             new[] { "withdraw --proposal <id> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal review",
             new[] { "proposal review --project <fwdata> [--proposal <id>] [--json]" }),
+        new CliVerbDescriptor("Commands", "proposal", "proposal report",
+            new[] { "proposal report <proposalId> --project <fwdata> [--format json|md] [--words <n>] [--parsimony] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal rationale",
             new[] { "proposal rationale <proposalId> --project <fwdata> (--text <markdown> | --file <path>) [--author <label>] [--person <name>] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal comment add",
