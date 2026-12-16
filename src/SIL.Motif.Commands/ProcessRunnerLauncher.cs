@@ -85,11 +85,11 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
         }
 
         var arguments = LaunchArguments(Options).Append(WorkerRunnerOptions.WakeProjectArgument).Append(projectPath).ToList();
-        var log = RunnerStartLog.Allocate(Options.Root);
+        var log = SIL.Motif.Worker.RunnerStartLog.Allocate(Options.Root);
         var spec = new ProcessSpec(executable, arguments)
         {
             Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA"],
-            EnvironmentSet = log is null ? null : new Dictionary<string, string> { [SIL.Motif.Contract.Settings.MotifSettings.RunnerStartLog.Name] = log },
+            EnvironmentSet = log is null ? null : new Dictionary<string, string> { [MotifSettings.RunnerStartLog.Name] = log },
         };
         if (log is not null) LastStartLog = log;
         // Reported, not thrown: the enqueue already succeeded, and the next enqueue will kick again.

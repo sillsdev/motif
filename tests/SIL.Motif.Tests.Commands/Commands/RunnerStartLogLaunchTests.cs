@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using SIL.Motif.Commands;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
@@ -8,6 +9,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>Covers the trace of a kicked runner that dies before it can log anything itself.</summary>
 public sealed class RunnerStartLogLaunchTests
 {
+    [UnsupportedOSPlatform("windows")]
     [RequiresUnixFact]
     public void AChildThatDiesBeforeItsOwnLoggingStillLeavesItsStderrInItsStartLog()
     {

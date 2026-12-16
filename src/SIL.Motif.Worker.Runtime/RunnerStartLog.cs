@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using System.Globalization;
 using System.Text;
 
@@ -41,7 +42,7 @@ public sealed class RunnerStartLog
 
     /// <summary>The log this process writes: the file its launcher named, else a new one under <paramref name="root"/>; null when none can be written.</summary>
     public static RunnerStartLog? Open(string root) =>
-        (SIL.Motif.Contract.Settings.MotifSettings.Text(SIL.Motif.Contract.Settings.MotifSettings.RunnerStartLog) is { Length: > 0 } named ? named : Allocate(root)) is { } path
+        (MotifSettings.Text(MotifSettings.RunnerStartLog) is { Length: > 0 } named ? named : Allocate(root)) is { } path
             ? new RunnerStartLog(path)
             : null;
 

@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using System.Globalization;
 using SIL.Motif.Host.Processes;
 
@@ -47,7 +48,7 @@ internal static class ParserHandoverLauncher
             }
             failure = DetachedChild.Start(new ProcessSpec(executable, arguments)
             {
-                Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA", SIL.Motif.Contract.Settings.MotifSettings.RunnerStartLog.Name],
+                Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA", MotifSettings.RunnerStartLog.Name],
             }, Path.Combine(options.Root, "runner-handover") + ".log");
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or
