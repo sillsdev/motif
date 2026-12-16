@@ -56,6 +56,28 @@ public sealed class NormalizedVerseTests
                 var ids = NormalizedVerses.Place(o, out var reason);
                 report.AppendLine($"{name} {verse} -> [{string.Join(",", ids)}] {reason}");
             }
+        foreach (var (name, v) in new[] { ("English", ScrVers.English), ("Vulgate", ScrVers.Vulgate), ("Septuagint", ScrVers.Septuagint), ("RussianOrthodox", ScrVers.RussianOrthodox), ("RussianProtestant", ScrVers.RussianProtestant) })
+        {
+            int forwardMulti = 0, backMulti = 0, unlisted = 0, total = 0, collisions = 0;
+            var seen = new Dictionary<string, int>();
+            foreach (var verse in v.AllIncludedVerses())
+            {
+                total++;
+                var o = verse.Clone(); o.ChangeVersificationWithSegments(ScrVers.Original);
+                if (o.HasMultiple) forwardMulti++;
+                var first = o.AllVerses().First();
+                if (!NormalizedVerses.IsListed(NormalizedVerses.Id(first))) unlisted++;
+                seen[NormalizedVerses.Id(first)] = seen.GetValueOrDefault(NormalizedVerses.Id(first)) + 1;
+            }
+            collisions = seen.Values.Count(count => count > 1);
+            foreach (var id in NormalizedVerses.Listed)
+            {
+                var o = new VerseRef(id, ScrVers.Original); o.ChangeVersificationWithSegments(v);
+                if (o.HasMultiple) backMulti++;
+            }
+            report.AppendLine($"{name}: own verses {total}, forward-multiple {forwardMulti}, unlisted {unlisted}, segments reached by 2+ own verses {collisions}, listed verses whose own form is a range {backMulti}");
+        }
+        report.AppendLine($"ESG 4:6 listed {NormalizedVerses.IsListed("ESG 4:6")}, ESG 8:40 listed {NormalizedVerses.IsListed("ESG 8:40")}, list size {NormalizedVerses.Listed.Count}");
         Assert.Fail(report.ToString());
     }
 }
