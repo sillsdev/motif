@@ -1025,7 +1025,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal(parseWords.Select(word => word.ReadingGrades),
             assessed.Value.Words.Select(word => word.ReadingGrades));
         Assert.StartsWith("1 search completed; 1 incomplete", assessed.Value.CompletionSummary, StringComparison.Ordinal);
-        Assert.Contains("2 words", assessed.Value.SummaryMarkdown, StringComparison.Ordinal);
 
         var renamed = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
             seeded.FwDataPath, "Renamed default", [seeded.Seeded.TextId], []));

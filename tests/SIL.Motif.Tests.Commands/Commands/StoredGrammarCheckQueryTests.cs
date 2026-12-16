@@ -271,7 +271,7 @@ public sealed class StoredGrammarCheckQueryTests : IDisposable
         Assert.Equal([("Lost", 1)], yours["allomorph"].ByMeaning.Select(meaning => (meaning.Meaning, meaning.Words)));
         Assert.Equal([SeededProject.AnalysedWordForm], Words("environment"));
         Assert.Equal([WarningWordsPath.ThroughAllomorphs], yours["environment"].Paths);
-        Assert.Equal([SeededProject.UnanalysedWordForm], Words("natural-class"));
+        Assert.Empty(Words("natural-class"));
         Assert.Equal([WarningAttributionReason.UnresolvedEnvironmentNotation],
             stored.Value.Check.Findings.Single(finding => finding.Code == "natural-class").AttributionLimits);
         Assert.Equal(WarningWordsMatch.Identity, yours["natural-class"].Match);

@@ -186,8 +186,7 @@ public static class InspectQuery
                 subject.AllomorphId is { } allomorph && reach.AllomorphIds.Concat(reach.MembershipAllomorphIds)
                     .Any(id => Same(id, allomorph)) ||
                 subject.GrammaticalInfoId is { } info && reach.GrammaticalInfoIds.Concat(reach.MembershipGrammaticalInfoIds)
-                    .Any(id => Same(id, info)) ||
-                false);
+                    .Any(id => Same(id, info)));
         return findings.Where(finding => finding.Subject.Any(Names)).ToArray();
     }
 

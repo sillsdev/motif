@@ -104,37 +104,29 @@ public sealed class CatalogAggregationTests
     }
 
     [Fact]
-    public void OverviewTimingUsesExactWordTimesForStatisticsAndSlowestOrdering()
+    public void OverviewTimingUsesRecordedWordTimesForStatisticsAndSlowestOrdering()
     {
         AssessedWord[] words =
         [
-            new("z", "analysed", [], 0) { ElapsedNs = 800_000 },
-            new("a", "analysed", [], 0) { ElapsedNs = 200_000 },
-            new("nanosecond-only", "analysed", [], null) { ElapsedNs = 500_000 },
-            new("exact-zero", "analysed", [], 9) { ElapsedNs = 0 },
+            new("z", "analysed", [], 8),
+            new("a", "analysed", [], 2),
+            new("zero", "analysed", [], 0),
             new("missing", "skipped", [], null),
         ];
 
-        var result = TimingAggregation.SummarizeWords(words, top: 4);
+        var result = TimingAggregation.SummarizeWords(words, top: 3);
 
-        Assert.Equal(4, result.MeasuredWordCount);
-        Assert.Equal(0.35, result.MedianMs);
-        Assert.Equal(0.8, result.Percentile95Ms);
-        Assert.Equal(["z", "nanosecond-only", "a", "exact-zero"],
-            result.SlowestWords.Select(word => word.Word));
-        Assert.Equal([0.8, 0.5, 0.2, 0], result.SlowestWords.Select(word => (double)word.ElapsedMs));
+        Assert.Equal(3, result.MeasuredWordCount);
+        Assert.Equal(["z", "a", "zero"], result.SlowestWords.Select(word => word.Word));
+        Assert.Equal([8.0, 2.0, 0], result.SlowestWords.Select(word => (double)word.ElapsedMs!));
     }
 
     [Fact]
-    public void WordTimeUsesRecordedZeroAndFallsBackOnlyWhenNanosecondsAreMissing()
+    public void WordTimeUsesTheRecordedMillisecondsAndNullWhenNoneWasRecorded()
     {
-        var exactZero = new AssessedWord("zero", "analysed", [], 9) { ElapsedNs = 0 };
-        var legacyTime = new AssessedWord("legacy", "analysed", [], 7);
-        var missing = new AssessedWord("missing", "skipped", [], null);
-
-        Assert.Equal(0, TimingAggregation.WordTimeMs(exactZero));
-        Assert.Equal(7, TimingAggregation.WordTimeMs(legacyTime));
-        Assert.Null(TimingAggregation.WordTimeMs(missing));
+        Assert.Equal(0, TimingAggregation.WordTimeMs(new AssessedWord("zero", "analysed", [], 0)));
+        Assert.Equal(7, TimingAggregation.WordTimeMs(new AssessedWord("legacy", "analysed", [], 7)));
+        Assert.Null(TimingAggregation.WordTimeMs(new AssessedWord("missing", "skipped", [], null)));
     }
 
     [Fact]

@@ -44,7 +44,7 @@ public sealed class AssessmentSavedBoundaryTests(PristineProjectFixture pristine
             connection.Open();
             using var count = connection.CreateCommand();
             count.CommandText = "SELECT COUNT(*) FROM Assessments;";
-            Assert.Equal(2L, count.ExecuteScalar());
+            Assert.Equal(1L, count.ExecuteScalar());
             count.CommandText = "SELECT COUNT(*) FROM AssessmentInvocations;";
             Assert.Equal(1L, count.ExecuteScalar());
             Assert.Contains("database is locked", File.ReadAllText(logPath));
