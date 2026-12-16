@@ -1,6 +1,6 @@
 # ADR 0047 — Issues and epics are Notebook records, recognised by their own fields
 
-**Status:** Accepted, 2026-12-15 (owner decision, #1699). Supersedes [ADR 0043](0043-the-backlog-is-kept-in-the-motif-store-and-an-item-is-never-applied.md) D1; the rest of ADR 0043 stands until the rename in #1699.
+**Status:** Accepted, 2026-12-15 (owner decision, #1699). Supersedes [ADR 0043](0043-an-issue-is-kept-in-the-project-and-is-never-applied.md) D1; the rest of ADR 0043 now describes issues (slice 3 renamed it). The data text also holds `effect` and `question`, and the writer, the interpretation rule and `issue comment` are in ADR 0043 D1a.
 
 Issues and epics are kept inside the FieldWorks project as ordinary Notebook records, so they travel with the project and are never mistaken for linguistic data.
 
