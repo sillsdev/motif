@@ -329,16 +329,11 @@ public static class MotifIssueReader
         if (stText is null) return [];
         return stText.ParagraphsOS.OfType<IStTxtPara>().Select(paragraph =>
         {
-            try
-            {
-                return text.ToMarkdown(paragraph);
-            }
-            catch (SIL.TextEditing.Markdown.MarkdownWriteException problem)
-            {
+            var shown = text.ToMarkdownOrPlain(paragraph, out var problem);
+            if (problem is not null)
                 findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.TextUnwritable, [issue],
-                    $"BI-{number} ({issue}) has a paragraph FieldWorks Markdown cannot write ({problem.Message}); it is shown as plain text."));
-                return paragraph.Contents?.Text ?? "";
-            }
+                    $"BI-{number} ({issue}) has a paragraph FieldWorks Markdown cannot write ({problem}); it is shown as plain text."));
+            return shown;
         }).ToArray();
     }
 

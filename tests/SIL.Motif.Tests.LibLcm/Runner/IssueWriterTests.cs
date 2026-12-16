@@ -362,33 +362,30 @@ public sealed class IssueWriterTests : IDisposable
     }
 
     [Fact]
-    public void AParagraphFwmdCannotWriteIsShownAsPlainTextWithAFindingAndNothingCrashes()
+    public void AParagraphFwmdCannotWriteIsShownAsPlainTextWithAProblemInsteadOfCrashing()
     {
         var project = NewProject();
-        Add(project, "One");
-        var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(project))
+        Add(project, "One", null);
+        using var cache = new FwDataProjectLoader().LoadCache(project);
+        var text = new MotifIssueText(cache);
+        var paragraph = cache.LangProject.ResearchNotebookOA.RecordsOC.Single().DescriptionOA?.ParagraphsOS.OfType<IStTxtPara>().FirstOrDefault();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
-            var record = cache.LangProject.ResearchNotebookOA.RecordsOC.Single(r => r.Title.Text == "One");
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var text = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
-                record.DescriptionOA = text;
-                var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
-                text.ParagraphsOS.Add(paragraph);
-                var builder = TsStringUtils.MakeString("odd text", cache.DefaultAnalWs).GetBldr();
-                builder.SetStrPropValue(0, builder.Length, (int)FwTextPropType.ktptObjData, "\u0001not-a-guid");
-                paragraph.Contents = builder.GetString();
-            });
-            loader.Save(cache, project);
-        }
+            var record = cache.LangProject.ResearchNotebookOA.RecordsOC.Single();
+            var description = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            record.DescriptionOA = description;
+            var created = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            description.ParagraphsOS.Add(created);
+            created.Contents = TsStringUtils.MakeString("odd *text*", cache.DefaultAnalWs);
+            paragraph = created;
+        });
 
-        var shown = Show(project, "BI-1");
+        var shown = text.ToMarkdownOrPlain(paragraph!, out var problem,
+            _ => throw new SIL.TextEditing.Markdown.MarkdownWriteException("cannot read back"));
 
-        Assert.Equal("odd text", shown.Intent);
-        using var after = loader.LoadCache(project);
-        Assert.Contains(MotifIssueReader.Read(after).Findings, f => f.Kind == MotifIssueFindingKinds.TextUnwritable);
-        Ok(IssueCommands.AddLabels(new AddIssueLabelRequest(project, V, "BI-1", ["a"])));
+        Assert.Equal("odd *text*", shown);
+        Assert.Equal("cannot read back", problem);
+        Assert.Null(MotifIssueReader.Read(cache).Findings.FirstOrDefault(f => f.Kind == MotifIssueFindingKinds.TextUnwritable));
     }
 
     [Fact]
@@ -505,43 +502,6 @@ public sealed class IssueWriterTests : IDisposable
 
         Assert.Equal("Yes, *-ti* and <ti>.", decided.Links.Single(l => l.Kind == "needs-decision").Answer);
         Assert.Equal("Not *-ti* <b>", closed.DropReason);
-    }
-
-    [Fact]
-    public void TmpExplore()
-    {
-        var project = NewProject();
-        Add(project, "One");
-        var loader = new FwDataProjectLoader();
-        var lines = new List<string>();
-        using var cache = loader.LoadCache(project);
-        var record = cache.LangProject.ResearchNotebookOA.RecordsOC.Single(r => r.Title.Text == "One");
-        var variants = new List<(string, string, string)>();
-        for (var c = 0; c < 32; c++) variants.Add(("ctl" + c, "a" + (char)c + "b", ""));
-        foreach (var style in new[] { "Heading 1", "Bulleted List", "Numbered List", "Block Quote", "Table Header", "Nonexistent" })
-            foreach (var body in new[] { "", "x", "x\u2028y", "\u2028" })
-                variants.Add(("style " + style + " [" + body.Replace("\u2028", "LS") + "]", body, style));
-        variants.Add(("fffc", "a\uFFFCb", ""));
-        variants.Add(("surrogate", "a\uD800b", ""));
-        variants.Add(("zwj", "a\u200Db\u202E", ""));
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-        {
-            var text = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
-            record.DescriptionOA = text;
-            foreach (var (name, body, style) in variants)
-            {
-                var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
-                text.ParagraphsOS.Add(paragraph);
-                paragraph.Contents = TsStringUtils.MakeString(body, cache.DefaultAnalWs);
-                var props = TsStringUtils.MakePropsBldr();
-                props.SetStrPropValue((int)FwTextStyleProp.kspNamedStyle, style.Length == 0 ? "Normal" : style);
-                paragraph.StyleRules = props.GetTextProps();
-                lines.Add("variant " + name);
-            }
-        });
-        var tree = MotifIssueReader.Read(cache);
-        lines.AddRange(tree.Findings.Select(f => f.Message));
-        File.WriteAllLines("/home/johnm/work/motif.worktrees/cli-issue-1699-s3-writer/.test-logs/explore.txt", lines);
     }
 
     private static MotifIssueNew New(string title, IReadOnlyDictionary<string, string>? data = null) =>

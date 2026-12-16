@@ -38,6 +38,24 @@ internal sealed class MotifIssueText
     public TextParagraph Plain(string text, int ws) =>
         new(null, TsStringUtils.MakeString(text, ws), Parse("x")[0].StyleRules);
 
+    /// <summary>The paragraph as Markdown, or as plain text with <paramref name="problem"/> set when FieldWorks Markdown cannot write it back unchanged.</summary>
+    /// <param name="paragraph">The stored paragraph.</param>
+    /// <param name="problem">Why the Markdown writer refused, or null.</param>
+    /// <param name="write">The writer to use; the one that reads the paragraph when null.</param>
+    public string ToMarkdownOrPlain(IStTxtPara paragraph, out string? problem, Func<IStTxtPara, string>? write = null)
+    {
+        problem = null;
+        try
+        {
+            return (write ?? ToMarkdown)(paragraph);
+        }
+        catch (MarkdownWriteException failure)
+        {
+            problem = failure.Message;
+            return paragraph.Contents?.Text ?? "";
+        }
+    }
+
     /// <summary>One stored paragraph as Markdown, with its runs, writing systems and links.</summary>
     public string ToMarkdown(IStTxtPara paragraph)
     {
