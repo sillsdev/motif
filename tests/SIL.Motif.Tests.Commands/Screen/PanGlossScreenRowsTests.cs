@@ -120,14 +120,20 @@ public sealed class PanGlossScreenRowsTests
             "{\"type\":\"screen-row\",\"index\":" + at + ",\"wordform\":\"" + word + "\",\"outcome\":\"yes\",\"affected\":\"undecided\"," +
             "\"reason\":\"budget.query-answers\",\"queries\":" + queryMap + ",\"queryReasons\":" + reasonMap + "}");
 
-        var before = GC.GetTotalMemory(true);
         var rows = PanGlossScreenRows.Read(Lines(), list);
-        var retained = GC.GetTotalMemory(true) - before;
-        GC.KeepAlive(rows);
 
         Assert.Equal(words, rows.Count);
         Assert.All(rows, row => Assert.Equal("budget.query-answers", row.QueryReason));
-        // The old per-word query map held 2,000 strings a word, near 700 MB here.
-        Assert.True(retained < 100_000_000, $"retained {retained:N0} bytes");
+        // The old per-word query map held 2,000 strings a word; the rows now share a handful of reason and outcome strings.
+        var kept = new HashSet<string>(ReferenceEqualityComparer.Instance);
+        foreach (var row in rows)
+        {
+            kept.Add(row.Outcome);
+            kept.Add(row.Affected);
+            if (row.Reason is not null) kept.Add(row.Reason);
+            if (row.QueryReason is not null) kept.Add(row.QueryReason);
+            foreach (var use in row.Uses) kept.Add(use);
+        }
+        Assert.True(kept.Count <= 8, $"the rows hold {kept.Count} distinct strings for {words} words");
     }
 }

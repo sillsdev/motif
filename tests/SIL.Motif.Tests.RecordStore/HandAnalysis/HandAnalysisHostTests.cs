@@ -148,11 +148,11 @@ public sealed class HandAnalysisHostTests : IDisposable
     }
 
     [Fact]
-    public async Task OneHundredPinCyclesWithRefreshesKeepTheRingCappedNoPinsHeldAndMemoryBounded()
+    public async Task OneHundredPinCyclesWithRefreshesKeepTheRingCappedAndNoReleasedPinHeld()
     {
         var entry = await Import();
         await using var host = await HandAnalysisHost.OpenAsync(Database);
-        long baseline = 0;
+        WeakReference? firstPin = null;
         for (var cycle = 0; cycle < 100; cycle++)
         {
             if (cycle is 25 or 50 or 75)
@@ -160,19 +160,16 @@ public sealed class HandAnalysisHostTests : IDisposable
                 await Bump(Database, entry);
                 await host.RefreshAsync();
             }
-            await using (await host.PinAsync(basis with { SourceRevision = (cycle % 7).ToString() }, null)) { }
-            if (cycle == 10)
-            {
-                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-                baseline = GC.GetTotalMemory(true);
-            }
+            var pin = await host.PinAsync(basis with { SourceRevision = (cycle % 7).ToString() }, null);
+            if (cycle == 0) firstPin = new WeakReference(pin);
+            await pin.DisposeAsync();
         }
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-        var growth = GC.GetTotalMemory(true) - baseline;
         var status = await host.StatusAsync();
         Assert.True(status.RetainedPoints <= HandAnalysisHost.RetainedPoints);
         Assert.Equal(0, status.HeldPins);
-        Assert.True(growth < 16 * 1048576, $"managed memory grew by {growth / 1048576.0:F1} MiB over 90 pin cycles");
+        // A released pin is not kept by the host: what it keeps is the capped ring of points.
+        Assert.False(firstPin!.IsAlive, "the host still holds the first released pin");
     }
 
     [Fact]

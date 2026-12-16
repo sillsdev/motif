@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Query.Readings;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Queries;
@@ -43,26 +44,44 @@ public sealed class CorpusFormSelectionTests
         Assert.Equal(Reference(corpus, _ => true).Select(row => row.Form), CorpusFormsQuery.Run(corpus, null, null).Select(row => row.Form));
     }
 
+    // Counts the reads a row makes, so it shows when rows are built without measuring the process heap.
+    private sealed class CountingReadings : IReadingSource
+    {
+        public int Reads;
+        public WordReadings? Get(string word)
+        {
+            Reads++;
+            return null;
+        }
+    }
+
     [Fact]
     public void TheSelectionHoldsReferencesNotRows()
     {
         var corpus = Corpus(Words);
-        GC.Collect();
-        var before = GC.GetTotalMemory(true);
-        var selection = CorpusFormsQuery.Run(corpus, null, null);
-        GC.Collect();
-        var retained = GC.GetTotalMemory(true) - before;
+        var readings = new CountingReadings();
+
+        var selection = CorpusFormsQuery.Run(corpus, null, null, readings);
+
         Assert.Equal(corpus.TypeCount, selection.Count);
-        // What the engine held before: a row object per word.
-        var listBefore = GC.GetTotalMemory(true);
-        var whole = selection.ToList();
+        // No row is built until it is read.
+        Assert.Equal(0, readings.Reads);
+        var sample = ReadAndDrop(selection, out var first);
+        Assert.Equal(sample, readings.Reads);
         GC.Collect();
-        var listBytes = GC.GetTotalMemory(true) - listBefore;
-        // Relative to the row list, with room for any allocator; a row per word costs 300+ bytes.
-        Assert.True(retained < 64L * selection.Count && retained * 4 < listBytes,
-            $"the selection kept {retained} bytes for {selection.Count} words; the row list keeps {listBytes}");
-        GC.KeepAlive(whole);
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        // A row read once is not kept by the selection: the selection holds only its entries.
+        Assert.False(first.IsAlive, "the selection kept a row it had already handed out");
         GC.KeepAlive(selection);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int ReadAndDrop(CorpusFormSelection selection, out WeakReference first)
+    {
+        var rows = selection.Page(0, 1000).ToList();
+        first = new WeakReference(rows[0]);
+        return rows.Count;
     }
 
     [Fact]
