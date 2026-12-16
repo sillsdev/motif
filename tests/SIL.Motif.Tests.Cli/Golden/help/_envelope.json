@@ -589,7 +589,7 @@
         },
         {
           "name": "project initialize",
-          "summary": "Creates Motif\u0027s reserved human judgment field in a FieldWorks project after explicit confirmation.",
+          "summary": "Creates Motif\u0027s reserved judgment and issue fields and the \u0022Motif issue\u0022 record type (and a Noteb...",
           "gate": "Released",
           "helpTopic": "motif help project initialize"
         },
