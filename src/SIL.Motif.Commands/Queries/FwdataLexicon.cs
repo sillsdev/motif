@@ -82,7 +82,10 @@ internal sealed class FwdataLexicon
     /// Reads the project file, retrying for about a second while FieldWorks has it busy or is between its two renames of a save, and once more
     /// when the file's length or time changed during the read. Throws <see cref="UnsupportedModelVersionException"/> for a model version it does not know.
     /// </summary>
-    public static FwdataLexicon Read(string path, bool withForms)
+    public static FwdataLexicon Read(string path, bool withForms) => Read(path, withForms, () => Thread.Sleep(50));
+
+    /// <summary>The same read with the wait between retries supplied, so a test can free the file from inside the wait.</summary>
+    internal static FwdataLexicon Read(string path, bool withForms, Action waitBeforeRetry)
     {
         var rechecked = false;
         for (var attempt = 0; ; attempt++)
@@ -96,7 +99,7 @@ internal sealed class FwdataLexicon
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && attempt < 20)
             {
-                Thread.Sleep(50);
+                waitBeforeRetry();
             }
         }
     }
