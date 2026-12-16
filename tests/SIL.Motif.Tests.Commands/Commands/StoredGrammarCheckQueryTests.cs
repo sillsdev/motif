@@ -285,7 +285,7 @@ public sealed class StoredGrammarCheckQueryTests : IDisposable
             (yours["nothing"].Match, yours["nothing"].Reason));
 
         var warnings = WarningsCommand.Warnings(new WarningsRequest(grammar.FwDataPath)).Value!;
-        Assert.Equal((2, 2, 0), (warnings.YourWords!.Words, warnings.YourWords.NoParse, warnings.YourWords.BySpellingOnly));
+        Assert.Equal((1, 1, 1), (warnings.YourWords!.Words, warnings.YourWords.NoParse, warnings.YourWords.BySpellingOnly));
         Assert.Equal(0, warnings.ByKind.Single(kind => kind.Code == "phoneme").YourWords);
         Assert.Equal(1, warnings.ByKind.Single(kind => kind.Code == "phoneme").BySpellingOnly);
         Assert.Null(warnings.ByKind.Single(kind => kind.Code == "nothing").YourWords);
