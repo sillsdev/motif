@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using SIL.Motif.Host.Output;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.PanGloss;
@@ -235,23 +236,27 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
         finally
         {
-            try
+            // Releasing waits on each slot's owner thread, so it runs on a named thread rather than on a pool thread.
+            _ = TimingLanes.Current.Block("slot-release", () =>
             {
-                // The record goes before the slots do, so a successor's record is never the one removed.
-                if (lane.RecordsHolder)
-                    PanGlossSlotHolder.Delete(_holderPath, Environment.ProcessId, line => NotifyWarning(line, job.Output));
-                try { lease.Dispose(); }
-                catch (Exception exception)
+                try
                 {
-                    NotifyWarning("PanGloss slots not released cleanly: " + exception.Message, job.Output);
+                    // The record goes before the slots do, so a successor's record is never the one removed.
+                    if (lane.RecordsHolder)
+                        PanGlossSlotHolder.Delete(_holderPath, Environment.ProcessId, line => NotifyWarning(line, job.Output));
+                    try { lease.Dispose(); }
+                    catch (Exception exception)
+                    {
+                        NotifyWarning("PanGloss slots not released cleanly: " + exception.Message, job.Output);
+                    }
+                    finally { linked.Dispose(); }
                 }
-                finally { linked.Dispose(); }
-            }
-            finally
-            {
-                // The caller's task settles last, so a settled job has released its record and slots.
-                job.Settlement?.Invoke();
-            }
+                finally
+                {
+                    // The caller's task settles last, so a settled job has released its record and slots.
+                    job.Settlement?.Invoke();
+                }
+            });
         }
     }
 
@@ -399,35 +404,31 @@ public sealed class MachinePanGlossQueue : IDisposable
         private readonly string _holderPath;
         private readonly CancellationTokenSource _stop = new();
         private readonly Task _loop;
+        private long _last = System.Diagnostics.Stopwatch.GetTimestamp();
         private TimeSpan _overlapped;
 
         internal OverlapSampler(string holderPath)
         {
             _holderPath = holderPath;
-            _loop = Task.Run(SampleAsync);
+            // The watch samples once more when stopped, so the tail of the run is counted.
+            _loop = TimingLanes.Current.Watch("overlap", Interval, () => { Sample(); return true; }, _stop.Token,
+                tickFirst: false, last: Sample);
         }
 
         internal TimeSpan Stop()
         {
             _stop.Cancel();
-            try { _loop.GetAwaiter().GetResult(); }
-            catch (OperationCanceledException) { }
+            _loop.GetAwaiter().GetResult();
             _stop.Dispose();
             return _overlapped;
         }
 
-        private async Task SampleAsync()
+        private void Sample()
         {
-            var last = System.Diagnostics.Stopwatch.GetTimestamp();
-            while (!_stop.IsCancellationRequested)
-            {
-                try { await Task.Delay(Interval, _stop.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) { }
-                var now = System.Diagnostics.Stopwatch.GetTimestamp();
-                if (PanGlossSlotHolder.Read(_holderPath) is not null)
-                    _overlapped += System.Diagnostics.Stopwatch.GetElapsedTime(last, now);
-                last = now;
-            }
+            var now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (PanGlossSlotHolder.Read(_holderPath) is not null)
+                _overlapped += System.Diagnostics.Stopwatch.GetElapsedTime(_last, now);
+            _last = now;
         }
     }
 
