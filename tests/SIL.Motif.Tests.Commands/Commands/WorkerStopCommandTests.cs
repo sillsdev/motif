@@ -24,7 +24,7 @@ public sealed class WorkerStopCommandTests : IDisposable
         var project = Project("held");
         var store = Path.Combine(_root, "held.motif.db");
         WriteHolder(store, 9004101, "build-a", "/root/a", Started);
-        WriteHolder(store, 4102, "build-b", "/root/b", "2026-11-20T11:00:00.0000000+00:00");
+        WriteHolder(store, 9004102, "build-b", "/root/b", "2026-11-20T11:00:00.0000000+00:00");
         var processes = new FakeProcesses
         {
             Names = { [9004101] = "SIL.Motif.Worker", [9004102] = "SIL.Motif.Worker" },
