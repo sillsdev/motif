@@ -22,6 +22,17 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ASaveOfAReadOpenedCacheIsRefusedEvenWhileAnotherCallerHoldsTheLease()
+    {
+        var path = pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = loader.LoadCache(path);
+
+        Assert.Throws<InvalidOperationException>(() => loader.Save(cache));
+    }
+
+    [Fact]
     public void ASaveOfAScratchOpenOfALiveProjectIsRefused()
     {
         var path = pristine.CopyProjectFile();
