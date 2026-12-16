@@ -24,6 +24,9 @@ public enum MotifIssueSchemaState
     Ambiguous,
 }
 
+/// <summary>The field ids of the five reserved fields in one project.</summary>
+public sealed record MotifIssueFieldIds(int Number, int Status, int Parent, int Position, int Data);
+
 /// <summary>The reserved fields and record type that make a Notebook record a Motif issue; the one place they are listed.</summary>
 public static class MotifIssueSchema
 {
@@ -99,6 +102,21 @@ public static class MotifIssueSchema
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         var found = Find(metadata, NumberField);
         return found.Length == 1 && IsCompatible(metadata, found[0]) ? found[0] : null;
+    }
+
+    /// <summary>The field ids of every reserved field when each is present and well formed exactly once, else null.</summary>
+    public static MotifIssueFieldIds? TryResolveFields(LcmCache cache)
+    {
+        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+        var ids = new int[Fields.Count];
+        for (var index = 0; index < ids.Length; index++)
+        {
+            var found = Find(metadata, Fields[index].Name);
+            if (found.Length != 1 || !IsCompatible(metadata, found[0])) return null;
+            ids[index] = found[0];
+        }
+
+        return new MotifIssueFieldIds(ids[0], ids[1], ids[2], ids[3], ids[4]);
     }
 
     /// <summary>True when the record's reserved number field is filled.</summary>
