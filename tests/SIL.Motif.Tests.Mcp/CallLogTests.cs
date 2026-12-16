@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -181,17 +182,17 @@ public sealed class CallLogTests : IDisposable
     [Fact]
     public void OffWritesNothingAndADirectoryOrFullIsRead()
     {
-        var off = CallLog.FromEnvironment(name => name == CallLog.Variable ? "OFF" : null, _directory);
+        var off = CallLog.FromEnvironment(setting => setting == MotifSettings.CallLog ? "OFF" : null, _directory);
         off.Record(Call());
         Assert.False(off.Enabled);
         Assert.False(Directory.Exists(_directory));
 
-        var named = CallLog.FromEnvironment(name => name == CallLog.Variable ? _directory : null, "unused");
+        var named = CallLog.FromEnvironment(setting => setting == MotifSettings.CallLog ? _directory : null, "unused");
         named.Record(Call());
         Assert.Single(Directory.GetFiles(_directory, "calls-*.jsonl"));
 
         var root = Path.Combine(_directory, "root");
-        var full = CallLog.FromEnvironment(name => name == CallLog.Variable ? "full" : null, root);
+        var full = CallLog.FromEnvironment(setting => setting == MotifSettings.CallLog ? "full" : null, root);
         full.Record(Call(null, null, ("k", "v")));
         Assert.Equal("v", (string)JsonNode.Parse(File.ReadAllLines(
             Directory.GetFiles(Path.Combine(root, "calls"), "calls-*.jsonl").Single()).Single())!["args"]!["k"]!);

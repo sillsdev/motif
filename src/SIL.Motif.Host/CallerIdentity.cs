@@ -46,8 +46,8 @@ public static class CallerIdentity
         get
         {
             if (Named.Value is { } named) return named;
-            var name = AmbientEnvironment.Get(CallLog.AgentVariable) is { Length: > 0 } agent ? agent
-                : AmbientEnvironment.Get(CallLog.LaneVariable) is { Length: > 0 } lane ? lane
+            var name = MotifSettings.Text(MotifSettings.Agent) is { Length: > 0 } agent ? agent
+                : MotifSettings.Text(MotifSettings.Lane) is { Length: > 0 } lane ? lane
                 : Environment.UserName;
             return CliPrefix + name.Trim();
         }

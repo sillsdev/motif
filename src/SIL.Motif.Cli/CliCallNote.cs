@@ -43,7 +43,7 @@ internal sealed class CliCallNote
     /// <summary>Runs <paramref name="invoke"/> and records the call, unless the log is off.</summary>
     public static int Run(IReadOnlyDictionary<string, string?> environment, string[] args, Func<int> invoke)
     {
-        var calls = CallLog.FromEnvironment(name => environment.GetValueOrDefault(name),
+        var calls = CallLog.FromEnvironment(setting => environment.GetValueOrDefault(setting.Name),
             environment.TryGetValue(MotifSettings.WorkerRoot, out var root) && !string.IsNullOrWhiteSpace(root)
                 ? root : RunnerOptions.DefaultRoot, CallLog.ParentSession);
         if (!calls.Enabled) return invoke();

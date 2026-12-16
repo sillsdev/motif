@@ -28,6 +28,22 @@ else {
     if ($LASTEXITCODE -ne 0) { throw "tar could not extract $Archive." }
 }
 
+# A short path (RUNNER~1), a link or another case must not hide a leftover runner, so both sides are real paths.
+function Get-RealPath([string] $path) {
+    if ($isWindowsHost) { return [System.IO.Path]::GetFullPath($path) }
+    $real = & realpath -- $path
+    if ($LASTEXITCODE -ne 0) { throw "realpath could not resolve $path." }
+    return $real
+}
+
+function Get-PackagedRunners {
+    $root = (Get-RealPath $extract).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+    $comparison = if ($isWindowsHost) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
+    @(Get-Process -Name 'SIL.Motif.Worker' -ErrorAction SilentlyContinue | Where-Object {
+        $_.Path -and (Get-RealPath $_.Path).StartsWith($root, $comparison)
+    })
+}
+
 $motif = Join-Path $extract "motif$suffix"
 $worker = Join-Path $extract "SIL.Motif.Worker$suffix"
 foreach ($required in @($motif, $worker, (Join-Path $extract "pangloss$suffix"), (Join-Path $extract 'release-manifest.json'), (Join-Path $extract 'motif-plugin.zip'))) {
@@ -85,7 +101,10 @@ if ($LASTEXITCODE -ne 0) { throw 'motif baseline capture failed.' }
 $queued = (& $motif jobs list --json) -join "`n" | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or @($queued.jobs).Count -lt 1) { throw 'motif baseline capture did not queue a Worker job.' }
 $jobId = @($queued.jobs)[0].jobId
-# The capture started the shipped runner itself; it ends on its own after the idle time below.
+# Looked for once right after the capture, to show the check can see a runner; it may already have ended, so nothing fails here.
+$seen = @(Get-PackagedRunners)
+Write-Host "Packaged runners seen right after the capture: $($seen.Count)$(if ($seen.Count -gt 0) { ' (' + (($seen | ForEach-Object { $_.Path }) -join ', ') + ')' })"
+# The capture started the shipped runner itself; it ends on its own after the idle time set above.
 & $motif jobs wait $jobId --project $Project --json | Out-Null
 $job = (& $motif jobs show $jobId --project $Project --json) -join "`n" | ConvertFrom-Json
 if ($job.status -ne 'completed') { throw "Worker job $jobId ended as $($job.status)." }
@@ -97,7 +116,7 @@ Write-Host 'LibLCM-backed read of the project succeeded'
 # The runner must be gone before the extracted folder is removed, or it holds that folder open.
 $runnerDeadline = [DateTime]::UtcNow.AddSeconds(60)
 do {
-    $left = @(Get-Process -Name 'SIL.Motif.Worker' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($extract, [System.StringComparison]::Ordinal) })
+    $left = @(Get-PackagedRunners)
     if ($left.Count -eq 0) { break }
     Start-Sleep -Seconds 1
 } while ([DateTime]::UtcNow -lt $runnerDeadline)

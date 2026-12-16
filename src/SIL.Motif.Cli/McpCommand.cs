@@ -34,7 +34,7 @@ internal static class McpCommand
         {
             using var cancellation = new CancellationTokenSource();
             Console.CancelKeyPress += (_, eventArgs) => { eventArgs.Cancel = true; cancellation.Cancel(); };
-            var calls = CallLog.FromEnvironment(AmbientEnvironment.Get, RunnerOptions.ResolveRoot());
+            var calls = CallLog.FromEnvironment(MotifSettings.Text, RunnerOptions.ResolveRoot());
             MotifMcpServer.RunAsync(new McpLaunchOptions(profile, Calls: calls),
                 Console.OpenStandardInput(),
                 Console.OpenStandardOutput(), error, cancellation.Token).GetAwaiter().GetResult();

@@ -31,7 +31,7 @@ public sealed record ScriptureLocalState(
 public sealed class ScriptureLocalStore
 {
     /// <summary>The environment variable that names a different file; tests set it so they never touch the real one.</summary>
-    public const string PathEnvironmentVariable = "MOTIF_SCRIPTURE_LOCAL_PATH";
+    public static readonly string PathEnvironmentVariable = MotifSettings.ScriptureLocalPath.Name;
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, NewLine = "\n" };
     private static readonly object Gate = new();
@@ -47,7 +47,7 @@ public sealed class ScriptureLocalStore
     /// <summary>The file for this user, or the one the test variable names.</summary>
     public static ScriptureLocalStore ForInstallation()
     {
-        var configured = AmbientEnvironment.Get(PathEnvironmentVariable);
+        var configured = MotifSettings.Text(MotifSettings.ScriptureLocalPath);
         return new ScriptureLocalStore(string.IsNullOrWhiteSpace(configured) ? DefaultPath : configured);
     }
 

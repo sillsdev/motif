@@ -10,7 +10,7 @@ public static class AmbientEnvironment
     private static readonly AsyncLocal<IReadOnlyDictionary<string, string?>?> Current = new();
 
     /// <summary>The variable's value in the pushed layers (a pushed null hides it), else the process's.</summary>
-    public static string? Get(string name) => Current.Value is { } pushed && pushed.TryGetValue(name, out var value)
+    internal static string? Get(string name) => Current.Value is { } pushed && pushed.TryGetValue(name, out var value)
         ? value
         : Environment.GetEnvironmentVariable(name);
 
