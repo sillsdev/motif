@@ -1098,7 +1098,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var uses = ObjectUsesQuery.Query(new ObjectUsesRequest(seeded.FwDataPath, ObjectUseRef.ForMorpheme(first)));
 
         Assert.True(uses.Succeeded, uses.Refusal?.Message);
-        var facts = uses.Value.Facts!;
+        var facts = uses.Value!.Facts!;
         Assert.Equal((SeededProject.FirstForm, "stem"), (facts.Entry!.Headword, facts.Entry.MorphType));
         Assert.Equal(("Lexicon Edit", entryKey), (facts.Entry.FieldWorks!.ToolName, facts.Entry.FieldWorks.ObjectId));
         Assert.Equal("lexiconEdit", FieldWorksLinks.ToolOf(facts.Entry.FieldWorks.Link));
