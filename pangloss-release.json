@@ -10,7 +10,6 @@
     "rejectionTraceModes": [
       "lineage"
     ],
-    "statsCacheVersion": 13,
     "batchTsv": 5,
     "compileErrorSchemaVersion": 2,
     "batchTsvColumns": [
@@ -22,7 +21,6 @@
     ],
     "facts": {
       "schemaVersion": 10,
-      "statsManifestVersion": 3,
       "contextSchemaVersion": 1
     },
     "requests": {
