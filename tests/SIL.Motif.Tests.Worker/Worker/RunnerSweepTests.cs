@@ -296,15 +296,23 @@ public sealed class RunnerSweepTests : IDisposable
         var sweeping = SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None, activity,
             scannedAsync: async () => { scanned.TrySetResult(); await release.Task; });
+        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        var idleTimeout = TimeSpan.FromMilliseconds(50);
         Task retiring;
         try
         {
             await Wait.Bound(scanned.Task, "the scan began", TimeSpan.FromSeconds(5));
-            retiring = SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(),
-                TimeSpan.FromMilliseconds(50), activity, shutdown.Token);
+            retiring = SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(clock),
+                idleTimeout, activity, shutdown.Token);
 
-            // Many idle timeouts pass while the scan is held; none of them may retire the runner.
-            Assert.NotSame(retiring, await Task.WhenAny(retiring, Task.Delay(TimeSpan.FromMilliseconds(500))));
+            // Idle timeouts pass while the scan is held; none of them may retire the runner.
+            for (var timeout = 1; timeout <= 3; timeout++)
+            {
+                await clock.WaitForTimersAsync(timeout);
+                clock.Advance(idleTimeout);
+                await clock.WaitForTimersAsync(timeout + 1);
+                Assert.False(retiring.IsCompleted);
+            }
         }
         finally
         {
@@ -312,7 +320,9 @@ public sealed class RunnerSweepTests : IDisposable
         }
         await Wait.Bound(sweeping, "the sweep finished", TimeSpan.FromSeconds(5));
 
-        await Wait.Bound(retiring, "the runner retired", TimeSpan.FromSeconds(5));
+        // The first idle period after the scan only restarts the timer; the next one retires the runner.
+        await Wait.UntilAsync(() => { clock.Advance(idleTimeout); return retiring.IsCompleted; },
+            "the runner retired once the scan ended");
         Assert.False(activity.TryBeginSweep());
     }
 
@@ -336,10 +346,18 @@ public sealed class RunnerSweepTests : IDisposable
         activity.Set(true);
         using var shutdown = new CancellationTokenSource();
 
-        var retiring = SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(),
+        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+
+        var retiring = SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(clock),
             TimeSpan.FromMinutes(10), activity, shutdown.Token, retirementRequested: () => true);
 
-        Assert.NotSame(retiring, await Task.WhenAny(retiring, Task.Delay(TimeSpan.FromMilliseconds(700))));
+        // Each pass finds the runner busy and waits one poll interval, so the poll timers keep coming.
+        for (var poll = 1; poll <= 3; poll++)
+        {
+            await clock.WaitForTimersAsync(poll);
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.False(retiring.IsCompleted);
+        }
         Assert.True(activity.TryBeginSweep());
         shutdown.Cancel();
         await Wait.Bound(retiring, "the runner retired", TimeSpan.FromSeconds(5));
