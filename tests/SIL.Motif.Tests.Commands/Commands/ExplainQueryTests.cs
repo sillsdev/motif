@@ -18,7 +18,6 @@ public sealed class ExplainClassificationTests
         { Req("w") with { Show = "paths", MaxPaths = 4 }, ExplainKind.Paths },
         { Req("w") with { Show = "steps" }, ExplainKind.Steps },
         { Req("w") with { Show = "forms", MaxWork = 5 }, ExplainKind.WordForms },
-        { Req("w") with { Show = "work", At = "P" }, ExplainKind.Work },
         { Req("w") with { Expect = ["a,b"] }, ExplainKind.WhyNot },
         { Req("w") with { At = "P", Vs = "baseline" }, ExplainKind.WhyLost },
         { Req(morpheme: "root") with { With = ["-s"] }, ExplainKind.Morpheme },

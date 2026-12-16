@@ -89,7 +89,7 @@ public sealed class TrialAtomicCompletionProjectionTests(PristineProjectFixture 
         Assert.Equal(savedAssessments.ToDictionary(record => record.Kind, record => record.AssessmentId)
                 .OrderBy(pair => pair.Key),
             projected.AssessmentIds.OrderBy(pair => pair.Key));
-        Assert.Equal(new[] { AssessmentKinds.ParseTime, AssessmentKinds.ObjectTiming, AssessmentKinds.Correctness }
+        Assert.Equal(new[] { AssessmentKinds.Coverage, AssessmentKinds.Correctness }
                 .Order(StringComparer.Ordinal).ToArray(),
             projected.AssessmentIds.Keys.Order(StringComparer.Ordinal).ToArray());
         Assert.Single(savedAssessments.Select(record => record.Invocation!.InvocationId)

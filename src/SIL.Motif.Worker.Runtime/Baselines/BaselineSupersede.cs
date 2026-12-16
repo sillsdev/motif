@@ -44,7 +44,7 @@ public static class BaselineSupersede
     /// </summary>
     public static WorkerMutexOwner? HoldIfPresent(string root, string fwDataPath, CancellationToken cancellationToken)
     {
-        var lease = StatsCacheLock.AcquireForBaselineRoot(root, cancellationToken);
+        var lease = AssessmentRunLock.AcquireForBaselineRoot(root, cancellationToken);
         if (File.Exists(fwDataPath)) return lease;
         lease.Dispose();
         return null;

@@ -92,7 +92,7 @@ public sealed class ReadonlyAuxiliaryStoreTests(PristineProjectFixture pristine)
                 new(id, null, null, "fixture", kind, scopeJson, "scope",
                     new AssessmentSubject.Words(Selection.Create("fixture", words), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "trial-difference/v1", 0,
-                    new AssessmentRecordMaterial.Words(rows, null, null, []));
+                    new AssessmentRecordMaterial.Words(rows));
             new AssessmentRepository(database).RecordBatch([Record("before", "Correctness", "{}", before),
                 Record("after", "Correctness", "{}", after)]);
             return CommandOutcome<JsonObject>.Success(new JsonObject());

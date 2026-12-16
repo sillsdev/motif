@@ -214,8 +214,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
                 seeding.Record(new NewAssessmentRecord($"seeded-{kind}-{i:D2}", null, null, "pangloss", kind, "{}", "scope",
                     new AssessmentSubject.Words(SIL.Motif.Host.Corpus.Selection.Create("fixture", ["word"]), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new SIL.Motif.Host.Parser.AssessedWord("seeded" + i, "complete", [])],
-                        null, null, []),
+                    new AssessmentRecordMaterial.Words([new SIL.Motif.Host.Parser.AssessedWord("seeded" + i, "complete", [])]),
                     saved.AddMilliseconds(i + 1).ToString("O")));
 
         var result = await RunAsync(root, "trial", "--project", path, pending.Value!.DraftId!,

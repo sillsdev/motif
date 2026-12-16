@@ -28,21 +28,18 @@ public sealed class EvidenceSetsTests : IDisposable
     public EvidenceSetsTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void CurrentNamesTheLatestParseTimeRunAndItsSameInvocationMeasurements()
+    public void CurrentNamesTheLatestCoverageRunAndItsSameInvocationMeasurements()
     {
         using var fixture = new ProjectFixture(_root);
         var invocation = Invocation("invocation/current");
         var repository = new AssessmentRepository(fixture.Database);
-        repository.Record(fixture.Assessment("root", AssessmentKinds.ParseTime, ["cat", "dog"],
-            "2026-09-24T11:00:00Z") with { Material = fixture.Assessment("root", AssessmentKinds.ParseTime, ["cat", "dog"],
+        repository.Record(fixture.Assessment("root", AssessmentKinds.Coverage, ["cat", "dog"],
+            "2026-09-24T11:00:00Z") with { Material = fixture.Assessment("root", AssessmentKinds.Coverage, ["cat", "dog"],
             "2026-09-24T11:00:00Z").RequireWordMaterial() with { Invocation = invocation } });
         repository.Record(fixture.Assessment("correctness", AssessmentKinds.Correctness, ["cat", "dog"],
             "2026-09-24T11:00:00Z") with { Material = fixture.Assessment("correctness", AssessmentKinds.Correctness, ["cat", "dog"],
             "2026-09-24T11:00:00Z").RequireWordMaterial() with { Invocation = invocation } });
-        repository.Record(fixture.Assessment("object-timing", AssessmentKinds.ObjectTiming, ["cat", "dog"],
-            "2026-09-24T11:00:00Z") with { Material = fixture.Assessment("object-timing", AssessmentKinds.ObjectTiming, ["cat", "dog"],
-            "2026-09-24T11:00:00Z").RequireWordMaterial() with { Invocation = invocation } });
-        repository.Record(fixture.Assessment("rerun", AssessmentKinds.ParseTime, ["cat"],
+        repository.Record(fixture.Assessment("rerun", AssessmentKinds.Coverage, ["cat"],
             "2026-09-24T11:05:00Z") with { ReplacesAssessmentId = "root" });
 
         var result = EvidenceSets.Current(fixture.Database, fixture.Project);
@@ -52,7 +49,6 @@ public sealed class EvidenceSetsTests : IDisposable
         Assert.Equal("root", set.RootAssessmentId);
         Assert.Equal(["rerun"], set.ReplacementAssessmentIds);
         Assert.Equal("correctness", set.MeasurementIds[AssessmentKinds.Correctness]);
-        Assert.Equal("object-timing", set.MeasurementIds[AssessmentKinds.ObjectTiming]);
         Assert.Equal(EvidenceOriginKind.Project, set.Origin.Kind);
     }
 
@@ -75,9 +71,9 @@ public sealed class EvidenceSetsTests : IDisposable
         var proposalId = CanonicalId.FromGuid(Guid.NewGuid());
         new ProposalRepository(fixture.Database).SaveRevision(new ProposalRevisionRecord(proposalId,
             "sha256:" + new string('2', 64), "{}", "proposed", null, null, null));
-        repository.Record(fixture.Assessment("project-root", AssessmentKinds.ParseTime, ["cat", "dog"],
+        repository.Record(fixture.Assessment("project-root", AssessmentKinds.Coverage, ["cat", "dog"],
             "2026-09-24T11:00:00Z"));
-        repository.Record(fixture.Assessment("trial-root", AssessmentKinds.ParseTime, ["cat", "dog"],
+        repository.Record(fixture.Assessment("trial-root", AssessmentKinds.Coverage, ["cat", "dog"],
             "2026-09-24T12:00:00Z") with
         {
             ProposalId = proposalId,
@@ -95,7 +91,7 @@ public sealed class EvidenceSetsTests : IDisposable
     public void SnapshotCarriesTheSameSetCurrentReturns()
     {
         using var fixture = new ProjectFixture(_root);
-        new AssessmentRepository(fixture.Database).Record(fixture.Assessment("root", AssessmentKinds.ParseTime,
+        new AssessmentRepository(fixture.Database).Record(fixture.Assessment("root", AssessmentKinds.Coverage,
             ["cat", "dog"], "2026-09-24T11:00:00Z"));
 
         var current = EvidenceSets.Current(fixture.Database, fixture.Project);
@@ -116,7 +112,7 @@ public sealed class EvidenceSetsTests : IDisposable
     }
 
     private static BatchInvocationEvidence Invocation(string id) => new(id, "source", "digest", "digest",
-        "words", "digest", "tsv", "digest", "stderr", "digest", 1000, ParserWorkLimit.Default, 1, false);
+        "words", "digest", "tsv", "digest", "stderr", "digest", 1000, ParserWorkLimit.Default, 1);
 
     private sealed class ProjectFixture : IDisposable
     {
@@ -167,7 +163,7 @@ public sealed class EvidenceSetsTests : IDisposable
             ModelFingerprint: "fingerprint",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words.Select(word => new AssessedWord(word, "analysed", [])).ToArray(), null, null, []),
+            Material: new AssessmentRecordMaterial.Words(words.Select(word => new AssessedWord(word, "analysed", [])).ToArray()),
             SavedUtc: savedUtc
         );
 

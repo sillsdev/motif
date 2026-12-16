@@ -439,7 +439,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                 {
                     var copiedSource = Path.Combine(copyRoot, "assessed-source.fwdata");
                     Directory.CreateDirectory(copyRoot);
-                    using (StatsCacheLock.AcquireForFile(assessmentSource.SourcePath, laneToken))
+                    using (AssessmentRunLock.AcquireForFile(assessmentSource.SourcePath, laneToken))
                     {
                         AssessmentSourceArtifactStore.Verify(assessmentSource.SourcePath,
                             assessmentSource.SourceBytesSha256);

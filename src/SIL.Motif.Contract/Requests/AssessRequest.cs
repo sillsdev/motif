@@ -14,11 +14,9 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="PerWordParserWorkLimit">The per-word parser work limit; null keeps the configured cap.</param>
 /// <param name="ReplaceAssessmentId">The prior complete Assessment to replace for an explicit reparse.</param>
 /// <param name="BudgetSeconds">Whole-run time limit in seconds; null uses the saved Parsing setting.</param>
-/// <param name="FullObjectTimingDetail">Retain object detail for every word in a bounded explicit Selection.</param>
-/// <param name="Collect">The collector names (ParseTime, Correctness, ObjectTiming, ...) as the scope's <c>collect</c> in
+/// <param name="Collect">The collector names (Coverage, Correctness) as the scope's <c>collect</c> in
 /// <c>.motif.toml</c> takes them. The request's list wins over the toml scope, which wins over the built-in default; null
-/// leaves the choice to the toml or the default. A non-null list is an explicit collect: the pre-flight row estimate that
-/// skips per-object timing does not apply (the row budget still bounds the detail), an unknown name is refused with
+/// leaves the choice to the toml or the default. A non-null list is an explicit collect: an unknown name is refused with
 /// <c>assess.unsupported-kind</c>, and an empty list is refused with <c>assess.collect-empty</c>.</param>
 /// <param name="NoBackground">True runs any Baseline recapture this needs in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the command returns.</param>
 public sealed record AssessRequest(
@@ -27,7 +25,6 @@ public sealed record AssessRequest(
     int? PerWordLimitMs = null,
     ParserWorkLimit? PerWordParserWorkLimit = null,
     string? ReplaceAssessmentId = null,
-    bool FullObjectTimingDetail = false,
     int? BudgetSeconds = null,
     IReadOnlyList<string>? Collect = null,
     bool NoBackground = false);

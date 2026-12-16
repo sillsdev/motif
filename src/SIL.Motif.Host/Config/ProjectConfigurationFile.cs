@@ -49,7 +49,7 @@ public static class ProjectConfigurationFile
     private static readonly HashSet<string> AlertsKeys = new(StringComparer.Ordinal) { "doubled-slop" };
 
     private static readonly HashSet<string> ScopeKeys = new(StringComparer.Ordinal)
-        { "name", "query", "assessor", "collect", "per-word-limit-ms", "per-word-parser-work-limit", "per-word-step-limit", "timing-detail-words" };
+        { "name", "query", "assessor", "collect", "per-word-limit-ms", "per-word-parser-work-limit", "per-word-step-limit" };
 
     /// <summary>
     /// Resolves TOML text into a fully-defaulted configuration. Malformed input, an unrecognised table, or
@@ -305,7 +305,6 @@ public static class ProjectConfigurationFile
             sb.AppendLine($"collect = [{string.Join(", ", scope.Collect.Select(Quote))}]");
             sb.AppendLine($"per-word-limit-ms = {(long)scope.PerWordLimit.TotalMilliseconds}");
             sb.AppendLine($"per-word-parser-work-limit = {scope.PerWordParserWorkLimit.ToArgument()}");
-            sb.AppendLine($"timing-detail-words = {scope.TimingDetailWords}");
         }
         foreach (var set in configuration.ReviewWordSets)
         {
@@ -488,7 +487,6 @@ public static class ProjectConfigurationFile
         private List<string>? _collect;
         private int? _perWordLimitMs;
         private ParserWorkLimit? _perWordParserWorkLimit;
-        private int? _timingDetailWords;
 
         public void Set(string key, string rawValue, string path, int lineNumber)
         {
@@ -499,11 +497,6 @@ public static class ProjectConfigurationFile
                 case "assessor": _assessor = ParseString(path, lineNumber, key, rawValue); break;
                 case "collect": _collect = ParseStringArray(path, lineNumber, key, rawValue); break;
                 case "per-word-limit-ms": _perWordLimitMs = ParsePositiveInteger(path, lineNumber, key, rawValue); break;
-                case "timing-detail-words":
-                    if (!int.TryParse(rawValue, out var detail) || detail is < 0 or > AssessmentScopeConfiguration.MaximumTimingDetailWords)
-                        throw Malformed(path, lineNumber, $"'{key}' must be between 0 and {AssessmentScopeConfiguration.MaximumTimingDetailWords}");
-                    _timingDetailWords = detail;
-                    break;
                 case "per-word-parser-work-limit":
                     _perWordParserWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
                     break;
@@ -529,7 +522,7 @@ public static class ProjectConfigurationFile
                 _perWordLimitMs is { } ms
                     ? TimeSpan.FromMilliseconds(ms)
                     : AssessmentScopeConfiguration.DefaultPerWordLimit,
-                _perWordParserWorkLimit, _timingDetailWords ?? AssessmentScopeConfiguration.DefaultTimingDetailWords);
+                _perWordParserWorkLimit);
         }
     }
 }

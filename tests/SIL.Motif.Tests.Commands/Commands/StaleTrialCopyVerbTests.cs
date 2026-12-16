@@ -155,7 +155,6 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         PanGlossRequest.RejectionTrace trace => trace.GrammarPath,
         PanGlossRequest.WhyNot whyNot => whyNot.GrammarPath,
         PanGlossRequest.GenerateRequests generate => generate.GrammarPath,
-        PanGlossRequest.RuleCosts costs => costs.GrammarPath,
         _ => throw new InvalidOperationException(request.GetType().Name),
     };
 
@@ -338,16 +337,16 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
             var tokenJson = JsonSerializer.Serialize(token, MotifJson.CreateOptions());
             var parser = ParserIdentity.KeyOf(parserPath)!;
             BatchInvocationEvidence Invocation(string id) => new("invocation-" + id, "source", "source-hash", parser,
-                "words", "words-hash", "tsv", "tsv-hash", "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1, false);
+                "words", "words-hash", "tsv", "tsv-hash", "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1);
             NewAssessmentRecord Record(string id, bool before) => new(
                 AssessmentId: id, ProposalId: before ? null : CanonicalId.Parse(proposalId),
-                ProposalIntentDigest: before ? null : digest, Assessor: "pangloss", Kind: AssessmentKinds.ParseTime,
+                ProposalIntentDigest: before ? null : digest, Assessor: "pangloss", Kind: AssessmentKinds.Coverage,
                 ScopeJson: "{}", ScopeDigest: "sha256:scope",
                 Subject: new AssessmentSubject.Words(Selection.Create("Default", [Word]), "whitespace", "1"),
                 BaselineToken: tokenJson, OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
                 GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
                 DiagnosticCount: 0,
-                Material: new AssessmentRecordMaterial.Words([new AssessedWord(Word, "analysed", [])], null, null, [])
+                Material: new AssessmentRecordMaterial.Words([new AssessedWord(Word, "analysed", [])])
                     { Invocation = Invocation(id) },
                 SavedUtc: before ? "2026-09-24T10:45:00Z" : "2026-09-24T11:00:00Z");
             var assessments = new AssessmentRepository(database);
@@ -502,29 +501,6 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.StartsWith("12,345 work units (frozen by Trial job ", outcome.Value!, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void WordWorkReadsTheProposalsAfterGrammarUnderItsLatestTrialsFrozenLimit()
-    {
-        var (path, proposalId, scratch, decoy) = ProjectWithAStaleTrialCopy(new TrialLimits(null, new ParserWorkLimit(12345)));
-        using var _ = scratch;
-        var invoker = new FakeInvoker
-        {
-            Respond = _ => new PanGlossOutcome.Completed("w\tsig\nruleCosts:\t" +
-                "{\"topN\":25,\"objectCount\":0,\"workSteps\":10,\"attributedWorkSteps\":0,\"unattributedWorkSteps\":10," +
-                "\"stopped\":false,\"reproducible\":true,\"objects\":[]}\n", string.Empty, TimeSpan.Zero),
-        };
-
-        var outcome = WordWorkQuery.Read(path, Word, proposalId, invoker, CancellationToken.None);
-
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        var request = Assert.IsType<PanGlossRequest.RuleCosts>(Assert.Single(invoker.Requests).Request);
-        Assert.NotEqual(decoy, request.GrammarPath);
-        Assert.DoesNotContain("trial-scratch", request.GrammarPath, StringComparison.Ordinal);
-        Assert.Equal(12345, request.ParserWorkLimit!.Work);
-        Assert.StartsWith("12,345 work units (frozen by Trial job ", outcome.Value!.WorkLimit, StringComparison.Ordinal);
-        Assert.StartsWith("after Proposal ", outcome.Value.TracedAgainst, StringComparison.Ordinal);
     }
 
     private MorphLineOutcome ParseWithMorphLine(string gloss)

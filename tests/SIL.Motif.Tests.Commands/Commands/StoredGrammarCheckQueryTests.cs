@@ -271,12 +271,12 @@ public sealed class StoredGrammarCheckQueryTests : IDisposable
         Assert.Equal([("Lost", 1)], yours["allomorph"].ByMeaning.Select(meaning => (meaning.Meaning, meaning.Words)));
         Assert.Equal([SeededProject.AnalysedWordForm], Words("environment"));
         Assert.Equal([WarningWordsPath.ThroughAllomorphs], yours["environment"].Paths);
-        Assert.Equal([SeededProject.UnanalysedWordForm], Words("natural-class"));
+        Assert.Empty(Words("natural-class"));
         Assert.Equal([WarningAttributionReason.UnresolvedEnvironmentNotation],
             stored.Value.Check.Findings.Single(finding => finding.Code == "natural-class").AttributionLimits);
         Assert.Equal(WarningWordsMatch.Identity, yours["natural-class"].Match);
-        Assert.Equal([SeededProject.UnanalysedWordForm], Words("rule"));
-        Assert.Equal((3, 3_000_000L), (yours["rule"].Words[0].Calls!.Value, yours["rule"].Words[0].ElapsedNs!.Value));
+        Assert.Equal((WarningWordsMatch.ProjectWide, WarningAttributionReason.NoWordAttribution),
+            (yours["rule"].Match, yours["rule"].Reason));
         Assert.Equal(WarningWordsMatch.Spelling, yours["phoneme"].Match);
         Assert.Equal([SeededProject.UnanalysedWordForm], Words("phoneme"));
         Assert.Equal((WarningWordsMatch.MissingObject, WarningAttributionReason.StaleGuid),
@@ -285,7 +285,7 @@ public sealed class StoredGrammarCheckQueryTests : IDisposable
             (yours["nothing"].Match, yours["nothing"].Reason));
 
         var warnings = WarningsCommand.Warnings(new WarningsRequest(grammar.FwDataPath)).Value!;
-        Assert.Equal((2, 2, 0), (warnings.YourWords!.Words, warnings.YourWords.NoParse, warnings.YourWords.BySpellingOnly));
+        Assert.Equal((1, 1, 1), (warnings.YourWords!.Words, warnings.YourWords.NoParse, warnings.YourWords.BySpellingOnly));
         Assert.Equal(0, warnings.ByKind.Single(kind => kind.Code == "phoneme").YourWords);
         Assert.Equal(1, warnings.ByKind.Single(kind => kind.Code == "phoneme").BySpellingOnly);
         Assert.Null(warnings.ByKind.Single(kind => kind.Code == "nothing").YourWords);
@@ -320,21 +320,16 @@ public sealed class StoredGrammarCheckQueryTests : IDisposable
         Assert.Null(WarningsCommand.Warnings(new WarningsRequest(fwDataPath)).Value!.YourWords);
     }
 
-    // The analysed word uses both seeded forms but PanGloss builds nothing; the rule ran only in the other word.
+    // The analysed word uses both seeded forms but PanGloss builds nothing.
     private void Assess(WarningGrammar grammar)
     {
-        var cachePath = Path.Combine(_managedRootsParent, Guid.NewGuid().ToString("N") + "-stats.sqlite");
-        WriteRuleTimes(cachePath, grammar.Harmony.ToString("D").ToUpperInvariant(),
-            (SeededProject.AnalysedWordForm, 0, 0L), (SeededProject.UnanalysedWordForm, 3, 3_000_000L));
-        var digest = BatchInvocationEvidence.DigestFile(cachePath);
-        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming],
+        var assessor = new FakeAssessor("fake-assessor", [AssessmentKind.Coverage],
             kind => kind switch
             {
-                AssessmentKind.ParseTime => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
+                AssessmentKind.Coverage => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
                     [new(0, SeededProject.AnalysedWordForm, 9, SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "none"),
                      new(1, SeededProject.UnanalysedWordForm, 15, SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, "none")],
                     1000, grammar.FwDataPath, []) { PerWordParserWorkLimit = ParserWorkLimit.Default }),
-                AssessmentKind.ObjectTiming => new AssessmentRaw.FileCache(cachePath, digest),
                 _ => new AssessmentRaw.WordMeasurements([]),
             })
         {
@@ -343,50 +338,6 @@ public sealed class StoredGrammarCheckQueryTests : IDisposable
         var assessed = AssessCommand.Run(new AssessRequest(grammar.FwDataPath), NewManagedRoot(), assessor,
             new FakeInvoker(), null, CancellationToken.None);
         Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
-    }
-
-    private static void WriteRuleTimes(string path, string ruleKey,
-        params (string Word, int Attempts, long SelfTimeNs)[] words)
-    {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = path,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false,
-        }.ToString());
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            CREATE TABLE cache_identity (cache_id INTEGER PRIMARY KEY, schema_version INTEGER NOT NULL);
-            CREATE TABLE run (counter_semantics INTEGER NOT NULL);
-            INSERT INTO run VALUES (8);
-            INSERT INTO cache_identity VALUES (1, 13);
-            CREATE TABLE word (
-                word_id INTEGER PRIMARY KEY, form TEXT NOT NULL, elapsed_ns INTEGER NOT NULL,
-                attempts INTEGER NOT NULL, passes INTEGER NOT NULL, work INTEGER, capped INTEGER NOT NULL,
-                timed_out INTEGER NOT NULL, invalid_shape INTEGER NOT NULL);
-            CREATE TABLE object (object_id INTEGER PRIMARY KEY, key TEXT NOT NULL, kind TEXT NOT NULL,
-                label TEXT NOT NULL, identity_quality TEXT NOT NULL);
-            CREATE TABLE fact (word_id INTEGER NOT NULL, object_id INTEGER NOT NULL,
-                direction TEXT NOT NULL, attempts INTEGER NOT NULL, self_time_ns INTEGER NOT NULL, work_steps INTEGER);
-            INSERT INTO object VALUES (1, $key, 'phon_rule', 'Vowel harmony', 'authored');
-            """;
-        command.Parameters.AddWithValue("$key", ruleKey);
-        command.ExecuteNonQuery();
-        foreach (var (word, attempts, selfTimeNs) in words)
-        {
-            using var insert = connection.CreateCommand();
-            insert.CommandText = """
-                INSERT INTO word (form, elapsed_ns, attempts, passes, capped, timed_out, invalid_shape)
-                VALUES ($form, 0, 1, 0, 0, 0, 0);
-                INSERT INTO fact (word_id, object_id, direction, attempts, self_time_ns)
-                SELECT word_id, 1, 'analysis', $attempts, $self_time_ns FROM word WHERE form = $form;
-                """;
-            insert.Parameters.AddWithValue("$form", word);
-            insert.Parameters.AddWithValue("$attempts", attempts);
-            insert.Parameters.AddWithValue("$self_time_ns", selfTimeNs);
-            insert.ExecuteNonQuery();
-        }
     }
 
     private const string ReportWithOneFinding = """

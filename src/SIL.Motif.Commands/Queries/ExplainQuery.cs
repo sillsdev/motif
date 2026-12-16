@@ -52,8 +52,6 @@ public enum ExplainKind
     Steps,
     /// <summary>The forms generated from each analysis of the word.</summary>
     WordForms,
-    /// <summary>Which grammar objects spent the word's parser work.</summary>
-    Work,
     /// <summary>Why the word did not parse as the expected morphs.</summary>
     WhyNot,
     /// <summary>Why the word lost Readings after a Proposal.</summary>
@@ -125,13 +123,10 @@ public static class ExplainQuery
             "steps" => Only(request, ExplainKind.Steps, "--word --show steps",
                 ["--word", "--project", "--at", "--show", "--out", "--force", "--cursor", "--limit"],
                 "motif explain --word <word> --show steps --project <fwdata>"),
-            "work" => Only(request, ExplainKind.Work, "--word --show work",
-                ["--word", "--project", "--at", "--show", "--out", "--force", "--cursor", "--limit"],
-                "motif explain --word <word> --show work --project <fwdata>"),
             "forms" => Only(request, ExplainKind.WordForms, "--word --show forms",
                 ["--word", "--project", "--at", "--show", "--timeout-ms", "--max-work", "--out", "--force", "--cursor", "--limit"],
                 "motif explain --word <word> --show forms --project <fwdata>"),
-            _ => (null, Invalid($"--show takes paths, steps, forms or work, not '{request.Show}'.", ["paths", "steps", "forms", "work"],
+            _ => (null, Invalid($"--show takes paths, steps or forms, not '{request.Show}'.", ["paths", "steps", "forms"],
                 "motif explain --word <word> --show steps --project <fwdata>")),
         };
     }
@@ -165,7 +160,6 @@ public static class ExplainQuery
                 new ParseTraceRequest(request.ProjectPath!, request.Word!, at, request.MaxPaths, MorphLine: true), parserPath, cancellationToken, notice)),
             ExplainKind.Steps => Lift(WordTraceQuery.Query(
                 new WordTraceRequest(request.ProjectPath!, request.Word!, proposal), parserPath, cancellationToken, notice: notice)),
-            ExplainKind.Work => Lift(WordWorkQuery.Read(request.ProjectPath!, request.Word!, at, parserPath, cancellationToken, notice)),
             ExplainKind.WordForms => Lift(FormsExplainQuery.Explain(
                 new FormsExplainRequest(request.ProjectPath!, null, [], request.Word, at, request.TimeoutMs, request.MaxWork),
                 parserPath, cancellationToken, notice)),

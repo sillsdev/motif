@@ -83,7 +83,7 @@ public sealed class AssessCountsAndPagingTests
     [Fact]
     public void ThePageAndTheFullJsonNameTheWordsThatStoppedAtALimit()
     {
-        var response = new AssessCommandResponse(null!, null!, ["a-1"], "") { Words = Fixture(), Measurements = [new ProducedAssessmentReference("a-1", "ParseTime", "inv")] };
+        var response = new AssessCommandResponse(null!, null!, ["a-1"], "") { Words = Fixture(), Measurements = [new ProducedAssessmentReference("a-1", "Coverage", "inv")] };
 
         // The page shows only the first word, yet names every stopped word, with the limit that stopped each.
         var page = AssessSummary.Page(response, 0, 1, false);
@@ -109,7 +109,7 @@ public sealed class AssessCountsAndPagingTests
     {
         Words = Enumerable.Range(0, count).Select(index => Word("w" + index, index % 3 == 0 ? "no-analysis"
             : "analysed", index % 2 == 0 ? WithGuess : Identified)).ToArray(),
-        Measurements = [new ProducedAssessmentReference("a-1", "ParseTime", "inv")],
+        Measurements = [new ProducedAssessmentReference("a-1", "Coverage", "inv")],
     };
 
     [Theory]

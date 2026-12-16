@@ -3,7 +3,7 @@
   "title": "Read Parsimony findings",
   "description": "Open Diagnostics to read a project's recorded grammar evidence.",
   "steps": {
-    "evidence": "Diagnostics shows the recorded warnings and speed by rule for the current grammar."
+    "evidence": "Diagnostics shows the recorded warnings for the current grammar."
   },
   "callouts": {
     "evidence": {

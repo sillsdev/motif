@@ -19,8 +19,8 @@ public abstract record StoredScope
     public sealed record PhonologyExamples(PhonologyRevisionReference Revision, PhonologyLimits Limits) : StoredScope;
 
     /// <summary>
-    /// What a Trial told an Assessor to do, for any of the kinds a Trial run collects (<c>ParseTime</c>,
-    /// <c>Correctness</c>, <c>ObjectTiming</c>, <c>EngineSize</c>): the declared query, the words it resolved
+    /// What a Trial told an Assessor to do, for any of the kinds a Trial run collects (<c>Coverage</c>
+    /// and <c>Correctness</c>): the declared query, the words it resolved
     /// to, which kinds were collected, and the per-word time and parser work limits.
     /// </summary>
     public sealed record Trial(
@@ -30,34 +30,18 @@ public abstract record StoredScope
         TimeSpan? PerWordLimit,
         ParserWorkLimit PerWordParserWorkLimit) : StoredScope;
 
-    /// <summary>
-    /// What <c>compare</c> joined for a <c>Difference</c> Assessment: the two input Assessments' ids, word
-    /// counts and grammar identities, and any tokeniser warning the join raised.
-    /// </summary>
-    public sealed record Difference(
-        string FromAssessmentId,
-        string ToAssessmentId,
-        int FromWordCount,
-        int ToWordCount,
-        int SharedWordCount,
-        string FromGrammarSourceSha256,
-        string ToGrammarSourceSha256,
-        bool TokeniserMismatch,
-        string? TokeniserWarning,
-        string? ParserWarning = null) : StoredScope;
 }
 
 /// <summary>
 /// The one module that writes a scope to <c>Assessments.ScopeJson</c> and reads it back (ADR 0020 decision
-/// 3). A Trial's writer and <c>compare</c>'s writer both go through <see cref="Write"/>; every reader —
-/// coverage, correctness, difference, and regression checking — goes through <see cref="ReadTrial"/> or
-/// <see cref="ReadDifference"/>. None of those five needs to know the wire shape the other four use.
+/// 3). Every writer goes through <see cref="Write"/>; every reader — coverage, correctness and regression
+/// checking — goes through <see cref="ReadTrial"/>, so none needs the wire shape.
 /// </summary>
 public static class ScopeCodec
 {
     private static readonly JsonSerializerOptions WireOptions = MotifJson.CreateOptions();
 
-    /// <summary>Writes a scope in the shape <see cref="ReadTrial"/> or <see cref="ReadDifference"/> reads back.</summary>
+    /// <summary>Writes a scope in the shape <see cref="ReadTrial"/> reads back.</summary>
     public static string Write(StoredScope scope) => scope switch
     {
         StoredScope.PhonologyExamples examples => JsonSerializer.Serialize(examples, PhonologyJson.CreateOptions()),
@@ -66,24 +50,13 @@ public static class ScopeCodec
             trial.Collect.Select(kind => kind.ToString()).ToArray(),
             trial.PerWordLimit is { } timeLimit ? (long)timeLimit.TotalMilliseconds : null,
             trial.PerWordParserWorkLimit), WireOptions),
-        StoredScope.Difference difference => JsonSerializer.Serialize(new DifferenceWire(
-            difference.FromAssessmentId, difference.ToAssessmentId, difference.FromWordCount,
-            difference.ToWordCount, difference.SharedWordCount, difference.FromGrammarSourceSha256,
-            difference.ToGrammarSourceSha256, difference.TokeniserMismatch, difference.TokeniserWarning,
-            difference.ParserWarning),
-            WireOptions),
         _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, "Unknown stored scope shape."),
     };
 
     /// <exception cref="ReportRefusalException">The recorded scope is not readable as a Trial's measurement scope.</exception>
     public static StoredScope.Trial ReadTrial(string scopeJson, string reportKind) =>
         Read(scopeJson, reportKind) as StoredScope.Trial
-            ?? throw new ReportRefusalException(reportKind, "the Assessment's recorded scope is a comparison, not a measurement.");
-
-    /// <exception cref="ReportRefusalException">The recorded scope is not readable as a Difference's comparison scope.</exception>
-    public static StoredScope.Difference ReadDifference(string scopeJson, string reportKind) =>
-        Read(scopeJson, reportKind) as StoredScope.Difference
-            ?? throw new ReportRefusalException(reportKind, "the Assessment's recorded scope is a measurement, not a comparison.");
+            ?? throw Unreadable(reportKind);
 
     public static StoredScope.PhonologyExamples ReadPhonologyExamples(string scopeJson, string reportKind)
     {
@@ -96,7 +69,6 @@ public static class ScopeCodec
         catch (JsonException) { throw Unreadable(reportKind); }
     }
 
-    // Self-describing: a Difference scope is the only shape that ever carries "fromAssessmentId".
     private static StoredScope Read(string scopeJson, string reportKind)
     {
         JsonElement root;
@@ -113,7 +85,7 @@ public static class ScopeCodec
         if (root.ValueKind != JsonValueKind.Object) throw Unreadable(reportKind);
         try
         {
-            return root.TryGetProperty("fromAssessmentId", out _) ? ParseDifference(root, reportKind) : ParseTrial(root, reportKind);
+            return ParseTrial(root, reportKind);
         }
         catch (JsonException)
         {
@@ -140,16 +112,6 @@ public static class ScopeCodec
             limit);
     }
 
-    private static StoredScope.Difference ParseDifference(JsonElement root, string reportKind)
-    {
-        var wire = root.Deserialize<DifferenceWire>(WireOptions);
-        if (wire is null) throw Unreadable(reportKind);
-        return new StoredScope.Difference(
-            wire.FromAssessmentId, wire.ToAssessmentId, wire.FromWordCount, wire.ToWordCount, wire.SharedWordCount,
-            wire.FromGrammarSourceSha256 ?? string.Empty, wire.ToGrammarSourceSha256 ?? string.Empty,
-            wire.TokeniserMismatch, wire.TokeniserWarning, wire.ParserWarning);
-    }
-
     private static IReadOnlyList<AssessmentKind> ParseCollect(IReadOnlyList<string>? collect, string reportKind)
     {
         if (collect is null || collect.Count == 0) return Array.Empty<AssessmentKind>();
@@ -173,16 +135,4 @@ public static class ScopeCodec
         [property: JsonPropertyName("perWordLimitMs")] long? PerWordLimitMs,
         [property: JsonPropertyName("perWordParserWorkLimit")] ParserWorkLimit? PerWordParserWorkLimit,
         [property: JsonPropertyName("perWordStepLimit")] ParserWorkLimit? LegacyPerWordStepLimit = null);
-
-    private sealed record DifferenceWire(
-        [property: JsonPropertyName("fromAssessmentId")] string FromAssessmentId,
-        [property: JsonPropertyName("toAssessmentId")] string ToAssessmentId,
-        [property: JsonPropertyName("fromWordCount")] int FromWordCount,
-        [property: JsonPropertyName("toWordCount")] int ToWordCount,
-        [property: JsonPropertyName("sharedWordCount")] int SharedWordCount,
-        [property: JsonPropertyName("fromGrammarSourceSha256")] string? FromGrammarSourceSha256,
-        [property: JsonPropertyName("toGrammarSourceSha256")] string? ToGrammarSourceSha256,
-        [property: JsonPropertyName("tokeniserMismatch")] bool TokeniserMismatch,
-        [property: JsonPropertyName("tokeniserWarning")] string? TokeniserWarning,
-        [property: JsonPropertyName("parserWarning")] string? ParserWarning = null);
 }

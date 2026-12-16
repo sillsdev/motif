@@ -552,21 +552,6 @@ public sealed class ToolSurfaceTests
     }
 
     [Fact]
-    public async Task GeneratedStatisticsToolAcceptsTheDeclaredEnumChoice()
-    {
-        var tool = AgentTools.All.Single(tool => tool.Name == "motif_stats");
-        var context = new ServerContext("unused.fwdata", "1.0", new SIL.Motif.Commands.NoRunnerLauncher(
-            new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)), new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
-        Assert.DoesNotContain(tool.InputSchema["required"]!.AsArray(), value => value!.GetValue<string>() == "assessmentId");
-        var arguments = new JsonObject { ["output"] = "JsonRows",
-            ["forwarded_arguments"] = new JsonArray("--json") };
-
-        var result = await tool.Run(context, new ToolArgs(arguments, tool.ArgumentNames), CancellationToken.None);
-
-        Assert.Equal("stats.format-conflict", result.Refusal?.Code);
-    }
-
-    [Fact]
     public void DefaultIsACoreSubsetAndDefaultWithFullCoversEveryRegisteredTool()
     {
         var registered = AgentTools.All.Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);

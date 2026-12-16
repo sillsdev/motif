@@ -297,14 +297,14 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     }
 
     [Fact]
-    public void ABaselineAssessmentBySomeOtherAssessorSaysNoParseTimeAssessmentMatches()
+    public void ABaselineAssessmentBySomeOtherAssessorSaysNoCoverageAssessmentMatches()
     {
         using var fixture = new Fixture(_root, beforeAssessor: "someone-else");
 
         var refusal = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Refusal!;
 
         Assert.Equal("difference.no-before", refusal.Code);
-        Assert.Contains("no ParseTime Assessment by the assessor 'pangloss'", refusal.Message);
+        Assert.Contains("no Coverage Assessment by the assessor 'pangloss'", refusal.Message);
         Assert.Contains("Re-run the Trial", refusal.Message);
     }
 
@@ -750,10 +750,10 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
                     "projection-v1", "2026-09-24T10:00:00Z", "sha256:" + new string('a', 64)), MotifJson.CreateOptions())
                 : _tokenJson;
             assessments.Record(new NewAssessmentRecord(id, proposal, digest, before ? _beforeAssessor : "pangloss",
-                AssessmentKinds.ParseTime, "{}", "sha256:scope", new SIL.Motif.Host.Assess.AssessmentSubject.Words(
+                AssessmentKinds.Coverage, "{}", "sha256:scope", new SIL.Motif.Host.Assess.AssessmentSubject.Words(
                     Selection.Create("Default", ["sita", "mutu"]), "whitespace", "1"), tokenJson,
                 "sha256:outcome", "sha256:semantic", "sha256:grammar", "fingerprint", "pipeline", 0,
-                new AssessmentRecordMaterial.Words(words, null, null, []) with { Invocation = Invocation(id, before) },
+                new AssessmentRecordMaterial.Words(words) with { Invocation = Invocation(id, before) },
                 SavedUtc: "2026-09-24T11:00:00Z"));
         }
 
@@ -803,7 +803,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
             var sha = before ? _beforeParserSha : _afterParserSha;
             if (sha is null) return null;
             return new BatchInvocationEvidence("invocation-" + id, "src", "sha256:src", sha, "words", "sha256:words",
-                "tsv", "sha256:tsv", "err", "sha256:err", null, ParserWorkLimit.Default, 1, false)
+                "tsv", "sha256:tsv", "err", "sha256:err", null, ParserWorkLimit.Default, 1)
             { ExecutableVersion = before ? "0.1.0" : "0.2.0", GrammarExportFormat = GrammarExportFormats.FwData };
         }
 

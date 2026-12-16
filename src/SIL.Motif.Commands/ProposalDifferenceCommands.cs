@@ -25,7 +25,7 @@ namespace SIL.Motif.Commands;
 /// Compares a completed Trial's parses with the human decisions FieldWorks records, and reads the saved result.
 /// </summary>
 /// <remarks>
-/// The comparison reads only stored evidence: two ParseTime Assessments and the current Baseline's captured
+/// The comparison reads only stored evidence: two Coverage Assessments and the current Baseline's captured
 /// decisions. It starts no parser and writes the whole result in one transaction.
 /// </remarks>
 public static class ProposalDifferenceCommands
@@ -251,13 +251,13 @@ public static class ProposalDifferenceCommands
             var assessments = new AssessmentRepository(database);
             var job = new JobRepository(database).Get(trial.JobId) ?? throw new InvalidDataException("Trial job not found.");
             var input = TrialJobInput.Parse(job.InputJson);
-            if (!trial.AssessmentIds.TryGetValue(AssessmentKinds.ParseTime, out var afterId))
+            if (!trial.AssessmentIds.TryGetValue(AssessmentKinds.Coverage, out var afterId))
                 return Refuse("difference.no-parse-assessment", FailureReason.Refused,
-                    "The Trial recorded no ParseTime Assessment, so there are no parses to compare.");
+                    "The Trial recorded no Coverage Assessment, so there are no parses to compare.");
             var after = assessments.GetSelected(afterId);
             var recorded = (input.BaselineAssessmentIds ?? []).Select(assessments.GetSelected).ToArray();
             var before = BeforeEvidenceMerge.Merge(recorded.Where(record =>
-                record.Kind == AssessmentKinds.ParseTime && record.Assessor == after.Assessor &&
+                record.Kind == AssessmentKinds.Coverage && record.Assessor == after.Assessor &&
                 BeforeAssessmentReuse.MatchesBaseline(database, record, after)).ToArray(), after);
             var noBefore = NoBeforeMessage(recorded, before, after);
             if (noBefore is not null)
@@ -325,14 +325,14 @@ public static class ProposalDifferenceCommands
         if (recorded.Count == 0)
             return "No Baseline Assessment was recorded for this Trial, so there is no before side. " +
                 "Re-run the Trial with: motif proposal trial --project <fwdata> <proposalId>; it now records one.";
-        if (!recorded.Any(record => record.Kind == AssessmentKinds.ParseTime && record.Assessor == after.Assessor))
-            return $"The Trial's Baseline Assessments include no ParseTime Assessment by the assessor '{after.Assessor}' " +
+        if (!recorded.Any(record => record.Kind == AssessmentKinds.Coverage && record.Assessor == after.Assessor))
+            return $"The Trial's Baseline Assessments include no Coverage Assessment by the assessor '{after.Assessor}' " +
                 "that measured the Trial. Re-run the Trial so its Baseline is assessed with the same assessor.";
         if (before is null)
-            return "The Baseline changed since the Trial: its Baseline ParseTime Assessment was taken on a different " +
+            return "The Baseline changed since the Trial: its Baseline Coverage Assessment was taken on a different " +
                 "Baseline token. Recapture the Baseline, then re-run the Trial.";
         if (before.Words is not { Count: > 0 } || after.Words is not { Count: > 0 })
-            return "A ParseTime Assessment of this Trial has no per-word results to compare. " +
+            return "A Coverage Assessment of this Trial has no per-word results to compare. " +
                 "Re-run the Trial so both sides record their words.";
         return null;
     }

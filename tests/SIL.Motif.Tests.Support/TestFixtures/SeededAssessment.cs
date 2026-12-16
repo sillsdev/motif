@@ -35,7 +35,7 @@ internal static class SeededAssessment
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
-            Kind: "ParseTime",
+            Kind: "Coverage",
             ScopeJson: "{}",
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(assessment.Selection, "whitespace-and-punctuation", "1"),
@@ -46,7 +46,7 @@ internal static class SeededAssessment
             ModelFingerprint: assessment.Report.ModelFingerprint,
             Pipeline: assessment.Report.Pipeline,
             DiagnosticCount: assessment.Report.DiagnosticCount,
-            Material: new AssessmentRecordMaterial.Words(assessment.Report.Words, null, null, []) with { Invocation = invocation }
+            Material: new AssessmentRecordMaterial.Words(assessment.Report.Words) with { Invocation = invocation }
         ));
 
         return assessmentId;

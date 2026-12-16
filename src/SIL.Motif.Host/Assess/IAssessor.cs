@@ -13,23 +13,11 @@ namespace SIL.Motif.Host.Assess;
 /// </summary>
 public enum AssessmentKind
 {
-    /// <summary>The compiled engine's size.</summary>
-    EngineSize,
-
-    /// <summary>The time to parse a subset of words.</summary>
-    ParseTime,
-
-    /// <summary>Per-morpheme and per-rule timing over a subset — PanGloss's own per-object counters.</summary>
-    ObjectTiming,
+    /// <summary>Each word's parse outcome, readings, parse time and parser work.</summary>
+    Coverage,
 
     /// <summary>Correctness of parses against manual analysis.</summary>
     Correctness,
-
-    /// <summary>The difference between two sets of automatic analysis. A delta is a measurement like any other.</summary>
-    Difference,
-
-    /// <summary>Which words now complete that did not before.</summary>
-    Completion,
 
     /// <summary>Generation evidence for explicit underlying and expected forms.</summary>
     PhonologyExamples,
@@ -136,15 +124,7 @@ public abstract record AssessmentRaw
 {
     private AssessmentRaw() { }
 
-    /// <summary>A file the Assessor itself owns the format of (ADR 0023 decision 5, ADR 0020 decision 4).</summary>
-    /// <param name="Path">Where the file lives.</param>
-    /// <param name="Digest">
-    /// The digest of what was actually written, hashed from the bytes on disk rather than trusted from the
-    /// Assessor's exit code — the same discipline <c>BaselineRefresh</c> applies to a published bundle.
-    /// </param>
-    public sealed record FileCache(string Path, string Digest) : AssessmentRaw;
-
-    /// <summary>GUID-keyed analyses of specific words — what Correctness, and a future Difference or Completion, compare on.</summary>
+    /// <summary>GUID-keyed analyses of specific words — what Correctness compares on.</summary>
     public sealed record WordMeasurements(IReadOnlyList<AssessedWord> Words) : AssessmentRaw;
 
     /// <summary>A full batch run: per-word elapsed time and outcome, over the words a scope named.</summary>

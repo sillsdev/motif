@@ -31,7 +31,6 @@ public static class ReportCommands
     {
         new CoverageReportProducer(),
         new CorrectnessReportProducer(),
-        new DifferenceReportProducer(),
         new ParsimonyReportProducer(),
     });
 
@@ -44,7 +43,7 @@ public static class ReportCommands
     /// Computes one report kind from its declared input family and returns the rendering; nothing is stored. Refuses, naming
     /// the reason, when the kind is unregistered (pinned by `AskingForAKindOutsideTheRegistry_Refuses`) or
     /// the Assessment was not collected in a way the kind can report from (pinned by
-    /// `ACorrectnessReportOverAParseTimeAssessment_RefusesNamingTheReason`).
+    /// `ACorrectnessReportOverACoverageAssessment_RefusesNamingTheReason`).
     /// </summary>
     public static CommandOutcome<ReportResponse> Produce(ProduceReportRequest request) =>
         ReadWhole.Within(ProduceStored(request), request.Out, request.Force, request.FwDataPath, all => all.Text.Split('\n').Length,

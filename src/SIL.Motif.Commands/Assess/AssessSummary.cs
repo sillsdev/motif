@@ -54,13 +54,12 @@ public static class AssessSummary
             response.InvocationId, response.SelectionDescriptor, response.Counts, response.InputWords, response.LowercaseWords,
             response.Measurements,
             response.TimingOverrideAssessmentIds, response.CompletionSummary, response.CorrectnessStatus,
-            response.GrammarWarnings, response.CorpusWritingSystemWarning, response.ObjectTimingNote,
+            response.GrammarWarnings, response.CorpusWritingSystemWarning,
             response.PerWordTimeLimitMs, response.PerWordParserWorkLimit,
             response.Population,
         })!.AsObject();
         result["words"] = DetailedWords(response.Words, degree);
         if (StoppedNode(response.Words) is { } stopped) result["stoppedWords"] = stopped;
-        result["costComparison"] = new JsonObject { ["state"] = "unavailable", ["reason"] = "No paired Assessment was selected." };
         if (Scope(response) is { } scope) result["scope"] = scope;
         return result;
     }
@@ -86,7 +85,7 @@ public static class AssessSummary
     /// </summary>
     public static JsonObject Page(AssessCommandResponse response, int offset, int? limit, bool detailed)
     {
-        var measured = response.Measurements.FirstOrDefault(m => m.Kind == "ParseTime")?.AssessmentId
+        var measured = response.Measurements.FirstOrDefault(m => m.Kind == "Coverage")?.AssessmentId
             ?? response.AssessmentIds.FirstOrDefault();
         var build = Builder(measured, response.Words, response.InvocationId, offset, detailed);
         return Fit(limit, rows =>
@@ -148,7 +147,6 @@ public static class AssessSummary
                 ["inputWords"] = inputWords,
                 ["lowercaseWords"] = lowercaseWords,
                 ["nextCursor"] = SIL.Motif.Contract.Responses.ResultPaging.NextCursor(offset, page.Length, words.Count),
-                ["costComparison"] = new JsonObject { ["state"] = "unavailable", ["reason"] = "No paired Assessment was selected." },
             };
             if (!string.IsNullOrEmpty(invocationId)) result["invocation"] = invocationId;
             if (stopped is not null) result["stoppedWords"] = stopped.DeepClone();

@@ -126,7 +126,7 @@ a schema bump changes nothing about the upgrade.
 ### D8. Project and per-user byte budgets are housekeeping targets
 
 The project target is 100 MB of used pages, excluding SQLite free pages. Prune follows successful Assess
-and an applied store prune, first applying standalone Assessment caps: 20 per kind, five Object Timing.
+and an applied store prune, first applying standalone Assessment caps: 20 per kind.
 Then remove oldest unneeded Assessments with payloads transactionally in doubling batches and set-based
 payload cleanup. Protect current/pinned/shared actually needed evidence, roots of surviving replacements,
 active jobs and publication handoffs, including a newly saved Assessment through its own command prune and
@@ -203,7 +203,7 @@ reevaluate once active work settles. Unknown reference formats remain protected 
 
 Stored reads never substitute current Opinions or rerun after loss. Freeze explanations before releasing
 their raw evidence. Counts stay fixed, bounded failures lists expose omitted counts, and absent full pages,
-stats, trace or replay inputs say unavailable. Expired evidence cannot satisfy Readiness.
+trace or replay inputs say unavailable. Expired evidence cannot satisfy Readiness.
 
 ### D12. A covering newer completed Trial releases older Trial ownership
 
@@ -217,8 +217,7 @@ and runs except surviving legitimate consumers' inputs. After the lease, sweep u
 with all-project accounting and a one-hour minimum age. Store prune catches up older stores. Keep the Job
 record even when its unreadable released result leaves the Trial list. If the latest result cannot be
 built, report not tried/unavailable and its failure, never an older result as current. Cleanup failure is
-reported/retried, not a failed Trial. PanGloss owns stats.sqlite: Motif does not trim its rows/counters since
-replay needs them all. Bound runs rather than rewrite another tool's format.
+reported/retried, not a failed Trial. Bound runs rather than rewrite another tool's format.
 
 ### D13. Cleanup is coordinated, recoverable and observable
 

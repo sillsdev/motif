@@ -39,7 +39,7 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
         command.ExecuteNonQuery();
     }
 
-    private void Assessment(string id, string saved, string kind = "ParseTime", string? ownerOf = null)
+    private void Assessment(string id, string saved, string kind = "Coverage", string? ownerOf = null)
     {
         Exec("""
             INSERT INTO Assessments (AssessmentId, SelectionName, SelectionWordsJson, SelectionSha256, GrammarSourceSha256,

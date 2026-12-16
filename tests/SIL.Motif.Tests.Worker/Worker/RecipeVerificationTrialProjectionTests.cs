@@ -51,7 +51,7 @@ public sealed class RecipeVerificationTrialProjectionTests
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "pangloss",
-            Kind: "ParseTime",
+            Kind: "Coverage",
             ScopeJson: "{}",
             ScopeDigest: Digest,
             Subject: new AssessmentSubject.Words(Selection.Create("verify", ["ara"]), "pangloss", "v7"),
@@ -67,12 +67,12 @@ public sealed class RecipeVerificationTrialProjectionTests
         {
             Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, "ara", 5,
                 false, false, false, [], []),
-        }], null, null, [], invocation));
+        }], invocation));
 
     private static BatchInvocationEvidence Invocation() => new(
         "invocation-id", "/source.fwdata", Digest, "sha256:" + new string('b', 64),
         "/words.txt", Digest, "/analyses.jsonl", Digest, "/stderr.txt", Digest,
-        1000, new ParserWorkLimit(200_000), 1, true)
+        1000, new ParserWorkLimit(200_000), 1)
     {
         AnalysesPath = "/analyses.jsonl",
         AnalysesSha256 = Digest,

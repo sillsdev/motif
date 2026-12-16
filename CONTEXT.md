@@ -286,7 +286,7 @@ _Avoid_: override, exception, waiver
 ## Working with texts and grammar
 
 **Diagnostics**:
-The views of the grammar's machinery: grammar warnings, Parsimony, speed by rule and parser trace. They are shown
+The views of the grammar's machinery: grammar warnings, Parsimony and parser trace. They are shown
 only when a person turns on the Diagnostics switch, which is off by default for each person.
 _Avoid_: Polish, Polish stage
 
@@ -331,9 +331,8 @@ other asks *what would this do to the project?*
 One immutable measurement of one kind, made by one Assessor under one Assessment scope, returned in raw
 form. A parse run is the common kind and PanGloss is the common Assessor, but an Assessment is tied to
 neither: a C# HermitCrab or an alignment model asking whether more lexemes align each produce them too.
-One invocation of one Assessor yields several — the compiled engine's size, the time to parse a subset,
-per-rule timing, correctness against manual analysis, the difference between two sets of automatic
-analysis, which words now complete. A Trial summary is a measurement like any other. Immutable once written, so it
+One invocation of one Assessor yields several — the parses of a subset with each word's parser work and
+parse time, correctness against manual analysis, phonology examples. A Trial summary is a measurement like any other. Immutable once written, so it
 has no lifecycle of its own — the Job that produced it has the states, and *current* is a pointer the
 project holds rather than a state the Assessment carries. Motif stores Assessments and compares them; it
 never renders a verdict from one. A Proposal review report presents this evidence at summary, failures and
@@ -608,8 +607,8 @@ _Avoid_: harvest marker, harvest prefix
 
 **Evidence set**:
 One named body of measured evidence a page or command reads: the Baseline it was measured against, its
-root ParseTime Assessment, the later re-runs that replace some of its words, its Correctness and per-rule
-timing measurements, its grammar check, and where it came from, the project or a Trial. The project's
+root Coverage Assessment, the later re-runs that replace some of its words, its Correctness
+measurements, its grammar check, and where it came from, the project or a Trial. The project's
 current evidence set and a Trial's have the same shape, so a page cannot tell them apart.
 _Avoid_: context, source, data context, snapshot, Evidence (that is the input, not the measured result)
 
@@ -885,7 +884,7 @@ _Avoid_: reload, sync, auto-refresh, update
 **Trace**:
 The parser's own account of what it tried on one word: each step's rule, stratum or template, which subrule
 or allomorph fired, the word forms in and out, and where a path died. The only thing in the system that
-answers *why* a word did not parse, where statistics answer *whether* and *how expensively*. Costlier than
+answers *why* a word did not parse. Costlier than
 the parse it describes, because the parser stops collapsing equivalent analyses while tracing — so which
 words get one is a decision, never a default for all of them. A Trace that ran out of budget is kept and
 marked, not discarded.

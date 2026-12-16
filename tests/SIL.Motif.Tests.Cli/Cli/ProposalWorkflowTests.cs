@@ -1213,7 +1213,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
-            Kind: "ParseTime",
+            Kind: "Coverage",
             ScopeJson: "{}",
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(Selection.Create("parser-change", [word]), "whitespace-and-punctuation", "1"),
@@ -1230,7 +1230,7 @@ public sealed class ProposalWorkflowTests : IDisposable
                         false, false, false,
                         [new ParseAnalysis([new ParseMorph(formGuid, msaGuid, null, null)]),
                          new ParseAnalysis([new ParseMorph(formGuid, msaGuid, null, "chosen-second")])], []),
-                }], null, null, [])
+                }])
         ));
         }
         var pending = PendingChanges.Load(new PendingChangesRequest(_fwDataPath, ProductVersion));

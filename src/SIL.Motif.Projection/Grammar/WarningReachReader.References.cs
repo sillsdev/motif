@@ -99,7 +99,6 @@ public static partial class WarningReachReader
         {
             AllomorphIds = merged.AllomorphIds.Concat(merged.MembershipAllomorphIds).Distinct().ToArray(),
             GrammaticalInfoIds = merged.GrammaticalInfoIds.Concat(merged.MembershipGrammaticalInfoIds).Distinct().ToArray(),
-            TimingKeys = merged.TimingKeys.Concat(merged.MembershipTimingKeys).Distinct().ToArray(),
             Spellings = merged.Spellings,
             AttributionLimits = merged.AttributionLimits,
         };
@@ -147,7 +146,7 @@ public static partial class WarningReachReader
         IMoForm form => new(WarningWordsPath.ThroughAllomorphs) { AllomorphIds = [Id(form)] },
         IMoMorphSynAnalysis msa => new(WarningWordsPath.ThroughGrammaticalInfo) { GrammaticalInfoIds = [Id(msa)] },
         IPhNaturalClass naturalClass => NaturalClass(naturalClass),
-        IPhSegmentRule rule => new(WarningWordsPath.RuleTimes) { TimingKeys = [new(PhonRule, Id(rule))] },
+        IPhSegmentRule => Unavailable(WarningWordsPath.ProjectWide, WarningAttributionReason.NoWordAttribution),
         IPhEnvironment environment => new(WarningWordsPath.ThroughAllomorphs)
         {
             AllomorphIds = AllomorphsConditionedBy(environment.Cache, [environment]).Select(Id).ToArray(),
@@ -171,14 +170,11 @@ public static partial class WarningReachReader
             AttributionLimits = limits,
             AllomorphIds = exact.SelectMany(item => item.AllomorphIds).Distinct().ToArray(),
             GrammaticalInfoIds = exact.SelectMany(item => item.GrammaticalInfoIds).Distinct().ToArray(),
-            TimingKeys = exact.SelectMany(item => item.TimingKeys).Distinct().ToArray(),
             Spellings = items.SelectMany(item => item.Spellings).Distinct().ToArray(),
             MembershipAllomorphIds = members.SelectMany(item => item.AllomorphIds)
                 .Concat(items.SelectMany(item => item.MembershipAllomorphIds)).Distinct().ToArray(),
             MembershipGrammaticalInfoIds = members.SelectMany(item => item.GrammaticalInfoIds)
                 .Concat(items.SelectMany(item => item.MembershipGrammaticalInfoIds)).Distinct().ToArray(),
-            MembershipTimingKeys = members.SelectMany(item => item.TimingKeys)
-                .Concat(items.SelectMany(item => item.MembershipTimingKeys)).Distinct().ToArray(),
         };
     }
 }

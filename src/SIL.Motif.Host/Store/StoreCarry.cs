@@ -34,7 +34,7 @@ internal static class StoreCarry
         Group("Running the parser again over the words", "ParserRefusals", "GrammarCoverageSegmentations", "GrammarCoverageMeasurements",
             "GrammarCoverageNoAnalysisRank", "CorpusScreenSummaries", "ReadOccurrences"),
         Group("Running a Trial or Baseline again, which makes the Assessments", "AssessmentInvocations", "Assessments", "AssessmentWordPayloads",
-            "AssessmentWordSetBindings", "AssessedWords", "ParsedAnalyses", "AssessmentObjectTimings", "AssessmentPins",
+            "AssessmentWordSetBindings", "AssessedWords", "ParsedAnalyses", "AssessmentPins",
             "BeforeAssessmentBinding", "PhonologyAssessmentBindings", "PhonologyAssessmentRows", "PhonologyAssessmentDependencies",
             "GrammarChecks", "PendingChangeFits"),
         Group("Trial export bindings, the only Reports written, which name the dropped Trial Jobs; a Trial writes them again", "Reports"),

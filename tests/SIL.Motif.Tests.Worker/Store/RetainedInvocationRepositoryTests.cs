@@ -28,7 +28,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         using var database = OpenDatabase("atomic.fwdata");
         var repository = new RetainedInvocationRepository(database);
         var retained = NewRetained("atomic");
-        var first = NewAssessment("atomic-parse", "ParseTime", "atomic");
+        var first = NewAssessment("atomic-parse", "Coverage", "atomic");
         var invalid = first with { AssessmentId = "atomic-stats", Kind = "WrongKind" };
 
         Assert.Throws<InvalidDataException>(() => repository.Record(retained, [first, invalid]));
@@ -44,7 +44,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
     {
         using var database = OpenDatabase("grammar-source.fwdata");
         var repository = new RetainedInvocationRepository(database);
-        var assessment = NewAssessment("grammar-assessment", "ParseTime", "grammar") with
+        var assessment = NewAssessment("grammar-assessment", "Coverage", "grammar") with
         {
             GrammarSourceSha256 = "sha256:wrong",
         };
@@ -60,7 +60,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
 
         var exception = Assert.Throws<InvalidDataException>(() => repository.Record(
             NewRetained("missing-identity") with { ProjectKey = "" },
-            [NewAssessment("missing-identity-assessment", "ParseTime", "missing-identity")]));
+            [NewAssessment("missing-identity-assessment", "Coverage", "missing-identity")]));
 
         Assert.Contains(nameof(RetainedInvocationRecord.ProjectKey), exception.Message, StringComparison.Ordinal);
     }
@@ -72,8 +72,8 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         var repository = new RetainedInvocationRepository(database);
         var retained = NewRetained("atomic") with
         {
-            Members = [new RetainedInvocationMember("ParseTime", "atomic-parse"),
-                new RetainedInvocationMember("ObjectTiming", "atomic-timing")]
+            Members = [new RetainedInvocationMember("Coverage", "atomic-parse"),
+                new RetainedInvocationMember("Correctness", "atomic-correctness")]
         };
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
@@ -81,15 +81,15 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
             command.CommandText = """
                 CREATE TRIGGER FailSecondRetainedMember
                 AFTER INSERT ON RetainedInvocationMembers
-                WHEN NEW.Kind = 'ObjectTiming'
+                WHEN NEW.Kind = 'Correctness'
                 BEGIN SELECT RAISE(ABORT, 'forced member failure'); END;
                 """;
             command.ExecuteNonQuery();
         }
 
         Assert.Throws<SqliteException>(() => repository.Record(retained, [
-            NewAssessment("atomic-parse", "ParseTime", "atomic"),
-            NewAssessment("atomic-timing", "ObjectTiming", "atomic")
+            NewAssessment("atomic-parse", "Coverage", "atomic"),
+            NewAssessment("atomic-correctness", "Correctness", "atomic")
         ]));
 
         using var verificationConnection = database.OpenConnection();
@@ -114,8 +114,8 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
             Selection = NewSelectionDescriptor([], ["word"], false, false, null, null)
         };
 
-        repository.Record(first, [NewAssessment("first-assessment", "ParseTime", "first")]);
-        repository.Record(second, [NewAssessment("second-assessment", "ParseTime", "second")]);
+        repository.Record(first, [NewAssessment("first-assessment", "Coverage", "first")]);
+        repository.Record(second, [NewAssessment("second-assessment", "Coverage", "second")]);
 
         var records = repository.List("different-inputs");
         Assert.Equal(["first", "second"], records.Select(record => record.InvocationId));
@@ -134,7 +134,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         {
             var repository = new RetainedInvocationRepository(database);
             repository.Record(NewRetained("reopen") with { ProjectKey = "project" },
-                [NewAssessment("reopen-assessment", "ParseTime", "reopen")]);
+                [NewAssessment("reopen-assessment", "Coverage", "reopen")]);
         }
 
         using var reopened = MotifDatabase.OpenOwned(path, project, MotifSchema.CurrentSchema, new Version(1, 0));
@@ -149,8 +149,8 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         using var database = OpenDatabase("wrong-member.fwdata");
         var repository = new RetainedInvocationRepository(database);
         repository.Record(NewRetained("retained"),
-            [NewAssessment("retained-assessment", "ParseTime", "retained")]);
-        new AssessmentRepository(database).Record(NewAssessment("other", "ParseTime", "other"));
+            [NewAssessment("retained-assessment", "Coverage", "retained")]);
+        new AssessmentRepository(database).Record(NewAssessment("other", "Coverage", "other"));
 
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
@@ -167,8 +167,8 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
     {
         using var database = OpenDatabase("wrong-artifact.fwdata");
         var repository = new RetainedInvocationRepository(database);
-        repository.Record(NewRetained("first"), [NewAssessment("first-assessment", "ParseTime", "first")]);
-        repository.Record(NewRetained("second"), [NewAssessment("second-assessment", "ParseTime", "second")]);
+        repository.Record(NewRetained("first"), [NewAssessment("first-assessment", "Coverage", "first")]);
+        repository.Record(NewRetained("second"), [NewAssessment("second-assessment", "Coverage", "second")]);
 
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
@@ -192,8 +192,8 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
             ResolvedSha256 = "sha256:" + new string('f', 64)
         };
         selection = selection with { DescriptorSha256 = SelectionDescriptorDigest.Compute(selection) };
-        var assessment = NewAssessment("wrong-resolved-hash-assessment", "ParseTime", "wrong-resolved-hash") with
-        { Subject = ((AssessmentSubject.Words)NewAssessment("wrong-resolved-hash-assessment", "ParseTime", "wrong-resolved-hash").Subject) with { Selection = new Selection("project", ["word"], selection.ResolvedSha256) } };
+        var assessment = NewAssessment("wrong-resolved-hash-assessment", "Coverage", "wrong-resolved-hash") with
+        { Subject = ((AssessmentSubject.Words)NewAssessment("wrong-resolved-hash-assessment", "Coverage", "wrong-resolved-hash").Subject) with { Selection = new Selection("project", ["word"], selection.ResolvedSha256) } };
 
         Assert.Throws<InvalidDataException>(() => repository.Record(
             NewRetained("wrong-resolved-hash") with { Selection = selection }, [assessment]));
@@ -205,7 +205,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         using var database = OpenDatabase("noncanonical-resolved-words.fwdata");
         var repository = new RetainedInvocationRepository(database);
         repository.Record(NewRetained("noncanonical-resolved-words"),
-            [NewAssessment("noncanonical-resolved-words-assessment", "ParseTime", "noncanonical-resolved-words")]);
+            [NewAssessment("noncanonical-resolved-words-assessment", "Coverage", "noncanonical-resolved-words")]);
 
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
@@ -241,7 +241,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         using var database = OpenDatabase("corrupt-selection.fwdata");
         var repository = new RetainedInvocationRepository(database);
         repository.Record(NewRetained("corrupt-selection"),
-            [NewAssessment("corrupt-selection-assessment", "ParseTime", "corrupt-selection")]);
+            [NewAssessment("corrupt-selection-assessment", "Coverage", "corrupt-selection")]);
 
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
@@ -260,7 +260,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
     {
         using var database = OpenDatabase("missing-member.fwdata");
         var repository = new RetainedInvocationRepository(database);
-        repository.Record(NewRetained("retained"), [NewAssessment("retained-assessment", "ParseTime", "retained")]);
+        repository.Record(NewRetained("retained"), [NewAssessment("retained-assessment", "Coverage", "retained")]);
 
         using (var connection = database.OpenConnection())
         {
@@ -286,12 +286,12 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         {
             BaselineRootDirectory = "C:/managed/baseline-a",
             BaselineFwDataPath = "C:/managed/baseline-a/project.fwdata"
-        }, [NewAssessment("run-a-assessment", "ParseTime", "run-a", baselineA)]);
+        }, [NewAssessment("run-a-assessment", "Coverage", "run-a", baselineA)]);
         repository.Record(NewRetained("run-b", baselineB) with
         {
             BaselineRootDirectory = "C:/managed/baseline-b",
             BaselineFwDataPath = "C:/managed/baseline-b/project.fwdata"
-        }, [NewAssessment("run-b-assessment", "ParseTime", "run-b", baselineB)]);
+        }, [NewAssessment("run-b-assessment", "Coverage", "run-b", baselineB)]);
 
         var runA = repository.Get("run-a");
         Assert.Equal(baselineA, runA.BaselineToken);
@@ -305,16 +305,16 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         using var database = OpenDatabase("sweep-invocation.fwdata");
         var retained = NewRetained("old") with
         {
-            Members = [new RetainedInvocationMember("ParseTime", "old-parse"),
-                new RetainedInvocationMember("ObjectTiming", "old-timing")],
+            Members = [new RetainedInvocationMember("Coverage", "old-parse"),
+                new RetainedInvocationMember("Correctness", "old-timing")],
         };
         var invocations = new RetainedInvocationRepository(database);
         invocations.Record(retained, [
-            NewAssessment("old-parse", "ParseTime", "old") with { SavedUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O") },
-            NewAssessment("old-timing", "ObjectTiming", "old") with { SavedUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O") },
+            NewAssessment("old-parse", "Coverage", "old") with { SavedUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O") },
+            NewAssessment("old-timing", "Correctness", "old") with { SavedUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O") },
         ]);
         var assessments = new AssessmentRepository(database);
-        assessments.Record(NewAssessment("new-parse", "ParseTime", "new-parse") with
+        assessments.Record(NewAssessment("new-parse", "Coverage", "new-parse") with
             { SavedUtc = DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O") });
         using var lease = ProjectParseLease.TryAcquire(database)!;
         using var connection = database.OpenConnection();
@@ -325,7 +325,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         }
         Assert.Equal(2, invocations.Get("old").Members.Count);
 
-        assessments.Record(NewAssessment("new-timing", "ObjectTiming", "new-timing") with
+        assessments.Record(NewAssessment("new-timing", "Correctness", "new-timing") with
             { SavedUtc = DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O") });
         using (var transaction = connection.BeginTransaction())
         {
@@ -343,7 +343,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         Utc("2020-01-01T00:01:00Z"), Utc("2020-01-01T00:02:00Z"),
         NewSelectionDescriptor([], ["word"], false, false, null, null), "pangloss",
         "{\"words\":\"all\"}", "sha256:scope", invocationId,
-        [new RetainedInvocationMember("ParseTime", invocationId + "-assessment")]);
+        [new RetainedInvocationMember("Coverage", invocationId + "-assessment")]);
 
     private static SelectionDescriptor NewSelectionDescriptor(
         IReadOnlyList<Guid> textIds, IReadOnlyList<string> pastedWords, bool allWordforms,
@@ -373,10 +373,10 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
             ModelFingerprint: "fingerprint",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], null, null, [],
+            Material: new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])],
                 new BatchInvocationEvidence(
                     invocationId, "source.fwdata", "sha256:source", "sha256:executable", "words.txt", "sha256:words",
-                    "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 1000, 200000, 1, true))
+                    "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 1000, 200000, 1))
         );
 
     private static BaselineToken NewBaseline(char bundleMarker) => new(

@@ -137,7 +137,7 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
                                 .DisplayMessage(SIL.LCModel.MessageType.Warning, "lcm notice text", "caption", "");
                             break;
                         case "worker-runtime":
-                            new SIL.Motif.Worker.Assess.StatsCacheStore(SIL.Motif.Worker.Store.WorkspaceOwnership.Bootstrap(workerRoot))
+                            new SIL.Motif.Worker.Assess.AssessmentRunStore(SIL.Motif.Worker.Store.WorkspaceOwnership.Bootstrap(workerRoot))
                                 .ReportCleanup("warning: stats cleanup notice");
                             break;
                         default:

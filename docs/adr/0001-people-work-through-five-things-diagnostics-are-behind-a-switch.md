@@ -19,7 +19,7 @@ precede deciding whether general audiences need another mode.
 
 ### D2. Diagnostics are a per-user switch, off by default
 
-Grammar warnings, Parsimony, speed by rule and parser trace are hidden until the person enables Diagnostics.
+Grammar warnings, Parsimony and parser trace are hidden until the person enables Diagnostics.
 Both **View › Diagnostics** and the health-strip hover offer the switch. **Progress** shows per-Passage counts
 of approved, guess and none; there is no Matrix.
 

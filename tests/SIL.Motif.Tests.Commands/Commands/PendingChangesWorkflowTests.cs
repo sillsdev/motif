@@ -729,7 +729,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
             ModelFingerprint: "test-model",
             Pipeline: "test",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([], null, null, []),
+            Material: new AssessmentRecordMaterial.Words([]),
             SavedUtc: "2026-09-28T12:00:00Z"
         ));
 

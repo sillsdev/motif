@@ -44,7 +44,7 @@ public sealed class ApplyAdmissionReviewTests : IDisposable
         var digest = IntentDigest.Compute(ProposalJsonParser.Parse(json));
         new ProposalRepository(fixture.Database).SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", null, null, null));
         var proposal = new TrialsTests.SavedProposal(id, json, digest);
-        var before = fixture.RecordPinnedAssessmentPair(proposal, "first", SIL.Motif.Contract.Responses.AssessmentKinds.ParseTime);
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "first", SIL.Motif.Contract.Responses.AssessmentKinds.Coverage);
         fixture.CreateJob(json, "2026-09-24T11:00:00Z", "first-job", ["first"], baselineAssessmentIds: [before]);
         return id.Value;
     }

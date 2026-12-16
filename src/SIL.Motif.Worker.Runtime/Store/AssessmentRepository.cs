@@ -193,9 +193,6 @@ public sealed record NewAssessmentRecord(
 
     public IReadOnlyList<AssessedWord> Words => RequireWordMaterial().Rows;
     public BatchInvocationEvidence? Invocation => RequireWordMaterial().Invocation;
-    public IReadOnlyList<AssessmentObjectTiming> ObjectTimings => RequireWordMaterial().ObjectTimings;
-    public string? CachePath => RequireWordMaterial().CachePath;
-    public string? CacheDigest => RequireWordMaterial().CacheDigest;
     public Selection Selection => ((AssessmentSubject.Words)Subject).Selection;
 
     public AssessmentRecordMaterial.Words RequireWordMaterial() => Material as AssessmentRecordMaterial.Words
@@ -237,14 +234,8 @@ public sealed record AssessmentRecord(
     public string TokeniserName => RequireWords().TokeniserName;
     public string TokeniserVersion => RequireWords().TokeniserVersion;
     public IReadOnlyList<AssessedWord>? Words => WordDetails()?.Rows;
-    public string? CachePath => Details switch { AssessmentRecordDetails.Words w => w.CachePath,
-        AssessmentRecordDetails.Unloaded u => u.CachePath, _ => null };
-    public string? CacheDigest => Details switch { AssessmentRecordDetails.Words w => w.CacheDigest,
-        AssessmentRecordDetails.Unloaded u => u.CacheDigest, _ => null };
     public BatchInvocationEvidence? Invocation => Details switch { AssessmentRecordDetails.Words w => w.Invocation,
         AssessmentRecordDetails.Unloaded u => u.Invocation, _ => null };
-    public IReadOnlyList<AssessmentObjectTiming> ObjectTimings => WordDetails()?.ObjectTimings ?? [];
-    public AssessmentTimingEvidence? TimingEvidence => WordDetails()?.TimingEvidence;
 }
 
 /// <summary>
@@ -293,7 +284,7 @@ public static class AssessmentRecordProjections
         if (record.OutcomeDigest is null || record.SemanticDigest is null || record.ModelFingerprint is null ||
             record.Pipeline is null || record.DiagnosticCount is null)
             throw new InvalidOperationException(
-                "This Assessment contains timing or statistics evidence without an authoritative analysis report.");
+                "This Assessment contains word evidence without an authoritative analysis report.");
         return new StoredAssessment(new AssessReport(
             record.Words ?? Array.Empty<AssessedWord>(), record.OutcomeDigest, record.SemanticDigest,
             record.GrammarSourceSha256, record.ModelFingerprint, record.Pipeline, record.DiagnosticCount.Value),
@@ -496,7 +487,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         var payloads = new Dictionary<string, object?[]>(StringComparer.Ordinal);
         foreach (var prepared in assessments)
             foreach (var row in prepared.Words)
-                foreach (var index in new[] { 8, 9, 12, 14, 18 })
+                foreach (var index in new[] { 7, 8, 11, 13, 16 })
                     if (row[index] is byte[] payload)
                     {
                         var hash = SHA256.HashData(payload);
@@ -537,8 +528,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
                         InsertRows(connection, transaction, "AssessmentWordSetBindings",
                             ["AssessmentId", "OwnerAssessmentId"], [[assessment.AssessmentId, owner.Record.AssessmentId]]);
                     }
-                    InsertRows(connection, transaction, "AssessmentObjectTimings", ObjectTimingColumns,
-                        prepared.ObjectTimings);
                     break;
                 case AssessmentRecordMaterial.PhonologyExamples examples:
                     PhonologyAssessmentRepository.Insert(connection, transaction, assessment, examples);
@@ -574,24 +563,18 @@ public sealed class AssessmentRepository : IAssessmentRepository
         string? SelectionWordsJson,
         string? SelectionProvenanceJson,
         IReadOnlyList<object?[]> Words,
-        IReadOnlyList<(int Word, object?[] Values)> Analyses,
-        IReadOnlyList<object?[]> ObjectTimings);
+        IReadOnlyList<(int Word, object?[] Values)> Analyses);
 
     private static readonly string[] WordColumns =
     [
-        "AssessedWordId", "AssessmentId", "OrdinalIndex", "Word", "Outcome", "ElapsedMs", "ElapsedNs", "RawSignature",
+        "AssessedWordId", "AssessmentId", "OrdinalIndex", "Word", "Outcome", "ElapsedMs", "RawSignature",
         "MorphologyJson", "CorrectnessJson", "ProjectStanding", "OccurrenceCount", "ReadingGradesJson",
-        "MissedApprovedCount", "MissedApprovedJson", "IsIncomplete", "Attempts", "Passes", "AnalysisComparisonJson",
+        "MissedApprovedCount", "MissedApprovedJson", "IsIncomplete", "Attempts", "AnalysisComparisonJson",
         "ParserWork", "LowercaseOf",
     ];
 
     private static readonly string[] AnalysisColumns =
         ["AssessedWordId", "OrdinalIndex", "CategoryGuid", "MorphemeGuidsJson", "RootIndex", "IdentityDigest"];
-
-    private static readonly string[] ObjectTimingColumns =
-    [
-        "AssessmentId", "Detail", "Evidence",
-    ];
 
     private static PreparedAssessment Prepare(NewAssessmentRecord assessment)
     {
@@ -606,7 +589,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             var word = rows[wordIndex];
             wordRows[wordIndex] =
             [
-                null, assessment.AssessmentId, wordIndex, word.Word, word.Outcome, word.ElapsedMs, word.ElapsedNs,
+                null, assessment.AssessmentId, wordIndex, word.Word, word.Outcome, word.ElapsedMs,
                 word.RawSignature,
                 word.Morphology is null ? null : Compress(JsonSerializer.Serialize(word.Morphology, ParseMorphEvidence.StoredJsonOptions)),
                 word.Correctness is null ? null : Compress(JsonSerializer.Serialize(word.Correctness, ParseMorphEvidence.JsonOptions)),
@@ -614,7 +597,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 word.ReadingGrades is null ? null : Compress(JsonSerializer.Serialize(word.ReadingGrades)),
                 word.MissedApprovedCount,
                 word.MissedApproved is null ? null : Compress(JsonSerializer.Serialize(word.MissedApproved, ParseMorphEvidence.JsonOptions)),
-                word.IsIncomplete ? 1 : 0, word.Attempts, word.Passes,
+                word.IsIncomplete ? 1 : 0, word.Attempts,
                 word.AnalysisComparison is null ? null
                     : Compress(JsonSerializer.Serialize(word.AnalysisComparison, ParseMorphEvidence.JsonOptions)),
                 word.ParserWork, word.LowercaseOf,
@@ -639,16 +622,12 @@ public sealed class AssessmentRepository : IAssessmentRepository
         var words = new List<object?[]>(wordRows);
         var analyses = wordAnalyses.SelectMany(own => own).ToList();
         var wordsMaterial = assessment.Material as AssessmentRecordMaterial.Words;
-        object?[][] timings = wordsMaterial is null ||
-            (wordsMaterial.ObjectTimings.Count == 0 && wordsMaterial.TimingEvidence is null)
-            ? [] : [[assessment.AssessmentId, CompressJson(wordsMaterial.ObjectTimings),
-                wordsMaterial.TimingEvidence is null ? null : CompressJson(wordsMaterial.TimingEvidence)]];
         var selection = (assessment.Subject as AssessmentSubject.Words)?.Selection;
         return new PreparedAssessment(assessment,
             wordsMaterial?.Invocation is null ? null : JsonSerializer.Serialize(wordsMaterial.Invocation, InvocationJsonOptions),
             selection is null ? null : JsonSerializer.Serialize(selection.Words),
             selection?.Provenance is null ? null : JsonSerializer.Serialize(selection.Provenance),
-            words, analyses, timings);
+            words, analyses);
     }
 
     private static void ValidateRecord(NewAssessmentRecord assessment)
@@ -664,7 +643,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 when !assessment.Kind.IsStoredKind(AssessmentKind.PhonologyExamples):
                 ArgumentNullException.ThrowIfNull(words.Selection);
                 ArgumentNullException.ThrowIfNull(material.Rows);
-                ArgumentNullException.ThrowIfNull(material.ObjectTimings);
                 ArgumentException.ThrowIfNullOrWhiteSpace(words.TokeniserName);
                 ArgumentException.ThrowIfNullOrWhiteSpace(words.TokeniserVersion);
                 break;
@@ -704,7 +682,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return header.Subject is AssessmentSubject.PhonologyExamples
             ? header with { Details = PhonologyAssessmentRepository.ReadDetails(connection, header.AssessmentId, transaction) }
             : header with { Details = LoadWordDetails(connection, header,
-                ReadWords(connection, assessmentId, null, transaction), ReadObjectTimings(connection, assessmentId, transaction), transaction) };
+                ReadWords(connection, assessmentId, null, transaction), transaction) };
     }
 
     public AssessmentRecord? GetHeader(string assessmentId)
@@ -823,8 +801,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
 
         return headers.Select(header => header with
         {
-            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, null, transaction),
-                ReadObjectTimings(connection, header.AssessmentId, transaction), transaction)
+            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, null, transaction), transaction)
         }).ToList();
     }
 
@@ -867,8 +844,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         if (header is null) return null;
         return header with
         {
-            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, null, transaction),
-                ReadObjectTimings(connection, header.AssessmentId, transaction), transaction)
+            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, null, transaction), transaction)
         };
     }
 
@@ -896,7 +872,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return header with
         {
             Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId,
-                selectionWords.ToHashSet(StringComparer.Ordinal), transaction), ReadObjectTimings(connection, header.AssessmentId, transaction), transaction),
+                selectionWords.ToHashSet(StringComparer.Ordinal), transaction), transaction),
         };
     }
 
@@ -967,7 +943,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         var selected = wordForms.ToHashSet(StringComparer.Ordinal);
         return headers.Select(header => header with
         {
-            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, selected, transaction), ReadObjectTimings(connection, header.AssessmentId, transaction), transaction),
+            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, selected, transaction), transaction),
         }).ToArray();
     }
 
@@ -1014,8 +990,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         var selectedForms = wordForms.ToHashSet(StringComparer.Ordinal);
         return headers.Select(header => header with
         {
-            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, selectedForms, transaction),
-                new StoredTimings([], null), transaction),
+            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, selectedForms, transaction), transaction),
         }).ToArray();
     }
 
@@ -1040,8 +1015,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         }
         return header is null ? null : header with
         {
-            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, null, transaction),
-                new StoredTimings([], null), transaction),
+            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, null, transaction), transaction),
         };
     }
 
@@ -1090,8 +1064,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         header.RequireWords();
         return header with
         {
-            Details = LoadWordDetails(connection, header, ReadWords(connection, currentId, null, transaction),
-                ReadObjectTimings(connection, currentId, transaction), transaction)
+            Details = LoadWordDetails(connection, header, ReadWords(connection, currentId, null, transaction), transaction)
         };
     }
 
@@ -1147,12 +1120,12 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 (AssessmentId, SubjectKind, SubjectJson, SelectionName, SelectionWordsJson, SelectionSha256, SelectionProvenanceJson,
                  OutcomeDigest, SemanticDigest, GrammarSourceSha256, ModelFingerprint, Pipeline,
                  DiagnosticCount, SavedUtc, ProposalId, ProposalIntentDigest, Assessor, Kind,
-                 ScopeJson, ScopeDigest, TokeniserName, TokeniserVersion, BaselineToken, CachePath, CacheDigest, InvocationId, ReplacesAssessmentId)
+                 ScopeJson, ScopeDigest, TokeniserName, TokeniserVersion, BaselineToken, InvocationId, ReplacesAssessmentId)
             VALUES
                 ($id, $subjectKind, $subjectJson, $selectionName, $selectionWords, $selectionSha, $selectionProvenance,
                  $outcomeDigest, $semanticDigest, $grammarSha, $modelFingerprint, $pipeline,
                  $diagnosticCount, $savedUtc, $proposalId, $proposalIntentDigest, $assessor, $kind,
-                 $scopeJson, $scopeDigest, $tokeniserName, $tokeniserVersion, $baselineToken, $cachePath, $cacheDigest, $invocationId, $replacesAssessmentId);
+                 $scopeJson, $scopeDigest, $tokeniserName, $tokeniserVersion, $baselineToken, $invocationId, $replacesAssessmentId);
             """;
         var words = assessment.Subject as AssessmentSubject.Words;
         var material = assessment.Material as AssessmentRecordMaterial.Words;
@@ -1183,8 +1156,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
         command.Parameters.AddWithValue("$tokeniserName", (object?)words?.TokeniserName ?? DBNull.Value);
         command.Parameters.AddWithValue("$tokeniserVersion", (object?)words?.TokeniserVersion ?? DBNull.Value);
         command.Parameters.AddWithValue("$baselineToken", assessment.BaselineToken);
-        command.Parameters.AddWithValue("$cachePath", (object?)material?.CachePath ?? DBNull.Value);
-        command.Parameters.AddWithValue("$cacheDigest", (object?)material?.CacheDigest ?? DBNull.Value);
         command.Parameters.AddWithValue("$invocationId", (object?)material?.Invocation?.InvocationId ?? DBNull.Value);
         command.Parameters.AddWithValue("$replacesAssessmentId", (object?)assessment.ReplacesAssessmentId ?? DBNull.Value);
         command.ExecuteNonQuery();
@@ -1267,30 +1238,11 @@ public sealed class AssessmentRepository : IAssessmentRepository
         command.ExecuteNonQuery();
     }
 
-    private sealed record StoredTimings(IReadOnlyList<AssessmentObjectTiming> Rows, AssessmentTimingEvidence? Evidence);
-
-    private static StoredTimings ReadObjectTimings(SqliteConnection connection,
-        string assessmentId, SqliteTransaction? transaction = null)
-    {
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT Detail, Evidence FROM AssessmentObjectTimings WHERE AssessmentId = $id;";
-        command.Parameters.AddWithValue("$id", assessmentId);
-        RepositoryReadCounters.QueryExecuted();
-        using var reader = command.ExecuteReader();
-        if (!reader.Read()) return new StoredTimings([], null);
-        var rows = DecompressJson<AssessmentObjectTiming[]>(reader, 0)
-            ?? throw new InvalidDataException("Stored object timing detail is missing.");
-        var evidence = reader.IsDBNull(1) ? null : DecompressJson<AssessmentTimingEvidence>(reader, 1)
-            ?? throw new InvalidDataException("Stored object timing evidence is missing.");
-        return new StoredTimings(rows, evidence);
-    }
-
     private const string HeaderSelectSql = """
         SELECT AssessmentId, ProposalId, ProposalIntentDigest, Assessor, Kind, ScopeJson, ScopeDigest,
                TokeniserName, TokeniserVersion, BaselineToken, SelectionName, SelectionWordsJson, SelectionSha256,
                SelectionProvenanceJson, OutcomeDigest, SemanticDigest, GrammarSourceSha256, ModelFingerprint,
-               Pipeline, DiagnosticCount, SavedUtc, CachePath, CacheDigest,
+               Pipeline, DiagnosticCount, SavedUtc,
                (SELECT EvidenceJson FROM AssessmentInvocations ai WHERE ai.InvocationId = Assessments.InvocationId),
                ReplacesAssessmentId, SubjectKind, SubjectJson,
                (SELECT InputProfileJson FROM AssessmentInvocations ai WHERE ai.InvocationId = Assessments.InvocationId)
@@ -1314,14 +1266,14 @@ public sealed class AssessmentRepository : IAssessmentRepository
     private static AssessmentRecord ReadHeader(SqliteDataReader reader)
     {
         RepositoryReadCounters.RecordDeserialized();
-        AssessmentSubject subject = reader.GetString(25) switch
+        AssessmentSubject subject = reader.GetString(23) switch
         {
             "words" => new AssessmentSubject.Words(new Selection(reader.GetString(10),
                 JsonSerializer.Deserialize<List<string>>(reader.GetString(11))!, reader.GetString(12),
                 reader.IsDBNull(13) ? null : JsonSerializer.Deserialize<CorpusProvenance>(reader.GetString(13))),
                 reader.GetString(7), reader.GetString(8)),
             "phonologyExamples" => new AssessmentSubject.PhonologyExamples(
-                JsonSerializer.Deserialize<SIL.Motif.Contract.Phonology.PhonologyRevisionReference>(reader.GetString(26),
+                JsonSerializer.Deserialize<SIL.Motif.Contract.Phonology.PhonologyRevisionReference>(reader.GetString(24),
                     SIL.Motif.Contract.Phonology.PhonologyJson.CreateOptions())
                 ?? throw new InvalidDataException("Missing phonology subject.")),
             _ => throw new InvalidDataException("Unknown stored Assessment subject."),
@@ -1344,22 +1296,20 @@ public sealed class AssessmentRepository : IAssessmentRepository
             DiagnosticCount: reader.IsDBNull(19) ? null : reader.GetInt32(19),
             SavedUtc: reader.GetString(20),
             Details: subject is AssessmentSubject.Words
-                ? new AssessmentRecordDetails.Unloaded(reader.IsDBNull(21) ? null : reader.GetString(21),
-                    reader.IsDBNull(22) ? null : reader.GetString(22),
-                    reader.IsDBNull(23) ? null : ReadInvocation(reader.GetString(23), reader.IsDBNull(27) ? null : reader.GetString(27)))
+                ? new AssessmentRecordDetails.Unloaded(
+                    reader.IsDBNull(21) ? null : ReadInvocation(reader.GetString(21), reader.IsDBNull(25) ? null : reader.GetString(25)))
                 : new AssessmentRecordDetails.Unloaded())
         {
-            ReplacesAssessmentId = reader.IsDBNull(24) ? null : reader.GetString(24)
+            ReplacesAssessmentId = reader.IsDBNull(22) ? null : reader.GetString(22)
         };
     }
 
     private static AssessmentRecordDetails.Words LoadWordDetails(SqliteConnection connection,
-        AssessmentRecord header, IReadOnlyList<AssessedWord> rows, StoredTimings timings,
+        AssessmentRecord header, IReadOnlyList<AssessedWord> rows,
         SqliteTransaction? transaction = null)
     {
         header.RequireWords();
-        return new AssessmentRecordDetails.Words(rows, header.CachePath, header.CacheDigest, timings.Rows, header.Invocation)
-            { TimingEvidence = timings.Evidence };
+        return new AssessmentRecordDetails.Words(rows, header.Invocation);
     }
 
     private static BatchInvocationEvidence ReadInvocation(string json, string? profileJson)
@@ -1421,10 +1371,10 @@ public sealed class AssessmentRepository : IAssessmentRepository
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.ElapsedNs,
+            SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs,
                    pa.CategoryGuid, pa.MorphemeGuidsJson, pa.RootIndex, pa.IdentityDigest, aw.RawSignature,
                    (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson), (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson), aw.OrdinalIndex, aw.ProjectStanding, aw.OccurrenceCount,
-                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson), aw.MissedApprovedCount, aw.IsIncomplete, (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson), aw.Attempts, aw.Passes, (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson),
+                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson), aw.MissedApprovedCount, aw.IsIncomplete, (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson), aw.Attempts, (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson),
                    aw.ParserWork,
                    (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) OR
                    (aw.CorrectnessJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson)) OR
@@ -1448,7 +1398,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
         string currentWord = "";
         string currentOutcome = "";
         int? currentElapsedMs = null;
-        long? currentElapsedNs = null;
         string? currentSignature = null;
         ParseWordEvidence? currentMorphology = null;
         WordCorrectness? currentCorrectness = null;
@@ -1460,7 +1409,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
         IReadOnlyList<ParserReading>? currentMissedApproved = null;
         bool currentIncomplete = false;
         int? currentAttempts = null;
-        int? currentPasses = null;
         long? currentParserWork = null;
         string? currentLowercaseOf = null;
         List<ParsedAnalysis> currentAnalyses = [];
@@ -1472,53 +1420,51 @@ public sealed class AssessmentRepository : IAssessmentRepository
             var wordId = reader.GetInt64(0);
             if (wordId != currentWordId)
             {
-                if (reader.GetBoolean(23)) throw new InvalidDataException("An Assessment word payload is missing.");
+                if (reader.GetBoolean(21)) throw new InvalidDataException("An Assessment word payload is missing.");
                 if (currentWordId is not null)
                 {
                     RepositoryReadCounters.RecordDeserialized();
                     words.Add(new AssessedWord(currentWord, currentOutcome, currentAnalyses, currentElapsedMs, currentSignature)
-                    { Morphology = currentMorphology, ElapsedNs = currentElapsedNs, Correctness = currentCorrectness,
+                    { Morphology = currentMorphology, Correctness = currentCorrectness,
                         ProjectStanding = currentStanding, OccurrenceCount = currentOccurrenceCount,
                         ReadingGrades = currentReadingGrades, AnalysisComparison = currentComparison, MissedApprovedCount = currentMissedApprovedCount,
                         MissedApproved = currentMissedApproved, IsIncomplete = currentIncomplete,
-                        Attempts = currentAttempts, Passes = currentPasses, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf });
+                        Attempts = currentAttempts, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf });
                 }
-                if (wordForms is null && reader.GetInt32(12) != words.Count)
+                if (wordForms is null && reader.GetInt32(11) != words.Count)
                     throw new InvalidDataException("Assessment case ordinals must be contiguous and begin at zero.");
                 currentWordId = wordId;
                 currentWord = reader.GetString(1);
                 currentOutcome = reader.GetString(2);
                 currentElapsedMs = reader.IsDBNull(3) ? null : reader.GetInt32(3);
-                currentElapsedNs = reader.IsDBNull(4) ? null : reader.GetInt64(4);
-                currentSignature = reader.IsDBNull(9) ? null : reader.GetString(9);
-                currentMorphology = reader.IsDBNull(10) ? null
-                    : JsonSerializer.Deserialize<ParseWordEvidence>(Decompress(reader, 10), ParseMorphEvidence.StoredJsonOptions);
-                currentCorrectness = reader.IsDBNull(11) ? null
-                    : JsonSerializer.Deserialize<WordCorrectness>(Decompress(reader, 11), ParseMorphEvidence.JsonOptions);
-                currentStanding = reader.IsDBNull(13) ? null : reader.GetString(13);
-                currentOccurrenceCount = reader.IsDBNull(14) ? null : reader.GetInt32(14);
-                currentReadingGrades = reader.IsDBNull(15) ? null : JsonSerializer.Deserialize<string[]>(Decompress(reader, 15));
-                currentMissedApprovedCount = reader.IsDBNull(16) ? null : reader.GetInt32(16);
-                currentIncomplete = reader.GetInt32(17) != 0;
-                currentMissedApproved = reader.IsDBNull(18) ? null
-                    : JsonSerializer.Deserialize<ParserReading[]>(Decompress(reader, 18), ParseMorphEvidence.JsonOptions);
-                currentAttempts = reader.IsDBNull(19) ? null : reader.GetInt32(19);
-                currentPasses = reader.IsDBNull(20) ? null : reader.GetInt32(20);
-                currentComparison = reader.IsDBNull(21) ? null
-                    : JsonSerializer.Deserialize<WordAnalysisComparison>(Decompress(reader, 21), ParseMorphEvidence.JsonOptions);
-                currentParserWork = reader.IsDBNull(22) ? null : reader.GetInt64(22);
-                currentLowercaseOf = reader.IsDBNull(24) ? null : reader.GetString(24);
+                currentSignature = reader.IsDBNull(8) ? null : reader.GetString(8);
+                currentMorphology = reader.IsDBNull(9) ? null
+                    : JsonSerializer.Deserialize<ParseWordEvidence>(Decompress(reader, 9), ParseMorphEvidence.StoredJsonOptions);
+                currentCorrectness = reader.IsDBNull(10) ? null
+                    : JsonSerializer.Deserialize<WordCorrectness>(Decompress(reader, 10), ParseMorphEvidence.JsonOptions);
+                currentStanding = reader.IsDBNull(12) ? null : reader.GetString(12);
+                currentOccurrenceCount = reader.IsDBNull(13) ? null : reader.GetInt32(13);
+                currentReadingGrades = reader.IsDBNull(14) ? null : JsonSerializer.Deserialize<string[]>(Decompress(reader, 14));
+                currentMissedApprovedCount = reader.IsDBNull(15) ? null : reader.GetInt32(15);
+                currentIncomplete = reader.GetInt32(16) != 0;
+                currentMissedApproved = reader.IsDBNull(17) ? null
+                    : JsonSerializer.Deserialize<ParserReading[]>(Decompress(reader, 17), ParseMorphEvidence.JsonOptions);
+                currentAttempts = reader.IsDBNull(18) ? null : reader.GetInt32(18);
+                currentComparison = reader.IsDBNull(19) ? null
+                    : JsonSerializer.Deserialize<WordAnalysisComparison>(Decompress(reader, 19), ParseMorphEvidence.JsonOptions);
+                currentParserWork = reader.IsDBNull(20) ? null : reader.GetInt64(20);
+                currentLowercaseOf = reader.IsDBNull(22) ? null : reader.GetString(22);
                 currentAnalyses = [];
             }
 
-            if (!reader.IsDBNull(8)) // NULL here means no analysis row; the column itself is NOT NULL.
+            if (!reader.IsDBNull(7)) // NULL here means no analysis row; the column itself is NOT NULL.
             {
                 RepositoryReadCounters.RecordDeserialized();
                 currentAnalyses.Add(new ParsedAnalysis(
-                    CategoryGuid: reader.IsDBNull(5) ? null : reader.GetString(5),
-                    MorphemeGuids: JsonSerializer.Deserialize<List<string>>(reader.GetString(6))!,
-                    RootIndex: reader.GetInt32(7),
-                    IdentityDigest: reader.GetString(8)));
+                    CategoryGuid: reader.IsDBNull(4) ? null : reader.GetString(4),
+                    MorphemeGuids: JsonSerializer.Deserialize<List<string>>(reader.GetString(5))!,
+                    RootIndex: reader.GetInt32(6),
+                    IdentityDigest: reader.GetString(7)));
             }
         }
 
@@ -1526,11 +1472,11 @@ public sealed class AssessmentRepository : IAssessmentRepository
         {
             RepositoryReadCounters.RecordDeserialized();
             words.Add(new AssessedWord(currentWord, currentOutcome, currentAnalyses, currentElapsedMs, currentSignature)
-            { Morphology = currentMorphology, ElapsedNs = currentElapsedNs, Correctness = currentCorrectness,
+            { Morphology = currentMorphology, Correctness = currentCorrectness,
                 ProjectStanding = currentStanding, OccurrenceCount = currentOccurrenceCount,
                 ReadingGrades = currentReadingGrades, AnalysisComparison = currentComparison, MissedApprovedCount = currentMissedApprovedCount,
                 MissedApproved = currentMissedApproved, IsIncomplete = currentIncomplete,
-                        Attempts = currentAttempts, Passes = currentPasses, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf });
+                        Attempts = currentAttempts, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf });
         }
         return words;
     }

@@ -11,7 +11,7 @@ using SIL.Motif.Host.PanGloss;
 
 namespace SIL.Motif.Host.Parsimony;
 
-/// <summary>Projects explicitly named ParseTime Assessments into immutable parser evidence.</summary>
+/// <summary>Projects explicitly named Coverage Assessments into immutable parser evidence.</summary>
 public static class AssessmentEvidenceProjector
 {
     /// <summary>Builds case and reading evidence bound to one exact source and parser executable.</summary>
@@ -76,7 +76,7 @@ public static class AssessmentEvidenceProjector
                 cases.Add(new ParserCaseProjection(assessment.AssessmentId, caseKey, parserCase.Word,
                     surfaceNfd, wordformIdentity?.WritingSystem, wordformIdentity?.Guid.ToString("D").ToLowerInvariant(),
                     complete ? "complete" : "incomplete", identityStatus, reason,
-                    parserCase.Capped, parserCase.TimedOut, parserCase.InvalidShape, parserCase.Attempts, null,
+                    parserCase.Capped, parserCase.TimedOut, parserCase.InvalidShape, parserCase.Attempts,
                     parserCase.Analyses.Count));
 
                 var rejectedSignatures = wordform?.Analyses.Where(item => item.Opinion == "disapproved")
@@ -213,7 +213,7 @@ public static class AssessmentEvidenceProjector
     private static void ValidateBinding(ParserAssessmentSource assessment, string sourceSha256,
         string parserSha256, string? proposalId, string? proposalIntentDigest, CancellationToken cancellationToken)
     {
-        if (assessment.Assessor != "pangloss" || assessment.Kind != AssessmentKinds.ParseTime ||
+        if (assessment.Assessor != "pangloss" || assessment.Kind != AssessmentKinds.Coverage ||
             assessment.SourceSha256 != sourceSha256 || assessment.ParserSha256 != "sha256:" + parserSha256 ||
             assessment.ProposalId != proposalId || assessment.ProposalIntentDigest != proposalIntentDigest ||
             assessment.Threads < 1 || string.IsNullOrWhiteSpace(assessment.InvocationId))
@@ -221,7 +221,7 @@ public static class AssessmentEvidenceProjector
                 $"Assessment '{assessment.AssessmentId}' does not match the exact source and parser for this Report.");
         if (assessment.SourcePath is null)
             throw new InvalidDataException($"Assessment '{assessment.AssessmentId}' has no retained source matching this Report.");
-        using var sourceLock = StatsCacheLock.AcquireForFile(assessment.SourcePath, cancellationToken);
+        using var sourceLock = AssessmentRunLock.AcquireForFile(assessment.SourcePath, cancellationToken);
         if (!File.Exists(assessment.SourcePath) ||
             BatchInvocationEvidence.DigestSource(assessment.SourcePath) != sourceSha256)
             throw new InvalidDataException(
@@ -239,7 +239,7 @@ public static class AssessmentEvidenceProjector
         }
         try
         {
-            using var sidecarLock = StatsCacheLock.AcquireForFile(assessment.SidecarPath, cancellationToken);
+            using var sidecarLock = AssessmentRunLock.AcquireForFile(assessment.SidecarPath, cancellationToken);
             if (!File.Exists(assessment.SidecarPath))
             {
                 reason = "The retained morphology sidecar is unavailable.";
@@ -360,7 +360,7 @@ public sealed record ParserRunProjection(string AssessmentId, string InvocationI
 public sealed record ParserCaseProjection(string AssessmentId, string CaseKey, string Surface,
     string SurfaceNfd, string? WritingSystem, string? WordformGuid, string Completion,
     string IdentityStatus, string? Reason, bool Capped, bool TimedOut, bool InvalidShape,
-    int? Attempts, int? Passes, int AnalysisCount);
+    int? Attempts, int AnalysisCount);
 
 /// <summary>One ordered parser reading and its canonical ordered-triple signature.</summary>
 public sealed record ParserAnalysisProjection(string AssessmentId, string CaseKey, int Ordinal,

@@ -73,28 +73,6 @@ public sealed class ExcludedTextsEachConsumerTests : IDisposable
     }
 
     [Fact]
-    public void TimingOfTheDefaultSelectionLeavesTheExcludedTextsWordOut()
-    {
-        CaptureBaseline();
-        SetDefault();
-        var assessed = TrialBaselines.Assess(_project.FwDataPath, [SeededProject.AnalysedWordForm, ExtraForm],
-            _project.ManagedRoot, _parser, CancellationToken.None);
-        Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
-        var assessmentId = assessed.Value!.AssessmentIds[0];
-        var request = new TimingRequest(_project.FwDataPath, assessmentId, "Default");
-
-        var everyText = TimingCommand.Timing(request);
-        SetDefault(_extraText);
-        var excluded = TimingCommand.Timing(request);
-
-        Assert.True(everyText.Succeeded, everyText.Refusal?.Message);
-        Assert.True(excluded.Succeeded, excluded.Refusal?.Message);
-        Assert.Equal(2, everyText.Value!.WordCount);
-        Assert.Equal(1, excluded.Value!.WordCount);
-        Assert.DoesNotContain(excluded.Value.SlowestWords, word => word.Word == ExtraForm);
-    }
-
-    [Fact]
     public void ReviewCaptureOfTheDefaultSelectionDropsTheExcludedTextsWordButKeepsADeclaredOne()
     {
         CaptureBaseline();

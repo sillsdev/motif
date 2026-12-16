@@ -130,12 +130,12 @@ public sealed class AssessmentSweepIndexTests : IDisposable
         var words = Enumerable.Range(0, WordsPerRun)
             .Select(index => SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word($"w{run:D2}-{index:D3}", true)).ToArray();
         return new NewAssessmentRecord(
-            AssessmentId: id, ProposalId: null, ProposalIntentDigest: null, Assessor: "pangloss", Kind: "ParseTime",
+            AssessmentId: id, ProposalId: null, ProposalIntentDigest: null, Assessor: "pangloss", Kind: "Coverage",
             ScopeJson: "{\"words\":\"all\"}", ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(Selection.Create("selection-1", ["bo", "za"]), "whitespace", "1"),
             BaselineToken: "{\"baseline\":true}", OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
             GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
-            DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(words, null, null, []),
+            DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(words),
             SavedUtc: saved.ToString("O"));
     }
 

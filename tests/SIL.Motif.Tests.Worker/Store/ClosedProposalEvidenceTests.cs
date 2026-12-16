@@ -299,7 +299,7 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
             Subject: new AssessmentSubject.Words(Selection.Create("selection-1", ["bo", "za"]), "whitespace", "1"),
             BaselineToken: "{\"baseline\":true}", OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
             GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
-            DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(words, null, null, []),
+            DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(words),
             SavedUtc: DateTimeOffset.UtcNow.AddMinutes(run - 30).ToString("O")));
     }
 

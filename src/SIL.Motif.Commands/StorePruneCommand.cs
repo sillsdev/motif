@@ -178,7 +178,7 @@ public static class StorePruneCommand
             StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema));
         try
         {
-            var cache = new StatsCacheStore(new WorkspaceOwnership(root), database.FullPath);
+            var cache = new AssessmentRunStore(new WorkspaceOwnership(root), database.FullPath);
             paths.AddRange(cache.ReclaimCandidates(connection, transaction, removedInvocations, UnreferencedRunAge));
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or InvalidOperationException
@@ -288,7 +288,7 @@ public static class StorePruneCommand
         var stopped = cancellationToken.IsCancellationRequested;
         var root = managedRoot ?? RunnerOptions.ResolveRoot();
         var ownership = WorkspaceOwnership.Bootstrap(root);
-        var cache = new StatsCacheStore(ownership, database.FullPath);
+        var cache = new AssessmentRunStore(ownership, database.FullPath);
         // The held parse lease means no run of this project is unrecorded, so an hour covers clock and publish skew.
         var reclaimed = cache.Reclaim(database, lease, removedInvocations, sweepUserData ? UnreferencedRunAge : null, allowed);
         var swept = sweepUserData && !stopped ? SweepUserData(root, database.FullPath, cancellationToken, allowed) : null;

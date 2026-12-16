@@ -27,7 +27,7 @@ public sealed record EvidenceOrigin(
 
 /// <summary>One named body of measurements and the Baseline and origin that give them meaning.</summary>
 /// <param name="Baseline">The project Baseline measured against, including for a Trial.</param>
-/// <param name="RootAssessmentId">The complete ParseTime Assessment, or <see langword="null"/> before measurement.</param>
+/// <param name="RootAssessmentId">The complete Coverage Assessment, or <see langword="null"/> before measurement.</param>
 /// <param name="ReplacementAssessmentIds">Subset runs that replace answers from the root Assessment.</param>
 /// <param name="MeasurementIds">Companion Assessment ids keyed by their kind.</param>
 /// <param name="GrammarCheckId">The stored grammar check identity, or <see langword="null"/> when absent.</param>
@@ -53,10 +53,10 @@ public sealed record EvidenceSet(
     public static EvidenceSet FromProjectAssessment(AssessCommandResponse assessment)
     {
         ArgumentNullException.ThrowIfNull(assessment);
-        var measurements = assessment.Measurements.Where(item => item.Kind != AssessmentKinds.ParseTime)
+        var measurements = assessment.Measurements.Where(item => item.Kind != AssessmentKinds.Coverage)
             .GroupBy(item => item.Kind, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Last().AssessmentId, StringComparer.Ordinal);
-        var root = assessment.Measurements.LastOrDefault(item => item.Kind == AssessmentKinds.ParseTime)
+        var root = assessment.Measurements.LastOrDefault(item => item.Kind == AssessmentKinds.Coverage)
             ?.AssessmentId;
         return FromProject(assessment.Baseline.Token, root, assessment.TimingOverrideAssessmentIds, measurements,
             grammarCheckId: null, measuredWords: assessment.Words.Select(word => word.Word).ToArray());
@@ -66,9 +66,9 @@ public sealed record EvidenceSet(
     public static EvidenceSet FromTrial(TrialRecord trial)
     {
         ArgumentNullException.ThrowIfNull(trial);
-        var root = trial.AssessmentIds.GetValueOrDefault(AssessmentKinds.ParseTime);
+        var root = trial.AssessmentIds.GetValueOrDefault(AssessmentKinds.Coverage);
         var measurements = trial.AssessmentIds
-            .Where(pair => pair.Key != AssessmentKinds.ParseTime)
+            .Where(pair => pair.Key != AssessmentKinds.Coverage)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         return new EvidenceSet(trial.Baseline, root, [], measurements, trial.GrammarCheckId, trial.Words,
             new EvidenceOrigin(EvidenceOriginKind.Trial, trial.ProposalId, trial.IntentDigest, trial.JobId));

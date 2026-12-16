@@ -20,18 +20,16 @@ public static class ObjectUsesQuery
 {
     /// <summary>
     /// Answers <paramref name="request"/> from the Assessment matching the current Baseline and Selection, with what
-    /// the Baseline's copy of the project says about the object. A ref without a timing key takes the one its
-    /// grammatical info or entry gives, so a morpheme from a word row finds the words it ran in.
+    /// the Baseline's copy of the project says about the object.
     /// </summary>
     public static CommandOutcome<ObjectUsesResponse> Query(ObjectUsesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Ref is null && request.Words is not { Count: > 0 } ||
-            request.Ref is { } named && named.AllomorphId is null && named.GrammaticalInfoId is null &&
-            (named.TimingKind is null || named.TimingKey is null))
+            request.Ref is { } named && named.AllomorphId is null && named.GrammaticalInfoId is null)
             return CommandOutcome<ObjectUsesResponse>.Refused(new Refusal(
                 "uses.invalid-request", FailureReason.InvalidArgument,
-                "Name an allomorph, a grammatical info or a timing kind and key, or some words."));
+                "Name an allomorph or a grammatical info, or some words."));
 
         var noAssessment = CommandOutcome<ObjectUsesResponse>.Refused(new Refusal(
             "uses.no-assessment", FailureReason.NotFound,
@@ -44,14 +42,12 @@ public static class ObjectUsesQuery
             var snapshot = current.Value!;
             if (snapshot.Assessment is not { } assessment || snapshot.MatchingAssessment is not { } record)
                 return noAssessment;
-            var timings = snapshot.EffectiveObjectTimings;
             var facts = request.Ref is { } asked && snapshot.Baseline is { } baseline
                 ? FactsOf(asked, baseline, snapshot.Navigation!) : null;
-            var result = Read(assessment.Words, timings, WithTimingKey(request.Ref, facts), request.Words);
+            var result = Read(assessment.Words, request.Ref, request.Words);
             return CommandOutcome<ObjectUsesResponse>.Success(
                 result with
                 {
-                    ObjectTimingDetail = snapshot.TimingDetail,
                     AssessmentId = record.AssessmentId,
                     WordOrigins = snapshot.EffectiveWords.Where(word => word.Origin is not null).ToDictionary(
                         word => word.Word, word => word.Origin!, StringComparer.Ordinal),
@@ -62,14 +58,13 @@ public static class ObjectUsesQuery
     }
 
     /// <summary>
-    /// What <paramref name="words"/> and <paramref name="timings"/> say about <paramref name="reference"/> and
+    /// What <paramref name="words"/> say about <paramref name="reference"/> and
     /// <paramref name="wordSet"/>; each section is <see langword="null"/> when nothing asked for it.
     /// </summary>
     public static ObjectUsesResponse Read(IReadOnlyList<AssessmentWordResult> words,
-        IReadOnlyList<AssessmentObjectTiming> timings, ObjectUseRef? reference, IReadOnlyList<string>? wordSet)
+        ObjectUseRef? reference, IReadOnlyList<string>? wordSet)
     {
         ArgumentNullException.ThrowIfNull(words);
-        ArgumentNullException.ThrowIfNull(timings);
         var asked = wordSet?.Select(Normalize).Where(word => word.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         var held = words.Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
         return new ObjectUsesResponse(string.Empty)
@@ -77,7 +72,6 @@ public static class ObjectUsesQuery
             Ref = reference,
             Uses = reference is { } uses && (uses.AllomorphId is not null || uses.GrammaticalInfoId is not null)
                 ? UsesOf(words, uses) : null,
-            RanIn = reference is { TimingKind: not null, TimingKey: not null } ran ? RanIn(words, timings, ran) : null,
             Shared = asked is null ? null : SharedBy(words, asked),
             UnknownWords = asked?.Where(word => !held.Contains(word)).ToArray() ?? [],
         };
@@ -103,35 +97,6 @@ public static class ObjectUsesQuery
         {
             NotCountingDisapproved = disapprovedOnly,
         };
-    }
-
-    /// <summary>
-    /// The words whose stored per-word timings record the ref's kind and key with a call or some time, each with the
-    /// calls, self time and parser work summed over directions.
-    /// </summary>
-    public static ObjectUseWords RanIn(IReadOnlyList<AssessmentWordResult> words,
-        IReadOnlyList<AssessmentObjectTiming> timings, ObjectUseRef reference)
-    {
-        ArgumentNullException.ThrowIfNull(words);
-        ArgumentNullException.ThrowIfNull(timings);
-        ArgumentNullException.ThrowIfNull(reference);
-        var byWord = timings
-            .Where(row => ObjectIdentity.Same(reference.TimingIdentity, ObjectIdentity.Create(row.Kind, row.Key, row.IdentityQuality, row.Scope)) &&
-                TimingAggregation.HasExecutionEvidence(row.Attempts, row.ElapsedNs))
-            .GroupBy(row => row.Word, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
-        return Split(words.Where(word => byWord.ContainsKey(word.Word)).Select(word =>
-        {
-            var rows = byWord[word.Word];
-            var calls = TimingAggregation.ProjectCalls(rows.Select(row => row.Attempts));
-            return new ObjectUseWord(WordRowProjection.Of(word))
-            {
-                Calls = calls.Calls is { } total ? checked((int)total) : null,
-                CallsArePartial = calls.IsPartial,
-                ElapsedNs = rows.Any(row => row.ElapsedNs is not null) ? rows.Sum(row => row.ElapsedNs ?? 0) : null,
-                ParserWork = rows.All(row => row.ParserWork is not null) ? rows.Sum(row => row.ParserWork!.Value) : null,
-            };
-        }).ToArray());
     }
 
     /// <summary>
@@ -163,15 +128,6 @@ public static class ObjectUsesQuery
             .Select((item, order) => (item, order)).OrderByDescending(pair => pair.item.Words.Count)
             .ThenBy(pair => pair.order).Select(pair => new SharedMorpheme(pair.item.Morph, pair.item.Words)).ToArray();
     }
-
-    /// <summary>
-    /// <paramref name="reference"/> with the timing key <paramref name="facts"/> gives, when the ref names none;
-    /// a key the caller gave is kept.
-    /// </summary>
-    public static ObjectUseRef? WithTimingKey(ObjectUseRef? reference, ObjectFacts? facts) =>
-        reference is { TimingKind: null, TimingKey: null } && facts?.TimingKey is { } key
-            ? reference with { TimingKind = key.Kind, TimingKey = key.Key, TimingIdentityQuality = key.IdentityQuality, TimingScope = key.Scope }
-            : reference;
 
     // The Baseline's own copy, opened as a scratch: reading it can never change the project the linguist edits.
     private static ObjectFacts? FactsOf(ObjectUseRef reference, BaselineRecord baseline, SavedProjectNavigation navigation)

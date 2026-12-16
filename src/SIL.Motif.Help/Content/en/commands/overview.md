@@ -1,6 +1,6 @@
 # Read the project Overview
 
-`overview` presents the latest evidence Motif has already stored for a project: counts, Text Coverage, agreement with manual analyses, timing, and warnings. Add `--proposal <id>` to read the latest Trial recorded for that Proposal.
+`overview` presents the latest evidence Motif has already stored for a project: counts, Text Coverage, agreement with manual analyses, parse time, and warnings. Add `--proposal <id>` to read the latest Trial recorded for that Proposal.
 
 ## When to use it
 

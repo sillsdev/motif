@@ -129,8 +129,8 @@ public static class RecipeVerification
         afterFrozen = FrozenExpectationCodec.Parse(FrozenExpectationCodec.ToJson(afterFrozen));
         _ = AssessmentComparer.Compare(before.Assessment with { Words = [] },
             after.Assessment with { Words = [] });
-        if (before.Assessment.Kind != "ParseTime")
-            throw new ComparisonRefusalException("Paired verification requires two ParseTime Assessments.");
+        if (before.Assessment.Kind != "Coverage")
+            throw new ComparisonRefusalException("Paired verification requires two Coverage Assessments.");
         if (!before.SelectionWords.SequenceEqual(after.SelectionWords, StringComparer.Ordinal))
             throw new RecipeVerificationRefusalException(
                 "Both Assessments must use the same concrete word Selection.");
@@ -261,8 +261,7 @@ public static class RecipeVerification
     private static bool SameParserRunSettings(RecipeVerificationOptions before, RecipeVerificationOptions after) =>
         before.ParserSha256 == after.ParserSha256 &&
         AssessmentSearchCaps.Match(before.PerWordParserWorkLimit, after.PerWordParserWorkLimit) &&
-        before.Threads == after.Threads &&
-        before.CollectStatistics == after.CollectStatistics;
+        before.Threads == after.Threads;
 
     private static Dictionary<string, CaseObservation[]> Index(IReadOnlyList<AssessedWord> words,
         IReadOnlySet<string> expectedSurfaces, string phase, ICollection<string> unavailable)

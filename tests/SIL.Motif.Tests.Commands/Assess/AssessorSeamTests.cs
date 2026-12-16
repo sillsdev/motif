@@ -18,42 +18,42 @@ public sealed class AssessorSeamTests
     [Fact]
     public async Task AnAssessorDeclaringTwoKinds_ProducesExactlyThose()
     {
-        var assessor = new FakeAssessor("fake", [AssessmentKind.ParseTime, AssessmentKind.Correctness]);
+        var assessor = new FakeAssessor("fake", [AssessmentKind.Coverage, AssessmentKind.Correctness]);
 
         var produced = await assessor.ProduceAsync(
-            Scope(AssessmentKind.ParseTime, AssessmentKind.Correctness), "unused", CancellationToken.None);
+            Scope(AssessmentKind.Coverage, AssessmentKind.Correctness), "unused", CancellationToken.None);
 
         Assert.Equal(
-            new[] { AssessmentKind.ParseTime, AssessmentKind.Correctness },
+            new[] { AssessmentKind.Coverage, AssessmentKind.Correctness },
             produced.Select(p => p.Kind));
     }
 
     [Fact]
     public async Task AskingForAnUndeclaredKind_RefusesNamingTheKindAndTheReason()
     {
-        var assessor = new FakeAssessor("fake", [AssessmentKind.ParseTime, AssessmentKind.Correctness]);
+        var assessor = new FakeAssessor("fake", [AssessmentKind.Coverage, AssessmentKind.Correctness]);
 
         var failure = await Assert.ThrowsAsync<AssessorRefusalException>(() => assessor.ProduceAsync(
-            Scope(AssessmentKind.ParseTime, AssessmentKind.ObjectTiming), "unused", CancellationToken.None));
+            Scope(AssessmentKind.Coverage, AssessmentKind.PhonologyExamples), "unused", CancellationToken.None));
 
-        Assert.Equal(AssessmentKind.ObjectTiming, failure.Kind);
-        Assert.Contains("ObjectTiming", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(AssessmentKind.PhonologyExamples, failure.Kind);
+        Assert.Contains("PhonologyExamples", failure.Message, StringComparison.Ordinal);
         Assert.Contains("not configured to declare", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task RefusingOneKind_ProducesNoneOfTheOthers()
     {
-        var assessor = new FakeAssessor("fake", [AssessmentKind.ParseTime]);
+        var assessor = new FakeAssessor("fake", [AssessmentKind.Coverage]);
 
         await Assert.ThrowsAsync<AssessorRefusalException>(() => assessor.ProduceAsync(
-            Scope(AssessmentKind.ParseTime, AssessmentKind.Correctness), "unused", CancellationToken.None));
+            Scope(AssessmentKind.Coverage, AssessmentKind.Correctness), "unused", CancellationToken.None));
     }
 
     [Fact]
     public async Task SupportedKindsAndProduceAsyncNeverDisagree()
     {
-        var assessor = new FakeAssessor("fake", [AssessmentKind.ParseTime, AssessmentKind.Correctness]);
+        var assessor = new FakeAssessor("fake", [AssessmentKind.Coverage, AssessmentKind.Correctness]);
 
         // Collecting exactly SupportedKinds must succeed, whatever a scope's Collect happens to be.
         var produced = await assessor.ProduceAsync(

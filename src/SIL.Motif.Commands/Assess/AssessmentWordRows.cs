@@ -91,7 +91,6 @@ internal static class AssessmentWordRows
             OccurrenceCount = word.OccurrenceCount,
             MissedApproved = word.MissedApproved,
             Attempts = word.Attempts,
-            Passes = word.Passes,
             ParserWork = word.ParserWork,
             Origin = word.Origin,
             LowercaseOf = word.LowercaseOf,
@@ -132,10 +131,8 @@ internal static class AssessmentWordRows
         var invocationId = assessment.Invocation?.InvocationId ?? string.Empty;
         var measurements = new List<ProducedAssessmentReference>
         {
-            new(assessment.AssessmentId, AssessmentKinds.ParseTime, invocationId),
+            new(assessment.AssessmentId, AssessmentKinds.Coverage, invocationId),
         };
-        if (snapshot.MatchingObjectTimingAssessmentId is { } objectTimingId)
-            measurements.Add(new(objectTimingId, AssessmentKinds.ObjectTiming, invocationId));
         if (snapshot.MatchingCorrectnessAssessmentId is { } correctnessId)
             measurements.Add(new(correctnessId, AssessmentKinds.Correctness, invocationId));
         return new AssessCommandResponse(

@@ -147,7 +147,7 @@ public sealed class CebGrammarCoverageTests
             Assert.Equal(parserDigest, BatchInvocationEvidence.DigestFile(parser));
             var parserId = releaseRoot.GetProperty("version").GetString() + "/" + parserDigest;
             var request = new AssessRequest(path, new(false, [], weights.Keys.Order(StringComparer.Ordinal).ToArray(), false, null),
-                PerWordLimitMs: 80000, PerWordParserWorkLimit: new ParserWorkLimit(20000000), Collect: ["ParseTime"]);
+                PerWordLimitMs: 80000, PerWordParserWorkLimit: new ParserWorkLimit(20000000), Collect: ["Coverage"]);
             watch.Restart();
             var run = AssessCommand.Assess(request, Path.Combine(root, "worker"), parser, null, CancellationToken.None);
             var assessSeconds = watch.Elapsed.TotalSeconds;

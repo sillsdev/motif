@@ -6,7 +6,7 @@
 
 Use this to measure how a grammar parses the project's usual words, named Texts, every wordform, or a supplied word list. After FieldWorks saves grammar changes, capture a new Baseline before measuring them.
 
-To parse some words again and update their main results, pass `--replaces <assessment-id>` with the id of the complete ParseTime Assessment they belong to. The replacement must use that same Baseline and contain only words in that Assessment. Each replaced word keeps the new run's id and measurement time; untouched words keep theirs. A run without `--replaces` records a separate measurement without replacing words in an existing run.
+To parse some words again and update their main results, pass `--replaces <assessment-id>` with the id of the complete Coverage Assessment they belong to. The replacement must use that same Baseline and contain only words in that Assessment. Each replaced word keeps the new run's id and measurement time; untouched words keep theirs. A run without `--replaces` records a separate measurement without replacing words in an existing run.
 
 To select words whose recorded parser work exceeds a threshold, use `--retry-work-over <parser-work> --retry-source-assessment <id>`. Words without a recorded work count cannot match this selector.
 
@@ -22,10 +22,10 @@ For an explicit reparse, save the chosen words in a file and name their original
 motif assess "C:\FieldWorks\Projects\Koro\Koro.fwdata" --words words.txt --replaces <assessment-id> --json
 ```
 
-To choose the collectors for one run, pass `--collect <name>[,<name>...]`, for example `--collect ParseTime,Correctness,ObjectTiming`. The option wins over the `collect` list in the project's `.motif.toml`, which wins over the built-in default. ParseTime is always collected. An unknown name is refused with `assess.unsupported-kind`, and an empty list with `assess.collect-empty`. A named `--collect` is explicit: it skips the pre-flight estimate that drops `ObjectTiming` for a large run, and the row limit below still bounds the detail.
+To choose the collectors for one run, pass `--collect <name>[,<name>...]`, for example `--collect Coverage,Correctness`. The option wins over the `collect` list in the project's `.motif.toml`, which wins over the built-in default. Coverage is always collected. An unknown name is refused with `assess.unsupported-kind`, and an empty list with `assess.collect-empty`.
 
 ```powershell
-motif assess "C:\FieldWorks\Projects\Koro\Koro.fwdata" --all-wordforms --collect ParseTime,Correctness,ObjectTiming --json
+motif assess "C:\FieldWorks\Projects\Koro\Koro.fwdata" --all-wordforms --collect Coverage,Correctness --json
 ```
 
 ## What it prints
@@ -52,11 +52,7 @@ Assess and Trial use the Default Selection's per-word parser work limit and time
 
 The JSON (full and `--summary`) names the words that stopped at a limit in `stoppedWords`: `total`, and `words` with the first 25, each with its `stoppedBy`. The text output prints the same as one line, `Stopped at a limit (N): w1, w2 ... and M more`, with the query that lists them all: `motif query words --at <state> --where 'parse.state = capped or parse.state = timed-out' --out stopped.txt`. A read under `--at` parses under the limits a Trial would, so it caps the same words (see `motif help query-subject`).
 
-When object statistics are available, Motif keeps whole-run timing totals and per-object detail for the 2,000 words with the most parser work by default. If parser work are unavailable, it uses time on this computer. A named scope can set `timing-detail-words` in `<project>.motif.toml` to a number from 0 to 10,000. Results identify when word-level detail is incomplete. To keep detail for every word in an explicitly supplied Selection of at most 2,000 words, pass `--full-object-timing` with the Selection. A retry records object timings from the initial pass; it does not supply object timings for the retried result.
-
-Per-object timing is also bounded by rows: one word can touch thousands of lexicon objects, so Motif keeps at most 250,000 timing rows of word detail, admitting the costliest words whole until the next one no longer fits. The totals for every object stay exact. When the limit cuts the detail, JSON carries `objectTimingNote` with `state` `truncated`, the `rowBudget`, `totalRows`, `keptRows` and `detailWords`, and the text says so. Before the parser starts, Assess multiplies the words by the lexicon's allomorphs; when that estimate exceeds 250,000 rows and the scope does not list `ObjectTiming` in `collect`, it skips per-object timing for the run, collects everything else, and reports `objectTimingNote` with `state` `skipped` and the `estimatedRows`. Listing `ObjectTiming` in `collect` in `<project>.motif.toml`, or passing `--collect` with it, runs it anyway, still bounded by the row limit.
-
-If Motif runs out of memory, or memory evidence shows PanGloss ran out of memory or exceeded its ceiling, Assess is refused with `assess.out-of-memory` (exit 2) and saves nothing; the store is not damaged. Collect without `ObjectTiming` by setting `collect = ["ParseTime", "Correctness"]` in the project's `.motif.toml`, or assess fewer words. `--collect ParseTime,Correctness` does the same for one run.
+If Motif runs out of memory, or memory evidence shows PanGloss ran out of memory or exceeded its ceiling, Assess is refused with `assess.out-of-memory` (exit 2) and saves nothing; the store is not damaged. Assess fewer words.
 
 If PanGloss is killed or terminated without memory evidence, Assess refuses with `assess.parser-killed` (exit 2) and saves no Assessment. A signal exit cannot become success because the parser left output behind. With `--json`, a refusal is a FailureEnvelope on stderr; stdout stays empty. Warnings and diagnostics also go to stderr.
 

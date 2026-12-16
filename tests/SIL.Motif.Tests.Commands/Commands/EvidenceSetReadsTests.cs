@@ -36,8 +36,8 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime, "no-analysis");
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime, "analysed");
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage, "no-analysis");
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage, "analysed");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);
@@ -56,7 +56,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         fixture.SetDefaultSelection([], ["cat"]);
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime, "analysed");
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage, "analysed");
 
         var snapshot = CurrentEvidenceQuery.ReadCurrentEvidence(fixture.Database, fixture.Project,
             includeWordContext: false).Value!;
@@ -78,9 +78,9 @@ public sealed class EvidenceSetReadsTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
         var proposal = fixture.SaveProposal();
         fixture.SetDefaultSelection([fixture.TextId], []);
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime,
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage,
             ParsedWord("cat", 1), ParsedWord("dog", 3));
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime, "no-analysis");
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage, "no-analysis");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"], allWords: false);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);
@@ -106,9 +106,9 @@ public sealed class EvidenceSetReadsTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
         var proposal = fixture.SaveProposal();
         fixture.SetDefaultSelection([fixture.TextId], []);
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime,
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage,
             ParsedWord("cat", 1), ParsedWord("dog", 3));
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime, "no-analysis");
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage, "no-analysis");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "full", ["trial-root"], allWords: false);
         var ordinary = OverviewCommand.Overview(new OverviewRequest(fixture.Project.FullFwDataPath, proposal.Id.Value));
         Assert.True(ordinary.Succeeded, ordinary.Refusal?.Message);
@@ -128,9 +128,9 @@ public sealed class EvidenceSetReadsTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
         var proposal = fixture.SaveProposal();
         fixture.SetDefaultSelection([fixture.TextId], []);
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime,
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage,
             ParsedWord("cat", 1), ParsedWord("dog", 3));
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime, "no-analysis");
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage, "no-analysis");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"], allWords: false);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);
@@ -169,18 +169,6 @@ public sealed class EvidenceSetReadsTests : IDisposable
     }
 
     [Fact]
-    public void TimingWithUnknownProposalNamesTheTrialCommand()
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root);
-        var proposal = fixture.SaveProposal();
-
-        var result = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath, ProposalId: proposal.Id.Value));
-
-        Assert.Equal("trial.none", result.Refusal?.Code);
-        Assert.Contains("Run: " + TrialAdvice.Command(fixture.Project.FullFwDataPath, proposal.Id.Value), result.Refusal!.Message);
-    }
-
-    [Fact]
     public void TrialAdviceFillsTheCallAndQuotesAPathWithSpaces()
     {
         Assert.Equal("motif trial --project \"C:\\My Projects\\Koro.fwdata\" p-1 --wait",
@@ -193,7 +181,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var grammar = new GrammarCheckResponse([], HasBaseline: true);
         new TrialGrammarCheckRepository(fixture.Database).Save(fixture.Token, proposal.Id, proposal.Digest,
@@ -215,7 +203,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var measuredSourceSave = DateTimeOffset.Parse("2026-09-24T10:30:00Z");
         new TrialGrammarCheckRepository(fixture.Database).Save(fixture.Token, proposal.Id, proposal.Digest,
@@ -280,7 +268,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root, includeIndexedText: true);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);
@@ -319,7 +307,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         var jobId = fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);
@@ -340,7 +328,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial).Value!;
@@ -366,7 +354,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.RecordAssessment(proposal, "trial-correctness", AssessmentKinds.Correctness);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/with-correctness",
             ["trial-root", "trial-correctness"]);
@@ -386,7 +374,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/wrong-digest", ["trial-root"]);
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project,
             Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!).Value!;
@@ -402,7 +390,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/wrong-proposal", ["trial-root"]);
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project,
             Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!).Value!;
@@ -419,7 +407,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
         var otherProposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.RecordAssessment(otherProposal, "other-correctness", AssessmentKinds.Correctness);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/wrong-companion", ["trial-root"]);
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project,
@@ -439,7 +427,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime, "analysed");
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage, "analysed");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/project-root", []);
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project,
             Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!).Value!;
@@ -452,7 +440,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/no-check", ["trial-root"]);
 
         var result = StoredGrammarCheckQuery.Query(new GrammarCheckRequest(
@@ -463,11 +451,11 @@ public sealed class EvidenceSetReadsTests : IDisposable
     }
 
     [Fact]
-    public void TrialInspectUsesItsNamedRootAndWorksWithoutObjectTiming()
+    public void TrialInspectUsesItsNamedRootWithoutReadableNavigation()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         var jobId = "trial/inspect-" + Guid.NewGuid().ToString("N");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", jobId, ["trial-root"]);
         var scratch = TrialScratchPath.ForJob(jobId);
@@ -489,274 +477,6 @@ public sealed class EvidenceSetReadsTests : IDisposable
         }
     }
 
-    [Fact]
-    public void ProposalTimingUsesTrialRootAndRejectsProjectAssessmentsAndOverrides()
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root);
-        var proposal = fixture.SaveProposal();
-        fixture.RecordProjectAssessment("project-root", AssessmentKinds.ParseTime, "analysed");
-        fixture.RecordProjectAssessment("project-object-timing", AssessmentKinds.ObjectTiming, "analysed");
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
-        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/timing", ["trial-root"]);
-
-        var timing = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath,
-            ProposalId: proposal.Id.Value));
-        var wrongRoot = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath,
-            AssessmentId: "project-root", ProposalId: proposal.Id.Value));
-        var wrongOverride = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath,
-            ProposalId: proposal.Id.Value, OverrideAssessmentIds: ["project-root"]));
-        var statsWrong = StatsCommand.Stats(new StatsRequest(fixture.Project.FullFwDataPath,
-            "project-object-timing", StatsOutputKind.JsonRows, [], proposal.Id.Value), parserPath: null);
-        var statsMissing = StatsCommand.Stats(new StatsRequest(fixture.Project.FullFwDataPath,
-            null, StatsOutputKind.JsonRows, [], proposal.Id.Value), parserPath: null);
-
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        Assert.Equal("trial-root", timing.Value!.AssessmentId);
-        Assert.Equal("timing.wrong-assessment", wrongRoot.Refusal?.Code);
-        Assert.Equal("timing.invalid-override", wrongOverride.Refusal?.Code);
-        Assert.Equal("stats.wrong-assessment", statsWrong.Refusal?.Code);
-        Assert.Equal("stats.no-assessment", statsMissing.Refusal?.Code);
-    }
-
-    [Fact]
-    public void PartialTimingUsesExactWholeRunTotalsAndDoesNotGuessFilteredTotals()
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
-        var words = new[]
-        {
-            new AssessedWord("cat", "analysed", []) { ElapsedMs = 10 },
-            new AssessedWord("dog", "analysed", []) { ElapsedMs = 20 },
-        };
-        var detail = new AssessmentObjectTiming("morph_rule", "rule", "authored", "analysis", "Rule", "dog", 2, null, 2_000_000);
-        var evidence = new AssessmentTimingEvidence(
-            [new PanGlossObjectTimingAggregate("morph_rule", "rule", "authored", "analysis", "Rule", 2, 5, 3, 5_000_000, 3_000_000)
-                { WordsTouchedAcrossDirections = 2, WordsTouchedForKind = 2 }], 1, false, 2)
-        { AttributedNs = 5_000_000, UnattributedNs = 25_000_000, OverrunNs = 0 };
-        new AssessmentRepository(fixture.Database).Record(new NewAssessmentRecord(
-            "partial-timing", null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
-            new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),
-            JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model", "pipeline", 0,
-            new AssessmentRecordMaterial.Words(words, null, null, [detail]) { TimingEvidence = evidence }));
-
-        var all = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath, AssessmentId: "partial-timing"));
-        var filtered = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath,
-            AssessmentId: "partial-timing", ExplicitWords: ["cat"]));
-
-        Assert.True(all.Succeeded, all.Refusal?.Message);
-        Assert.True(all.Value!.ObjectTimingAggregatesAvailable);
-        Assert.False(all.Value.ObjectTimingDetail!.IsComplete);
-        Assert.Equal(5, Assert.Single(all.Value.Aggregates).SelfMs);
-        Assert.True(filtered.Succeeded, filtered.Refusal?.Message);
-        Assert.False(filtered.Value!.ObjectTimingAggregatesAvailable);
-        Assert.Empty(filtered.Value.Aggregates);
-        Assert.Equal(10, filtered.Value.Attribution.WordTimeMs);
-    }
-
-    [Fact]
-    public void ARunThatSkippedPerObjectTimingReportsTheStoredSkippedRows()
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
-        var words = new[] { new AssessedWord("cat", "analysed", []) { ElapsedMs = 10 } };
-        var evidence = new AssessmentTimingEvidence([], 0, false, 0)
-        { StatisticsUnavailable = true, SkippedEstimatedRows = 1_234_567, SkippedRowBudget = 250_000 };
-        new AssessmentRepository(fixture.Database).Record(new NewAssessmentRecord(
-            "skipped-timing", null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
-            new AssessmentSubject.Words(Selection.Create("Default", ["cat"]), "whitespace", "1"),
-            JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model", "pipeline", 0,
-            new AssessmentRecordMaterial.Words(words, null, null, []) { TimingEvidence = evidence }));
-
-        var timing = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath, AssessmentId: "skipped-timing"));
-
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        Assert.False(timing.Value!.ObjectTimingAggregatesAvailable);
-        Assert.Equal(1_234_567, timing.Value.ObjectTimingDetail!.SkippedEstimatedRows);
-        Assert.Equal(250_000, timing.Value.ObjectTimingDetail.SkippedRowBudget);
-    }
-
-    [Fact]
-    public void APartialRunKeepsWorkSharesByObjectAndARunStoredBeforeSaysTheyWereNotKept()
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
-        fixture.SetDefaultSelection([], ["cat", "dog"]);
-        var words = new[]
-        {
-            new AssessedWord("cat", "analysed", []) { ElapsedMs = 10, ParserWork = 70 },
-            new AssessedWord("dog", "analysed", []) { ElapsedMs = 20, ParserWork = 30 },
-        };
-        var detail = new AssessmentObjectTiming("morph_rule", "rule", "authored", "analysis", "Rule", "dog", 2, null, 2_000_000)
-            { ParserWork = 30 };
-        PanGlossObjectTimingAggregate Total(string kind, string key, string direction, long? work) =>
-            new(kind, key, kind == "unattributed" ? "synthetic" : "authored", direction, "Rule", 2, 5, 3, 5_000_000, 3_000_000)
-                { WordsTouchedAcrossDirections = 2, WordsTouchedForKind = 2, ParserWork = work };
-        void Record(string id, long? rule, long? other) => new AssessmentRepository(fixture.Database).Record(
-            new NewAssessmentRecord(id, null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
-                new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),
-                JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model",
-                "pipeline", 0,
-                new AssessmentRecordMaterial.Words(words, null, null, [detail])
-                {
-                    TimingEvidence = new AssessmentTimingEvidence(
-                        [Total("morph_rule", "rule", "analysis", rule), Total("unattributed", "unattributed", "unattributed", other)],
-                        1, false, 2) { AttributedNs = 5_000_000, UnattributedNs = 25_000_000, OverrunNs = 0 },
-                }));
-        Record("kept-work", 80, 20);
-
-        var overview = OverviewCommand.Overview(new OverviewRequest(fixture.Project.FullFwDataPath));
-        Record("old-work", null, null);
-
-        var kept = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath, AssessmentId: "kept-work"));
-        var old = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath, AssessmentId: "old-work"));
-        var filtered = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath,
-            AssessmentId: "kept-work", ExplicitWords: ["cat"]));
-
-        Assert.False(kept.Value!.ObjectTimingDetail!.IsComplete);
-        Assert.Equal(100, kept.Value.ParserWorkAggregates.Sum(row => row.ParserWork));
-        Assert.Equal(80, Assert.Single(kept.Value.ParserWorkAggregates, row => !row.IsUnattributed).ParserWork);
-        Assert.Equal(100, kept.Value.Work.TotalParserWork);
-        Assert.True(overview.Succeeded, overview.Refusal?.Message);
-        Assert.Equal(100, overview.Value!.Timing.ParserWorkAggregates.Sum(row => row.ParserWork));
-        Assert.Contains(overview.Value.Timing.ParserWorkAggregates, row => row.Kind == "morph_rule" && row.ParserWork == 80);
-        Assert.Empty(old.Value!.ParserWorkAggregates);
-        Assert.Equal(100, old.Value.Work.TotalParserWork);
-        Assert.Empty(filtered.Value!.ParserWorkAggregates);
-    }
-
-    [Theory]
-    [InlineData("available", null)]
-    [InlineData("retried", "retried-words")]
-    [InlineData("noword", "word-without-work")]
-    [InlineData("nowork", "object-without-work-or-identity")]
-    [InlineData("noidentity", "object-without-work-or-identity")]
-    [InlineData("nounattributed", "no-unattributed-row")]
-    [InlineData("sums", "sums-do-not-match")]
-    [InlineData("subset", "not-whole-run")]
-    [InlineData("nostats", "statistics-unavailable")]
-    public void ATruncatedRunSaysWhetherWorkByObjectIsAvailableAndWhyNot(string variant, string? reason)
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
-        fixture.SetDefaultSelection([], ["cat", "dog"]);
-        var words = new[]
-        {
-            new AssessedWord("cat", "analysed", []) { ElapsedMs = 10, ParserWork = 70 },
-            new AssessedWord("dog", "analysed", []) { ElapsedMs = variant == "noword" ? 20 : 20, ParserWork = variant == "noword" ? null : 30 },
-        };
-        var detail = new AssessmentObjectTiming("morph_rule", "rule", "authored", "analysis", "Rule", "dog", 2, null, 2_000_000)
-            { ParserWork = 30 };
-        PanGlossObjectTimingAggregate Total(string kind, string key, string quality, long? work) =>
-            new(kind, key, quality, kind == "unattributed" ? "unattributed" : "analysis", "Rule", 2, 5, 3, 5_000_000, 3_000_000)
-                { WordsTouchedAcrossDirections = 2, WordsTouchedForKind = 2, ParserWork = work };
-        var rows = new List<PanGlossObjectTimingAggregate>
-        {
-            Total("morph_rule", variant == "noidentity" ? "" : "rule", variant == "noidentity" ? "bogus" : "authored",
-                variant == "nowork" ? null : 80),
-        };
-        if (variant != "nounattributed") rows.Add(Total("unattributed", "unattributed", "synthetic", variant == "sums" ? 5 : 20));
-        new AssessmentRepository(fixture.Database).Record(
-            new NewAssessmentRecord("work-" + variant, null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
-                new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),
-                JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model",
-                "pipeline", 0,
-                new AssessmentRecordMaterial.Words(words, null, null, [detail])
-                {
-                    TimingEvidence = new AssessmentTimingEvidence(rows, 1, false, 2)
-                    {
-                        AttributedNs = 5_000_000, UnattributedNs = 25_000_000, OverrunNs = 0,
-                        HasRetriedWords = variant == "retried", StatisticsUnavailable = variant == "nostats",
-                    },
-                }));
-
-        var timing = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath, AssessmentId: "work-" + variant,
-            ExplicitWords: variant == "subset" ? ["cat"] : null));
-
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        Assert.Equal(reason, timing.Value!.ParserWorkByObjectAbsentReason);
-        var json = TimingPresentation.Timing(timing.Value);
-        Assert.Equal(reason is null, json["parserWorkByObjectAvailable"]!.GetValue<bool>());
-        Assert.Equal(reason, json["parserWorkByObjectAbsentReason"]?.GetValue<string>());
-        Assert.Null(json["parserWorkAggregates"]);
-        if (reason is null) Assert.Equal(100, timing.Value.ParserWorkAggregates.Sum(row => row.ParserWork));
-    }
-
-    [Fact]
-    public void ATruncatedRunKeepsWorkByObjectWhenASkippedWordCarriesWork()
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
-        fixture.SetDefaultSelection([], ["cat", "dog"]);
-        var words = new[]
-        {
-            new AssessedWord("cat", "analysed", []) { ElapsedMs = 10, ParserWork = 70 },
-            new AssessedWord("dog", "analysed", []) { ElapsedMs = 20, ParserWork = 30 },
-            new AssessedWord("1904", "skipped", []) { ParserWork = 4 },
-        };
-        var detail = new AssessmentObjectTiming("morph_rule", "rule", "authored", "analysis", "Rule", "dog", 2, null, 2_000_000)
-            { ParserWork = 30 };
-        PanGlossObjectTimingAggregate Total(string kind, string key, string quality, long work) =>
-            new(kind, key, quality, kind == "unattributed" ? "unattributed" : "analysis", "Rule", 2, 5, 3, 5_000_000, 3_000_000)
-                { WordsTouchedAcrossDirections = 2, WordsTouchedForKind = 2, ParserWork = work };
-        new AssessmentRepository(fixture.Database).Record(
-            new NewAssessmentRecord("skipped-work", null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
-                new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),
-                JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model",
-                "pipeline", 0,
-                new AssessmentRecordMaterial.Words(words, null, null, [detail])
-                {
-                    TimingEvidence = new AssessmentTimingEvidence(
-                        [Total("morph_rule", "rule", "authored", 80), Total("unattributed", "unattributed", "synthetic", 24)],
-                        1, false, 2) { AttributedNs = 5_000_000, UnattributedNs = 25_000_000, OverrunNs = 0 },
-                }));
-
-        var timing = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath, AssessmentId: "skipped-work",
-            ExplicitWords: ["cat", "dog", "1904"]));
-
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        Assert.Null(timing.Value!.ParserWorkByObjectAbsentReason);
-        Assert.Equal(104, timing.Value.ParserWorkAggregates.Sum(row => row.ParserWork));
-    }
-
-    [Fact]
-    public void OverviewAndTimingAgreeOnWorkSharesOfAGrammarLocalObject()
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root, includeSecondWord: true);
-        fixture.SetDefaultSelection([], ["cat", "dog"]);
-        var words = new[]
-        {
-            new AssessedWord("cat", "analysed", []) { ElapsedMs = 10, ParserWork = 70 },
-            new AssessedWord("dog", "analysed", []) { ElapsedMs = 20, ParserWork = 30 },
-        };
-        var detail = new AssessmentObjectTiming("template", "0", "grammar-local", "analysis", "Template", "dog", 2, null, 2_000_000)
-            { ParserWork = 30 };
-        PanGlossObjectTimingAggregate Total(string kind, string key, string direction, string quality, long work) =>
-            new(kind, key, quality, direction, "Template", 2, 5, 3, 5_000_000, 3_000_000)
-                { WordsTouchedAcrossDirections = 2, WordsTouchedForKind = 2, ParserWork = work };
-        var digest = new string('a', 64);
-        var invocation = new BatchInvocationEvidence("local-run", "grammar.xml", digest, digest, "words.txt", digest,
-            "results.tsv", digest, "stderr.txt", digest, 1000, new ParserWorkLimit(100), 1, false);
-        new AssessmentRepository(fixture.Database).Record(
-            new NewAssessmentRecord("local-work", null, null, "pangloss", AssessmentKinds.ParseTime, "{}", "scope",
-                new AssessmentSubject.Words(Selection.Create("Default", ["cat", "dog"]), "whitespace", "1"),
-                JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions()), "outcome", "semantic", "grammar", "model",
-                "pipeline", 0,
-                new AssessmentRecordMaterial.Words(words, null, null, [detail], invocation)
-                {
-                    TimingEvidence = new AssessmentTimingEvidence(
-                        [Total("template", "0", "analysis", "grammar-local", 80),
-                            Total("unattributed", "unattributed", "unattributed", "synthetic", 20)],
-                        1, false, 2) { AttributedNs = 5_000_000, UnattributedNs = 25_000_000, OverrunNs = 0 },
-                }));
-
-        var overview = OverviewCommand.Overview(new OverviewRequest(fixture.Project.FullFwDataPath));
-        var timing = TimingCommand.Timing(new TimingRequest(fixture.Project.FullFwDataPath, AssessmentId: "local-work"));
-
-        Assert.True(overview.Succeeded, overview.Refusal?.Message);
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        var fromOverview = overview.Value!.Timing.ParserWorkAggregates;
-        Assert.Equal(100, fromOverview.Sum(row => row.ParserWork));
-        var local = Assert.Single(fromOverview, row => !row.IsUnattributed);
-        Assert.Equal(80, local.ParserWork);
-        Assert.Equal("invocation:local-run", local.Scope);
-        Assert.Equal(timing.Value!.ParserWorkAggregates, fromOverview);
-    }
-
     private static async Task AssertTrialEvidenceRefused(TrialsTests.ProjectFixture fixture, EvidenceSet set)
     {
         var result = await SelectionReader.OpenAsync(new OpenSelectionReaderRequest(
@@ -771,7 +491,7 @@ public sealed class EvidenceSetReadsTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value)!;
         var set = EvidenceSets.ForTrial(fixture.Database, fixture.Project, trial);

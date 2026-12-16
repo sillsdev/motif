@@ -21,7 +21,7 @@ public sealed record SelectionEvidenceExpectation(
 /// <summary>The Proposal's own Trial a write was made against, instead of the project's current evidence.</summary>
 /// <param name="ProposalId">The Proposal the Trial belongs to.</param>
 /// <param name="IntentDigest">The intent digest the Trial measured.</param>
-/// <param name="RootAssessmentId">The Trial's own parse-time Assessment, which is never the current Assessment.</param>
+/// <param name="RootAssessmentId">The Trial's own Coverage Assessment, which is never the current Assessment.</param>
 public sealed record TrialEvidenceExpectation(string ProposalId, string IntentDigest, string RootAssessmentId);
 
 /// <summary>Evidence identity a write must still match when it reaches the store.</summary>

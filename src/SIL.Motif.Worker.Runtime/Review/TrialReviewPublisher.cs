@@ -58,7 +58,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     .Distinct(StringComparer.Ordinal).ToArray()));
         var work = TrialReviewWork.Read(_database, input, job.ResultJson, inputs, baseline, ledger);
         if (work is not null) accumulator.SetWork(work);
-        var ruleWorkRows = TrialReviewRuleWork.Read(_database, input, job.ResultJson, inputs, work);
         var wordWorkRows = work is null ? null : WordWorkRows(inputs, before, after, work);
         var overlappingLosses = new HashSet<(string Word, string Reading)>();
         var negativeSets = new HashSet<string>(StringComparer.Ordinal);
@@ -121,8 +120,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             with { Gains = BuildGains(facts, inputs, proposal.Operations), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
                 ParseCost = work is null ? null : ParseCostBuilder.Build(inputs, before, after, work) };
         summary = summary with { SectionCounts = summary.SectionCounts.Select(section => section.Section == "parser-work"
-            ? new SectionCount("parser-work", wordWorkRows is null ? null : work!.RequiredCases.Count + (ruleWorkRows?.Count ?? 0), "rows",
-                wordWorkRows is null ? null : work!.RequiredCases.Count + (ruleWorkRows?.Count ?? 0)) : section).ToArray() };
+            ? new SectionCount("parser-work", wordWorkRows is null ? null : work!.RequiredCases.Count, "rows",
+                wordWorkRows is null ? null : work!.RequiredCases.Count) : section).ToArray() };
         if (dryRun is not null) summary = summary with { Effects = new EffectsSummary(dryRun.Value.Count, true) };
         var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(input.ExpectedGoldDoubled);
         if (waiverError is not null) throw new TrialGoldDoubledWaiversUnreadableException("The Trial's gold-doubled waivers are unreadable: " + waiverError);
@@ -150,8 +149,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             limitations.Add(new Limitation("sets-omitted", ["evidence"], "Some configured review sets were omitted.", inputs.OmittedSetIds));
         if (facts.ParserWork is not { Comparison: WorkComparison.Comparable })
             limitations.Add(new Limitation("work-unavailable", ["parser-work"], "Comparable parser work is unavailable.", []));
-        if (ruleWorkRows is null)
-            limitations.Add(new Limitation("rule-work-unavailable", ["parser-work"], "Paired rule detail is unavailable.", []));
         if (!hasWarnings)
             limitations.Add(new Limitation("warnings-unavailable", ["warnings"], "Paired warning evidence is unavailable.", []));
         if (parsimony is null)
@@ -218,13 +215,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             .Distinct(StringComparer.Ordinal).ToArray();
         var warningRows = hasWarnings ? WarningRows(ledger.BeforeWarnings!, ledger.AfterWarnings!) : null;
         var sections = new List<string> { "evidence" };
-        if (wordWorkRows is not null || ruleWorkRows is not null) sections.Add("parser-work");
+        if (wordWorkRows is not null) sections.Add("parser-work");
         if (warningRows is not null) sections.Add("warnings");
         if (parsimony is not null) sections.Add("parsimony");
         var publication = new ReviewReportPublication(inputs.ProjectKey, inputs.ProposalId, job.JobId, digest, report, references, estimate)
         { AvailableSections = sections,
             SectionItems = Sections(SetRows(inputs).Concat(warningRows ?? []).Concat(parsimony?.Rows ?? [])
-                .Concat(wordWorkRows ?? []).Concat(ruleWorkRows ?? []), ct) };
+                .Concat(wordWorkRows ?? []), ct) };
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
             Cases(inputs, before, after, ct), ct).ConfigureAwait(false);
         TrialScratchRetention.TrySweepReviewInputs(_database);

@@ -26,7 +26,7 @@ public sealed class ProposalAfterUpgradeTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.ParseTime);
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["trial-root"]);
         Assert.NotEmpty(Trials.ListFor(fixture.Database, fixture.Project, proposal.Id.Value));
         var store = fixture.Database.FullPath;

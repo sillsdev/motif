@@ -880,7 +880,6 @@ internal sealed class TrialJobHandler
         var baselineTokenJson = JsonSerializer.Serialize(baselineToken, MotifJson.CreateOptions());
 
         var records = new List<NewAssessmentRecord>();
-        var wordStatistics = TrialWordStatistics.Read(produced, scope.ParsedWords);
         foreach (var item in produced)
         {
             var assessmentId = CanonicalId.Mint("assessment/").Value;
@@ -891,16 +890,11 @@ internal sealed class TrialJobHandler
             {
                 Material = record.RequireWordMaterial() with
                 {
-                    TimingEvidence = item.Kind == AssessmentKind.ParseTime
-                        ? new AssessmentTimingEvidence([], 0, false, 0) { StatisticsUnavailable = true } : null,
                     Rows = record.RequireWordMaterial().Rows.Select(word =>
-                    {
-                        word = TrialWordStatistics.Apply(word, wordStatistics);
-                        return projectStandings.TryGetValue(
+                        projectStandings.TryGetValue(
                             word.Word.Normalize(System.Text.NormalizationForm.FormD), out var standing)
                             ? word with { ProjectStanding = standing }
-                            : word;
-                    }).ToArray(),
+                            : word).ToArray(),
                 },
             });
         }

@@ -50,13 +50,13 @@ public sealed class ExpectedContextLegacySelectionTests : IDisposable
     {
         _assessments.Record(new NewAssessmentRecord(
             AssessmentId: id, ProposalId: proposalId is null ? null : CanonicalId.Parse(proposalId),
-            ProposalIntentDigest: intentDigest, Assessor: "pangloss", Kind: "ParseTime",
+            ProposalIntentDigest: intentDigest, Assessor: "pangloss", Kind: "Coverage",
             ScopeJson: "{\"words\":\"all\"}", ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(selection, "whitespace", "1"),
             BaselineToken: BaselineJson, OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
             GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
             DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(
-                [SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(selection.Words[0], true)], null, null, [])));
+                [SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(selection.Words[0], true)])));
     }
 
     private bool IsCurrent(string id, Selection selection)

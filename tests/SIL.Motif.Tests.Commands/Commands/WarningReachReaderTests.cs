@@ -45,8 +45,6 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
     [InlineData("entry-type", "membership", "form")]
     [InlineData("allomorph-prohibition", "membership", "form")]
     [InlineData("morpheme-prohibition", "membership", "msa")]
-    [InlineData("boundary", "through_environments_and_rules", "rule")]
-    [InlineData("phoneme-set", "membership", "rule")]
     [InlineData("feature-system", "membership", "msa")]
     public void ReverseRouteReachesOnlyItsReferencedOwner(string name, string path, string target)
     {
@@ -59,7 +57,6 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
         var expected = objects[target].Guid.ToString("D");
         if (target is "msa" or "stem-msa") Assert.Contains(expected, reach.GrammaticalInfoIds);
         if (target == "form") Assert.Contains(expected, reach.AllomorphIds);
-        if (target == "rule") Assert.Contains(new TraceTimingKey("phon_rule", expected), reach.TimingKeys);
         Assert.DoesNotContain(pristine.Seed.SecondLexemeFormId.ToString("D"), reach.AllomorphIds);
 
         var morph = new ParserReadingMorph("synthetic", "plural", "noun", null, false, null)
@@ -73,14 +70,11 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
         };
         var finding = new GrammarWarning(GrammarDiagnosticLevel.Warning, name,
             [Subject(item) with { Reach = reach }], [], name);
-        var timings = target == "rule"
-            ? new[] { new AssessmentObjectTiming("phon_rule", expected, "authored", "analysis", "Boundary", "synthetic", 1, null, 10) }
-            : Array.Empty<AssessmentObjectTiming>();
-        var matched = WarningWordsQuery.YourWordsOf(finding, [word], timings)!;
+        var matched = WarningWordsQuery.YourWordsOf(finding, [word])!;
         Assert.Equal(path == "membership" ? WarningAttributionState.MembershipCandidates : WarningAttributionState.ExactUses,
             matched.State);
         Assert.Equal("synthetic", Assert.Single(matched.Words).Row.Word);
-        Assert.Equal(WarningAttributionState.NoneInSelection, WarningWordsQuery.YourWordsOf(finding, [], [])!.State);
+        Assert.Equal(WarningAttributionState.NoneInSelection, WarningWordsQuery.YourWordsOf(finding, [])!.State);
     }
 
     [Theory]
@@ -116,13 +110,10 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
                     { StoredAnalysisOpinion = ReadingGrade.Approved }],
             };
             var finding = new GrammarWarning(GrammarDiagnosticLevel.Warning, "class", [Subject(naturalClass) with { Reach = reach }], [], "class");
-            var matches = WarningWordsQuery.YourWordsOf(finding, [word], [])!;
+            var matches = WarningWordsQuery.YourWordsOf(finding, [word])!;
             Assert.Empty(matches.Words);
             Assert.Equal(0, WarningWordsQuery.Touched([finding with { YourWords = matches }])!.Words);
         }
-        var direct = WarningReachReader.Reach(Subject(first) with { FieldWorksKind = "PhNaturalClass" }, () => cache)!;
-        Assert.Contains(new TraceTimingKey("phon_rule", grammar.Harmony.ToString("D")), direct.TimingKeys);
-        Assert.Empty(WarningReachReader.Reach(Subject(second) with { FieldWorksKind = "PhNaturalClass" }, () => cache)!.TimingKeys);
     }
 
     [Fact]
@@ -209,46 +200,11 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
         {
             var finding = new GrammarWarning(GrammarDiagnosticLevel.Warning, "feature",
                 [Subject(subject) with { Reach = reach }], [], "feature");
-            finding = finding with { YourWords = WarningWordsQuery.YourWordsOf(finding, [word], []) };
+            finding = finding with { YourWords = WarningWordsQuery.YourWordsOf(finding, [word]) };
             Assert.Equal(WarningAttributionState.ExactUses, finding.AttributionState);
             Assert.Equal("synthetic", Assert.Single(finding.YourWords!.Words).Row.Word);
             Assert.Equal(1, WarningWordsQuery.Touched([finding])!.Words);
         }
-    }
-
-    [Fact]
-    public void BoundaryReverseReferencesKeepWordEdgeSeparateFromLiteralHash()
-    {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
-        var objects = Author(cache);
-        var set = Assert.IsAssignableFrom<IPhPhonemeSet>(objects["phoneme-set"]);
-        var literal = Assert.IsAssignableFrom<IPhBdryMarker>(objects["boundary"]);
-        IPhBdryMarker word = null!;
-        IPhRegularRule wordRule = null!;
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-        {
-            var literalCode = cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create();
-            literal.CodesOS.Add(literalCode);
-            literalCode.Representation.set_String(cache.DefaultVernWs, "#");
-
-            word = set.BoundaryMarkersOC.Single(marker => marker.Guid == LangProjectTags.kguidPhRuleWordBdry);
-
-            wordRule = cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>().Create();
-            cache.LangProject.PhonologicalDataOA.PhonRulesOS.Add(wordRule);
-            var context = cache.ServiceLocator.GetInstance<IPhSimpleContextBdryFactory>().Create();
-            wordRule.StrucDescOS.Add(context);
-            context.FeatureStructureRA = word;
-        });
-
-        var wordReach = WarningReachReader.Reach(Subject(word), () => cache)!;
-        var literalReach = WarningReachReader.Reach(Subject(literal), () => cache)!;
-        var wordTiming = new TraceTimingKey("phon_rule", wordRule.Guid.ToString("D"));
-        var literalTiming = new TraceTimingKey("phon_rule", ((IPhRegularRule)objects["rule"]).Guid.ToString("D"));
-
-        Assert.Contains(wordTiming, wordReach.TimingKeys);
-        Assert.DoesNotContain(literalTiming, wordReach.TimingKeys);
-        Assert.Contains(literalTiming, literalReach.TimingKeys);
-        Assert.DoesNotContain(wordTiming, literalReach.TimingKeys);
     }
 
     [Fact]

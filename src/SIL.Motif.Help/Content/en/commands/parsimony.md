@@ -26,12 +26,12 @@ The candidate Report records the same frozen Baseline source, Proposal revision,
 
 For a Baseline Report the default evidence scope is the project's saved Default Selection; add `--evidence-scope project-approved` to use every wordform with an Approved or Disapproved analysis. With `--dry-run` the default is `project-approved`, and `--evidence-scope default-selection` needs the Dry Run's own Baseline to be current. Typed words in a Default Selection keep no FieldWorks identity. Omit `--wait` to receive the queued job id, or use `--wait-timeout-ms` to set the wait bound.
 
-Parser-tier measures use only ParseTime Assessments you name with `--assessment <id>`. Repeat the flag to supply more than one. Each Assessment must name the exact source and PanGloss executable used for the Report. Without an Assessment, a parser-tier measure reports `not-run`; a missing morphology sidecar reports `not-available`. A capped, timed-out, invalid, or unattributable case cannot establish a completed result.
+Parser-tier measures use only Coverage Assessments you name with `--assessment <id>`. Repeat the flag to supply more than one. Each Assessment must name the exact source and PanGloss executable used for the Report. Without an Assessment, a parser-tier measure reports `not-run`; a missing morphology sidecar reports `not-available`. A capped, timed-out, invalid, or unattributable case cannot establish a completed result.
 
-For example, after `assess --json`, select its ParseTime Assessment id and name it on the report:
+For example, after `assess --json`, select its Coverage Assessment id and name it on the report:
 
 ```powershell
-motif parsimony --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --measure R-word-disapproved-produced --assessment <ParseTime-assessment-id> --wait --json
+motif parsimony --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --measure R-word-disapproved-produced --assessment <Coverage-assessment-id> --wait --json
 ```
 
 ## What it reports

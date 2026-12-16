@@ -286,8 +286,6 @@ public static class TrialReviewTextRenderer
 
     private static string Row(ReviewRow row) => row switch
     {
-        RuleWorkRow rule => rule.Name + ": " + (rule.PercentChange is { } percent
-            ? percent.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture) + "%" : rule.Status),
         WordRow word => word.Word + " (" + word.CaseKey + ")" +
             (word.Work.PercentChange is { } change ? " " + change.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture) + "%" : "") +
             (word.SamplePositions is { } positions ? $"; {Count(word.SamplePositionsTotal)} positions: " +

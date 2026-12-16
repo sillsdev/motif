@@ -70,11 +70,8 @@ public sealed record CurrentEvidenceSnapshot(
     /// <summary>The word forms the project holds a wordform for; <see langword="null"/> when they were not read.</summary>
     public IReadOnlySet<string>? WordformsPresent { get; init; }
 
-    /// <summary>The correctness measurement recorded by the same invocation as the matching ParseTime run.</summary>
+    /// <summary>The correctness measurement recorded by the same invocation as the matching Coverage run.</summary>
     public string? MatchingCorrectnessAssessmentId { get; init; }
-
-    /// <summary>The per-rule timing measurement recorded by the same invocation as the matching ParseTime run.</summary>
-    public string? MatchingObjectTimingAssessmentId { get; init; }
 
     /// <summary>The selected component runs and their effective measurements, projected once.</summary>
     public AssessmentEvidenceSet? EvidenceSet { get; init; }
@@ -88,15 +85,6 @@ public sealed record CurrentEvidenceSnapshot(
     /// <summary>The current word outcomes after explicit reparses replace their earlier answers.</summary>
     public IReadOnlyList<AssessedWord> EffectiveWords => EffectiveWordsOverride ?? EvidenceSet?.Words ??
         (MatchingAssessment is { } assessment ? AssessmentEvidenceSet.Create(assessment, RerunAssessments).Words : []);
-
-    /// <summary>The object times recorded for <see cref="EffectiveWords"/>, each from the run that timed its word.</summary>
-    public IReadOnlyList<AssessmentObjectTiming> EffectiveObjectTimings => EvidenceSet?.ObjectTimings ??
-        (MatchingAssessment is { } assessment ? AssessmentWordOverlay.ApplyObjectTimings(assessment, RerunAssessments) : []);
-
-    /// <summary>Whether the effective object timing detail covers its contributing words.</summary>
-    public ObjectTimingDetail TimingDetail => EvidenceSet?.TimingDetail ??
-        (MatchingAssessment is { } assessment ? AssessmentEvidenceSet.Create(assessment, RerunAssessments).TimingDetail
-            : new ObjectTimingDetail(false, "Object timing is unavailable."));
 
     /// <summary>
     /// The matching Assessment as an <c>assess</c> run returns it: its words after later subset runs, worded by
@@ -182,8 +170,6 @@ public static class CurrentEvidenceQuery
             Set = resolved.Value.Set,
             MatchingCorrectnessAssessmentId = resolved.Value.Set?.MeasurementIds
                 .GetValueOrDefault(AssessmentKinds.Correctness),
-            MatchingObjectTimingAssessmentId = resolved.Value.Set?.MeasurementIds
-                .GetValueOrDefault(AssessmentKinds.ObjectTiming),
         };
         return includeWordContext ? ReadWordContext(snapshot, project.FullFwDataPath, includeResolvedReadings) :
             CommandOutcome<CurrentEvidenceSnapshot>.Success(snapshot);

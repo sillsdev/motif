@@ -37,7 +37,7 @@ internal static class SupersededTrialRetention
         if (closed.ExportKeys.Count > 0) ClosedProposalEvidence.SweepFiles(database, cancellationToken);
         removed += closed.Assessments;
         if (removed == 0) return (0, 0);
-        var cache = new StatsCacheStore(WorkspaceOwnership.Bootstrap(workerRoot), database.FullPath);
+        var cache = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(workerRoot), database.FullPath);
         return (removed, cache.Reclaim(database, lease, [.. invocations, .. closed.RemovedInvocations]).Pruned);
     }
 

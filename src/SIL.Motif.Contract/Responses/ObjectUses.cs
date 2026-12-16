@@ -1,13 +1,13 @@
 namespace SIL.Motif.Contract.Responses;
 
 /// <summary>
-/// A FieldWorks or parser object to look up by identity: a morpheme's allomorph and grammatical info, and the kind
-/// and key PanGloss's statistics time it under. Its label and gloss are for display and are never matched.
+/// A FieldWorks object to look up by identity: a morpheme's allomorph and grammatical info. Its label and gloss are
+/// for display and are never matched.
 /// </summary>
 /// <remarks>
 /// A stored analysis uses the ref when its morph names every id the ref gives: both ids name one morpheme, the
 /// grammatical info alone names every allomorph of it, and the allomorph alone names that form in any role. A ref
-/// that gives neither id names no morpheme, such as a rule; one without a timing key names nothing Timing records.
+/// that gives neither id names no morpheme, such as a rule.
 /// </remarks>
 public sealed record ObjectUseRef
 {
@@ -17,15 +17,15 @@ public sealed record ObjectUseRef
     /// <summary>The GUID of the grammatical info, or <see langword="null"/> to match any.</summary>
     public string? GrammaticalInfoId { get; init; }
 
-    /// <summary>The object kind in PanGloss's statistics, such as <c>phon_rule</c>, <c>morph_rule</c> or <c>lex_entry</c>.</summary>
+    /// <summary>The object kind PanGloss names it by, such as <c>phon_rule</c>, <c>morph_rule</c> or <c>lex_entry</c>.</summary>
     public string? TimingKind { get; init; }
 
-    /// <summary>The object's key in PanGloss's statistics: its FieldWorks GUID when that identity is authored.</summary>
+    /// <summary>The object's key: its FieldWorks GUID when that identity is authored.</summary>
     public string? TimingKey { get; init; }
 
-    /// <summary>The timing address's identity quality; structural keys remain opaque even when GUID-shaped.</summary>
+    /// <summary>The address's identity quality; structural keys remain opaque even when GUID-shaped.</summary>
     public string TimingIdentityQuality { get; init; } = "authored";
-    /// <summary>The saved grammar scope required by a grammar-local timing key.</summary>
+    /// <summary>The saved grammar scope required by a grammar-local key.</summary>
     public string? TimingScope { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public ObjectIdentity? TimingIdentity => ObjectIdentity.Create(TimingKind, TimingKey, TimingIdentityQuality, TimingScope);
@@ -36,12 +36,7 @@ public sealed record ObjectUseRef
     /// <summary>A morpheme's gloss; display only.</summary>
     public string? Gloss { get; init; }
 
-    /// <summary>
-    /// The ref for one morph of a reading: its allomorph and grammatical info. It carries no timing key, because
-    /// PanGloss times an affix under its grammatical info and a stem under its entry, and a reading's morph names
-    /// neither its morph type nor its entry. A uses query fills the key from the Baseline's
-    /// <see cref="ObjectFacts.TimingKey"/>.
-    /// </summary>
+    /// <summary>The ref for one morph of a reading: its allomorph and grammatical info.</summary>
     public static ObjectUseRef ForMorpheme(ParserReadingMorph morph)
     {
         ArgumentNullException.ThrowIfNull(morph);
@@ -54,7 +49,7 @@ public sealed record ObjectUseRef
         };
     }
 
-    /// <summary>The ref for a name in a trace reading, by the key PanGloss's statistics time it under.</summary>
+    /// <summary>The ref for a name in a trace reading, by the key PanGloss names it under.</summary>
     public static ObjectUseRef ForTimingKey(TraceTimingKey key, string? label = null)
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -64,14 +59,11 @@ public sealed record ObjectUseRef
 
 /// <summary>
 /// What the stored Assessment says about an object, a set of words, or both: the Selection's words whose stored
-/// analyses use the object, the words it ran in, and the morphemes the set of words shares.
+/// analyses use the object, and the morphemes the set of words shares.
 /// </summary>
-/// <param name="AssessmentId">The stored Assessment the words and timings come from.</param>
+/// <param name="AssessmentId">The stored Assessment the words come from.</param>
 public sealed record ObjectUsesResponse(string AssessmentId)
 {
-    /// <summary>Completeness of per-word object timing detail used by this result.</summary>
-    public ObjectTimingDetail? ObjectTimingDetail { get; init; }
-
     /// <summary>The producing run and measurement time for each word supplying this query's evidence.</summary>
     public IReadOnlyDictionary<string, WordMeasurementOrigin> WordOrigins { get; init; } =
         new Dictionary<string, WordMeasurementOrigin>(StringComparer.Ordinal);
@@ -87,12 +79,6 @@ public sealed record ObjectUsesResponse(string AssessmentId)
     /// <see langword="null"/> when the ref names no allomorph or grammatical info.
     /// </summary>
     public ObjectUseWords? Uses { get; init; }
-
-    /// <summary>
-    /// The Selection's words the object ran in, from the stored per-word timings, with its calls and self time in
-    /// each; <see langword="null"/> when the ref has no timing key.
-    /// </summary>
-    public ObjectUseWords? RanIn { get; init; }
 
     /// <summary>
     /// The morphemes at least two of the asked-about words use, most words first;
@@ -138,9 +124,8 @@ public sealed record ObjectFacts
     public ObjectFactsRule? Rule { get; init; }
 
     /// <summary>
-    /// The kind and key PanGloss's statistics time the object under: an affix under its grammatical info as
-    /// <c>morph_rule</c>, a stem under its entry as <c>lex_entry</c>, a rule under itself; <see langword="null"/> when
-    /// that cannot be told, such as an affix allomorph whose entry has several grammatical infos.
+    /// The kind and key PanGloss names the object under: an affix under its grammatical info as <c>morph_rule</c>, a
+    /// stem under its entry as <c>lex_entry</c>, a rule under itself; <see langword="null"/> when that cannot be told.
     /// </summary>
     public TraceTimingKey? TimingKey { get; init; }
 }
@@ -351,36 +336,14 @@ public sealed record ObjectUseWords(IReadOnlyList<ObjectUseWord> Words, IReadOnl
 {
     /// <summary>
     /// How many more of the Selection's words use the object only in an analysis the linguist disapproved, and so
-    /// are left out of <see cref="Words"/>; zero for the words an object ran in.
+    /// are left out of <see cref="Words"/>.
     /// </summary>
     public int NotCountingDisapproved { get; init; }
 }
 
-/// <summary>One word that uses an object, or that the object ran in.</summary>
+/// <summary>One word that uses an object.</summary>
 /// <param name="Row">The word's row, as every page shows it.</param>
-public sealed record ObjectUseWord(WordRow Row)
-{
-    /// <summary>
-    /// How many times PanGloss called the object in this word, over every direction it recorded;
-    /// <see langword="null"/> for a use, or when PanGloss does not count that kind's calls.
-    /// </summary>
-    public int? Calls { get; init; }
-
-    /// <summary>Whether some timed directions lack a count; <see cref="Calls"/> then totals recorded calls only.</summary>
-    public bool CallsArePartial { get; init; }
-
-    /// <summary>
-    /// The object's self time in this word, in nanoseconds, over every direction PanGloss timed;
-    /// <see langword="null"/> for a use, or when PanGloss does not time that kind.
-    /// </summary>
-    public long? ElapsedNs { get; init; }
-
-    /// <summary>
-    /// The parser work attributed to the object in this word, over every direction PanGloss recorded;
-    /// <see langword="null"/> for a use, or when some direction has no recorded count.
-    /// </summary>
-    public long? ParserWork { get; init; }
-}
+public sealed record ObjectUseWord(WordRow Row);
 
 /// <summary>How many of some words hold one meaning.</summary>
 /// <param name="Meaning">The meaning, in the Matrix's words, such as <c>Lost</c>.</param>

@@ -8,7 +8,7 @@ Each page owns its controls and any side panel it needs. In a narrow window a si
 
 The health strip shows the project facts that are available. Open its details by hovering over it or moving keyboard focus to it. When a recorded median parser-work value is available, it appears in those details. Opening the strip does not start a parse.
 
-Diagnostics is off by default. Turn it on from the health details or **View → Diagnostics** to add **Diagnostics** to the rail. Its two tabs show recorded grammar **Warnings** and **Speed by Rule**. Turning Diagnostics off hides the page and returns to Progress if it was open.
+Diagnostics is off by default. Turn it on from the health details or **View → Diagnostics** to add **Diagnostics** to the rail. It shows recorded grammar **Warnings**. Turning Diagnostics off hides the page and returns to Progress if it was open.
 
 The menu bar above the pages has **File**, **Edit**, **View**, **Tools** and **Help**. **Tools → Corpus** opens the read-only Corpus viewer in its own window; see [Corpus](guide:corpus). **Tools → Options…** opens Settings.
 

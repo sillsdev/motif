@@ -59,7 +59,7 @@ public sealed class ReportCommandsTests : IDisposable
     [Fact]
     public void AskingForAKindOutsideTheRegistry_Refuses()
     {
-        var assessmentId = RecordAssessment("ParseTime", ("a", true), ("b", false));
+        var assessmentId = RecordAssessment("Coverage", ("a", true), ("b", false));
 
         var result = ReportCommands.Produce(
             new ProduceReportRequest(_project, ProductVersion, assessmentId, "nonsense-kind", null, null));
@@ -70,9 +70,9 @@ public sealed class ReportCommandsTests : IDisposable
     }
 
     [Fact]
-    public void ACorrectnessReportOverAParseTimeAssessment_RefusesNamingTheReason()
+    public void ACorrectnessReportOverACoverageAssessment_RefusesNamingTheReason()
     {
-        var assessmentId = RecordAssessment("ParseTime", ("a", true), ("b", false));
+        var assessmentId = RecordAssessment("Coverage", ("a", true), ("b", false));
 
         var result = ReportCommands.Produce(
             new ProduceReportRequest(_project, ProductVersion, assessmentId, "correctness", null, null));
@@ -81,7 +81,7 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.Equal("report.refused", result.Refusal!.Code);
         Assert.Equal(FailureReason.Refused, result.Refusal.Reason);
         Assert.Contains("requires 'Correctness'", result.Refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("ParseTime", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Coverage", result.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class ReportCommandsTests : IDisposable
     public void ACoverageReport_IsComputedFromTheAssessmentAndStoresNothing()
     {
         using var culture = new CultureScope(CultureInfo.GetCultureInfo("en-US"));
-        var assessmentId = RecordAssessment("ParseTime", ("motifa", true), ("motifb", false));
+        var assessmentId = RecordAssessment("Coverage", ("motifa", true), ("motifb", false));
 
         var jsonResult = ReportCommands.Produce(
             new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null));
@@ -126,7 +126,7 @@ public sealed class ReportCommandsTests : IDisposable
     public void AReportOverTheReadBudgetIsRefusedWithoutOutAndWrittenWholeToAFileWithIt()
     {
         // A 3000-word coverage report measured 50228 bytes against the 8192-byte read budget.
-        var assessmentId = RecordAssessment("ParseTime", Enumerable.Range(0, 3000).Select(i => ($"motif{i}", i % 2 == 0)).ToArray());
+        var assessmentId = RecordAssessment("Coverage", Enumerable.Range(0, 3000).Select(i => ($"motif{i}", i % 2 == 0)).ToArray());
 
         var refused = ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null));
         Assert.Equal("report.over-budget", refused.Refusal!.Code);
@@ -141,27 +141,6 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.Equal(file, written.Value.Out!.Path);
         Assert.Contains("searches completed", File.ReadAllText(file), StringComparison.Ordinal);
         Assert.False(ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null, file)).Succeeded);
-    }
-
-    [Fact]
-    public void ATimingAnswerOverTheReadBudgetIsRefusedWithoutOutAndWrittenWholeToAFileWithIt()
-    {
-        _timed = true;
-        var assessmentId = RecordAssessment("ParseTime", Enumerable.Range(0, 3000).Select(i => ($"motif{i}", true)).ToArray());
-        TimingRequest Ask(string? file = null) => new(_project, assessmentId, WordSet: "all", By: "kind", Top: 1000, Out: file);
-
-        var refused = SIL.Motif.Commands.Catalog.TimingCommand.Timing(Ask());
-        Assert.Equal("timing.over-budget", refused.Refusal!.Code);
-        Assert.Contains("--top", refused.Refusal.Message, StringComparison.Ordinal);
-
-        var file = Path.Combine(_root, "timing.json");
-        var written = SIL.Motif.Commands.Catalog.TimingCommand.Timing(Ask(file));
-        Assert.True(written.Succeeded, written.Refusal?.Message);
-        Assert.Empty(written.Value!.SlowestWords);
-        Assert.Empty(written.Value.Words);
-        Assert.Equal(file, written.Value.Out!.Path);
-        Assert.True(written.Value.Out.Rows > 0);
-        Assert.False(SIL.Motif.Commands.Catalog.TimingCommand.Timing(Ask(file)).Succeeded);
     }
 
     [Theory]
@@ -197,8 +176,6 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.Equal(state != "missing", File.Exists(storePath));
     }
 
-    private bool _timed;
-
     private string RecordAssessment(string kind, params (string Word, bool Analysed)[] words)
     {
         var selection = Selection.Create("test", words.Select(w => w.Word));
@@ -208,8 +185,7 @@ public sealed class ReportCommandsTests : IDisposable
                 w.Word, w.Analysed ? "analysed" : "no-analysis",
                 w.Analysed
                     ? new[] { new ParsedAnalysis(null, Array.Empty<string>(), 0, "digest") }
-                    : Array.Empty<ParsedAnalysis>(),
-                _timed ? 5 : null) { ElapsedNs = _timed ? 5_000_000 : null })
+                    : Array.Empty<ParsedAnalysis>()))
             .ToArray();
 
         var result = ProjectStoreCommand.Run<string>(_project, ProductVersion, (database, _) =>
@@ -232,7 +208,7 @@ public sealed class ReportCommandsTests : IDisposable
                 ModelFingerprint: "model",
                 Pipeline: "pipeline",
                 DiagnosticCount: 0,
-                Material: new AssessmentRecordMaterial.Words(assessedWords, null, null, [])));
+                Material: new AssessmentRecordMaterial.Words(assessedWords)));
             return CommandOutcome<string>.Success(string.Empty);
         });
         Assert.True(result.Succeeded);

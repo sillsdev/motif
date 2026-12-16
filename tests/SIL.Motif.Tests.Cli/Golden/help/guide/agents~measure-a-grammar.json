@@ -3,6 +3,6 @@
   "code": "agents/measure-a-grammar",
   "slug": "agents/measure-a-grammar",
   "title": "Measuring a grammar",
-  "description": "These commands answer different questions. grammar check asks PanGloss to inspect the whole grammar and stores findings for the current Baseline. It does not parse selected words. assess parses a Selection and records one or more Assessments. overview reads stored summaries; stats queries statistics from a stored run.",
+  "description": "These commands answer different questions. grammar check asks PanGloss to inspect the whole grammar and stores findings for the current Baseline. It does not parse selected words. assess parses a Selection and records one or more Assessments. overview reads stored summaries.",
   "url": "https://motif-docs.pages.dev/guide/agents/measure-a-grammar/"
 }

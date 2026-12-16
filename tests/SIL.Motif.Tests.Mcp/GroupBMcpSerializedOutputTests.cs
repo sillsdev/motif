@@ -131,7 +131,7 @@ public sealed class GroupBMcpSerializedOutputTests(PristineProjectFixture pristi
         {
             Words = Enumerable.Range(0, 1000).Select(index => new AssessmentWordResult("w" + index.ToString("D4"), "no-analysis", false,
                 "Search completed", 1, null)).ToArray(),
-            Measurements = [new ProducedAssessmentReference("a-1", "ParseTime", "inv")],
+            Measurements = [new ProducedAssessmentReference("a-1", "Coverage", "inv")],
         };
         var seen = new List<string>();
         var offset = 0;

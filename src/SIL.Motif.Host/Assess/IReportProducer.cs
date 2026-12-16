@@ -168,7 +168,7 @@ public sealed class ReportRefusalException : Exception
 /// </summary>
 /// <remarks>
 /// <see cref="Produce"/>'s <c>assessors</c> parameter exists so a kind that needs to ask the Assessor that
-/// owns a raw format (for example reading a PanGloss stats cache) has a seam to do it through, without
+/// owns a raw format (for example reading a PanGloss output file) has a seam to do it through, without
 /// every producer needing one. A kind that renders entirely from the Assessment's own stored rows — every
 /// kind registered so far — never calls it.
 /// </remarks>

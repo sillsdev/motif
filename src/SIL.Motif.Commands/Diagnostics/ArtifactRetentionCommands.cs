@@ -598,12 +598,12 @@ public static class ArtifactRetentionCommands
                 RequireAllowedProperties(evidenceDocument.RootElement,
                     ["InvocationId", "SourcePath", "SourceBytesSha256", "ExecutableBytesSha256", "WordsPath",
                         "WordsSha256", "TsvPath", "TsvSha256", "StandardErrorPath", "StandardErrorSha256",
-                        "PerWordTimeoutMs", "PerWordParserWorkLimit", "Threads", "CollectStatistics", "ExecutableVersion",
+                        "PerWordTimeoutMs", "PerWordParserWorkLimit", "Threads", "ExecutableVersion",
                         "ExecutablePath", "AnalysesPath", "AnalysesSha256", "StoppedWordRetry", "SecondPassScreen", "GrammarWarnings",
                         "GrammarExportFormat", "ApprovedExpectationsSha256", "ImportedSnapshotPath", "ImportedSnapshotSha256"],
                     ["InvocationId", "SourcePath", "SourceBytesSha256", "ExecutableBytesSha256", "WordsPath",
                         "WordsSha256", "TsvPath", "TsvSha256", "StandardErrorPath", "StandardErrorSha256",
-                        "PerWordTimeoutMs", "PerWordParserWorkLimit", "Threads", "CollectStatistics"],
+                        "PerWordTimeoutMs", "PerWordParserWorkLimit", "Threads"],
                     "invocation evidence");
                 if (evidenceDocument.RootElement.TryGetProperty("StoppedWordRetry", out var retry) &&
                     retry.ValueKind != JsonValueKind.Null)
@@ -652,7 +652,7 @@ public static class ArtifactRetentionCommands
         var assessments = new Dictionary<string, string?>(StringComparer.Ordinal);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT AssessmentId, InvocationId, CachePath, length(BaselineToken), BaselineToken " +
+        command.CommandText = "SELECT AssessmentId, InvocationId, length(BaselineToken), BaselineToken " +
                               "FROM Assessments ORDER BY AssessmentId;";
         using var reader = command.ExecuteReader();
         while (reader.Read())
@@ -668,9 +668,7 @@ public static class ArtifactRetentionCommands
                     references.IncompleteReasons.Add("assessment-invocation-missing");
             }
 
-            if (!reader.IsDBNull(2)) references.AddPathRetainer(reader.GetString(2), "assessment-history", assessmentId);
-
-            if (reader.IsDBNull(3) || reader.GetInt64(3) > MaximumEvidenceJsonCharacters || reader.IsDBNull(4))
+            if (reader.IsDBNull(2) || reader.GetInt64(2) > MaximumEvidenceJsonCharacters || reader.IsDBNull(3))
             {
                 references.IncompleteReasons.Add("malformed-assessment-baseline-token");
                 continue;
@@ -678,7 +676,7 @@ public static class ArtifactRetentionCommands
 
             try
             {
-                var tokenJson = reader.GetString(4);
+                var tokenJson = reader.GetString(3);
                 using var tokenDocument = JsonDocument.Parse(tokenJson, new JsonDocumentOptions { MaxDepth = 8 });
                 RequireAllowedProperties(tokenDocument.RootElement,
                     ["ProjectIdentity", "SemanticSnapshotDigest", "ProjectionVersion", "CapturedUtc", "BundleDigest",
@@ -759,7 +757,6 @@ public static class ArtifactRetentionCommands
                     break;
                 case CoverageReportProducer.KindName:
                 case CorrectnessReportProducer.KindName:
-                case DifferenceReportProducer.KindName:
                     if (assessmentId is null)
                         references.IncompleteReasons.Add("report-assessment-missing");
                     break;

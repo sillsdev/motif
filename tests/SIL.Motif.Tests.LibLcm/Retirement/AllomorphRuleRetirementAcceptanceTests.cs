@@ -408,7 +408,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             workerRoot, parserPath, onProgress: null, cancellationToken: CancellationToken.None);
         Assert.True(baselineAssessment.Succeeded, baselineAssessment.Refusal?.Message);
         var beforeAssessment = Assert.Single(baselineAssessment.Value!.Measurements,
-            item => item.Kind == AssessmentKinds.ParseTime);
+            item => item.Kind == AssessmentKinds.Coverage);
 
         var dryRunJob = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(projectPath,
             productVersion, proposalId));
@@ -433,9 +433,9 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.True(trialAssessments.Succeeded, trialAssessments.Refusal?.Message);
         var storedTrial = Trials.Read(new ReadTrialRequest(projectPath, proposalId));
         Assert.True(storedTrial.Succeeded, storedTrial.Refusal?.Message);
-        var afterId = storedTrial.Value!.AssessmentIds[AssessmentKinds.ParseTime];
+        var afterId = storedTrial.Value!.AssessmentIds[AssessmentKinds.Coverage];
         var afterAssessment = Assert.Single(trialAssessments.Value!.Assessments,
-            item => item.Kind == AssessmentKinds.ParseTime && item.AssessmentId == afterId);
+            item => item.Kind == AssessmentKinds.Coverage && item.AssessmentId == afterId);
         Assert.NotEqual(beforeAssessment.AssessmentId, afterAssessment.AssessmentId);
 
         var reopened = ProposalCommands.Reopen(new ReopenRequest(projectPath, productVersion,
@@ -650,9 +650,9 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         string projectPath, PanGlossInvoker invoker, IReadOnlyList<string> words, string artifactRoot,
         BaselineToken baseline)
     {
-        var paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(artifactRoot));
+        var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(artifactRoot));
         var assessor = new PanGlossAssessor(paths, invoker);
-        var produced = await assessor.ProduceAsync(new AssessmentScope.Words(words, [AssessmentKind.ParseTime],
+        var produced = await assessor.ProduceAsync(new AssessmentScope.Words(words, [AssessmentKind.Coverage],
             TimeSpan.FromMilliseconds(1000), new ParserWorkLimit(20_000_000)), Path.GetDirectoryName(projectPath)!,
             CancellationToken.None);
         var assessment = Assert.Single(produced);
@@ -661,10 +661,9 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             var invocation = Assert.IsType<BatchInvocationEvidence>(assessment.Invocation);
             var batch = Assert.IsType<AssessmentRaw.Batch>(assessment.Raw).Analysis;
             var options = new RecipeVerificationOptions(invocation.ExecutableBytesSha256,
-                invocation.PerWordTimeoutMs, invocation.PerWordParserWorkLimit, invocation.Threads,
-                invocation.CollectStatistics);
+                invocation.PerWordTimeoutMs, invocation.PerWordParserWorkLimit, invocation.Threads);
             var comparable = new ComparableAssessment(CanonicalId.Mint().Value, PanGlossAssessor.AssessorName,
-                AssessmentKind.ParseTime.ToStoredKind(), "pangloss", "0.7.0", ToAssessedWords(batch.Words));
+                AssessmentKind.Coverage.ToStoredKind(), "pangloss", "0.7.0", ToAssessedWords(batch.Words));
             var run = new RecipeVerificationRun(comparable, baseline, options, [], words);
             return (run, ToAssessedWords(batch.Words));
         }

@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
-using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
@@ -36,7 +35,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class AssessCommandTests(PristineProjectFixture pristine)
 {
     [RealParserFact]
-    public void SupportedAssessmentRecordsRealTimingAndStatisticsWithOneInvocation()
+    public void SupportedAssessmentRecordsRealCoverageAndCorrectnessWithOneInvocation()
     {
         using var fixture = new DeterministicAssessCommandTests(pristine);
         using var cache = pristine.NewScratch();
@@ -53,7 +52,7 @@ public sealed class AssessCommandTests(PristineProjectFixture pristine)
         Assert.Equal(1, response.Words.Count(word => word.Outcome == "no-analysis"));
         Assert.StartsWith("3 searches completed; 0 incomplete", response.SummaryMarkdown);
         Assert.Contains("0/0 approved readings matched", response.CorrectnessStatus);
-        Assert.Equal(3, response.Measurements.Count);
+        Assert.Equal(2, response.Measurements.Count);
         Assert.Single(response.Measurements.Select(item => item.InvocationId).Distinct());
         var repository = DeterministicAssessCommandTests.OpenRepository(cache.ProjectId.Path);
         foreach (var measurement in response.Measurements)
@@ -62,17 +61,6 @@ public sealed class AssessCommandTests(PristineProjectFixture pristine)
             Assert.Equal(measurement.InvocationId, record.Invocation!.InvocationId);
             Assert.Null(record.SemanticDigest);
         }
-
-        // Object self times nest without overlap, so with each word's own nanoseconds they never exceed it.
-        var parseId = response.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
-        var timing = TimingCommand.Timing(new TimingRequest(cache.ProjectId.Path, parseId, By: "kind"));
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        var attribution = timing.Value!.Attribution;
-        Assert.Equal(3, attribution.MeasuredWordCount);
-        Assert.True(attribution.AttributedMs > 0);
-        Assert.False(attribution.Overrun, $"objects overran their words by {attribution.OverrunMs} ms");
-        Assert.Equal(1, timing.Value.Aggregates.Sum(row => row.ShareOfWordTime!.Value) +
-            attribution.NotAttributedShare!.Value, precision: 9);
     }
 
 }

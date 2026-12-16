@@ -5,7 +5,7 @@
   "tools": [
     {
       "tool": "motif_overview",
-      "description": "Read the project Overview. Displays the latest saved counts, Text Coverage, manual-analysis agreement, timing, and warnings. It reads stored evidence and does not start a new run."
+      "description": "Read the project Overview. Displays the latest saved counts, Text Coverage, manual-analysis agreement, parse time, and warnings. It reads stored evidence and does not start a new run."
     },
     {
       "tool": "motif_capture_baseline",

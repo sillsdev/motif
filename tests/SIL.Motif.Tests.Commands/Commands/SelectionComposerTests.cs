@@ -218,9 +218,9 @@ public sealed class SelectionComposerTests : IDisposable
     public void RetryFailedSourceContributesTheNewestRunsNoAnalysisAndSkippedWords()
     {
         var repository = NewRepository();
-        RecordParseTimeRunWithBaseline(repository, "run-older", "2020-01-01T00:00:00Z", CurrentBaselineToken,
+        RecordCoverageRunWithBaseline(repository, "run-older", "2020-01-01T00:00:00Z", CurrentBaselineToken,
             ("stale-failure", WordOutcome.NoAnalysis, 0));
-        RecordParseTimeRunWithBaseline(repository, "run-newest", "2020-01-02T00:00:00Z", CurrentBaselineToken,
+        RecordCoverageRunWithBaseline(repository, "run-newest", "2020-01-02T00:00:00Z", CurrentBaselineToken,
             ("ok", WordOutcome.Analysed, 0), ("bad", WordOutcome.NoAnalysis, 0),
             ("gone", WordOutcome.Skipped, 0), ("slow", WordOutcome.TimedOut, 5000));
 
@@ -238,7 +238,7 @@ public sealed class SelectionComposerTests : IDisposable
     public void RetryWorkOverSourceContributesWordsStrictlyAboveTheThreshold()
     {
         var repository = NewRepository();
-        RecordParseTimeRunWithBaseline(repository, "run-1", "2020-01-01T00:00:00Z", CurrentBaselineToken,
+        RecordCoverageRunWithBaseline(repository, "run-1", "2020-01-01T00:00:00Z", CurrentBaselineToken,
             ("ok", WordOutcome.Analysed, 50), ("bad", WordOutcome.NoAnalysis, 0),
             ("slow", WordOutcome.TimedOut, 5000));
 
@@ -263,10 +263,10 @@ public sealed class SelectionComposerTests : IDisposable
             new AssessedWord("equal", "analysed", [], 8000) { ParserWork = 500 },
             new AssessedWord("unknown", "analysed", [], 9000),
         };
-        repository.Record(new NewAssessmentRecord("work", null, null, "test", "ParseTime", "{}", "scope",
+        repository.Record(new NewAssessmentRecord("work", null, null, "test", "Coverage", "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("run", words.Select(word => word.Word)), "none", "1"),
             CurrentBaselineToken, "outcome", "semantic", "grammar", "model", "pipeline", 0,
-            new AssessmentRecordMaterial.Words(words, null, null, [])));
+            new AssessmentRecordMaterial.Words(words)));
 
         var result = SelectionComposer.Compose(_cache,
             NoSources with { RetryWorkOver = 500, RetrySourceAssessmentId = "work" }, repository, CurrentBaselineToken);
@@ -282,7 +282,7 @@ public sealed class SelectionComposerTests : IDisposable
     public void RetrySourceMustMatchTheBaselineBeingMeasured()
     {
         var repository = NewRepository();
-        RecordParseTimeRunWithBaseline(repository, "source", "2020-01-01T00:00:00Z", OtherBaselineToken,
+        RecordCoverageRunWithBaseline(repository, "source", "2020-01-01T00:00:00Z", OtherBaselineToken,
             ("retry", WordOutcome.NoAnalysis, 0));
 
         var outcome = SelectionComposer.Compose(_cache,
@@ -293,7 +293,7 @@ public sealed class SelectionComposerTests : IDisposable
     }
 
     [Fact]
-    public void RetrySourceMustBeBaselineParseTimeWithoutProposal()
+    public void RetrySourceMustBeBaselineCoverageWithoutProposal()
     {
         using var database = NewDatabase();
         var repository = new AssessmentRepository(database);
@@ -301,9 +301,9 @@ public sealed class SelectionComposerTests : IDisposable
         new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(
             proposalId, "sha256:" + new string('2', 64), "{}", "proposed", null, null, null));
         RecordRetryCandidate(repository, "wrong-kind", "2020-01-01T00:00:00Z", CurrentBaselineToken,
-            "ObjectTiming", null, ("word", WordOutcome.NoAnalysis, 0));
+            "Correctness", null, ("word", WordOutcome.NoAnalysis, 0));
         RecordRetryCandidate(repository, "proposal", "2020-01-02T00:00:00Z", CurrentBaselineToken,
-            "ParseTime", proposalId, ("word", WordOutcome.NoAnalysis, 0));
+            "Coverage", proposalId, ("word", WordOutcome.NoAnalysis, 0));
 
         var wrongKind = SelectionComposer.Compose(_cache,
             NoSources with { RetryFailed = true, RetrySourceAssessmentId = "wrong-kind" }, repository,
@@ -324,7 +324,7 @@ public sealed class SelectionComposerTests : IDisposable
         var token = CurrentBaselineToken.Replace(_cache.LangProject.Guid.ToString("D"),
             "{" + _cache.LangProject.Guid.ToString("D").ToUpperInvariant() + "}", StringComparison.Ordinal);
         var repository = NewRepository();
-        RecordParseTimeRunWithBaseline(repository, "same-project", "2020-01-01T00:00:00Z", token,
+        RecordCoverageRunWithBaseline(repository, "same-project", "2020-01-01T00:00:00Z", token,
             ("word", WordOutcome.NoAnalysis, 0));
         var outcome = SelectionComposer.Compose(_cache,
             NoSources with { RetryFailed = true, RetrySourceAssessmentId = "same-project" }, repository, token);
@@ -336,7 +336,7 @@ public sealed class SelectionComposerTests : IDisposable
     public void RetrySourceProjectMustMatchTheLoadedProject()
     {
         var repository = NewRepository();
-        RecordParseTimeRunWithBaseline(repository, "foreign-project", "2020-01-01T00:00:00Z",
+        RecordCoverageRunWithBaseline(repository, "foreign-project", "2020-01-01T00:00:00Z",
             ForeignProjectBaselineToken, ("word", WordOutcome.NoAnalysis, 0));
 
         var outcome = SelectionComposer.Compose(_cache,
@@ -351,9 +351,9 @@ public sealed class SelectionComposerTests : IDisposable
     public void RetryRequiresAnExplicitSourceAssessment()
     {
         var repository = NewRepository();
-        RecordParseTimeRunWithBaseline(repository, "matching", "2020-01-01T00:00:00Z", CurrentBaselineToken,
+        RecordCoverageRunWithBaseline(repository, "matching", "2020-01-01T00:00:00Z", CurrentBaselineToken,
             ("matching-word", WordOutcome.NoAnalysis, 0));
-        RecordParseTimeRunWithBaseline(repository, "stale", "2020-01-02T00:00:00Z", OtherBaselineToken,
+        RecordCoverageRunWithBaseline(repository, "stale", "2020-01-02T00:00:00Z", OtherBaselineToken,
             ("stale-word", WordOutcome.NoAnalysis, 0));
 
         var outcome = SelectionComposer.Compose(_cache, NoSources with { RetryFailed = true }, repository,
@@ -368,7 +368,7 @@ public sealed class SelectionComposerTests : IDisposable
     public void TwoDifferentThresholdsSelectDifferentWords()
     {
         var repository = NewRepository();
-        RecordParseTimeRunWithBaseline(repository, "run-1", "2020-01-01T00:00:00Z", CurrentBaselineToken,
+        RecordCoverageRunWithBaseline(repository, "run-1", "2020-01-01T00:00:00Z", CurrentBaselineToken,
             ("fast", WordOutcome.Analysed, 50), ("medium", WordOutcome.Analysed, 600),
             ("slow", WordOutcome.TimedOut, 5000));
 
@@ -455,10 +455,10 @@ public sealed class SelectionComposerTests : IDisposable
             "sha256:" + new string('a', 64), "projection-1", "2020-01-01T00:00:00Z",
             "sha256:" + new string('b', 64)), MotifJson.CreateOptions());
 
-    private static void RecordParseTimeRunWithBaseline(
+    private static void RecordCoverageRunWithBaseline(
         IAssessmentRepository repository, string assessmentId, string savedUtc, string baselineToken,
         params (string Word, WordOutcome Outcome, int ElapsedMs)[] words)
-        => RecordRetryCandidate(repository, assessmentId, savedUtc, baselineToken, "ParseTime", null, words);
+        => RecordRetryCandidate(repository, assessmentId, savedUtc, baselineToken, "Coverage", null, words);
 
     private static void RecordRetryCandidate(
         IAssessmentRepository repository, string assessmentId, string savedUtc, string baselineToken,
@@ -484,7 +484,7 @@ public sealed class SelectionComposerTests : IDisposable
             ModelFingerprint: "fingerprint",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(assessedWords, null, null, []),
+            Material: new AssessmentRecordMaterial.Words(assessedWords),
             SavedUtc: savedUtc
         ));
     }

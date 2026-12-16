@@ -276,7 +276,7 @@ public sealed class PendingChangesTests
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
-            Kind: "ParseTime",
+            Kind: "Coverage",
             ScopeJson: "{}",
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(Selection.Create("parser-change", ["analysis-decision"]), "whitespace-and-punctuation", "1"),
@@ -291,7 +291,7 @@ public sealed class PendingChangesTests
                 {
                     Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0,
                         "analysis-decision", 0, false, false, false, [reading], []),
-                }], null, null, [])
+                }])
         ));
         }
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
@@ -419,7 +419,7 @@ public sealed class PendingChangesTests
             ModelFingerprint: "model",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("review-word", true)], null, null, [])
+            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("review-word", true)])
         ));
         }
         StoredTrialJob.Record(_path, proposalId, assessmentId);
@@ -588,7 +588,7 @@ public sealed class PendingChangesTests
             ModelFingerprint: "model",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("other-word", true)], null, null, [])
+            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word("other-word", true)])
         ));
         }
 
@@ -842,7 +842,7 @@ public sealed class PendingChangesTests
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
-            Kind: AssessmentKind.ParseTime.ToStoredKind(),
+            Kind: AssessmentKind.Coverage.ToStoredKind(),
             ScopeJson: "{}",
             ScopeDigest: "sha256:spelling-scope",
             Subject: new AssessmentSubject.Words(Selection.Create("Spelling", [word]), "whitespace-and-punctuation", "1"),
@@ -853,7 +853,7 @@ public sealed class PendingChangesTests
             ModelFingerprint: "spelling-test",
             Pipeline: "spelling-test",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([assessedWord], null, null, []),
+            Material: new AssessmentRecordMaterial.Words([assessedWord]),
             SavedUtc: "2026-09-30T12:00:00Z"
         ));
     }

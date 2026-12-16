@@ -181,7 +181,7 @@ results are bounded database values/references, never durable Motif sidecars or 
 ### D11. A Phonology Check produces a real advisory Assessment
 
 An explicit Worker Job measures a captured Baseline or exact candidate Dry Run against the frozen set.
-Scope and raw shapes have an explicit examples variant, never fabricated parse words or timings. Freeze
+Scope and raw shapes have an explicit examples variant, never fabricated parse words. Freeze
 set/context, grammar content, Baseline/Dry Run, candidate Proposal/digest/source token, parser and effective
 limits, retaining producer-supplied lexical universe and rule order. Missing identities remain unknown.
 

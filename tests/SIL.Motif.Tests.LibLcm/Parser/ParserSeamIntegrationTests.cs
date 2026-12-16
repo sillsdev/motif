@@ -21,7 +21,7 @@ public sealed class ParserSeamIntegrationTests(PristineProjectFixture pristine, 
         var root = Path.Combine(Path.GetTempPath(), "motif-parser-identities-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(root));
+            var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));
             using var invoker = new PanGlossInvoker();
             var assessor = new PanGlossAssessor(paths, invoker);
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));

@@ -86,9 +86,9 @@ public sealed class ReviewReadinessParityTests : IDisposable
         var old = new BaselineToken(token.ProjectIdentity, token.SemanticSnapshotDigest, token.ProjectionVersion,
             "2026-09-23T10:00:00Z", "sha256:" + new string('b', 64));
         var invocation = new BatchInvocationEvidence("before-invocation", "source", "sha256:source", "sha256:parser",
-            "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
+            "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1);
         var correctness = Record(fixture, null, old, "cat", AssessmentKinds.Correctness, invocation);
-        var parse = Record(fixture, null, old, "cat", AssessmentKinds.ParseTime, invocation);
+        var parse = Record(fixture, null, old, "cat", AssessmentKinds.Coverage, invocation);
         var candidate = Record(fixture, proposal, token, "cat", matched: false);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", [candidate],
             baseline: token, baselineAssessmentIds: [parse]);
@@ -126,9 +126,9 @@ public sealed class ReviewReadinessParityTests : IDisposable
         for (var i = 0; i < 20; i++)
         {
             var invocation = new BatchInvocationEvidence("invocation-" + i, "source", "sha256:source", "sha256:parser",
-                "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
+                "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1);
             var correctness = Record(fixture, null, token, "cat", AssessmentKinds.Correctness, invocation);
-            var parse = Record(fixture, null, token, "cat", AssessmentKinds.ParseTime, invocation);
+            var parse = Record(fixture, null, token, "cat", AssessmentKinds.Coverage, invocation);
             var jobId = "holding-trial-" + i;
             ids.Add(jobId);
             fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", jobId, [], baseline: token, baselineAssessmentIds: [parse]);
@@ -150,7 +150,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             Assert.InRange(Count(), 10, 12);
             var lastIdentity = new BaselineSemanticIdentity(token.ProjectIdentity, "sha256:" + 0.ToString("x64"), token.ProjectionVersion);
             Assert.NotNull(bindings.Find(lastIdentity, AssessmentKinds.Correctness));
-            Assert.NotNull(bindings.Find(lastIdentity, AssessmentKinds.ParseTime));
+            Assert.NotNull(bindings.Find(lastIdentity, AssessmentKinds.Coverage));
             jobs.DeleteArchived(ids[0]);
         }
         else if (release == "purge")
@@ -198,7 +198,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             OutcomeDigest: "sha256:" + new string('b', 64), SemanticDigest: "sha256:" + new string('c', 64),
             GrammarSourceSha256: "sha256:" + new string('d', 64), ModelFingerprint: "model", Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words, null, null, []) { Invocation = invocation }));
+            Material: new AssessmentRecordMaterial.Words(words) { Invocation = invocation }));
         return id;
     }
 
@@ -218,10 +218,10 @@ public sealed class ReviewReadinessParityTests : IDisposable
         {
             var run = runs[index];
             var invocation = new BatchInvocationEvidence("before-invocation-" + index, "source", "sha256:source",
-                "sha256:parser", "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
+                "sha256:parser", "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1);
             var runToken = run.Bound ? old : token;
             var correctness = RecordRun(fixture, null, runToken, RegressionChecker.RequiredKind, invocation, run.Words);
-            var parse = RecordRun(fixture, null, runToken, AssessmentKinds.ParseTime, invocation, run.Words);
+            var parse = RecordRun(fixture, null, runToken, AssessmentKinds.Coverage, invocation, run.Words);
             if (run.Bound)
             {
                 bindings.Bind(correctness, token.SemanticIdentity);
@@ -312,10 +312,10 @@ public sealed class ReviewReadinessParityTests : IDisposable
         var old = new BaselineToken(token.ProjectIdentity, "sha256:" + new string('b', 64), token.ProjectionVersion,
             token.CapturedUtc, token.BundleDigest);
         var invocation = new BatchInvocationEvidence("before-invocation", "source", "sha256:source", "sha256:parser",
-            "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1, false);
+            "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1);
         var correctness = Record(fixture, null, old, "cat", RegressionChecker.RequiredKind, invocation);
         new AssessmentRepository(fixture.Database).PromoteToCurrent(correctness);
-        var parse = Record(fixture, null, old, "cat", AssessmentKinds.ParseTime, invocation);
+        var parse = Record(fixture, null, old, "cat", AssessmentKinds.Coverage, invocation);
         if (reuse)
         {
             var bindings = new BeforeAssessmentBindingRepository(fixture.Database);
@@ -505,7 +505,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             proposals.SaveRevision(new ProposalRevisionRecord(judgment.ProposalId, digest, json,
                 "proposed", null, null, null));
             var before = fixture.RecordPinnedAssessmentPair(new TrialsTests.SavedProposal(judgment.ProposalId, json, digest),
-                "trial-after", AssessmentKinds.ParseTime);
+                "trial-after", AssessmentKinds.Coverage);
             fixture.CreateJob(json, "2026-09-24T11:00:00Z", "trial", ["trial-after"], effects: effects,
                 baselineAssessmentIds: [before]);
             Bind(fixture, judgment.ProposalId, mismatched: scenario.EndsWith("mismatch", StringComparison.Ordinal));
@@ -597,7 +597,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             ModelFingerprint: "model",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word(word, matched)], null, null, [])
+            Material: new AssessmentRecordMaterial.Words([CorrectnessFixture.Word(word, matched)])
                 { Invocation = invocation }));
         return id;
     }

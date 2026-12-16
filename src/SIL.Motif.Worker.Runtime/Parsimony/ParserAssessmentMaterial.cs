@@ -36,7 +36,7 @@ internal static class ParserAssessmentMaterial
             if (invocation is null || string.IsNullOrWhiteSpace(invocation.SourcePath))
                 throw new InvalidDataException(
                     $"Parser Assessment '{assessmentId}' has no retained candidate source; rerun its Trial.");
-            using (StatsCacheLock.AcquireForFile(invocation.SourcePath, cancellationToken))
+            using (AssessmentRunLock.AcquireForFile(invocation.SourcePath, cancellationToken))
                 AssessmentSourceArtifactStore.Verify(invocation.SourcePath, invocation.SourceBytesSha256);
             var next = new ParserAssessmentSourceArtifact(invocation.SourcePath, invocation.SourceBytesSha256);
             if (artifact is not null && artifact.SourceBytesSha256 != next.SourceBytesSha256)
@@ -80,7 +80,7 @@ internal static class ParserAssessmentMaterial
             if (recordedToken != baselineToken)
                 throw new InvalidDataException(
                     $"Parser Assessment '{assessmentId}' does not match the candidate Baseline.");
-            if (assessment.Assessor != "pangloss" || assessment.Kind != AssessmentKinds.ParseTime ||
+            if (assessment.Assessor != "pangloss" || assessment.Kind != AssessmentKinds.Coverage ||
                 assessment.ProposalId?.Value != proposalId || assessment.ProposalIntentDigest != proposalIntentDigest)
                 throw new InvalidDataException(
                     $"Parser Assessment '{assessmentId}' does not match the candidate Proposal.");

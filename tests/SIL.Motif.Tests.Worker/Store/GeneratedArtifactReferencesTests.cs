@@ -53,7 +53,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
         var token = NewBaseline('a');
         var invocation = new BatchInvocationEvidence("invocation-one", "/private/run/source.fwdata",
             Digest('1'), Digest('2'), "/private/run/words.txt", Digest('3'), "/private/run/result.tsv",
-            Digest('4'), "/private/run/stderr.txt", Digest('5'), null, ParserWorkLimit.Default, 2, false)
+            Digest('4'), "/private/run/stderr.txt", Digest('5'), null, ParserWorkLimit.Default, 2)
         {
             AnalysesPath = "/private/run/analyses.jsonl",
             AnalysesSha256 = Digest('6'),
@@ -182,7 +182,6 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
         var predecessor = NewAssessment("assessment-predecessor", token, invocation.InvocationId, null);
         var current = NewAssessment("assessment-current", token, invocation.InvocationId, predecessor);
         var correctness = NewAssessment("assessment-correctness", token, invocation.InvocationId, null);
-        var timing = NewAssessment("assessment-timing", token, invocation.InvocationId, null);
 
         using (var connection = database.OpenConnection())
         using (var transaction = connection.BeginTransaction())
@@ -191,11 +190,8 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
             InsertAssessment(connection, transaction, predecessor);
             InsertAssessment(connection, transaction, current);
             InsertAssessment(connection, transaction, correctness);
-            InsertAssessment(connection, transaction, timing);
             Execute(connection, transaction, "UPDATE Assessments SET Kind='Correctness' WHERE AssessmentId=$id;",
                 ("$id", correctness.Id));
-            Execute(connection, transaction, "UPDATE Assessments SET Kind='ObjectTiming' WHERE AssessmentId=$id;",
-                ("$id", timing.Id));
             Execute(connection, transaction, "UPDATE MotifMetadata SET CurrentAssessmentId=$id WHERE Id=1;",
                 ("$id", current.Id));
             Execute(connection, transaction,
@@ -211,7 +207,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
                 ("$digest", Digest('c')), ("$invocation", invocation.InvocationId));
             foreach (var (kind, assessment) in new[]
                      {
-                         ("ParseTime", current), ("Correctness", correctness), ("ObjectTiming", timing),
+                         ("Coverage", current), ("Correctness", correctness),
                      })
                 Execute(connection, transaction,
                     "INSERT INTO RetainedInvocationMembers (InvocationId, Kind, AssessmentId) VALUES " +
@@ -223,9 +219,9 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
 
         Assert.Contains(references.References, reference => reference.Target == current.Id && reference.Reason == "current-assessment");
         Assert.Contains(references.References, reference => reference.Target == correctness.Id && reference.Reason == "assessment-pin");
-        Assert.Contains(references.References, reference => reference.Target == timing.Id && reference.Reason == "retained-invocation-member");
+        Assert.Contains(references.References, reference => reference.Target == correctness.Id && reference.Reason == "retained-invocation-member");
         Assert.Contains(references.References, reference => reference.Target == predecessor.Id && reference.Reason == "replacement-lineage");
-        Assert.Equal(4, references.References.Count(reference => reference.Reason == "assessment-history"));
+        Assert.Equal(3, references.References.Count(reference => reference.Reason == "assessment-history"));
         Assert.True(references.FamilyCompleteness.Single(item => item.Family == ArtifactReferenceFamily.Assessments).IsComplete);
         Assert.True(references.InvocationProvenance.Single().HasAssessment);
     }
@@ -1559,7 +1555,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
     private static BatchInvocationEvidence NewInvocation(string id, string sourcePath) =>
         new(id, sourcePath, Digest('1'), Digest('2'), "/private/run/words.txt", Digest('3'),
             "/private/run/result.tsv", Digest('4'), "/private/run/stderr.txt", Digest('5'), null,
-            ParserWorkLimit.Default, 2, false);
+            ParserWorkLimit.Default, 2);
 
     private static AssessmentFixture NewAssessment(string id, BaselineToken token, string? invocationId,
         AssessmentFixture? replacement) => new(id, token, invocationId, replacement?.Id);
@@ -1572,7 +1568,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
             "GrammarSourceSha256, SavedUtc, Assessor, Kind, ScopeJson, ScopeDigest, TokeniserName, " +
             "TokeniserVersion, BaselineToken, InvocationId, ReplacesAssessmentId, SubjectKind) " +
             "VALUES ($id, 'selection', '[]', $selection, $source, '2026-01-01T00:00:00Z', 'pangloss', " +
-            "'ParseTime', '{}', $scope, 'none', '1', $baseline, $invocation, $replacement, 'words');",
+            "'Coverage', '{}', $scope, 'none', '1', $baseline, $invocation, $replacement, 'words');",
             ("$id", assessment.Id), ("$selection", Digest('7')), ("$source", Digest('8')),
             ("$scope", Digest('9')), ("$baseline", JsonSerializer.Serialize(assessment.Baseline, MotifJson.CreateOptions())),
             ("$invocation", assessment.InvocationId), ("$replacement", assessment.ReplacementId));

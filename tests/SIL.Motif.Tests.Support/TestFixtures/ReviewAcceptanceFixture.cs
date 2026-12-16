@@ -185,12 +185,12 @@ public sealed class ReviewAcceptanceFixture : IDisposable
                 ReviewBaselines: [new ReviewBaselinePartition("ws", ["work"], ["assessment/work-before"])], ReviewCounterSemantics: 1);
             var selection = SIL.Motif.Host.Corpus.Selection.Create("work", ["work"]);
             var invocation = new SIL.Motif.Host.PanGloss.BatchInvocationEvidence("parser", "source", "source-hash", "parser-hash", "words", "words-hash",
-                "tsv", "tsv-hash", "stderr", "stderr-hash", null, new SIL.Motif.Contract.Assess.ParserWorkLimit(200), 1, true);
+                "tsv", "tsv-hash", "stderr", "stderr-hash", null, new SIL.Motif.Contract.Assess.ParserWorkLimit(200), 1);
             var repository = new AssessmentRepository(database);
             var evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "work", 0, false, false, false, [], []);
-            void Assessment(string id, long work) => repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "ParseTime", "{}", "scope",
+            void Assessment(string id, long work) => repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(selection, "none", "1"), JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null,
-                "grammar", null, null, null, new AssessmentRecordMaterial.Words([new AssessedWord("work", "analysed", []) { ParserWork = work, Morphology = evidence }], null, null, [], invocation)));
+                "grammar", null, null, null, new AssessmentRecordMaterial.Words([new AssessedWord("work", "analysed", []) { ParserWork = work, Morphology = evidence }], invocation)));
             Assessment("assessment/work-before", 100);
             Assessment("assessment/work-after", afterWork);
             var resultJson = JsonSerializer.Serialize(new { reviewCounterSemantics = 1, reviewAfter = new[] {

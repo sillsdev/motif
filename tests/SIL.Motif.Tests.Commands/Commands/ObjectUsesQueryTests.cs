@@ -61,30 +61,12 @@ public sealed class ObjectUsesQueryTests
     ];
 
     [Fact]
-    public void APartiallySuppliedTimingAddressIsNeverFilledFromAnotherObject()
-    {
-        var reference = new ObjectUseRef { TimingKey = "missing", AllomorphId = "form" };
-        var facts = new ObjectFacts { TimingKey = new TraceTimingKey("morph_rule", "another") };
-        Assert.Equal(reference, ObjectUsesQuery.WithTimingKey(reference, facts));
-    }
-
-    [Fact]
     public void SharedMorphemesCompareTuplesRatherThanConcatenatedOpaqueKeys()
     {
         var first = A with { AllomorphId = "a/b", GrammaticalInfoId = "c" };
         var second = A with { AllomorphId = "a", GrammaticalInfoId = "b/c" };
         var words = new[] { Lost("one", first), Lost("two", second) };
         Assert.Empty(ObjectUsesQuery.SharedBy(words, ["one", "two"]));
-    }
-
-    [Fact]
-    public void StructuralTimingKeysAreNotCanonicalizedEvenWhenTheyLookLikeGuids()
-    {
-        const string key = "aaaaaaaa-0000-0000-0000-000000000001";
-        var timings = new[] { new AssessmentObjectTiming("phon_rule", "{" + key + "}", "structural",
-            "analysis", "Same label", "walikata", 1, null, 1) };
-        Assert.Empty(ObjectUsesQuery.RanIn(LostCell, timings,
-            ObjectUseRef.ForTimingKey(new TraceTimingKey("phon_rule", key) { IdentityQuality = "structural" })).Words);
     }
 
     [Fact]
@@ -135,7 +117,6 @@ public sealed class ObjectUsesQueryTests
         Assert.Equal(["walikata", "anakata", "wamekata", "tulikata"], uses.Words.Select(word => word.Row.Word));
         Assert.Equal([("Lost", WordRowTone.Problem, 3), ("Kept", WordRowTone.Fine, 1)],
             uses.ByMeaning.Select(meaning => (meaning.Meaning, meaning.Tone, meaning.Words)));
-        Assert.All(uses.Words, word => Assert.Null(word.ElapsedNs));
     }
 
     [Fact]
@@ -184,90 +165,9 @@ public sealed class ObjectUsesQueryTests
     }
 
     [Fact]
-    public void ARulesWordsComeFromTheStoredTimingsByKey()
-    {
-        var harmonyKey = "6f1d2c3b-0000-4000-8000-000000000001";
-        var timings = new[]
-        {
-            Timing("phon_rule", harmonyKey, "Vowel harmony", "walikata", 4, 100_000),
-            Timing("phon_rule", harmonyKey, "Vowel harmony", "walikata", 2, 50_000, "synthesis"),
-            Timing("phon_rule", harmonyKey.ToUpperInvariant(), "Vowel harmony", "anakata", 1, null),
-            Timing("phon_rule", "6f1d2c3b-0000-4000-8000-000000000002", "Vowel harmony", "wamekata", 9, 900_000),
-            Timing("morph_rule", harmonyKey, "Vowel harmony", "hatujaona", 3, 300_000),
-            Timing("phon_rule", harmonyKey, "Vowel harmony", "hamjafika", 0, 0),
-            Timing("phon_rule", harmonyKey, "Vowel harmony", "not-in-the-selection", 5, 500_000),
-        };
-
-        var ran = ObjectUsesQuery.RanIn(LostCell, timings, new ObjectUseRef { TimingKind = "phon_rule", TimingKey = harmonyKey });
-
-        Assert.Equal([("walikata", 6, 150_000L), ("anakata", 1, (long?)null)],
-            ran.Words.Select(word => (word.Row.Word, word.Calls, word.ElapsedNs)));
-        Assert.Equal([("Lost", WordRowTone.Problem, 2)], ran.ByMeaning.Select(meaning => (meaning.Meaning, meaning.Tone, meaning.Words)));
-    }
-
-    [Fact]
-    public void RanInRequiresRecordedPositiveExecutionEvidenceAndMarksPartialCallCounts()
-    {
-        var words = new[] { LostCell[0] with { Word = "unrecorded" }, LostCell[1] with { Word = "zero" },
-            LostCell[2] with { Word = "counted" }, LostCell[3] with { Word = "partial" },
-            LostCell[4] with { Word = "timed-zero" } };
-        var timings = new[]
-        {
-            Timing("phon_rule", "rule", "Rule", "unrecorded", null, null),
-            Timing("phon_rule", "rule", "Rule", "zero", 0, 0),
-            Timing("phon_rule", "rule", "Rule", "counted", 5, 100),
-            Timing("phon_rule", "rule", "Rule", "partial", 3, 100),
-            Timing("phon_rule", "rule", "Rule", "partial", null, 50, "synthesis"),
-            Timing("phon_rule", "rule", "Rule", "timed-zero", 0, 100),
-        };
-
-        var ran = ObjectUsesQuery.RanIn(words, timings,
-            new ObjectUseRef { TimingKind = "phon_rule", TimingKey = "rule" });
-        var counted = ran.Words.Single(word => word.Row.Word == "counted");
-        var partial = ran.Words.Single(word => word.Row.Word == "partial");
-        var timedZero = ran.Words.Single(word => word.Row.Word == "timed-zero");
-        var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var countedJson = JsonSerializer.SerializeToElement(counted, jsonOptions);
-
-        Assert.Equal(["counted", "partial", "timed-zero"], ran.Words.Select(word => word.Row.Word));
-        Assert.Equal(5, counted.Calls);
-        Assert.True(countedJson.TryGetProperty("callsArePartial", out var countedPartial));
-        Assert.False(countedPartial.GetBoolean());
-        Assert.Equal(3, partial.Calls);
-        Assert.True(JsonSerializer.SerializeToElement(partial, jsonOptions).GetProperty("callsArePartial").GetBoolean());
-        Assert.Equal(0, timedZero.Calls);
-        Assert.False(JsonSerializer.SerializeToElement(timedZero, jsonOptions).GetProperty("callsArePartial").GetBoolean());
-    }
-
-    [Fact]
-    public void RanInSumsParserWorkOverDirectionsAndLeavesThemUnknownWhenAnyDirectionHasNone()
-    {
-        var words = new[] { LostCell[0] with { Word = "both" }, LostCell[1] with { Word = "one-missing" } };
-        var timings = new[]
-        {
-            Timing("phon_rule", "rule", "Rule", "both", 2, 100) with { ParserWork = 700 },
-            Timing("phon_rule", "rule", "Rule", "both", 1, 50, "synthesis") with { ParserWork = 300 },
-            Timing("phon_rule", "rule", "Rule", "one-missing", 2, 100) with { ParserWork = 700 },
-            Timing("phon_rule", "rule", "Rule", "one-missing", 1, 50, "synthesis"),
-        };
-
-        var ran = ObjectUsesQuery.RanIn(words, timings, new ObjectUseRef { TimingKind = "phon_rule", TimingKey = "rule" });
-
-        Assert.Equal([("both", (long?)1000), ("one-missing", null)],
-            ran.Words.Select(word => (word.Row.Word, word.ParserWork)));
-    }
-
-    [Fact]
-    public void ARefWithoutATimingKeyRanInNothingItCanName()
-    {
-        Assert.Null(ObjectUsesQuery.Read(LostCell, [], ObjectUseRef.ForMorpheme(Kat), null).RanIn);
-        Assert.Null(ObjectUsesQuery.Read(LostCell, [], new ObjectUseRef { TimingKind = "phon_rule", TimingKey = "x" }, null).Uses);
-    }
-
-    [Fact]
     public void ReadAnswersBothQuestionsAndNamesTheWordsTheAssessmentDoesNotHold()
     {
-        var response = ObjectUsesQuery.Read(LostCell, [], ObjectUseRef.ForMorpheme(Kat),
+        var response = ObjectUsesQuery.Read(LostCell, ObjectUseRef.ForMorpheme(Kat),
             ["walikata", "anakata", " mtoto "]);
 
         Assert.Equal(ObjectUseRef.ForMorpheme(Kat), response.Ref);
@@ -288,7 +188,4 @@ public sealed class ObjectUsesQueryTests
         Assert.Equal(3, ObjectUsesQuery.UsesOf(LostCell, reference with { Label = "other", Gloss = "other" }).Words.Count);
     }
 
-    private static AssessmentObjectTiming Timing(string kind, string key, string label, string word, int? attempts,
-        long? elapsedNs, string direction = "analysis") =>
-        new(kind, key, "authored", direction, label, word, attempts, null, elapsedNs);
 }

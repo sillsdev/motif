@@ -571,7 +571,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
-            Kind: AssessmentKind.ParseTime.ToStoredKind(),
+            Kind: AssessmentKind.Coverage.ToStoredKind(),
             ScopeJson: "{}",
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(selection, "whitespace-and-punctuation", "1"),
@@ -582,7 +582,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
             ModelFingerprint: "test-model",
             Pipeline: "test",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words, null, null, []),
+            Material: new AssessmentRecordMaterial.Words(words),
             SavedUtc: "2026-09-28T12:00:00Z"
         ));
     }

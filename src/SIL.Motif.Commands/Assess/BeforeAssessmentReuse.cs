@@ -53,8 +53,8 @@ internal static class BeforeAssessmentReuse
             var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
             var assessments = new AssessmentRepository(database);
             var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity,
-                AssessmentKind.ParseTime.ToStoredKind());
-            var candidates = assessments.ListRecentBaselineHeaders(AssessmentKind.ParseTime.ToStoredKind(), 50).ToList();
+                AssessmentKind.Coverage.ToStoredKind());
+            var candidates = assessments.ListRecentBaselineHeaders(AssessmentKind.Coverage.ToStoredKind(), 50).ToList();
             // Apply-bound evidence leads: reuse needs the limit of the evidence it will take.
             if (bound is not null && assessments.GetHeader(bound) is { } promoted)
             {
@@ -118,8 +118,8 @@ internal static class BeforeAssessmentReuse
             var expected = ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(cache,
                 ApprovedMorphologyReader.FormsOf(scope.ParsedWords)));
             var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity,
-                AssessmentKind.ParseTime.ToStoredKind());
-            var candidates = assessments.ListRecentBaselineHeaders(AssessmentKind.ParseTime.ToStoredKind(), 50).ToList();
+                AssessmentKind.Coverage.ToStoredKind());
+            var candidates = assessments.ListRecentBaselineHeaders(AssessmentKind.Coverage.ToStoredKind(), 50).ToList();
             if (bound is not null && assessments.GetHeader(bound) is { } promoted)
             {
                 candidates.RemoveAll(item => item.AssessmentId == bound);
@@ -155,7 +155,7 @@ internal static class BeforeAssessmentReuse
                 var invocation = record.Invocation!;
                 var stored = ScopeCodec.ReadTrial(record.ScopeJson, "reuse");
                 var collected = stored.Collect.Count == 0
-                    ? new[] { AssessmentKind.ParseTime, AssessmentKind.ObjectTiming, AssessmentKind.Correctness }
+                    ? new[] { AssessmentKind.Coverage, AssessmentKind.Correctness }
                     : stored.Collect;
                 if (!stored.Words.SequenceEqual(scope.WordForms, StringComparer.Ordinal) ||
                     !collected.ToHashSet().SetEquals(scope.Collect))
@@ -170,8 +170,7 @@ internal static class BeforeAssessmentReuse
                     !Matches(invocation.AnalysesPath, invocation.AnalysesSha256) ||
                     ((invocation.ImportedSnapshotPath is null) != (invocation.ImportedSnapshotSha256 is null)) ||
                     (invocation.ImportedSnapshotPath is not null &&
-                        !Matches(invocation.ImportedSnapshotPath, invocation.ImportedSnapshotSha256)) ||
-                    (record.CachePath is not null && !Matches(record.CachePath, record.CacheDigest)))
+                        !Matches(invocation.ImportedSnapshotPath, invocation.ImportedSnapshotSha256)))
                 {
                     if (isBound || closest is null) closest = "a stored evidence file is missing or changed";
                     continue;
@@ -183,14 +182,6 @@ internal static class BeforeAssessmentReuse
                 {
                     if (isBound || closest is null) closest = "a stored word timed out, was capped or is missing";
                     continue;
-                }
-                if (scope.Collect.Contains(AssessmentKind.ObjectTiming))
-                {
-                    var timing = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.ObjectTiming)
-                        .FirstOrDefault(item => item.Selection.Sha256 == selection.Sha256 &&
-                            item.Selection.Words.SequenceEqual(selection.Words, StringComparer.Ordinal));
-                    if (timing is null || !Matches(timing.CachePath, timing.CacheDigest)) continue;
-                    PanGlossBatchStatisticsReader.ReadWords(timing.CachePath!, scope.ParsedWords);
                 }
                 if (scope.Collect.Contains(AssessmentKind.Correctness))
                 {
@@ -220,7 +211,7 @@ internal static class BeforeAssessmentReuse
     }
 
     /// <summary>Earlier evidence that serves some of a Trial's before words, so only the rest need parsing.</summary>
-    /// <param name="AssessmentIds">The earlier assessments (ParseTime and its same-run kinds) that serve the words.</param>
+    /// <param name="AssessmentIds">The earlier assessments (Coverage and its same-run kinds) that serve the words.</param>
     /// <param name="ServedWords">The parsed word rows (wordforms and their lowercase forms) the evidence serves.</param>
     internal sealed record PartialReuse(IReadOnlyList<string> AssessmentIds, IReadOnlySet<string> ServedWords);
 
@@ -241,8 +232,8 @@ internal static class BeforeAssessmentReuse
             var version = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true).Version;
             if (version == "unavailable") return null;
             var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity,
-                AssessmentKind.ParseTime.ToStoredKind());
-            var candidates = assessments.ListRecentBaselineHeaders(AssessmentKind.ParseTime.ToStoredKind(), 50).ToList();
+                AssessmentKind.Coverage.ToStoredKind());
+            var candidates = assessments.ListRecentBaselineHeaders(AssessmentKind.Coverage.ToStoredKind(), 50).ToList();
             if (bound is not null && assessments.GetHeader(bound) is { } promoted)
             {
                 candidates.RemoveAll(item => item.AssessmentId == bound);
@@ -260,11 +251,11 @@ internal static class BeforeAssessmentReuse
                 if (HeaderRefusal(record, parserHash, version, cache, scope, null, null) is not null) continue;
                 var stored = ScopeCodec.ReadTrial(record.ScopeJson, "reuse");
                 var collected = stored.Collect.Count == 0
-                    ? new[] { AssessmentKind.ParseTime, AssessmentKind.ObjectTiming, AssessmentKind.Correctness }
+                    ? new[] { AssessmentKind.Coverage, AssessmentKind.Correctness }
                     : stored.Collect;
                 if (!collected.ToHashSet().SetEquals(scope.Collect)) continue;
                 var invocation = record.Invocation!;
-                if (!EvidenceIntact(record, invocation)) continue;
+                if (!EvidenceIntact(invocation)) continue;
                 var detail = assessments.GetSelected(record.AssessmentId);
                 if (detail.Words is null) continue;
                 // The stored digest covers the run's own rows, so the current approvals are read over those same words.
@@ -275,15 +266,6 @@ internal static class BeforeAssessmentReuse
                 var served = detail.Words.Where(word => !word.IsIncomplete && wanted.Contains(word.Word))
                     .Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
                 var ids = new List<string> { record.AssessmentId };
-                if (scope.Collect.Contains(AssessmentKind.ObjectTiming))
-                {
-                    var timing = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.ObjectTiming)
-                        .FirstOrDefault(item => item.Selection.Sha256 == record.Selection.Sha256);
-                    if (timing is null || !Matches(timing.CachePath, timing.CacheDigest)) continue;
-                    // The statistics cache holds every word the run parsed, so it is read against that whole list.
-                    PanGlossBatchStatisticsReader.ReadWords(timing.CachePath!, detail.Words.Select(word => word.Word).ToArray());
-                    ids.Add(timing.AssessmentId);
-                }
                 if (scope.Collect.Contains(AssessmentKind.Correctness))
                 {
                     var sibling = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.Correctness)
@@ -307,15 +289,14 @@ internal static class BeforeAssessmentReuse
         return best;
     }
 
-    private static bool EvidenceIntact(AssessmentRecord record, BatchInvocationEvidence invocation) =>
+    private static bool EvidenceIntact(BatchInvocationEvidence invocation) =>
         MatchesSource(invocation.SourcePath, invocation.SourceBytesSha256) &&
         Matches(invocation.WordsPath, invocation.WordsSha256) &&
         Matches(invocation.TsvPath, invocation.TsvSha256) &&
         Matches(invocation.StandardErrorPath, invocation.StandardErrorSha256) &&
         Matches(invocation.AnalysesPath, invocation.AnalysesSha256) &&
         (invocation.ImportedSnapshotPath is null) == (invocation.ImportedSnapshotSha256 is null) &&
-        (invocation.ImportedSnapshotPath is null || Matches(invocation.ImportedSnapshotPath, invocation.ImportedSnapshotSha256)) &&
-        (record.CachePath is null || Matches(record.CachePath, record.CacheDigest));
+        (invocation.ImportedSnapshotPath is null || Matches(invocation.ImportedSnapshotPath, invocation.ImportedSnapshotSha256));
 
     /// <summary>Why the header alone rules a candidate out; null when it qualifies.</summary>
     private static string? HeaderRefusal(AssessmentRecord record, string parserHash, string version, LcmCache cache,
@@ -331,8 +312,6 @@ internal static class BeforeAssessmentReuse
         if (expected is not null && scope.Collect.Contains(AssessmentKind.Correctness) &&
             invocation.ApprovedExpectationsSha256 != expected)
             return "used different approved expectations";
-        if (invocation.CollectStatistics != scope.Collect.Contains(AssessmentKind.ObjectTiming))
-            return "collected different statistics";
         if (invocation.PerWordParserWorkLimit != scope.PerWordParserWorkLimit)
             return "used a different parser work limit";
         if (!ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs,

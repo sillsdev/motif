@@ -37,14 +37,14 @@ public static class ProjectHistoryQuery
                 entries.Add(new ProjectHistoryEntry(baseline.PublishedUtc, ProjectHistoryKind.Baseline, "Baseline captured."));
 
             var assessments = new AssessmentRepository(database);
-            foreach (var run in assessments.ListBaselineAssessments(AssessmentKind.ParseTime.ToStoredKind()))
+            foreach (var run in assessments.ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()))
                 entries.Add(BuildAssessmentEntry(run));
 
             return CommandOutcome<ProjectHistoryResponse>.Success(
                 new ProjectHistoryResponse(entries.OrderByDescending(entry => entry.At).ToList()));
         });
 
-    // One assess run always records exactly one ParseTime row, so this never double-counts its other kinds.
+    // One assess run always records exactly one Coverage row, so this never double-counts its other kinds.
     private static ProjectHistoryEntry BuildAssessmentEntry(AssessmentRecord run)
     {
         var at = DateTimeOffset.ParseExact(run.SavedUtc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);

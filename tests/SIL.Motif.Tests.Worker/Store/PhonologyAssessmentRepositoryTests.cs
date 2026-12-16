@@ -87,9 +87,9 @@ public sealed class PhonologyAssessmentRepositoryTests : IDisposable
             repository.Record(Unavailable("unavailable", revision));
             repository.Record(phonology with
             {
-                AssessmentId = "words", Kind = "ParseTime", ScopeJson = "{}",
+                AssessmentId = "words", Kind = "Coverage", ScopeJson = "{}",
                 Subject = new AssessmentSubject.Words(SIL.Motif.Host.Corpus.Selection.Create("Words", ["word"]), "none", "1"),
-                Material = new AssessmentRecordMaterial.Words([], null, null, []),
+                Material = new AssessmentRecordMaterial.Words([]),
             });
             using var connection = database.OpenConnection();
             using var command = connection.CreateCommand();
@@ -171,9 +171,9 @@ public sealed class PhonologyAssessmentRepositoryTests : IDisposable
         var revision = new PhonologyExampleSetRepository(database).Save("Set", [first, second], null, null);
         var record = Record("invalid", revision, [Row(first), Row(second)]);
         var repository = new AssessmentRepository(database);
-        Assert.Throws<ArgumentException>(() => repository.Record(record with { Kind = "ParseTime" }));
+        Assert.Throws<ArgumentException>(() => repository.Record(record with { Kind = "Coverage" }));
         Assert.Throws<ArgumentException>(() => repository.Record(record with
-            { Material = new AssessmentRecordMaterial.Words([], null, null, []) }));
+            { Material = new AssessmentRecordMaterial.Words([]) }));
         Assert.Throws<ArgumentException>(() => repository.Record(record with
             { ScopeJson = ScopeCodec.Write(new StoredScope.PhonologyExamples(revision.Revision, new PhonologyLimits(1, 1))) }));
         Assert.Throws<ArgumentException>(() => repository.Record(Record("invalid", revision, [Row(second), Row(first)])));
@@ -194,9 +194,9 @@ public sealed class PhonologyAssessmentRepositoryTests : IDisposable
         var phonology = Record("phonology", revision, [Row(example)]);
         var words = phonology with
         {
-            AssessmentId = "words", Kind = "ParseTime", ScopeJson = "{}",
+            AssessmentId = "words", Kind = "Coverage", ScopeJson = "{}",
             Subject = new AssessmentSubject.Words(SIL.Motif.Host.Corpus.Selection.Create("Words", ["word"]), "none", "1"),
-            Material = new AssessmentRecordMaterial.Words([], null, null, []),
+            Material = new AssessmentRecordMaterial.Words([]),
         };
         var repository = new AssessmentRepository(database);
         repository.Record(words);

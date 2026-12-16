@@ -31,7 +31,6 @@ public sealed class PanGlossParserTests
         Assert.Equal(parserWorkLimit, result.Analysis.PerWordParserWorkLimit);
         Assert.Equal(["warning: one thing"], result.Analysis.Warnings);
         var request = Assert.IsType<PanGlossRequest.Batch>(Assert.Single(invoker.Requests).Request);
-        Assert.Null(request.StatsCachePath);
         Assert.Equal(parserWorkLimit, request.PerWordParserWorkLimit);
     }
 

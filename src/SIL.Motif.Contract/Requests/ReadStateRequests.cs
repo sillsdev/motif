@@ -13,7 +13,7 @@ public sealed record WordReadStateRequest(
     IReadOnlyList<OccurrenceAnchor>? Occurrences = null,
     bool? IsRead = null)
 {
-    /// <summary>The ParseTime Assessments represented by the window, including its displayed reruns.</summary>
+    /// <summary>The Coverage Assessments represented by the window, including its displayed reruns.</summary>
     public IReadOnlyList<string>? AssessmentIds { get; init; }
 
     /// <summary>The evidence identity that must still be current before changing Read marks.</summary>

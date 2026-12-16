@@ -205,8 +205,8 @@ A positive example needs an analysis; entries, forms and MSAs linked in its para
 analysis by their own or their entry's GUID. A negative example needs none. Links to rules, categories or
 templates do not make claims that morpheme rows can test.
 
-Use each word's newest conclusive `analysed` or `no-analysis` outcome among the newest 25 ParseTime,
-Correctness or ObjectTiming word Assessments. Timed-out, capped and skipped rows are inconclusive, so an
+Use each word's newest conclusive `analysed` or `no-analysis` outcome among the newest 25 Coverage
+or Correctness word Assessments. Timed-out, capped and skipped rows are inconclusive, so an
 older conclusive row may answer. With none, report **unverified** and ask the next Trial to include it.
 The saved table of a query block (D2) is computed text, so no example is read from it. The token convention above is for prose examples. An example that needs its morphemes and glosses shown is
 written as the interlinear block of D10, whose word line is read as a positive example here and whose other lines

@@ -54,8 +54,7 @@ public static class CommandTextRenderer
                 value is TrialReviewResult review ? JsonSerializer.Serialize(review, ReviewJson.Options) :
                 value is AssessCommandResponse assessment ? AssessSummary.Full(assessment).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
                 value is TrialRecord trial ? AssessSummary.Trial(trial).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
-                value is TimingResponse timing ? TimingPresentation.Timing(timing).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
-                value is OverviewResponse overview ? TimingPresentation.Overview(overview).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
+                value is OverviewResponse overview ? OverviewPresentation.Overview(overview).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
                 value is ParsimonyReportResponse or ParsimonyReportSetResponse ? ParsimonyReportJson.Serialize(value) :
                 ProjectionJson.Serialize(value)) +
                 Environment.NewLine);
@@ -121,14 +120,12 @@ public static class CommandTextRenderer
             TrialReviewResult r => TrialReviewTextRenderer.Render(r),
             ReviewNumbersResponse r => RenderReviewNumbers(r),
             MeasurePendingResult r => RenderReviewNumbers(r.Numbers),
-            CompareResponse r => RenderCompare(r),
             JobEnqueuedResponse r => r.JobId + Environment.NewLine,
             JobStatusResponse r => RenderJobStatus(r),
             JobQueueListResponse r => RenderJobQueueList(r),
             JobAssessmentsResponse r => RenderJobAssessments(r),
             BaselineCaptureResponse r => RenderBaselineCaptured(r),
             AssessCommandResponse r => RenderAssessed(r),
-            StatsCommandResponse r => RenderStats(r),
             DefaultSelectionResponse r => RenderDefaultSelection(r),
             ProjectInitializationResponse r => RenderProjectInitialization(r),
             ProjectTagResponse r => "Project tag: " + r.Tag + Environment.NewLine,
@@ -150,13 +147,11 @@ public static class CommandTextRenderer
             GrammarCheckResponse r => RenderGrammarCheck(r),
             WarningsResponse r => RenderWarnings(r),
             ProposalDifferenceProduceResponse r => RenderProposalDifference(r),
-            TimingResponse r => WithReceipt(TimingTextRenderer.RenderTiming(r), r.Out),
             ActivitySummary r => RenderActivity(r),
             ObjectUsesResponse r => RenderUses(r),
             InspectResponse r => RenderInspect(r),
             WordTraceResponse r => RenderTrace(r),
             RejectionTraceResponse r => RenderRejectionTrace(r),
-            WordWorkResponse r => WordWorkTextRenderer.Render(r),
             WhyNotResponse r => WhyNotRenderer.Render(r),
             WhyLostResponse r => WhyLostRenderer.Render(r),
             FormsExplainResponse r => FormsExplainMarkdown.Render(r),
@@ -1524,14 +1519,6 @@ public static class CommandTextRenderer
         _ => throw new ArgumentOutOfRangeException(nameof(numbers), numbers.Comparability, null),
     }) + Environment.NewLine;
 
-    private static string RenderCompare(CompareResponse response)
-    {
-        var text = new StringBuilder();
-        text.AppendLine("Comparison " + response.AssessmentId);
-        text.Append(response.Text);
-        return text.ToString();
-    }
-
     private static string RenderJobStatus(JobStatusResponse response)
     {
         var text = new StringBuilder();
@@ -1629,7 +1616,6 @@ public static class CommandTextRenderer
             text.AppendLine($"  {word!["word"]}: {word["outcome"]}" +
                 (word["reading"] is { } reading ? " (" + reading + ")" : string.Empty) +
                 (word["stoppedBy"] is { } stoppedBy ? ", stopped by " + stoppedBy : string.Empty));
-        text.AppendLine("Parser work comparison unavailable: no paired Assessment was selected.");
         if (page["nextCursor"] is { } next)
             text.AppendLine($"More: motif assess <project> --summary --cursor {next}");
         return new CommandResult(0, text.ToString());
@@ -1679,10 +1665,6 @@ public static class CommandTextRenderer
         }
         return text.ToString();
     }
-
-    // Human-mode dispatch always asks for text output, so response.Text is always populated here.
-    private static string RenderStats(StatsCommandResponse response) =>
-        (response.TrialScope is { } scope ? $"Scope: {scope}\n" : string.Empty) + (response.Text ?? string.Empty);
 
     private static string RenderDefaultSelection(DefaultSelectionResponse response) =>
         RenderDefaultOnly(response) + RenderParsimonySelection(response.ParsimonySelection);
@@ -1816,7 +1798,6 @@ public static class CommandTextRenderer
         text.AppendLine($"           rejected analyses rebuilt {response.Accuracy.RejectedAnalysesRebuilt:N0}  " +
             $"rejected words matched {response.Accuracy.RejectedWordsInMatchCell:N0}/{response.Accuracy.RejectedWordCount:N0}  " +
             $"candidates confirmed {response.Accuracy.CandidatesConfirmed:N0}/{response.Accuracy.CandidateWordCount:N0}");
-        TimingTextRenderer.AppendOverviewSpeed(text, response.Timing);
         if (response.Warnings is not null)
             text.AppendLine($"Warnings   {response.Warnings.Count?.ToString("N0") ?? "unknown"} findings " +
                 $"({CountLabel(response.Warnings.ErrorCount, "error", "errors")}, " +
@@ -2421,7 +2402,6 @@ public static class CommandTextRenderer
             $"({CountLabel(response.ErrorCount, "error", "errors")}, {CountLabel(response.WarningCount, "warning", "warnings")}, " +
             $"{response.InformationCount:N0} information)");
         text.AppendLine(CheckedInventory(response.CheckedLexemeCount, response.CheckedRuleCount));
-        if (response.ObjectTimingDetail is { IsComplete: false, Description: { } detail }) text.AppendLine(detail);
         foreach (var advisory in response.Advisories)
             text.AppendLine($"Advisory: {advisory.Message}");
         if (response.YourWords is { } touched)
@@ -2576,7 +2556,6 @@ public static class CommandTextRenderer
             $"({CountLabel(errorCount, "error", "errors")}, {CountLabel(warningCount, "warning", "warnings")}, " +
             $"{informationCount:N0} information)");
         text.AppendLine(CheckedInventory(response.CheckedLexemeCount, response.CheckedRuleCount));
-        if (response.ObjectTimingDetail is { IsComplete: false, Description: { } detail }) text.AppendLine(detail);
         foreach (var advisory in response.Advisories)
             text.AppendLine($"Advisory: {advisory.Message}");
         if (response.MultiReadingTypes is { } multi) AppendMultiReadingTypes(text, multi);
@@ -2606,13 +2585,10 @@ public static class CommandTextRenderer
         text.AppendLine(name is null ? $"Uses ({response.AssessmentId})" : $"Uses of {name} ({response.AssessmentId})");
         if (response.IsStale)
             text.AppendLine("  Warning: FieldWorks has changed since the current Baseline.");
-        if (response.ObjectTimingDetail is { IsComplete: false, Description: { } detail }) text.AppendLine("  " + detail);
         if (response.Facts is { } facts)
             AppendFacts(text, facts);
         if (response.Uses is { } uses)
             AppendUseWords(text, "Your words that use it", uses);
-        if (response.RanIn is { } ranIn)
-            AppendUseWords(text, "Words it ran in", ranIn);
         if (response.Shared is { } shared)
         {
             text.AppendLine(shared.Count == 0 ? "  These words share no morpheme." : "  What these words share:");
@@ -2645,7 +2621,6 @@ public static class CommandTextRenderer
             text.AppendLine("  Warning: FieldWorks has changed since the current Baseline.");
         if (Section(text, "In FieldWorks", response.Facts) is { } facts) AppendFacts(text, facts);
         if (Section(text, "Your words that use it", response.Uses) is { } uses) AppendUseWords(text, "Your words that use it", uses);
-        if (Section(text, "Words it ran in", response.RanIn) is { } ranIn) AppendUseWords(text, "Words it ran in", ranIn);
         if (Section(text, "Warnings that name it", response.Warnings) is { } warnings)
         {
             text.AppendLine($"  Warnings that name it: {warnings.Count:N0}");
@@ -2698,11 +2673,7 @@ public static class CommandTextRenderer
             " (" + string.Join(", ", words.ByMeaning.Select(meaning => $"{meaning.Meaning} {meaning.Words:N0}")) + ")"));
         foreach (var word in words.Words)
         {
-            var timing = word.Calls is null && word.ElapsedNs is null && word.ParserWork is null ? "" :
-                $", {CountLabel(word.Calls, "call", "calls")}, " +
-                (word.ParserWork is { } work ? $"{work:N0} parser work, " : "parser work not recorded, ") +
-                (word.ElapsedNs is { } ns ? "time on this computer: " + (ns / 1_000_000d).ToString("N3", CultureInfo.CurrentCulture) + " ms" : "time on this computer not recorded");
-            text.AppendLine($"    {word.Row.Word}: {word.Row.Meaning}{timing}");
+            text.AppendLine($"    {word.Row.Word}: {word.Row.Meaning}");
             if (word.Row.MeaningDetail.Length > 0) text.AppendLine("      " + word.Row.MeaningDetail);
         }
         if (words.NotCountingDisapproved > 0)

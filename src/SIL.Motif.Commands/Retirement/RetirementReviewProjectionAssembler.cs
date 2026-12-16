@@ -28,7 +28,7 @@ namespace SIL.Motif.Commands.Retirement;
 
 internal static class RetirementReviewProjectionAssembler
 {
-    private const string ParseTime = "ParseTime";
+    private const string Coverage = "Coverage";
 
     internal static RetirementProposalReviewProjection? Build(MotifDatabase database, DraftDocument draft,
         Proposal proposal, DryRunProjection dryRun, JobRecord dryRunJob, JobRecord candidateJob,
@@ -215,7 +215,7 @@ internal static class RetirementReviewProjectionAssembler
         {
             var recordedBaseline = JsonSerializer.Deserialize<BaselineToken>(item.BaselineToken, MotifJson.CreateOptions());
             if (recordedBaseline != evidence.Candidate.BaselineToken || item.Assessor != "pangloss" ||
-                item.Kind != ParseTime || item.ProposalId?.Value != evidence.Candidate.ProposalId ||
+                item.Kind != Coverage || item.ProposalId?.Value != evidence.Candidate.ProposalId ||
                 item.ProposalIntentDigest != evidence.Candidate.ProposalIntentDigest || item.Invocation is null ||
                 item.Invocation.SourceBytesSha256 != evidence.Candidate.CandidateSourceSha256 ||
                 item.GrammarSourceSha256 != item.Invocation.SourceBytesSha256)
@@ -235,7 +235,7 @@ internal static class RetirementReviewProjectionAssembler
             unavailable.Add("The after parser partitions contain ambiguous word spellings.");
             return null;
         }
-        var matchingBefore = repository.ListBaselineAssessments(ParseTime).Where(candidate =>
+        var matchingBefore = repository.ListBaselineAssessments(Coverage).Where(candidate =>
                 candidate.BaselineToken == first.BaselineToken && candidate.Assessor == first.Assessor &&
                 candidate.Selection.Words.Order(StringComparer.Ordinal).SequenceEqual(words.Order(StringComparer.Ordinal)) &&
                 candidate.TokeniserName == first.TokeniserName && candidate.TokeniserVersion == first.TokeniserVersion &&
@@ -244,7 +244,6 @@ internal static class RetirementReviewProjectionAssembler
                 AssessmentSearchCaps.Match(beforeInvocation.PerWordParserWorkLimit,
                     first.Invocation.PerWordParserWorkLimit) &&
                 beforeInvocation.Threads == first.Invocation.Threads &&
-                beforeInvocation.CollectStatistics == first.Invocation.CollectStatistics &&
                 beforeInvocation.SourceBytesSha256 == evidence.Candidate.BaselineSourceSha256 &&
                 candidate.GrammarSourceSha256 == beforeInvocation.SourceBytesSha256)
             .ToArray();

@@ -37,16 +37,11 @@ public sealed class SnapshotBatchRealParserTests(PristineProjectFixture pristine
 
         await Run(new PanGlossRequest.Import(project, snapshot));
         string[] words = [SeededProject.FirstForm, SeededProject.SecondForm, "zzzz"];
-        var sourceBatch = await Run(new PanGlossRequest.Batch(project, words, null,
-            StatsCachePath: Path.Combine(root, "source-stats.sqlite"))
+        var sourceBatch = await Run(new PanGlossRequest.Batch(project, words, null)
             { CollectAnalyses = true, ThreadCount = 1 });
         var artifacts = Path.Combine(root, "batch");
-        var statistics = Path.Combine(artifacts, "stats.sqlite");
-        var manifest = Path.Combine(artifacts, "stats-manifest.json");
-        var snapshotBatch = await Run(new PanGlossRequest.Batch(snapshot, words, null,
-            StatsCachePath: statistics,
-            ArtifactDirectory: artifacts)
-            { CollectAnalyses = true, ThreadCount = 1, StatsManifestPath = manifest });
+        var snapshotBatch = await Run(new PanGlossRequest.Batch(snapshot, words, null, ArtifactDirectory: artifacts)
+            { CollectAnalyses = true, ThreadCount = 1 });
         using var batchLease = snapshotBatch.ArtifactLease;
         var evidence = Assert.IsType<BatchInvocationEvidence>(snapshotBatch.BatchEvidence);
 
@@ -57,28 +52,18 @@ public sealed class SnapshotBatchRealParserTests(PristineProjectFixture pristine
         Assert.Equal(AnalysisResults(sourceBatch.MorphologyOutput!), AnalysisResults(snapshotBatch.MorphologyOutput!));
         Assert.Contains(pristine.Seed.FirstLexemeFormId.ToString("D"), snapshotBatch.MorphologyOutput!);
         Assert.Contains(pristine.Seed.SecondLexemeFormId.ToString("D"), snapshotBatch.MorphologyOutput!);
-        Assert.True(File.Exists(manifest));
 
         var context = JsonSerializer.Serialize(new
         {
             schema = "pangloss.facts-context", schemaVersion = 1, baselineToken = new { token = "snapshot-batch" },
             inputKind = "baseline", dryRunDigest = (string?)null,
         });
-        foreach (var includeStatistics in new[] { false, true })
-        {
-            var sourceFacts = await Run(new PanGlossRequest.Facts(snapshot, context,
-                StatsCachePath: includeStatistics ? statistics : null,
-                StatsManifestPath: includeStatistics ? manifest : null, Light: true));
-            using var sourceLease = sourceFacts.FactsArtifactLease;
-            var snapshotFacts = await Run(new PanGlossRequest.Facts(evidence.SourcePath, context,
-                StatsCachePath: includeStatistics ? statistics : null,
-                StatsManifestPath: includeStatistics ? manifest : null, Light: true));
-            using var snapshotLease = snapshotFacts.FactsArtifactLease;
-            Assert.Equal(sourceFacts.Facts!.ModelFingerprint, snapshotFacts.Facts!.ModelFingerprint);
-            var rows = ReadFacts(snapshotFacts.Facts.Path);
-            Assert.Equal(ReadFacts(sourceFacts.Facts.Path), rows);
-            if (includeStatistics) Assert.Contains(rows, row => row.StartsWith("stats_word:", StringComparison.Ordinal));
-        }
+        var sourceFacts = await Run(new PanGlossRequest.Facts(snapshot, context, Light: true));
+        using var sourceLease = sourceFacts.FactsArtifactLease;
+        var snapshotFacts = await Run(new PanGlossRequest.Facts(evidence.SourcePath, context, Light: true));
+        using var snapshotLease = snapshotFacts.FactsArtifactLease;
+        Assert.Equal(sourceFacts.Facts!.ModelFingerprint, snapshotFacts.Facts!.ModelFingerprint);
+        Assert.Equal(ReadFacts(sourceFacts.Facts.Path), ReadFacts(snapshotFacts.Facts.Path));
     }
 
     private static string[] ParseResults(string tsv) => tsv.Split('\n', StringSplitOptions.RemoveEmptyEntries)

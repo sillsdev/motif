@@ -56,7 +56,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         var (_, trial) = RunPair(NewRequest());
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
         var before = new AssessmentRepository(database).Get(assess.Value!.Measurements
-            .First(item => item.Kind == "ParseTime").AssessmentId);
+            .First(item => item.Kind == "Coverage").AssessmentId);
         AssertLimits(before, trial, new ParserWorkLimit(5000), 2500);
     }
 
@@ -438,7 +438,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         Assert.True(BatchCount() > batches);
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
         var measured = new AssessmentRepository(database).Get(assess.Value!.Measurements
-            .First(item => item.Kind == "ParseTime").AssessmentId);
+            .First(item => item.Kind == "Coverage").AssessmentId);
         Assert.NotEqual(settled.AssessmentId, measured.AssessmentId);
         Assert.True(Assert.Single(measured.Words!).IsIncomplete);
     }
@@ -606,7 +606,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         Assert.NotNull(trial.BaselineAssessmentIds);
         var repository = new AssessmentRepository(database);
         var before = Assert.Single(trial.BaselineAssessmentIds.Select(repository.Get),
-            assessment => assessment.Kind == "ParseTime");
+            assessment => assessment.Kind == "Coverage");
         Assert.Contains(SeededProject.FirstForm, before.Selection.Words);
         Assert.NotNull(before.Invocation);
         return (before, trial);

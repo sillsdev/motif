@@ -1,6 +1,6 @@
 # Measuring a grammar
 
-These commands answer different questions. `grammar check` asks PanGloss to inspect the whole grammar and stores findings for the current [Baseline](term:baseline). It does not parse selected words. `assess` parses a Selection and records one or more [Assessments](term:assessment). `overview` reads stored summaries; `stats` queries statistics from a stored run.
+These commands answer different questions. `grammar check` asks PanGloss to inspect the whole grammar and stores findings for the current [Baseline](term:baseline). It does not parse selected words. `assess` parses a Selection and records one or more [Assessments](term:assessment). `overview` reads stored summaries.
 
 Capture a Baseline explicitly with [baseline capture](cmd:baseline%20capture) when you want to name that step:
 
@@ -8,12 +8,11 @@ Capture a Baseline explicitly with [baseline capture](cmd:baseline%20capture) wh
 motif baseline capture --project "C:\Projects\Sena.fwdata" --json
 ```
 
-Then use [assess](cmd:assess) to measure the saved Default Selection, or name a source such as all wordforms. Read stored summaries with [overview](cmd:overview) and query statistics by replaying the retained parser evidence and cache for a stored Assessment with [stats](cmd:stats):
+Then use [assess](cmd:assess) to measure the saved Default Selection, or name a source such as all wordforms. Read stored summaries with [overview](cmd:overview):
 
 ```powershell
 motif assess "C:\Projects\Sena.fwdata" --all-wordforms --json
 motif overview --project "C:\Projects\Sena.fwdata" --json
-motif stats "C:\Projects\Sena.fwdata" --json
 ```
 
 `assess` is synchronous in the current CLI. If you give no Selection flags, it uses the saved Default Selection. Other supported sources include `--texts <guid,guid>`, `--words <file>`, and retry options such as `--retry-failed --retry-source-assessment <id>`. The command ensures a Baseline exists if needed.
@@ -27,7 +26,7 @@ The successful `assess --json` response includes the invocation identifier and t
   "measurements": [
     {
       "assessmentId": "<assessment-id>",
-      "kind": "ObjectTiming",
+      "kind": "Coverage",
       "invocationId": "<invocation-id>"
     }
   ]

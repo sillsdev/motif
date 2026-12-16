@@ -204,7 +204,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
                 workerRoot, parserPath, onProgress: null, cancellationToken: CancellationToken.None);
             Assert.True(assessment.Succeeded, assessment.Refusal?.Message);
             assessmentIds = assessment.Value!.Measurements
-                .Where(item => item.Kind == AssessmentKind.ParseTime.ToStoredKind())
+                .Where(item => item.Kind == AssessmentKind.Coverage.ToStoredKind())
                 .Select(item => item.AssessmentId).ToArray();
             Assert.Single(assessmentIds);
         }

@@ -18,8 +18,8 @@ public sealed class TrialsAfterReleaseTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "root/old", "ParseTime");
-        fixture.RecordAssessment(proposal, "root/new", "ParseTime");
+        fixture.RecordAssessment(proposal, "root/old", "Coverage");
+        fixture.RecordAssessment(proposal, "root/new", "Coverage");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/old", ["root/old"]);
         var latest = fixture.CreateJob(proposal.Json, "2026-09-24T12:00:00Z", "trial/new", ["root/new"]);
         Release(fixture, "root/old");
@@ -39,8 +39,8 @@ public sealed class TrialsAfterReleaseTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "root/old", "ParseTime");
-        fixture.RecordAssessment(proposal, "root/new", "ParseTime");
+        fixture.RecordAssessment(proposal, "root/old", "Coverage");
+        fixture.RecordAssessment(proposal, "root/new", "Coverage");
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial/old", ["root/old"]);
         fixture.CreateJob(proposal.Json, "2026-09-24T12:00:00Z", "trial/new", ["root/new"]);
         Release(fixture, "root/new");

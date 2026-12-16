@@ -189,7 +189,7 @@ public sealed class BaselineCaptureCommandTests : IDisposable
                 "{}", "sha256:scope", new SIL.Motif.Host.Assess.AssessmentSubject.Words(
                     SIL.Motif.Host.Corpus.Selection.Create("Default", ["one"]), "whitespace", "1"),
                 JsonSerializer.Serialize(outcome.Value!.Token), null, null, "sha256:grammar",
-                null, null, null, new AssessmentRecordMaterial.Words([], null, null, [])));
+                null, null, null, new AssessmentRecordMaterial.Words([])));
             assessments.PromoteToCurrent("recent-results");
         }
         Assert.Equal("Results available", Assert.Single(KnownProjectsQuery.List(root)).StateText);

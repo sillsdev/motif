@@ -15,8 +15,8 @@ public sealed class MachineScopeTests
     [RequiresLinuxFact]
     public void EveryLockNameIsTheOneEarlierBuildsDerived()
     {
-        Assert.Equal("Global\\Motif.StatsCache.634EFB45D2A63FC7A3A662377264D1765A8EDEF8190215ABF6F8B686B1941A17",
-            MachineScope.LockName(LockKind.StatsCache, "/data/p/run1"));
+        Assert.Equal("Global\\Motif.AssessmentRun.634EFB45D2A63FC7A3A662377264D1765A8EDEF8190215ABF6F8B686B1941A17",
+            MachineScope.LockName(LockKind.AssessmentRun, "/data/p/run1"));
         Assert.Equal("Global\\Motif.AssessmentSources.39025A80D0F895ADEA9448CBDAE0F0714A20D18618CECA74DC62CBC1C369F326",
             MachineScope.LockName(LockKind.AssessmentSources, "/data/p/assessment-sources"));
         Assert.Equal("Global\\Motif.ParseLease.21a3a02f62b05e95de2180cfcbade79329bc128f160989c17125aab3c1b0125b",

@@ -435,7 +435,7 @@ public sealed class AgentChangesArgvTests : IDisposable
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
-            Kind: AssessmentKind.ParseTime.ToStoredKind(),
+            Kind: AssessmentKind.Coverage.ToStoredKind(),
             ScopeJson: "{}",
             ScopeDigest: "sha256:cli-scope",
             Subject: new AssessmentSubject.Words(selection, "whitespace-and-punctuation", "1"),
@@ -446,7 +446,7 @@ public sealed class AgentChangesArgvTests : IDisposable
             ModelFingerprint: "cli-test",
             Pipeline: "cli-test",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([assessedWord], null, null, []),
+            Material: new AssessmentRecordMaterial.Words([assessedWord]),
             SavedUtc: "2026-09-28T12:00:00Z"
         ));
     }

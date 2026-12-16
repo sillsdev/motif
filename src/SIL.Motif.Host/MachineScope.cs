@@ -123,7 +123,7 @@ public static class MachineScope
         var name = LockName(kind, key, detail);
         return kind switch
         {
-            LockKind.StatsCache or LockKind.ParseLease or LockKind.JobExecution or LockKind.ProjectStartup
+            LockKind.AssessmentRun or LockKind.ParseLease or LockKind.JobExecution or LockKind.ProjectStartup
                 or LockKind.ProjectStartupOpening or LockKind.ProjectStartupIndexing => WorkerMutexOwner.ForTransientRoot(name),
             LockKind.ReviewInputs or LockKind.ReviewReading or LockKind.TrialScratch => WorkerMutexOwner.ForRoot(name),
             LockKind.AssessmentSources => new WorkerMutexOwner(name, machineWide: true, access),
@@ -139,7 +139,7 @@ public static class MachineScope
     {
         LockKind.WritingSystemRepository =>
             "Motif.SerializedGlobalWritingSystemRepository." + Sha256Upper(HostPaths.Key(key)),
-        LockKind.StatsCache => "Global\\Motif.StatsCache." + Sha256Upper(FoldCase(Path.GetFullPath(key))),
+        LockKind.AssessmentRun => "Global\\Motif.AssessmentRun." + Sha256Upper(FoldCase(Path.GetFullPath(key))),
         LockKind.AssessmentSources => "Global\\Motif.AssessmentSources." + Sha256Upper(FoldCase(Path.GetFullPath(key))),
         LockKind.ParseLease => "Global\\Motif.ParseLease." + Sha256Lower(ParseLeasePath(key)),
         LockKind.ReviewInputs => "Global\\Motif.ReviewInputs." + Sha256Lower(FoldCase(Path.GetFullPath(key))),
@@ -226,7 +226,7 @@ internal enum LockKind
     WritingSystemRepository,
 
     /// <summary>One Assessment invocation directory's lease.</summary>
-    StatsCache,
+    AssessmentRun,
 
     /// <summary>The shared-reader or exclusive-collector lock on a managed folder of Assessment sources.</summary>
     AssessmentSources,

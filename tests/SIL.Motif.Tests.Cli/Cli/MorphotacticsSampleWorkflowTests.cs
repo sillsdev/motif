@@ -67,7 +67,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             var before = await RunAsync(runner, "assess", projectPath, "--words", wordsPath, "--json");
             Assert.True(before.ExitCode == 0, before.Error + Environment.NewLine + before.Output);
             var beforeResponse = ProjectionJson.Deserialize<AssessCommandResponse>(before.Output)!;
-            var beforeId = beforeResponse.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
+            var beforeId = beforeResponse.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
 
             var created = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion,
                 "morphotactics-sample", "Repair one slot and template order"));
@@ -124,7 +124,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 var repository = new AssessmentRepository(database);
                 var afterId = trialResult.GetProperty("assessmentIds").EnumerateArray()
                     .Select(value => value.GetString()!)
-                    .Single(id => repository.Get(id).Kind == AssessmentKind.ParseTime.ToStoredKind());
+                    .Single(id => repository.Get(id).Kind == AssessmentKind.Coverage.ToStoredKind());
                 var beforeRecord = repository.Get(beforeId);
                 var afterRecord = repository.Get(afterId);
                 Assert.NotEqual(beforeRecord.GrammarSourceSha256, afterRecord.GrammarSourceSha256);
@@ -212,7 +212,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             var before = await RunAsync(runner, "assess", projectPath, "--words", wordsPath, "--json");
             Assert.True(before.ExitCode == 0, before.Error + Environment.NewLine + before.Output);
             var beforeResponse = ProjectionJson.Deserialize<AssessCommandResponse>(before.Output)!;
-            var beforeId = beforeResponse.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
+            var beforeId = beforeResponse.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
 
             const string draft = "author-affix-slot";
             var created = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion,
@@ -262,7 +262,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 var repository = new AssessmentRepository(database);
                 var afterId = trialResult.GetProperty("assessmentIds").EnumerateArray()
                     .Select(value => value.GetString()!)
-                    .Single(id => repository.Get(id).Kind == AssessmentKind.ParseTime.ToStoredKind());
+                    .Single(id => repository.Get(id).Kind == AssessmentKind.Coverage.ToStoredKind());
                 var changes = ReadChanges(repository.Get(beforeId).Words!, repository.Get(afterId).Words!);
                 output.WriteLine($"PanGloss {Path.GetFileName(parser)}: {words.Length} bounded Trial words; " +
                     $"{changes.Count} words changed parser readings.");
@@ -361,7 +361,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             var before = await RunAsync(runner, "assess", projectPath, "--words", wordsPath, "--json");
             Assert.True(before.ExitCode == 0, before.Error + Environment.NewLine + before.Output);
             var beforeResponse = ProjectionJson.Deserialize<AssessCommandResponse>(before.Output)!;
-            var beforeId = beforeResponse.Measurements.Single(item => item.Kind == "ParseTime").AssessmentId;
+            var beforeId = beforeResponse.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
 
             const string draft = "author-alternative-template";
             var createdDraft = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion,
@@ -412,7 +412,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 var repository = new AssessmentRepository(database);
                 var afterId = result.GetProperty("assessmentIds").EnumerateArray()
                     .Select(value => value.GetString()!)
-                    .Single(id => repository.Get(id).Kind == AssessmentKind.ParseTime.ToStoredKind());
+                    .Single(id => repository.Get(id).Kind == AssessmentKind.Coverage.ToStoredKind());
                 var changes = ReadChanges(repository.Get(beforeId).Words!, repository.Get(afterId).Words!);
                 output.WriteLine($"PanGloss {Path.GetFileName(parser)}: {words.Length} bounded Trial words; " +
                     $"{changes.Count} words changed parser readings.");

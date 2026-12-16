@@ -83,7 +83,7 @@ internal static class ExpectedContextRepository
             root = evidence.Origin == "explicit" && evidence.RootAssessmentId is { } namedRoot
                 ? repository.GetHeader(connection, transaction, namedRoot)
                 : repository.FindLatestBaselineAssessmentHeader(connection, transaction,
-                    AssessmentKind.ParseTime.ToStoredKind(), BaselineTokenJson(expected), selectionSha,
+                    AssessmentKind.Coverage.ToStoredKind(), BaselineTokenJson(expected), selectionSha,
                     evidence.DeclarationName ?? string.Empty);
             if (root is not null && !MatchesNamedRoot(root, expected)) return false;
             if (root is not null && (root.Selection.Sha256 != selectionSha || !root.Selection.HashMatchesStoredWords()))
@@ -92,7 +92,7 @@ internal static class ExpectedContextRepository
             if (root is not null)
             {
                 var candidates = new AssessmentRepository(database).ReadReplacementHeaders(connection, transaction,
-                    AssessmentKind.ParseTime.ToStoredKind(), BaselineTokenJson(expected), root.AssessmentId);
+                    AssessmentKind.Coverage.ToStoredKind(), BaselineTokenJson(expected), root.AssessmentId);
                 var sourceWords = root.Selection.Words.ToHashSet(StringComparer.Ordinal);
                 replacements = candidates.Where(candidate =>
                         string.CompareOrdinal(candidate.SavedUtc, root.SavedUtc) > 0 &&
@@ -126,14 +126,14 @@ internal static class ExpectedContextRepository
 
     internal static bool MatchesNamedRoot(AssessmentRecord root, ExpectedContext expected) =>
         expected.SelectionEvidence is { } evidence && root.ProposalId is null &&
-        root.Kind == AssessmentKind.ParseTime.ToStoredKind() && root.ReplacesAssessmentId is null &&
+        root.Kind == AssessmentKind.Coverage.ToStoredKind() && root.ReplacesAssessmentId is null &&
         root.BaselineToken == BaselineTokenJson(expected) &&
         root.Selection.Name == (evidence.DeclarationName ?? string.Empty) &&
         root.Selection.Sha256 == evidence.AssessmentSelectionSha256 && root.Selection.HashMatchesStoredWords();
 
     internal static bool MatchesTrialRoot(AssessmentRecord root, string proposalId, string intentDigest,
         string baselineToken) => root.ProposalId?.Value == proposalId &&
-        root.ProposalIntentDigest == intentDigest && root.Kind == AssessmentKind.ParseTime.ToStoredKind() &&
+        root.ProposalIntentDigest == intentDigest && root.Kind == AssessmentKind.Coverage.ToStoredKind() &&
         root.ReplacesAssessmentId is null && root.BaselineToken == baselineToken &&
         root.Selection.HashMatchesStoredWords();
 
@@ -146,13 +146,12 @@ internal static class ExpectedContextRepository
         command.CommandText = """
             SELECT AssessmentId, Kind FROM Assessments
             WHERE ProposalId IS NULL AND BaselineToken = $baseline AND InvocationId = $invocation
-                AND Kind IN ($correctness, $timing)
+                AND Kind = $correctness
             ORDER BY SavedUtc, AssessmentId;
             """;
         command.Parameters.AddWithValue("$baseline", BaselineTokenJson(expected));
         command.Parameters.AddWithValue("$invocation", invocationId);
         command.Parameters.AddWithValue("$correctness", AssessmentKind.Correctness.ToStoredKind());
-        command.Parameters.AddWithValue("$timing", AssessmentKind.ObjectTiming.ToStoredKind());
         RepositoryReadCounters.QueryExecuted();
         var latest = new Dictionary<string, string>(StringComparer.Ordinal);
         using var reader = command.ExecuteReader();

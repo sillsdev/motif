@@ -106,9 +106,9 @@ public sealed class PostApplyLockTests(PristineProjectFixture pristine) : IDispo
         var repository = new AssessmentRepository(database);
         var selection = SIL.Motif.Host.Corpus.Selection.Create("w", ["w"]);
         foreach (var id in new[] { "assessment/a", "assessment/b" })
-            repository.Record(new NewAssessmentRecord(id, null, null, "test", "ParseTime", "{}", "scope",
+            repository.Record(new NewAssessmentRecord(id, null, null, "test", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(selection, "none", "1"), "{}", null, null, "grammar", null, null, null,
-                new AssessmentRecordMaterial.Words([new AssessedWord("w", "analysed", [])], null, null, [])));
+                new AssessmentRecordMaterial.Words([new AssessedWord("w", "analysed", [])])));
         using (var connection = database.OpenConnection())
         using (var trigger = connection.CreateCommand())
         {

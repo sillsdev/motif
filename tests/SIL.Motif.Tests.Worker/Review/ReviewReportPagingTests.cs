@@ -153,20 +153,6 @@ public sealed class ReviewReportPagingTests : IDisposable
         Assert.Throws<ReviewDetailUnavailableException>(() => _repository.ReadPage(Request(id) with { Section = "parsimony" }));
     }
 
-    [Fact]
-    public async Task ParserWorkRuleChangesRoundTripThroughFullReportPages()
-    {
-        var row = new RuleWorkRow("morph_rule", "rule-id", "authored", null, "Rule", "paired", 25, null);
-        var publication = Publication("rule-work") with
-        {
-            AvailableSections = ["parser-work"], SectionItems = SectionRows(new ReviewSectionItem("parser-work", row))
-        };
-        var id = await _repository.PublishAsync(publication, Cases(Sample(0, 0)), CancellationToken.None);
-        var page = _repository.ReadPage(Request(id) with { Section = "parser-work" });
-        Assert.Equal(25, Assert.IsType<RuleWorkRow>(Assert.Single(page.Items)).PercentChange);
-        Assert.DoesNotContain("parserWork", JsonSerializer.Serialize(page, ReviewJson.Options), StringComparison.OrdinalIgnoreCase);
-    }
-
     private static async IAsyncEnumerable<ReviewSectionItem> SectionRows(params ReviewSectionItem[] items)
     {
         foreach (var item in items) { yield return item; await Task.Yield(); }
@@ -559,7 +545,7 @@ public sealed class ReviewReportPagingTests : IDisposable
         Subject: new AssessmentSubject.Words(Selection.Create("selection", ["sample"]), "whitespace", "1"),
         BaselineToken: "{}", OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
         GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
-        DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words([], null, null, []), SavedUtc: null);
+        DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words([]), SavedUtc: null);
 
     private static ReviewCaseDelta Case(string key) => new(key, key, key, "ws", false, false, false, [], [], [], []);
     private static async IAsyncEnumerable<ReviewCaseDelta> Cases(params ReviewCaseDelta[] cases)

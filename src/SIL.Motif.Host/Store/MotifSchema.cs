@@ -19,7 +19,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 92;
+    public const int CurrentSchema = 93;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -154,7 +154,7 @@ public static class MotifSchema
             "ParsedAnalyses", "AssessmentPins", "Proposals", "ProposalRevisions",
             "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures",
             "Receipts", "Reports", "Jobs", "JobPayloads", "Baselines", "RetainedInvocations",
-            "RetainedInvocationMembers", "NamedSelections", "CorpusWordOpinions", "DefaultSelection", "ParsimonySelection", "AssessmentObjectTimings",
+            "RetainedInvocationMembers", "NamedSelections", "CorpusWordOpinions", "DefaultSelection", "ParsimonySelection",
             "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits", "ReviewMarks",
             "ReadOccurrences", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
             "ParsimonyFrozenViews", "ParsimonyReaderLeases", "ParsimonyBuildClaims", "CurrentParsimonyBundles",
@@ -601,7 +601,6 @@ public static class MotifSchema
             new("RetainedInvocations", "InvocationId", "InvocationId", "NO ACTION", "NO ACTION", "NONE")],
         "DefaultSelection" or "ParsimonySelection" =>
             [new("NamedSelections", "SelectionName", "SelectionName", "NO ACTION", "NO ACTION", "NONE")],
-        "AssessmentObjectTimings" => [new("Assessments", "AssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE")],
         "BaselineSummaries" => [new("Baselines", "ProjectKey", "ProjectKey", "NO ACTION", "NO ACTION", "NONE")],
         "BaselineTextWords" => [new("Baselines", "ProjectKey", "ProjectKey", "NO ACTION", "NO ACTION", "NONE")],
         "BaselineTextWordforms" => [new("Baselines", "ProjectKey", "ProjectKey", "NO ACTION", "NO ACTION", "NONE")],
@@ -750,19 +749,17 @@ public static class MotifSchema
             C("SavedUtc", "TEXT", true), C("ProposalId", "TEXT"), C("ProposalIntentDigest", "TEXT"),
             C("Assessor", "TEXT", true), C("Kind", "TEXT", true), C("ScopeJson", "TEXT", true),
             C("ScopeDigest", "TEXT", true), C("TokeniserName", "TEXT"), C("TokeniserVersion", "TEXT"),
-            C("BaselineToken", "TEXT", true), C("CachePath", "TEXT"), C("CacheDigest", "TEXT"), C("InvocationId", "TEXT"), C("ReplacesAssessmentId", "TEXT"), C("SubjectKind", "TEXT", true), C("SubjectJson", "TEXT")],
+            C("BaselineToken", "TEXT", true), C("InvocationId", "TEXT"), C("ReplacesAssessmentId", "TEXT"), C("SubjectKind", "TEXT", true), C("SubjectJson", "TEXT")],
         "AssessmentWordPayloads" => [C("Hash", "BLOB", true, 1), C("Payload", "BLOB", true)],
         "AssessmentWordSetBindings" => [C("AssessmentId", "TEXT", true, 1), C("OwnerAssessmentId", "TEXT", true)],
         "AssessedWords" =>
         [C("AssessedWordId", "INTEGER", false, 1), C("AssessmentId", "TEXT", true), C("OrdinalIndex", "INTEGER", true),
-            C("Word", "TEXT", true), C("Outcome", "TEXT", true), C("ElapsedMs", "INTEGER"), C("ElapsedNs", "INTEGER"),
+            C("Word", "TEXT", true), C("Outcome", "TEXT", true), C("ElapsedMs", "INTEGER"),
             C("RawSignature", "TEXT"),
             C("MorphologyJson", "BLOB"), C("CorrectnessJson", "BLOB"), C("ProjectStanding", "TEXT"),
             C("OccurrenceCount", "INTEGER"), C("ReadingGradesJson", "BLOB"), C("AnalysisComparisonJson", "BLOB"), C("MissedApprovedCount", "INTEGER"),
             C("MissedApprovedJson", "BLOB"), C("IsIncomplete", "INTEGER", true, defaultValue: "0"),
-            C("Attempts", "INTEGER"), C("Passes", "INTEGER"), C("ParserWork", "INTEGER"), C("LowercaseOf", "TEXT")],
-        "AssessmentObjectTimings" => [C("AssessmentId", "TEXT", true, 1), C("Detail", "BLOB", true),
-            C("Evidence", "BLOB")],
+            C("Attempts", "INTEGER"), C("ParserWork", "INTEGER"), C("LowercaseOf", "TEXT")],
         "BaselineSummaries" => [C("ProjectKey", "TEXT", false, 1), C("SummaryJson", "TEXT", true)],
         "BaselineTextWords" => [C("ProjectKey", "TEXT", true, 1), C("TextId", "TEXT", true, 2),
             C("BundleDigest", "TEXT", true), C("TextJson", "TEXT", true)],
@@ -1436,8 +1433,6 @@ public static class MotifSchema
             TokeniserName TEXT NULL,
             TokeniserVersion TEXT NULL,
             BaselineToken TEXT NOT NULL,
-            CachePath TEXT NULL,
-            CacheDigest TEXT NULL,
             InvocationId TEXT NULL REFERENCES AssessmentInvocations(InvocationId),
             ReplacesAssessmentId TEXT NULL REFERENCES Assessments(AssessmentId),
             SubjectKind TEXT NOT NULL CHECK (SubjectKind IN ('words', 'phonologyExamples')),
@@ -1448,7 +1443,7 @@ public static class MotifSchema
                 OR (SubjectKind = 'phonologyExamples' AND Kind = 'PhonologyExamples' AND SubjectJson IS NOT NULL
                 AND SelectionName IS NULL AND SelectionWordsJson IS NULL AND SelectionSha256 IS NULL
                 AND SelectionProvenanceJson IS NULL AND TokeniserName IS NULL AND TokeniserVersion IS NULL
-                AND CachePath IS NULL AND CacheDigest IS NULL AND InvocationId IS NULL AND ReplacesAssessmentId IS NULL
+                AND InvocationId IS NULL AND ReplacesAssessmentId IS NULL
                 AND ProposalIntentDigest IS NULL AND OutcomeDigest IS NULL AND SemanticDigest IS NULL
                 AND ModelFingerprint IS NULL AND Pipeline IS NULL AND DiagnosticCount IS NULL))
         );
@@ -1473,7 +1468,6 @@ public static class MotifSchema
             Word TEXT NOT NULL,
             Outcome TEXT NOT NULL,
             ElapsedMs INTEGER NULL,
-            ElapsedNs INTEGER NULL,
             RawSignature TEXT NULL,
             MorphologyJson BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
             CorrectnessJson BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
@@ -1485,7 +1479,6 @@ public static class MotifSchema
             MissedApprovedJson BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
             IsIncomplete INTEGER NOT NULL DEFAULT 0 CHECK (IsIncomplete IN (0, 1)),
             Attempts INTEGER NULL,
-            Passes INTEGER NULL,
             ParserWork INTEGER NULL,
             LowercaseOf TEXT NULL
         );
@@ -1507,12 +1500,6 @@ public static class MotifSchema
             IdentityDigest TEXT NOT NULL
         );
         CREATE INDEX IX_ParsedAnalyses_Word ON ParsedAnalyses(AssessedWordId);
-
-        CREATE TABLE AssessmentObjectTimings (
-            AssessmentId TEXT NOT NULL PRIMARY KEY REFERENCES Assessments(AssessmentId),
-            Detail BLOB NOT NULL,
-            Evidence BLOB NULL
-        ) WITHOUT ROWID;
 
         CREATE TABLE AssessmentPins (
             AssessmentId TEXT NOT NULL REFERENCES Assessments(AssessmentId),

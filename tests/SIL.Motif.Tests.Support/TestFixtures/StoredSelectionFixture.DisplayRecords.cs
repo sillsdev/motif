@@ -117,7 +117,7 @@ public sealed partial class StoredSelectionFixture
     /// <summary>Stores Assessment words and declared measurement identities for a window fixture.</summary>
     public void RecordAssessment(AssessCommandResponse response)
     {
-        var root = response.Measurements.LastOrDefault(item => item.Kind == AssessmentKinds.ParseTime)?.AssessmentId ??
+        var root = response.Measurements.LastOrDefault(item => item.Kind == AssessmentKinds.Coverage)?.AssessmentId ??
             response.AssessmentIds.FirstOrDefault() ?? "fixture/assessment";
         var selection = Selection.Create("Fixture", response.Words.Select(word => word.Word));
         var record = new NewAssessmentRecord(
@@ -125,7 +125,7 @@ public sealed partial class StoredSelectionFixture
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "test",
-            Kind: AssessmentKinds.ParseTime,
+            Kind: AssessmentKinds.Coverage,
             ScopeJson: "{}",
             ScopeDigest: selection.Sha256,
             Subject: new AssessmentSubject.Words(selection, "whitespace", "1"),
@@ -141,10 +141,10 @@ public sealed partial class StoredSelectionFixture
                 Morphology = word.Morphology, IsIncomplete = word.IsIncomplete, ProjectStanding = word.ProjectStanding,
                 ReadingGrades = word.ReadingGrades, OccurrenceCount = word.OccurrenceCount,
                 AnalysisComparison = word.AnalysisComparison, MissedApproved = word.MissedApproved,
-            }).ToArray(), null, null, []) with { Invocation = new BatchInvocationEvidence(string.IsNullOrEmpty(response.InvocationId) ? root : response.InvocationId,
+            }).ToArray()) with { Invocation = new BatchInvocationEvidence(string.IsNullOrEmpty(response.InvocationId) ? root : response.InvocationId,
                 "fixture", "sha256:fixture-source", "sha256:fixture-parser", "fixture-words", "sha256:fixture-words",
                 "fixture-tsv", "sha256:fixture-tsv", "fixture-stderr", "sha256:fixture-stderr", null,
-                ParserWorkLimit.Default, 1, false) },
+                ParserWorkLimit.Default, 1) },
             SavedUtc: (response.Words.Where(word => word.Origin?.AssessmentId == root)
                 .Select(word => (DateTimeOffset?)word.Origin!.MeasuredUtc).FirstOrDefault() ?? DateTimeOffset.UtcNow)
                 .ToString("O")

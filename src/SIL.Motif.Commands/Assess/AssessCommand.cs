@@ -42,7 +42,7 @@ namespace SIL.Motif.Commands.Assess;
 /// <summary>
 /// Measures the current Baseline synchronously (design decision 4): ensures a Baseline of the saved project exists, composes a
 /// Selection from whichever of the four agreed sources were asked for, runs the Assessor over it through the
-/// PanGloss batch invocation, records every produced Assessment, and reads its statistics cache as a text summary.
+/// PanGloss batch invocation, records every produced Assessment, and summarises the run.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -68,8 +68,7 @@ public static class AssessCommand
     private const string TokeniserName = "none";
     private const string TokeniserVersion = "1";
 
-    private static readonly IReadOnlyList<AssessmentKind> CollectedKinds =
-        [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming];
+    private static readonly IReadOnlyList<AssessmentKind> CollectedKinds = [AssessmentKind.Coverage];
 
     /// <summary>Measures the project, resolving the managed root the real installation uses.</summary>
     public static CommandOutcome<AssessCommandResponse> Assess(
@@ -109,7 +108,7 @@ public static class AssessCommand
         var ownership = WorkspaceOwnership.Bootstrap(managedRoot);
         using var invoker = new PanGlossInvoker(parserPath);
         var assessor = new LazyPanGlossAssessor(() => new PanGlossAssessor(
-            new StatsCacheStore(ownership, Path.ChangeExtension(Path.GetFullPath(request.ProjectPath), ".motif.db"),
+            new AssessmentRunStore(ownership, Path.ChangeExtension(Path.GetFullPath(request.ProjectPath), ".motif.db"),
                 line => ProjectDiagnosticLog.AppendLine(request.ProjectPath, line)),
             invoker, line => ProjectDiagnosticLog.AppendLine(request.ProjectPath, line)),
             onPartial, onDispatched);
@@ -326,19 +325,13 @@ public static class AssessCommand
                 namedSelection, composition.Selection.Words.Count, composition.Projection.Provenance,
                 composition.Descriptor.ExcludedTextIds);
 
-            if (request.FullObjectTimingDetail && (request.Selection is null ||
-                composition.Selection.Words.Count > AssessmentScopeConfiguration.DefaultTimingDetailWords))
-                return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
-                    "assess.timing-detail-selection", FailureReason.InvalidArgument,
-                    $"Full object timing requires an explicit Selection of at most {AssessmentScopeConfiguration.DefaultTimingDetailWords} words."));
-
             if (request.ReplaceAssessmentId is { } replacedId)
             {
                 AssessmentRecord? replaced;
                 try { replaced = assessments.Get(replacedId); }
                 catch (KeyNotFoundException) { replaced = null; }
                 var tokenJson = JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions());
-                if (replaced is null || replaced.Kind != AssessmentKind.ParseTime.ToStoredKind() ||
+                if (replaced is null || replaced.Kind != AssessmentKind.Coverage.ToStoredKind() ||
                     replaced.ProposalId is not null || replaced.ReplacesAssessmentId is not null ||
                     replaced.BaselineToken != tokenJson ||
                     composition.Selection.Words.Any(word => !replaced.Selection.Words.Contains(word, StringComparer.Ordinal)))
@@ -348,7 +341,6 @@ public static class AssessCommand
             }
 
             AssessmentScope.Words scope;
-            ObjectTimingNote? timingNote = null;
             IReadOnlyList<string> parsedWords = composition.Selection.Words;
             BeforeAssessmentReuse.ReuseDecision? reuseDecision = null;
             IReadOnlyList<string> servedIds = [];
@@ -366,14 +358,6 @@ public static class AssessCommand
                 {
                     collected = supportedKinds.Contains(AssessmentKind.Correctness)
                         ? CollectedKinds.Append(AssessmentKind.Correctness).ToArray() : CollectedKinds;
-                    // Only the default asks for timing unprompted; an explicit collect or full detail request keeps it.
-                    var estimatedRows = request.FullObjectTimingDetail ? 0
-                        : ObjectTimingPreflight.EstimateRows(baselineReader.Cache, composition.Selection.Words.Count);
-                    if (estimatedRows > ObjectTimingPreflight.RowBudget)
-                    {
-                        collected = collected.Where(kind => kind != AssessmentKind.ObjectTiming).ToArray();
-                        timingNote = ObjectTimingPreflight.Skipped(estimatedRows, ObjectTimingPreflight.RowBudget);
-                    }
                 }
                 else
                 {
@@ -387,7 +371,7 @@ public static class AssessCommand
                     // Assess always reports parse time, so the scope's list chooses what is collected beside it.
                     collected = collectNames
                         .Select(name => Enum.Parse<AssessmentKind>(name, ignoreCase: true))
-                        .Prepend(AssessmentKind.ParseTime).Distinct().ToArray();
+                        .Prepend(AssessmentKind.Coverage).Distinct().ToArray();
                 }
                 var unsupported = collected.Where(kind => !supportedKinds.Contains(kind)).ToArray();
                 if (unsupported.Length > 0)
@@ -594,8 +578,6 @@ public static class AssessCommand
 
                 var assessmentIds = new List<string>();
                 var pendingRecords = new List<NewAssessmentRecord>();
-                string? statsCachePath = null;
-                NewAssessmentRecord? statisticsRecord = null;
                 foreach (var item in produced)
                 {
                     var assessmentId = CanonicalId.Mint("assessment/").Value;
@@ -605,11 +587,6 @@ public static class AssessCommand
                     { SavedUtc = savedUtc, ReplacesAssessmentId = request.ReplaceAssessmentId };
                     pendingRecords.Add(record);
                     assessmentIds.Add(assessmentId);
-                    if (record.RequireWordMaterial().CachePath is not null)
-                    {
-                        statsCachePath = record.RequireWordMaterial().CachePath;
-                        statisticsRecord = record;
-                    }
                 }
 
                 var invocations = pendingRecords.Select(record => record.RequireWordMaterial().Invocation).Distinct().ToArray();
@@ -626,87 +603,8 @@ public static class AssessCommand
                         "and its source-byte digest."));
                 }
 
-                onProgress?.Invoke(new AssessmentProgress(
-                    AssessmentStage.ReadingStatistics, 0, null, "Reading PanGloss's statistics..."));
-                string summaryMarkdown;
-                // Require one batch statistics row for each resolved word before recording.
-                IReadOnlyDictionary<string, PanGlossWordStatistics>? wordStats = null;
-                IReadOnlyList<AssessmentObjectTiming> objectTimings = [];
-                AssessmentTimingEvidence? timingEvidence = null;
-                if (statsCachePath is null)
-                {
-                    summaryMarkdown = (timingNote?.Message ?? "(no per-object statistics were collected)") + Environment.NewLine;
-                    timingEvidence = new AssessmentTimingEvidence([], 0, false, 0)
-                    {
-                        StatisticsUnavailable = true, SkippedEstimatedRows = timingNote?.EstimatedRows, SkippedRowBudget = timingNote?.RowBudget,
-                    };
-                }
-                else
-                {
-                    if (statisticsRecord?.Invocation is null || statisticsRecord.CacheDigest is null)
-                        return CommandOutcome<AssessCommandResponse>.Refused(ParserUnavailable(
-                            request.ProjectPath, "The statistics measurement has no retained invocation evidence."));
-                    StatsEvidenceReplay replay;
-                    try
-                    {
-                        replay = StatsEvidenceReplay.Create(
-                            statisticsRecord.Invocation, statsCachePath, statisticsRecord.CacheDigest, cancellationToken);
-                    }
-                    catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
-                    {
-                        return CommandOutcome<AssessCommandResponse>.Refused(ParserUnavailable(request.ProjectPath, exception.Message));
-                    }
-                    using var replayLease = replay;
-                    BoundedPanGlossStatistics<AssessmentObjectTiming> batchStatistics;
-                    try
-                    {
-                        batchStatistics = PanGlossBatchStatisticsReader.ReadBounded(
-                            replay.CachePath, parsedWords,
-                            request.FullObjectTimingDetail ? parsedWords.Count :
-                                ObjectTimingRowCapForTests.Value ?? configured.TimingDetailWords,
-                            ObjectTimingPreflight.RowBudget,
-                            row => new AssessmentObjectTiming(
-                                row.Kind, row.Key, row.IdentityQuality, row.Direction, row.Object, row.Word,
-                                row.Attempts, row.Passes, row.ElapsedNs) { ParserWork = row.ParserWork });
-                    }
-                    catch (Exception exception) when (exception is IOException or InvalidDataException or
-                        UnauthorizedAccessException or SqliteException)
-                    {
-                        return CommandOutcome<AssessCommandResponse>.Refused(
-                            ParserUnavailable(request.ProjectPath, exception.Message));
-                    }
-                    wordStats = batchStatistics.Words.ToDictionary(pair => pair.Key, pair => pair.Value,
-                        StringComparer.Ordinal);
-                    objectTimings = batchStatistics.ObjectTimings;
-                    timingEvidence = new AssessmentTimingEvidence(batchStatistics.Aggregates,
-                        batchStatistics.DetailWordCount, batchStatistics.DetailComplete, batchStatistics.TotalObjectTimingRows)
-                    {
-                        AttributedNs = batchStatistics.AttributedNs, UnattributedNs = batchStatistics.UnattributedNs,
-                        OverrunNs = batchStatistics.OverrunNs, DetailRowBudget = batchStatistics.DetailRowBudget,
-                        DetailTruncatedByRows = batchStatistics.DetailTruncatedByRows,
-                    };
-                    if (batchStatistics.DetailTruncatedByRows)
-                        timingNote = ObjectTimingPreflight.Truncated(batchStatistics.TotalObjectTimingRows,
-                            batchStatistics.ObjectTimings.Count, batchStatistics.DetailWordCount,
-                            batchStatistics.DetailRowBudget);
-                    summaryMarkdown = $"Batch statistics: {batchStatistics.Words.Count} words; " +
-                        $"{batchStatistics.TotalObjectTimingRows} object timing rows.";
-                    if (!batchStatistics.DetailComplete)
-                        summaryMarkdown += $" Object timing detail kept for the {batchStatistics.DetailWordCount} costliest words.";
-                    if (batchStatistics.DetailTruncatedByRows && timingNote is not null)
-                        summaryMarkdown += " " + timingNote.Message;
-                }
-
                 if (cancellationToken.IsCancellationRequested)
                     return CommandOutcome<AssessCommandResponse>.Refused(Stop());
-                var batchWords = produced.Select(item => item.Raw).OfType<AssessmentRaw.Batch>()
-                    .SelectMany(item => item.Analysis.Words).ToArray();
-                wordStats = BatchAnalysis.OverlayRetryStatistics(wordStats, batchWords);
-                if (timingEvidence is { StatisticsUnavailable: false } && batchWords.Any(word => word.WasRetried))
-                {
-                    timingEvidence = timingEvidence with { DetailComplete = false, HasRetriedWords = true };
-                    summaryMarkdown += " Object timing describes the initial pass; some words were retried.";
-                }
                 var namingCache = baselineReader.Cache;
                 var projectName = Path.GetFileNameWithoutExtension(request.ProjectPath);
                 var wordContext = ReadProjectWordContext(namingCache, parsedWords,
@@ -725,7 +623,7 @@ public static class AssessCommand
                         .ToArray();
                 }
                 var parseWordCount = pendingRecords
-                    .FirstOrDefault(record => record.Kind == AssessmentKind.ParseTime.ToStoredKind())?.Words.Count ?? 0;
+                    .FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())?.Words.Count ?? 0;
                 var finalizing = new FinalizingProgress(onProgress, parseWordCount);
                 finalizing.Report(0);
                 // Grades and comparison facts depend only on these inputs, so every record shares one computation.
@@ -765,13 +663,8 @@ public static class AssessCommand
                         Rows = record.RequireWordMaterial().Rows.Select(word =>
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            var stats = wordStats is not null && wordStats.TryGetValue(word.Word, out var found)
-                                ? found : null;
                             return word with
                             {
-                                ElapsedNs = stats?.ElapsedNs,
-                                Passes = stats?.Passes ?? word.Passes,
-                                ParserWork = stats?.ParserWork ?? word.ParserWork,
                                 ProjectStanding = wordContext.Standings.GetValueOrDefault(word.Word),
                                 OccurrenceCount = wordContext.HasTextSelection
                                     ? wordContext.OccurrencesByWord.GetValueOrDefault(word.Word) : null,
@@ -781,9 +674,6 @@ public static class AssessCommand
                                 MissedApproved = NameMissed(word.Word, word.Correctness),
                             };
                         }).ToArray(),
-                        ObjectTimings = record.Kind == AssessmentKind.ParseTime.ToStoredKind()
-                            ? objectTimings : record.RequireWordMaterial().ObjectTimings,
-                        TimingEvidence = record.Kind == AssessmentKind.ParseTime.ToStoredKind() ? timingEvidence : null,
                         },
                     }).ToList();
                 }
@@ -819,18 +709,18 @@ public static class AssessCommand
                     composition.Descriptor, assessor.Name, scopeJson, scopeDigest, invocation.InvocationId,
                     pendingRecords.Select(record => new RetainedInvocationMember(record.Kind, record.AssessmentId))
                         .ToArray());
-                var comparisonByWord = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.ParseTime.ToStoredKind())
+                var comparisonByWord = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())
                     ?.Words.ToDictionary(word => word.Word, word => word.AnalysisComparison, StringComparer.Ordinal);
-                var words = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.ParseTime.ToStoredKind())
+                var words = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())
                     ?.Words.Select(AssessmentWordRows.FromRecorded).ToArray() ?? Array.Empty<AssessmentWordResult>();
                 var completionSummary = AssessmentWordRows.CompletionSummary(words);
-                summaryMarkdown = RenderSummaryMarkdown(completionSummary, summaryMarkdown);
+                var summaryMarkdown = completionSummary + Environment.NewLine;
                 var grammarWarnings = invocation.GrammarWarningLines is { Count: > 0 } warningLines
                     ? warningLines : null;
                 if (words.Length > 0)
                 {
                     var origin = new WordMeasurementOrigin(
-                        pendingRecords.Single(record => record.Kind == AssessmentKind.ParseTime.ToStoredKind()).AssessmentId,
+                        pendingRecords.Single(record => record.Kind == AssessmentKind.Coverage.ToStoredKind()).AssessmentId,
                         invocation.InvocationId,
                         DateTimeOffset.Parse(savedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
                     var closedCategories = ParserReadingReader.ClosedCategories(namingCache);
@@ -846,7 +736,6 @@ public static class AssessCommand
                             var projectStanding = wordContext.Standings.GetValueOrDefault(word.Word);
                             var missedApproved = NameMissed(word.Word, word.Correctness);
                             var storedAnalyses = storedContext.Analyses[word.Word];
-                            var stats = wordStats is not null && wordStats.TryGetValue(word.Word, out var found) ? found : null;
                             var row = word with
                             {
                                 Origin = origin,
@@ -864,8 +753,6 @@ public static class AssessCommand
                                 StoredAnalyses = storedAnalyses,
                                 StoredAnalysesAvailable = true,
                                 AnalysisComparison = comparisonByWord?.GetValueOrDefault(word.Word),
-                                Passes = stats?.Passes ?? word.Passes,
-                                ParserWork = stats?.ParserWork ?? word.ParserWork,
                             };
                             return row with { FixFirst = AssessmentWordRows.FixFirst(row), Comparison = CompareSemantics.Compare(row) };
                         }).ToArray();
@@ -903,7 +790,6 @@ public static class AssessCommand
                     InvocationId = invocation.InvocationId,
                     SelectionDescriptor = composition.Descriptor,
                     Population = population,
-                    ObjectTimingNote = timingNote,
                 };
                 onProgress?.Invoke(new AssessmentProgress(
                     AssessmentStage.Complete, assessmentIds.Count, assessmentIds.Count, completionSummary));
@@ -955,9 +841,6 @@ public static class AssessCommand
             CompletionSummary = $"Waited {waited / 1000.0:0.#}s for another parse of this project. {response.CompletionSummary}".TrimEnd(),
         }) : outcome;
     }
-
-    // A test narrows the timings cap for its own async flow without touching any other running test.
-    internal static readonly AsyncLocal<int?> ObjectTimingRowCapForTests = new();
 
     private sealed class FinalizingProgress(Action<AssessmentProgress>? onProgress, int total)
     {
@@ -1042,10 +925,6 @@ public static class AssessCommand
             : TextOccurrenceReader.Read(cache, textIds).OccurrencesByWord;
         return new ProjectWordContext(standings, occurrences, textIds.Count > 0, approved, rejected, candidates);
     }
-
-    internal static string RenderSummaryMarkdown(string completionSummary, string statisticsOutput) =>
-        completionSummary + Environment.NewLine + Environment.NewLine +
-        "```" + Environment.NewLine + statisticsOutput + "```" + Environment.NewLine;
 
     // One grade per produced analysis, in Readings' own order, using the same match Correctness uses.
     private static IReadOnlyList<string> GradeReadings(

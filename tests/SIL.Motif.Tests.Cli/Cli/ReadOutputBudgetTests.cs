@@ -96,7 +96,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         ["source where"] = "needs a registered source",
         ["group"] = "needs an ending and a parsed word list",
         ["workset build"] = "writes a word list and needs a hypothesis",
-        ["query timing"] = "needs a stored Assessment with timings",
         ["activity"] = "reads a call log, not the project",
         ["jobs wait"] = "needs a job id",
         ["jobs show"] = "needs a job id",

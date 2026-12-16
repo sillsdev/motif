@@ -55,7 +55,7 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
             using var database = ProjectMotifDatabase.Open(project.FwDataPath);
             var job = new JobRepository(database).Get(outcome.Refusal.Facts["jobId"]);
             Assert.Equal(JobStatus.StoppedByBudget, job!.Status);
-            Assert.Empty(new AssessmentRepository(database).ListByKind("ParseTime"));
+            Assert.Empty(new AssessmentRepository(database).ListByKind("Coverage"));
         }
         finally
         {

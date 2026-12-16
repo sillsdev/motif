@@ -146,6 +146,23 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void ARemovedTableAndRemovedColumnsOfTheOldStoreAreGoneAfterTheOpen()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+        {
+            Assert.Equal(1, Scalar(old, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'AssessmentObjectTimings';"));
+            Assert.Equal(2, Scalar(old, "SELECT COUNT(*) FROM pragma_table_info('AssessedWords') WHERE name IN ('ElapsedNs', 'Passes');"));
+        }
+
+        OpenCurrent();
+
+        using var db = Open(Store);
+        Assert.Equal(0, Scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'AssessmentObjectTimings';"));
+        Assert.Equal(0, Scalar(db, "SELECT COUNT(*) FROM pragma_table_info('AssessedWords') WHERE name IN ('ElapsedNs', 'Passes');"));
+    }
+
+    [Fact]
     public void AColumnTheOldStoreLacksTakesItsDefault()
     {
         Create(Store, Project, withoutDraftColumns: true);

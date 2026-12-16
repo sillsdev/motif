@@ -121,7 +121,7 @@ public sealed class FakePanGlossSurfaceTests
         Assert.Equal("pangloss", description.RootElement.GetProperty("binary").GetString());
         AssertFactsIdentity(description.RootElement.GetProperty("facts"));
         var commands = Commands(description);
-        Assert.Equal(new[] { "batch", "facts", "generate", "grammar-health", "import", "parse", "screen", "serve", "stats" },
+        Assert.Equal(new[] { "batch", "facts", "generate", "grammar-health", "import", "parse", "screen", "serve" },
             commands.Keys.OrderBy(name => name));
         AssertRequestsMatch(commands);
         AssertTraceCommandIsDeclared(commands);
@@ -206,9 +206,7 @@ public sealed class FakePanGlossSurfaceTests
     {
         PanGlossRequest[] requests =
         [
-            new PanGlossRequest.Batch("project.fwdata", ["motifa"], TimeSpan.FromSeconds(1), "cache.sqlite")
-                { StatsManifestPath = "stats-manifest.json" },
-            new PanGlossRequest.Stats("project.fwdata", "cache.sqlite", ["--group", "word", "--json"]),
+            new PanGlossRequest.Batch("project.fwdata", ["motifa"], TimeSpan.FromSeconds(1)),
             new PanGlossRequest.Facts("snapshot.json", "{}", "facts-artifact"),
             new PanGlossRequest.Import("project.fwdata", "grammar.json"),
             new PanGlossRequest.GenerateRequests("project.fwdata", [], "rows.jsonl"),
@@ -223,7 +221,7 @@ public sealed class FakePanGlossSurfaceTests
         // Trace and screen requests are checked elsewhere; the fake parser advertises neither why-not nor screen.
         var requestTypes = typeof(PanGlossRequest).GetNestedTypes()
             .Where(type => typeof(PanGlossRequest).IsAssignableFrom(type) && type != typeof(PanGlossRequest.Trace) &&
-                type != typeof(PanGlossRequest.RejectionTrace) && type != typeof(PanGlossRequest.RuleCosts) && type != typeof(PanGlossRequest.PhonologyExamples) &&
+                type != typeof(PanGlossRequest.RejectionTrace) && type != typeof(PanGlossRequest.PhonologyExamples) &&
                 type != typeof(PanGlossRequest.WhyNot) && type != typeof(PanGlossRequest.Screen))
             .Where(type => includeFacts || type != typeof(PanGlossRequest.Facts))
             .Where(type => includeGenerate || type != typeof(PanGlossRequest.GenerateRequests))
@@ -246,10 +244,8 @@ public sealed class FakePanGlossSurfaceTests
             var flags = command.GetProperty("flags").EnumerateArray()
                 .ToDictionary(flag => flag.GetProperty("name").GetString()!, flag => flag);
             var pinnedFlags = pinnedRequests.GetProperty(request.Subcommand);
-            Assert.Equal(flags.Keys.Where(name => request.Subcommand == "stats"
-                        ? name is "--cache" or "--group" or "--json"
-                        : request.Subcommand == "batch"
-                            ? name is "--out" or "--word-timeout-ms" or "--work-cap" or "--capture-cap-mib" or "--threads" or "--analyses" or "--stats" or "--cache" or "--stats-manifest"
+            Assert.Equal(flags.Keys.Where(name => request.Subcommand == "batch"
+                            ? name is "--out" or "--word-timeout-ms" or "--work-cap" or "--capture-cap-mib" or "--threads" or "--analyses"
                             : request.Subcommand == "parse"
                                 ? name is "--trace" or "--json" or "--trace-details" or "--work-cap"
                                 : request.Subcommand == "import"
@@ -257,7 +253,7 @@ public sealed class FakePanGlossSurfaceTests
                                 : request.Subcommand == "generate"
                                     ? name is "--requests" or "--out"
                                     : request.Subcommand == "facts"
-                                    ? name is "--out" or "--context" or "--stats" or "--stats-manifest" or "--json" or "--light"
+                                    ? name is "--out" or "--context" or "--json" or "--light"
                                     : request.Subcommand == "grammar-health" && name is "--out" or "--fw-project" or "--stored-analyses" or
                                         "--snapshot-out" or "--facts-out" or "--facts-context" or "--facts-light")
                     .OrderBy(name => name, StringComparer.Ordinal),

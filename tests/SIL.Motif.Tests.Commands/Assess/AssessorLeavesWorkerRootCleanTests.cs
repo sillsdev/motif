@@ -17,7 +17,7 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-clean-root-" + Guid.NewGuid().ToString("N"));
     private readonly string _worker;
     private readonly string _candidate;
-    private readonly StatsCacheStore _paths;
+    private readonly AssessmentRunStore _paths;
 
     public AssessorLeavesWorkerRootCleanTests()
     {
@@ -25,7 +25,7 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
         _candidate = Path.Combine(_root, "candidate");
         Directory.CreateDirectory(_candidate);
         File.WriteAllText(Path.Combine(_candidate, "project.fwdata"), "fake grammar bytes");
-        _paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
+        _paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
         Directory.CreateDirectory(Path.Combine(_worker, "assessment-runs"));
         Directory.CreateDirectory(Path.Combine(_worker, "assessment-sources"));
         MachineDatabase.Open(_worker).Dispose();
@@ -124,7 +124,7 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
     [Fact]
     public void ACleanupReportNeverReachesStandardErrorWhileTheProjectHasAStore()
     {
-        var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
+        var store = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
         Directory.CreateDirectory(Path.Combine(_root, "project.motif.log"));
         using var scope = InvocationOutput.Begin(null, NoticeMode.Collect);
         store.ReportCleanup("warning: cleanup-trace-marker-1593");
@@ -135,7 +135,7 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
     [Fact]
     public void ACleanupReportGoesToTheProjectLogBesideItsStore()
     {
-        var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
+        var store = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"));
 
         store.ReportCleanup("warning: a cleanup failed");
 
@@ -146,7 +146,7 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
     public void AnUnreadableMachineStoreMakesTheSourceReleaseALeftAloneNoOp()
     {
         var lines = new List<string>();
-        var store = new StatsCacheStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"), lines.Add);
+        var store = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(_worker), Path.Combine(_root, "project.motif.db"), lines.Add);
         var digest = new string('a', 64);
         var folder = Path.Combine(_worker, "assessment-sources", digest);
         Directory.CreateDirectory(folder);
@@ -158,7 +158,7 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
         Assert.True(Directory.Exists(folder));
     }
 
-    private sealed class ThrowingCleanup(StatsCacheStore inner) : IAssessorCachePathResolver
+    private sealed class ThrowingCleanup(AssessmentRunStore inner) : IAssessorCachePathResolver
     {
         public int SourceReleases { get; private set; }
 
@@ -189,7 +189,7 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
         .Order(StringComparer.Ordinal));
 
     private static AssessmentScope.Words Scope() =>
-        new(["motifa"], [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming], TimeSpan.FromMilliseconds(700), 123);
+        new(["motifa"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123);
 
     private static PanGlossInvoker Invoker(string? executable = null) => new(executable ?? FakeParser.ExecutablePath,
         new MachinePanGlossQueue(["Local\\MotifCleanRootTests-" + Guid.NewGuid().ToString("N")]));

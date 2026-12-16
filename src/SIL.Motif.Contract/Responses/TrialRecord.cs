@@ -133,7 +133,7 @@ public sealed record TrialRecord(
     /// <summary>The named grammar check for this Trial revision, when the Trial produced one.</summary>
     public string? GrammarCheckId { get; init; }
 
-    /// <summary>The root ParseTime word results when the caller requested them.</summary>
+    /// <summary>The root Coverage word results when the caller requested them.</summary>
     public IReadOnlyList<AssessmentWordResult> WordResults { get; init; } = [];
 
     /// <summary>
@@ -191,12 +191,12 @@ public sealed record TrialRecord(
     public bool DroppedGrammarNotChecked { get; init; }
 
     /// <summary>
-    /// Whether this Trial's numbers can stand beside today's: it completed with a parse-time Assessment, whatever
+    /// Whether this Trial's numbers can stand beside today's: it completed with a Coverage Assessment, whatever
     /// its word scope, because a word the Trial did not measure carries today's value into the Trial's totals
     /// (pinned by <c>OverviewForATouchedWordTrialCarriesTodaysUnmeasuredValues</c>). A stale Trial stays
     /// comparable; its <see cref="Standing"/> says it needs another try.
     /// </summary>
     [JsonIgnore]
     public bool HasComparableNumbers => Status == JobStatus.Completed && Freshness != TrialFreshness.Incomplete &&
-        AssessmentIds.ContainsKey(AssessmentKinds.ParseTime);
+        AssessmentIds.ContainsKey(AssessmentKinds.Coverage);
 }

@@ -296,7 +296,7 @@ public sealed class PendingChangesProposalTargetTests
             ProposalId: proposalId,
             ProposalIntentDigest: "sha256:digest",
             Assessor: "test",
-            Kind: "ParseTime",
+            Kind: "Coverage",
             ScopeJson: "{}",
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(selection, "whitespace-and-punctuation", "1"),
@@ -307,7 +307,7 @@ public sealed class PendingChangesProposalTargetTests
             ModelFingerprint: "model",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([], null, null, [])
+            Material: new AssessmentRecordMaterial.Words([])
         ));
         return (token, new TrialEvidenceExpectation(proposalId.Value, "sha256:digest", assessmentId));
     }

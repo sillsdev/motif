@@ -73,7 +73,6 @@ public static class InspectQuery
             };
             var response = new InspectResponse(subject, resolution)
             {
-                ObjectTimingDetail = snapshot.TimingDetail,
                 IsStale = snapshot.Freshness == EvidenceFreshness.Stale,
                 BaselineDigest = snapshot.Baseline?.Token.BundleDigest,
                 AssessmentId = snapshot.MatchingAssessment?.AssessmentId,
@@ -88,13 +87,10 @@ public static class InspectQuery
                 return CommandOutcome<InspectResponse>.Success(response with
                 {
                     Uses = UsesSection(subject, null),
-                    RanIn = RanInSection(subject, timingKey, null, null),
                 });
-            var timings = snapshot.EffectiveObjectTimings;
             return CommandOutcome<InspectResponse>.Success(response with
             {
                 Uses = UsesSection(subject, assessment.Words),
-                RanIn = RanInSection(subject, timingKey, assessment.Words, timings),
             });
         });
     }
@@ -108,12 +104,10 @@ public static class InspectQuery
         var timingKey = subject.Kind == InspectorSubjectKind.Rule ? subject.TimingKey : null;
         return CommandOutcome<InspectResponse>.Success(new InspectResponse(subject, InspectorResolution.NoBaseline)
         {
-            ObjectTimingDetail = new ObjectTimingDetail(false, "Object timing is unavailable."),
             TimingKey = timingKey,
             Facts = InspectorSection<ObjectFacts>.Not(InspectorSectionStatus.Absent,
                 FactsReason(InspectorResolution.NoBaseline)),
             Uses = UsesSection(subject, null),
-            RanIn = RanInSection(subject, timingKey, null, null),
             Warnings = InspectorSection<IReadOnlyList<GrammarWarning>>.Not(InspectorSectionStatus.Absent,
                 subject.Kind == InspectorSubjectKind.Morpheme && subject.IdentityQuality != "authored"
                     ? FactsReason(InspectorResolution.NotAuthored) : "No Baseline yet, so no grammar check. Run: " + BaselineAdvice.CaptureCommand),
@@ -160,7 +154,6 @@ public static class InspectQuery
             MatchingAssessment = root,
             RerunAssessments = replacements,
             MatchingCorrectnessAssessmentId = set.MeasurementIds.GetValueOrDefault(AssessmentKinds.Correctness),
-            MatchingObjectTimingAssessmentId = set.MeasurementIds.GetValueOrDefault(AssessmentKinds.ObjectTiming),
             EvidenceSet = selected,
             Set = set,
             Navigation = SavedProjectNavigation.Read(scratchProject, set.Baseline.ProjectIdentity),
@@ -193,9 +186,7 @@ public static class InspectQuery
                 subject.AllomorphId is { } allomorph && reach.AllomorphIds.Concat(reach.MembershipAllomorphIds)
                     .Any(id => Same(id, allomorph)) ||
                 subject.GrammaticalInfoId is { } info && reach.GrammaticalInfoIds.Concat(reach.MembershipGrammaticalInfoIds)
-                    .Any(id => Same(id, info)) ||
-                timingKey is { } key && reach.TimingKeys.Concat(reach.MembershipTimingKeys)
-                    .Any(timed => ObjectIdentity.Same(timed.Identity, key.Identity)));
+                    .Any(id => Same(id, info)));
         return findings.Where(finding => finding.Subject.Any(Names)).ToArray();
     }
 
@@ -238,16 +229,6 @@ public static class InspectQuery
             : InspectorSection<ObjectUseWords>.Of(ObjectUsesQuery.UsesOf(words,
                 new ObjectUseRef { AllomorphId = subject.AllomorphId, GrammaticalInfoId = subject.GrammaticalInfoId }));
 
-    // Only a key PanGloss records is looked up: a slot, environment or feature gets no made-up timing identity.
-    private static InspectorSection<ObjectUseWords> RanInSection(InspectorSubject subject, TraceTimingKey? key,
-        IReadOnlyList<AssessmentWordResult>? words, IReadOnlyList<AssessmentObjectTiming>? timings) =>
-        subject.Kind is not (InspectorSubjectKind.Morpheme or InspectorSubjectKind.Rule)
-            ? InspectorSection<ObjectUseWords>.Not(InspectorSectionStatus.Unsupported, "PanGloss doesn't time this kind of object.")
-            : key is null ? InspectorSection<ObjectUseWords>.Not(InspectorSectionStatus.Absent,
-                "Motif can't tell which object PanGloss times this under.")
-            : words is null || timings is null ? InspectorSection<ObjectUseWords>.Not(InspectorSectionStatus.Absent, NoParse)
-            : InspectorSection<ObjectUseWords>.Of(ObjectUsesQuery.RanIn(words, timings, ObjectUseRef.ForTimingKey(key)));
-
     private static InspectorSection<IReadOnlyList<GrammarWarning>> WarningsSection(MotifDatabase database,
         CurrentEvidenceSnapshot snapshot, InspectorSubject subject, TraceTimingKey? timingKey)
     {
@@ -271,7 +252,7 @@ public static class InspectQuery
                 "The grammar hasn't been checked since the last Refresh.")
             : InspectorSection<IReadOnlyList<GrammarWarning>>.Of(
                 WarningsNaming((snapshot.Assessment is { } assessment
-                    ? WarningWordsQuery.WithYourWords(check, assessment.Words, snapshot.EffectiveObjectTimings, snapshot.TimingDetail)
+                    ? WarningWordsQuery.WithYourWords(check, assessment.Words)
                     : check).Findings, subject, timingKey));
     }
 

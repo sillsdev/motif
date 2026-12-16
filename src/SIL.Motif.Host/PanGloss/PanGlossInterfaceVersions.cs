@@ -49,8 +49,6 @@ public static class PanGlossInterfaceVersions
         "a PanGloss release whose --describe declares interfaces.serveOps.effects (release v0.31.0)";
     /// <summary>The capture modes the pinned release advertises for bounded rejection diagnostics.</summary>
     public static ImmutableArray<string> RejectionTraceModes { get; } = ["lineage"];
-    /// <summary>The full SQLite cache version written by <c>batch --stats</c>, without compact storage.</summary>
-    public const int StatsCacheVersion = 13;
     /// <summary>The meaning of the statistics cache counters.</summary>
     public const int StatsCounterSemanticsVersion = 8;
     /// <summary>The schema id of the grammar snapshot <c>pangloss import</c> writes.</summary>
@@ -89,8 +87,6 @@ public static class PanGlossInterfaceVersions
     public const int FactsSchemaVersion = 10;
     /// <summary>The grammar facts context version reported by <c>pangloss --describe</c>.</summary>
     public const int FactsContextVersion = 1;
-    /// <summary>The stats manifest version reported by <c>pangloss --describe</c>.</summary>
-    public const int StatsManifestVersion = 3;
     /// <summary>The first batch TSV version whose <c>--work-columns</c> writes only <c>work_steps</c>, so a headerless row ends with it.</summary>
     public const int BatchTsvWorkColumnsVersion = 5;
     /// <summary>The exact number of fields in a completed batch TSV row without optional columns.</summary>

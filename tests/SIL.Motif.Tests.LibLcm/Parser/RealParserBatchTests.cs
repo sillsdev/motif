@@ -1,7 +1,6 @@
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.LCModel;
@@ -50,11 +49,11 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
         var root = Path.Combine(Path.GetTempPath(), "motif-morphology-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(root));
+            var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));
             using var invoker = new PanGlossInvoker();
             var assessor = new PanGlossAssessor(paths, invoker);
             var produced = await assessor.ProduceAsync(new AssessmentScope.Words([SeededProject.FirstForm, SeededProject.FirstForm, "mofita"],
-                [AssessmentKind.ParseTime, AssessmentKind.Correctness], TimeSpan.FromSeconds(5)),
+                [AssessmentKind.Coverage, AssessmentKind.Correctness], TimeSpan.FromSeconds(5)),
                 Path.GetDirectoryName(cache.ProjectId.Path)!, CancellationToken.None);
             var batch = Assert.IsType<AssessmentRaw.Batch>(produced.Single(item => item.Kind == AssessmentKind.Correctness).Raw).Analysis;
             var first = batch.Words[0];
@@ -89,13 +88,13 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
         var root = Path.Combine(Path.GetTempPath(), "motif-dispatch-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(root));
+            var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));
             using var invoker = new PanGlossInvoker();
             var assessor = new PanGlossAssessor(paths, invoker);
             var planned = new[] { "Mofita" };
             var dispatches = new List<(IReadOnlyList<string> Words, string? Digest)>();
             var produced = await assessor.ProduceAsync(
-                new AssessmentScope.Words(planned, [AssessmentKind.ParseTime, AssessmentKind.Correctness], TimeSpan.FromSeconds(5)),
+                new AssessmentScope.Words(planned, [AssessmentKind.Coverage, AssessmentKind.Correctness], TimeSpan.FromSeconds(5)),
                 Path.GetDirectoryName(cache.ProjectId.Path)!, null, null, CancellationToken.None, null,
                 onDispatched: (words, digest) => dispatches.Add((words.ToArray(), digest)));
             var reported = Assert.IsType<AssessmentRaw.Batch>(produced.First().Raw).Analysis.Words
@@ -149,7 +148,7 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
         var root = Path.Combine(Path.GetTempPath(), "motif-variant-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(root));
+            var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));
             using var invoker = new PanGlossInvoker();
             var assessor = new PanGlossAssessor(paths, invoker);
             var produced = await assessor.ProduceAsync(
@@ -262,109 +261,6 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
             first => Assert.Equal(WordOutcome.Analysed, first.Outcome),
             second => Assert.Equal(WordOutcome.Analysed, second.Outcome),
             unknown => Assert.Equal(WordOutcome.NoAnalysis, unknown.Outcome));
-    }
-
-    [RealParserFact]
-    public async Task BatchStatisticsRecreatesThePreviousCacheAndReadsDeterministicWork()
-    {
-        using var cache = pristine.NewScratch();
-        RealParserProject.PrepareForParsing(cache, "m", "o", "t", "i", "f", "a", "b");
-        var root = Path.Combine(Path.GetTempPath(), "motif-pangloss-stats-v9-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        var cachePath = Path.Combine(root, "stats.sqlite");
-        var word = SeededProject.FirstForm;
-        using var invoker = new PanGlossInvoker();
-
-        try
-        {
-            var first = await invoker.RunAsync(
-                new PanGlossRequest.Batch(cache.ProjectId.Path, [word], TimeSpan.FromSeconds(5), cachePath)
-                    { ThreadCount = 1 },
-                "test:stats-v9-prime", CancellationToken.None);
-            Assert.IsType<PanGlossOutcome.Completed>(first);
-            SetCacheSchemaVersion(cachePath, PanGlossInterfaceVersions.StatsCacheVersion - 1);
-
-            var second = await invoker.RunAsync(
-                new PanGlossRequest.Batch(cache.ProjectId.Path, [word], TimeSpan.FromSeconds(5), cachePath)
-                    { ThreadCount = 1 },
-                "test:stats-v9-recreate", CancellationToken.None);
-
-            Assert.IsType<PanGlossOutcome.Completed>(second);
-            Assert.Equal(PanGlossInterfaceVersions.StatsCacheVersion, ReadInt64(cachePath,
-                "SELECT schema_version FROM cache_identity WHERE cache_id = 1;"));
-            Assert.Equal(PanGlossInterfaceVersions.StatsCounterSemanticsVersion, ReadInt64(cachePath,
-                "SELECT counter_semantics FROM run LIMIT 1;"));
-            var objectKeys = ReadStrings(cachePath, "SELECT key FROM object ORDER BY object_id;");
-            Assert.Contains(objectKeys, key => key.StartsWith("lex_entry:", StringComparison.Ordinal));
-            var allomorphKeys = ReadStrings(cachePath,
-                "SELECT key FROM allomorph WHERE allomorph_id > 0 ORDER BY allomorph_id;");
-            Assert.Contains(allomorphKeys, key => key.StartsWith("lex_entry:", StringComparison.Ordinal) &&
-                key.Contains("#allo", StringComparison.Ordinal));
-
-            var statistics = PanGlossBatchStatisticsReader.Read(cachePath, [word]);
-            var counters = statistics.Words[word];
-            Assert.NotNull(counters.ParserWork);
-            Assert.Equal(ReadInt64(cachePath, "SELECT work FROM word LIMIT 1;"), counters.ParserWork);
-            Assert.Equal(counters.ParserWork, statistics.ObjectTimings.Sum(row => row.ParserWork));
-            Assert.Single(statistics.ObjectTimings, row => row.Kind == "unattributed");
-            Assert.Contains(statistics.ObjectTimings,
-                row => row.Key.StartsWith("lex_entry:", StringComparison.Ordinal));
-
-            var query = await invoker.RunAsync(new PanGlossRequest.Stats(cache.ProjectId.Path, cachePath,
-                    ["--group", "word", "--json"]),
-                "test:stats-v9-query", CancellationToken.None);
-            var statsOutput = Assert.IsType<PanGlossOutcome.Completed>(query).Output;
-            var rows = statsOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            Assert.Equal(2, rows.Length);
-            using var metadata = JsonDocument.Parse(rows[0]);
-            Assert.Equal("word", metadata.RootElement.GetProperty("orientation").GetString());
-            using var wordStatistics = JsonDocument.Parse(rows[1]);
-            Assert.Equal(word, wordStatistics.RootElement.GetProperty("form").GetString());
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    private static void SetCacheSchemaVersion(string path, int version)
-    {
-        using var connection = OpenCache(path);
-        using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE cache_identity SET schema_version = $version WHERE cache_id = 1;";
-        command.Parameters.AddWithValue("$version", version);
-        Assert.Equal(1, command.ExecuteNonQuery());
-    }
-
-    private static long ReadInt64(string path, string query)
-    {
-        using var connection = OpenCache(path);
-        using var command = connection.CreateCommand();
-        command.CommandText = query;
-        return (long)command.ExecuteScalar()!;
-    }
-
-    private static string[] ReadStrings(string path, string query)
-    {
-        using var connection = OpenCache(path);
-        using var command = connection.CreateCommand();
-        command.CommandText = query;
-        using var reader = command.ExecuteReader();
-        var values = new List<string>();
-        while (reader.Read()) values.Add(reader.GetString(0));
-        return [.. values];
-    }
-
-    private static SqliteConnection OpenCache(string path)
-    {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = path,
-            Mode = SqliteOpenMode.ReadWrite,
-            Pooling = false,
-        }.ToString());
-        connection.Open();
-        return connection;
     }
 
     [RealParserFact]

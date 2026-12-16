@@ -60,14 +60,14 @@ public sealed class AssessArgvTests : IDisposable
     public void TheCollectOptionIsAcceptedAndReachesProjectValidation()
     {
         var missing = Path.Combine(_workerRoot, "absent.fwdata");
-        var result = Run($"assess \"{missing}\" --collect ParseTime,Correctness,ObjectTiming --json");
+        var result = Run($"assess \"{missing}\" --collect Coverage,Correctness --json");
         Assert.Equal("project.not-found", Envelope(result.Error).Code);
     }
 
     [Theory]
-    [InlineData(" ParseTime , Correctness ", "ParseTime,Correctness")]
-    [InlineData("parsetime,cOrReCtNeSs", "ParseTime,Correctness")]
-    [InlineData("ParseTime,Correctness,parsetime,CORRECTNESS", "ParseTime,Correctness")]
+    [InlineData(" Coverage , Correctness ", "Coverage,Correctness")]
+    [InlineData("coverage,cOrReCtNeSs", "Coverage,Correctness")]
+    [InlineData("Coverage,Correctness,coverage,CORRECTNESS", "Coverage,Correctness")]
     public void CollectOptionPassesTrimmedCanonicalDistinctNamesToAssessment(string value, string expected)
     {
         var result = RunWithAssessment(value);
@@ -77,7 +77,7 @@ public sealed class AssessArgvTests : IDisposable
     }
 
     [Theory]
-    [InlineData("ParseTime,")]
+    [InlineData("Coverage,")]
     [InlineData("")]
     public void CollectOptionRefusesAnEmptyName(string value)
     {

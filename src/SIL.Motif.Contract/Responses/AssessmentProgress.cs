@@ -18,10 +18,7 @@ public enum AssessmentStage
     /// <summary>Running the Assessor over the composed Selection.</summary>
     Parsing,
 
-    /// <summary>Querying PanGloss's per-object statistics.</summary>
-    ReadingStatistics,
-
-    /// <summary>Preparing each word's grades, comparison and names after the statistics are read.</summary>
+    /// <summary>Preparing each word's grades, comparison and names after the parse.</summary>
     Finalizing,
 
     /// <summary>Every command-owned stage finished.</summary>

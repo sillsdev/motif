@@ -93,10 +93,8 @@ public sealed class StoredRecordShapeCorpusTests
         new("AssessedWords.MissedApprovedJson", J<ParserReading[]>(ParseMorphEvidence.JsonOptions)),
         new("AssessmentInvocations.EvidenceJson", J<BatchInvocationEvidence>(Invocation)),
         new("AssessmentInvocations.InputProfileJson", J<BatchInputProfile>(Invocation)),
-        new("AssessmentObjectTimings.Detail", J<AssessmentObjectTiming[]>(Plain)),
-        new("AssessmentObjectTimings.Evidence", J<AssessmentTimingEvidence>(Plain)),
         new("Assessments.BaselineToken", J<BaselineToken>(Motif)),
-        new("Assessments.ScopeJson", Static("ScopeCodec", "ReadTrial", "trial"), Static("ScopeCodec", "ReadDifference", "difference"),
+        new("Assessments.ScopeJson", Static("ScopeCodec", "ReadTrial", "trial"),
             Static("ScopeCodec", "ReadPhonologyExamples", "phonology")),
         new("Assessments.SelectionWordsJson", J<List<string>>(Plain)),
         new("Assessments.SelectionProvenanceJson", J<CorpusProvenance>(Plain)),
@@ -153,7 +151,7 @@ public sealed class StoredRecordShapeCorpusTests
         new("Receipts.ReceiptJson", Static("ProposalAppliedRecord", "ReadReceipt")),
         new("RetainedInvocations.BaselineToken", J<BaselineToken>(Motif)),
         new("RetainedInvocations.ExpectedKindsJson", J<string[]>(Plain)),
-        new("RetainedInvocations.ScopeJson", Static("ScopeCodec", "ReadTrial", "trial"), Static("ScopeCodec", "ReadDifference", "difference")),
+        new("RetainedInvocations.ScopeJson", Static("ScopeCodec", "ReadTrial", "trial")),
         new("RetainedInvocations.SelectionDescriptorJson", J<SelectionDescriptor>(Plain)),
         new("ReviewReportCases.FactsJson", Named("ReviewReportRepository+CaseIndexFacts", ReviewJson.Options)),
         new("ReviewReportMemberships.FactsJson", J<ReviewMembership>(ReviewJson.Options)),
@@ -321,7 +319,7 @@ public sealed class StoredRecordShapeCorpusTests
                 SELECT m.name || '.' || c.name FROM sqlite_master m, pragma_table_info(m.name) c
                 WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%'
                   AND (c.name LIKE '%Json' OR m.name || '.' || c.name IN
-                    ('AssessmentObjectTimings.Detail', 'AssessmentObjectTimings.Evidence', 'GrammarChecks.ResponseGzip',
+                    ('GrammarChecks.ResponseGzip',
                      'GrammarChecks.BaselineToken', 'Assessments.BaselineToken', 'RetainedInvocations.BaselineToken'));
                 """;
             var schemaColumns = new List<string>();

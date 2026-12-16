@@ -160,14 +160,14 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
         {
             new AssessmentRepository(database).Record(new NewAssessmentRecord(
                 AssessmentId: _assessmentId, ProposalId: null, ProposalIntentDigest: null, Assessor: "pangloss",
-                Kind: "ParseTime",
+                Kind: "Coverage",
                 ScopeJson: """{"words":[],"collect":[],"perWordLimitMs":1000,"perWordParserWorkLimit":{"steps":200000,"isUnbounded":false}}""",
                 ScopeDigest: "sha256:" + new string('a', 64),
                 Subject: new AssessmentSubject.Words(selection, "none", "1"),
                 BaselineToken: "{}", OutcomeDigest: "sha256:" + new string('b', 64),
                 SemanticDigest: "sha256:" + new string('c', 64),
                 GrammarSourceSha256: "sha256:" + new string('a', 64), ModelFingerprint: "model", Pipeline: "pipeline",
-                DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(words, null, null, [])));
+                DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(words)));
             return CommandOutcome<string>.Success(string.Empty);
         });
         Assert.True(result.Succeeded);

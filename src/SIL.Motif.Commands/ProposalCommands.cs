@@ -2183,17 +2183,14 @@ public static partial class ProposalCommands
         if (!parity.Equal) return BeforeEvidenceReport.Unbound("the parsed grammar differs from the saved grammar");
         var digest = parity.AppliedGrammarDigest;
         var before = assessments.ListByProposal(proposalId).LastOrDefault(record =>
-            record.Kind == AssessmentKinds.ParseTime && record.Invocation?.InvocationId == invocation.InvocationId);
-        if (before is null) return BeforeEvidenceReport.Unbound("the Trial's parse-time assessment was not found");
+            record.Kind == AssessmentKinds.Coverage && record.Invocation?.InvocationId == invocation.InvocationId);
+        if (before is null) return BeforeEvidenceReport.Unbound("the Trial's coverage assessment was not found");
         if (ShouldFailBindForTest(current.ProjectId.Path))
             throw new IOException("Injected before-evidence binding failure.");
         var binding = new BeforeAssessmentBindingRepository(database);
         var identity = new BaselineSemanticIdentity(baseline.ProjectIdentity, digest, baseline.ProjectionVersion);
-        var timing = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.ObjectTiming)
-            .FirstOrDefault(record => record.ProposalId == proposalId);
         // One transaction, so a retry after a lock never repeats rows an earlier attempt wrote.
         var ids = new List<string> { candidate.AssessmentId, before.AssessmentId };
-        if (timing is not null) ids.Add(timing.AssessmentId);
         binding.BindAll(ids, identity);
         return new BeforeEvidenceReport(true, before.Selection.Words.Count, invocation.PerWordTimeoutMs, before.AssessmentId);
     }
@@ -2212,7 +2209,7 @@ public static partial class ProposalCommands
             applyDigest = BaselineSemanticDigest.Compute(applied);
             if (invocation is null || string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
                 return new GrammarParityReport(null, applyDigest, false, "the Trial's after-evidence names no grammar file");
-            using var sourceLock = StatsCacheLock.AcquireForFile(invocation.SourcePath);
+            using var sourceLock = AssessmentRunLock.AcquireForFile(invocation.SourcePath);
             if (BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
                 return new GrammarParityReport(null, applyDigest, false,
                     "the evidence's source grammar file changed since it was parsed");

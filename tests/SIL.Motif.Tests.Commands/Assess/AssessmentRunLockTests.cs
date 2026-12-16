@@ -8,11 +8,11 @@ using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Assess;
 
-public sealed class StatsCacheLockTests : IDisposable
+public sealed class AssessmentRunLockTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
 
-    public StatsCacheLockTests() => Directory.CreateDirectory(_root);
+    public AssessmentRunLockTests() => Directory.CreateDirectory(_root);
 
     public void Dispose()
     {
@@ -53,10 +53,10 @@ public sealed class StatsCacheLockTests : IDisposable
     {
         var (first, second) = CollidingInvocations();
         Assert.Equal(OldStripe(Path.GetDirectoryName(RunFile(first))!), OldStripe(Path.GetDirectoryName(RunFile(second))!));
-        using var holder = StatsCacheLock.Create(Path.GetDirectoryName(RunFile(first))!);
+        using var holder = AssessmentRunLock.Create(Path.GetDirectoryName(RunFile(first))!);
         Assert.True(holder.TryAcquire());
 
-        var reader = Task.Run(() => StatsCacheLock.AcquireForFile(RunFile(second)));
+        var reader = Task.Run(() => AssessmentRunLock.AcquireForFile(RunFile(second)));
 
         using var acquired = await reader.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.NotNull(acquired);
@@ -66,9 +66,9 @@ public sealed class StatsCacheLockTests : IDisposable
     public async Task AReaderOnTheSameDirectoryWaitsInsteadOfRefusingThenSucceeds()
     {
         var file = RunFile("same");
-        using var holder = StatsCacheLock.Create(Path.GetDirectoryName(file)!);
+        using var holder = AssessmentRunLock.Create(Path.GetDirectoryName(file)!);
         Assert.True(holder.TryAcquire());
-        var reader = Task.Run(() => StatsCacheLock.AcquireForFile(file));
+        var reader = Task.Run(() => AssessmentRunLock.AcquireForFile(file));
 
         await Task.Delay(TimeSpan.FromSeconds(1));
         Assert.False(reader.IsCompleted, "the reader waits instead of refusing");
@@ -82,10 +82,10 @@ public sealed class StatsCacheLockTests : IDisposable
     public async Task CancellationEndsTheWait()
     {
         var file = RunFile("cancel");
-        using var holder = StatsCacheLock.Create(Path.GetDirectoryName(file)!);
+        using var holder = AssessmentRunLock.Create(Path.GetDirectoryName(file)!);
         Assert.True(holder.TryAcquire());
         using var cancel = new CancellationTokenSource();
-        var reader = Task.Run(() => StatsCacheLock.AcquireForFile(file, cancel.Token));
+        var reader = Task.Run(() => AssessmentRunLock.AcquireForFile(file, cancel.Token));
 
         await Task.Delay(300);
         Assert.False(reader.IsCompleted);
@@ -93,7 +93,7 @@ public sealed class StatsCacheLockTests : IDisposable
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.WaitAsync(TimeSpan.FromSeconds(10)));
         holder.Release();
-        using var after = StatsCacheLock.AcquireForFile(file);
+        using var after = AssessmentRunLock.AcquireForFile(file);
         Assert.NotNull(after);
     }
 
@@ -101,9 +101,9 @@ public sealed class StatsCacheLockTests : IDisposable
     public void AReleasedLeaseLeavesNoLockFileInTheTemporaryFolder()
     {
         var directory = Path.GetDirectoryName(RunFile("cleanup"))!;
-        var lockFile = MachineScope.GetLockPath(MachineScope.LockName(LockKind.StatsCache, directory), machineWide: true);
+        var lockFile = MachineScope.GetLockPath(MachineScope.LockName(LockKind.AssessmentRun, directory), machineWide: true);
 
-        using (var lease = StatsCacheLock.Create(directory))
+        using (var lease = AssessmentRunLock.Create(directory))
         {
             Assert.True(lease.TryAcquire());
             Assert.True(File.Exists(lockFile));

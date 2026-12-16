@@ -25,7 +25,6 @@ public sealed class RefusalDefaultReasonTests
     private static readonly Dictionary<string, (string Reasons, string Why)> Split = new(StringComparer.Ordinal)
     {
         ["baseline.text-words-unreadable"] = ("Refused+StoreInconsistent", PerSite),
-        ["comparison.assessment-not-found"] = ("InvalidArgument+NotFound", PerSite),
         ["evidence.guide-unresolved"] = ("InvalidArgument+NotFound", PerSite),
         ["draft.invalid"] = ("InvalidArgument+Refused", PerSite),
         ["hand-analysis.invalid-link"] = ("InvalidArgument+Refused", PerSite),
@@ -55,7 +54,6 @@ public sealed class RefusalDefaultReasonTests
         ["cli.mcp-install-failed"] = "reason not determinable statically: McpInstallCommand.Refuse takes the reason as a parameter",
         ["hypothesis.report-over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
         ["report.over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
-        ["timing.over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
         ["rewrite-lexeme-form.choose-one"] = "reason not determinable statically: RewriteLexemeFormRefusalException always carries InvalidArgument",
         ["rewrite-lexeme-form.pattern-invalid"] = "reason not determinable statically: RewriteLexemeFormRefusalException always carries InvalidArgument",
         ["rewrite-lexeme-form.pattern-timeout"] = "reason not determinable statically: RewriteLexemeFormRefusalException always carries InvalidArgument",

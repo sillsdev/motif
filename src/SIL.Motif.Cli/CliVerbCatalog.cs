@@ -388,26 +388,26 @@ public static class CliVerbCatalog
                 "[--audit-dir <dir>] [--protected <file>] [--limit <1-200>] [--tokens] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony",
             new[] { "parsimony --project <fwdata> [--measure <measure-id>|all] [--group grammar|text|all] " +
-                "[--evidence-scope default-selection|project-approved] [--assessment <ParseTime-id> ...] [--json]" }),
+                "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --wait",
             new[] { "parsimony --project <fwdata> [--measure <measure-id>] --wait " +
-                "[--evidence-scope default-selection|project-approved] [--assessment <ParseTime-id> ...] " +
+                "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] " +
                 "[--wait-timeout-ms <ms>] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --measure all --wait",
             new[] { "parsimony --project <fwdata> --measure all --wait " +
-                "[--evidence-scope default-selection|project-approved] [--assessment <ParseTime-id> ...] " +
+                "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] " +
                 "[--wait-timeout-ms <ms>] [--trend <tsv>] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --rule-attempts",
             new[] { "parsimony --project <fwdata> --rule-attempts --plan <intents.json> [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --group",
             new[] { "parsimony --project <fwdata> --group grammar|text|all [--measure <measure-id>] " +
-                "[--assessment <ParseTime-id> ...] [--wait-timeout-ms <ms>] [--json]" }),
+                "[--assessment <Coverage-id> ...] [--wait-timeout-ms <ms>] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --dry-run",
             new[] { "parsimony --project <fwdata> --dry-run <job-id> [--measure <measure-id>] " +
-                "[--evidence-scope project-approved|default-selection] [--assessment <ParseTime-id> ...] [--json]" }),
+                "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony --dry-run --wait",
             new[] { "parsimony --project <fwdata> --dry-run <job-id> --wait [--measure <measure-id>] " +
-                "[--evidence-scope project-approved|default-selection] [--assessment <ParseTime-id> ...] " +
+                "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] " +
                 "[--wait-timeout-ms <ms>] [--json]" }),
         new CliVerbDescriptor("Reports", "parsimony", "parsimony status",
             new[] { "parsimony status --project <fwdata> --proposal <id> [--json]" }),
@@ -448,10 +448,6 @@ public static class CliVerbCatalog
             new[] { "parsimony retirement-review <draft-id> --project <fwdata> [--json]" }),
 
         new CliVerbDescriptor(
-            "Comparison", "compare", "compare",
-            new[] { "Usage: motif compare --project <fwdata> --from <assessmentId> --to <assessmentId> [--json]" }),
-
-        new CliVerbDescriptor(
             "Baseline", "baseline", "baseline capture",
             new[] { "baseline capture --project <fwdata> [--no-background] [--json]" }),
 
@@ -461,17 +457,13 @@ public static class CliVerbCatalog
             {
                 "assess <project> [--texts <guid,guid>] [--all-wordforms] [--words <file>] " +
                 "[--retry-failed] [--retry-work-over <parser-work>] [--retry-source-assessment <id>] " +
-                "[--replaces <assessment-id>] [--full-object-timing] " +
+                "[--replaces <assessment-id>] " +
                 "[--collect <name>[,<name>...]] [--time-limit-ms <ms>] [--parser-work-limit <work|unbounded>] [--max-seconds <seconds>] [--summary [--cursor <c>] [--limit <n>]] [--no-background] [--json]",
                 "The default per-word limit is 20,000,000 parser work.",
                 "--all-wordforms measures the project's wordform inventory, every wordform with a vernacular spelling, whether or not a Text uses it. A Trial measures its Affected Set plus a canary, or with --scope all every word of the Texts and the corpus, so its count can differ from the inventory. Both report their population (name, count, source); a long inventory run is bounded by --max-seconds.",
-                "--collect names the collectors for this run and wins over the project's .motif.toml collect, which wins over the built-in default; ParseTime is always collected.",
+                "--collect names the collectors for this run and wins over the project's .motif.toml collect, which wins over the built-in default; Coverage is always collected.",
                 "Reaching the parser work limit is a stop at the work limit, the same on every computer. --time-limit-ms is the per-word limit (per-word-limit-ms in .motif.toml, perWordLimitMs in stored selections), only a safety net, in milliseconds on this computer; --max-seconds is the whole run's time budget.",
             }),
-
-        new CliVerbDescriptor(
-            "Assess", "stats", "stats",
-            new[] { "stats <project> [--assessment <id>] [--proposal <id>] [--json] [-- <pangloss stats options>]" }),
 
         new CliVerbDescriptor(
             "Project", "selection", "selection show",
@@ -545,13 +537,6 @@ public static class CliVerbCatalog
             "Project", "grammar", "grammar check",
             new[] { "grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]" }),
         new CliVerbDescriptor(
-            "Project", "query", "query timing",
-            new[]
-            {
-                "query timing --project <fwdata> [--assessment <id>] [--proposal <id>] [--words <set>] [--word <word,word>] " +
-                "[--by kind|rule] [--rule <kind>:<key>] [--structural | --local --scope <scope>] [--top N] [--out <file> [--force]] [--json]",
-            }),
-        new CliVerbDescriptor(
             "Project", "activity", "activity",
             new[] { "activity --log <file.jsonl|folder> [--limit <n>] [--cursor <c>] [--json]" }),
 
@@ -559,14 +544,14 @@ public static class CliVerbCatalog
             "Trace", "explain", "explain",
             new[]
             {
-                "explain --word <word> --project <fwdata> [--at <baseline|proposal-id>] [--max-paths <1-64>] [--show paths|steps|forms|work] [--out <file> [--force]] [--cursor <c> [--limit <n>]] [--json|--format md]",
+                "explain --word <word> --project <fwdata> [--at <baseline|proposal-id>] [--max-paths <1-64>] [--show paths|steps|forms] [--out <file> [--force]] [--cursor <c> [--limit <n>]] [--json|--format md]",
                 "explain --word <word> --expect <morphs> [--expect <morphs> ...] --project <fwdata> [--at <baseline|proposal-id>] [--json]",
                 "explain --word <word> --at <proposal-id> --vs baseline --project <fwdata> [--max-paths <1-64>] [--json]",
                 "explain --morpheme <root> [--with <morpheme> ...] --project <fwdata> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--json|--format md]",
                 "explain --batch <rows.jsonl> --project <fwdata> --out <rows-out.jsonl> [--at <baseline|proposal-id>] [--timeout-ms <n>] [--max-work <n>] [--force] [--json]",
                 "explain --load <trace.json> [--json]",
                 "Why the parser did what it did for one word or one morpheme. --word alone shows where each candidate path stopped (paths),",
-                "its full trace of attempts (--show steps), the forms generated from each analysis (--show forms) or the grammar objects that spent its parser work (--show work); with --expect it asks why the",
+                "its full trace of attempts (--show steps) or the forms generated from each analysis (--show forms); with --expect it asks why the",
                 "word did not parse as those morphs; with --at <proposal> --vs baseline it says why the Proposal lost Readings. --morpheme generates every",
                 "form for a root, alone or with --with morphemes; --batch does so for many rows into --out; --load reads a saved trace.",
                 "JSON answers stop at 8 KB with counts whole and a nextCursor for the rest; --out writes everything. A project whose parser is busy",

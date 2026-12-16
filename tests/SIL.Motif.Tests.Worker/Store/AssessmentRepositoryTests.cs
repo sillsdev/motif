@@ -59,7 +59,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var word = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("same", true);
         var changed = word with { Morphology = word.Morphology! with { Capped = true } };
         repository.RecordBatch([
-            NewAssessment("parse", null, null, "ParseTime", [word]),
+            NewAssessment("parse", null, null, "Coverage", [word]),
             NewAssessment("correct", null, null, "Correctness", [word]),
             NewAssessment("different", null, null, "Correctness", [changed]),
         ]);
@@ -81,7 +81,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var repository = NewRepository("shared-owner.fwdata", out var database);
         using var owned = database;
         var word = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("same", true);
-        var old = NewAssessment("old-owner", null, null, "ParseTime", [word],
+        var old = NewAssessment("old-owner", null, null, "Coverage", [word],
             DateTimeOffset.UtcNow.AddDays(-100).ToString("O"));
         var current = NewAssessment("survivor", null, null, "Correctness", [word],
             DateTimeOffset.UtcNow.ToString("O"));
@@ -110,7 +110,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var changed = word with { Morphology = word.Morphology! with { Capped = true } };
         var records = new[]
         {
-            NewAssessment("parse", null, null, "ParseTime", [word], "2026-10-13T00:00:00Z"),
+            NewAssessment("parse", null, null, "Coverage", [word], "2026-10-13T00:00:00Z"),
             NewAssessment("correct", null, null, "Correctness", [word], "2026-10-13T00:00:00Z"),
             NewAssessment("different", null, null, "Correctness", [changed], "2026-10-13T00:00:00Z"),
         };
@@ -135,7 +135,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         SeedProposal(database, proposal.Value);
         Execute(database, "UPDATE Proposals SET Status = 'applied' WHERE ProposalId = $proposal;", proposal.Value);
         for (var i = 0; i < 32; i++)
-            repository.Record(NewAssessment("count-" + i, proposal, "sha256:intent", "ParseTime",
+            repository.Record(NewAssessment("count-" + i, proposal, "sha256:intent", "Coverage",
                 savedUtc: DateTimeOffset.UtcNow.AddMinutes(i - 32).ToString("O")));
         repository.Record(NewAssessment("aged", proposal, "sha256:intent", "Correctness",
             savedUtc: DateTimeOffset.UtcNow.AddDays(-100).ToString("O")));
@@ -158,7 +158,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
     {
         var repository = NewRepository("parser work.fwdata", out var database);
         using var ownedDatabase = database;
-        repository.Record(NewAssessment("parser work", null, null, "ParseTime",
+        repository.Record(NewAssessment("parser work", null, null, "Coverage",
         [
             new AssessedWord("bo", "capped", []) { Attempts = 200_000, ParserWork = 20_000_000_000L, IsIncomplete = true },
             new AssessedWord("za", "analysed", []) { Attempts = 12 },
@@ -210,12 +210,12 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var repository = NewRepository("matching-baseline.fwdata", out var database);
         using var ownedDatabase = database;
         var selected = Selection.Create("selection-1", ["bo", "za"]);
-        var matching = NewAssessment("matching", null, null, "ParseTime",
+        var matching = NewAssessment("matching", null, null, "Coverage",
             [new AssessedWord("bo", "analysed", []), new AssessedWord("za", "no-analysis", [])],
-            "2026-09-24T10:00:00.0000000+00:00") with { Subject = ((AssessmentSubject.Words)NewAssessment("matching", null, null, "ParseTime",
+            "2026-09-24T10:00:00.0000000+00:00") with { Subject = ((AssessmentSubject.Words)NewAssessment("matching", null, null, "Coverage",
             [new AssessedWord("bo", "analysed", []), new AssessedWord("za", "no-analysis", [])],
             "2026-09-24T10:00:00.0000000+00:00").Subject) with { Selection = selected } };
-        var unrelated = NewAssessment("unrelated", null, null, "ParseTime",
+        var unrelated = NewAssessment("unrelated", null, null, "Coverage",
             [new AssessedWord("bo", "analysed", []), new AssessedWord("za", "no-analysis", [])],
             "2026-09-24T11:00:00.0000000+00:00") with { BaselineToken = "{\"baseline\":false}" };
         repository.RecordBatch([matching, unrelated]);
@@ -240,9 +240,9 @@ public sealed class AssessmentRepositoryTests : IDisposable
     {
         var repository = NewRepository("selected-assessment-words.fwdata", out var database);
         using var ownedDatabase = database;
-        var selected = NewAssessment("selected", null, null, "ParseTime",
+        var selected = NewAssessment("selected", null, null, "Coverage",
             [new AssessedWord("bo", "analysed", []), new AssessedWord("za", "no-analysis", [])]);
-        var unrelated = NewAssessment("unrelated", null, null, "ParseTime",
+        var unrelated = NewAssessment("unrelated", null, null, "Coverage",
             [new AssessedWord("bo", "analysed", []), new AssessedWord("za", "no-analysis", [])]);
         repository.RecordBatch([selected, unrelated]);
         using (var connection = database.OpenConnection())
@@ -253,13 +253,12 @@ public sealed class AssessmentRepositoryTests : IDisposable
             command.ExecuteNonQuery();
         }
 
-        var result = repository.ReadBaselineAssessmentWords("ParseTime", selected.BaselineToken,
+        var result = repository.ReadBaselineAssessmentWords("Coverage", selected.BaselineToken,
             ["selected"], ["za"]);
 
         var assessment = Assert.Single(result);
         Assert.Equal("selected", assessment.AssessmentId);
         Assert.Equal(["za"], assessment.Words!.Select(word => word.Word));
-        Assert.Empty(assessment.ObjectTimings);
     }
 
     [Fact]
@@ -303,7 +302,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
             ]),
             new("nyumba", "NoAnalysis", []),
         };
-        repository.Record(NewAssessment("assessment/round-trip", null, null, "ParseTime", words));
+        repository.Record(NewAssessment("assessment/round-trip", null, null, "Coverage", words));
 
         var stored = repository.Get("assessment/round-trip").ToStored();
 
@@ -331,7 +330,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
             OccurrenceCount = 7,
         };
 
-        repository.Record(NewAssessment("standing", null, null, "ParseTime", [word]));
+        repository.Record(NewAssessment("standing", null, null, "Coverage", [word]));
 
         var stored = Assert.Single(repository.Get("standing").Words!);
         Assert.Equal(SIL.Motif.Contract.Responses.ProjectStanding.Approved, stored.ProjectStanding);
@@ -347,10 +346,8 @@ public sealed class AssessmentRepositoryTests : IDisposable
             "0\tpartial\t15\tCAP\troot+noun\n1\tcapped-empty\t16\tCAP\t-\n" +
             "2\ttimed\t1000\tTIMEOUT\troot+verb\n3\tfinished\t20\tok\troot+noun\n" +
             "4\tabsent\t21\tok\t-\n"), 1000, "grammar.fwdata", []);
-        var (words, cachePath, cacheDigest) = AssessmentMaterial.From(new AssessmentRaw.Batch(batch));
-        Assert.Null(cachePath);
-        Assert.Null(cacheDigest);
-        repository.Record(NewAssessment("batch-signatures", null, null, "ParseTime", words));
+        var words = AssessmentMaterial.From(new AssessmentRaw.Batch(batch));
+        repository.Record(NewAssessment("batch-signatures", null, null, "Coverage", words));
 
         var stored = repository.Get("batch-signatures").Words!;
         Assert.Equal(new[] { "partial", "capped-empty", "timed", "finished", "absent" }, stored.Select(word => word.Word));
@@ -361,113 +358,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void ObjectTimingsKeepIdentityDirectionAndNullableMeasurementsAcrossReadBack()
-    {
-        var repository = NewRepository("object-timing-identity.fwdata", out var database);
-        using var ownedDatabase = database;
-        var timings = new AssessmentObjectTiming[]
-        {
-            new("lex_entry", "entry-a", "authored", "analysis", "Shared label", "word", 4, null, 180_000),
-            new("lex_entry", "entry-b", "authored", "analysis", "Shared label", "word", 5, null, 220_000),
-            new("lex_entry", "entry-a", "authored", "synthesis", "Shared label", "word", 6, null, null),
-        };
-        repository.Record(NewAssessment("object-timing-identity", null, null, "ParseTime",
-            [new AssessedWord("word", "analysed", []) { ElapsedNs = 725_001 }]) with
-        { Material = NewAssessment("object-timing-identity", null, null, "ParseTime",
-            [new AssessedWord("word", "analysed", []) { ElapsedNs = 725_001 }]).RequireWordMaterial() with { ObjectTimings = timings } });
-
-        var stored = repository.Get("object-timing-identity");
-
-        Assert.Equal(725_001L, Assert.Single(stored.Words!).ElapsedNs);
-        Assert.Equal(3, stored.ObjectTimings.Count);
-        Assert.Equal(2, stored.ObjectTimings.Select(row => row.Key).Distinct(StringComparer.Ordinal).Count());
-        Assert.All(stored.ObjectTimings, row => Assert.Equal("Shared label", row.Object));
-        var unsupported = Assert.Single(stored.ObjectTimings, row => row.Direction == "synthesis");
-        Assert.Null(unsupported.Passes);
-        Assert.Null(unsupported.ElapsedNs);
-    }
-
-    [Fact]
-    public void TimingTotalsAndDetailAvailabilitySurviveReadBack()
-    {
-        var repository = NewRepository("timing-evidence.fwdata", out var database);
-        using var ownedDatabase = database;
-        var record = NewAssessment("timing-evidence", null, null, "ParseTime");
-        var evidence = new AssessmentTimingEvidence(
-            [new PanGlossObjectTimingAggregate("morph_rule", "rule", "authored", "analysis", "Rule", 3, 12, 7, 900, 500)
-                { ParserWork = 321 }],
-            1, false, 4);
-        repository.Record(record with { Material = record.RequireWordMaterial() with { TimingEvidence = evidence } });
-
-        var stored = repository.Get("timing-evidence").TimingEvidence!;
-        Assert.False(stored.DetailComplete);
-        Assert.Equal(1, stored.DetailWordCount);
-        Assert.Equal(4, stored.TotalObjectTimingRows);
-        Assert.Equal(evidence.Aggregates, stored.Aggregates);
-        Assert.Equal(321, Assert.Single(stored.Aggregates).ParserWork);
-    }
-
-    [Fact]
-    public void HeldOutAssessmentAddsLessThanTenMegabytesToTheCheckpointedStore()
-    {
-        var repository = NewRepository("held-out-size.fwdata", out var database);
-        using var ownedDatabase = database;
-        static long Checkpoint(MotifDatabase store)
-        {
-            using var connection = store.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            using var reader = command.ExecuteReader();
-            Assert.True(reader.Read());
-            Assert.Equal(0L, reader.GetInt64(0));
-            return new FileInfo(store.FullPath).Length;
-        }
-
-        var baselineBytes = Checkpoint(database);
-        var words = Enumerable.Range(0, 7206).Select(index =>
-        {
-            var word = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word($"word-{index:D5}", true);
-            var analyses = Enumerable.Range(0, 6).Select(analysis => new ParseAnalysis(
-                Enumerable.Range(0, 5).Select(morph => new ParseMorph(
-                    $"{index:D8}-1111-1111-1111-{morph:D12}",
-                    $"22222222-2222-2222-2222-{analysis:D12}", null, null)).ToArray())).ToArray();
-            return word with { Morphology = word.Morphology! with { Index = index, Analyses = analyses } };
-        }).ToArray();
-        Assert.True(JsonSerializer.SerializeToUtf8Bytes(words[0].Morphology).Length > 3000);
-        var cachePath = Path.Combine(_root, "synthetic-statistics.sqlite");
-        WriteSyntheticStatistics(cachePath, words);
-        var statistics = PanGlossBatchStatisticsReader.ReadBounded(cachePath, words.Select(word => word.Word).ToArray(), 2000);
-        Assert.Equal(720600, statistics.TotalObjectTimingRows);
-        Assert.Equal(2000, statistics.DetailWordCount);
-        Assert.Equal(200000, statistics.ObjectTimings.Count);
-        var timings = statistics.ObjectTimings.Select(row => new AssessmentObjectTiming(row.Kind, row.Key,
-            row.IdentityQuality, row.Direction, row.Object, row.Word, row.Attempts, row.Passes, row.ElapsedNs)).ToArray();
-        var selection = Selection.Create("held-out", words.Select(word => word.Word).ToArray());
-        var first = NewAssessment("held-out-parse", null, null, "ParseTime", words) with
-        {
-            Subject = new AssessmentSubject.Words(selection, "whitespace", "1"),
-        };
-        first = first with { Material = first.RequireWordMaterial() with
-        {
-            ObjectTimings = timings,
-            TimingEvidence = new AssessmentTimingEvidence(statistics.Aggregates, statistics.DetailWordCount,
-                statistics.DetailComplete, statistics.TotalObjectTimingRows)
-            { AttributedNs = statistics.AttributedNs, UnattributedNs = statistics.UnattributedNs, OverrunNs = statistics.OverrunNs },
-        } };
-        var second = first with
-        {
-            AssessmentId = "held-out-correctness", Kind = "Correctness",
-            Material = first.RequireWordMaterial() with { ObjectTimings = [], TimingEvidence = null },
-        };
-        repository.RecordBatch([first, second]);
-
-        var afterBytes = Checkpoint(database);
-        var addedBytes = afterBytes - baselineBytes;
-        _output.WriteLine($"Held-out Assessment file growth: {addedBytes} bytes (before {baselineBytes}, after {afterBytes})");
-        Assert.True(addedBytes <= 10_000_000, $"Held-out Assessment added {addedBytes} bytes.");
-    }
-
-    [Fact]
     public void StandaloneSweepKeepsRecentPinnedCurrentTrialAndReplacementEvidence()
     {
         var repository = NewRepository("standalone-roots.fwdata", out var database);
@@ -475,7 +365,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var start = DateTimeOffset.UtcNow.AddMinutes(-10);
         var ids = new[] { "old", "pinned", "current", "trial", "root", "replacement", "newest" };
         for (var i = 0; i < ids.Length; i++)
-            repository.Record(NewAssessment(ids[i], null, null, "ParseTime", savedUtc: start.AddMinutes(i).ToString("O"))
+            repository.Record(NewAssessment(ids[i], null, null, "Coverage", savedUtc: start.AddMinutes(i).ToString("O"))
                 with { ReplacesAssessmentId = ids[i] == "replacement" ? "root" : null });
         Execute(database, "INSERT INTO AssessmentPins VALUES ('pinned', 'test', '2026-01-01T00:00:00Z');", "unused");
         new JobRepository(database).Create("job", "project", "trial", "{\"baselineAssessmentIds\":[\"trial\"]}",
@@ -496,8 +386,8 @@ public sealed class AssessmentRepositoryTests : IDisposable
     {
         var repository = NewRepository("standalone-snapshot.fwdata", out var database);
         using var owned = database;
-        repository.Record(NewAssessment("old", null, null, "ParseTime", savedUtc: DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O")));
-        repository.Record(NewAssessment("new", null, null, "ParseTime", savedUtc: DateTimeOffset.UtcNow.ToString("O")));
+        repository.Record(NewAssessment("old", null, null, "Coverage", savedUtc: DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O")));
+        repository.Record(NewAssessment("new", null, null, "Coverage", savedUtc: DateTimeOffset.UtcNow.ToString("O")));
         using var readerConnection = database.OpenConnection();
         using var readerTransaction = readerConnection.BeginTransaction(deferred: true);
         var typed = (AssessmentRepository)repository;
@@ -512,7 +402,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         Assert.Equal(2, typed.Get(readerConnection, readerTransaction, "old").Words!.Count);
         readerTransaction.Dispose();
         Assert.Throws<AssessmentExpiredException>(() => repository.ReadBaselineAssessmentWords(
-            "ParseTime", "{\"baseline\":true}", ["old"], ["bo"]));
+            "Coverage", "{\"baseline\":true}", ["old"], ["bo"]));
         Assert.Throws<AssessmentExpiredException>(() => new JobRepository(database).CreateTrial("late", "project",
             "{}", "2026-01-03T00:00:00Z", ["old"], CanonicalId.Mint("proposal/"), null));
         Assert.Null(new JobRepository(database).Get("late"));
@@ -525,8 +415,8 @@ public sealed class AssessmentRepositoryTests : IDisposable
         using var owned = database;
         _ = NewRepository("other-lease.fwdata", out var other);
         using var otherOwned = other;
-        repository.Record(NewAssessment("old", null, null, "ParseTime", savedUtc: DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O")));
-        repository.Record(NewAssessment("new", null, null, "ParseTime", savedUtc: DateTimeOffset.UtcNow.ToString("O")));
+        repository.Record(NewAssessment("old", null, null, "Coverage", savedUtc: DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O")));
+        repository.Record(NewAssessment("new", null, null, "Coverage", savedUtc: DateTimeOffset.UtcNow.ToString("O")));
         using var otherLease = ProjectParseLease.TryAcquire(other)!;
         using var connection = database.OpenConnection();
         using (var transaction = connection.BeginTransaction())
@@ -539,183 +429,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
             Assert.Throws<SqliteException>(() => AssessmentRetention.SweepStandalone(connection, transaction, lease, 1, []));
         Assert.Equal(2, repository.Get("old").Words!.Count);
         Assert.Equal(2, repository.Get("new").Words!.Count);
-    }
-
-    [Fact]
-    public void TwoHundredHeldOutAssessmentsStayBoundedAfterIncrementalReclamation()
-    {
-        var repository = NewRepository("standalone-growth.fwdata", out var database);
-        using var owned = database;
-        var words = Enumerable.Range(0, 7206).Select(index =>
-        {
-            var word = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word($"word-{index:D5}", true);
-            var analyses = Enumerable.Range(0, 6).Select(analysis => new ParseAnalysis(
-                Enumerable.Range(0, 5).Select(morph => new ParseMorph(
-                    $"{index:D8}-1111-1111-1111-{morph:D12}",
-                    $"22222222-2222-2222-2222-{analysis:D12}", null, null)).ToArray())).ToArray();
-            return word with { Morphology = word.Morphology! with { Index = index, Analyses = analyses } };
-        }).ToArray();
-        var selection = Selection.Create("held-out", words.Select(word => word.Word).ToArray());
-        var rows = words.Take(2000).SelectMany(word => Enumerable.Range(0, 100).Select(index =>
-            new AssessmentObjectTiming("morph_rule", $"rule-{index}", "authored", "analysis", $"Rule {index}",
-                word.Word, 1, 1, 1000))).ToArray();
-        var evidence = new AssessmentTimingEvidence([], 2000, false, 720600);
-        var start = DateTimeOffset.UtcNow.AddDays(-1);
-        long atTwenty = 0;
-        long final = 0;
-        long beforePrune = 0;
-        long afterPrune = 0;
-        using var lease = ProjectParseLease.TryAcquire(database)!;
-        for (var i = 0; i < 200; i++)
-        {
-            var id = $"assessment-{i:D3}";
-            var saved = start.AddMinutes(i).ToString("O");
-            if (i == 0)
-            {
-                var assessment = NewAssessment(id, null, null, "ParseTime", words, saved) with
-                    { Subject = new AssessmentSubject.Words(selection, "whitespace", "1") };
-                assessment = assessment with { Material = assessment.RequireWordMaterial() with
-                { ObjectTimings = rows, TimingEvidence = evidence } };
-                repository.Record(assessment);
-                Assert.All(words, word => Assert.Empty(word.Analyses));
-            }
-            else CloneHeldOutAssessment(database, $"assessment-{i - 1:D3}", id, saved);
-            using var connection = database.OpenConnection();
-            if (i == 20)
-            {
-                using var before = connection.CreateCommand();
-                before.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-                using var checkpoint = before.ExecuteReader();
-                Assert.True(checkpoint.Read());
-                Assert.Equal(0L, checkpoint.GetInt64(0));
-                beforePrune = new FileInfo(database.FullPath).Length;
-            }
-            using (var transaction = connection.BeginTransaction())
-            {
-                AssessmentRetention.SweepStandalone(connection, transaction, lease, 20, []);
-                transaction.Commit();
-            }
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            using (var checkpoint = command.ExecuteReader()) { Assert.True(checkpoint.Read()); Assert.Equal(0L, checkpoint.GetInt64(0)); }
-            command.CommandText = "PRAGMA incremental_vacuum;";
-            command.ExecuteNonQuery();
-            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            using (var checkpoint = command.ExecuteReader()) { Assert.True(checkpoint.Read()); Assert.Equal(0L, checkpoint.GetInt64(0)); }
-            final = new FileInfo(database.FullPath).Length;
-            if (i == 19) atTwenty = final;
-            if (i == 20) afterPrune = final;
-        }
-        _output.WriteLine($"Prune: {beforePrune} to {afterPrune} bytes; at 20: {atTwenty}; at 200: {final}.");
-        Assert.True(afterPrune < beforePrune, $"Prune did not shrink {beforePrune} bytes (after {afterPrune}).");
-        Assert.True(final < 1_000_000_000, $"Store grew to {final} bytes.");
-        Assert.True(final <= atTwenty + 20_000_000, $"Store grew from {atTwenty} to {final} bytes after retention started.");
-    }
-
-    private static void CloneHeldOutAssessment(MotifDatabase database, string previous, string id, string saved)
-    {
-        using var connection = database.OpenConnection();
-        using var transaction = connection.BeginTransaction();
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.Parameters.AddWithValue("$previous", previous);
-        command.Parameters.AddWithValue("$id", id);
-        command.Parameters.AddWithValue("$saved", saved);
-        command.CommandText = """
-            INSERT INTO Assessments (AssessmentId, SelectionName, SelectionWordsJson, SelectionSha256,
-                SelectionProvenanceJson, OutcomeDigest, SemanticDigest, GrammarSourceSha256, ModelFingerprint,
-                Pipeline, DiagnosticCount, SavedUtc, ProposalId, ProposalIntentDigest, Assessor, Kind, ScopeJson,
-                ScopeDigest, TokeniserName, TokeniserVersion, BaselineToken, CachePath, CacheDigest, InvocationId,
-                ReplacesAssessmentId, SubjectKind, SubjectJson)
-            SELECT $id, SelectionName, SelectionWordsJson, SelectionSha256, SelectionProvenanceJson,
-                OutcomeDigest, SemanticDigest, GrammarSourceSha256, ModelFingerprint, Pipeline, DiagnosticCount,
-                $saved, ProposalId, ProposalIntentDigest, Assessor, Kind, ScopeJson, ScopeDigest, TokeniserName,
-                TokeniserVersion, BaselineToken, CachePath, CacheDigest, InvocationId, ReplacesAssessmentId,
-                SubjectKind, SubjectJson FROM Assessments WHERE AssessmentId = $previous;
-            """;
-        Assert.Equal(1, command.ExecuteNonQuery());
-        var wordsTable = "Assessed" + "Words";
-        command.CommandText = $"""
-            INSERT INTO {wordsTable} (AssessmentId, OrdinalIndex, Word, Outcome, ElapsedMs, ElapsedNs,
-                RawSignature, MorphologyJson, CorrectnessJson, ProjectStanding, OccurrenceCount, ReadingGradesJson,
-                AnalysisComparisonJson, MissedApprovedCount, MissedApprovedJson, IsIncomplete, Attempts, Passes, ParserWork)
-            SELECT $id, OrdinalIndex, Word, Outcome, ElapsedMs, ElapsedNs, RawSignature, MorphologyJson,
-                CorrectnessJson, ProjectStanding, OccurrenceCount, ReadingGradesJson, AnalysisComparisonJson,
-                MissedApprovedCount, MissedApprovedJson, IsIncomplete, Attempts, Passes, ParserWork
-                FROM {wordsTable} WHERE AssessmentId = $previous ORDER BY OrdinalIndex;
-            """;
-        Assert.Equal(7206, command.ExecuteNonQuery());
-        command.CommandText = """
-            INSERT INTO AssessmentObjectTimings (AssessmentId, Detail, Evidence)
-            SELECT $id, Detail, Evidence FROM AssessmentObjectTimings WHERE AssessmentId = $previous;
-            """;
-        Assert.Equal(1, command.ExecuteNonQuery());
-        transaction.Commit();
-    }
-
-    private static void WriteSyntheticStatistics(string path, IReadOnlyList<AssessedWord> words)
-    {
-        using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
-        connection.Open();
-        using var transaction = connection.BeginTransaction();
-        using var setup = connection.CreateCommand();
-        setup.Transaction = transaction;
-        setup.CommandText = """
-            CREATE TABLE cache_identity (cache_id INTEGER PRIMARY KEY, schema_version INTEGER NOT NULL);
-            CREATE TABLE run (counter_semantics INTEGER NOT NULL);
-            INSERT INTO run VALUES (8);
-            CREATE TABLE word (word_id INTEGER PRIMARY KEY, form TEXT NOT NULL, elapsed_ns INTEGER NOT NULL,
-                attempts INTEGER NOT NULL, passes INTEGER NOT NULL, work INTEGER);
-            CREATE TABLE object (object_id INTEGER PRIMARY KEY, key TEXT NOT NULL, kind TEXT NOT NULL,
-                label TEXT NOT NULL, identity_quality TEXT NOT NULL);
-            CREATE TABLE fact (word_id INTEGER NOT NULL, object_id INTEGER NOT NULL, direction TEXT NOT NULL,
-                attempts INTEGER NOT NULL, self_time_ns INTEGER, work_steps INTEGER);
-            INSERT INTO cache_identity VALUES (1, $version);
-            """;
-        setup.Parameters.AddWithValue("$version", PanGlossInterfaceVersions.StatsCacheVersion);
-        setup.ExecuteNonQuery();
-        using var insertObject = connection.CreateCommand();
-        insertObject.Transaction = transaction;
-        insertObject.CommandText = "INSERT INTO object VALUES ($id, $key, 'morph_rule', $label, 'authored')";
-        var objectId = insertObject.Parameters.Add("$id", SqliteType.Integer);
-        var objectKey = insertObject.Parameters.Add("$key", SqliteType.Text);
-        var objectLabel = insertObject.Parameters.Add("$label", SqliteType.Text);
-        for (var rule = 0; rule < 100; rule++)
-        {
-            objectId.Value = rule + 1;
-            objectKey.Value = $"rule-{rule:D4}";
-            objectLabel.Value = $"Rule {rule}";
-            insertObject.ExecuteNonQuery();
-        }
-        using var insertWord = connection.CreateCommand();
-        insertWord.Transaction = transaction;
-        insertWord.CommandText = "INSERT INTO word VALUES ($id, $form, $elapsed, 10, 1, NULL)";
-        var wordId = insertWord.Parameters.Add("$id", SqliteType.Integer);
-        var wordForm = insertWord.Parameters.Add("$form", SqliteType.Text);
-        var wordElapsed = insertWord.Parameters.Add("$elapsed", SqliteType.Integer);
-        using var insertFact = connection.CreateCommand();
-        insertFact.Transaction = transaction;
-        insertFact.CommandText = "INSERT INTO fact (word_id, object_id, direction, attempts, self_time_ns) VALUES ($word, $object, 'analysis', $attempts, $elapsed)";
-        var factWord = insertFact.Parameters.Add("$word", SqliteType.Integer);
-        var factObject = insertFact.Parameters.Add("$object", SqliteType.Integer);
-        var factAttempts = insertFact.Parameters.Add("$attempts", SqliteType.Integer);
-        var factElapsed = insertFact.Parameters.Add("$elapsed", SqliteType.Integer);
-        for (var index = 0; index < words.Count; index++)
-        {
-            wordId.Value = index + 1;
-            wordForm.Value = words[index].Word;
-            wordElapsed.Value = index * 1000L + 1;
-            insertWord.ExecuteNonQuery();
-            factWord.Value = index + 1;
-            for (var rule = 0; rule < 100; rule++)
-            {
-                factObject.Value = rule + 1;
-                factAttempts.Value = (index + rule) % 37;
-                factElapsed.Value = (index * 7919L + rule * 97L) % 1_000_000;
-                insertFact.ExecuteNonQuery();
-            }
-        }
-        transaction.Commit();
     }
 
     [Fact]
@@ -736,14 +449,14 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var repository = NewRepository("invocation.fwdata", out var database);
         using var ownedDatabase = database;
         var evidence = Invocation("shared-run");
-        var first = NewAssessment("timing", null, null, "ParseTime") with
+        var first = NewAssessment("timing", null, null, "Coverage") with
         { OutcomeDigest = null,
                 SemanticDigest = null,
                 ModelFingerprint = null,
                 Pipeline = null,
                 DiagnosticCount = null,
-                Material = NewAssessment("timing", null, null, "ParseTime").RequireWordMaterial() with { Invocation = evidence } };
-        repository.RecordBatch([first, first with { AssessmentId = "stats", Kind = "ObjectTiming" }]);
+                Material = NewAssessment("timing", null, null, "Coverage").RequireWordMaterial() with { Invocation = evidence } };
+        repository.RecordBatch([first, first with { AssessmentId = "stats", Kind = "Correctness" }]);
 
         var stored = repository.Get("timing");
         Assert.Equal(evidence, stored.Invocation);
@@ -765,7 +478,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
     {
         var repository = NewRepository("atomic-batch.fwdata", out var database);
         using var ownedDatabase = database;
-        var first = NewAssessment("duplicate", null, null, "ParseTime") with { Material = NewAssessment("duplicate", null, null, "ParseTime").RequireWordMaterial() with { Invocation = Invocation("rollback-run") } };
+        var first = NewAssessment("duplicate", null, null, "Coverage") with { Material = NewAssessment("duplicate", null, null, "Coverage").RequireWordMaterial() with { Invocation = Invocation("rollback-run") } };
         Assert.Throws<SqliteException>(() => repository.RecordBatch([first, first]));
         Assert.Throws<KeyNotFoundException>(() => repository.Get("duplicate"));
         using var connection = database.OpenConnection();
@@ -779,7 +492,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
     {
         var repository = NewRepository("conflicting-evidence.fwdata", out var database);
         using var ownedDatabase = database;
-        var first = NewAssessment("original", null, null, "ParseTime") with { Material = NewAssessment("original", null, null, "ParseTime").RequireWordMaterial() with { Invocation = Invocation("same-run") } };
+        var first = NewAssessment("original", null, null, "Coverage") with { Material = NewAssessment("original", null, null, "Coverage").RequireWordMaterial() with { Invocation = Invocation("same-run") } };
         repository.Record(first);
         var conflicting = first with
         { AssessmentId = "conflicting",
@@ -800,15 +513,15 @@ public sealed class AssessmentRepositoryTests : IDisposable
                 "warning: no boundary marker representation '+' found",
                 "warning: allomorph \"a3547f67\": cannot segment \"d+\"; skipped"),
         };
-        var first = NewAssessment("timing", null, null, "ParseTime") with
+        var first = NewAssessment("timing", null, null, "Coverage") with
         { OutcomeDigest = null,
                 SemanticDigest = null,
                 ModelFingerprint = null,
                 Pipeline = null,
                 DiagnosticCount = null,
-                Material = NewAssessment("timing", null, null, "ParseTime").RequireWordMaterial() with { Invocation = evidence } };
+                Material = NewAssessment("timing", null, null, "Coverage").RequireWordMaterial() with { Invocation = evidence } };
 
-        repository.RecordBatch([first, first with { AssessmentId = "stats", Kind = "ObjectTiming" }]);
+        repository.RecordBatch([first, first with { AssessmentId = "stats", Kind = "Correctness" }]);
 
         var stored = repository.Get("timing").Invocation!;
         Assert.Equal(evidence, stored);
@@ -823,13 +536,13 @@ public sealed class AssessmentRepositoryTests : IDisposable
     {
         var repository = NewRepository("quiet.fwdata", out var database);
         using var ownedDatabase = database;
-        repository.Record(NewAssessment("quiet", null, null, "ParseTime") with
+        repository.Record(NewAssessment("quiet", null, null, "Coverage") with
         { OutcomeDigest = null,
                 SemanticDigest = null,
                 ModelFingerprint = null,
                 Pipeline = null,
                 DiagnosticCount = null,
-                Material = NewAssessment("quiet", null, null, "ParseTime").RequireWordMaterial() with { Invocation = Invocation("quiet-run") } });
+                Material = NewAssessment("quiet", null, null, "Coverage").RequireWordMaterial() with { Invocation = Invocation("quiet-run") } });
 
         var stored = repository.Get("quiet").Invocation!;
 
@@ -839,13 +552,13 @@ public sealed class AssessmentRepositoryTests : IDisposable
 
     private static BatchInvocationEvidence Invocation(string id) => new(
         id, "source.fwdata", "sha256:source", "sha256:executable", "words.txt", "sha256:words",
-        "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 1000, 200000, 1, true);
+        "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 1000, 200000, 1);
 
     [Fact]
     public void MaterialCopiesInvocationEvidenceWithoutFillingMissingParserMetadata()
     {
         var evidence = Invocation("material-run");
-        var produced = new ProducedAssessment(AssessmentKind.ParseTime, "sha256:source",
+        var produced = new ProducedAssessment(AssessmentKind.Coverage, "sha256:source",
             null, null, null, null, null, new AssessmentRaw.WordMeasurements([])) { Invocation = evidence };
         var record = AssessmentMaterial.ToWordRecord(produced, "material", null, null, "pangloss", "{}",
             "sha256:scope", "baseline", new AssessmentSubject.Words(Selection.Create("selection", []), "whitespace", "1"));
@@ -895,12 +608,12 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var proposal = CanonicalId.Mint("proposal/");
         SeedProposal(database, proposal.Value);
 
-        repository.Record(NewAssessment("baseline-older", null, null, "ParseTime", savedUtc: "2020-01-01T00:00:00Z"));
-        repository.Record(NewAssessment("baseline-newest", null, null, "ParseTime", savedUtc: "2020-01-02T00:00:00Z"));
-        repository.Record(NewAssessment("trial-run", proposal, "sha256:intent", "ParseTime"));
+        repository.Record(NewAssessment("baseline-older", null, null, "Coverage", savedUtc: "2020-01-01T00:00:00Z"));
+        repository.Record(NewAssessment("baseline-newest", null, null, "Coverage", savedUtc: "2020-01-02T00:00:00Z"));
+        repository.Record(NewAssessment("trial-run", proposal, "sha256:intent", "Coverage"));
         repository.Record(NewAssessment("baseline-other-kind", null, null, "engine-size"));
 
-        var runs = repository.ListBaselineAssessments("ParseTime");
+        var runs = repository.ListBaselineAssessments("Coverage");
 
         Assert.Equal(["baseline-older", "baseline-newest"], runs.Select(r => r.AssessmentId).ToArray());
         Assert.All(runs, run => Assert.Null(run.ProposalId));
@@ -978,7 +691,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         SeedProposal(database, proposal.Value);
 
         repository.Record(NewAssessment("promoted", proposal, "sha256:intent", "Correctness"));
-        repository.Record(NewAssessment("scratch-1", proposal, "sha256:intent", "ParseTime"));
+        repository.Record(NewAssessment("scratch-1", proposal, "sha256:intent", "Coverage"));
         repository.Record(NewAssessment("scratch-2", proposal, "sha256:older-intent", "Correctness"));
 
         // Promotion happens first, exactly as apply must sequence it.
@@ -1064,7 +777,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var proposal = CanonicalId.Mint("proposal/");
         SeedProposal(database, proposal.Value);
         repository.Record(NewAssessment("reported", proposal, "sha256:intent", "Correctness"));
-        repository.Record(NewAssessment("loose", proposal, "sha256:intent", "ParseTime"));
+        repository.Record(NewAssessment("loose", proposal, "sha256:intent", "Coverage"));
         Execute(database, "INSERT INTO Reports (ReportId, ProposalId, AssessmentId, ReportJson, CreatedUtc) " +
             "VALUES ('report/1', $proposal, 'reported', '{}', '2026-10-13T00:00:00Z');", proposal.Value);
 
@@ -1085,7 +798,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         repository.Record(NewAssessment("root", proposal, "sha256:intent", "Correctness"));
         repository.Record(NewAssessment("middle", proposal, "sha256:intent", "Correctness"));
         repository.Record(NewAssessment("after", proposal, "sha256:intent", "Correctness"));
-        repository.Record(NewAssessment("uncited", proposal, "sha256:intent", "ParseTime"));
+        repository.Record(NewAssessment("uncited", proposal, "sha256:intent", "Coverage"));
         Execute(database, "UPDATE Assessments SET ReplacesAssessmentId = 'root' WHERE AssessmentId = 'middle';", proposal.Value);
         Execute(database, "UPDATE Assessments SET ReplacesAssessmentId = 'middle' WHERE AssessmentId = 'after';", proposal.Value);
 
@@ -1111,7 +824,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         repository.Record(NewAssessment("report/top-level", proposal, "sha256:intent", "Correctness"));
         repository.Record(NewAssessment("report/inputs", proposal, "sha256:intent", "Correctness"));
         repository.Record(NewAssessment("report/evidence", proposal, "sha256:intent", "Correctness"));
-        repository.Record(NewAssessment("report/uncited", proposal, "sha256:intent", "ParseTime"));
+        repository.Record(NewAssessment("report/uncited", proposal, "sha256:intent", "Coverage"));
         new ReportRepository(database).Save(ParsimonyReport(
             "report/parsimony", ["report/top-level"], ["report/inputs"], ["report/evidence"]));
 
@@ -1239,7 +952,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var proposal = CanonicalId.Mint("proposal/");
         SeedProposal(database, proposal.Value);
         repository.Record(NewAssessment("retained", proposal, "sha256:intent", "Correctness"));
-        repository.Record(NewAssessment("loose", proposal, "sha256:intent", "ParseTime"));
+        repository.Record(NewAssessment("loose", proposal, "sha256:intent", "Coverage"));
         // Membership is what the sweep reads; the aggregate's own rows are not needed to show it is honoured.
         Execute(database, "PRAGMA foreign_keys = OFF; INSERT INTO RetainedInvocationMembers (InvocationId, Kind, " +
             "AssessmentId) VALUES ('invocation/1', 'Correctness', 'retained'); PRAGMA foreign_keys = ON;", proposal.Value);
@@ -1280,8 +993,8 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var proposal = CanonicalId.Mint("proposal/");
         SeedProposal(database, proposal.Value);
         repository.Record(NewAssessment("first", proposal, "sha256:intent", "Correctness"));
-        repository.Record(NewAssessment("second", proposal, "sha256:intent", "ParseTime"));
-        repository.Record(NewAssessment("uncited", proposal, "sha256:intent", "ParseTime"));
+        repository.Record(NewAssessment("second", proposal, "sha256:intent", "Coverage"));
+        repository.Record(NewAssessment("uncited", proposal, "sha256:intent", "Coverage"));
         var differences = new ProposalDifferenceRepository(database);
         differences.Publish(new NewProposalDifference(
             DifferenceSummary("difference/rollback", proposal.Value, "first", "second"), []));
@@ -1307,8 +1020,8 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var proposal = CanonicalId.Mint("proposal/");
         SeedProposal(database, proposal.Value);
         Execute(database, "UPDATE Proposals SET Status = 'rejected' WHERE ProposalId = $proposal;", proposal.Value);
-        repository.Record(NewAssessment("baseline", null, null, "ParseTime", savedUtc: "2026-10-13T00:00:00Z"));
-        repository.Record(NewAssessment("trial", proposal, "sha256:intent", "ParseTime", savedUtc: "2026-10-13T01:00:00Z"));
+        repository.Record(NewAssessment("baseline", null, null, "Coverage", savedUtc: "2026-10-13T00:00:00Z"));
+        repository.Record(NewAssessment("trial", proposal, "sha256:intent", "Coverage", savedUtc: "2026-10-13T01:00:00Z"));
         Execute(database, "INSERT INTO AssessmentPins (AssessmentId, PinnedBy, PinnedUtc) " +
             "VALUES ('trial', 'linguist', '2026-10-13T00:00:00Z');", proposal.Value);
         var selection = Selection.Create("selection-1", ["bo", "za"]);
@@ -1316,7 +1029,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         Assert.ThrowsAny<InvalidOperationException>(() => new ProposalRepository(database).DeleteArchived(proposal));
 
         Assert.Equal("baseline", repository.FindLatestBaselineAssessment(
-            "ParseTime", "{\"baseline\":true}", selection.Sha256, selection.Words)!.AssessmentId);
+            "Coverage", "{\"baseline\":true}", selection.Sha256, selection.Words)!.AssessmentId);
         Assert.Equal(proposal, repository.Get("trial").ProposalId);
     }
 
@@ -1501,7 +1214,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
             [
                 new AssessedWord("bo", "complete", [new ParsedAnalysis("cat-guid", ["guid-root"], 0, "sha256:identity")]),
                 new AssessedWord("za", "incomplete", [])
-            ], null, null, []),
+            ]),
             SavedUtc: savedUtc
         );
     }

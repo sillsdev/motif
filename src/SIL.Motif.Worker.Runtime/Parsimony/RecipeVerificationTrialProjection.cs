@@ -36,8 +36,7 @@ public static class RecipeVerificationTrialProjection
         else
         {
             options = new RecipeVerificationOptions(invocation.ExecutableBytesSha256,
-                invocation.PerWordTimeoutMs, invocation.PerWordParserWorkLimit, invocation.Threads,
-                invocation.CollectStatistics);
+                invocation.PerWordTimeoutMs, invocation.PerWordParserWorkLimit, invocation.Threads);
         }
 
         return new RecipeVerificationRun(assessment.ToComparable(), baseline, options,

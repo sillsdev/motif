@@ -395,19 +395,15 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         var heldPath = held.ProjectId.Path;
         var reading = Task.Run(() => WordContextQuery.Query(new WordContextRequest(
             project.Path, SeededProject.AnalysedWordForm)));
-        var numeric = SIL.Motif.Commands.Catalog.TimingCommand.Timing(new TimingRequest(project.Path));
         var overview = SIL.Motif.Commands.Catalog.OverviewCommand.Overview(new OverviewRequest(project.Path));
         var child = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, true,
             "query", "entries", "--project", project.Path, "--select", "+senses", "--limit", "5", "--json");
         var context = await reading;
-        Assert.True(numeric.Succeeded, numeric.Refusal?.Message);
         Assert.True(overview.Succeeded, overview.Refusal?.Message);
         Assert.True(context.Succeeded, context.Refusal?.Message);
         Assert.True(context.Value!.IsInFieldWorks);
         Assert.True(child.ExitCode == 0, child.Error + child.Output);
         Assert.True(JsonNode.Parse(child.Output)!["total"]!.GetValue<int>() > 0);
-        Assert.Equal(1, numeric.Value!.WordCount);
-        Assert.Equal("assessment", Assert.Single(numeric.Value.Words).Origin!.AssessmentId);
         Assert.Single(overview.Value!.WordOrigins);
         Assert.Equal(heldPath, held.ProjectId.Path);
     }
@@ -443,11 +439,9 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
             project.Path, "Default", [], [SeededProject.AnalysedWordForm])).Succeeded);
         RecordAssessment(project, [SeededProject.AnalysedWordForm]);
         File.WriteAllText(project.Baseline.FwDataPath, "A numeric query must not parse this file.");
-        var timing = SIL.Motif.Commands.Catalog.TimingCommand.Timing(new TimingRequest(project.Path));
         var overview = SIL.Motif.Commands.Catalog.OverviewCommand.Overview(new OverviewRequest(project.Path));
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
         Assert.True(overview.Succeeded, overview.Refusal?.Message);
-        Assert.Equal(1, timing.Value!.WordCount);
+        Assert.Equal(1, overview.Value!.SelectionWordCount);
     }
 
     [Theory]
@@ -593,7 +587,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "pangloss",
-            Kind: AssessmentKinds.ParseTime,
+            Kind: AssessmentKinds.Coverage,
             ScopeJson: "{}",
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(Selection.Create("Default", [SeededProject.AnalysedWordForm]), "whitespace", "1"),
@@ -608,19 +602,14 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
                 {
                     ProjectStanding = standing, IsIncomplete = incomplete, Morphology = project.Morphology,
                     ReadingGrades = [ReadingGrade.Approved], AnalysisComparison = evidence,
-                }], null, null, [])
+                }])
         ));
             var stored = Assert.Single(new AssessmentRepository(database).Get("mixed").Words!);
             Assert.Equal(ProjectionJson.Serialize(evidence), ProjectionJson.Serialize(stored.AnalysisComparison));
         }
         File.Delete(project.Baseline.FwDataPath);
         var overview = SIL.Motif.Commands.Catalog.OverviewCommand.Overview(new OverviewRequest(project.Path));
-        var cell = new TimingWordSet.MatrixCell(standing == ProjectStanding.Candidate ? TimingStanding.Candidate :
-            TimingStanding.Approved, incomplete ? CompareColumnKind.Timeout : CompareColumnKind.NoMatch);
-        var timing = SIL.Motif.Commands.Catalog.TimingCommand.Timing(new TimingRequest(project.Path, WordSet: cell.ToWireValue()));
         Assert.True(overview.Succeeded, overview.Refusal?.Message);
-        Assert.True(timing.Succeeded, timing.Refusal?.Message);
-        Assert.Equal(1, timing.Value!.WordCount);
         Assert.Equal(incomplete ? 0 : 1, overview.Value!.Accuracy.Violations);
         Assert.Equal(1, overview.Value.Accuracy.RejectedAnalysesRebuilt);
         Assert.Equal(0, overview.Value.Accuracy.CandidatesConfirmed);
@@ -711,7 +700,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
             ProposalId: null,
             ProposalIntentDigest: null,
             Assessor: "pangloss",
-            Kind: AssessmentKinds.ParseTime,
+            Kind: AssessmentKinds.Coverage,
             ScopeJson: "{}",
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(Selection.Create("Default", words), "whitespace", "1"),
@@ -729,7 +718,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
                 MissedApproved = missedLink is null ? null : [new ParserReading([
                     new ParserReadingMorph("captured form", "captured gloss", "noun", null, false, missedLink)])],
                 Morphology = parsed && word == SeededProject.AnalysedWordForm ? project.Morphology : null,
-            }).ToArray(), null, null, [])
+            }).ToArray())
         ));
     }
 

@@ -171,7 +171,6 @@ Assert-Interface '--describe binary' 'pangloss' $description.binary
 Assert-Interface '--describe facts.schemaVersion' $interfaces.facts.schemaVersion $description.facts.schemaVersion
 Assert-Interface '--describe facts.contextSchema' 'pangloss.facts-context' $description.facts.contextSchema
 Assert-Interface '--describe facts.contextSchemaVersion' $interfaces.facts.contextSchemaVersion $description.facts.contextSchemaVersion
-Assert-Interface '--describe facts.statsManifestVersion' $interfaces.facts.statsManifestVersion $description.facts.statsManifestVersion
 Assert-Interface '--describe interfaces.serve.schema' 'pangloss.serve' $description.interfaces.serve.schema
 Assert-Interface '--describe interfaces.serve.schemaVersion' $interfaces.serveSchemaVersion $description.interfaces.serve.schemaVersion
 Assert-Interface '--describe interfaces.batchTsv.schema' 'pangloss.batch-tsv' $description.interfaces.batchTsv.schema
@@ -283,13 +282,12 @@ try {
 
     $words = Join-Path $ProbeRoot 'words.txt'
     $tsv = Join-Path $ProbeRoot 'batch.tsv'
-    $statsCache = Join-Path $ProbeRoot 'stats.sqlite'
     [System.IO.File]::WriteAllText($words, "$word`n", [System.Text.UTF8Encoding]::new($false))
     $batch = Invoke-PanGloss @(
         'batch', $grammar, $words, '--out', $tsv,
-        '--work-cap', '10000', '--threads', '1', '--stats', '--cache', $statsCache)
+        '--work-cap', '10000', '--threads', '1')
     if ($batch.ExitCode -ne 0) {
-        throw "PanGloss interface mismatch: batch --stats expected exit 0, actual $($batch.ExitCode). $($batch.StandardError.Trim())"
+        throw "PanGloss interface mismatch: batch expected exit 0, actual $($batch.ExitCode). $($batch.StandardError.Trim())"
     }
     $completedRow = @(Get-Content -LiteralPath $tsv | Where-Object { $_ -and $_ -notmatch "`tSTARTED$" }) | Select-Object -Last 1
     $cells = if ($null -eq $completedRow) { @() } else { [regex]::Split([string] $completedRow, "`t") }
@@ -316,50 +314,37 @@ try {
             'SQLitePCLRaw.batteries_v2.dll', 'Microsoft.Data.Sqlite.dll')) {
         $assemblyPath = Join-Path $sqliteDirectory $assemblyName
         if (-not (Test-Path -LiteralPath $assemblyPath -PathType Leaf)) {
-            throw "PanGloss interface check cannot read the generated stats cache; missing $assemblyPath."
+            throw "PanGloss interface check cannot read the generated facts database; missing $assemblyPath."
         }
         Copy-Item -LiteralPath $assemblyPath -Destination $sqliteProbe
     }
     $reader = @'
-param([string] $Directory, [string] $Cache, [string] $Facts)
+param([string] $Directory, [string] $Facts)
 $ErrorActionPreference = 'Stop'
 foreach ($name in @('SQLitePCLRaw.core', 'SQLitePCLRaw.provider.e_sqlite3', 'SQLitePCLRaw.batteries_v2', 'Microsoft.Data.Sqlite')) {
     [void] [System.Reflection.Assembly]::LoadFrom((Join-Path $Directory "$name.dll"))
 }
 [void] [System.Reflection.Assembly]::Load('SQLitePCLRaw.batteries_v2').GetType('SQLitePCL.Batteries_V2').GetMethod('Init').Invoke($null, @())
 $type = [System.Reflection.Assembly]::Load('Microsoft.Data.Sqlite').GetType('Microsoft.Data.Sqlite.SqliteConnection')
-$connection = [Activator]::CreateInstance($type, @("Data Source=$Cache;Mode=ReadOnly;Pooling=False"))
-try {
-    $connection.Open()
-    $command = $connection.CreateCommand()
-    $command.CommandText = 'SELECT schema_version FROM cache_identity WHERE cache_id = 1'
-    $schema = [string] $command.ExecuteScalar()
-    $command.CommandText = 'SELECT counter_semantics FROM run LIMIT 1'
-    [Console]::Out.Write($schema + ',' + [string] $command.ExecuteScalar())
-}
-finally { $connection.Dispose() }
 $factsConnection = [Activator]::CreateInstance($type, @("Data Source=$Facts;Mode=ReadOnly;Pooling=False"))
 try {
     $factsConnection.Open()
     $command = $factsConnection.CreateCommand()
     $command.CommandText = 'PRAGMA user_version'
-    [Console]::Out.Write(',' + [string] $command.ExecuteScalar())
+    [Console]::Out.Write([string] $command.ExecuteScalar())
 }
 finally { $factsConnection.Dispose() }
 '@
-    $readerPath = Join-Path $sqliteProbe 'read-stats-version.ps1'
+    $readerPath = Join-Path $sqliteProbe 'read-facts-version.ps1'
     [System.IO.File]::WriteAllText($readerPath, $reader, [System.Text.UTF8Encoding]::new($false))
     $pwsh = (Get-Process -Id $PID).Path
-    $statsReader = Invoke-ChildProcess $pwsh @(
+    $factsReader = Invoke-ChildProcess $pwsh @(
         '-NoProfile', '-NonInteractive', '-File', $readerPath,
-        '-Directory', $sqliteProbe, '-Cache', $statsCache, '-Facts', $facts) 'stats-cache reader'
-    if ($statsReader.ExitCode -ne 0) {
-        throw "PanGloss interface check could not read the stats cache version; the reader exited $($statsReader.ExitCode). $($statsReader.StandardError.Trim())"
+        '-Directory', $sqliteProbe, '-Facts', $facts) 'facts reader'
+    if ($factsReader.ExitCode -ne 0) {
+        throw "PanGloss interface check could not read the facts version; the reader exited $($factsReader.ExitCode). $($factsReader.StandardError.Trim())"
     }
-    $statsVersions = $statsReader.StandardOutput.Trim().Split(',')
-    Assert-Interface 'stats cache schema_version' $interfaces.statsCacheVersion $statsVersions[0]
-    Assert-Interface 'stats counter_semantics' $interfaces.statsCounterSemanticsVersion $statsVersions[1]
-    Assert-Interface 'grammar-health facts schema' $interfaces.facts.schemaVersion $statsVersions[2]
+    Assert-Interface 'grammar-health facts schema' $interfaces.facts.schemaVersion $factsReader.StandardOutput.Trim()
 
     $compile = Invoke-PanGloss @(
         'parse', $brokenGrammar, $word, '--trace', '--json', '--trace-details')

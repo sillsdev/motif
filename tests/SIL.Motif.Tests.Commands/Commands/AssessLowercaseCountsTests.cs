@@ -18,7 +18,7 @@ public sealed class AssessLowercaseCountsTests
         var rows = words.Select(word => new AssessmentWordResult(word, "analysed", false, "Search completed", 1, null)
             { LowercaseOf = origins.GetValueOrDefault(word) }).ToArray();
         return new AssessCommandResponse(null!, null!, ["a-1"], "")
-            { Words = rows, Measurements = [new ProducedAssessmentReference("a-1", "ParseTime", "inv")] };
+            { Words = rows, Measurements = [new ProducedAssessmentReference("a-1", "Coverage", "inv")] };
     }
 
     [Fact]

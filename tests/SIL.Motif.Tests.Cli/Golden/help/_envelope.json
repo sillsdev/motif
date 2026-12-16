@@ -680,12 +680,6 @@
           "summary": "Reads one subject of the project\u0027s grammar state, one row per LibLCM object: entries, msas, sense...",
           "gate": "Released",
           "helpTopic": "motif help query subject"
-        },
-        {
-          "name": "query timing",
-          "summary": "Reads timing evidence for an Assessment, optionally narrowed to words or grouped by kind or rule.",
-          "gate": "Released",
-          "helpTopic": "motif help query timing"
         }
       ]
     },

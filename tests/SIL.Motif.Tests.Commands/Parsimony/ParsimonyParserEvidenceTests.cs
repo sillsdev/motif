@@ -156,7 +156,6 @@ public sealed class ParsimonyParserEvidenceTests : IDisposable
 
         var parserCase = Assert.Single(projection.Cases);
         Assert.Null(parserCase.Attempts);
-        Assert.Null(parserCase.Passes);
     }
 
     [Fact]
@@ -308,7 +307,7 @@ public sealed class ParsimonyParserEvidenceTests : IDisposable
                 JsonSerializer.Serialize(item, ParseMorphEvidence.JsonOptions)));
             sidecarSha = BatchInvocationEvidence.DigestFile(sidecarPath);
         }
-        return new ParserAssessmentSource("assessment/parser", "pangloss", AssessmentKinds.ParseTime,
+        return new ParserAssessmentSource("assessment/parser", "pangloss", AssessmentKinds.Coverage,
             proposalId, proposalIntentDigest, BatchInvocationEvidence.DigestFile(sourcePath), "sha256:" + parserHash,
             null, "invocation/test", sourcePath, sidecarPath, sidecarSha, 1000, "1000", 1, orderedCases);
     }

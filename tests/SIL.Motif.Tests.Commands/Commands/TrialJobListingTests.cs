@@ -110,7 +110,7 @@ public sealed class TrialJobListingTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        var before = fixture.RecordPinnedAssessmentPair(proposal, "a", AssessmentKinds.ParseTime);
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "a", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "only", ["a"], baselineAssessmentIds: [before]);
 
         var read = Trials.GateTrialReadFor(fixture.Database, fixture.Project, proposal.Id.Value, FakeParser.ExecutablePath);
@@ -134,7 +134,7 @@ public sealed class TrialJobListingTests : IDisposable
         var padMb = int.Parse(Environment.GetEnvironmentVariable("MOTIF_TRIAL_MEMORY_PAD_MB") ?? "8");
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        var before = fixture.RecordPinnedAssessmentPair(proposal, "a", AssessmentKinds.ParseTime);
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "a", AssessmentKinds.Coverage);
         for (var index = 0; index < jobs; index++)
             fixture.CreateJob(proposal.Json, $"2026-09-24T11:{index:00}:00Z", "job" + index, ["a"],
                 baselineAssessmentIds: [before]);

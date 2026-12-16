@@ -47,7 +47,7 @@ public sealed class OverviewMeasuresTextTests
     public void JsonCarriesTheThreeCountsByNameAndNoSum()
     {
         var response = Overview() with { GrammarCounts = new OverviewGrammarCounts(28, 1, 2) };
-        using var json = JsonDocument.Parse(SIL.Motif.Commands.Catalog.TimingPresentation.Overview(response).ToJsonString());
+        using var json = JsonDocument.Parse(SIL.Motif.Commands.Catalog.OverviewPresentation.Overview(response).ToJsonString());
 
         var counts = json.RootElement.GetProperty("grammarCounts");
         Assert.Equal(28, counts.GetProperty("affixForms").GetInt32());

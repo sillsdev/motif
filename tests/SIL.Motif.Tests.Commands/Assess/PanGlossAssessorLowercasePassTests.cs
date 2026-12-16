@@ -21,7 +21,7 @@ public sealed class PanGlossAssessorLowercasePassTests : IDisposable
     private readonly PristineProjectFixture _pristine;
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-lowercase-" + Guid.NewGuid().ToString("N"));
     private readonly string _candidate;
-    private readonly StatsCacheStore _paths;
+    private readonly AssessmentRunStore _paths;
 
     public PanGlossAssessorLowercasePassTests(PristineProjectFixture pristine)
     {
@@ -29,7 +29,7 @@ public sealed class PanGlossAssessorLowercasePassTests : IDisposable
         _candidate = Path.Combine(_root, "candidate");
         Directory.CreateDirectory(_candidate);
         File.WriteAllText(Path.Combine(_candidate, "project.fwdata"), "fake grammar bytes");
-        _paths = new StatsCacheStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker")));
+        _paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker")));
     }
 
     public void Dispose()
@@ -52,10 +52,10 @@ public sealed class PanGlossAssessorLowercasePassTests : IDisposable
             new MachinePanGlossQueue(["Local\\MotifLowercaseTests-" + Guid.NewGuid().ToString("N")]));
         var assessor = new PanGlossAssessor(_paths, invoker, BatchInvocationEvidence.DigestFile, (_, _) => pass);
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(words, [AssessmentKind.ParseTime, AssessmentKind.ObjectTiming],
+            new AssessmentScope.Words(words, [AssessmentKind.Coverage],
                 TimeSpan.FromMilliseconds(700), 123),
             _candidate, CancellationToken.None);
-        return Assert.IsType<AssessmentRaw.Batch>(produced.First(item => item.Kind == AssessmentKind.ParseTime).Raw)
+        return Assert.IsType<AssessmentRaw.Batch>(produced.First(item => item.Kind == AssessmentKind.Coverage).Raw)
             .Analysis.Words;
     }
 
