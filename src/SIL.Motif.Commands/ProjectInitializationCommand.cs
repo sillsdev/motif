@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.HumanJudgments;
+using SIL.Motif.LiveHost.Issues;
 using System.Threading;
 
 namespace SIL.Motif.Commands;
@@ -81,9 +82,11 @@ public static class ProjectInitializationCommand
         }
 
         HumanJudgmentFieldInspection initialInspection;
+        MotifIssueSchemaState initialIssueState;
         try
         {
             initialInspection = HumanJudgmentFieldDefinition.Inspect(cache);
+            initialIssueState = MotifIssueSchema.Inspect(cache);
         }
         catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException ||
             File.Exists(recoveryCopyPath))
@@ -97,7 +100,8 @@ public static class ProjectInitializationCommand
                 ("fwDataPath", projectPath), ("exceptionDetail", exception.Message));
         }
 
-        if (initialInspection.State == HumanJudgmentFieldState.Compatible)
+        if (initialInspection.State == HumanJudgmentFieldState.Compatible &&
+            initialIssueState == MotifIssueSchemaState.Compatible)
         {
             cache.Dispose();
             var retainedCopy = DeleteVerifiedRecoveryCopy(recoveryCopyPath) ? null : ExistingRecoveryPath(recoveryCopyPath);
@@ -106,7 +110,8 @@ public static class ProjectInitializationCommand
                     retainedCopy));
         }
         if (initialInspection.State is HumanJudgmentFieldState.Incompatible or HumanJudgmentFieldState.Ambiguous
-            or HumanJudgmentFieldState.OldFormat)
+            or HumanJudgmentFieldState.OldFormat ||
+            initialIssueState is MotifIssueSchemaState.Incompatible or MotifIssueSchemaState.Ambiguous)
         {
             cache.Dispose();
             var retainedRecoveryCopy = ExistingRecoveryPath(recoveryCopyPath);
@@ -124,7 +129,9 @@ public static class ProjectInitializationCommand
                         "Motif could not compare the saved project with its initialization recovery copy.", exception.Message);
                 }
             }
-            return DefinitionRefusal(initialInspection, projectPath, retainedRecoveryCopy);
+            return initialInspection.State is HumanJudgmentFieldState.Compatible or HumanJudgmentFieldState.Missing
+                ? IssueSchemaRefusal(initialIssueState, projectPath, retainedRecoveryCopy)
+                : DefinitionRefusal(initialInspection, projectPath, retainedRecoveryCopy);
         }
         if (cache.ServiceLocator.WritingSystems.AnalysisWritingSystems.Count == 0)
         {
@@ -178,6 +185,7 @@ public static class ProjectInitializationCommand
         {
             FwDataProjectLoader.RequireProjectPath(cache, projectPath);
             HumanJudgmentFieldDefinition.CreateDefinition(cache);
+            MotifIssueSchema.Create(cache);
             loader.Save(cache, projectPath);
         }
         catch (Exception exception)
@@ -235,9 +243,11 @@ public static class ProjectInitializationCommand
         }
 
         HumanJudgmentFieldInspection inspection;
+        MotifIssueSchemaState issueState;
         try
         {
             inspection = HumanJudgmentFieldDefinition.Inspect(verifiedCache);
+            issueState = MotifIssueSchema.Inspect(verifiedCache);
         }
         catch (Exception exception)
         {
@@ -256,7 +266,7 @@ public static class ProjectInitializationCommand
                 "Motif could not close the verification cache cleanly.", exception.Message);
         }
 
-        if (inspection.State == HumanJudgmentFieldState.Compatible)
+        if (inspection.State == HumanJudgmentFieldState.Compatible && issueState == MotifIssueSchemaState.Compatible)
         {
             var retainedCopy = DeleteVerifiedRecoveryCopy(recoveryCopyPath) ? null : ExistingRecoveryPath(recoveryCopyPath);
             return CommandOutcome<ProjectInitializationResponse>.Success(
@@ -264,7 +274,7 @@ public static class ProjectInitializationCommand
                     retainedCopy));
         }
 
-        if (inspection.State == HumanJudgmentFieldState.Missing)
+        if (inspection.State == HumanJudgmentFieldState.Missing || issueState == MotifIssueSchemaState.Missing)
         {
             try
             {
@@ -292,7 +302,7 @@ public static class ProjectInitializationCommand
             HumanJudgmentFieldState.Ambiguous => "The saved project contains multiple reserved judgment definitions.",
             HumanJudgmentFieldState.Incompatible => "The saved project contains an incompatible reserved judgment definition.",
             HumanJudgmentFieldState.OldFormat => "The saved project holds judgments in the old format.",
-            _ => "The saved project differs from its recovery copy, but has no compatible reserved judgment definition.",
+            _ => "The saved project differs from its recovery copy, but is not completely initialized.",
         };
         return UnknownOutcome(projectPath, recoveryCopyPath, reason, writeFailure?.Message);
     }
@@ -324,6 +334,26 @@ public static class ProjectInitializationCommand
             ". The required schema is a String on RnGenericRec with the analysis writing-system selector and no destination or list. " +
             "Resolve it deliberately in FieldWorks before rerunning project initialization." + recoveryMessage,
             ("fwDataPath", projectPath), ("definitions", definitions), ("recoveryCopyPath", recoveryCopyPath));
+    }
+
+    private static CommandOutcome<ProjectInitializationResponse> IssueSchemaRefusal(
+        MotifIssueSchemaState state, string projectPath, string? recoveryCopyPath)
+    {
+        var recoveryMessage = recoveryCopyPath is null
+            ? string.Empty
+            : " Keep the retained recovery copy at '" + Path.GetFileName(recoveryCopyPath) + "' while resolving the schema. " +
+                ProjectInitializationRecovery.RestoreStep(Path.GetFileName(projectPath), Path.GetFileName(recoveryCopyPath));
+        var names = string.Join(", ", MotifIssueSchema.Fields.Select(field => field.Name));
+        return state == MotifIssueSchemaState.Ambiguous
+            ? Refused(RefusalCodes.InitializationIssueSchemaAmbiguous, FailureReason.Refused,
+                "The project defines one of " + names + " more than once. Resolve this schema conflict in FieldWorks " +
+                "before rerunning project initialization." + recoveryMessage,
+                ("fwDataPath", projectPath), ("recoveryCopyPath", recoveryCopyPath))
+            : Refused(RefusalCodes.InitializationIssueSchemaIncompatible, FailureReason.Refused,
+                "One of " + names + " is not a String on RnGenericRec with the analysis writing-system selector and no " +
+                "destination or list, or the Motif issue record type's reserved id is used by another item. " +
+                "Resolve it deliberately in FieldWorks before rerunning project initialization." + recoveryMessage,
+                ("fwDataPath", projectPath), ("recoveryCopyPath", recoveryCopyPath));
     }
 
     private static CommandOutcome<ProjectInitializationResponse> UnknownOutcome(
