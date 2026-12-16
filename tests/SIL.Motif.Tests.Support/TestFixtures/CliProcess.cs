@@ -54,6 +54,15 @@ public static class CliProcess
         string workerRoot, string? parserPath, bool developerCommands, params string[] arguments) =>
         RunStartedAsync(CreateStartInfo(workerRoot, parserPath, developerCommands, arguments));
 
+    /// <summary>Runs the CLI with extra environment variables set.</summary>
+    public static Task<CliProcessResult> RunWithEnvironmentAsync(
+        string workerRoot, IReadOnlyDictionary<string, string> environment, params string[] arguments)
+    {
+        var start = CreateStartInfo(workerRoot, null, false, arguments);
+        foreach (var (name, value) in environment) start.Environment[name] = value;
+        return RunStartedAsync(start);
+    }
+
     /// <summary>Runs the CLI without the detached background runner a successful verb would kick.</summary>
     public static Task<CliProcessResult> RunWithoutRunnerAsync(
         string workerRoot, string? parserPath, bool developerCommands, params string[] arguments)

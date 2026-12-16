@@ -384,7 +384,7 @@ Finding out why the parser is slow or misbehaving. PanGloss owns it: Motif's par
 _Avoid_: profiling, perf analysis, timing analysis
 
 **Memory budget**:
-How much memory a Motif process may use for its own work: 1 GB on top of its first open of each project. Opening the same project again counts against the budget, so a forgotten copy is caught. Going over it ends the command with a refusal that names the operation; it is never a silent kill.
+How much managed memory a Motif process may use for its own work: 1 GB on top of its first open of each project (by full path). Opening the same project again counts against the budget, so a forgotten copy is caught. Going over it ends the command with a refusal that names the operation; it is never a silent kill.
 _Avoid_: memory ceiling (that is PanGloss's limit), heap limit, OOM guard
 
 **Parse completion**:

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 
 namespace SIL.Motif.Worker.Jobs;
@@ -19,7 +20,7 @@ internal static class JobFailureDetail
         return JsonSerializer.Serialize(new
         {
             code = Code(exception),
-            detail = exception.Message,
+            detail = exception is OutOfMemoryException oom ? MemoryBudget.Refusal(oom) : exception.Message,
             exceptionType = exception.GetType().FullName,
             exception = exception.ToString(),
         }, new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull });

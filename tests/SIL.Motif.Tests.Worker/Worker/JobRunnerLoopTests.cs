@@ -91,6 +91,27 @@ public sealed class JobRunnerLoopTests : IDisposable
     }
 
     [Fact]
+    public async Task AHandlerThatRunsOutOfMemoryLeavesTheNamedRefusalInTheJobRecord()
+    {
+        SIL.Motif.Host.MemoryBudget.ObserveOutOfMemory();
+        var jobs = new JobRepository(_database);
+        jobs.Create("job-1", Project, "demo", "{}", Stamp());
+
+        await Loop((_, _) =>
+            {
+                using var operation = SIL.Motif.Host.MemoryBudget.Doing("reading the parse of 50000 word types");
+                throw new OutOfMemoryException();
+            })
+            .RunUntilIdleAsync(CancellationToken.None);
+
+        var job = jobs.Get("job-1")!;
+        Assert.Equal(JobStatus.Failed, job.Status);
+        var detail = System.Text.Json.JsonDocument.Parse(job.ResultJson!).RootElement.GetProperty("detail").GetString()!;
+        Assert.Contains("'job demo' stopped while reading the parse of 50000 word types", detail, StringComparison.Ordinal);
+        Assert.Matches(@"MB of managed memory in use against a budget of \d+ MB", detail);
+    }
+
+    [Fact]
     public async Task TheLoopHeartbeatsWhileAHandlerRuns()
     {
         var jobs = new JobRepository(_database);

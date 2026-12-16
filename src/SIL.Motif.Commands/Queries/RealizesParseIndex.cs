@@ -117,7 +117,9 @@ internal sealed class RealizesParseIndex
     /// <summary>Reads the <c>pangloss.parse-analysis</c> version 1 lines <c>pangloss batch --analyses --morph-spans</c> wrote; a word with no line is <see cref="IndexedStatus.Failed"/>.</summary>
     public static RealizesParseIndex FromBatch(string analysesPath, IEnumerable<string> words)
     {
-        var read = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
+        var all = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
+        var failed = new IndexedWord(IndexedStatus.Failed, []);
+        foreach (var word in words) all[word] = failed;
         var number = 0;
         foreach (var line in File.ReadLines(analysesPath))
         {
@@ -132,20 +134,19 @@ internal sealed class RealizesParseIndex
                     throw new InvalidOperationException(
                         $"its schema is not {PanGlossInterfaceVersions.ParseAnalysisSchemaId} version {PanGlossInterfaceVersions.ParseAnalysisSchemaVersion}");
                 var word = row.GetProperty("word").GetString() ?? throw new KeyNotFoundException("word");
+                if (!all.ContainsKey(word)) continue;
                 var status = Flag(row, "invalidShape") ? IndexedStatus.Unsegmentable : Flag(row, "timedOut") ? IndexedStatus.TimedOut
                     : Flag(row, "capped") ? IndexedStatus.Capped : IndexedStatus.Ok;
                 var analyses = new List<IndexedAnalysis>();
                 if (row.TryGetProperty("analyses", out var listed) && listed.ValueKind == JsonValueKind.Array)
                     foreach (var analysis in listed.EnumerateArray()) analyses.Add(ReadAnalysis(word, analysis));
-                read[word] = new IndexedWord(status, analyses);
+                all[word] = new IndexedWord(status, analyses);
             }
             catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)
             {
                 throw new RealizesIndexException($"line {number} of the analyses pangloss batch wrote is malformed ({exception.Message}).");
             }
         }
-        var all = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
-        foreach (var word in words) all[word] = read.GetValueOrDefault(word) ?? new IndexedWord(IndexedStatus.Failed, []);
         return new RealizesParseIndex(all);
     }
 
@@ -911,6 +912,7 @@ internal static class RealizesParseIndexCache
         RecordRate(rateFile, buildClock.Elapsed.TotalSeconds, words.Count);
         try
         {
+            using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {words.Count} word types");
             var index = RealizesParseIndex.FromBatch(analyses, words);
             Store(root, path, index);
             WriteNet(path, builder);

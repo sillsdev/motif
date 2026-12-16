@@ -294,7 +294,7 @@ public class FwDataProjectLoader
     {
         // Wait for this project's reader before taking the load gate needed by every project in the process.
         using var startup = ProjectStartupGate.Enter(fwDataFilePath);
-        return Serialized(open);
+        return MemoryBudget.Open(fwDataFilePath, () => Serialized(open));
     }
 
     // One cache opens at a time in a process: LibLCM's startup is not thread-safe, and neither is the decoy swap.

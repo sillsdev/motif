@@ -1,0 +1,278 @@
+using System.Globalization;
+using System.Runtime;
+using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host.Output;
+
+namespace SIL.Motif.Host;
+
+/// <summary>
+/// What a Motif process may use for its own work: <see cref="DefaultBudgetBytes"/> plus what the first open of each distinct project added.
+/// Going over throws <see cref="OutOfMemoryException"/>, which the command or job boundary turns into <see cref="Refusal"/>.
+/// </summary>
+public sealed class MemoryBudgetLedger
+{
+    /// <summary>The smallest budget accepted; the runtime cannot keep running below it.</summary>
+    public const long MinimumBudgetBytes = 32L << 20;
+
+    /// <summary>The budget before any project is opened: 1 GB.</summary>
+    public const long DefaultBudgetBytes = 1L << 30;
+
+    private readonly object _gate = new();
+    private readonly HashSet<string> _opened = new(StringComparer.Ordinal);
+    private readonly long _baseBytes;
+    private long _limitBytes;
+
+    /// <summary>Starts a ledger whose budget is <paramref name="baseBytes"/>.</summary>
+    public MemoryBudgetLedger(long baseBytes) => _limitBytes = _baseBytes = baseBytes;
+
+    /// <summary>The budget now: the base plus what every distinct first open added.</summary>
+    public long LimitBytes { get { lock (_gate) return _limitBytes; } }
+
+    /// <summary>The budget before any project was opened.</summary>
+    public long BaseBytes => _baseBytes;
+
+    /// <summary>True the first time <paramref name="projectKey"/> is seen, so only that open may raise the budget.</summary>
+    public bool IsFirstOpen(string projectKey) { lock (_gate) return !_opened.Contains(projectKey); }
+
+    /// <summary>Records the first open of a project and raises the budget by what it added; a repeat open adds nothing.</summary>
+    public long RecordOpen(string projectKey, long addedBytes)
+    {
+        lock (_gate)
+        {
+            if (_opened.Add(projectKey) && addedBytes > 0) _limitBytes += addedBytes;
+            return _limitBytes;
+        }
+    }
+
+    /// <summary>Reads <c>MOTIF_MEMORY_BUDGET</c>: a byte count, or a count with K, M or G (optionally followed by iB or B); null when unset or blank.</summary>
+    public static long? ParseBudget(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var trimmed = text.Trim();
+        var end = trimmed.Length;
+        while (end > 0 && (trimmed[end - 1] is 'B' or 'b' or 'i' or 'I')) end--;
+        var scale = 1L;
+        if (end > 0 && char.ToUpperInvariant(trimmed[end - 1]) is 'K' or 'M' or 'G')
+        {
+            scale = char.ToUpperInvariant(trimmed[end - 1]) switch { 'K' => 1L << 10, 'M' => 1L << 20, _ => 1L << 30 };
+            end--;
+        }
+        if (!long.TryParse(trimmed.AsSpan(0, end), NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count <= 0 ||
+            count > long.MaxValue / scale)
+            throw new ArgumentException($"{MotifSettings.MemoryBudget.Name} must be a size such as 2G, 512M or a byte count; it was '{text}'.");
+        if (count * scale < MinimumBudgetBytes)
+            throw new ArgumentException($"{MotifSettings.MemoryBudget.Name} must be at least 32M, because the runtime cannot run below it; it was '{text}'.");
+        return count * scale;
+    }
+
+    /// <summary>The refusal text: the command, the operation in progress and the memory in use against the budget.</summary>
+    public string Refusal(string command, string operation, long inUseBytes) =>
+        $"'{command}' stopped while {operation}: {inUseBytes >> 20} MB of managed memory in use against a budget of {LimitBytes >> 20} MB " +
+        "(native memory is not counted). The command did not finish. Repeat with fewer words or a smaller selection; to diagnose, set MOTIF_MEMORY_BUDGET to a larger size such as 2G.";
+}
+
+/// <summary>The process-wide memory budget: a GC hard limit at start, raised after the first open of each distinct project.</summary>
+public static class MemoryBudget
+{
+    private static MemoryBudgetLedger _ledger = new(MemoryBudgetLedger.DefaultBudgetBytes);
+    private static readonly AsyncLocal<Flow?> CurrentFlow = new();
+    private static readonly object FirstOpenGate = new();
+    private static string _processCommand = "motif";
+    private static Func<long, bool> _applier = ApplyToRuntime;
+    private static Action<string> _warn = text => InvocationOutput.Notice(NoticeKinds.Warning, text);
+    private static int _observing;
+
+    /// <summary>One command, tool call or job, with the out-of-memory failure last thrown inside it.</summary>
+    private sealed class Flow(string command)
+    {
+        public readonly string Command = command;
+        public string? Operation;
+        public OutOfMemoryException? SeenException;
+        public string? SeenOperation;
+        public long SeenBytes;
+    }
+
+    /// <summary>Sets the hard limit for this process from <c>MOTIF_MEMORY_BUDGET</c> or 1 GB; call once at the start of main. Returns the refusal text when the setting is unusable, else null.</summary>
+    public static string? Start(string command)
+    {
+        _processCommand = command;
+        long? setting;
+        try { setting = MemoryBudgetLedger.ParseBudget(MotifSettings.Text(MotifSettings.MemoryBudget)); }
+        catch (ArgumentException exception)
+        {
+            return exception.Message;
+        }
+        _ledger = new MemoryBudgetLedger(setting ?? MemoryBudgetLedger.DefaultBudgetBytes);
+        _applier(_ledger.LimitBytes);
+        // Said only when an operator asked for a budget, so the default never adds a notice to every command.
+        if (setting is not null)
+        {
+            GC.GetConfigurationVariables().TryGetValue("GCHeapHardLimit", out var applied);
+            if (applied is null || Convert.ToUInt64(applied, CultureInfo.InvariantCulture) != (ulong)_ledger.LimitBytes)
+                _startupNotice = $"The runtime reports a heap limit of {applied ?? "none"} bytes after the budget was set to {_ledger.LimitBytes} bytes, so this system does not enforce the memory budget." +
+                    (_applyFailure is null ? string.Empty : " The runtime said: " + _applyFailure);
+        }
+        CurrentFlow.Value = new Flow(command);
+        ObserveOutOfMemory();
+        return null;
+    }
+
+    /// <summary>Notes, on the thread that throws, what was running when an out-of-memory failure was thrown, because the scopes are gone by the time it is caught.</summary>
+    public static void ObserveOutOfMemory()
+    {
+        if (Interlocked.Exchange(ref _observing, 1) == 1) return;
+        // Memory may be gone here, so this only copies into fields that already exist.
+        AppDomain.CurrentDomain.FirstChanceException += (_, args) =>
+        {
+            if (args.Exception is not OutOfMemoryException exception || CurrentFlow.Value is not { } flow) return;
+            flow.SeenException = exception;
+            flow.SeenOperation = flow.Operation;
+            flow.SeenBytes = GC.GetTotalMemory(false);
+        };
+    }
+
+    private static string? _startupNotice;
+
+    /// <summary>Raises the warning found at start-up, once, inside the invocation that is open now, so a <c>--json</c> call carries it in its envelope instead of ahead of it.</summary>
+    public static void ReportStartup()
+    {
+        if (Interlocked.Exchange(ref _startupNotice, null) is { } text) _warn(text);
+    }
+
+    /// <summary>The budget now, in bytes.</summary>
+    public static long LimitBytes => _ledger.LimitBytes;
+
+    /// <summary>Names the command this flow runs, so a refusal can say which one went over; also the point where a limit that could not be lowered is tried again.</summary>
+    public static IDisposable Command(string command)
+    {
+        ReportStartup();
+        RetryPendingLower();
+        var previous = CurrentFlow.Value;
+        CurrentFlow.Value = new Flow(command);
+        return new Restore(previous);
+    }
+
+    /// <summary>Names the operation in progress, so a refusal can say what was running.</summary>
+    public static IDisposable Doing(string operation)
+    {
+        var flow = CurrentFlow.Value ??= new Flow(_processCommand);
+        var previous = flow.Operation;
+        flow.Operation = operation;
+        return new Restore(flow, previous);
+    }
+
+    private static long _pendingLowerSince;
+
+    /// <summary>
+    /// Runs the first open of a project outside the budget and raises the budget by the live heap it added; a repeat open of the
+    /// same project runs inside the budget and adds nothing. First opens run one at a time, so one never lowers the limit under
+    /// another that is still loading and never counts another's memory as its own.
+    /// </summary>
+    public static T Open<T>(string projectPath, Func<T> open)
+    {
+        var key = Key(projectPath);
+        if (!_ledger.IsFirstOpen(key)) return open();
+        lock (FirstOpenGate)
+        {
+            var ledger = _ledger;
+            if (!ledger.IsFirstOpen(key)) return open();
+            RetryPendingLower();
+            var before = GC.GetTotalMemory(true);
+            _applier(ledger.LimitBytes + AllowanceForFirstOpen());
+            T opened;
+            try { opened = open(); }
+            catch { Lower(ledger.LimitBytes); throw; }
+            var added = GC.GetTotalMemory(true) - before;
+            Lower(ledger.RecordOpen(key, added));
+            return opened;
+        }
+    }
+
+    /// <summary>Whether a limit that could not be lowered after a first open is still waiting to be lowered.</summary>
+    internal static bool LowerPending => Volatile.Read(ref _pendingLowerSince) != 0;
+
+    /// <summary>The refusal text for an out-of-memory failure; names what the flow that threw it was doing, then forgets the record.</summary>
+    public static string Refusal(OutOfMemoryException exception)
+    {
+        var flow = CurrentFlow.Value;
+        if (flow is not null && ReferenceEquals(flow.SeenException, exception))
+        {
+            var operation = flow.SeenOperation ?? "running";
+            var inUse = flow.SeenBytes;
+            flow.SeenException = null;
+            flow.SeenOperation = null;
+            return _ledger.Refusal(flow.Command, operation, inUse);
+        }
+        return _ledger.Refusal(flow?.Command ?? _processCommand, flow?.Operation ?? "running", GC.GetTotalMemory(false));
+    }
+
+    /// <summary>Points the budget at a ledger and a limit setter, so a test can control the order and the outcome of limit changes.</summary>
+    internal static void ConfigureForTest(MemoryBudgetLedger ledger, Func<long, bool> applier, Action<string> warn)
+    {
+        _ledger = ledger;
+        _applier = applier;
+        _warn = warn;
+        Volatile.Write(ref _pendingLowerSince, 0);
+    }
+
+    /// <summary>Holds the process to a small limit for scale checks.</summary>
+    internal static void SetHardLimitForTest(long bytes)
+    {
+        if (!ApplyToRuntime(bytes)) throw new InvalidOperationException($"The runtime would not set a {bytes >> 20} MB limit.");
+    }
+
+    /// <summary>The key of a first open: the full normalised path, so two projects that share a file name are two projects.</summary>
+    internal static string Key(string projectPath)
+    {
+        return SIL.Motif.Host.Platform.HostPaths.Key(Path.GetFullPath(projectPath));
+    }
+
+    /// <summary>Room a project's first open may use beyond the budget before its cost is known.</summary>
+    private static long AllowanceForFirstOpen() => Math.Max(0, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2);
+
+    /// <summary>Lowers the limit to the budget; if that fails it stays pending and is reported.</summary>
+    private static void Lower(long target)
+    {
+        if (_applier(target)) { Volatile.Write(ref _pendingLowerSince, 0); return; }
+        if (Interlocked.Exchange(ref _pendingLowerSince, Environment.TickCount64 | 1) == 0)
+            _warn($"The memory budget could not be lowered to {target >> 20} MB after a project opened, because {GC.GetTotalMemory(false) >> 20} MB of managed memory is still in use; " +
+                  "it is tried again at the next command and the next first project open, and until then the limit stays above the budget.");
+    }
+
+    /// <summary>Retries a limit that could not be lowered.</summary>
+    private static void RetryPendingLower()
+    {
+        if (!LowerPending) return;
+        if (_applier(_ledger.LimitBytes)) Volatile.Write(ref _pendingLowerSince, 0);
+    }
+
+    private static bool ApplyToRuntime(long bytes)
+    {
+        AppContext.SetData("GCHeapHardLimit", (ulong)bytes);
+        try { GC.RefreshMemoryLimit(); return true; }
+        catch (InvalidOperationException exception) { _applyFailure = exception.Message; return false; }
+    }
+
+    private static string? _applyFailure;
+
+    private sealed class Restore : IDisposable
+    {
+        private readonly Flow? _flow;
+        private readonly Flow? _previousFlow;
+        private readonly string? _previousOperation;
+
+        public Restore(Flow? previousFlow) => _previousFlow = previousFlow;
+
+        public Restore(Flow flow, string? previousOperation)
+        {
+            _flow = flow;
+            _previousOperation = previousOperation;
+        }
+
+        public void Dispose()
+        {
+            if (_flow is null) CurrentFlow.Value = _previousFlow;
+            else _flow.Operation = _previousOperation;
+        }
+    }
+}

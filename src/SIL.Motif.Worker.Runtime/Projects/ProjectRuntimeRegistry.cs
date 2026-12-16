@@ -110,6 +110,7 @@ public sealed class ProjectRuntimeRegistry : IDisposable
         var key = ProjectWorkspaceKey.Compute(canonical);
         if (CachedStoreFileReplaced(key)) TryReleaseIfIdle(key);
         var lifecycle = _lifecycles.GetOrAdd(key, static _ => new object());
+        ProjectRuntime opened;
         lock (lifecycle)
         {
             Lazy<ProjectRuntime> lazy;
@@ -120,13 +121,37 @@ public sealed class ProjectRuntimeRegistry : IDisposable
                     () => ProjectRuntime.Open(canonical, key, _catalog, _recoveryFactory, _clock,
                         () => _activity.IsActive(key), () => _activity.IsActive(key)),
                     LazyThreadSafetyMode.ExecutionAndPublication));
+                if (!_openOrder.Contains(key)) _openOrder.Add(key);
             }
-            try { return lazy.Value; }
+            try { opened = lazy.Value; }
             catch
             {
                 _runtimes.TryRemove(new KeyValuePair<string, Lazy<ProjectRuntime>>(key, lazy));
                 throw;
             }
+        }
+        ReleaseOldestIdleOverCap(key);
+        return opened;
+    }
+
+    /// <summary>The most runtimes kept open at once; past it the oldest idle ones are released.</summary>
+    internal const int MaxOpenRuntimes = 8;
+
+    private readonly List<string> _openOrder = [];
+
+    private void ReleaseOldestIdleOverCap(string keep)
+    {
+        string[] oldestFirst;
+        lock (_admission)
+        {
+            _openOrder.RemoveAll(key => !_runtimes.ContainsKey(key));
+            if (_runtimes.Count <= MaxOpenRuntimes) return;
+            oldestFirst = [.. _openOrder];
+        }
+        foreach (var key in oldestFirst)
+        {
+            if (_runtimes.Count <= MaxOpenRuntimes) return;
+            if (key != keep) TryReleaseIfIdle(key);
         }
     }
 

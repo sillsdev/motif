@@ -57,6 +57,11 @@ public static int Main(string[] args)
 {
     CrashDialogs.Suppress();
     InterruptSignal.RestoreIfIgnored();
+    if (MemoryBudget.Start("motif " + string.Join(' ', args.TakeWhile(arg => !arg.StartsWith('-')).Take(2))) is { } unusableBudget)
+    {
+        InvocationOutput.Notice(NoticeKinds.Error, unusableBudget);
+        return FailureEnvelope.ExitCodeFor(FailureReason.Refused);
+    }
     if (ArtifactInventoryCli.IsInvocation(args))
         return ArtifactInventoryCli.Run(args, Console.Out, Console.Error,
             MotifSettings.Text(MotifSettings.DeveloperCommands));
@@ -124,6 +129,7 @@ internal static int Run(
     if (Array.IndexOf(args, "--json") < 0)
     {
         using var text = InvocationOutput.Begin(OutputText.Displaying(error), NoticeMode.Text);
+        MemoryBudget.ReportStartup();
         return RunCore(args, output, error, environment, startRunner, assess, null);
     }
     // A --json call holds both streams until the end so its notices can join the one envelope it writes.
@@ -132,6 +138,7 @@ internal static int Run(
     var named = new NamedProject();
     IReadOnlyList<InvocationNotice> notices = [];
     using var scope = InvocationOutput.Begin(null, NoticeMode.Collect);
+    MemoryBudget.ReportStartup();
     try
     {
         return RunCore(args, heldOutput, heldError, environment, startRunner, assess, named);
@@ -4036,7 +4043,7 @@ catch (OutOfMemoryException ex)
 {
     NoteStoreUpgrades();
     // A memory shortage says nothing about the store, so it is a refusal, not the "something broke" bucket.
-    var message = string.IsNullOrWhiteSpace(ex.Message) ? "The CLI ran out of memory." : ex.Message;
+    var message = MemoryBudget.Refusal(ex);
     if (asJson)
         error.WriteLine(ProjectionJson.Serialize(
             CliNext.Envelope(FailureReason.Refused, message, code: HostRefusalCodes.CliOutOfMemory)));

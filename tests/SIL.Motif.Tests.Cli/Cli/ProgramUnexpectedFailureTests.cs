@@ -83,7 +83,8 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         }
         else
         {
-            Assert.StartsWith("cli.out-of-memory: injected memory failure", result.Error, StringComparison.Ordinal);
+            Assert.StartsWith("cli.out-of-memory: '", result.Error, StringComparison.Ordinal);
+            Assert.Contains("MB of managed memory in use against a budget of", result.Error, StringComparison.Ordinal);
         }
     }
 
