@@ -99,9 +99,11 @@ internal sealed class TrialGateEvidence
         var before = readings.Where(reading => reading.Side == Side.Before).ToArray();
         var after = readings.Where(reading => reading.Side == Side.After).ToArray();
 
-        // Every copy counts: an identical second analysis is one more reading.
+        // A reading the word already had counts once per copy; copies of a reading new to the word still count once.
         var exactBefore = before.Where(HasExactIdentity).ToArray();
-        var exactAfter = after.Where(HasExactIdentity).ToArray();
+        var had = exactBefore.Select(reading => reading.IdentityDigest).ToHashSet(StringComparer.Ordinal);
+        var seenNew = new HashSet<string?>(StringComparer.Ordinal);
+        var exactAfter = after.Where(HasExactIdentity).Where(reading => had.Contains(reading.IdentityDigest) || seenNew.Add(reading.IdentityDigest)).ToArray();
         // Same ordered morphology as a signed observation: a duplicate.
         var novelUnsignedBefore = DistinctMorphology(before.Where(reading => !HasExactIdentity(reading) &&
             !exactBefore.Any(exact => SameMorphology(exact, reading))));
