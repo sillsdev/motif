@@ -1605,6 +1605,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     private sealed class KilledChild(PanGlossMemoryKill? kill, int exitCode) : IPanGlossChildProcess
     {
         public int Id => 1;
+        public bool HasExited => true;
         public int ExitCode => exitCode;
         public PanGlossMemoryKill? MemoryKill => kill;
         public Task WaitForExitAsync(CancellationToken cancellationToken) => Task.CompletedTask;

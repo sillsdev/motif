@@ -600,6 +600,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
     {
         private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Id => 1234;
+        public bool HasExited => _exited.Task.IsCompleted;
         public int ExitCode => 0;
         public PanGlossMemoryKill? MemoryKill => null;
         public void Exit() => _exited.TrySetResult();
