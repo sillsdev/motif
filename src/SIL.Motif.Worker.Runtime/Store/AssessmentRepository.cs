@@ -484,20 +484,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
     private static void InsertPrepared(
         SqliteConnection connection, SqliteTransaction transaction, IReadOnlyList<PreparedAssessment> assessments)
     {
-        var payloads = new Dictionary<string, object?[]>(StringComparer.Ordinal);
-        foreach (var prepared in assessments)
-            foreach (var row in prepared.Words)
-                foreach (var index in new[] { 7, 8, 11, 13, 16 })
-                    if (row[index] is byte[] payload)
-                    {
-                        var hash = SHA256.HashData(payload);
-                        var key = Convert.ToHexString(hash);
-                        if (payloads.TryGetValue(key, out var existing) &&
-                            !payload.AsSpan().SequenceEqual((byte[])existing[1]!))
-                            throw new InvalidDataException("Word payload hash collision.");
-                        payloads[key] = [hash, payload];
-                        row[index] = hash;
-                    }
+        var payloads = HashWordPayloads(assessments.SelectMany(prepared => prepared.Words));
         InsertRows(connection, transaction, "AssessmentWordPayloads", ["Hash", "Payload"], payloads.Values.ToArray(),
             " ON CONFLICT(Hash) DO UPDATE SET Payload = CASE WHEN Payload = excluded.Payload THEN Payload ELSE NULL END");
         var wordOwners = new List<PreparedAssessment>();
@@ -565,13 +552,41 @@ public sealed class AssessmentRepository : IAssessmentRepository
         IReadOnlyList<object?[]> Words,
         IReadOnlyList<(int Word, object?[] Values)> Analyses);
 
-    private static readonly string[] WordColumns =
+    internal static readonly string[] WordColumns =
     [
         "AssessedWordId", "AssessmentId", "OrdinalIndex", "Word", "Outcome", "ElapsedMs", "RawSignature",
         "MorphologyJson", "CorrectnessJson", "ProjectStanding", "OccurrenceCount", "ReadingGradesJson",
         "MissedApprovedCount", "MissedApprovedJson", "IsIncomplete", "Attempts", "AnalysisComparisonJson",
         "ParserWork", "LowercaseOf",
     ];
+
+    private static readonly string[] PayloadColumnNames =
+        ["MorphologyJson", "CorrectnessJson", "ReadingGradesJson", "MissedApprovedJson", "AnalysisComparisonJson"];
+
+    // Looked up by name so a column added or removed before them cannot shift which ones are hashed.
+    private static readonly int[] PayloadColumnIndexes = PayloadColumnNames.Select(name =>
+    {
+        var index = Array.IndexOf(WordColumns, name);
+        return index >= 0 ? index : throw new InvalidOperationException($"AssessedWords has no column {name}.");
+    }).ToArray();
+
+    internal static Dictionary<string, object?[]> HashWordPayloads(IEnumerable<object?[]> wordRows)
+    {
+        var payloads = new Dictionary<string, object?[]>(StringComparer.Ordinal);
+        foreach (var row in wordRows)
+            foreach (var index in PayloadColumnIndexes)
+                if (row[index] is byte[] payload)
+                {
+                    var hash = SHA256.HashData(payload);
+                    var key = Convert.ToHexString(hash);
+                    if (payloads.TryGetValue(key, out var existing) &&
+                        !payload.AsSpan().SequenceEqual((byte[])existing[1]!))
+                        throw new InvalidDataException("Word payload hash collision.");
+                    payloads[key] = [hash, payload];
+                    row[index] = hash;
+                }
+        return payloads;
+    }
 
     private static readonly string[] AnalysisColumns =
         ["AssessedWordId", "OrdinalIndex", "CategoryGuid", "MorphemeGuidsJson", "RootIndex", "IdentityDigest"];

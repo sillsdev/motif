@@ -361,6 +361,27 @@ public sealed class ParsimonyCommandsTests : IDisposable
     }
 
     [Fact]
+    public void AVersion4EvidenceFileWithItsPassesColumnIsRefusedWithRebuildGuidance()
+    {
+        Directory.CreateDirectory(_root);
+        var evidencePath = Path.Combine(_root, "v4-evidence.sqlite");
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+                   new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = evidencePath, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = $"PRAGMA application_id={EvidenceSchema.ApplicationId}; PRAGMA user_version=4; " +
+                "CREATE TABLE assessment_cases (assessment_id TEXT, case_key TEXT, attempts INTEGER, passes INTEGER);";
+            command.ExecuteNonQuery();
+        }
+
+        var exception = Assert.Throws<InvalidDataException>(() => EvidenceWriter.Validate(evidencePath,
+            "{}", new string('a', 64), "sha256:" + new string('3', 64)));
+        Assert.EndsWith("Delete this Parsimony evidence and run the measure again; Motif rebuilds it.",
+            exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EvidenceWithAnOlderTableLayoutIsRefusedWithRebuildGuidance()
     {
         const string bundleId = "bundle-older-layout";

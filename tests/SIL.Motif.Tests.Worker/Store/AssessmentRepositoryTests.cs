@@ -32,6 +32,51 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void PayloadHashCoversExactlyMorphologyCorrectnessReadingGradesMissedAndAnalysisComparison()
+    {
+        var row = new object?[AssessmentRepository.WordColumns.Length];
+        var hashed = new[] { "MorphologyJson", "CorrectnessJson", "ReadingGradesJson", "MissedApprovedJson", "AnalysisComparisonJson" };
+        foreach (var name in AssessmentRepository.WordColumns)
+            row[Array.IndexOf(AssessmentRepository.WordColumns, name)] = System.Text.Encoding.UTF8.GetBytes(name);
+
+        var payloads = AssessmentRepository.HashWordPayloads([row]);
+
+        Assert.Equal(hashed.Length, payloads.Count);
+        for (var index = 0; index < row.Length; index++)
+        {
+            var name = AssessmentRepository.WordColumns[index];
+            if (hashed.Contains(name))
+                Assert.Equal(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name)), (byte[])row[index]!);
+            else
+                Assert.Equal(System.Text.Encoding.UTF8.GetBytes(name), (byte[])row[index]!);
+        }
+    }
+
+    [Fact]
+    public void PayloadHashesOfFixedBytesMatchTheValuesTheStoreHasAlwaysWritten()
+    {
+        var row = new object?[AssessmentRepository.WordColumns.Length];
+        void Set(string name, string value) => row[Array.IndexOf(AssessmentRepository.WordColumns, name)] = System.Text.Encoding.UTF8.GetBytes(value);
+        Set("MorphologyJson", "morphology");
+        Set("CorrectnessJson", "correctness");
+        Set("ReadingGradesJson", "readinggrades");
+        Set("MissedApprovedJson", "missed");
+        Set("AnalysisComparisonJson", "comparison");
+
+        var payloads = AssessmentRepository.HashWordPayloads([row]);
+
+        Assert.Equal([7, 8, 11, 13, 16], new[] { "MorphologyJson", "CorrectnessJson", "ReadingGradesJson", "MissedApprovedJson", "AnalysisComparisonJson" }
+            .Select(name => Array.IndexOf(AssessmentRepository.WordColumns, name)).ToArray());
+        // Golden values are SHA-256 of the same bytes, taken before the columns were looked up by name.
+        Assert.Equal("BE3BE3A7EA1E9C43A444B0336B8B929DC19E69495673AFC700AF02C44D00918E", Convert.ToHexString((byte[])row[Array.IndexOf(AssessmentRepository.WordColumns, "MorphologyJson")]!));
+        Assert.Equal("92D521B76AD162EC17A3F3D0ADED5CF9444B75E6929994A72937C27224ABF515", Convert.ToHexString((byte[])row[Array.IndexOf(AssessmentRepository.WordColumns, "CorrectnessJson")]!));
+        Assert.Equal("055C6E6948F60F46DE0C6D33ADCB1034AFC7FE6B8E1B0F8575E7723A69AC1685", Convert.ToHexString((byte[])row[Array.IndexOf(AssessmentRepository.WordColumns, "ReadingGradesJson")]!));
+        Assert.Equal("1C33629A937098EAEF1DC6E2CE9A6348AAC6B541F4E515CC62C0D39690402ACB", Convert.ToHexString((byte[])row[Array.IndexOf(AssessmentRepository.WordColumns, "MissedApprovedJson")]!));
+        Assert.Equal("C271F2BB931810EEF633F7C736D1DD934FBD6ED5F62AC8D8EA39ADE811190622", Convert.ToHexString((byte[])row[Array.IndexOf(AssessmentRepository.WordColumns, "AnalysisComparisonJson")]!));
+        Assert.Equal(5, payloads.Count);
+    }
+
+    [Fact]
     public void WordEvidenceIsCompressedAndRoundTrips()
     {
         var repository = NewRepository("compressed-word.fwdata", out var database);

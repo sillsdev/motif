@@ -151,6 +151,14 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
         Create(Store, Project);
         using (var old = Open(Store))
         {
+            Execute(old, """
+                INSERT INTO Assessments (AssessmentId, SelectionName, SelectionWordsJson, SelectionSha256, GrammarSourceSha256, SavedUtc,
+                    Assessor, Kind, ScopeJson, ScopeDigest, TokeniserName, TokeniserVersion, BaselineToken, CachePath, CacheDigest, SubjectKind)
+                    VALUES ('a-old', 's', '[]', 'sha', 'g', '2020', 'pangloss', 'Coverage', '{}', 'd', 't', '1', '{}', '/cache', 'cd', 'words');
+                INSERT INTO AssessedWords (AssessmentId, OrdinalIndex, Word, Outcome, ElapsedNs, Passes)
+                    VALUES ('a-old', 0, 'kitabu', 'parsed', 12345, 3);
+                INSERT INTO AssessmentObjectTimings (AssessmentId, Detail) VALUES ('a-old', X'0102');
+                """);
             Assert.Equal(1, Scalar(old, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'AssessmentObjectTimings';"));
             Assert.Equal(2, Scalar(old, "SELECT COUNT(*) FROM pragma_table_info('AssessedWords') WHERE name IN ('ElapsedNs', 'Passes');"));
         }
