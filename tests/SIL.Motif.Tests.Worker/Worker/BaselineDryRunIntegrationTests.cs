@@ -252,7 +252,7 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
         public override LcmCache LoadScratchCache(string fwDataFilePath, string? templatesFolder = null)
         {
             LoadScratchCacheCount++;
-            return base.LoadPrivateCache(fwDataFilePath, templatesFolder);
+            return base.LoadScratchCache(fwDataFilePath, templatesFolder);
         }
     }
 }
