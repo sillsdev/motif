@@ -1,3 +1,4 @@
+using System.Linq;
 using SIL.Motif.Projection;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
@@ -106,7 +107,7 @@ public static class ProjectInitializationCommand
             cache.Dispose();
             var retainedCopy = DeleteVerifiedRecoveryCopy(recoveryCopyPath) ? null : ExistingRecoveryPath(recoveryCopyPath);
             return CommandOutcome<ProjectInitializationResponse>.Success(
-                new ProjectInitializationResponse("already-initialized", HumanJudgmentFieldDefinition.AllInternalNames,
+                new ProjectInitializationResponse("already-initialized", InstalledDefinitionNames,
                     retainedCopy));
         }
         if (initialInspection.State is HumanJudgmentFieldState.Incompatible or HumanJudgmentFieldState.Ambiguous
@@ -270,7 +271,7 @@ public static class ProjectInitializationCommand
         {
             var retainedCopy = DeleteVerifiedRecoveryCopy(recoveryCopyPath) ? null : ExistingRecoveryPath(recoveryCopyPath);
             return CommandOutcome<ProjectInitializationResponse>.Success(
-                new ProjectInitializationResponse("initialized", HumanJudgmentFieldDefinition.AllInternalNames,
+                new ProjectInitializationResponse("initialized", InstalledDefinitionNames,
                     retainedCopy));
         }
 
@@ -335,6 +336,9 @@ public static class ProjectInitializationCommand
             "Resolve it deliberately in FieldWorks before rerunning project initialization." + recoveryMessage,
             ("fwDataPath", projectPath), ("definitions", definitions), ("recoveryCopyPath", recoveryCopyPath));
     }
+
+    private static readonly string InstalledDefinitionNames = HumanJudgmentFieldDefinition.AllInternalNames + ", " +
+        string.Join(", ", MotifIssueSchema.Fields.Select(field => field.Name));
 
     private static CommandOutcome<ProjectInitializationResponse> IssueSchemaRefusal(
         MotifIssueSchemaState state, string projectPath, string? recoveryCopyPath)

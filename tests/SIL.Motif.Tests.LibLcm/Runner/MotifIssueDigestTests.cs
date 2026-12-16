@@ -39,10 +39,12 @@ public sealed class MotifIssueDigestTests : IDisposable
         var before = BaselineSemanticDigest.Compute(cache);
 
         var first = AddIssue(cache, FirstIssue, "1", "First issue", parent: "");
+        SetDescription(cache, first, "Owned text of the first issue");
         var second = AddIssue(cache, SecondIssue, "2", "Second issue", parent: FirstIssue.ToString());
         Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
 
         SetTitle(cache, first, "First issue, reworded");
+        SetDescription(cache, first, "Owned text, edited");
         SetField(cache, second, MotifIssueSchema.ParentField, "");
         SetField(cache, second, MotifIssueSchema.PositionField, "0002");
         SetField(cache, second, MotifIssueSchema.StatusField, "done");
@@ -70,12 +72,68 @@ public sealed class MotifIssueDigestTests : IDisposable
         using var cache = NewLangProjFixture.CreateCache(_root);
         MotifIssueSchema.Create(cache);
         var record = AddRecord(cache, OrdinaryRecord, "Typed by hand");
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            record.TypeRA = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>()
+                .GetObject(MotifIssueSchema.RecordTypeGuid));
         var before = BaselineSemanticDigest.Compute(cache);
 
         SetTitle(cache, record, "Typed by hand, revised");
 
         Assert.NotEqual(before, BaselineSemanticDigest.Compute(cache));
     }
+
+    [Fact]
+    public void InitializingAProjectWhoseTypeListHoldsTheStandardTypesLeavesTheDigestUnchanged()
+    {
+        using var cache = NewLangProjFixture.CreateCache(_root);
+        SeedTypeList(cache, standardTypes: 3);
+        var before = BaselineSemanticDigest.Compute(cache);
+
+        MotifIssueSchema.Create(cache);
+
+        Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
+    }
+
+    [Fact]
+    public void InitializingAProjectWhoseTypeListIsEmptyLeavesTheDigestUnchanged()
+    {
+        using var cache = NewLangProjFixture.CreateCache(_root);
+        SeedTypeList(cache, standardTypes: 0);
+        var before = BaselineSemanticDigest.Compute(cache);
+
+        MotifIssueSchema.Create(cache);
+
+        Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
+    }
+
+    private static void SeedTypeList(LcmCache cache, int standardTypes)
+    {
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var language = cache.LangProject;
+            language.ResearchNotebookOA ??= cache.ServiceLocator.GetInstance<IRnResearchNbkFactory>().Create();
+            var list = language.ResearchNotebookOA.RecTypesOA ??=
+                cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            for (var index = 0; index < standardTypes; index++)
+            {
+                var type = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create(Guid.NewGuid(), list);
+                type.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Standard " + index, cache.DefaultAnalWs));
+                type.Abbreviation.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("S" + index, cache.DefaultAnalWs));
+            }
+        });
+    }
+
+    private static void SetDescription(LcmCache cache, IRnGenericRec record, string text) =>
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            record.DescriptionOA ??= cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            var paragraphs = record.DescriptionOA.ParagraphsOS;
+            var paragraph = paragraphs.Count > 0
+                ? (IStTxtPara)paragraphs[0]
+                : cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            if (paragraphs.Count == 0) paragraphs.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString(text, cache.DefaultAnalWs);
+        });
 
     private static IRnGenericRec AddRecord(LcmCache cache, Guid id, string title)
     {

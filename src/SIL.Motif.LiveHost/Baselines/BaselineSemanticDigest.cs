@@ -112,7 +112,7 @@ public static class BaselineSemanticDigest
     {
         if (value.Guid == MotifIssueSchema.RecordTypeGuid) return true;
         if (value is ICmPossibilityList list && list == cache.LangProject.ResearchNotebookOA?.RecTypesOA &&
-            list.PossibilitiesOS.Count > 0 &&
+            list.Abbreviation.StringCount == 0 &&
             list.PossibilitiesOS.All(item => item.Guid == MotifIssueSchema.RecordTypeGuid))
             return true;
         for (var current = value; current is not null; current = current.Owner)

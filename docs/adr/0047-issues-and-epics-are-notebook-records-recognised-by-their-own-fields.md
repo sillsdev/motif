@@ -2,6 +2,8 @@
 
 **Status:** Accepted, 2026-12-15 (owner decision, #1699). Supersedes [ADR 0043](0043-the-backlog-is-kept-in-the-motif-store-and-an-item-is-never-applied.md) D1; the rest of ADR 0043 stands until the rename in #1699.
 
+Issues and epics are kept inside the FieldWorks project as ordinary Notebook records, so they travel with the project and are never mistaken for linguistic data.
+
 ## Context
 
 ADR 0043 D1 kept the Backlog in the Motif store so that a lane's working list would not appear in the project, change its digests, or travel to colleagues. The store sits beside one project on one machine, so the list does not follow Send/Receive and is lost with the machine. The owner decided that issues travel with the project.
@@ -28,7 +30,7 @@ Through its definition-only path (ADR 0003 D7, D8: FLEx closed, recovery copy, p
 
 ### D5. Issue records stay out of the Baseline digest
 
-Issue records and the issue record type are not part of the Baseline semantic digest, so creating, editing, moving or closing an issue leaves every stored Trial and Assessment valid. Ordinary Notebook records, Motif's judgment records and the "Motif change" note are digested as before, and a project without issues digests as it did.
+Issue records and the issue record type are not part of the Baseline semantic digest, so creating, editing, moving or closing an issue leaves every stored Trial and Assessment valid. Ordinary Notebook records, Motif's judgment records and the "Motif change" note are digested as before, and a project without issues digests as it did. The Notebook's record-type list is left out only while it is empty, has no abbreviation and holds nothing but the issue type, so initializing a project never moves its digest.
 
 ### D6. What the reader must handle
 

@@ -103,7 +103,9 @@ reason edits and a changed analysis writing system.
 The HumanOnly shared-catalog command `motif project initialize --project <fwdata>` and its window action
 require explicit confirmation, “Initialize this project to work with Motif Proposals?” (a CLI confirmation
 argument expresses the same intent). Registration requires implementation and Help. Initialization creates
-only the reserved definitions: no values, Notebook record, Proposal, dummy word or writing system. A first
+only the reserved definitions (the two judgment fields, the five issue fields of ADR 0047, the fixed-guid "Motif issue"
+record type and, when the project has none, a Notebook with its type list): no values, issue, Notebook record,
+Proposal, dummy word or writing system. A first
 analysis writing system must already exist; otherwise the person configures it in FieldWorks.
 
 Definitions resolve by declaring class, exact internal name and String type, never a cached flid, label or
@@ -119,6 +121,8 @@ or rename. Opening, authoring, judgement writing and Apply never install schema 
 | Multiple reserved-name definitions | `judgment.field-ambiguous`; list them, never choose by flid or order |
 | Original owned by FieldWorks, or ownership unestablished | `project.in-use`; close/release FieldWorks and retry |
 | Compatible persisted definitions | `already-initialized`, no write |
+| Wrong class, type or reserved-name schema among the issue fields or the issue record type | `initialization.issue-schema-incompatible`; resolve deliberately in FieldWorks |
+| Multiple reserved-name definitions among the issue fields | `initialization.issue-schema-ambiguous`; list them, never choose |
 | Cancelled before schema change | `initialization.cancelled`, unchanged project |
 | Save outcome unestablished | `initialization.outcome-unknown`, retain recovery and inspect persisted schema before retry |
 
