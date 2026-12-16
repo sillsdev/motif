@@ -127,7 +127,7 @@ internal sealed class BaselineCauseSource : IReadingCauseSource, IDisposable
     private BaselineCauseSource() { }
 
     /// <summary>Opens the source; token counts and names the Baseline cannot supply are left empty.</summary>
-    internal static BaselineCauseSource Open(MotifDatabase database, string projectKey)
+    internal static BaselineCauseSource Open(MotifDatabase database, string projectKey, bool names = true)
     {
         var source = new BaselineCauseSource();
         try
@@ -139,7 +139,7 @@ internal sealed class BaselineCauseSource : IReadingCauseSource, IDisposable
                     var key = Key(word);
                     source._tokens[key] = source._tokens.GetValueOrDefault(key) + count;
                 }
-            if (File.Exists(evidence.Baseline.FwDataPath) || Directory.Exists(evidence.Baseline.FwDataPath))
+            if (names && File.Exists(evidence.Baseline.FwDataPath) || Directory.Exists(evidence.Baseline.FwDataPath))
                 source._reader = BaselineReadCache.Open(evidence.Baseline.FwDataPath);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or BaselineSummaryMissingException

@@ -131,10 +131,10 @@ public sealed class ReportRefusalException : Exception
 /// </remarks>
 public interface IReportProducer
 {
-    /// <summary>The registry key this kind is asked for under, and what <c>--list-kinds</c> names.</summary>
+    /// <summary>The registry key this kind is asked for under, and how a stored report names its kind.</summary>
     string Kind { get; }
 
-    /// <summary>One line describing what this kind reports, for <c>--list-kinds</c>.</summary>
+    /// <summary>One line describing what this kind reports.</summary>
     string Description { get; }
 
     /// <exception cref="ReportRefusalException">

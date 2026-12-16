@@ -55,7 +55,7 @@ public static class CommandTextRenderer
                 value is AssessCommandResponse assessment ? AssessSummary.Full(assessment).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
                 value is TrialRecord trial ? AssessSummary.Trial(trial).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
                 value is OverviewResponse overview ? OverviewPresentation.Overview(overview).ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
-                value is ProposalReportResponse report ? report.Report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) :
+                value is ProposalReportResponse report ? SIL.Motif.Commands.Review.ProposalReport.ToJson(report.Report) :
                 value is ParsimonyReportResponse or ParsimonyReportSetResponse ? ParsimonyReportJson.Serialize(value) :
                 ProjectionJson.Serialize(value)) +
                 Environment.NewLine);

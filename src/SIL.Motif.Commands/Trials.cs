@@ -66,7 +66,7 @@ public static class Trials
         return ReadStratified(CreateReadContext(database, project, parserPath), CanonicalId.Parse(proposalId));
     }
 
-    private static TrialRead? ReadStratified(TrialReadContext context, CanonicalId id)
+    private static TrialRead? ReadStratified(TrialReadContext context, CanonicalId id, bool includeWordResults = false)
     {
         var selected = IdentifyJobs(context.Jobs, id.Value, requireIdentity: true)
             .FirstOrDefault(item => !TrialSampleKind.IsWorkingSet(item.Listing.Sample));
@@ -219,15 +219,15 @@ public static class Trials
     /// do not parse the stored Dry Run (hundreds of megabytes for a large Proposal) a second time.
     /// </summary>
     internal static TrialRead? GateTrialReadFor(MotifDatabase database, ProjectLocator project, string proposalId,
-        string? parserPath = null)
+        string? parserPath = null, bool includeWordResults = false)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(project);
         var id = CanonicalId.Parse(proposalId);
         var context = CreateReadContext(database, project, parserPath);
-        if (ReadStratified(context, id) is { } stratified) return stratified;
+        if (ReadStratified(context, id, includeWordResults) is { } stratified) return stratified;
         var newest = IdentifyJobs(context.Jobs, id.Value, requireIdentity: true).FirstOrDefault();
-        return newest is null ? null : ReadSelected(newest, context, includeWordResults: false);
+        return newest is null ? null : ReadSelected(newest, context, includeWordResults);
     }
 
     private static JobRecord? ReadFull(MotifDatabase database, string jobId) => new JobRepository(database).Get(jobId);

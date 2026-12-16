@@ -47,7 +47,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_phonology_examples_show"] = "needs a stored revision id",
         ["motif_progress"] = "needs a Text scope and mode",
         ["motif_query"] = "the request needs a typed argument the generic fixture value cannot supply",
-        ["motif_proposal_report"] = "the fixture Proposal row holds no stored content; ProposalReportTests read real Proposals and hold the 8 KB cap",
         ["motif_retirement_review"] = "needs a stored Draft Proposal",
         ["motif_source_passage"] = "needs a Source and passage reference",
         ["motif_workset_build"] = "needs a stored hypothesis",

@@ -162,6 +162,25 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void AnOlderStoreHoldingReviewMarksUpgradesKeepingItsProposalsAndReceipts()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+        {
+            Execute(old, "CREATE TABLE ReviewMarks (ProposalId TEXT NOT NULL, EntryKey TEXT NOT NULL, ContentDigest TEXT NOT NULL, " +
+                "EvidenceDigest TEXT NOT NULL, LookedAtUtc TEXT NOT NULL, PRIMARY KEY (ProposalId, EntryKey));" +
+                "INSERT INTO ReviewMarks VALUES ('p-open', 'e1', 'c', 'v', '2020');");
+        }
+
+        OpenCurrent();
+
+        using var db = Open(Store);
+        Assert.Equal(0, Scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'ReviewMarks';"));
+        Assert.True(Scalar(db, "SELECT COUNT(*) FROM Proposals WHERE ProposalId = 'p-open';") == 1);
+        Assert.True(Scalar(db, "SELECT COUNT(*) FROM Receipts;") >= 1);
+    }
+
+    [Fact]
     public void AColumnTheOldStoreLacksTakesItsDefault()
     {
         Create(Store, Project, withoutDraftColumns: true);
