@@ -36,6 +36,9 @@ internal sealed record PanGlossSlotHolder(
             "SIL", "Motif", Path.GetFileName(lockPath) + ".holder");
     }
 
+    private const int ReplaceAttempts = 10;
+    private static readonly TimeSpan ReplaceRetryDelay = TimeSpan.FromMilliseconds(20);
+
     /// <summary>Records the current process as the holder. Nothing here may fail the work that holds the slots.</summary>
     internal static void Record(string path, string purpose, string projectPath)
     {
@@ -60,7 +63,7 @@ internal sealed record PanGlossSlotHolder(
     }
 
     /// <summary>Writes the record, replacing any earlier one. A failure to write never blocks the work.</summary>
-    internal void Write(string path)
+    internal void Write(string path, Action? beforeRetry = null)
     {
         try
         {
@@ -70,7 +73,21 @@ internal sealed record PanGlossSlotHolder(
             };
             var temporary = path + "." + Environment.ProcessId + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(bounded));
-            File.Move(temporary, path, overwrite: true);
+            // Windows refuses to replace a file while a reader has it open; the read is brief, so retry a few times.
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    File.Move(temporary, path, overwrite: true);
+                    break;
+                }
+                catch (Exception exception) when (attempt < ReplaceAttempts
+                    && exception is IOException or UnauthorizedAccessException)
+                {
+                    beforeRetry?.Invoke();
+                    Thread.Sleep(ReplaceRetryDelay);
+                }
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

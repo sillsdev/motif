@@ -79,12 +79,29 @@ public sealed class PanGlossSlotHolderTests : IDisposable
     public void AReaderHoldingTheRecordOpenDoesNotBlockItsDeletion()
     {
         Holder(pid: 4242).Write(RecordPath);
-        var reader = new FileStream(RecordPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new FileStream(RecordPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
         PanGlossSlotHolder.Delete(RecordPath, pid: 4242, report: line => Assert.Fail(line));
-        reader.Dispose();
 
         Assert.False(File.Exists(RecordPath));
+    }
+
+    [RequiresWindowsFact]
+    public void AReaderHoldingTheRecordOpenOnlyDelaysItsReplacement()
+    {
+        Holder(pid: 4242).Write(RecordPath);
+        var reader = new FileStream(RecordPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        try
+        {
+            // The reader lets go on the first refused replacement, so the retry is what lands the record.
+            Holder(pid: 4243).Write(RecordPath, beforeRetry: reader.Dispose);
+
+            Assert.Equal(4243, PanGlossSlotHolder.Read(RecordPath, includeStale: true)!.Pid);
+        }
+        finally
+        {
+            reader.Dispose();
+        }
     }
 
     [RequiresUnixFact]
