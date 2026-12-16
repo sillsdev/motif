@@ -57,14 +57,17 @@ public sealed class HostPathsTests
     }
 
     [Theory]
-    [InlineData("windows", "/MIXED/CASE/KORO.FWDATA")]
-    [InlineData("osx", "/Mixed/Case/Koro.fwdata")]
-    [InlineData("linux", "/Mixed/Case/Koro.fwdata")]
-    public void TheRecoveryCopyNameHashesThePersistedKeyOfTheProjectPath(string platform, string hashed)
+    [InlineData("windows", true)]
+    [InlineData("osx", false)]
+    [InlineData("linux", false)]
+    public void TheRecoveryCopyNameHashesThePersistedKeyOfTheProjectPath(string platform, bool folded)
     {
         using var _ = HostPaths.Pretend(OSPlatform.Create(platform.ToUpperInvariant()));
+        // The name hashes the full path, which gains a drive letter on Windows.
+        var project = Path.GetFullPath("/Mixed/Case/Koro.fwdata");
+        var hashed = folded ? project.ToUpperInvariant() : project;
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hashed))).ToLowerInvariant();
-        var path = SIL.Motif.LiveHost.HumanJudgments.ProjectInitializationRecovery.GetRecoveryCopyPath("/Mixed/Case/Koro.fwdata", "/worker");
+        var path = SIL.Motif.LiveHost.HumanJudgments.ProjectInitializationRecovery.GetRecoveryCopyPath(project, "/worker");
         Assert.Equal(digest + ".fwdata", System.IO.Path.GetFileName(path));
     }
 }

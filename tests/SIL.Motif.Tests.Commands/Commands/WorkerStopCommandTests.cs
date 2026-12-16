@@ -9,6 +9,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class WorkerStopCommandTests : IDisposable
 {
+    // Fake pids exceed real ones so none equals the test host's own pid, which is never stopped.
     private const string Started = "2026-11-20T10:00:00.0000000+00:00";
     private static readonly DateTimeOffset StartedAt = DateTimeOffset.Parse(Started);
 
@@ -22,18 +23,18 @@ public sealed class WorkerStopCommandTests : IDisposable
     {
         var project = Project("held");
         var store = Path.Combine(_root, "held.motif.db");
-        WriteHolder(store, 4101, "build-a", "/root/a", Started);
+        WriteHolder(store, 9004101, "build-a", "/root/a", Started);
         WriteHolder(store, 4102, "build-b", "/root/b", "2026-11-20T11:00:00.0000000+00:00");
         var processes = new FakeProcesses
         {
-            Names = { [4101] = "SIL.Motif.Worker", [4102] = "SIL.Motif.Worker" },
-            Starts = { [4102] = StartedAt.AddHours(1) },
+            Names = { [9004101] = "SIL.Motif.Worker", [9004102] = "SIL.Motif.Worker" },
+            Starts = { [9004102] = StartedAt.AddHours(1) },
         };
 
         var stopped = WorkerStopCommand.Run(new WorkerStopRequest(project), "/unused", processes);
 
         Assert.True(stopped.Succeeded, stopped.Refusal?.Message);
-        Assert.Equal([4101, 4102], processes.Terminated);
+        Assert.Equal([9004101, 9004102], processes.Terminated);
         Assert.Equal([("build-a", "/root/a", "stopped"), ("build-b", "/root/b", "stopped")],
             stopped.Value!.Workers.Select(worker => (worker.Build, worker.Root, worker.Outcome)));
         Assert.Empty(Directory.GetFiles(_root, "*.holder-*"));
@@ -42,7 +43,7 @@ public sealed class WorkerStopCommandTests : IDisposable
     [Fact]
     public void WithNoProjectItStopsTheRunnerTheWorkerRootRecords()
     {
-        const int pid = 4001;
+        const int pid = 9004001;
         File.WriteAllText(RunnerIdentity.PathFor(_root), pid + "\nthe build\n" + Started);
         var processes = new FakeProcesses { Names = { [pid] = "SIL.Motif.Worker" } };
 
@@ -59,8 +60,8 @@ public sealed class WorkerStopCommandTests : IDisposable
     {
         var project = Project("reused");
         var store = Path.Combine(_root, "reused.motif.db");
-        WriteHolder(store, 4201, "build-a", "/root/a", Started);
-        var processes = new FakeProcesses { Names = { [4201] = "bash" } };
+        WriteHolder(store, 9004201, "build-a", "/root/a", Started);
+        var processes = new FakeProcesses { Names = { [9004201] = "bash" } };
 
         var stopped = WorkerStopCommand.Run(new WorkerStopRequest(project), "/unused", processes);
 
@@ -74,8 +75,8 @@ public sealed class WorkerStopCommandTests : IDisposable
     {
         var project = Project("recycled");
         var store = Path.Combine(_root, "recycled.motif.db");
-        WriteHolder(store, 4401, "build-a", "/root/a", Started);
-        var processes = new FakeProcesses { Names = { [4401] = "SIL.Motif.Worker" }, Starts = { [4401] = StartedAt.AddHours(3) } };
+        WriteHolder(store, 9004401, "build-a", "/root/a", Started);
+        var processes = new FakeProcesses { Names = { [9004401] = "SIL.Motif.Worker" }, Starts = { [9004401] = StartedAt.AddHours(3) } };
 
         var stopped = WorkerStopCommand.Run(new WorkerStopRequest(project), "/unused", processes);
 
@@ -84,16 +85,16 @@ public sealed class WorkerStopCommandTests : IDisposable
         var worker = Assert.Single(stopped.Value!.Workers);
         Assert.Equal("skipped", worker.Outcome);
         Assert.Contains("process identity changed (pid reused or clock stepped)", worker.Note);
-        Assert.Contains("kill 4401", worker.Note);
-        Assert.Contains("taskkill /PID 4401 /F", worker.Note);
+        Assert.Contains("kill 9004401", worker.Note);
+        Assert.Contains("taskkill /PID 9004401 /F", worker.Note);
         Assert.Single(Directory.GetFiles(_root, "*.holder-*"));
     }
 
     [Fact]
     public void AReusedPidInTheRunnerIdentityIsSkippedAndTheRecordKept()
     {
-        File.WriteAllText(RunnerIdentity.PathFor(_root), "4402\nthe build\n" + Started);
-        var processes = new FakeProcesses { Names = { [4402] = "SIL.Motif.Worker" }, Starts = { [4402] = StartedAt.AddDays(1) } };
+        File.WriteAllText(RunnerIdentity.PathFor(_root), "9004402\nthe build\n" + Started);
+        var processes = new FakeProcesses { Names = { [9004402] = "SIL.Motif.Worker" }, Starts = { [9004402] = StartedAt.AddDays(1) } };
 
         var stopped = WorkerStopCommand.Run(new WorkerStopRequest(), _root, processes);
 
@@ -107,17 +108,17 @@ public sealed class WorkerStopCommandTests : IDisposable
     {
         var project = Project("legacy");
         var store = Path.Combine(_root, "legacy.motif.db");
-        WriteHolder(store, 4403, "build-a", "/root/a", "unknown");
-        var processes = new FakeProcesses { Names = { [4403] = "SIL.Motif.Worker" } };
+        WriteHolder(store, 9004403, "build-a", "/root/a", "unknown");
+        var processes = new FakeProcesses { Names = { [9004403] = "SIL.Motif.Worker" } };
 
         var stopped = WorkerStopCommand.Run(new WorkerStopRequest(project), "/unused", processes);
 
         Assert.Empty(processes.Terminated);
         Assert.Equal(RefusalCodes.WorkerStopFailed, stopped.Refusal!.Code);
-        Assert.Equal("4403", stopped.Refusal.Facts["pids"]);
+        Assert.Equal("9004403", stopped.Refusal.Facts["pids"]);
         Assert.Contains("SIL.Motif.Worker", stopped.Refusal.Message);
-        Assert.Contains("kill 4403", stopped.Refusal.Message);
-        Assert.Contains("taskkill /PID 4403 /F", stopped.Refusal.Message);
+        Assert.Contains("kill 9004403", stopped.Refusal.Message);
+        Assert.Contains("taskkill /PID 9004403 /F", stopped.Refusal.Message);
         Assert.Single(Directory.GetFiles(_root, "*.holder-*"));
     }
 
@@ -126,15 +127,15 @@ public sealed class WorkerStopCommandTests : IDisposable
     {
         var project = Project("opaque");
         var store = Path.Combine(_root, "opaque.motif.db");
-        WriteHolder(store, 4404, "build-a", "/root/a", Started);
-        var processes = new FakeProcesses { Names = { [4404] = "SIL.Motif.Worker" } };
-        processes.Unreadable.Add(4404);
+        WriteHolder(store, 9004404, "build-a", "/root/a", Started);
+        var processes = new FakeProcesses { Names = { [9004404] = "SIL.Motif.Worker" } };
+        processes.Unreadable.Add(9004404);
 
         var stopped = WorkerStopCommand.Run(new WorkerStopRequest(project), "/unused", processes);
 
         Assert.Empty(processes.Terminated);
         Assert.Equal(RefusalCodes.WorkerStopFailed, stopped.Refusal!.Code);
-        Assert.Equal("4404", stopped.Refusal.Facts["pids"]);
+        Assert.Equal("9004404", stopped.Refusal.Facts["pids"]);
     }
 
     [Fact]
@@ -142,8 +143,8 @@ public sealed class WorkerStopCommandTests : IDisposable
     {
         var project = Project("parent");
         var store = Path.Combine(_root, "parent.motif.db");
-        WriteHolder(store, 4405, "build-a", "/root/a", Started);
-        var processes = new FakeProcesses { Names = { [4405] = "SIL.Motif.Worker" }, Parent = 4405 };
+        WriteHolder(store, 9004405, "build-a", "/root/a", Started);
+        var processes = new FakeProcesses { Names = { [9004405] = "SIL.Motif.Worker" }, Parent = 9004405 };
 
         var stopped = WorkerStopCommand.Run(new WorkerStopRequest(project), "/unused", processes);
 
@@ -166,7 +167,7 @@ public sealed class WorkerStopCommandTests : IDisposable
     public void AProjectNamedAlsoStopsARunnerOfAnotherBuildOnTheWorkerRootThatHoldsNoStoreRecord()
     {
         var project = Project("otherbuild");
-        const int pid = 4501;
+        const int pid = 9004501;
         File.WriteAllText(RunnerIdentity.PathFor(_root), pid + "\nthe old build\n" + Started);
         var processes = new FakeProcesses { Names = { [pid] = "SIL.Motif.Worker" } };
 
@@ -183,7 +184,7 @@ public sealed class WorkerStopCommandTests : IDisposable
     public void AProjectNamedLeavesARunnerOfThisBuildOnTheRootAloneWhenItHoldsNoStoreRecord()
     {
         var project = Project("samebuild");
-        const int pid = 4502;
+        const int pid = 9004502;
         File.WriteAllText(RunnerIdentity.PathFor(_root), pid + "\n" + RunnerIdentity.BuildId + "\n" + Started);
         var processes = new FakeProcesses { Names = { [pid] = "SIL.Motif.Worker" } };
 
@@ -197,7 +198,7 @@ public sealed class WorkerStopCommandTests : IDisposable
     public void ARootRecordWhosePidNowBelongsToAnotherProcessIsNotKilledAndItsRecordIsPruned()
     {
         var project = Project("stalepid");
-        const int pid = 4503;
+        const int pid = 9004503;
         File.WriteAllText(RunnerIdentity.PathFor(_root), pid + "\nthe old build\n" + Started);
         var processes = new FakeProcesses { Names = { [pid] = "bash" } };
 
@@ -212,7 +213,7 @@ public sealed class WorkerStopCommandTests : IDisposable
     public void ARootRecordWhosePidWasReusedByAnotherRunnerStartIsNotKilled()
     {
         var project = Project("reusedroot");
-        const int pid = 4504;
+        const int pid = 9004504;
         File.WriteAllText(RunnerIdentity.PathFor(_root), pid + "\nthe old build\n" + Started);
         var processes = new FakeProcesses { Names = { [pid] = "SIL.Motif.Worker" }, Starts = { [pid] = StartedAt.AddDays(2) } };
 
@@ -228,14 +229,14 @@ public sealed class WorkerStopCommandTests : IDisposable
     {
         var project = Project("stuck");
         var store = Path.Combine(_root, "stuck.motif.db");
-        WriteHolder(store, 4301, "build-a", "/root/a", Started);
-        var processes = new FakeProcesses { Names = { [4301] = "SIL.Motif.Worker" }, Survivors = { 4301 } };
+        WriteHolder(store, 9004301, "build-a", "/root/a", Started);
+        var processes = new FakeProcesses { Names = { [9004301] = "SIL.Motif.Worker" }, Survivors = { 9004301 } };
 
         var stopped = WorkerStopCommand.Run(new WorkerStopRequest(project), "/unused", processes);
 
         Assert.False(stopped.Succeeded);
         Assert.Equal(RefusalCodes.WorkerStopFailed, stopped.Refusal!.Code);
-        Assert.Equal("4301", stopped.Refusal.Facts["pids"]);
+        Assert.Equal("9004301", stopped.Refusal.Facts["pids"]);
     }
 
     [Fact]
