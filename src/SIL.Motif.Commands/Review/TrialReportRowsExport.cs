@@ -93,7 +93,7 @@ public static class TrialReportRowsExport
                     var retirement = (losses?.NewlyLostReadings ?? []).OrderBy(row => row.Signature is not null).ToArray();
                     if (selection.Rows && losses?.RetirementAttestation is not null)
                         foreach (var row in retirement) Line("retirement", null, row);
-                    // A report with no stopped cases needs no retained detail, so it exports as it did before detail could be released.
+                    // No stopped cases means no detail is needed for them.
                     if (selection.Rows && (report.StoppedWordsTotal ?? report.StoppedWords?.Count ?? 0) > 0)
                     {
                         try
