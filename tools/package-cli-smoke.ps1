@@ -28,7 +28,7 @@ else {
     if ($LASTEXITCODE -ne 0) { throw "tar could not extract $Archive." }
 }
 
-# A short path (RUNNER~1), a link or another case must not hide a leftover runner, so both sides are real paths.
+# Both sides are real paths, so a short name or another case cannot hide a runner.
 function Get-RealPath([string] $path) {
     if ($isWindowsHost) { return [System.IO.Path]::GetFullPath($path) }
     $real = & realpath -- $path
@@ -101,7 +101,7 @@ if ($LASTEXITCODE -ne 0) { throw 'motif baseline capture failed.' }
 $queued = (& $motif jobs list --json) -join "`n" | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or @($queued.jobs).Count -lt 1) { throw 'motif baseline capture did not queue a Worker job.' }
 $jobId = @($queued.jobs)[0].jobId
-# Looked for once right after the capture, to show the check can see a runner; it may already have ended, so nothing fails here.
+# Look once now to show the check sees a runner; it may have ended already, so no failure.
 $seen = @(Get-PackagedRunners)
 Write-Host "Packaged runners seen right after the capture: $($seen.Count)$(if ($seen.Count -gt 0) { ' (' + (($seen | ForEach-Object { $_.Path }) -join ', ') + ')' })"
 # The capture started the shipped runner itself; it ends on its own after the idle time set above.

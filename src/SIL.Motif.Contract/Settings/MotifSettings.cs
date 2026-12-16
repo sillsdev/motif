@@ -108,13 +108,13 @@ public static class MotifSettings
     public static readonly Setting RunnerMaxJobs = Operator("MOTIF_RUNNER_MAX_JOBS",
         "How many jobs one runner works at once; raise it only on a machine with room, lower it to 1 to run one at a time.");
 
-    public static readonly Setting RunnerLeaseSeconds = Test("MOTIF_RUNNER_LEASE_SECONDS",
+    public static readonly Setting RunnerLeaseSeconds = Test("MOTIF_TEST_RUNNER_LEASE_SECONDS",
         "How long a claimed job is held before another runner may take it back; tests shorten it.");
 
-    public static readonly Setting DefaultProposalChecksPath = Test("MOTIF_DEFAULT_PROPOSAL_CHECKS_PATH",
+    public static readonly Setting DefaultProposalChecksPath = Test("MOTIF_TEST_DEFAULT_PROPOSAL_CHECKS_PATH",
         "A private file for the Default proposal checks, so a test never touches the real one.");
 
-    public static readonly Setting ScriptureLocalPath = Test("MOTIF_SCRIPTURE_LOCAL_PATH",
+    public static readonly Setting ScriptureLocalPath = Test("MOTIF_TEST_SCRIPTURE_LOCAL_PATH",
         "A private file for the local Scripture store, so a test never touches the real one.");
 
     public static readonly Setting TestSldrCachePath = Test("MOTIF_TEST_SLDR_CACHE_PATH",

@@ -25,7 +25,7 @@ namespace SIL.Motif.Tests.TestFixtures;
 internal static class ProcessWritingSystemRepository
 {
     internal const string RepositoryPathVariable = "MOTIF_WRITING_SYSTEM_REPOSITORY_PATH";
-    internal const string DefaultProposalChecksPathVariable = "MOTIF_DEFAULT_PROPOSAL_CHECKS_PATH";
+    internal const string DefaultProposalChecksPathVariable = "MOTIF_TEST_DEFAULT_PROPOSAL_CHECKS_PATH";
 
     /// <summary>The directory this process's repository lives in.</summary>
     internal static string BasePath { get; } = Path.Combine(
