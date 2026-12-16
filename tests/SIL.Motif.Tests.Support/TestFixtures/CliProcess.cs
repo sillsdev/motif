@@ -1,7 +1,5 @@
 using SIL.Motif.Host;
 using System.Diagnostics;
-using System.Security.Cryptography;
-using System.Text;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Host.Parser;
@@ -38,26 +36,7 @@ public static class CliProcess
         if (developerCommands)
             start.Environment[MotifSettings.DeveloperCommands] = "1";
         start.Environment.Remove("FAKE_PANGLOSS_BEHAVIOUR_PATH");
-        IsolateSlots(start);
         return start;
-    }
-
-    /// <summary>
-    /// Gives the CLI runs on one worker root their own machine scope, so no other test's parse makes them print a wait
-    /// notice while a CLI and the Worker it starts, or a later CLI run on the same root, still share every lock; a start
-    /// that already names a different scope keeps it.
-    /// </summary>
-    public static void IsolateSlots(ProcessStartInfo start)
-    {
-        var inherited = Environment.GetEnvironmentVariable(MotifSettings.MachineScope);
-        if (start.Environment.TryGetValue(MotifSettings.MachineScope, out var named) && named != inherited)
-            return;
-        // Runs on one root the test chose belong to that test, so the root stands for it; any other run is alone.
-        var identity = start.Environment.TryGetValue(MotifSettings.WorkerRoot, out var root) && !string.IsNullOrWhiteSpace(root)
-            && root != Environment.GetEnvironmentVariable(MotifSettings.WorkerRoot)
-            ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(root))))[..12]
-            : Guid.NewGuid().ToString("N")[..12];
-        start.Environment[MotifSettings.MachineScope] = inherited + "-" + identity;
     }
 
     public static Task<CliProcessResult> RunAsync(
@@ -75,7 +54,6 @@ public static class CliProcess
 
     private static Task<CliProcessResult> RunStartedAsync(ProcessStartInfo start)
     {
-        IsolateSlots(start);
         return TestChildren.RunAsync(start, Timeout);
     }
 
@@ -99,7 +77,6 @@ public static class CliProcess
         start.Environment[RunnerOptions.IdleVariable] = "1";
         start.Environment.Remove(MotifSettings.DeveloperCommands);
         start.Environment.Remove(CommandSurfacePolicy.AutonomousEnvironmentVariable);
-        IsolateSlots(start);
         return start;
     }
 
@@ -108,7 +85,6 @@ public static class CliProcess
     /// <returns>The process exit code, standard output, and standard error.</returns>
     public static async Task<(int ExitCode, string Output, string Error)> RunAsync(ProcessStartInfo start)
     {
-        IsolateSlots(start);
         var run = await TestChildren.RunAsync(start, Timeout);
         return (run.ExitCode, run.Output, run.Error);
     }

@@ -34,6 +34,6 @@ public sealed class CliSlotIsolationTests
         var cli = CliProcess.CreateStartInfo("root-same", null, false);
 
         Assert.Equal(Environment.GetEnvironmentVariable(MotifSettings.MachineScope),
-            cli.Environment.GetValueOrDefault(MotifSettings.MachineScope));
+            cli.Environment.TryGetValue(MotifSettings.MachineScope, out var scope) ? scope : null);
     }
 }
