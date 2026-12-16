@@ -192,11 +192,11 @@ internal static class IssueViews
                     links.Add(new IssueLinkItem(IssueLinkKinds.Resolves, target, false, null, false, null));
                     break;
                 case IssueLinkKinds.NeedsDecision:
-                    links.Add(new IssueLinkItem(kind, target, false, Paragraph(node.Questions, $"Needs {target}: "), false, null));
+                    links.Add(new IssueLinkItem(kind, target, false, Entry(node.Questions, $"Needs {target}: "), false, null));
                     break;
                 case IssueLinkKinds.Decided:
-                    links.Add(new IssueLinkItem(IssueLinkKinds.NeedsDecision, target, false, Paragraph(node.Questions, $"Needs {target}: "), true,
-                        Paragraph(node.Questions, $"Decided by {target}: ")));
+                    links.Add(new IssueLinkItem(IssueLinkKinds.NeedsDecision, target, false, Entry(node.Questions, $"Needs {target}: "), true,
+                        Entry(node.Questions, $"Decided by {target}: ")));
                     break;
                 default:
                     links.Add(new IssueLinkItem(kind, target, false, null, false, null));
@@ -222,10 +222,10 @@ internal static class IssueViews
                 (dropped > 0 ? $", {dropped} dropped" : "") + (blockedChildren > 0 ? $", {blockedChildren} blocked" : "");
             rollup = new IssueRollup(children.Count, done, answered, dropped, open, blockedChildren, text);
         }
-        var closure = node.Description.FirstOrDefault(p => p.StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal));
-        var closureText = closure is null ? null : closure.IndexOf("): ", StringComparison.Ordinal) is var at and >= 0 ? closure[(at + 3)..] : null;
-        var intent = string.Join("\n\n", node.DescriptionMarkdown.Where((_, index) =>
-            !node.Description[index].StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal)));
+        var closureStart = node.ClosureStart;
+        var closureText = closureStart < node.Description.Count
+            ? Joined(node.Description.Skip(closureStart).Select((p, index) => index == 0 ? p.Body : p.Markdown)) : null;
+        var intent = string.Join("\n\n", node.Description.Take(closureStart).Select(p => p.Markdown));
         var data = node.Data?.Values ?? new Dictionary<string, string>();
         var siblings = node.ParentGuid is { } up && byGuid.TryGetValue(up, out var parent) ? parent.Children : tree.Roots;
         var closedRef = data.GetValueOrDefault("closed-ref") is { } cr ? IssueCommands.SplitToken(cr) : default;
@@ -246,9 +246,29 @@ internal static class IssueViews
             closedRef.Kind == "superseded-by" ? Show(closedRef.Target) : null, closedRef.Kind == "merged-into" ? Show(closedRef.Target) : null,
             links, children.Select(c => c.DisplayId).ToList(), rollup, created, data.GetValueOrDefault("session"),
             node.Created.ToString("O", CultureInfo.InvariantCulture), data.GetValueOrDefault("updated-by") ?? created,
-            node.Modified.ToString("O", CultureInfo.InvariantCulture), node.Guid.ToString(), node.DiscussionMarkdown);
+            node.Modified.ToString("O", CultureInfo.InvariantCulture), node.Guid.ToString(), Entries(node.Discussion));
     }
 
-    private static string? Paragraph(IReadOnlyList<string> paragraphs, string prefix) =>
-        paragraphs.FirstOrDefault(p => p.StartsWith(prefix, StringComparison.Ordinal)) is { } found ? found[prefix.Length..] : null;
+    private static string? Joined(IEnumerable<string> paragraphs) =>
+        string.Join("\n\n", paragraphs.Where(p => p.Length > 0)) is { Length: > 0 } text ? text : null;
+
+    // An entry is the paragraph that opens it and the paragraphs after it up to the next one that opens an entry.
+    private static IReadOnlyList<string> Entries(IReadOnlyList<MotifIssueParagraph> paragraphs)
+    {
+        var entries = new List<List<string>>();
+        foreach (var paragraph in paragraphs)
+        {
+            if (paragraph.StartsEntry || entries.Count == 0) entries.Add([]);
+            entries[^1].Add(paragraph.Markdown);
+        }
+        return entries.Select(entry => string.Join("\n\n", entry)).ToList();
+    }
+
+    private static string? Entry(IReadOnlyList<MotifIssueParagraph> paragraphs, string head)
+    {
+        var start = paragraphs.ToList().FindIndex(p => p.Plain.StartsWith(head, StringComparison.Ordinal));
+        if (start < 0) return null;
+        var rest = paragraphs.Skip(start + 1).TakeWhile(p => !p.StartsEntry).Select(p => p.Markdown);
+        return Joined(rest.Prepend(paragraphs[start].Body)) ?? "";
+    }
 }

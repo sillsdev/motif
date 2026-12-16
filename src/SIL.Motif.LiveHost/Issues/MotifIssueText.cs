@@ -1,4 +1,5 @@
 using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Host.RichText;
@@ -27,11 +28,27 @@ internal sealed class MotifIssueText
     /// <exception cref="MotifIssueWriteException">The Markdown has an error, such as a mark that never closes.</exception>
     public IReadOnlyList<TextParagraph> Parse(string markdown)
     {
-        var read = MarkdownConverter.Parse(markdown, _options);
+        // A raw angle bracket is the literal text the writer typed, by the rule every Motif text field shares.
+        var read = MarkdownConverter.Parse(ProposalTextChecker.Normalize(markdown), _options);
         var errors = read.Diagnostics.Where(item => item.Severity == MarkdownSeverity.Error).Select(item => item.Message).ToList();
         if (errors.Count != 0)
-            throw new MotifIssueWriteException(RefusalCodes.IssueInvalid, "The text is not valid FieldWorks Markdown: " + string.Join("; ", errors));
+            throw new MotifIssueWriteException(RefusalCodes.IssueInvalid,
+                "The text is not valid FieldWorks Markdown: " + string.Join("; ", errors) + ". To write a character such as * _ [ ` or a backslash as itself, " +
+                "put a backslash before it (\\* \\_ \\[ \\` \\\\); nothing was written.");
         return TsStringConversion.ToTextParagraphs(read.Document, _writingSystems);
+    }
+
+    /// <summary>
+    /// <paramref name="markdown"/> as paragraphs, with <paramref name="prefix"/> in front of the first as plain text that is never read as Markdown;
+    /// a blank <paramref name="markdown"/> gives the prefix alone.
+    /// </summary>
+    public IReadOnlyList<TextParagraph> Prefixed(string prefix, string? markdown, int ws)
+    {
+        var paragraphs = string.IsNullOrWhiteSpace(markdown) ? [Plain("", ws)] : Parse(markdown.Trim()).ToList();
+        var builder = paragraphs[0].Contents.GetBldr();
+        builder.ReplaceTsString(0, 0, TsStringUtils.MakeString(prefix, ws));
+        paragraphs[0] = new TextParagraph(null, builder.GetString(), paragraphs[0].StyleRules);
+        return paragraphs;
     }
 
     /// <summary>A paragraph holding <paramref name="text"/> exactly as typed, styled like any other, so no mark in it is read as Markdown.</summary>
@@ -56,11 +73,26 @@ internal sealed class MotifIssueText
         }
     }
 
-    /// <summary>One stored paragraph as Markdown, with its runs, writing systems and links.</summary>
-    public string ToMarkdown(IStTxtPara paragraph)
+    /// <summary>The contents as Markdown, or as plain text when FieldWorks Markdown cannot write them.</summary>
+    public string ToMarkdownOrPlain(ITsString contents, ITsTextProps? styleRules)
     {
-        if (paragraph.Contents is null) return "";
-        var model = TsStringConversion.ToParagraph(paragraph.Contents, paragraph.StyleRules, null, _writingSystems);
+        try
+        {
+            return ToMarkdown(contents, styleRules);
+        }
+        catch (MarkdownWriteException)
+        {
+            return contents.Text ?? "";
+        }
+    }
+
+    /// <summary>One stored paragraph as Markdown, with its runs, writing systems and links.</summary>
+    public string ToMarkdown(IStTxtPara paragraph) => paragraph.Contents is null ? "" : ToMarkdown(paragraph.Contents, paragraph.StyleRules);
+
+    /// <summary>A paragraph's contents as Markdown.</summary>
+    public string ToMarkdown(ITsString contents, ITsTextProps? styleRules)
+    {
+        var model = TsStringConversion.ToParagraph(contents, styleRules, null, _writingSystems);
         return MarkdownConverter.ToMarkdown([model], _options).TrimEnd('\n');
     }
 }

@@ -69,7 +69,7 @@ public static class ProposalMetaCommands
                         return Refused<ProposalMetaResponse>(RefusalCodes.IssueAlreadyClosed, FailureReason.Refused,
                             $"{item.DisplayId} is already closed as {item.Status}. Add a new issue that is a follow-up of it instead.", item.DisplayId);
                     // The link says what the Proposal is for, so the caller must be allowed to change the issue too.
-                    if (CallerIdentity.IsAgent && !string.Equals(item.Data?.Values.GetValueOrDefault("by"), CallerIdentity.Creator, StringComparison.Ordinal))
+                    if (!IssueCommands.IsMine(item))
                         return Refused<ProposalMetaResponse>(RefusalCodes.IssueNotYours, FailureReason.Refused,
                             $"{item.DisplayId} was filed by someone else; an agent links only its own issues.", item.DisplayId);
                     value = item.DisplayId;

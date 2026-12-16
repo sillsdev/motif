@@ -81,8 +81,7 @@ public static partial class IssueCommands
         {
             var node = editor.Find(request.ItemId);
             Mine(node);
-            if (request.Intent is not null && CallerIdentity.IsAgent
-                && node.Description.Any(paragraph => !paragraph.StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal)))
+            if (request.Intent is not null && CallerIdentity.IsAgent && node.ClosureStart > 0)
                 throw new MotifIssueWriteException(RefusalCodes.IssueNotYours,
                     $"{node.DisplayId} already has intent text, and --intent replaces all of it, which could drop what a person added in FieldWorks. " +
                     "Add a note with issue comment, or ask the person to change the intent.",
@@ -151,7 +150,7 @@ public static partial class IssueCommands
             foreach (var child in cascaded) Mine(child);
             if (dropping && request.Cascade)
                 foreach (var child in cascaded)
-                    editor.Close(child.Guid, MotifIssueStatuses.Dropped, request.Drop!.Trim() + $" (dropped with {node.DisplayId})", null, null, null, by);
+                    editor.Close(child.Guid, MotifIssueStatuses.Dropped, request.Drop!.Trim(), null, null, null, by, $"Dropped with {node.DisplayId}.");
             if (request.Done) editor.Close(node.Guid, MotifIssueStatuses.Done, null, null, null, null, by);
             else if (dropping) editor.Close(node.Guid, MotifIssueStatuses.Dropped, request.Drop!.Trim(), null, refKind, refIssue, by);
             else editor.Close(node.Guid, MotifIssueStatuses.Answered, request.Answer!.Trim(), request.Guide?.Trim().ToUpperInvariant(), null, null, by);
@@ -268,7 +267,7 @@ public static partial class IssueCommands
                     editor.SeeAlso(node.Guid, linkedIssue, add: true);
                 if (proposalId is not null)
                     editor.Comment(node.Guid, "Link", by, $"{kind} Proposal {value} ({proposalId})");
-                if (kind == IssueLinkKinds.NeedsDecision) editor.Question(node.Guid, $"Needs {value}: {request.Question!.Trim()}");
+                if (kind == IssueLinkKinds.NeedsDecision) editor.Question(node.Guid, $"Needs {value}: ", request.Question!.Trim());
             }
             Record(editor, node.Guid, request.Interpretation, by);
             return Shown(editor, node.Guid, kind == IssueLinkKinds.NeedsDecision ? $"{node.DisplayId} needs a decision from {value}." : $"Linked {node.DisplayId}.");
@@ -308,7 +307,7 @@ public static partial class IssueCommands
                 {
                     var role = SplitToken(hit).Target;
                     tokens[index] = "decided=" + role;
-                    editor.Question(node.Guid, $"Decided by {role}: {Clean(request.Answer) ?? "decided"}");
+                    editor.Question(node.Guid, $"Decided by {role}: ", Clean(request.Answer) ?? "decided");
                 }
                 else tokens.RemoveAt(index);
                 if (Guid.TryParse(SplitToken(hit).Target, out var unlinked) && !tokens.Any(t => SplitToken(t).Target == unlinked.ToString()))
@@ -348,13 +347,16 @@ public static partial class IssueCommands
     // An agent changes only issues it filed; a person may change any.
     private static void Mine(MotifIssueNode node)
     {
-        if (!CallerIdentity.IsAgent) return;
+        if (IsMine(node)) return;
         var creator = node.Data?.Values.GetValueOrDefault("by");
-        if (string.Equals(creator, CallerIdentity.Author, StringComparison.Ordinal)) return;
         throw new MotifIssueWriteException(RefusalCodes.IssueNotYours,
             $"{node.DisplayId} was filed by {creator ?? "someone not recorded"}, not by this caller. An agent changes only its own issues; add a comment with issue comment, or ask the person.",
             new Dictionary<string, string> { ["itemId"] = node.DisplayId, ["creator"] = creator ?? "" });
     }
+
+    /// <summary>Whether the caller may change the issue: a person may change any, an agent only one it filed under its own identity.</summary>
+    internal static bool IsMine(MotifIssueNode node) =>
+        !CallerIdentity.IsAgent || string.Equals(node.Data?.Values.GetValueOrDefault("by"), CallerIdentity.Author, StringComparison.Ordinal);
 
     private static void Record(MotifIssueEditor editor, Guid issue, string? interpretation, string by)
     {
@@ -460,6 +462,11 @@ public static partial class IssueCommands
         var path = Path.GetFullPath(fwDataPath);
         if (!File.Exists(path))
             return Refused<IssueResponse>("project.not-found", FailureReason.NotFound, $"Project file not found: '{Path.GetFileName(path)}'.");
+        // Held from before the load to after the save, so no other writer's numbers or save slip between them.
+        using var lease = ProjectApplyLease.TryAcquire(path, PendingChanges.UndoLeaseWait);
+        if (lease is null)
+            return CommandOutcome<IssueResponse>.Refused(new Refusal("project.in-use", FailureReason.Busy,
+                ProjectStoreCommand.ProjectInUseMessage(path, "write the issue"), new Dictionary<string, string> { ["fwDataPath"] = path }));
         // The shared operation runner names the load and save failures the store commands already name.
         return ProjectStoreCommand.RunOperation(path, () =>
         {

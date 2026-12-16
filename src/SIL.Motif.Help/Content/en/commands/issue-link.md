@@ -11,7 +11,7 @@ motif issue link BI-12 --project <fwdata> --resolved-by my-draft
 motif issue link BI-12 --project <fwdata> --needs-decision owner --ask "Keep the long vowel in plurals?"
 ```
 
-Only blocked-by blocks: it sets the blocked flag until the blocker is closed, and it may not make a loop. A needs-decision link never blocks the issue, its parent or the roll-up. Closing by Apply is not written yet, so close a resolved issue by hand.
+Only blocked-by blocks: it sets the blocked flag until the blocker is closed, and it may not make a loop. The question after `--ask` is FieldWorks Markdown, kept with its paragraphs, formatting and links; see `issue add` for what is refused. A needs-decision link never blocks the issue, its parent or the roll-up. Closing by Apply is not written yet, so close a resolved issue by hand.
 
 Agents (MCP and `--autonomous`) must add `--interpretation <text>`: one line on how they read the request and what they did. It is kept as a dated note on the issue and a call without it is refused with `issue.interpretation-required`. A person's CLI call needs none. An MCP caller's identity includes its session, so an agent in a new session is refused `issue.not-yours` on issues it filed in an earlier one.
 

@@ -1,6 +1,6 @@
 # Close an issue
 
-Closes an issue with one outcome: Done by hand, Answered with the answer text, or Dropped with a reason. The outcome is written into the record as a closure paragraph of plain text, kept as typed.
+Closes an issue with one outcome: Done by hand, Answered with the answer text, or Dropped with a reason. The outcome is written into the record as a closure that starts with its own heading, such as `Closure (answered): `; the answer or reason after it is FieldWorks Markdown, so several paragraphs, formatting and links are kept, and a later `issue edit --intent` never removes it. See `issue add` for how text is written and what is refused.
 
 ## Example
 

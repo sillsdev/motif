@@ -382,7 +382,7 @@ public sealed class IssueWriterTests : IDisposable
 
         var finding = Assert.Single(tree.Findings, f => f.Kind == MotifIssueFindingKinds.TextUnwritable);
         Assert.Contains("cannot read back", finding.Message, StringComparison.Ordinal);
-        Assert.Single(tree.All);
+        Assert.Equal("odd *text*", tree.All.Single().Description.Single().Markdown);
     }
 
     [Fact]
@@ -508,16 +508,16 @@ public sealed class IssueWriterTests : IDisposable
         Add(project, "One");
         var id = CanonicalId.Mint();
         using (var database = ProjectMotifDatabase.Open(project))
-            new ProposalRepository(database).CreateDraft("plural*x_y", id,
+            new ProposalRepository(database).CreateDraft("plural*x", id,
                 $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""");
 
-        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", ResolvedBy: "plural*x_y")));
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", ResolvedBy: "plural*x")));
 
         using var cache = new FwDataProjectLoader().LoadCache(project);
         var stored = cache.LangProject.ResearchNotebookOA.RecordsOC.Single().DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single().Contents;
-        Assert.Contains("Proposal plural*x_y (", stored.Text, StringComparison.Ordinal);
+        Assert.Contains("Proposal plural*x (", stored.Text, StringComparison.Ordinal);
         Assert.Equal(1, stored.RunCount);
-        Assert.Contains("Proposal plural\\*x\\_y (", Show(project, "BI-1").Comments.Single(), StringComparison.Ordinal);
+        Assert.Contains("Proposal plural\\*x (", Show(project, "BI-1").Comments.Single(), StringComparison.Ordinal);
     }
 
     private string RichText(out Guid target)

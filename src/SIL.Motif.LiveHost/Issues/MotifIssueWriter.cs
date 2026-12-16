@@ -129,8 +129,10 @@ public sealed class MotifIssueEditor
         {
             var fresh = _text.Parse(intent);
             var description = record.DescriptionOA ?? CreateText(t => record.DescriptionOA = t);
-            foreach (var old in description.ParagraphsOS.OfType<IStTxtPara>()
-                         .Where(p => !(p.Contents?.Text ?? "").StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal)).ToList())
+            // The closure runs from its first paragraph to the end, so only what comes before it is the intent.
+            var existing = description.ParagraphsOS.OfType<IStTxtPara>().ToList();
+            var closureAt = existing.FindIndex(p => (p.Contents?.Text ?? "").StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal));
+            foreach (var old in (closureAt < 0 ? existing : existing.Take(closureAt)).ToList())
                 description.ParagraphsOS.Remove(old);
             for (var index = 0; index < fresh.Count; index++) InsertParagraph(description, index, fresh[index]);
         }
@@ -166,7 +168,7 @@ public sealed class MotifIssueEditor
     }
 
     /// <summary>Closes an issue with an outcome, a note in its Description and who closed it.</summary>
-    public MotifIssueNode Close(Guid issue, string outcome, string? text, string? guide, string? refKind, Guid? refIssue, string by)
+    public MotifIssueNode Close(Guid issue, string outcome, string? text, string? guide, string? refKind, Guid? refIssue, string by, string? plainNote = null)
     {
         var record = Record(issue);
         var tree = Tree;
@@ -176,8 +178,10 @@ public sealed class MotifIssueEditor
                 $"{node.DisplayId} is already closed as {node.Status}. Add a new issue that is a follow-up of it instead.",
                 new Dictionary<string, string> { ["itemId"] = node.DisplayId });
         Set(record, _fields.Status, outcome);
-        var note = string.IsNullOrWhiteSpace(text) ? $"{MotifIssueWriter.ClosurePrefix}{outcome})" : $"{MotifIssueWriter.ClosurePrefix}{outcome}): {text.Trim()}";
-        AppendPlain(record, r => r.DescriptionOA, (r, t) => r.DescriptionOA = t, note);
+        var head = string.IsNullOrWhiteSpace(text) ? $"{MotifIssueWriter.ClosurePrefix}{outcome})" : $"{MotifIssueWriter.ClosurePrefix}{outcome}): ";
+        var paragraphs = _text.Prefixed(head, text, _cache.DefaultAnalWs).ToList();
+        if (plainNote is { Length: > 0 }) paragraphs.Add(_text.Plain(plainNote, _cache.DefaultAnalWs));
+        AppendRich(record, r => r.DescriptionOA, (r, t) => r.DescriptionOA = t, paragraphs);
         UpdateData(record, values =>
         {
             values["closed-by"] = by;
@@ -188,20 +192,19 @@ public sealed class MotifIssueEditor
         return NodeOf(issue);
     }
 
-    /// <summary>Adds a dated paragraph to the record's Discussion: how a caller read a request, or a remark.</summary>
+    /// <summary>Adds a dated entry to the record's Discussion: how a caller read a request, or a remark. The text is FieldWorks Markdown.</summary>
     public void Comment(Guid issue, string kind, string by, string text)
     {
         var record = Record(issue);
-        var oneLine = Regex.Replace(text.Trim(), "\r\n|[\n\r\u2028\u2029]+", " ");
-        AppendPlain(record, r => r.DiscussionOA, (r, t) => r.DiscussionOA = t,
-            $"{DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} {kind} by {by}: {oneLine}");
+        var head = $"{DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} {kind} by {by}: ";
+        AppendRich(record, r => r.DiscussionOA, (r, t) => r.DiscussionOA = t, _text.Prefixed(head, text, _cache.DefaultAnalWs));
     }
 
-    /// <summary>Adds a paragraph to the record's Further questions: a question for a role, or its decision.</summary>
-    public void Question(Guid issue, string text)
+    /// <summary>Adds an entry to the record's Further questions: a question for a role, or its decision. The text is FieldWorks Markdown.</summary>
+    public void Question(Guid issue, string head, string? text)
     {
         var record = Record(issue);
-        AppendPlain(record, r => r.FurtherQuestionsOA, (r, t) => r.FurtherQuestionsOA = t, text);
+        AppendRich(record, r => r.FurtherQuestionsOA, (r, t) => r.FurtherQuestionsOA = t, _text.Prefixed(head, text, _cache.DefaultAnalWs));
     }
 
     /// <summary>Changes the data block through <paramref name="edit"/>.</summary>
@@ -252,19 +255,14 @@ public sealed class MotifIssueEditor
     private static List<string> Paragraphs(IStText? text) =>
         text?.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents?.Text ?? "").ToList() ?? [];
 
-    private void AppendParagraphs(IRnGenericRec record, Func<IRnGenericRec, IStText?> get, Action<IRnGenericRec, IStText> set, string markdown)
-    {
-        var target = get(record) ?? CreateText(text => set(record, text));
-        var paragraphs = _text.Parse(markdown);
-        for (var index = 0; index < paragraphs.Count; index++) InsertParagraph(target, target.ParagraphsOS.Count, paragraphs[index]);
-    }
+    private void AppendParagraphs(IRnGenericRec record, Func<IRnGenericRec, IStText?> get, Action<IRnGenericRec, IStText> set, string markdown) =>
+        AppendRich(record, get, set, _text.Parse(markdown));
 
-    // Text Motif builds from a caller's words is kept as typed, so a mark in it is never read as Markdown.
-    private void AppendPlain(IRnGenericRec record, Func<IRnGenericRec, IStText?> get, Action<IRnGenericRec, IStText> set, string text)
+    private void AppendRich(IRnGenericRec record, Func<IRnGenericRec, IStText?> get, Action<IRnGenericRec, IStText> set,
+        IReadOnlyList<SIL.TextEditing.LCModel.TextParagraph> paragraphs)
     {
         var target = get(record) ?? CreateText(created => set(record, created));
-        foreach (var line in Regex.Split(text, "\r\n|[\n\r\u2028\u2029]+").Where(line => line.Trim().Length > 0))
-            InsertParagraph(target, target.ParagraphsOS.Count, _text.Plain(line.Trim(), _cache.DefaultAnalWs));
+        foreach (var paragraph in paragraphs) InsertParagraph(target, target.ParagraphsOS.Count, paragraph);
     }
 
     private IStText CreateText(Action<IStText> set)
