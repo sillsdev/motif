@@ -65,13 +65,13 @@ internal sealed record PanGlossSlotHolder(
     /// <summary>Writes the record, replacing any earlier one. A failure to write never blocks the work.</summary>
     internal void Write(string path, Action? beforeRetry = null)
     {
+        var temporary = path + "." + Environment.ProcessId + ".tmp";
         try
         {
             var bounded = this with
             {
                 SourceSha = Cap(SourceSha), Purpose = Cap(Purpose), ProjectPath = Cap(ProjectPath),
             };
-            var temporary = path + "." + Environment.ProcessId + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(bounded));
             // An open reader blocks the replace on Windows for the moment it reads, so retry a few times.
             for (var attempt = 1; ; attempt++)
@@ -92,6 +92,8 @@ internal sealed record PanGlossSlotHolder(
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             Trace.TraceWarning("PanGloss slot holder record not written: {0}", exception.Message);
+            try { File.Delete(temporary); }
+            catch (Exception leftover) when (leftover is IOException or UnauthorizedAccessException) { }
         }
     }
 

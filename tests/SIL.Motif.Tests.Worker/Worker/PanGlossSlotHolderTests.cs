@@ -105,6 +105,17 @@ public sealed class PanGlossSlotHolderTests : IDisposable
     }
 
     [RequiresUnixFact]
+    public void AReplacementThatNeverLandsLeavesNoTemporaryFile()
+    {
+        // A directory in the record's place makes every replace attempt fail on any user.
+        Directory.CreateDirectory(RecordPath);
+
+        Holder(pid: 4242).Write(RecordPath);
+
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(RecordPath)!, "*.tmp"));
+    }
+
+    [RequiresUnixFact]
     public void AFailedDeleteIsReportedAndNoRecordNamesAHolder()
     {
         // A directory in the record's place cannot be deleted by any user, so the failure is the same as root and not.
