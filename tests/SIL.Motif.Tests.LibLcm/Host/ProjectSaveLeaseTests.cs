@@ -107,6 +107,6 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
 
         using var copy = new ScratchCacheFactory(new FwDataProjectLoader()).CreateFromFileCopy(path, root);
 
-        Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(ProjectApplyLease.IsLeaseFile));
+        Assert.DoesNotContain(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories), ProjectApplyLease.IsLeaseFile);
     }
 }
