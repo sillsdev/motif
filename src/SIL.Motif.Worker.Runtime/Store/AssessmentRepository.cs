@@ -487,7 +487,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         var payloads = new Dictionary<string, object?[]>(StringComparer.Ordinal);
         foreach (var prepared in assessments)
             foreach (var row in prepared.Words)
-                foreach (var index in new[] { 8, 9, 12, 14, 18 })
+                foreach (var index in new[] { 7, 8, 11, 13, 16 })
                     if (row[index] is byte[] payload)
                     {
                         var hash = SHA256.HashData(payload);
