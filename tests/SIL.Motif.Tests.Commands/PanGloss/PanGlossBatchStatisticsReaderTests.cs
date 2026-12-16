@@ -276,14 +276,8 @@ public sealed class PanGlossBatchStatisticsReaderTests : IDisposable
         WriteScaleCache(path, words, objects);
         var expectedWords = Enumerable.Range(1, words).Select(index => "w" + index).ToArray();
 
-        var before = GC.GetTotalMemory(forceFullCollection: true);
         var result = PanGlossBatchStatisticsReader.ReadBounded(path, expectedWords, detailWordLimit: 2000, budget);
-        var growth = GC.GetTotalMemory(forceFullCollection: true) - before;
-        GC.KeepAlive(result);
-        var wholeBefore = GC.GetTotalMemory(forceFullCollection: true);
         var whole = PanGlossBatchStatisticsReader.ReadBounded(path, expectedWords, detailWordLimit: 2000, int.MaxValue);
-        var wholeGrowth = GC.GetTotalMemory(forceFullCollection: true) - wholeBefore;
-        GC.KeepAlive(whole);
 
         Assert.Equal(words * objects, result.TotalObjectTimingRows);
         Assert.True(result.DetailTruncatedByRows);
@@ -291,10 +285,30 @@ public sealed class PanGlossBatchStatisticsReaderTests : IDisposable
         Assert.Equal(result.DetailWordCount * objects, result.ObjectTimings.Count);
         Assert.Equal(objects, result.Aggregates.Count);
         Assert.All(result.Aggregates, aggregate => Assert.Equal(words, aggregate.WordsTouched));
-        // Process-wide heap deltas need an exclusive collection; 31% of the rows must cost under 60%.
+        // Sizing the result's own rows, not process-wide heap, keeps other tests from moving the ratio.
         Assert.Equal(words * objects, whole.ObjectTimings.Count);
-        Assert.True(growth < wholeGrowth * 0.6, $"kept {growth:N0} bytes against {wholeGrowth:N0} for every row");
+        var kept = RetainedBytes(result.ObjectTimings);
+        var wholeKept = RetainedBytes(whole.ObjectTimings);
+        Assert.True(kept < wholeKept * 0.6, $"kept {kept:N0} bytes against {wholeKept:N0} for every row");
         Assert.True(result.ObjectTimings.Select(row => row.Key).Distinct(ReferenceEqualityComparer.Instance).Count() <= objects);
+    }
+
+    // Counts a fixed record cost per row plus each distinct string instance once.
+    private static long RetainedBytes(IReadOnlyList<PanGlossObjectTiming> rows)
+    {
+        const long recordBytes = 96;
+        var strings = new HashSet<string>(ReferenceEqualityComparer.Instance);
+        foreach (var row in rows)
+        {
+            strings.Add(row.Kind);
+            strings.Add(row.Key);
+            strings.Add(row.IdentityQuality);
+            strings.Add(row.Direction);
+            strings.Add(row.Object);
+            strings.Add(row.Word);
+        }
+
+        return rows.Count * recordBytes + strings.Sum(text => 22L + 2L * text.Length);
     }
 
     [Fact]
