@@ -14,6 +14,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.HumanJudgments;
+using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -105,6 +106,51 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.NotEqual(before, File.ReadAllBytes(project));
         Assert.Single(ReservedFields(project));
+    }
+
+    [Fact]
+    public void InitializationCreatesTheIssueFieldsAndRecordType()
+    {
+        var project = CreateProject(seed: true);
+
+        var outcome = Initialize(project);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        Assert.Equal(MotifIssueSchemaState.Compatible, MotifIssueSchema.Inspect(cache));
+    }
+
+    [Fact]
+    public void InitializingAProjectThatHasOnlyTheJudgmentFieldsAddsTheIssueSchema()
+    {
+        var project = CreateProject(seed: true);
+        using (var cache = new FwDataProjectLoader().LoadCache(project))
+        {
+            HumanJudgmentFieldDefinition.CreateDefinition(cache);
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        var outcome = Initialize(project);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal("initialized", outcome.Value!.Status);
+        using var verified = new FwDataProjectLoader().LoadScratchCache(project);
+        Assert.Equal(MotifIssueSchemaState.Compatible, MotifIssueSchema.Inspect(verified));
+        Assert.Equal(HumanJudgmentFieldState.Compatible, HumanJudgmentFieldDefinition.Inspect(verified).State);
+    }
+
+    [Fact]
+    public void InitializationRefusesAnIncompatibleIssueFieldWithoutWriting()
+    {
+        var project = CreateProject(seed: true);
+        AddUnrelatedField(project, "RnGenericRec", MotifIssueSchema.StatusField, CellarPropertyType.Integer);
+        var before = File.ReadAllBytes(project);
+
+        var outcome = Initialize(project);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("initialization.issue-schema-incompatible", outcome.Refusal!.Code);
+        Assert.Equal(before, File.ReadAllBytes(project));
     }
 
     [Fact]
