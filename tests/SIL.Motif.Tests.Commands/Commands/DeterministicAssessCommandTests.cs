@@ -89,10 +89,6 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var repository = OpenRepository(seeded.FwDataPath);
         Assert.Equal(SIL.Motif.Host.PanGloss.GrammarExportFormats.FwData,
             repository.Get(parseId).Invocation!.GrammarExportFormat);
-        var report = SIL.Motif.Commands.ReportCommands.Produce(new SIL.Motif.Commands.Requests.ProduceReportRequest(
-            seeded.FwDataPath, "1.0", parseId, "coverage", null, null));
-        Assert.True(report.Succeeded, report.Refusal?.Message);
-        Assert.Equal(SIL.Motif.Host.PanGloss.GrammarExportFormats.FwData, report.Value!.GrammarExportFormat);
         Assert.Equal(JsonSerializer.Serialize(repository.Get(parseId).Words!.Select(word => word.Correctness)),
             JsonSerializer.Serialize(repository.Get(freshId).Words!.Select(word => word.Correctness)));
     }

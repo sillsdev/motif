@@ -612,14 +612,8 @@ measurements, its grammar check, and where it came from, the project or a Trial.
 current evidence set and a Trial's have the same shape, so a page cannot tell them apart.
 _Avoid_: context, source, data context, snapshot, Evidence (that is the input, not the measured result)
 
-**Looked at**:
-A review mark a person puts on one change in a Proposal with Keep, or by stepping past it with Next.
-Kept in the Motif store, never in the Proposal; it clears when the change's content or the Trial evidence
-it was judged against changes. Nothing records who looked.
-_Avoid_: reviewed, accepted, approved, seen
-
 **Keep** and **Undo** (of a change in a Proposal):
-Keep marks a change looked at and leaves the Proposal as it is; Undo removes the change and every change
+Keep leaves the Proposal as it is; Undo removes the change and every change
 that declared it depended on, which makes a new revision. Neither is Accept or Reject: nothing is
 approved, and an undone change is gone rather than refused. Undo exists only before Apply.
 _Avoid_: accept, reject, approve, discard
@@ -921,7 +915,7 @@ immutable intent and evidence, but neither storage location is content-addressed
 engine or replication; the full-fidelity hand-analysis Home is a separate canonical store with namespaced
 annotation anchors and audit. The Machine store holds what belongs to the installation rather than to a
 project. When Motif opens a store of another schema it builds a fresh one and carries everything a person or agent wrote
-(Proposals with Drafts, Receipts, the Backlog, Hypotheses, word opinions, review marks, selections and more); only what
+(Proposals with Drafts, Receipts, the Backlog, Hypotheses, word opinions, selections and more); only what
 Motif recomputes (Trials, Assessments, Baselines, jobs, caches, indexes) is dropped. The old store is moved aside, the last three kept, for `motif store restore`. There are no per-version upgrade steps.
 _Avoid_: proposal store, change store, database, repository, queue
 

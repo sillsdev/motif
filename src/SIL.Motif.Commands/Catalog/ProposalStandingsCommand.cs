@@ -110,7 +110,6 @@ public static class ProposalStandingsCommand
             candidate => ChangedWordsOf(candidate), StringComparer.Ordinal);
         var commentCounts = new ProposalDiscussionRepository(database).CommentCounts();
         var firstFinalized = ReadFirstFinalized(database);
-        var readProposals = ReadSeenProposals(database);
         var requestLinks = new RequestRepository(database).LinkedProposals();
         var appliedComposers = attributed ? ProposalAppliedRecord.ReadComposers(database) : null;
         var meta = BacklogCommands.ProposalMetaReader(database);
@@ -148,10 +147,7 @@ public static class ProposalStandingsCommand
                 {
                     IsDraft = candidate.Record.DraftName is not null,
                     HasRationale = candidate.Record.Rationale is not null,
-                    RationaleNew = candidate.Record.Rationale is not null && !ProposalCommands.RationaleLookedAt(
-                        database, ProposalRecordMapping.ToManifest(candidate.Record)),
                     HasNote = commentCounts.ContainsKey(id),
-                    IsUnread = IsUnread(candidate, readProposals),
                     Builder = Metadata(candidate.Proposal, "builtBy"),
                     Model = Metadata(candidate.Proposal, "model"),
                     Question = Metadata(candidate.Proposal, "question"),
@@ -186,29 +182,6 @@ public static class ProposalStandingsCommand
         proposal.Extensions is { ValueKind: JsonValueKind.Object } extension &&
         extension.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() : null;
-
-    /// <summary>Closed is never unread; open is unread until its mark names its latest revision.</summary>
-    private static bool IsUnread(Candidate candidate, IReadOnlyDictionary<string, string> readMarks)
-    {
-        var record = candidate.Record;
-        if (candidate.IsPendingDraft) return false;
-        if (record.DraftName is null && record.Status is ManifestStatus.Applied or ManifestStatus.Rejected
-            or ManifestStatus.Superseded or ManifestStatus.Withdrawn) return false;
-        return !readMarks.TryGetValue(record.ProposalId.Value, out var digest) ||
-            digest != (record.IntentDigest ?? "none");
-    }
-
-    private static Dictionary<string, string> ReadSeenProposals(MotifDatabase database)
-    {
-        using var connection = database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT ProposalId, ContentDigest FROM ReviewMarks WHERE EntryKey = $key;";
-        command.Parameters.AddWithValue("$key", ReviewMarkKeys.ProposalRead);
-        using var reader = command.ExecuteReader();
-        var marks = new Dictionary<string, string>(StringComparer.Ordinal);
-        while (reader.Read()) marks[reader.GetString(0)] = reader.GetString(1);
-        return marks;
-    }
 
     private static IReadOnlyDictionary<string, DateTimeOffset?> ReadFirstFinalized(MotifDatabase database)
     {

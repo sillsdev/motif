@@ -24,15 +24,6 @@ public abstract record ReportInput
 {
     private ReportInput() { }
 
-    /// <summary>A ReportableAssessment selected as the primary input.</summary>
-    public sealed record AssessmentMaterial : ReportInput
-    {
-        internal AssessmentMaterial(ReportableAssessment value) =>
-            Value = value ?? throw new ArgumentNullException(nameof(value));
-
-        public ReportableAssessment Value { get; }
-    }
-
     /// <summary>A frozen evidence bundle and the Assessments it explicitly references.</summary>
     public sealed record Parsimony : ReportInput
     {
@@ -59,18 +50,6 @@ public abstract record ReportInput
         /// <summary>The fixed measure this Report evaluates.</summary>
         public string MeasureId { get; }
     }
-
-    /// <summary>Input material that a report kind requires but the caller did not supply.</summary>
-    public sealed record Missing : ReportInput
-    {
-        internal Missing(string capability) => Capability = capability;
-
-        public string Capability { get; }
-    }
-
-    /// <summary>Wraps one stored Assessment for an Assessment-based Report.</summary>
-    public static ReportInput FromAssessment(ReportableAssessment assessment) =>
-        new AssessmentMaterial(assessment ?? throw new ArgumentNullException(nameof(assessment)));
 
     /// <summary>Wraps frozen Parsimony inputs and their loaded Assessment references.</summary>
     public static ReportInput FromParsimony(
@@ -103,30 +82,10 @@ public abstract record ReportInput
             throw new ArgumentException("Both frozen artifact paths must be supplied together.");
         return new Parsimony(inputs, assessments, grammarFactsPath, evidencePath, measureId);
     }
-
-    /// <summary>Creates an input whose missing capability can be named in a producer refusal.</summary>
-    public static ReportInput MissingCapability(string capability) =>
-        new Missing(string.IsNullOrWhiteSpace(capability)
-            ? throw new ArgumentException("A capability name is required.", nameof(capability))
-            : capability);
-
-    /// <summary>Requires a primary Assessment and names the absent input family on refusal.</summary>
-    public ReportableAssessment RequireAssessment(string reportKind)
-    {
-        ArgumentNullException.ThrowIfNull(reportKind);
-        return this switch
-        {
-            AssessmentMaterial assessment => assessment.Value,
-            Missing missing => throw new ReportRefusalException(reportKind,
-                $"This report needs the '{missing.Capability}' capability, but that input was not supplied."),
-            Parsimony => throw new ReportRefusalException(reportKind,
-                "This report needs an Assessment input; a Parsimony evidence bundle was supplied instead."),
-            _ => throw new ArgumentOutOfRangeException(nameof(reportKind)),
-        };
-    }
 }
 
-/// <summary>The optional narrowing a caller of <c>motif report</c> may supply; unused by every kind so far.</summary>
+
+/// <summary>The optional narrowing a Report producer may be given; no producer reads it.</summary>
 public sealed record ReportQuery(string? Word = null, string? Text = null);
 
 /// <summary>One Report's rendered, storable form — what <c>Reports.RenderedText</c> keeps.</summary>
@@ -162,9 +121,7 @@ public sealed class ReportRefusalException : Exception
 }
 
 /// <summary>
-/// Produces one report kind from a closed <see cref="ReportInput"/> family. Registered into a
-/// <see cref="ReportCatalog"/>, never dispatched by name in a caller's own switch — that is the whole
-/// point of the registry (ADR 0020 decision 4's amendment on Reports).
+/// Produces one report kind from a closed <see cref="ReportInput"/> family.
 /// </summary>
 /// <remarks>
 /// <see cref="Produce"/>'s <c>assessors</c> parameter exists so a kind that needs to ask the Assessor that

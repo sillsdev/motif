@@ -123,10 +123,9 @@ public sealed record ProposalChangesSince(int Added, int Removed, int Changed);
 /// <param name="UpdatedUtc">When the text was last written.</param>
 /// <param name="OutOfDate">Whether the Proposal's content changed after the text was written.</param>
 /// <param name="ChangesSince">How the Proposal changed since the text was written; null when it did not.</param>
-/// <param name="New">Whether the person has not looked at this text yet.</param>
 public sealed record RationaleView(
     string Markdown, string? WrittenForIntentDigest, string UpdatedUtc, bool OutOfDate,
-    ProposalChangesSince? ChangesSince, bool New);
+    ProposalChangesSince? ChangesSince);
 
 /// <summary>One Comment on a Proposal, in Markdown.</summary>
 /// <param name="CommentId">The Comment's number, which an edit or a delete names.</param>

@@ -175,7 +175,6 @@ public sealed class CommandCatalogParityTests
         "proposal.trial-running", "proposal.unknown-status",
         "proposal.pending-changes", "proposal.supersede-self", "proposal.superseded",
         "proposal.split-duplicate-operation",
-        "report.assessment-not-found", "report.invalid-kind", "report.refused",
         "retirement-review.draft-ambiguous", "retirement-review.draft-not-found",
         "retirement-review.evidence-inconsistent", "retirement-review.invalid-draft", "retirement-review.stale-dry-run",
         "selection.empty", "selection.invalid-limits", "selection.revision-conflict", "selection.text-not-found",

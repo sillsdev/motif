@@ -185,7 +185,6 @@ public sealed class ToolSurfaceTests
         "project tag",
         "project word-forming",
         "promote-gloss",
-        "proposal looked-at",
         "proposal picture add",
         "proposal picture remove",
         "proposal picture show",

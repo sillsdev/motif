@@ -62,48 +62,6 @@ public sealed class ReportProjectionIntegrationTests
         Assert.Equal(2, json.Value!.LexicalEntryCount);
     }
 
-    [Fact]
-    public void StoredAssessmentReportStoresNothing()
-    {
-        var word = CorrectnessFixture.Word("reported", matched: true);
-        var assessmentId = CanonicalId.Mint("assessment/").Value;
-        var selection = Selection.Create("reported", [word.Word]);
-        using (var seedDatabase = MotifDatabase.OpenOwned(AssessmentDatabasePath(),
-            new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)),
-            MotifSchema.CurrentSchema, new Version(1, 0)))
-        {
-            new AssessmentRepository(seedDatabase).Record(new NewAssessmentRecord(
-            AssessmentId: assessmentId,
-            ProposalId: null,
-            ProposalIntentDigest: null,
-            Assessor: "pangloss",
-            Kind: "Correctness",
-            ScopeJson: "{}",
-            ScopeDigest: "sha256:scope",
-            Subject: new AssessmentSubject.Words(selection, "whitespace-and-punctuation", "1"),
-            BaselineToken: "{}",
-            OutcomeDigest: null,
-            SemanticDigest: null,
-            GrammarSourceSha256: Hash('a'),
-            ModelFingerprint: null,
-            Pipeline: null,
-            DiagnosticCount: null,
-            Material: new AssessmentRecordMaterial.Words([word])
-        ));
-        }
-
-        var result = ReportCommands.Produce(new ProduceReportRequest(
-            _fwDataPath, ProductVersion, assessmentId, "correctness", null, null));
-
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        var report = result.Value!;
-        Assert.Equal(assessmentId, report.AssessmentId);
-        using var database = MotifDatabase.OpenOwned(AssessmentDatabasePath(),
-            new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)),
-            MotifSchema.CurrentSchema, new Version(1, 0));
-        Assert.Null(new ReportRepository(database).GetLatest("correctness"));
-    }
-
     private void SeedApprovedWordform(string form)
     {
         var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();

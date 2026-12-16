@@ -65,7 +65,6 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
         Assert.Equal(3, Scalar(db, "SELECT (SELECT COUNT(*) FROM BacklogLabels) + (SELECT COUNT(*) FROM BacklogOwnerLabels) + (SELECT COUNT(*) FROM BacklogLinks);"));
         Assert.Equal(3, Scalar(db, "SELECT (SELECT COUNT(*) FROM Hypotheses) + (SELECT COUNT(*) FROM HypothesisProposals) + (SELECT COUNT(*) FROM HypothesisTests);"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM CorpusWordOpinions WHERE ReceiptId = 'r1' AND ProposalId = 'p-applied' AND Decision = 'approve';"));
-        Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM ReviewMarks;"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM WordTypeDispositions WHERE Form = 'Maria';"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM Requests WHERE RequestId = 'req-1';"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM StoreRelocations WHERE NewFwDataPath = '/new/p.fwdata';"));

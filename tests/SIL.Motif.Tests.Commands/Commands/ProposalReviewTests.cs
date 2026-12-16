@@ -226,7 +226,6 @@ public sealed class ProposalReviewTests : IDisposable
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Empty(outcome.Value!.Entries);
-        Assert.Equal(0, outcome.Value.LookedAtCount);
     }
 
     [Fact]

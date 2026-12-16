@@ -1719,24 +1719,6 @@ try
             }
             break;
 
-        case "report":
-            if (flags.ContainsKey("list-kinds"))
-            {
-                result = RenderCommand(ReportCommands.ListKinds(new ListReportKindsRequest()));
-                break;
-            }
-            if (!flags.TryGetValue("project", out var reportProject) ||
-                !flags.TryGetValue("assessment", out var reportAssessment) ||
-                !flags.TryGetValue("kind", out var reportKind))
-            {
-                return Usage(ReportUsage(), asJson);
-            }
-            result = RenderCommand(ReportCommands.Produce(new ProduceReportRequest(
-                reportProject, CliProductVersion(), reportAssessment, reportKind,
-                flags.GetValueOrDefault("word"), flags.GetValueOrDefault("text"), flags.GetValueOrDefault("out"),
-                flags.ContainsKey("force"))));
-            break;
-
         case "parsimony":
             if (flags.ContainsKey("rule-attempts"))
             {
@@ -2349,21 +2331,6 @@ try
                 result = RenderCommand(ProposalTexts.SetRationale(new SetRationaleRequest(
                     textProject, CliProductVersion(), positionals[1], textBody, rationaleAuthor,
                     rationaleAuthor is null ? null : flags.GetValueOrDefault("person") ?? Environment.UserName)));
-                break;
-            }
-            if (positionals.Count == 1 && positionals[0] == "looked-at")
-            {
-                if (!flags.TryGetValue("project", out var markProject) ||
-                    !flags.TryGetValue("proposal", out var markProposal) ||
-                    !flags.TryGetValue("entry", out var markEntry))
-                    return Usage(UsageLineFor("proposal looked-at"), asJson);
-                var rationaleEntry = markEntry == "proposal.rationale";
-                if (!rationaleEntry && (!flags.ContainsKey("content-digest") || !flags.ContainsKey("evidence-digest")))
-                    return Usage(UsageLineFor("proposal looked-at"), asJson);
-                var markContent = flags.GetValueOrDefault("content-digest") ?? "";
-                var markEvidence = flags.GetValueOrDefault("evidence-digest") ?? "";
-                result = RenderCommand(ReviewMarks.Set(new ReviewMarkRequest(markProject, markProposal, markEntry,
-                    markContent, markEvidence, !flags.ContainsKey("clear"))));
                 break;
             }
             if (positionals.Count != 2 || positionals[0] != "trial" || !flags.TryGetValue("project", out var trialReadProject))
@@ -4154,8 +4121,6 @@ int? ParseWaitTimeout(Dictionary<string, string> flags, string usageLine, bool a
 }
 
 static string ConfigUsage() => UsageLineFor("config show");
-
-static string ReportUsage() => UsageLineFor("report");
 
 static string BaselineUsage() => "Usage: motif " + UsageLineFor("baseline capture");
 

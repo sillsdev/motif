@@ -755,11 +755,6 @@ public static class ArtifactRetentionCommands
                         reader.IsDBNull(3) ? -1 : reader.GetInt64(3), reportJson,
                         reader.IsDBNull(5) ? -1 : reader.GetInt64(5), evidenceJson, assessments, references);
                     break;
-                case CoverageReportProducer.KindName:
-                case CorrectnessReportProducer.KindName:
-                    if (assessmentId is null)
-                        references.IncompleteReasons.Add("report-assessment-missing");
-                    break;
                 case TrialExportArtifact.BindingKind:
                     break;
                 case null:

@@ -13,21 +13,13 @@ namespace SIL.Motif.Projection;
 /// <summary>Shapes a manifest and its current object content into a <see cref="ProposalDetailProjection"/>.</summary>
 public static class ProposalDetailProjectionBuilder
 {
-    /// <summary>The review-mark entry key under which a person's "looked at" mark of the Rationale is kept.</summary>
-    public const string RationaleEntryKey = "proposal.rationale";
-
-    /// <summary>The digest a review mark of the Rationale carries: SHA-256 of its UTF-8 text.</summary>
-    public static string RationaleContentDigest(string rationale) =>
-        "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rationale))).ToLowerInvariant();
-
     /// <summary>Builds the report for one Proposal.</summary>
     /// <param name="proposalId">The Proposal's id.</param>
     /// <param name="manifest">The stored row, including both texts.</param>
     /// <param name="envelope">The Proposal's current content.</param>
-    /// <param name="rationaleLookedAt">Whether the person's mark matches the current Rationale text.</param>
     /// <param name="revisionOf">Finds the stored content of an earlier revision by its intent digest.</param>
     public static ProposalDetailProjection Build(string proposalId, ManifestDocument manifest, Proposal envelope,
-        bool rationaleLookedAt = false, Func<string, Proposal?>? revisionOf = null, Func<string, string?>? verbOf = null)
+        Func<string, Proposal?>? revisionOf = null, Func<string, string?>? verbOf = null)
     {
         var composers = OperationComposers.Read(envelope, verbOf);
         var operations = envelope.Operations.Select(operation => composers.TryGetValue(operation.OperationId.Value, out var made)
@@ -38,7 +30,7 @@ public static class ProposalDetailProjectionBuilder
         RationaleView? rationale = manifest.Rationale is null ? null : new RationaleView(
             manifest.Rationale, manifest.RationaleIntentDigest, manifest.RationaleUpdatedUtc ?? "",
             IsOutOfDate(manifest.RationaleIntentDigest, current),
-            ChangesSince(manifest.RationaleIntentDigest, current, envelope, revisionOf), !rationaleLookedAt);
+            ChangesSince(manifest.RationaleIntentDigest, current, envelope, revisionOf));
         var comments = manifest.Comments.Select(comment => new CommentView(
             comment.CommentId, comment.Kind, comment.AuthorLabel, comment.PersonName, comment.Text,
             comment.IntentDigest, comment.CreatedUtc, comment.EditedUtc,

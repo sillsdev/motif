@@ -1283,10 +1283,6 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
                 revision.ExecuteNonQuery();
             }
             Execute(connection, transaction,
-                "INSERT INTO ReviewMarks (ProposalId, EntryKey, ContentDigest, EvidenceDigest, LookedAtUtc) " +
-                "VALUES ($proposal, 'entry-one', $content, $evidence, '2026-01-01T00:00:00Z');",
-                ("$proposal", proposalId.Value), ("$content", Digest('f')), ("$evidence", Digest('g')));
-            Execute(connection, transaction,
                 "INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) " +
                 "VALUES ('receipt-one', $proposal, $digest, $json, '2026-01-01T00:00:00Z');",
                 ("$proposal", proposalId.Value), ("$digest", receiptDigest),
@@ -1301,7 +1297,6 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
                 .Select(item => item.Code)));
         Assert.Contains(references.RetentionRecords, item => item.RecordId.StartsWith("ProposalRevisions/", StringComparison.Ordinal));
         Assert.Contains(references.RetentionRecords, item => item.RecordId == $"Proposals/{proposalId.Value}/AnchorJson");
-        Assert.Contains(references.RetentionRecords, item => item.RecordId == "ReviewMarks/" + proposalId.Value + "/entry-one");
         Assert.Contains(references.RetentionRecords, item => item.RecordId == "Receipts/receipt-one");
     }
 

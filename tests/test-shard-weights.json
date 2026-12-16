@@ -517,7 +517,6 @@
   "SIL.Motif.Tests.Commands.Review.TrialExportReadTests": 6.2,
   "SIL.Motif.Tests.Commands.Review.TrialReadingDeltaTests": 135.8,
   "SIL.Motif.Tests.Commands.Review.TrialReviewCommandsTests": 19.2,
-  "SIL.Motif.Tests.Commands.ReviewMarksTests": 0.8,
   "SIL.Motif.Tests.Commands.ReviewNumbersCommandTests": 0.1,
   "SIL.Motif.Tests.Commands.ReviewNumbersComparabilityTests": 0.0,
   "SIL.Motif.Tests.Commands.ReviewReadinessParityTests": 22.3,

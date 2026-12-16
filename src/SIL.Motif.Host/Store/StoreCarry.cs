@@ -13,7 +13,7 @@ internal static class StoreCarry
         "ProposalDifferences", "ProposalDifferenceCases", "ProposalDifferenceOccurrences", "ProposalDifferenceBuckets",
         "BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks",
         "Hypotheses", "HypothesisProposals", "HypothesisTests",
-        "CorpusWordOpinions", "ReviewMarks", "WordTypeDispositions", "Requests", "StoreRelocations",
+        "CorpusWordOpinions", "WordTypeDispositions", "Requests", "StoreRelocations",
         "NamedSelections", "DefaultSelection", "ParsimonySelection",
         "PhonologyExampleSets", "PhonologyExampleSetRevisions", "PhonologyExamples",
         "Corpora", "CorpusDocuments",

@@ -717,7 +717,6 @@ public static partial class ProposalCommands
                 var removedTrials = new List<string>();
                 var wasReopened = repository.DiscardDraft(request.DraftName, draft.ProposalJson,
                     DraftDiscardTrials.Remover(database, project, removedTrials), emptyDraftId);
-                if (!wasReopened) Review.ReviewMarks.ClearAll(database, draft.ProposalId.Value);
                 TrialScratchRetention.DeleteJobs(removedTrials);
 
                 return CommandOutcome<DraftDiscardedResponse>.Success(
@@ -1630,7 +1629,7 @@ public static partial class ProposalCommands
             sawContent?.Invoke(envelope);
             var manifest = ProposalRecordMapping.ToManifest(record, CommentsOf(marksDatabase, canonicalId));
             return CommandOutcome<ProposalDetailProjection>.Success(ProposalDetailProjectionBuilder.Build(
-                canonicalId.Value, manifest, envelope, RationaleLookedAt(marksDatabase, manifest),
+                canonicalId.Value, manifest, envelope,
                 RevisionLookup(repository, canonicalId), ComposerVerbNames.Of));
         }
         catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)
@@ -1641,12 +1640,6 @@ public static partial class ProposalCommands
 
     private static IReadOnlyList<ProposalCommentRecord> CommentsOf(MotifDatabase? database, CanonicalId proposalId) =>
         database is null ? [] : new ProposalDiscussionRepository(database).ListComments(proposalId);
-
-    internal static bool RationaleLookedAt(MotifDatabase? database, ManifestDocument manifest) =>
-        database is not null && manifest.Rationale is not null &&
-        SIL.Motif.Commands.Review.ReviewMarks.Read(database, manifest.ProposalId)
-            .TryGetValue(ProposalDetailProjectionBuilder.RationaleEntryKey, out var mark) &&
-        mark.ContentDigest == ProposalDetailProjectionBuilder.RationaleContentDigest(manifest.Rationale);
 
     private static Func<string, SIL.Motif.Contract.Model.Proposal?> RevisionLookup(
         IProposalRepository repository, CanonicalId proposalId) =>
@@ -1666,8 +1659,7 @@ public static partial class ProposalCommands
         var manifest = ProposalRecordMapping.ToManifest(record with { Label = draft.Label },
             CommentsOf(marksDatabase, record.ProposalId));
         var detail = ProposalDetailProjectionBuilder.Build(record.ProposalId.Value, manifest, proposal,
-            RationaleLookedAt(marksDatabase, manifest), RevisionLookup(repository, record.ProposalId),
-            ComposerVerbNames.Of);
+            RevisionLookup(repository, record.ProposalId), ComposerVerbNames.Of);
         return CommandOutcome<ProposalDetailProjection>.Success(detail with
         {
             DraftName = draftName,

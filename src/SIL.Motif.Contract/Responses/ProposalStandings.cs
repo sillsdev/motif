@@ -101,14 +101,8 @@ public sealed record ProposalCard(
     /// <summary>Whether the Proposal has a Rationale.</summary>
     public bool HasRationale { get; init; }
 
-    /// <summary>Whether the person has not looked at the Rationale yet.</summary>
-    public bool RationaleNew { get; init; }
-
     /// <summary>Whether the person left a note.</summary>
     public bool HasNote { get; init; }
-
-    /// <summary>Whether the Proposal has not yet been viewed on the Proposals page.</summary>
-    public bool IsUnread { get; init; }
 
     /// <summary>The builder recorded in the Proposal's non-semantic metadata, if supplied.</summary>
     public string? Builder { get; init; }

@@ -47,7 +47,7 @@ public sealed class ProjectionRenderingTests
             ProposalId: "agent_AAECAwQFBgcICQoLDA0ODw",
             Status: "proposed",
             Label: "Revise gloss",
-            Rationale: new RationaleView("because the old one was wrong", null, "", false, null, false),
+            Rationale: new RationaleView("because the old one was wrong", null, "", false, null),
             CurrentIntentDigest: "sha256:" + new string('a', 64),
             Operations: new[]
             {
@@ -75,7 +75,7 @@ public sealed class ProjectionRenderingTests
             ProposalId: "agent_AAECAwQFBgcICQoLDA0ODw",
             Status: "proposed",
             Label: "Revise gloss",
-            Rationale: new RationaleView("because the old one was wrong", null, "", false, null, false),
+            Rationale: new RationaleView("because the old one was wrong", null, "", false, null),
             CurrentIntentDigest: "sha256:" + new string('a', 64),
             Operations: new[]
             {
@@ -199,7 +199,7 @@ public sealed class ProjectionRenderingTests
             ProposalId: "agent_AAECAwQFBgcICQoLDA0ODw",
             Status: "proposed",
             Label: "Revise gloss",
-            Rationale: new RationaleView("because the old one was wrong", null, "", false, null, false),
+            Rationale: new RationaleView("because the old one was wrong", null, "", false, null),
             CurrentIntentDigest: "sha256:" + new string('a', 64),
             Operations: System.Array.Empty<ProposalOperationView>());
 

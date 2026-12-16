@@ -96,9 +96,7 @@ public static class CommandTextRenderer
             PhonologyExamplesPageResponse r => RenderPhonologyExamplesPage(r),
             PhonologyResultsPageResponse r => RenderPhonologyResultsPage(r),
             PhonologyExampleResultResponse r => RenderPhonologyExampleResult(r),
-            ReportKindListResponse r => RenderReportKindList(r),
             IdConvertResponse r => RenderIdConvert(r),
-            ReportResponse r => WithReceipt(RenderReport(r), r.Out),
             ParsimonyReportResponse r => RenderParsimonyReport(r),
             ParsimonyReportSetResponse r => RenderParsimonyReportSet(r),
             ParsimonyCandidateEvidenceResponse r => RenderParsimonyCandidateEvidence(r),
@@ -160,8 +158,6 @@ public static class CommandTextRenderer
             FormsQueryResponse r => RenderFormsQuery(r),
             ProposalDeletedResponse r => RenderProposalDeleted(r),
             ProposalReviewResponse r => RenderProposalReview(r),
-            ReviewMarkResponse r => $"Proposal {r.ProposalId}: entry {r.EntryKey} is " +
-                (r.LookedAt ? "marked looked at." : "no longer marked looked at.") + Environment.NewLine,
             WordReadStateResponse r => RenderWordReadState(r),
             WritingSystemsResponse r => RenderWritingSystems(r),
             RecordImportResponse r => RenderRecordImport(r),
@@ -563,8 +559,7 @@ public static class CommandTextRenderer
         var text = new StringBuilder();
         text.AppendLine($"Proposal {response.ProposalId}" +
             (response.Label is null ? string.Empty : $" — {response.Label}") +
-            $": {response.Entries.Count:N0} change(s), " +
-            $"{response.LookedAtCount:N0} marked looked at.");
+            $": {response.Entries.Count:N0} change(s).");
         if (response.SavedProjectNotice is not null) text.AppendLine($"# warning: {response.SavedProjectNotice}");
         foreach (var entry in response.Entries.Take(TextListLimit))
         {
@@ -573,7 +568,6 @@ public static class CommandTextRenderer
             if (entry.DependsOnEntries.Count > 0) RenderLimitedValues(text, "    depends on", entry.DependsOnEntries, id => id);
             if (entry.Citations.Count > 0) RenderLimitedValues(text, "    cites", entry.Citations,
                 citation => citation.Locator is null ? citation.Source : $"{citation.Source}, {citation.Locator}");
-            text.AppendLine($"    lookedAt: {entry.LookedAt.ToString().ToLowerInvariant()}");
             switch (entry)
             {
                 case WordChangeEntry word:
@@ -1345,33 +1339,8 @@ public static class CommandTextRenderer
         return text.ToString();
     }
 
-    private static string RenderReportKindList(ReportKindListResponse response)
-    {
-        var text = new StringBuilder();
-        if (response.Kinds.Count == 0)
-        {
-            text.AppendLine("No report kinds registered.");
-            return text.ToString();
-        }
-        foreach (var kind in response.Kinds)
-            text.AppendLine(kind.Kind + "  " + kind.Description);
-        return text.ToString();
-    }
-
     private static string WithReceipt(string text, SIL.Motif.Contract.Responses.OutReceipt? written) => written is null ? text
         : text + (text.EndsWith('\n') ? "" : Environment.NewLine) + $"Wrote {written.Rows:N0} rows to {written.Path} ({written.Sha256}).{Environment.NewLine}";
-
-    private static string RenderReport(ReportResponse response)
-    {
-        var text = new StringBuilder();
-        text.AppendLine("Report");
-        text.AppendLine("  Assessment: " + response.AssessmentId);
-        text.AppendLine("  Kind:       " + response.Kind);
-        if (response.GrammarExportFormat is { } format)
-            text.AppendLine($"  Grammar format: {format.Name} v{format.Version}");
-        text.AppendLine(response.Text);
-        return text.ToString();
-    }
 
     private static string RenderParsimonyReport(ParsimonyReportResponse response)
     {

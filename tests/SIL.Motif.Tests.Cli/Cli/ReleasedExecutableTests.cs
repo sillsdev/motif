@@ -41,44 +41,6 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
     }
 
     [Theory]
-    [InlineData("report")]
-    [InlineData("report --list-kinds")]
-    public async Task ReleasedReportReturnsTypedJsonAndPersistsItsResult(string command)
-    {
-        var project = pristine.CopyProjectFile();
-        var toId = RecordAssessment(project, firstWordParsed: false);
-        string[] arguments = command switch
-        {
-            "report" => ["report", "--project", project, "--assessment", toId, "--kind", "coverage", "--json"],
-            "report --list-kinds" => ["report", "--list-kinds", "--json"],
-            _ => throw new ArgumentOutOfRangeException(nameof(command)),
-        };
-
-        var result = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, false, arguments);
-        Assert.True(result.ExitCode == 0, result.FailureDetails);
-        Assert.Empty(result.Error);
-
-        using var database = OpenDatabase(project);
-        switch (command)
-        {
-            case "report":
-                var report = Json<ReportResponse>(result);
-                Assert.Equal(toId, report.AssessmentId);
-                Assert.Equal("coverage", report.Kind);
-                Assert.Equal(["motifa", "motifb"], report.SelectionWords);
-                Assert.Contains("2 searches completed; 0 incomplete", report.Text, StringComparison.Ordinal);
-                Assert.Contains("1 of 2 completed searches", report.Text, StringComparison.Ordinal);
-                Assert.Null(new ReportRepository(database).GetLatest("coverage"));
-                break;
-            case "report --list-kinds":
-                var kinds = Json<ReportKindListResponse>(result);
-                Assert.Contains(kinds.Kinds, kind => kind.Kind == "coverage" && kind.Description.Length > 0);
-                Assert.Contains(kinds.Kinds, kind => kind.Kind == "correctness" && kind.Description.Length > 0);
-                break;
-        }
-    }
-
-    [Theory]
     [InlineData("add-document")]
     [InlineData("source add --bundle")]
     public async Task ReleasedCorpusImportsReturnTypedJsonAndPersistLocalDocumentBytes(string command)

@@ -14,7 +14,7 @@ motif proposal review --project <project> --proposal <id> --json
 
 ## What it prints
 
-Each entry has a title, the operations it owns, what it depends on, and `lookedAt`. An entry counts as looked at only while neither the entry nor the Trial it was judged against has changed. Looking at an entry is attention, not approval: applying never requires it. The response also carries the latest Trial and whether its Correctness evidence permits Apply.
+Each entry has a title, the operations it owns, and what it depends on. The response also carries the latest Trial and whether its Correctness evidence permits Apply.
 
 ## Related commands
 
