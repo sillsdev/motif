@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.Commands;
 
 /// <summary>Copies a project's <c>corpora</c> folder into a copy as independent bytes, so editing the copy never touches the original.</summary>

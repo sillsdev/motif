@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Contract.Commands;

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Settings;
 using System.Globalization;
 using SIL.Motif.Host.Processes;

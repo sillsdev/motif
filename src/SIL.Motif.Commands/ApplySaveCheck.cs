@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.Commands;
 
 /// <summary>Thrown when Apply's save returned but the project file does not hold the change.</summary>

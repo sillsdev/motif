@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Threading;
 using SIL.Motif.Host.Store;

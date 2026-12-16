@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Harmony.Changes;
 using SIL.Motif.RecordStore.HandAnalysis;
 using System.Collections.Concurrent;

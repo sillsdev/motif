@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 
