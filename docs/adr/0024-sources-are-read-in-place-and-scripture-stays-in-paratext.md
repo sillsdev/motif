@@ -433,8 +433,8 @@ normalized verse), and handles versification. Motif has no USFM or versification
 facts below were tested against the pinned SIL.Machine 3.9.7 (see "What was tested"). Examples use references
 only, never language data (ADR 0002).
 
-**What is not built yet.** Nothing in this decision exists in code except where a rule says "today". Not built:
-the ID function, the unplaced report, the token-offset mapping, the retirement of the word-list splitter,
+**What is not built yet.** Built: the ID function and the unplaced report (`NormalizedVerses`), not yet wired into the Source load. Not built:
+the token-offset mapping, the retirement of the word-list splitter,
 translations, whole-Bible extracts and alignment. Translations and whole-Bible extracts are out of scope until
 the rig's tools are ready; no storage for a translation is added.
 
@@ -467,12 +467,13 @@ under the first verse (D5).
 **Two source verses, one normalized verse.** Their texts join in source order with one space into the one
 Segment (tested). Each word keeps its own anchor (D5), so the anchor is looked up, never renumbered.
 
-**One source verse, two normalized verses.** Never seen going from a text's numbering to `Original`: across the
-English, Vulgate, Septuagint, Russian Orthodox and Russian Protestant versifications, no source verse converted
-to more than one (tested over every included verse), and a custom table that declares a range on the `Original`
-side still gave one verse. Machine's `ExtractScripture` can write one source text on two lines, but only because
-it converts from `Original` to the text's numbering. The ID function converts the other way, so it returns the
-Segments in a list, and the list has one member until a versification shows otherwise.
+**One source verse, two normalized verses.** Never seen going from a text's numbering to `Original`: for every
+included verse of the English, Vulgate, Septuagint, Russian Orthodox and Russian Protestant versifications the
+conversion gave one verse, so the ID function returns one Segment or a reason, never a list. Machine's
+`ExtractScripture` can write one source text on two lines, but only because it converts the other way, from
+`Original` to the text's numbering. Known limit: when a custom table gives a source verse a range on the `Original`
+side, Machine's conversion still returns its first verse (tested), so the later verses of the range hold no text of
+their own and count as merged verses, like `<range>`, but are not named, since Machine does not expose them.
 
 **Verse parts such as 3a.** Machine keeps the part through conversion but the reference list has none, so `3a`
 and `3b` give one Segment `MAT 1:3` holding both texts joined by a space (tested). Anchors keep the part's verse
@@ -481,16 +482,22 @@ as written (D5).
 **Outside the list: reported, never silently dropped.** Tested at 3.9.7 with default reading: an intro
 paragraph and a section heading produce no verse row at all, and `ScriptureRef.IsVerse` is false for verse 0 and
 for any row with a path. A book outside Machine's list (front matter `FRT`, an extra book `XXA`) is read as rows
-but `ExtractScripture` drops it, and today `ParatextPassages.Read` skips non-canonical books and verse numbers
+but `ExtractScripture` drops it, and `ParatextPassages.Read` still skips non-canonical books and verse numbers
 below 1 without a word. The rig's `tools/parallel-bible/src/Extract.cs` already lists verses the extract
-dropped. Rule: Motif's Source load report counts and names each source verse with text that reaches no Segment
-(verse 0 with text, an unlisted book, an unlisted chapter or verse, a verse whose line collides with another), as
-a structured, queryable report; nothing is dropped without a line in it. Text outside verses (headings, intro,
-notes) stays outside the Segment model and is not Evidence (D5). With some hand-written `custom.vrs` tables (a verse mapped twice, or a range on the `Original` side with a later
-verse left to map to itself) `ExtractScripture` wrote `<range>` or no line for verses that had text, losing it
-without a word; whether those tables are valid is not established. The ID function never relies on the extract: it
-places each source verse itself, so its tests check that no verse text is lost and that a verse that reaches no
-Segment is reported.
+dropped. Rule: the ID function (`NormalizedVerses.Read`) reports each source verse with text that reaches no
+Segment, with a reason (`no-verse-number`, `book-not-listed`, `verse-not-listed`), as a structured report grouped
+by book and reason with a count and the first few references and the full list on request; nothing is dropped
+without a line in it. Text outside verses (headings, intro, notes) stays outside the Segment model and is not
+Evidence (D5). Not yet wired into the Source load: the Paratext reader still skips these verses.
+
+Source verses whose `Original` verse is not in Machine's list, counted over every included verse of each versification
+at 3.9.7 (`AllIncludedVerses`, converted forward): English 400, Vulgate 762, Septuagint 16, Russian Orthodox 152,
+Russian Protestant 0. Most are outside the 66 books, in the deuterocanon and additions that `Original` numbers
+elsewhere (English: `DAG` 359 and `LAO` 20, with 1ES 14 and single verses of TOB, WIS, SIR, BAR, LJE and S3Y). In the
+66 books: English 1 (`2CO 13:14`; `Original` has 13 verses and SIL.Scripture's English table has 14 with no
+mapping, its own comment says "sometimes 2CO 13 has 14 verses e.g. KJV"), Vulgate 88 (`EST` verses of the additions,
+which `Original` holds as `ESG`), Septuagint 15 (`1KI` 14, `EZR` 1), Russian Orthodox 8 (`JOS` 3, `PSA` 1, `PRO` 2,
+`DAN` 2), Russian Protestant 0. An ordinary English project hits one verse, 2CO 13:14, and is told so.
 
 **An existing approval anchor.** An anchor stays `BOOK c:v#n` in the text's own numbering (D5). Its Segment is
 derived: convert the verse with the Source's versification as above. An anchor that reaches no Segment is
@@ -540,14 +547,14 @@ its original case and normalization, its offsets, and a way to put a reading's m
 - Not built. The offsets exist today only as part of the span tokeniser's output and the stored `ByteOffset` and
   `ByteLength` of plain-text places.
 
-**What was tested.** In a scratch program on SIL.Machine 3.9.7 (net10.0, USFM read with `UsfmMemoryText`, a
-custom versification loaded with `Versification.Table.Implementation.Load`): an English-versified Matthew with a
-bridge and `3a`/`3b`; an English psalm title and chapter overflow (English PSA 3:1 gives Original PSA 3:2;
-English GEN 31:55 gives GEN 32:1); a custom `&MAT 1:2-3 = MAT 1:2` many-to-one table; a hand-written
-one-to-two table; custom parts; `FRT`, `XXA` and `TOB` books; and the reference list against `vref.txt`.
-Not tested: `includeAllText`, a Settings.xml project folder with `custom.vrs` end to end (the table loading was
-tested through `Load`), `includeMarkers`, and verse 0 text beyond `IsVerse`. Where Machine's behaviour is
-unclear beyond that, the ID function's tests, not this text, settle it.
+**What was tested.** In a scratch program and in `NormalizedVerseTests` on SIL.Machine 3.9.7 (USFM read with
+`UsfmMemoryText`, a project folder with Settings.xml and `custom.vrs` read with `ParatextTextCorpus`, custom tables
+loaded with `Versification.Table.Implementation.Load`): bridges, `3a`/`3b`, English and Vulgate psalm numbering,
+English chapter overflow (GEN 31:55 gives GEN 32:1), many-to-one tables, verse 0 rows, books and verses outside the
+list, the reference list against a `vref.txt`-shaped list, and every included verse of five standard
+versifications. Not tested: `includeAllText` and `includeMarkers`. Note for readers of Machine's API: the
+`ChangeVersificationWithSegments` method returns a new reference and leaves its receiver unchanged, while
+`ChangeVersification` changes its receiver; the first scratch counts used it as the second and were wrong.
 
 ## Proposed
 
