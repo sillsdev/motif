@@ -467,9 +467,12 @@ under the first verse (D5).
 **Two source verses, one normalized verse.** Their texts join in source order with one space into the one
 Segment (tested). Each word keeps its own anchor (D5), so the anchor is looked up, never renumbered.
 
-**One source verse, two normalized verses.** Machine puts the same text on both lines (tested). Rule: the ID
-function returns every Segment an anchor reaches, in order. The Occurrence belongs to the first for counts and
-the other is a reported link, so no word is counted twice. This is the chosen rule; the issue did not settle it.
+**One source verse, two normalized verses.** Never seen going from a text's numbering to `Original`: across the
+English, Vulgate, Septuagint, Russian Orthodox and Russian Protestant versifications, no source verse converted
+to more than one (tested over every included verse), and a custom table that declares a range on the `Original`
+side still gave one verse. Machine's `ExtractScripture` can write one source text on two lines, but only because
+it converts from `Original` to the text's numbering. The ID function converts the other way, so it returns the
+Segments in a list, and the list has one member until a versification shows otherwise.
 
 **Verse parts such as 3a.** Machine keeps the part through conversion but the reference list has none, so `3a`
 and `3b` give one Segment `MAT 1:3` holding both texts joined by a space (tested). Anchors keep the part's verse
@@ -483,9 +486,11 @@ below 1 without a word. The rig's `tools/parallel-bible/src/Extract.cs` already 
 dropped. Rule: Motif's Source load report counts and names each source verse with text that reaches no Segment
 (verse 0 with text, an unlisted book, an unlisted chapter or verse, a verse whose line collides with another), as
 a structured, queryable report; nothing is dropped without a line in it. Text outside verses (headings, intro,
-notes) stays outside the Segment model and is not Evidence (D5). In one hand-written table where two own verses
-both mapped to one line, `ExtractScripture` wrote `<range>` and lost both texts without saying so, so the ID
-function checks every source verse with text reached a line instead of trusting the extract.
+notes) stays outside the Segment model and is not Evidence (D5). With some hand-written `custom.vrs` tables (a verse mapped twice, or a range on the `Original` side with a later
+verse left to map to itself) `ExtractScripture` wrote `<range>` or no line for verses that had text, losing it
+without a word; whether those tables are valid is not established. The ID function never relies on the extract: it
+places each source verse itself, so its tests check that no verse text is lost and that a verse that reaches no
+Segment is reported.
 
 **An existing approval anchor.** An anchor stays `BOOK c:v#n` in the text's own numbering (D5). Its Segment is
 derived: convert the verse with the Source's versification as above. An anchor that reaches no Segment is
