@@ -86,7 +86,7 @@ $queued = (& $motif jobs list --json) -join "`n" | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or @($queued.jobs).Count -lt 1) { throw 'motif baseline capture did not queue a Worker job.' }
 $jobId = @($queued.jobs)[0].jobId
 # The capture started the shipped runner itself; it ends on its own after the idle time below.
-& $motif jobs wait $jobId --project $Project --wait-terminal --json | Out-Null
+& $motif jobs wait $jobId --project $Project --json | Out-Null
 $job = (& $motif jobs show $jobId --project $Project --json) -join "`n" | ConvertFrom-Json
 if ($job.status -ne 'completed') { throw "Worker job $jobId ended as $($job.status)." }
 Write-Host "Worker job $jobId completed"
