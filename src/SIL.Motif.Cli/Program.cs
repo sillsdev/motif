@@ -1378,7 +1378,7 @@ try
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-loss needs --wait: the gate is read when the Trial completes.", asJson);
-                var expectedList = WordListFile.ResolveExpectation(expectLossPath);
+                var expectedList = DeclaredReadingChanges.ReadWordList(expectLossPath);
                 if (!expectedList.Succeeded)
                 {
                     result = RenderCommand(expectedList);
@@ -1391,18 +1391,16 @@ try
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-gold-doubled needs --wait: the gate is read when the Trial completes.", asJson);
-                if (goldDoubledPath is "true" or "" || !File.Exists(goldDoubledPath))
-                    return Usage("--expect-gold-doubled names a file of word<TAB>reason lines that exists.", asJson);
-                expectedGoldDoubled = File.ReadAllLines(goldDoubledPath);
-                if (SIL.Motif.Contract.Review.CompetingParse.ParseWaivers(expectedGoldDoubled).Error is { } waiverProblem)
-                    return Usage(waiverProblem, asJson);
+                var (goldDoubledLines, goldDoubledProblem) = DeclaredReadingChanges.ReadGoldDoubled(goldDoubledPath);
+                if (goldDoubledLines is null) return Usage(goldDoubledProblem!, asJson);
+                expectedGoldDoubled = goldDoubledLines;
             }
             IReadOnlyList<string>? expectedCapped = null;
             if (flags.TryGetValue("expect-capped", out var expectCappedPath))
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-capped needs --wait: the gate is read when the Trial completes.", asJson);
-                var cappedList = WordListFile.ResolveExpectation(expectCappedPath);
+                var cappedList = DeclaredReadingChanges.ReadWordList(expectCappedPath);
                 if (!cappedList.Succeeded)
                 {
                     result = RenderCommand(cappedList);
@@ -1415,7 +1413,7 @@ try
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-gain needs --wait: the targets are reported when the Trial completes.", asJson);
-                var gainList = WordListFile.ResolveExpectation(expectGainPath);
+                var gainList = DeclaredReadingChanges.ReadWordList(expectGainPath);
                 if (!gainList.Succeeded)
                 {
                     result = RenderCommand(gainList);

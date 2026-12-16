@@ -77,6 +77,14 @@ motif query words --in corpus:words.tsv --at file:variant/Testlang.fwdata --vs f
   lost          3        41
 ```
 
+### Judge the change: `--expect-loss`, `--expect-changed`, `--expect-gold-doubled`
+
+With `--vs`, `words` can hold the whole comparison to the declarations a Trial takes. `--expect-loss <file>` and `--expect-changed <file>` name word lists (one word per line, NFD-matched as `motif trial --expect-loss` matches), and `--expect-gold-doubled <file>` is `word`, a tab and the reason. A `lost` word is declared by the loss file, a `doubled` word by the gold-doubled file, and a word that `gained`, kept a changed count (`more-readings`, `fewer-readings`) or changed reading (`msa-retarget`, `features-changed`, `readings-changed`) by the changed file. `unknown` and `unpaired` words are counted as `unjudged`, never as a change. The JSON gains an `expectations` block holding, per class (`lost`, `changed`, `doubled`), `words`, `declared`, `undeclared` and the declared words that did not change (`declaredUnchanged`, with the first 20), then `undeclaredWords` (the first 20 by tokens, with `changeKind`), `undeclared`, `unjudged` and `met`. The block counts every word of the read, whatever `--limit`, `--sort` or `--select` shows. The command exits 0 when every change is declared and 6, the code of a Trial with an undeclared loss, when one is not. It works with `--vs baseline` and `--vs export:<file>`; the MCP tool `motif_query` takes `expect_loss`, `expect_changed` and `expect_gold_doubled`, returns the same block, and has no exit code, so read `met`.
+
+```text
+motif query words --in corpus:words.tsv --at <proposalId> --project Testlang.fwdata --vs baseline --expect-loss losses.txt --expect-changed changes.txt
+```
+
 ## Find affix pairs: `--pair`
 
 `query words --in file:words.tsv --pair suffix` reads no grammar. It lists the pairs of source words where one is the other plus an affix X (`--pair prefix` for X before the base), per X with the bases that take it, or per base with `--group base`. `--x '<regex>'` keeps the Xs the whole X matches, `--with an,in` keeps the bases that take every listed X, and `--examples 5` lists example pairs. The old `query pairs --differ suffix` is this read; `--max-x`, `--segments` and `--split-hyphens` keep their meaning.

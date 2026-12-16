@@ -46,6 +46,9 @@ internal static class SubjectQueryTool
         ("split_hyphens", Schema.Boolean("words, with pair: split running text at hyphens between letters."), false),
         ("affected", Schema.Boolean("guide, with at a Proposal id: list only the sections the Proposal affects, with reason and via; vs is baseline or absent."), false),
         ("budget_ms", Schema.Integer("affected: the whole time the set may take, in milliseconds, over the slot wait, both screens and the row read. Default is the project's [parser] affected-budget-ms, else 1800000 (30 minutes); at most 86400000 (24 hours). Past it the set is the whole corpus, labelled screen-unavailable:budget or screen-unavailable:budget-slots.", 1, SIL.Motif.Host.Config.ProjectConfiguration.AffectedBudgetMaximumMs), false),
+        ("expect_loss", Schema.String("words, with vs: a file of the words meant to lose every reading, read as the Trial's expect-loss. The answer gains an expectations block: counts of lost, changed and doubled words, which are declared, the declared words that did not change, and the first undeclared words with tokens; met is false when one is undeclared (the CLI exits 6 then)."), false),
+        ("expect_changed", Schema.String("words, with vs: a file of the words whose readings are meant to change without being lost or doubled; judged into the expectations block."), false),
+        ("expect_gold_doubled", Schema.String("words, with vs: a file of word, tab, reason lines for the words meant to gain a second reading, read as the Trial's expect-gold-doubled; judged into the expectations block."), false),
         ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from, at and in only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
         ("schema", Schema.Boolean("Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."), false),
     ];
@@ -96,7 +99,8 @@ internal static class SubjectQueryTool
             }, args.Flag("no_wait"), args.Optional("sample"), args.Optional("signature"),
             args.Optional("pair"), args.Optional("x"), args.Optional("with"), args.Copy()["max_x"] is { } maxXNode ? maxXNode.GetValue<int>() : null,
             args.Optional("segments"), args.Flag("split_hyphens"), args.Flag("affected"),
-            args.Copy()["budget_ms"] is { } budgetNode ? budgetNode.GetValue<long>() : null);
+            args.Copy()["budget_ms"] is { } budgetNode ? budgetNode.GetValue<long>() : null,
+            args.Optional("expect_loss"), args.Optional("expect_changed"), args.Optional("expect_gold_doubled"));
         var outcome = SubjectQueryCommand.Run(request, cancellation);
         return ToolOutcome.From(outcome, outcome.Succeeded ? MoreRows(outcome.Value!) : null);
     }

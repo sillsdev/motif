@@ -14,6 +14,7 @@ using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Commands.Assess;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Corpus.Ledger;
 using SIL.Motif.Worker.Projects;
@@ -273,11 +274,25 @@ internal static class WordsSubject
                 [.. spelled.Select(pair => pair.New).Distinct()], next + " --where 'twin.in-corpus is true'");
         if (!TrySample(request.Sample, out var sample, out var seed))
             return Refuse("--sample is n or n:seed, whole numbers; n is at least 1.", "sample", [], next + " --sample 20:7");
+        DeclaredReadingChanges? declaredChanges = null;
+        if (request.ExpectLoss is not null || request.ExpectChanged is not null || request.ExpectGoldDoubled is not null)
+        {
+            var expectNext = next + " --project <fwdata> --at <proposalId> --vs baseline --expect-loss losses.txt";
+            var expectFlag = request.ExpectLoss is not null ? "expect-loss" : request.ExpectChanged is not null ? "expect-changed" : "expect-gold-doubled";
+            if (request.Vs?.StartsWith("approved:", StringComparison.Ordinal) == true)
+                return Refuse("An approved: comparison lists words, not changes; judge a change from baseline, a Proposal id, trial:<jobId>, file:<fwdata> or export:<file>.", expectFlag, [], expectNext);
+            if (group.Count > 0)
+                return Refuse("The expectations judge words; drop --group, or read the groups without them.", expectFlag, [], expectNext);
+            var (declared, problem, refusal) = DeclaredReadingChanges.Read(request.ExpectLoss, request.ExpectChanged, request.ExpectGoldDoubled);
+            if (refusal is not null) return CommandOutcome<JsonObject>.Refused(refusal);
+            if (declared is null) return Refuse(problem!, expectFlag, [], expectNext);
+            declaredChanges = declared;
+        }
         var source = Source(request);
         if (!source.Succeeded) return CommandOutcome<JsonObject>.Refused(source.Refusal!);
         var (corpusPath, label, needsTexts, textIds, examples) = source.Value!;
         var estimate = request.At?.StartsWith("retire:", StringComparison.Ordinal) == true || request.At?.StartsWith("draft:", StringComparison.Ordinal) == true;
-        var all = output is not null || estimate || request.Vs?.StartsWith("approved:", StringComparison.Ordinal) == true ||
+        var all = output is not null || declaredChanges is not null || estimate || request.Vs?.StartsWith("approved:", StringComparison.Ordinal) == true ||
             !string.IsNullOrWhiteSpace(request.Sort) && group.Count == 0;
         // One row more than the page ends at, so the page knows another follows and names its cursor.
         var limit = request.Limit;
@@ -364,6 +379,7 @@ internal static class WordsSubject
                     if (graphemes.Count == 0)
                         reshaped["warnings"] = new JsonArray(FormSegmentation.CodePointWarning(["the words"]));
                 }
+                if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped));
                 var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParses);
                 if (!arranged.Succeeded) return arranged;
                 var answer = arranged.Value!;
@@ -388,6 +404,11 @@ internal static class WordsSubject
             if (textsFolder is not null && Directory.Exists(textsFolder)) Directory.Delete(textsFolder, true);
         }
     }
+
+    // Every word of the whole read with its change kind, before --select, --sort and the page cut any of it.
+    private static IEnumerable<(string Form, long Tokens, string Kind)> ChangedRows(JsonObject answer) =>
+        (answer["rows"] as JsonArray ?? []).OfType<JsonObject>().Where(row => row["changeKind"] is not null && row["form"] is not null)
+            .Select(row => (row["form"]!.GetValue<string>(), row["tokens"]?.GetValue<long>() ?? 0, row["changeKind"]!.GetValue<string>()));
 
     // The presets --select names, in order; plain is the rest of --select; bad is a + token that is no preset.
     private static List<string> SplitPresets(string? select, out string? plain, out string? bad)
