@@ -40,6 +40,7 @@ public static class ProjectConfigurationFile
     private const string AlertsTable = "alerts";
     private const string AgentsTable = "agents";
     private const string TrialTable = "trial";
+    private const string RetentionTable = "retention";
 
     private static readonly HashSet<string> RegressionKeys = new(StringComparer.Ordinal) { "gate" };
     private static readonly HashSet<string> GainGateKeys = new(StringComparer.Ordinal) { "mode", "min-attested-per-object" };
@@ -72,6 +73,7 @@ public static class ProjectConfigurationFile
         double? doubledSlop = null;
         bool? mayRemoveUnknownAuthor = null;
         int? trialCanary = null;
+        int? retentionBackups = null;
         var declaredGate = false;
         var scopes = new List<AssessmentScopeConfiguration>();
         var reviewSets = new List<ReviewWordSetConfiguration>();
@@ -164,6 +166,12 @@ public static class ProjectConfigurationFile
                     if (trialCanary is not null) throw Malformed(path, lineNumber, $"duplicate key '{key}'");
                     trialCanary = ParseNonNegativeInteger(path, lineNumber, key, rawValue);
                     break;
+                case RetentionTable:
+                    if (key != "backups") throw UnknownKey(path, lineNumber, key, "[retention]");
+                    if (retentionBackups is not null) throw Malformed(path, lineNumber, $"duplicate key '{key}'");
+                    retentionBackups = ParseNonNegativeInteger(path, lineNumber, key, rawValue);
+                    if (retentionBackups < 1) throw Malformed(path, lineNumber, "'backups' must be 1 or more");
+                    break;
                 case GateTable:
                     if (key != "word-sets") throw UnknownKey(path, lineNumber, key, "[gate]");
                     if (gateSets is not null) throw Malformed(path, lineNumber, "duplicate word-sets key");
@@ -225,7 +233,8 @@ public static class ProjectConfigurationFile
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
             blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit, AffectedBudgetMs = affectedBudgetMs,
             DoubledSlop = doubledSlop ?? ProjectConfiguration.DefaultDoubledSlop,
-            MayRemoveUnknownAuthor = mayRemoveUnknownAuthor ?? false, TrialCanary = trialCanary ?? ProjectConfiguration.DefaultTrialCanary };
+            MayRemoveUnknownAuthor = mayRemoveUnknownAuthor ?? false, TrialCanary = trialCanary ?? ProjectConfiguration.DefaultTrialCanary,
+            RetentionBackups = retentionBackups ?? ProjectConfiguration.DefaultRetentionBackups };
     }
 
     /// <summary>Renders a resolved configuration back to the same TOML shape <see cref="Parse"/> reads.</summary>
@@ -267,6 +276,13 @@ public static class ProjectConfigurationFile
             sb.AppendLine();
             sb.AppendLine($"[{TrialTable}]");
             sb.AppendLine($"canary = {configuration.TrialCanary.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        if (configuration.RetentionBackups != ProjectConfiguration.DefaultRetentionBackups)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"[{RetentionTable}]");
+            sb.AppendLine($"backups = {configuration.RetentionBackups.ToString(CultureInfo.InvariantCulture)}");
         }
 
         if (configuration.GateWordSets is { } gateSets)

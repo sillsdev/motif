@@ -1107,6 +1107,12 @@ public static class CommandTextRenderer
                 retained.Name, retained.Bytes,
                 retained.RetainedBy.Count == 0 ? CliStrings.StorePrunePlanNoRetainer : string.Join("; ", retained.RetainedBy),
                 retained.More == 0 ? "" : string.Format(CultureInfo.CurrentCulture, CliStrings.StorePrunePlanMore, retained.More)));
+        if (r.UserDataOverBudget)
+            lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneOverBudget, r.UserDataBytesKept, StorePruneResponse.UserDataBudgetBytes));
+        foreach (var project in r.MissingProjects ?? [])
+            lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePrunePlanMissing, project.Path,
+                project.FirstMissingUtc?.ToString("u", CultureInfo.InvariantCulture) ?? "not yet recorded",
+                project.Forgotten ? "forgotten" : "kept"));
         foreach (var file in r.Files ?? [])
             lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePrunePlanFile, file));
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;

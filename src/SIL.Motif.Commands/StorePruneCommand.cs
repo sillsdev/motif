@@ -22,7 +22,21 @@ namespace SIL.Motif.Commands;
 /// prune would remove and the id that names that set, and changes nothing.
 /// </param>
 /// <param name="PlanId">The id an earlier run without Apply returned, naming the set that Apply removes.</param>
-public sealed record StorePruneRequest(string ProjectPath, bool Apply = false, string? PlanId = null);
+/// <param name="ForgetMissing">
+/// <c>all</c>, or the <c>.fwdata</c> path of one, drops Known projects whose folder is gone now, without waiting for the
+/// 30-day grace. The Plan lists them and the Apply must be planned with the same value.
+/// </param>
+public sealed record StorePruneRequest(string ProjectPath, bool Apply = false, string? PlanId = null,
+    string? ForgetMissing = null)
+{
+    /// <summary>The word that selects every missing Known project; anything else is the <c>.fwdata</c> path of one.</summary>
+    public const string AllMissing = "all";
+
+    internal ForgetMissingSelection? Selection => string.IsNullOrWhiteSpace(ForgetMissing) ? null
+        : string.Equals(ForgetMissing, AllMissing, StringComparison.Ordinal)
+            ? new ForgetMissingSelection(true, [])
+            : new ForgetMissingSelection(false, [ForgetMissing]);
+}
 
 /// <summary>
 /// The number of removed Assessments and project-store file sizes around reclamation. <c>FullyVacuumed</c> says the
@@ -38,7 +52,7 @@ public sealed record StorePruneRequest(string ProjectPath, bool Apply = false, s
 /// <c>PlanId</c> names that set for the apply. <c>Files</c> lists every file and folder outside the store that the run removes or would remove. <c>AssessmentBytesRemoved</c> estimates the store bytes those Assessments hold from row and payload lengths,
 /// <c>UserDataGroups</c> counts the per-user runs, sources and Baselines by family, disposition and reason with bytes, and
 /// <c>Retained</c> names, for the largest kept entries, the stores and records that keep them. A Plan does not cover
-/// the sidecar files or schema backups; it keeps a run or source a live parse is reading as <c>inUse</c>, as an Apply does.
+/// the sidecar files or schema backups; <c>MissingProjects</c> lists each Known project whose folder is gone, which keeps every unowned run, source and Baseline until it is forgotten; it keeps a run or source a live parse is reading as <c>inUse</c>, as an Apply does.
 /// </summary>
 public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore, long BytesAfter, bool CheckpointComplete,
     int InvocationDirectoriesRemoved = 0, int UnownedDirectoriesKept = 0, long UnownedBytesKept = 0,
@@ -50,13 +64,32 @@ public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore
     int ClosedProposalsEvicted = 0, int TrialJobsRemoved = 0, long SidecarBytesRemoved = 0, long SidecarBytesKept = 0,
     bool SidecarOverBudget = false, int SchemaBackupsRemoved = 0, long SchemaBackupBytesRemoved = 0,
     bool Applied = false, string? PlanId = null, long AssessmentBytesRemoved = 0, IReadOnlyList<SweepGroup>? UserDataGroups = null,
-    IReadOnlyList<SweepRetained>? Retained = null, IReadOnlyList<string>? Files = null);
+    IReadOnlyList<SweepRetained>? Retained = null, IReadOnlyList<string>? Files = null,
+    IReadOnlyList<MissingProject>? MissingProjects = null)
+{
+    /// <summary>The bytes the worker root's runs, sources and Baselines should hold together: 5 GiB.</summary>
+    public const long UserDataBudgetBytes = 5L * 1024 * 1024 * 1024;
+
+    /// <summary>Whether the runs, sources and Baselines left by this run still hold more than <see cref="UserDataBudgetBytes"/>; a warning, never a refusal.</summary>
+    public bool UserDataOverBudget => UserDataBytesKept > UserDataBudgetBytes;
+}
 
 /// <summary>Removes older unreferenced Assessments and reclaims their database pages.</summary>
 public static class StorePruneCommand
 {
     /// <summary>Plans a prune without writing, or with <c>Apply</c> removes exactly the planned set while no parse is running.</summary>
     public static CommandOutcome<StorePruneResponse> Run(StorePruneRequest request)
+    {
+        var previous = Forget.Value;
+        Forget.Value = request.Selection;
+        try { return RunSelected(request); }
+        finally { Forget.Value = previous; }
+    }
+
+    // The selection of missing projects for this call, read where the sweep is built.
+    private static readonly AsyncLocal<ForgetMissingSelection?> Forget = new();
+
+    private static CommandOutcome<StorePruneResponse> RunSelected(StorePruneRequest request)
     {
         if (!request.Apply) return RunPlan(request);
         if (string.IsNullOrWhiteSpace(request.PlanId))
@@ -161,7 +194,7 @@ public static class StorePruneCommand
             UserDataBytesRemoved: preview.BytesRemoved, UserDataBytesKept: preview.BytesKept,
             UserDataKept: preview.Kept, InvocationDirectoriesRemoved: preview.RunsRemoved,
             ClosedProposalsEvicted: walk.Closed.Proposals, TrialJobsRemoved: walk.Closed.Jobs, PlanId: plan.Id,
-            AssessmentBytesRemoved: estimate, UserDataGroups: preview.Groups, Retained: preview.Retained,
+            AssessmentBytesRemoved: estimate, UserDataGroups: preview.Groups, Retained: preview.Retained, MissingProjects: preview.MissingProjects,
             Files: plan.Files));
     }
 
@@ -184,7 +217,7 @@ public static class StorePruneCommand
         catch (Exception exception) when (exception is ArgumentException or IOException or InvalidOperationException
             or UnauthorizedAccessException) { }
         var userData = UserDataSweep.PreviewAfterRelease(machine, root, database.FullPath, UnreferencedRunAge,
-            cancellationToken, new HeldStore(database.FullPath, connection, transaction));
+            cancellationToken, new HeldStore(database.FullPath, connection, transaction), Forget.Value);
         paths.AddRange(userData.Paths ?? []);
         return new PlannedFiles(paths, userData);
     }
@@ -400,7 +433,7 @@ public static class StorePruneCommand
     // Prune holds the lease, so no parse is reading a source while it goes.
     private static UserDataSweepResult SweepUserData(string root, string storePath, CancellationToken cancellationToken,
         IReadOnlySet<string>? allowed) =>
-        UserDataSweep.SweepAfterRelease(root, storePath, UnreferencedRunAge, cancellationToken, allowed);
+        UserDataSweep.SweepAfterRelease(root, storePath, UnreferencedRunAge, cancellationToken, allowed, Forget.Value);
 
     private static bool Checkpoint(SqliteConnection connection)
     {

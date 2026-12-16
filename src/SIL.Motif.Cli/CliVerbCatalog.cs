@@ -509,7 +509,7 @@ public static class CliVerbCatalog
             new[] { "store relocate --project <fwdata> --confirm \"" + SIL.Motif.Commands.StoreRelocateCommand.ConfirmationPhrase + "\" [--match-by-name] [--json]" }),
         new CliVerbDescriptor(
             "Project", "store", "store prune",
-            new[] { "store prune --project <fwdata> [--apply --plan <planId>] [--json]" }),
+            new[] { "store prune --project <fwdata> [--forget-missing [<fwdata>]] [--apply --plan <planId>] [--json]" }),
         new CliVerbDescriptor(
             "Project", "store", "store artifacts",
             new[] { "store artifacts --root <worker-root> --stores <stores.json> --json" }),

@@ -162,6 +162,11 @@ registry entry may be dropped. A missing owner-store run can go only after 30 da
 accounted for. An unregistered store without any run marker is undiscoverable and its Baselines are at risk
 only under the byte budget. A removed Baseline requires explicit capture; reads do not recapture it.
 
+A Known project whose folder is gone protects every unowned run, source and Baseline for the 30-day grace, because its store
+cannot be read to say what it needs (amended 2026-12-16: a lane that deletes scratch project copies held 4 GB this way). A Plan
+lists each missing project with when a sweep first saw it missing, and `store prune --forget-missing [<fwdata>]` drops one or all
+of them at once, only when asked. A Plan and an Apply report the bytes kept and set `userDataOverBudget` above the 5 GB target; that is a warning, never a refusal.
+
 Budgets are not physical ceilings or admission quotas. Add no project cap, working-space reservation or
 storage-based refusal. Primary corpus files/metadata are uncapped and never evicted. Approximately 10 MB of
 retained evidence per ordinary closed Proposal is a design target, never a reason to trim authored content.
