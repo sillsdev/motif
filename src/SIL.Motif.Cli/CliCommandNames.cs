@@ -87,8 +87,6 @@ internal static class CliCommandNames
             return verb;
         }
 
-        if (verb == "report" && flags.ContainsKey("list-kinds"))
-            return "report --list-kinds";
         if (verb is "dry-run" or "trial" && flags.ContainsKey("wait"))
             return verb + " --wait";
         return verb;

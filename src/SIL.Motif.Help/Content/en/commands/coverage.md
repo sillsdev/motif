@@ -2,7 +2,7 @@
 
 `coverage` answers whether a lane is Done. It reads a lane ledger TSV, its sidecar JSON and the pinned frequency list, joins them by word type, measures each type at the live grammar, and reports where every type stands, what is still Open, and the three Done tests. It writes nothing but the parse index cache it shares with `query words`. The MCP tool `motif_coverage` takes the same fields in camelCase.
 
-This is not `report --kind coverage`, which is the share of a scope's words the parser analysed, measured from one stored Assessment. `coverage` counts word types against a ledger and asks whether each one is accounted for: parsed and expected, set aside with a disposition, or Open.
+`coverage` counts word types against a ledger and asks whether each one is accounted for: parsed and expected, set aside with a disposition, or Open.
 
 ## Example
 

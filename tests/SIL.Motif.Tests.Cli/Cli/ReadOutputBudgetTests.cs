@@ -81,8 +81,6 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         ["evidence export"] = "writes a file and prints a receipt",
         ["corpus-range"] = "developer verb that needs a registered corpus",
         ["id convert"] = "takes ids as its arguments and prints one line per id",
-        ["report"] = "needs a stored report kind and subject",
-        ["report --list-kinds"] = "prints the fixed list of report kinds",
         ["parsimony --rule-attempts"] = "needs a stored parsimony report",
         ["parsimony status"] = "needs a Proposal with a parsimony run",
         ["parsimony show"] = "needs a stored parsimony report",
