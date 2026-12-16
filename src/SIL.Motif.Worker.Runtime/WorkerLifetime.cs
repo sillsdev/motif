@@ -12,6 +12,9 @@ public sealed class WorkerLifetime
     /// <summary>Creates a lifetime monitor using the system UTC clock when no clock is supplied.</summary>
     public WorkerLifetime(TimeProvider? clock = null) => _clock = clock ?? TimeProvider.System;
 
+    /// <summary>The clock every wait of this lifetime, and of the runner retiring on it, runs on.</summary>
+    internal TimeProvider Clock => _clock;
+
     /// <summary>Completes when shutdown is requested or an idle period elapses.</summary>
     /// <param name="hasActiveWork">
     /// Answers "is there queued, running, or waiting work right now", freshly, each time it is called —

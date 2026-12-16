@@ -185,13 +185,13 @@ public sealed class ProjectLaneTests
         _ = lane.EnqueueAsync(ProjectWorkItem.DryRun(async (_, cancellationToken) =>
         {
             started.SetResult();
-            try { await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); }
+            try { await Wait.UntilCancelled(cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 cancelled.SetResult();
             }
         }), CancellationToken.None);
-        await started.Task;
+        await Wait.Bound(started.Task, "the lane work started");
 
         var disposal = Task.Run(lane.Dispose);
         await Wait.UntilAsync(() => disposal.IsCompleted, "Lane disposal did not finish after cancelling active work.");
@@ -231,17 +231,8 @@ public sealed class ProjectLaneTests
         held.Dispose();
     }
 
-    private static async Task WaitForExpectedCancellation(Task task, string operation)
-    {
-        try
-        {
-            await task.WaitAsync(TimeSpan.FromSeconds(30));
-        }
-        catch (TimeoutException exception)
-        {
-            throw new TimeoutException($"The {operation} did not end after lane disposal.", exception);
-        }
-    }
+    private static Task WaitForExpectedCancellation(Task task, string operation) =>
+        Wait.Bound(task, $"The {operation} did not end after lane disposal.");
 
     [Fact]
     public async Task ExplicitOldBaselineResubmissionCanRunWhileFailedBarrierRemainsClosed()

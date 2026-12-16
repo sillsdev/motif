@@ -371,17 +371,17 @@ internal static class WorkerRuntime
         do
         {
             using var idleWait = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
-            var watching = WatchForRetirementRequestAsync(retirementRequested, idleWait);
+            var watching = WatchForRetirementRequestAsync(retirementRequested, idleWait, lifetime.Clock);
             await lifetime.RunUntilIdleAsync(idleTimeout, () => activity.HasActiveWork, idleWait.Token)
                 .ConfigureAwait(false);
             idleWait.Cancel();
             await watching.ConfigureAwait(false);
-            if (shutdown.IsCancellationRequested || await RetireAsync(activity, shutdown).ConfigureAwait(false))
+            if (shutdown.IsCancellationRequested || await RetireAsync(activity, shutdown, lifetime.Clock).ConfigureAwait(false))
                 return;
             // Give an in-progress sweep time to finish before retrying retirement.
             if (retirementRequested?.Invoke() == true)
             {
-                try { await Task.Delay(IdlePollInterval, shutdown).ConfigureAwait(false); }
+                try { await Task.Delay(IdlePollInterval, lifetime.Clock, shutdown).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return; }
             }
         }
@@ -389,7 +389,7 @@ internal static class WorkerRuntime
     }
 
     private static async Task WatchForRetirementRequestAsync(Func<bool>? retirementRequested,
-        CancellationTokenSource idleWait)
+        CancellationTokenSource idleWait, TimeProvider clock)
     {
         if (retirementRequested is null) return;
         while (!idleWait.IsCancellationRequested)
@@ -399,18 +399,18 @@ internal static class WorkerRuntime
                 idleWait.Cancel();
                 return;
             }
-            try { await Task.Delay(IdlePollInterval, idleWait.Token).ConfigureAwait(false); }
+            try { await Task.Delay(IdlePollInterval, clock, idleWait.Token).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
         }
     }
 
     // False when a sweep found work, which restarts the idle timer; a sweep still scanning is only waited out.
-    private static async Task<bool> RetireAsync(SweepActivity activity, CancellationToken shutdown)
+    private static async Task<bool> RetireAsync(SweepActivity activity, CancellationToken shutdown, TimeProvider clock)
     {
         while (!activity.TryRetire())
         {
             if (activity.HasActiveWork) return false;
-            try { await Task.Delay(RetireRetryInterval, shutdown).ConfigureAwait(false); }
+            try { await Task.Delay(RetireRetryInterval, clock, shutdown).ConfigureAwait(false); }
             catch (OperationCanceledException) { return true; }
         }
         return true;

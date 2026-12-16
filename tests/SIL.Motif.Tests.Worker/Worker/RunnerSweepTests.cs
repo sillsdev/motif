@@ -87,15 +87,15 @@ public sealed class RunnerSweepTests : IDisposable
 
         try
         {
-            var first = await Sweep().WaitAsync(TimeSpan.FromSeconds(10));
+            var first = await Wait.Bound(Sweep(), "the sweep returned");
             Assert.Equal("live-long", first.JobId);
 
             // The live project's second job stays behind its own long job; the scratch copy's job does not.
-            var second = await Sweep().WaitAsync(TimeSpan.FromSeconds(10));
+            var second = await Wait.Bound(Sweep(), "the sweep returned");
             Assert.Equal("scratch-dry-run", second.JobId);
-            await scratchRan.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(scratchRan.Task, "the scratch copy job ran");
 
-            var third = await Sweep().WaitAsync(TimeSpan.FromSeconds(10));
+            var third = await Wait.Bound(Sweep(), "the sweep returned");
             Assert.Null(third.JobId);
             Assert.True(third.HasActiveWork);
             Assert.Equal(JobStatus.Queued, live.Jobs.Get("live-second")!.Status);
@@ -105,12 +105,12 @@ public sealed class RunnerSweepTests : IDisposable
         finally
         {
             release.TrySetResult();
-            await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(running.WhenAllAsync(), "the running jobs ended");
         }
 
-        var after = await Sweep().WaitAsync(TimeSpan.FromSeconds(10));
+        var after = await Wait.Bound(Sweep(), "the sweep returned");
         Assert.Equal("live-second", after.JobId);
-        await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(running.WhenAllAsync(), "the running jobs ended");
     }
 
     [Fact]
@@ -138,9 +138,9 @@ public sealed class RunnerSweepTests : IDisposable
         Assert.Equal(JobStatus.Queued, b.Jobs.Get("b-waits")!.Status);
 
         release.TrySetResult();
-        await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(running.WhenAllAsync(), "the running jobs ended");
         Assert.Equal("b-waits", (await Sweep()).JobId);
-        await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(running.WhenAllAsync(), "the running jobs ended");
     }
 
     [Fact]
@@ -155,10 +155,10 @@ public sealed class RunnerSweepTests : IDisposable
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var offered = new ConcurrentQueue<string>();
 
-        var outcome = await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
+        var outcome = await Wait.Bound(SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None, running,
             runClaimedAsync: (_, _) => release.Task,
-            releaseStore: key => { offered.Enqueue(key); return false; }).WaitAsync(TimeSpan.FromSeconds(10));
+            releaseStore: key => { offered.Enqueue(key); return false; }), "the sweep returned");
         try
         {
             Assert.Equal("busy-job", outcome.JobId);
@@ -167,14 +167,13 @@ public sealed class RunnerSweepTests : IDisposable
             // The job holds its own update lease, so an update cannot start under it.
             Assert.Null(SIL.Motif.Host.Installation.MotifUpdateGate.TryAcquireForUpdate());
             // Stopping the runner waits for the job rather than abandoning it.
-            var stopping = running.WhenAllAsync();
-            Assert.NotSame(stopping, await Task.WhenAny(stopping, Task.Delay(TimeSpan.FromMilliseconds(300))));
+            Assert.False(running.WhenAllAsync().IsCompleted);
         }
         finally
         {
             release.TrySetResult();
         }
-        await running.WhenAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(running.WhenAllAsync(), "the running jobs ended");
         Assert.Equal(0, running.Count);
     }
 
@@ -297,15 +296,23 @@ public sealed class RunnerSweepTests : IDisposable
         var sweeping = SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
             new FakeInvoker(), OwnerId, CancellationToken.None, activity,
             scannedAsync: async () => { scanned.TrySetResult(); await release.Task; });
+        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        var idleTimeout = TimeSpan.FromMilliseconds(50);
         Task retiring;
         try
         {
             await Wait.Bound(scanned.Task, "the scan began", TimeSpan.FromSeconds(5));
-            retiring = SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(),
-                TimeSpan.FromMilliseconds(50), activity, shutdown.Token);
+            retiring = SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(clock),
+                idleTimeout, activity, shutdown.Token);
 
-            // Many idle timeouts pass while the scan is held; none of them may retire the runner.
-            Assert.NotSame(retiring, await Task.WhenAny(retiring, Task.Delay(TimeSpan.FromMilliseconds(500))));
+            // Idle timeouts pass while the scan is held; none of them may retire the runner.
+            for (var timeout = 1; timeout <= 3; timeout++)
+            {
+                await clock.WaitForTimersAsync(timeout);
+                clock.Advance(idleTimeout);
+                await clock.WaitForTimersAsync(timeout + 1);
+                Assert.False(retiring.IsCompleted);
+            }
         }
         finally
         {
@@ -313,7 +320,9 @@ public sealed class RunnerSweepTests : IDisposable
         }
         await Wait.Bound(sweeping, "the sweep finished", TimeSpan.FromSeconds(5));
 
-        await Wait.Bound(retiring, "the runner retired", TimeSpan.FromSeconds(5));
+        // The first idle period after the scan only restarts the timer; the next one retires the runner.
+        await Wait.UntilAsync(() => { clock.Advance(idleTimeout); return retiring.IsCompleted; },
+            "the runner retired once the scan ended");
         Assert.False(activity.TryBeginSweep());
     }
 
@@ -337,10 +346,18 @@ public sealed class RunnerSweepTests : IDisposable
         activity.Set(true);
         using var shutdown = new CancellationTokenSource();
 
-        var retiring = SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(),
+        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+
+        var retiring = SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(clock),
             TimeSpan.FromMinutes(10), activity, shutdown.Token, retirementRequested: () => true);
 
-        Assert.NotSame(retiring, await Task.WhenAny(retiring, Task.Delay(TimeSpan.FromMilliseconds(700))));
+        // Each pass finds the runner busy and waits one poll interval, so the poll timers keep coming.
+        for (var poll = 1; poll <= 3; poll++)
+        {
+            await clock.WaitForTimersAsync(poll);
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.False(retiring.IsCompleted);
+        }
         Assert.True(activity.TryBeginSweep());
         shutdown.Cancel();
         await Wait.Bound(retiring, "the runner retired", TimeSpan.FromSeconds(5));
@@ -555,7 +572,8 @@ public sealed class RunnerSweepTests : IDisposable
                 TimeSpan.FromMilliseconds(1))!;
         Assert.Equal(JobStatus.Running, runtime.Jobs.Get(claimed.JobId)!.Status);
         File.Delete(pinned);
-        await Task.Delay(50);
+        Wait.Until(() => DateTimeOffset.Parse(runtime.Jobs.Get(claimed.JobId)!.LeaseUntilUtc!) <= DateTimeOffset.UtcNow,
+            "the one-millisecond lease expired");
         var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity();
 
         var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes,

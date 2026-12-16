@@ -95,7 +95,7 @@ public sealed class SteppedClock(DateTimeOffset now, TimeZoneInfo? localTimeZone
             reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             _timerWaiters.Add((count, reached));
         }
-        return reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        return Wait.Bound(reached.Task, $"{count} timers were created");
     }
 
     private bool Change(SteppedTimer timer, TimeSpan dueTime, TimeSpan period)
