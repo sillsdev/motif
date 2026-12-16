@@ -216,8 +216,11 @@ public sealed class HelpCatalog
             locale, entries, () =>
             {
                 // English has no localized pages to merge, so the index stands in for reading every page.
-                if (locale == EnglishLocale && ReadResource(GuideIndexResource) is { } indexJson)
-                    return ReadGuideEntriesFromIndex(indexJson, selectedCulture);
+                if (locale == EnglishLocale)
+                    return ReadGuideEntriesFromIndex(
+                        ReadResource(GuideIndexResource)
+                            ?? throw new InvalidDataException($"The Help Guide index '{GuideIndexResource}' is not embedded."),
+                        selectedCulture);
                 var localizedGuides = locale == EnglishLocale
                     ? Array.Empty<KeyValuePair<string, string>>()
                     : ReadGuidePages(locale);

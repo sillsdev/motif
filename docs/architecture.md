@@ -29,8 +29,8 @@ SIL.Motif.Runner -> SIL.Motif.Contract, SIL.Motif.Model
 SIL.Motif.Worker -> SIL.Motif.Worker.Runtime
 SIL.Motif.Worker.Runtime -> SIL.Motif.Contract, SIL.Motif.Host, SIL.Motif.LiveHost
 SIL.Motif.Contract -> (no Motif project references)
-SIL.Motif.Generator -> (no Motif project references)
-SIL.Motif.Help -> (no Motif project references)
+SIL.Motif.Generator -> SIL.Motif.Help
+SIL.Motif.Help -> SIL.Motif.Contract
 ```
 
 `SIL.Motif.Contract` contains request and response shapes and has no LibLCM reference. `SIL.Motif.Projection` contains projections that need LibLCM types. All Motif projects target `net10.0`; integrations outside .NET use the CLI's JSON shapes rather than loading a Motif assembly in a `net48` process.

@@ -48,9 +48,6 @@ public static class Program
         if (args.Length == 1 && args[0] == "emit")
             return RunEmit();
 
-        if (args.Length == 1 && args[0] == "emit-help-index")
-            return RunEmitHelpIndex();
-
         if (args.Length >= 1 && args[0] == "refresh-descriptions")
             return RunRefreshDescriptions(args.Contains("--accept-source-move"));
 
@@ -63,19 +60,17 @@ public static class Program
         Console.Error.WriteLine(
             "Usage: dotnet run --project src/SIL.Motif.Generator -- <command>" + Environment.NewLine +
             "  emit                                        regenerate the checked-in operation/snapshot files" + Environment.NewLine +
-            "  emit-help-index                             regenerate the Help Guide index that `motif help` lists Guides from" + Environment.NewLine +
             "  refresh-descriptions [--accept-source-move] re-attach provenance to manifest/kind-descriptions.tsv" + Environment.NewLine +
             "  harvest-help [extracted-help-root]          read FieldWorks help; hh.exe extraction is Windows-only" + Environment.NewLine +
             "  harvest-ordering-evidence                   re-read what the model says about field ordering");
         return 1;
     }
 
-    private static int RunEmitHelpIndex()
+    private static GeneratedCatalogWriter.WrittenFile WriteHelpGuideIndex(string repoRoot)
     {
-        var path = Path.Combine(RepoPaths.FindRepoRoot(), SIL.Motif.Help.HelpCatalog.GuideIndexPath.Replace('/', Path.DirectorySeparatorChar));
-        File.WriteAllText(path, SIL.Motif.Help.HelpCatalog.RenderGuideIndex());
-        Console.WriteLine($"Wrote {SIL.Motif.Help.HelpCatalog.GuideIndexPath}");
-        return 0;
+        var relative = SIL.Motif.Help.HelpCatalog.GuideIndexPath;
+        File.WriteAllText(Path.Combine(repoRoot, relative.Replace('/', Path.DirectorySeparatorChar)), SIL.Motif.Help.HelpCatalog.RenderGuideIndex());
+        return new GeneratedCatalogWriter.WrittenFile(relative);
     }
 
     private static int RunEmit()
@@ -92,6 +87,7 @@ public static class Program
             .Concat(Emit.RedundantZeroAffixDeleteCatalogWriter.WriteAll(repoRoot))
             .Concat(HumanJudgmentCatalogWriter.WriteAll(model, repoRoot))
             .ToList();
+        written.Add(WriteHelpGuideIndex(repoRoot));
 
         Console.WriteLine($"Wrote {written.Count} generated file(s):");
         foreach (var file in written.OrderBy(f => f.RelativePath, StringComparer.Ordinal))

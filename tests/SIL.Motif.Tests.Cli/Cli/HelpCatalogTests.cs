@@ -679,7 +679,7 @@ public sealed class HelpCatalogTests
 
         Assert.True(
             File.ReadAllText(path).ReplaceLineEndings("\n") == HelpCatalog.RenderGuideIndex(),
-            "A Help Guide page changed without its index; run `dotnet run --project src/SIL.Motif.Generator -- emit-help-index` and commit the result.");
+            "A Help Guide page changed without its index; run `dotnet run --project src/SIL.Motif.Generator -- emit` and commit the result.");
     }
 
     [Fact]
