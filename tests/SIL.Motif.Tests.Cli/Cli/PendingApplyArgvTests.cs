@@ -144,7 +144,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var timeout = TimeSpan.FromMinutes(2);
         var apply = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--proposal", finalized.Value.ProposalId,
             "--project", path, "--force", "--json");
-        CliProcess.UnderFaultHost(apply, "--source-index-read-marker", marker);
+        CliProcess.RunnerUnderFaultHost(apply, "--source-index-read-marker", marker);
         // The startup gate's mutex lives under the native TMPDIR on macOS, so the child shares this process's.
         ShareStartupGate(apply);
 

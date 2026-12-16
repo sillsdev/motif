@@ -4,7 +4,7 @@ namespace SIL.Motif.Worker;
 
 internal static class Program
 {
-    private static Task<int> Main(string[] args)
+    internal static Task<int> Main(string[] args)
     {
         CrashDialogs.Suppress();
         if (MemoryBudget.Start("motif-worker") is { } unusableBudget)
