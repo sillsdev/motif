@@ -99,8 +99,12 @@ public sealed class NormalizedVerseTests
         var result = ReadRows(("2CO 13:14", "t1"), ("MAT 1:99", "t2"), ("MAT 1:98", "t3"), ("MAT 1:97", "t4"), ("MAT 1:96", "t5"), ("MAT 1:1", "t6"));
         Assert.Equal(["MAT 1:1"], result.Segments.Select(segment => segment.Id));
         var groups = result.Groups(2);
-        Assert.Equal(new UnplacedGroup("2CO", NormalizedVerses.VerseNotListed, 1, 2, ["2CO 13:14"]), groups.Single(group => group.Book == "2CO"));
-        Assert.Equal(new UnplacedGroup("MAT", NormalizedVerses.VerseNotListed, 4, 8, ["MAT 1:99", "MAT 1:98"]), groups.Single(group => group.Book == "MAT"));
+        var corinthians = groups.Single(group => group.Book == "2CO");
+        Assert.Equal((NormalizedVerses.VerseNotListed, 1, 2), (corinthians.Reason, corinthians.Verses, corinthians.Characters));
+        Assert.Equal(["2CO 13:14"], corinthians.First);
+        var matthew = groups.Single(group => group.Book == "MAT");
+        Assert.Equal((NormalizedVerses.VerseNotListed, 4, 8), (matthew.Reason, matthew.Verses, matthew.Characters));
+        Assert.Equal(["MAT 1:96", "MAT 1:97"], matthew.First);
         Assert.Equal(5, result.Unplaced.Count);
     }
 
@@ -140,8 +144,8 @@ public sealed class NormalizedVerseTests
     {
         var result = ReadRows(("XXA 1:1", "text"), ("MAT 1:99", "text"), ("MAT 99:1", "text"), ("MAT 1:1", "t1"));
         Assert.Equal(["MAT 1:1"], result.Segments.Select(segment => segment.Id));
-        Assert.Equal([("XXA 1:1", NormalizedVerses.BookNotListed), ("MAT 1:99", NormalizedVerses.VerseNotListed),
-            ("MAT 99:1", NormalizedVerses.VerseNotListed)], result.Unplaced.Select(text => (text.Reference, text.Reason)));
+        Assert.Equal([("MAT 1:99", NormalizedVerses.VerseNotListed), ("MAT 99:1", NormalizedVerses.VerseNotListed),
+            ("XXA 1:1", NormalizedVerses.BookNotListed)], result.Unplaced.Select(text => (text.Reference, text.Reason)));
     }
 
     [Fact]
