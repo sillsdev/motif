@@ -32,7 +32,7 @@ $lines = [System.Collections.Generic.List[string]]::new()
 $failed = $true
 try {
     $traits = @(Get-ChildItem -LiteralPath $TestsRoot -Filter '*.cs' -File -Recurse |
-        # Judged below TestsRoot only: a checkout whose own path holds bin (Windows TEMP is <repo>/bin/t) is still scanned.
+        # Only the path below TestsRoot is judged: Windows TEMP is <repo>/bin/t.
         Where-Object { [IO.Path]::GetRelativePath($TestsRoot, $_.FullName) -notmatch '(^|[\\/])(obj|bin)[\\/]' } |
         ForEach-Object { Get-QuarantineTrait -Path $_.FullName -RelativeTo $repoRoot })
     # Reading no trait where the sources name one means the scan is blind, which must never look clean.

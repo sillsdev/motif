@@ -102,7 +102,7 @@ Assert-True ($calls.Count -eq 1) 'One issue must be asked about once.'
 
 # The script, with a fake gh on PATH answering from a body file and an exit code.
 $work = Join-Path ([IO.Path]::GetTempPath()) "quarantine-script-$([guid]::NewGuid().ToString('N'))"
-# The tests sit below a folder named bin, as on Windows where TEMP is <repo>/bin/t; the scan must still read them.
+# Tests below a bin folder, as on Windows (TEMP is <repo>/bin/t), must still be read.
 $testsDir = Join-Path $work 'bin/t/tests'
 New-Item -ItemType Directory -Path (Join-Path $work 'bin'), $testsDir | Out-Null
 try {
