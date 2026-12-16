@@ -12,9 +12,6 @@ public static class NativeCalls
     /// <summary>Opens a file read-write and returns its descriptor, or a negative number.</summary>
     public static int OpenDescriptor(string path) => open(path, 2);
 
-    /// <summary>Applies <c>flock</c> to a descriptor; returns the call's result.</summary>
-    public static int Flock(int descriptor, int operation) => flock(descriptor, operation);
-
     /// <summary>Closes a descriptor.</summary>
     public static void CloseDescriptor(int descriptor) => _ = close(descriptor);
 
@@ -26,9 +23,6 @@ public static class NativeCalls
 
     [DllImport("libc", SetLastError = true)]
     private static extern int open(string path, int flags);
-
-    [DllImport("libc", SetLastError = true)]
-    private static extern int flock(int fd, int operation);
 
     [DllImport("libc", SetLastError = true)]
     private static extern int close(int fd);
