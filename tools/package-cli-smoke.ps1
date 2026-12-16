@@ -42,6 +42,7 @@ foreach ($file in $icu[0].files) {
 }
 
 $env:MOTIF_WORKER_ROOT = Join-Path $WorkDirectory 'worker-root'
+$env:MOTIF_RUNNER_IDLE_SECONDS = '1'
 
 $version = (& $motif --version) -join ''
 if ($LASTEXITCODE -ne 0) { throw 'motif --version failed.' }
@@ -84,14 +85,22 @@ if ($LASTEXITCODE -ne 0) { throw 'motif baseline capture failed.' }
 $queued = (& $motif jobs list --json) -join "`n" | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or @($queued.jobs).Count -lt 1) { throw 'motif baseline capture did not queue a Worker job.' }
 $jobId = @($queued.jobs)[0].jobId
-$workerLog = Join-Path $WorkDirectory 'worker.log'
-& $worker --root $env:MOTIF_WORKER_ROOT --no-parser --idle-ms 1000 *> $workerLog
-if ($LASTEXITCODE -ne 0) { Get-Content -LiteralPath $workerLog; throw "The packaged Worker exited with $LASTEXITCODE." }
+# The capture started the shipped runner itself; it ends on its own after the idle time below.
+& $motif jobs wait $jobId --project $Project --wait-terminal --json | Out-Null
 $job = (& $motif jobs show $jobId --project $Project --json) -join "`n" | ConvertFrom-Json
-if ($job.status -ne 'completed') { Get-Content -LiteralPath $workerLog; throw "Worker job $jobId ended as $($job.status)." }
+if ($job.status -ne 'completed') { throw "Worker job $jobId ended as $($job.status)." }
 Write-Host "Worker job $jobId completed"
 & $motif texts list --project $Project --json | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'motif texts list could not read the captured Baseline from the extracted package.' }
 Write-Host 'LibLCM-backed read of the project succeeded'
+
+# The runner must be gone before the extracted folder is removed, or it holds that folder open.
+$runnerDeadline = [DateTime]::UtcNow.AddSeconds(60)
+do {
+    $left = @(Get-Process -Name 'SIL.Motif.Worker' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($extract, [System.StringComparison]::Ordinal) })
+    if ($left.Count -eq 0) { break }
+    Start-Sleep -Seconds 1
+} while ([DateTime]::UtcNow -lt $runnerDeadline)
+if ($left.Count -gt 0) { $left | ForEach-Object { $_.Kill($true) }; throw 'The packaged runner did not end within 60 s of its last job.' }
 
 Write-Host "CLI-only package smoke passed for $Archive" -ForegroundColor Green
