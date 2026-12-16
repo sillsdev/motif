@@ -70,7 +70,7 @@ public sealed class ReviewReportExpandedTests
     {
         Type[] types = [typeof(WordRow), typeof(TokenRow), typeof(CellRow), typeof(DiagnosticRow),
             typeof(FindingRow), typeof(EffectRow), typeof(EvidenceRow), typeof(ReadingRow),
-            typeof(ExpectationRow), typeof(SourceRow), typeof(SetRow), typeof(RuleWorkRow)];
+            typeof(ExpectationRow), typeof(SourceRow), typeof(SetRow)];
         foreach (var type in types)
         {
             var row = (ReviewRow)Create(type);
@@ -325,7 +325,6 @@ public sealed class ReviewReportExpandedTests
         if (type == typeof(FlagFacts)) return new WorkChange(null, 0, "test", WorkComparison.NotComparable, []);
         if (type == typeof(WorkChange)) return new WorkChange(null, 0, "test", WorkComparison.NotComparable, []);
         if (type == typeof(ReadingRow)) return new ReadingRow("test", Side.Before, IdentityState.Exact, [], true, [], []);
-        if (type == typeof(RuleWorkRow)) return new RuleWorkRow("rule", "id", "authored", null, "name", "paired", 25, null);
         var constructor = type.GetConstructors().Single();
         return constructor.Invoke(constructor.GetParameters().Select(p =>
             Nullable.GetUnderlyingType(p.ParameterType) is not null ||
