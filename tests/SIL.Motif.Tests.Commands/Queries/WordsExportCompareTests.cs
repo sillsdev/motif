@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
@@ -54,6 +55,8 @@ public sealed class WordsExportCompareTests : IDisposable
     {
         ["base"] = [Line("gain"), Line("lose", R("a")), Line("more", R("a")), Line("fewer", R("a"), R("b")), Line("swap", R("a")), Line("same", R("a"), R("b")), Line("none"), Line("retarget", R("a"))],
         ["now"] = [Line("gain", R("a")), Line("lose"), Line("more", R("a"), R("b")), Line("fewer", R("a")), Line("swap", R("c")), Line("same", R("b"), R("a")), Line("none"), Line("retarget", R("a@2"))],
+        ["base-more"] = [Line("mixed", R("a")), Line("fewer", R("a"), R("b"))],
+        ["now-more"] = [Line("mixed", R("b"), R("c")), Line("fewer", R("a"))],
         ["merge-before"] = [MergeLine("fa", "m1")],
         ["merge-after"] = [MergeLine("fb", "m1")],
     };
@@ -191,6 +194,164 @@ public sealed class WordsExportCompareTests : IDisposable
         var corpus = Corpus("merged");
         var export = Export(corpus, "merge-before");
         Assert.Equal(kind, Kinds(Ok(Run(corpus, "merge-after", "export:" + export, signature: signature)))["merged"]);
+    }
+
+    private string Declared(string name, params string[] lines)
+    {
+        var path = Path.Combine(_folder, name);
+        File.WriteAllLines(path, lines);
+        return path;
+    }
+
+    private CommandOutcome<JsonObject> Judge(string corpus, string vs, string? loss = null, string? changed = null, string? gold = null, string at = "now") =>
+        WordsSubject.Run(new SubjectQueryRequest(null, "words", "file:" + Grammar(at), null, null, null, null, 0, null, 2, null, null, null,
+            false, false, "corpus:" + corpus, vs, null, false, null, null, ExpectLoss: loss, ExpectChanged: changed, ExpectGoldDoubled: gold), null, default, Engine);
+
+    [Fact]
+    public void AnUndeclaredLostWordIsNamedAndTheExpectationsAreNotMet()
+    {
+        var corpus = Corpus("lose", "same");
+        var export = Export(corpus, "base");
+        var block = Ok(Judge(corpus, "export:" + export, loss: Declared("empty.txt")))["expectations"]!.AsObject();
+        Assert.False(block["met"]!.GetValue<bool>());
+        Assert.Equal(1, block["undeclared"]!.GetValue<long>());
+        Assert.Equal(1, block["lost"]!["words"]!.GetValue<int>());
+        Assert.Equal(0, block["lost"]!["declared"]!.GetValue<int>());
+        var word = Assert.Single(block["undeclaredWords"]!.AsArray())!.AsObject();
+        Assert.Equal("lose", word["form"]!.GetValue<string>());
+        Assert.Equal("lost", word["changeKind"]!.GetValue<string>());
+        Assert.Equal(1, word["tokens"]!.GetValue<long>());
+    }
+
+    [Fact]
+    public void EveryChangeDeclaredMeetsTheExpectationsAndTheCountsCoverTheWholeReadBeyondItsPage()
+    {
+        var corpus = Corpus(Words);
+        var export = Export(corpus, "base");
+        var answer = Ok(Judge(corpus, "export:" + export, loss: Declared("loss.txt", "lose"),
+            changed: Declared("changed.txt", "swap", "fewer", "retarget", "same"),
+            gold: Declared("gold.txt", "more\tthe new second reading is meant")));
+        var block = answer["expectations"]!.AsObject();
+        Assert.True(block["met"]!.GetValue<bool>());
+        Assert.Equal(0, block["undeclared"]!.GetValue<long>());
+        Assert.Equal(1, block["lost"]!["words"]!.GetValue<int>());
+        Assert.Equal(3, block["changed"]!["words"]!.GetValue<int>());
+        Assert.Equal(1, block["gained"]!.GetValue<long>());
+        Assert.Equal(1, block["doubled"]!["words"]!.GetValue<int>());
+        Assert.Equal(["same"], block["changed"]!["declaredUnchangedWords"]!.AsArray().Select(item => item!.GetValue<string>()));
+        Assert.Equal(1, block["changed"]!["declaredUnchanged"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void ThreeDeclaredChangesAndOneUndeclaredNameOnlyTheUndeclaredOne()
+    {
+        var corpus = Corpus(Words);
+        var export = Export(corpus, "base");
+        var block = Ok(Judge(corpus, "export:" + export, loss: Declared("loss.txt", "lose"), changed: Declared("changed.txt", "swap", "fewer"),
+            gold: Declared("gold.txt", "more\treason")))["expectations"]!.AsObject();
+        Assert.False(block["met"]!.GetValue<bool>());
+        Assert.Equal("retarget", Assert.Single(block["undeclaredWords"]!.AsArray())!["form"]!.GetValue<string>());
+        Assert.Equal(1, block["changed"]!["undeclared"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void AnUndeclaredGainDoesNotFailTheExpectationsButAnUndeclaredReadingsChangeDoes()
+    {
+        var corpus = Corpus("gain", "swap");
+        var export = Export(corpus, "base");
+        var gained = Ok(Judge(corpus, "export:" + export, changed: Declared("c.txt", "swap")))["expectations"]!.AsObject();
+        Assert.True(gained["met"]!.GetValue<bool>());
+        Assert.Equal(1, gained["gained"]!.GetValue<long>());
+        var swapped = Ok(Judge(corpus, "export:" + export, changed: Declared("empty.txt")))["expectations"]!.AsObject();
+        Assert.False(swapped["met"]!.GetValue<bool>());
+        Assert.Equal("swap", Assert.Single(swapped["undeclaredWords"]!.AsArray())!["form"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("mixed", "more-readings")]
+    [InlineData("fewer", "fewer-readings")]
+    public void AnUndeclaredMoreOrFewerReadingsMakesTheExpectationsNotMet(string word, string kind)
+    {
+        var corpus = Corpus(word, "mixed", "fewer");
+        var export = Export(corpus, "base-more");
+        var all = Ok(Judge(corpus, "export:" + export, changed: Declared("empty.txt"), at: "now-more"))["expectations"]!.AsObject();
+        Assert.False(all["met"]!.GetValue<bool>());
+        Assert.Equal(2, all["changed"]!["undeclared"]!.GetValue<int>());
+        var one = Ok(Judge(corpus, "export:" + export, changed: Declared("one.txt", word == "mixed" ? "fewer" : "mixed"), at: "now-more"))["expectations"]!.AsObject();
+        Assert.False(one["met"]!.GetValue<bool>());
+        var named = Assert.Single(one["undeclaredWords"]!.AsArray())!.AsObject();
+        Assert.Equal(word, named["form"]!.GetValue<string>());
+        Assert.Equal(kind, named["changeKind"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void ADeclaredSpellingMatchesWhetherItIsPrecomposedOrDecomposed()
+    {
+        var corpus = Corpus("lose", "same");
+        var export = Export(corpus, "base");
+        var asked = Judge(corpus, "export:" + export, loss: Declared("nfd.txt", "lose".Normalize(System.Text.NormalizationForm.FormD)));
+        Assert.True(Ok(asked)["expectations"]!["met"]!.GetValue<bool>());
+        Assert.Equal(DeclaredReadingChanges.Key("\u00e9"), DeclaredReadingChanges.Key("e\u0301"));
+        var declared = DeclaredReadingChanges.Read(Declared("c.txt", "e\u0301te\u0301"), null, null).Declared;
+        Assert.True(declared!.Judge([("\u00e9t\u00e9", 3L, "lost")])["met"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public void AReadWithoutExpectationsHasNoBlock()
+    {
+        var corpus = Corpus("lose", "same");
+        var export = Export(corpus, "base");
+        Assert.Null(Ok(Run(corpus, "now", "export:" + export))["expectations"]);
+    }
+
+    [Fact]
+    public void ExpectationsWorkAgainstALiveGrammarLikeAnExport()
+    {
+        var corpus = Corpus(Words);
+        var live = Ok(Judge(corpus, "file:" + Grammar("base"), loss: Declared("loss.txt", "lose")))["expectations"]!.AsObject();
+        var export = Ok(Judge(corpus, "export:" + Export(corpus, "base"), loss: Declared("loss.txt", "lose")))["expectations"]!.AsObject();
+        Assert.Equal(live.ToJsonString(), export.ToJsonString());
+    }
+
+    [Fact]
+    public void ExpectationsWithoutVsAreRefusedAndNameTheFlag()
+    {
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", "file:x", ExpectLoss: Declared("l.txt", "a")));
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("expect-loss", outcome.Refusal!.Facts["argument"]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void ABlankExpectationFileIsRefusedForEachFlag(string blank)
+    {
+        foreach (var request in new[]
+        {
+            new SubjectQueryRequest(null, "words", "file:x", Vs: "baseline", ExpectLoss: blank),
+            new SubjectQueryRequest(null, "words", "file:x", Vs: "baseline", ExpectChanged: blank),
+            new SubjectQueryRequest(null, "words", "file:x", Vs: "baseline", ExpectGoldDoubled: blank),
+        })
+        {
+            var outcome = SubjectQueryCommand.Run(request);
+            Assert.False(outcome.Succeeded);
+            Assert.StartsWith("expect-", outcome.Refusal!.Facts["argument"]);
+            Assert.Contains("blank", outcome.Refusal.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("where")]
+    [InlineData("sample")]
+    [InlineData("fold-case")]
+    public void ExpectationsOnANarrowedReadAreRefused(string narrowing)
+    {
+        var request = new SubjectQueryRequest(null, "words", "file:x", Vs: "baseline", ExpectLoss: Declared("l.txt", "a"),
+            Where: narrowing == "where" ? "tokens > 1" : null, Sample: narrowing == "sample" ? "5" : null, FoldCase: narrowing == "fold-case");
+        var outcome = SubjectQueryCommand.Run(request);
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(narrowing, outcome.Refusal!.Facts["argument"]);
+        Assert.Contains("whole word list", outcome.Refusal.Message);
     }
 
     private string Edited(string source, Func<string[], string[]> edit)

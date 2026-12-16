@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Cli;
 
@@ -15,7 +16,7 @@ internal static class SubjectQueryCli
 {
     private static readonly string[] Names =
     [
-        "project", "at", "vs", "in", "where", "select", "group", "having", "examples", "sort", "limit", "cursor", "out", "format", "force", "fold-case", "twin", "no-wait", "sample", "signature", "pair", "x", "with", "max-x", "segments", "split-hyphens", "affected", "budget-ms", "batch", "schema", "json",
+        "project", "at", "vs", "in", "where", "select", "group", "having", "examples", "sort", "limit", "cursor", "out", "format", "force", "fold-case", "twin", "no-wait", "sample", "signature", "pair", "x", "with", "max-x", "segments", "split-hyphens", "affected", "budget-ms", "expect-loss", "expect-changed", "expect-gold-doubled", "batch", "schema", "json",
     ];
 
     /// <summary>Whether <paramref name="positionals"/> name a subject this reader serves.</summary>
@@ -52,10 +53,22 @@ internal static class SubjectQueryCli
             flags.GetValueOrDefault("in"), flags.GetValueOrDefault("vs"),
             flags.TryGetValue("twin", out var twin) ? twin.Split('\n', StringSplitOptions.RemoveEmptyEntries) : null, flags.ContainsKey("no-wait"), flags.GetValueOrDefault("sample"), flags.GetValueOrDefault("signature"),
             flags.GetValueOrDefault("pair"), flags.GetValueOrDefault("x"), flags.GetValueOrDefault("with"), flags.ContainsKey("max-x") ? maxX : null,
-            flags.GetValueOrDefault("segments"), flags.ContainsKey("split-hyphens"), flags.ContainsKey("affected"), budgetMs);
+            flags.GetValueOrDefault("segments"), flags.ContainsKey("split-hyphens"), flags.ContainsKey("affected"), budgetMs,
+            flags.GetValueOrDefault("expect-loss"), flags.GetValueOrDefault("expect-changed"), flags.GetValueOrDefault("expect-gold-doubled"));
         var outcome = SubjectQueryCommand.Run(request, cancellationToken);
-        if (asJson || !outcome.Succeeded || outcome.Value!["manifests"] is not null) return CommandTextRenderer.Render(outcome, asJson);
-        return new CommandResult(0, RenderText(outcome.Value!, flags, positionals));
+        return Finish(outcome, asJson, flags, positionals);
+    }
+
+    /// <summary>The answer rendered whole; the exit code is 6, the Trial's loss code, when the answer holds an <c>expectations</c> block that is not met.</summary>
+    internal static CommandResult Finish(CommandOutcome<JsonObject> outcome, bool asJson, IReadOnlyDictionary<string, string> flags, IReadOnlyList<string> positionals)
+    {
+        var exit = outcome.Succeeded && outcome.Value!["expectations"]?["met"]?.GetValue<bool>() == false ? FailureEnvelope.TrialLossExitCode : 0;
+        if (asJson || !outcome.Succeeded || outcome.Value!["manifests"] is not null)
+        {
+            var rendered = CommandTextRenderer.Render(outcome, asJson);
+            return exit != 0 && rendered.ExitCode == 0 ? rendered with { ExitCode = exit } : rendered;
+        }
+        return new CommandResult(exit, RenderText(outcome.Value!, flags, positionals));
     }
 
     // One JSON object per input line, one JSON line out, all answered from a single open of the state.
@@ -83,6 +96,12 @@ internal static class SubjectQueryCli
             foreach (var warning in warnings) text.Append("# warning: ").Append(warning!.GetValue<string>()).Append('\n');
         if (answer["out"] is JsonObject receipt)
             text.Append(CultureInfo.InvariantCulture, $"# wrote {receipt["rows"]} of {answer["total"]} rows to {receipt["path"]} ({receipt["format"]}) {receipt["sha256"]}\n");
+        if (answer["expectations"] is JsonObject expectations)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"# expectations: {(expectations["met"]!.GetValue<bool>() ? "met" : "not met")}, {expectations["undeclared"]} undeclared of lost {expectations["lost"]!["words"]}, changed {expectations["changed"]!["words"]}, doubled {expectations["doubled"]!["words"]}\n");
+            foreach (var word in expectations["undeclaredWords"] as JsonArray ?? [])
+                text.Append(CultureInfo.InvariantCulture, $"# undeclared {word!["changeKind"]}: {word["form"]} ({word["tokens"]} tokens)\n");
+        }
         var items = (answer["rows"] ?? answer["groups"]) as JsonArray;
         if (items is { Count: > 0 })
         {

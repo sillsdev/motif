@@ -45,6 +45,20 @@ public static class SubjectQueryCommand
             return Refuse(request.Subject, $"--signature is {string.Join(" or ", SIL.Motif.Contract.Query.Readings.SignatureForms.Names)}, not {request.Signature}.", "signature");
         if (request.Signature is not null && request.Vs is null)
             return Refuse(request.Subject, "--signature names what --vs compares readings by, so it needs --vs.", "signature");
+        var expectFlag = request.ExpectLoss is not null ? "expect-loss" : request.ExpectChanged is not null ? "expect-changed" : request.ExpectGoldDoubled is not null ? "expect-gold-doubled" : null;
+        if (expectFlag is not null && !isWords)
+            return Refuse(request.Subject, $"--expect-loss, --expect-changed and --expect-gold-doubled are read by words only, not by {request.Subject}.", expectFlag);
+        if (expectFlag is not null && request.Vs is null)
+            return Refuse(request.Subject, $"--{expectFlag} judges the change from --vs to --at, so it needs --vs.", expectFlag);
+        var blankExpect = new[] { ("expect-loss", request.ExpectLoss), ("expect-changed", request.ExpectChanged), ("expect-gold-doubled", request.ExpectGoldDoubled) }
+            .FirstOrDefault(flag => flag.Item2 is not null && string.IsNullOrWhiteSpace(flag.Item2));
+        if (blankExpect.Item1 is not null)
+            return Refuse(request.Subject, $"--{blankExpect.Item1} names a file; the value is blank.", blankExpect.Item1);
+        if (expectFlag is not null && (!string.IsNullOrWhiteSpace(request.Where) || request.Sample is not null || request.FoldCase))
+            return Refuse(request.Subject, "--expect-loss, --expect-changed and --expect-gold-doubled need the whole word list: drop --where, --sample and --fold-case, so a narrowed read cannot pass.",
+                !string.IsNullOrWhiteSpace(request.Where) ? "where" : request.Sample is not null ? "sample" : "fold-case");
+        if (expectFlag is not null && request.Pair is not null)
+            return Refuse(request.Subject, $"--{expectFlag} judges words, and --pair reads pairs of them.", expectFlag);
         var pairFlag = request.X is not null ? "x" : request.With is not null ? "with" : request.MaxX is not null ? "max-x"
             : request.Segments is not null ? "segments" : request.SplitHyphens ? "split-hyphens" : null;
         if (request.Pair is not null && !isWords)

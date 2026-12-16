@@ -1,0 +1,127 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using SIL.Motif.Commands.Assess;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Review;
+
+namespace SIL.Motif.Commands.Review;
+
+/// <summary>
+/// The words an author declares will lose, change or gain a second reading, read from the files of <c>--expect-loss</c>, <c>--expect-changed</c>
+/// and <c>--expect-gold-doubled</c>, and the judgement of a whole-corpus read against them. <c>motif trial</c> and <c>query words --vs</c> both read the files here.
+/// </summary>
+public sealed class DeclaredReadingChanges
+{
+    /// <summary>How many undeclared words and unchanged declared words the block lists.</summary>
+    public const int Listed = 20;
+
+    private readonly HashSet<string> _lost;
+    private readonly HashSet<string> _changed;
+    private readonly HashSet<string> _doubled;
+
+    private DeclaredReadingChanges(IEnumerable<string> lost, IEnumerable<string> changed, IEnumerable<string> doubled)
+    {
+        _lost = [.. lost.Select(Key)];
+        _changed = [.. changed.Select(Key)];
+        _doubled = [.. doubled.Select(Key)];
+    }
+
+    /// <summary>The key a word is matched by: its NFD form, so a precomposed and a decomposed spelling are one word.</summary>
+    public static string Key(string word) => word.Normalize(NormalizationForm.FormD);
+
+    /// <summary>The words of a word-list file (<c>--expect-loss</c>, <c>--expect-changed</c>, <c>--expect-capped</c>, <c>--expect-gain</c>); an empty file declares nothing.</summary>
+    public static CommandOutcome<IReadOnlyList<string>> ReadWordList(string? file) => WordListFile.ResolveExpectation(file);
+
+    /// <summary>The lines of an <c>--expect-gold-doubled</c> file (<c>word</c> TAB <c>reason</c>), or the message of what is wrong with it.</summary>
+    public static (IReadOnlyList<string>? Lines, string? Problem) ReadGoldDoubled(string? file)
+    {
+        if (file is null or "true" or "" || !File.Exists(file))
+            return (null, "--expect-gold-doubled names a file of word<TAB>reason lines that exists.");
+        var lines = File.ReadAllLines(file);
+        return CompetingParse.ParseWaivers(lines).Error is { } problem ? (null, problem) : (lines, null);
+    }
+
+    /// <summary>Reads the three files; each is optional. The refusal message names the flag whose file is wrong.</summary>
+    public static (DeclaredReadingChanges? Declared, string? Problem, Refusal? Refusal) Read(string? lossFile, string? changedFile, string? goldDoubledFile)
+    {
+        IReadOnlyList<string> losses = [], changed = [], doubled = [];
+        if (lossFile is not null)
+        {
+            var read = ReadWordList(lossFile);
+            if (!read.Succeeded) return (null, null, read.Refusal);
+            losses = read.Value!;
+        }
+        if (changedFile is not null)
+        {
+            var read = ReadWordList(changedFile);
+            if (!read.Succeeded) return (null, null, read.Refusal);
+            changed = read.Value!;
+        }
+        if (goldDoubledFile is not null)
+        {
+            var (lines, problem) = ReadGoldDoubled(goldDoubledFile);
+            if (lines is null) return (null, problem, null);
+            doubled = [.. CompetingParse.ParseWaivers(lines).Waivers.Select(waiver => waiver.Word)];
+        }
+        return (new DeclaredReadingChanges(losses, changed, doubled), null, null);
+    }
+
+    /// <summary>Whether a kind changes a parsed word's readings short of losing or doubling it.</summary>
+    private static bool IsChanged(string kind) => kind is BaselineSet.ReadingsChanged or BaselineSet.MoreReadings or BaselineSet.FewerReadings
+        or BaselineSet.MsaRetarget or BaselineSet.FeaturesChanged;
+
+    /// <summary>
+    /// The <c>expectations</c> block for the rows of a whole read: per class that needs declaring (<c>lost</c>, <c>changed</c> meaning any other change to a word that parsed before, <c>doubled</c>) how many words changed, how many are declared,
+    /// the declared words that did not change, and the first <see cref="Listed"/> undeclared words with their tokens. <c>met</c> is true when none is undeclared.
+    /// </summary>
+    /// <param name="rows">Each word's spelling, its tokens and its <see cref="BaselineSet"/> change kind.</param>
+    public JsonObject Judge(IEnumerable<(string Form, long Tokens, string Kind)> rows)
+    {
+        var classes = new (string Name, Func<string, bool> Is, HashSet<string> Declared)[]
+        {
+            ("lost", kind => kind == BaselineSet.Lost, _lost),
+            ("changed", IsChanged, _changed),
+            ("doubled", kind => kind == BaselineSet.Doubled, _doubled),
+        };
+        var seen = new Dictionary<string, List<(string Form, long Tokens, string Kind)>>(StringComparer.Ordinal);
+        foreach (var name in classes.Select(item => item.Name)) seen[name] = [];
+        long unjudged = 0, gained = 0;
+        foreach (var row in rows)
+        {
+            var matched = false;
+            foreach (var (name, isClass, _) in classes)
+                if (isClass(row.Kind)) { seen[name].Add(row); matched = true; }
+            if (matched) continue;
+            if (row.Kind is BaselineSet.Unknown or BaselineSet.Unpaired) unjudged++;
+            else if (row.Kind == BaselineSet.Gained) gained++;
+        }
+        var block = new JsonObject();
+        var undeclared = new List<(string Form, long Tokens, string Kind)>();
+        long undeclaredCount = 0;
+        foreach (var (name, _, declared) in classes)
+        {
+            var changedWords = seen[name];
+            var changedKeys = changedWords.Select(row => Key(row.Form)).ToHashSet(StringComparer.Ordinal);
+            var loose = changedWords.Where(row => !declared.Contains(Key(row.Form))).ToList();
+            var unchanged = declared.Where(key => !changedKeys.Contains(key)).Order(StringComparer.Ordinal).ToList();
+            undeclaredCount += loose.Count;
+            undeclared.AddRange(loose.Select(row => (row.Form, row.Tokens, row.Kind)));
+            block[name] = new JsonObject
+            {
+                ["words"] = changedWords.Count,
+                ["declared"] = changedWords.Count - loose.Count,
+                ["undeclared"] = loose.Count,
+                ["declaredUnchanged"] = unchanged.Count,
+                ["declaredUnchangedWords"] = new JsonArray([.. unchanged.Take(Listed).Select(word => (JsonNode)word)]),
+            };
+        }
+        block["undeclaredWords"] = new JsonArray([.. undeclared.OrderByDescending(row => row.Tokens).ThenBy(row => row.Form, StringComparer.Ordinal).Take(Listed)
+            .Select(row => (JsonNode)new JsonObject { ["form"] = row.Form, ["tokens"] = row.Tokens, ["changeKind"] = row.Kind })]);
+        block["undeclared"] = undeclaredCount;
+        block["unjudged"] = unjudged;
+        block["gained"] = gained;
+        block["met"] = undeclaredCount == 0;
+        return block;
+    }
+}
