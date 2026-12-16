@@ -412,7 +412,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             new ListNotebookRecordTypesRequest(_projectPath, ProductVersion));
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
-        var recordType = Assert.Single(result.Value!.RecordTypes);
+        var recordType = Assert.Single(result.Value!.RecordTypes, item => item.Name == "Motif human judgment");
         Assert.Equal(_recordTypeId.Value, recordType.Id);
         Assert.Equal("Motif human judgment", recordType.Name);
     }

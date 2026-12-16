@@ -110,7 +110,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
 
         var recordType = Assert.Single(ParsimonyCommands.ListNotebookRecordTypes(
             new ListNotebookRecordTypesRequest(projectPath, ProductVersion))
-            .Value!.RecordTypes);
+            .Value!.RecordTypes, item => item.Name == JudgmentRecordTypeName);
         var currentBaseline = CurrentBaselineQuery.Query(new CurrentBaselineRequest(projectPath));
         Assert.True(currentBaseline.Succeeded, currentBaseline.Refusal?.Message);
         Assert.Equal(report.Inputs.BaselineToken, currentBaseline.Value!.Token);
@@ -233,12 +233,15 @@ internal static class ParsimonyMeasureDispositionAcceptance
         _ => throw new ArgumentOutOfRangeException(nameof(value)),
     };
 
+    private const string JudgmentRecordTypeName = "Motif human judgment";
+
     private static void EnsureNotebookRecordType(string projectPath)
     {
         var loader = new FwDataProjectLoader();
         using var cache = loader.LoadCache(projectPath);
         var notebook = cache.LangProject.ResearchNotebookOA;
-        if (notebook.RecTypesOA?.PossibilitiesOS.Count > 0) return;
+        if (notebook.RecTypesOA?.PossibilitiesOS.Any(item => item.Name.AvailableWritingSystemIds.Any(ws =>
+                item.Name.get_String(ws).Text == JudgmentRecordTypeName)) == true) return;
 
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -248,7 +251,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
             var recordType = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
             recordTypes.PossibilitiesOS.Add(recordType);
             recordType.Name.set_String(cache.DefaultAnalWs,
-                TsStringUtils.MakeString("Motif human judgment", cache.DefaultAnalWs));
+                TsStringUtils.MakeString(JudgmentRecordTypeName, cache.DefaultAnalWs));
         });
         loader.Save(cache);
     }
