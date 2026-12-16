@@ -89,33 +89,38 @@ public sealed class PanGlossSlotHolderTests : IDisposable
         Assert.False(File.Exists(RecordPath));
     }
 
-    [Fact]
-    public void AFailedDeleteIsReportedAndLeavesNoRecordThatNamesAHolder()
+    [RequiresUnixFact]
+    public void AFailedDeleteIsReportedAndNoRecordNamesAHolder()
     {
-        if (!SIL.Motif.Host.Platform.HostPlatform.IsUnix || Environment.UserName == "root") return;
-        var folder = Directory.CreateDirectory(Path.Combine(_directory, "locked"));
-        var path = Path.Combine(folder.FullName, "slots.holder");
-        Holder(pid: 4242).Write(path);
-        File.SetUnixFileMode(folder.FullName, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        // A directory in the record's place cannot be deleted by any user, so the failure is the same as root and not.
+        Directory.CreateDirectory(RecordPath);
         var reports = new List<string>();
-        try
-        {
-            PanGlossSlotHolder.Delete(path, pid: 4242, reports.Add);
-        }
-        finally
-        {
-            File.SetUnixFileMode(folder.FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+
+        PanGlossSlotHolder.Delete(RecordPath, pid: 4242, reports.Add);
 
         Assert.Single(reports);
         Assert.Contains("not deleted", reports[0]);
-        Assert.Null(PanGlossSlotHolder.Read(path, includeStale: true));
+        Assert.Null(PanGlossSlotHolder.Read(RecordPath, includeStale: true));
+    }
+
+    [RequiresWindowsFact]
+    public void ADeleteBlockedByAnotherHandleIsReportedAndEmptiesTheRecord()
+    {
+        Holder(pid: 4242).Write(RecordPath);
+        using var blocker = new FileStream(RecordPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var reports = new List<string>();
+
+        PanGlossSlotHolder.Delete(RecordPath, pid: 4242, reports.Add);
+
+        Assert.Single(reports);
+        Assert.Contains("emptied instead", reports[0]);
+        Assert.Null(PanGlossSlotHolder.Read(RecordPath, includeStale: true));
     }
 
     [Fact]
     public async Task ASettledJobHasAlreadyDeletedItsRecordAndFreedItsSlotsForTheNextQueue()
     {
-        // The cleanup after a job used to run beside the caller, so a second queue could still find the slots taken.
+        // A caller that sees its job settle must find the record gone and the slots free.
         for (var round = 0; round < 50; round++)
         {
             var (names, recordPath) = NewNames();

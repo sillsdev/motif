@@ -240,8 +240,12 @@ public sealed class MachinePanGlossQueue : IDisposable
                 // The record goes before the slots do, so a successor's record is never the one removed.
                 if (lane.RecordsHolder)
                     PanGlossSlotHolder.Delete(_holderPath, Environment.ProcessId, line => NotifyWarning(line, job.Output));
-                lease.Dispose();
-                linked.Dispose();
+                try { lease.Dispose(); }
+                catch (Exception exception)
+                {
+                    NotifyWarning("PanGloss slots not released cleanly: " + exception.Message, job.Output);
+                }
+                finally { linked.Dispose(); }
             }
             finally
             {
@@ -326,6 +330,12 @@ public sealed class MachinePanGlossQueue : IDisposable
 
     private static void NotifyWarning(string line, object? output)
     {
+        // With no invocation scope the notice would go to bare standard error, so the trace takes it instead.
+        if (output is null)
+        {
+            System.Diagnostics.Trace.TraceWarning(line);
+            return;
+        }
         using var scope = InvocationOutput.Reinstate(output);
         try
         {
