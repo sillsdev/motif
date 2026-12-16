@@ -13,10 +13,13 @@ internal static class BusyRetry
     /// <summary>The waits between attempts; a test puts a short list in force for one scope.</summary>
     internal static readonly TestHook<int[]> BackoffMilliseconds = new();
 
+    /// <summary>The waits in force for this flow: the scope's list, else the shipped one.</summary>
+    internal static int[] Backoff => BackoffMilliseconds.Value ?? DefaultBackoffMilliseconds;
+
     /// <summary>Runs <paramref name="work"/>, retrying only when a BUSY or LOCKED is in the exception chain.</summary>
     internal static void Run(Action work)
     {
-        var backoff = BackoffMilliseconds.Value ?? DefaultBackoffMilliseconds;
+        var backoff = Backoff;
         for (var attempt = 0; ; attempt++)
         {
             try { work(); return; }
