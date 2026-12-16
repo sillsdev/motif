@@ -45,7 +45,7 @@ namespace SIL.Motif.Contract.Requests;
 /// For <c>affected</c>: the whole time the set may take, in milliseconds, over the slot wait, both screens and the row read; null takes the project's <c>[parser] affected-budget-ms</c>, then 30 minutes. Past it the set is the whole corpus, labelled <c>screen-unavailable:budget</c> or <c>screen-unavailable:budget-slots</c>.
 /// </param>
 /// <param name="ExpectLoss">For <c>words</c> with <c>--vs</c>: a file of the words meant to lose every reading, read as <c>motif trial --expect-loss</c> reads it.</param>
-/// <param name="ExpectChanged">For <c>words</c> with <c>--vs</c>: a file of the words whose readings are meant to be swapped for others (<c>readings-changed</c>).</param>
+/// <param name="ExpectChanged">For <c>words</c> with <c>--vs</c>: a file of the words whose readings are meant to change: any change to a word that parsed before except a loss or a second reading.</param>
 /// <param name="ExpectGoldDoubled">For <c>words</c> with <c>--vs</c>: a file of word, tab, reason lines for the words meant to gain a second reading, read as <c>motif trial --expect-gold-doubled</c> reads it.</param>
 public sealed record SubjectQueryRequest(
     string? ProjectPath,

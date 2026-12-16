@@ -67,11 +67,12 @@ public sealed class DeclaredReadingChanges
         return (new DeclaredReadingChanges(losses, changed, doubled), null, null);
     }
 
-    /// <summary>Whether a change kind swaps a word's readings for others.</summary>
-    private static bool IsChanged(string kind) => kind == BaselineSet.ReadingsChanged;
+    /// <summary>Whether a kind changes a parsed word's readings short of losing or doubling it.</summary>
+    private static bool IsChanged(string kind) => kind is BaselineSet.ReadingsChanged or BaselineSet.MoreReadings or BaselineSet.FewerReadings
+        or BaselineSet.MsaRetarget or BaselineSet.FeaturesChanged;
 
     /// <summary>
-    /// The <c>expectations</c> block for the rows of a whole read: per class that needs declaring (<c>lost</c>, <c>changed</c> meaning <c>readings-changed</c>, <c>doubled</c>) how many words changed, how many are declared,
+    /// The <c>expectations</c> block for the rows of a whole read: per class that needs declaring (<c>lost</c>, <c>changed</c> meaning any other change to a word that parsed before, <c>doubled</c>) how many words changed, how many are declared,
     /// the declared words that did not change, and the first <see cref="Listed"/> undeclared words with their tokens. <c>met</c> is true when none is undeclared.
     /// </summary>
     /// <param name="rows">Each word's spelling, its tokens and its <see cref="BaselineSet"/> change kind.</param>
@@ -85,7 +86,7 @@ public sealed class DeclaredReadingChanges
         };
         var seen = new Dictionary<string, List<(string Form, long Tokens, string Kind)>>(StringComparer.Ordinal);
         foreach (var name in classes.Select(item => item.Name)) seen[name] = [];
-        long unjudged = 0, gained = 0, otherChanged = 0;
+        long unjudged = 0, gained = 0;
         foreach (var row in rows)
         {
             var matched = false;
@@ -94,7 +95,6 @@ public sealed class DeclaredReadingChanges
             if (matched) continue;
             if (row.Kind is BaselineSet.Unknown or BaselineSet.Unpaired) unjudged++;
             else if (row.Kind == BaselineSet.Gained) gained++;
-            else if (row.Kind != BaselineSet.Same) otherChanged++;
         }
         var block = new JsonObject();
         var undeclared = new List<(string Form, long Tokens, string Kind)>();
@@ -121,7 +121,6 @@ public sealed class DeclaredReadingChanges
         block["undeclared"] = undeclaredCount;
         block["unjudged"] = unjudged;
         block["gained"] = gained;
-        block["otherChanged"] = otherChanged;
         block["met"] = undeclaredCount == 0;
         return block;
     }

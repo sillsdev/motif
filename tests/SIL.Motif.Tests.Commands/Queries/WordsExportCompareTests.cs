@@ -55,6 +55,8 @@ public sealed class WordsExportCompareTests : IDisposable
     {
         ["base"] = [Line("gain"), Line("lose", R("a")), Line("more", R("a")), Line("fewer", R("a"), R("b")), Line("swap", R("a")), Line("same", R("a"), R("b")), Line("none"), Line("retarget", R("a"))],
         ["now"] = [Line("gain", R("a")), Line("lose"), Line("more", R("a"), R("b")), Line("fewer", R("a")), Line("swap", R("c")), Line("same", R("b"), R("a")), Line("none"), Line("retarget", R("a@2"))],
+        ["base-more"] = [Line("mixed", R("a")), Line("fewer", R("a"), R("b"))],
+        ["now-more"] = [Line("mixed", R("b"), R("c")), Line("fewer", R("a"))],
         ["merge-before"] = [MergeLine("fa", "m1")],
         ["merge-after"] = [MergeLine("fb", "m1")],
     };
@@ -227,15 +229,14 @@ public sealed class WordsExportCompareTests : IDisposable
         var corpus = Corpus(Words);
         var export = Export(corpus, "base");
         var answer = Ok(Judge(corpus, "export:" + export, loss: Declared("loss.txt", "lose"),
-            changed: Declared("changed.txt", "swap", "same"),
+            changed: Declared("changed.txt", "swap", "fewer", "retarget", "same"),
             gold: Declared("gold.txt", "more\tthe new second reading is meant")));
         var block = answer["expectations"]!.AsObject();
         Assert.True(block["met"]!.GetValue<bool>());
         Assert.Equal(0, block["undeclared"]!.GetValue<long>());
         Assert.Equal(1, block["lost"]!["words"]!.GetValue<int>());
-        Assert.Equal(1, block["changed"]!["words"]!.GetValue<int>());
+        Assert.Equal(3, block["changed"]!["words"]!.GetValue<int>());
         Assert.Equal(1, block["gained"]!.GetValue<long>());
-        Assert.Equal(2, block["otherChanged"]!.GetValue<long>());
         Assert.Equal(1, block["doubled"]!["words"]!.GetValue<int>());
         Assert.Equal(["same"], block["changed"]!["declaredUnchangedWords"]!.AsArray().Select(item => item!.GetValue<string>()));
         Assert.Equal(1, block["changed"]!["declaredUnchanged"]!.GetValue<int>());
@@ -246,10 +247,10 @@ public sealed class WordsExportCompareTests : IDisposable
     {
         var corpus = Corpus(Words);
         var export = Export(corpus, "base");
-        var block = Ok(Judge(corpus, "export:" + export, loss: Declared("loss.txt", "lose"), changed: Declared("changed.txt"),
+        var block = Ok(Judge(corpus, "export:" + export, loss: Declared("loss.txt", "lose"), changed: Declared("changed.txt", "swap", "fewer"),
             gold: Declared("gold.txt", "more\treason")))["expectations"]!.AsObject();
         Assert.False(block["met"]!.GetValue<bool>());
-        Assert.Equal("swap", Assert.Single(block["undeclaredWords"]!.AsArray())!["form"]!.GetValue<string>());
+        Assert.Equal("retarget", Assert.Single(block["undeclaredWords"]!.AsArray())!["form"]!.GetValue<string>());
         Assert.Equal(1, block["changed"]!["undeclared"]!.GetValue<int>());
     }
 
@@ -264,6 +265,23 @@ public sealed class WordsExportCompareTests : IDisposable
         var swapped = Ok(Judge(corpus, "export:" + export, changed: Declared("empty.txt")))["expectations"]!.AsObject();
         Assert.False(swapped["met"]!.GetValue<bool>());
         Assert.Equal("swap", Assert.Single(swapped["undeclaredWords"]!.AsArray())!["form"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("mixed", "more-readings")]
+    [InlineData("fewer", "fewer-readings")]
+    public void AnUndeclaredMoreOrFewerReadingsMakesTheExpectationsNotMet(string word, string kind)
+    {
+        var corpus = Corpus(word, "mixed", "fewer");
+        var export = Export(corpus, "base-more");
+        var all = Ok(Judge(corpus, "export:" + export, changed: Declared("empty.txt"), at: "now-more"))["expectations"]!.AsObject();
+        Assert.False(all["met"]!.GetValue<bool>());
+        Assert.Equal(2, all["changed"]!["undeclared"]!.GetValue<int>());
+        var one = Ok(Judge(corpus, "export:" + export, changed: Declared("one.txt", word == "mixed" ? "fewer" : "mixed"), at: "now-more"))["expectations"]!.AsObject();
+        Assert.False(one["met"]!.GetValue<bool>());
+        var named = Assert.Single(one["undeclaredWords"]!.AsArray())!.AsObject();
+        Assert.Equal(word, named["form"]!.GetValue<string>());
+        Assert.Equal(kind, named["changeKind"]!.GetValue<string>());
     }
 
     [Fact]
