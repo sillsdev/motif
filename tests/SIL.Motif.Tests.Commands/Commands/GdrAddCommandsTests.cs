@@ -145,7 +145,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
                 added.Delete();
                 if (clearDescription) list.Description.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("", cache.DefaultAnalWs));
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         Assert.DoesNotContain(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records, record => record.Abbreviation == "GDR-3");
@@ -339,7 +339,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         HeadingStyles(cache);
         seed?.Invoke(cache);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         return path;
     }
