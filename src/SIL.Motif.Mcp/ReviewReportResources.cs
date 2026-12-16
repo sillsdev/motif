@@ -59,18 +59,18 @@ internal static class ReviewReportResources
         var outcome = ProjectStoreCommand.ReadExisting<object>(path, absent, (database, project) =>
         {
             var repository = new ReviewReportRepository(database);
-            var stored = repository.ReadManifest(reportId);
-            if (stored is null || stored.Summary.Pins.ProjectKey != projectKey || ProjectWorkspaceKey.Compute(project) != projectKey)
+            var pins = repository.ReadPins(reportId);
+            if (pins is null || pins.ProjectKey != projectKey || ProjectWorkspaceKey.Compute(project) != projectKey)
                 return CommandOutcome<object>.Refused(new Refusal("difference.no-trial", FailureReason.NotFound, "The report was not found."));
             object value;
             if (parts.Length == 3)
-                value = new TrialReviewCommands(database, parserPath).Read(new ReviewReadRequest(projectKey, stored.Summary.Pins.ProposalId,
+                value = new TrialReviewCommands(database, parserPath).Read(new ReviewReadRequest(projectKey, pins.ProposalId,
                     ReportId: reportId.Value)).Value!;
             else if (parts.Length == 5 && parts[3] == "sections")
                 value = repository.ReadPage(new ReviewPageRequest(projectKey, reportId, parts[4], Cursor: cursor, Limit: limit));
             else if (parts.Length == 5 && parts[3] == "cases")
             {
-                var read = new TrialReviewCommands(database, parserPath).Read(new ReviewReadRequest(projectKey, stored.Summary.Pins.ProposalId,
+                var read = new TrialReviewCommands(database, parserPath).Read(new ReviewReadRequest(projectKey, pins.ProposalId,
                     ReportId: reportId.Value, Detail: DetailLevel.Full, Case: parts[4], Limit: limit));
                 if (!read.Succeeded) return CommandOutcome<object>.Refused(read.Refusal!);
                 value = ((AvailableTrialResult)read.Value!).Report.Word!;

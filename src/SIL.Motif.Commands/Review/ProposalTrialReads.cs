@@ -14,7 +14,7 @@ namespace SIL.Motif.Commands.Review;
 /// </summary>
 public static class ProposalTrialReads
 {
-    private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "lossLists"];
+    private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "stoppedRows", "lossLists"];
 
     /// <summary>Answers <paramref name="request"/> in the one mode its flags name.</summary>
     public static CommandOutcome<ProposalTrialAnswer> Run(ProposalTrialRequest request, string? parserPath = null)
@@ -303,7 +303,7 @@ public static class ProposalTrialReads
         summary["counts"] = new JsonObject
         {
             ["lost"] = gate?["lostWords"]?.DeepClone(), ["unexpectedLosses"] = Count(gate?["unexpectedLosses"]),
-            ["expectedLosses"] = Count(gate?["expectedLosses"]), ["stopped"] = Count(report["stoppedWords"]),
+            ["expectedLosses"] = Count(gate?["expectedLosses"]), ["stopped"] = report["stoppedWordsTotal"]?.GetValue<long>() ?? Count(report["stoppedWords"]),
             ["held"] = Count(report["heldWords"]), ["heldWaived"] = Count(report["heldWaivedWords"]),
             ["incomplete"] = report["summary"]?["incomplete"]?.DeepClone(), ["flags"] = report["summary"]?["flags"]?.DeepClone(),
         };
@@ -343,7 +343,7 @@ public static class ProposalTrialReads
                 top[name] = new JsonObject
                 {
                     ["words"] = new JsonArray(words.Take(shown[name]).Select(word => (JsonNode?)JsonValue.Create(word)).ToArray()),
-                    ["omitted"] = TotalOf(name, words.Count, facts) - shown[name],
+                    ["omitted"] = TotalOf(name, words.Count, facts, report["stoppedWordsTotal"]?.GetValue<long>()) - shown[name],
                 };
             summary["top"] = top;
             var json = summary.ToJsonString();
@@ -396,10 +396,11 @@ public static class ProposalTrialReads
         };
     }
 
-    private static long TotalOf(string list, int listed, DeltaFacts? facts) => list switch
+    private static long TotalOf(string list, int listed, DeltaFacts? facts, long? stoppedTotal) => list switch
     {
         "changed" when facts is not null => facts.Counts.Changed,
         "gained" when facts is not null => facts.Counts.Gained,
+        "stopped" when stoppedTotal is { } total => total,
         _ => listed,
     };
 

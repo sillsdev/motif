@@ -13,7 +13,7 @@ namespace SIL.Motif.Commands.Review;
 /// Writes every row a Trial gate reads from a saved report to one JSON Lines file in a single call: the retirement rows
 /// the cursor pages return, then the rows of each loss flag the wordforms section lists. Loss rows are read a page at a
 /// time and written as they arrive, so only one page of them is held; retirement rows already travel in the loaded report.
-/// Last come the witness rows: every case of the Trial's retained export (each carries its <c>explicitInput</c>), read a page
+/// Stopped rows, one per stopped case in case-key order, are streamed from the retained cases so the report line need not carry them. Last come the witness rows: every case of the Trial's retained export (each carries its <c>explicitInput</c>), read a page
 /// at a time in the export's frozen order.
 /// </summary>
 public static class TrialReportRowsExport
@@ -57,6 +57,7 @@ public static class TrialReportRowsExport
                 var lines = 0;
                 var lists = new List<TrialLossList>();
                 var witnesses = 0;
+                var stoppedRows = 0;
                 var comparisonComplete = false;
                 Refusal? pageRefusal = null;
                 using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -92,7 +93,25 @@ public static class TrialReportRowsExport
                     var retirement = (losses?.NewlyLostReadings ?? []).OrderBy(row => row.Signature is not null).ToArray();
                     if (selection.Rows && losses?.RetirementAttestation is not null)
                         foreach (var row in retirement) Line("retirement", null, row);
-                    foreach (var flag in selection.Rows ? LossFlags : [])
+                    if (selection.Rows)
+                    {
+                        try
+                        {
+                            foreach (var stopped in new ReviewReportRepository(database).StreamStoppedCases(key, new ReviewReportId(report.ReportId)))
+                            {
+                                Line("stopped", null, stopped);
+                                stoppedRows++;
+                            }
+                        }
+                        catch (ReviewDetailUnavailableException exception)
+                        {
+                            var facts = new Dictionary<string, string> { ["reason"] = exception.Reason };
+                            if (exception.SummaryUri is not null) facts["summaryUri"] = exception.SummaryUri;
+                            pageRefusal = new Refusal(RefusalCodes.ReviewDetailUnavailable, FailureReason.Refused,
+                                (exception.Explanation ?? "Report detail is no longer retained.") + " Rerun the Trial to get it back.", facts);
+                        }
+                    }
+                    foreach (var flag in pageRefusal is null && selection.Rows ? LossFlags : [])
                     {
                         var written = 0;
                         long? total = null;
@@ -192,7 +211,7 @@ public static class TrialReportRowsExport
                     attestation is null ? 0 : losses!.NewlyLostReadings.Count, attestation is null ? 0 : losses!.NewlyLostReadings.Count(row => row.Signature is not null),
                     bytes, Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant(), report.ReportId, report.ReportDigest,
                     attestation is not null, attestation?.Complete ?? false, attestation?.WaivedWords ?? [],
-                    attestation?.Limitations ?? [], report.Pins.TrialJobId, witnesses, comparisonComplete, lists));
+                    attestation?.Limitations ?? [], report.Pins.TrialJobId, witnesses, comparisonComplete, lists, stoppedRows));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {

@@ -402,6 +402,7 @@
       "type": "object",
       "properties": {
         "stoppedWords": { "type": "array", "items": { "$ref": "#/$defs/TrialStoppedWord" } },
+        "stoppedWordsTotal": { "type": "integer", "minimum": 0 },
         "heldWords": { "type": "array", "items": { "type": "string" } },
         "lossDeclarations": { "$ref": "#/$defs/TrialLossDeclarations" },
         "judgedUtc": { "type": "string" },

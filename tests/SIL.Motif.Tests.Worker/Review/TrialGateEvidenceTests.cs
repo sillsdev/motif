@@ -38,6 +38,25 @@ public sealed class TrialGateEvidenceTests
     }
 
     [Fact]
+    public void ManyStoppedCasesKeepAnExactCountAndOnlyTheFirstInCaseKeyOrder()
+    {
+        var evidence = new TrialGateEvidence();
+        const int stopped = 5_000;
+        foreach (var number in Enumerable.Range(0, stopped).OrderBy(number => number * 7919 % stopped))
+        {
+            var word = "w" + number.ToString("D5");
+            evidence.Add(Case(word, false) with
+            {
+                After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = false, StopReasons = ["time-limit"] },
+            }, null);
+        }
+        Assert.Equal(stopped, evidence.StoppedTotal);
+        Assert.Equal(ReportView.StoppedWordsShown, evidence.StoppedWords.Count);
+        Assert.Equal(Enumerable.Range(0, ReportView.StoppedWordsShown).Select(number => "case-w" + number.ToString("D5")),
+            evidence.StoppedWords.Select(item => item.CaseKey));
+    }
+
+    [Fact]
     public void AnApprovedWordWithSeveralReadingsBeforeThatGainsAnUnapprovedOneIsHeld() =>
         Assert.Equal(["w"], Held(Case("w", true,
             Row(Side.Before, "a", true), Row(Side.Before, "b", false),
