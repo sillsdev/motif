@@ -37,7 +37,7 @@ internal static class MorphLineProjection
             var parts = morph.Forms.Select(SubjectGuid).Where(guid => guid is not null && lexicon.AllomorphForms.ContainsKey(guid))
                 .Select(guid => lexicon.AllomorphForms[guid!]).ToList();
             var form = parts.Count > 0 ? string.Join("+", parts) : entryGuid is not null && headwords.TryGetValue(entryGuid, out var headword) ? headword : null;
-            return new RejectionTraceMorphRow(form, known?.Gloss, Canonical(entryGuid), Canonical(msaGuid), known?.Kind, known?.Category, known?.InflectionClass);
+            return new RejectionTraceMorphRow(form, known?.FirstGlossIn(lexicon.AnalysisWritingSystems.FirstOrDefault()), Canonical(entryGuid), Canonical(msaGuid), known?.Kind, known?.Category, known?.InflectionClass);
         }).ToList();
         var text = string.Join("-", morphs.Select(morph => morph.Form?.Trim('-') ?? "?")) + ": " + string.Join("-", morphs.Select(morph => morph.Gloss ?? "?"));
         return new RejectionTraceMorphLine(output.OutputId, text, morphs);

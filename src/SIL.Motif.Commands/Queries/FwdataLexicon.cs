@@ -23,6 +23,9 @@ namespace SIL.Motif.Commands.Queries;
 internal readonly record struct LexiconAnalysis(string Msa, string Entry, string Kind, string Headword, string? MorphType, IReadOnlyList<LexiconSense> Senses,
     IReadOnlyList<string>? RootClasses = null, string? Category = null, string? FromCategory = null, string? ToCategory = null, string? InflectionClass = null)
 {
+    /// <summary>The first sense's gloss in one writing system; null when there is no sense or it has no gloss there.</summary>
+    public string? FirstGlossIn(string? writingSystem) => writingSystem is not null && Senses.Count > 0 ? Senses[0].GlossIn(writingSystem) : null;
+
     /// <summary>What a reading shows of this analysis.</summary>
     public MorphLexicon ToMorphLexicon() => new(true, Entry, Headword, Kind, MorphType, Category, FromCategory, ToCategory, RootClasses, Senses);
 }
