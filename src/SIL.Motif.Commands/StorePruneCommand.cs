@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Config;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
@@ -86,11 +87,32 @@ public static class StorePruneCommand
         finally { Forget.Value = previous; }
     }
 
+    // A named path must be a Known project whose folder and store are both gone; a typo must not forget nothing quietly.
+    internal static string? UnknownForgetPath(StorePruneRequest request, string root)
+    {
+        var selection = request.Selection;
+        if (selection is null || selection.All) return null;
+        var known = KnownProjectRegistry.ListExisting(root).Select(project => project.FullFwDataPath).ToArray();
+        foreach (var path in selection.Paths)
+        {
+            var full = Path.GetFullPath(path);
+            var isMissing = known.Any(item => HostPaths.Comparer.Equals(item, full)) &&
+                !File.Exists(Path.ChangeExtension(full, ".motif.db")) && !Directory.Exists(Path.GetDirectoryName(full));
+            if (!isMissing) return path;
+        }
+        return null;
+    }
+
     // The selection of missing projects for this call, read where the sweep is built.
     private static readonly AsyncLocal<ForgetMissingSelection?> Forget = new();
 
     private static CommandOutcome<StorePruneResponse> RunSelected(StorePruneRequest request)
     {
+        if (UnknownForgetPath(request, RunnerOptions.ResolveRoot()) is { } unknown)
+            return CommandOutcome<StorePruneResponse>.Refused(new Refusal(RefusalCodes.StorePruneForgetUnknown,
+                FailureReason.InvalidArgument,
+                $"{unknown} is not a Known project whose folder is gone, so --forget-missing has nothing to forget there. Nothing was removed.",
+                new Dictionary<string, string> { ["path"] = unknown }));
         if (!request.Apply) return RunPlan(request);
         if (string.IsNullOrWhiteSpace(request.PlanId))
             return CommandOutcome<StorePruneResponse>.Refused(new Refusal(RefusalCodes.StorePrunePlanRequired,

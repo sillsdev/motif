@@ -1,4 +1,0 @@
-  TOTAL 1
-
-
-Comment hygiene failed. Run: dotnet run tools/CommentHygiene/comment-hygiene.cs -- -List

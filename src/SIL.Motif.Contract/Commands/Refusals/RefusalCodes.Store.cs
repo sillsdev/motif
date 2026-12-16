@@ -14,6 +14,11 @@ public static partial class RefusalCodes
     /// carry <c>expectedPlanId</c> and <c>currentPlanId</c>.
     /// </summary>
     public const string StorePrunePlanStale = "store.prune-plan-stale";
+    /// <summary>
+    /// <c>store prune --forget-missing</c> named a path that is not a Known project with its folder gone; nothing was planned
+    /// or removed. Its facts carry <c>path</c>.
+    /// </summary>
+    public const string StorePruneForgetUnknown = "store.prune-forget-unknown";
     /// <summary><c>store backup</c> found no Motif store beside the project.</summary>
     public const string StoreBackupNoStore = "store.backup-no-store";
     /// <summary><c>store backup</c> was given a destination folder that already holds files; nothing was written.</summary>

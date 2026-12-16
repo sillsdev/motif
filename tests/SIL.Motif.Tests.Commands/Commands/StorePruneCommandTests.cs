@@ -35,6 +35,39 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
+    public void ANamedForgetPathSelectsOnlyThatProjectAndAllSelectsEvery()
+    {
+        var one = new StorePruneRequest("p.fwdata", ForgetMissing: Path.Combine(_root, "gone", "a.fwdata")).Selection!;
+        var all = new StorePruneRequest("p.fwdata", ForgetMissing: StorePruneRequest.AllMissing).Selection!;
+
+        Assert.False(one.All);
+        Assert.Single(one.Paths);
+        Assert.True(all.All);
+        Assert.Null(new StorePruneRequest("p.fwdata").Selection);
+    }
+
+    [Fact]
+    public void ANamedForgetPathThatIsNotAMissingKnownProjectIsRefusedByName()
+    {
+        var data = Path.Combine(_root, "forget-" + Guid.NewGuid().ToString("N"));
+        var missing = Path.Combine(_root, "unmounted", "a.fwdata");
+        var present = Path.Combine(_root, "present", "b.fwdata");
+        Directory.CreateDirectory(Path.GetDirectoryName(present)!);
+        using (var machine = MachineDatabase.Open(data))
+        {
+            var registry = new KnownProjectRegistry(machine);
+            registry.Record("a", missing, DateTimeOffset.UtcNow);
+            registry.Record("b", present, DateTimeOffset.UtcNow);
+        }
+
+        Assert.Null(StorePruneCommand.UnknownForgetPath(new StorePruneRequest("p", ForgetMissing: missing), data));
+        Assert.Null(StorePruneCommand.UnknownForgetPath(new StorePruneRequest("p", ForgetMissing: StorePruneRequest.AllMissing), data));
+        Assert.Equal(present, StorePruneCommand.UnknownForgetPath(new StorePruneRequest("p", ForgetMissing: present), data));
+        var typo = Path.Combine(_root, "unmounted", "typo.fwdata");
+        Assert.Equal(typo, StorePruneCommand.UnknownForgetPath(new StorePruneRequest("p", ForgetMissing: typo), data));
+    }
+
+    [Fact]
     public void PruneKeepsTheNewestTwentyPerKindAndReportsTheCheckpointedStore()
     {
         var project = Path.Combine(_root, "project.fwdata");

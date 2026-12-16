@@ -64,13 +64,9 @@ public sealed partial class MotifDatabase : IDisposable
         return new MotifDatabase(MotifSqliteStore.OpenExistingReadOnly(path, descriptor), project);
     }
 
-    // An unreadable or malformed .motif.toml keeps the default; retention must never fail an upgrade.
-    private static int RetainedBackups(ProjectLocator project)
-    {
-        try { return new SIL.Motif.Host.Config.ProjectConfigurationReader().Read(project).RetentionBackups; }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        { return SIL.Motif.Host.Config.ProjectConfiguration.DefaultRetentionBackups; }
-    }
+    // A malformed .motif.toml throws, so the store's Retain wrapper keeps every backup and traces why.
+    private static int RetainedBackups(ProjectLocator project) =>
+        new SIL.Motif.Host.Config.ProjectConfigurationReader().Read(project).RetentionBackups;
 
     private static MotifSqliteStoreDescriptor Describe(
         string path, ProjectLocator project, int supportedSchema, Version workerVersion,

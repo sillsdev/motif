@@ -517,6 +517,21 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void AMalformedRetentionFileKeepsEveryBackupInsteadOfFallingBackToTheDefault()
+    {
+        Create(Store, Project);
+        File.WriteAllText(Path.ChangeExtension(Project.FullFwDataPath, ".motif.toml"), "[retention]\nbackups = zero\n");
+        var older = new[] { "pre-upgrade-schema70-20260101T000000000Z", "pre-upgrade-schema70-20260102T000000000Z",
+            "pre-upgrade-schema70-20260103T000000000Z" }.Select(OlderBackup).ToArray();
+
+        OpenCurrent();
+
+        var kept = CopyFolders();
+        Assert.Equal(4, kept.Length);
+        Assert.All(older, folder => Assert.Contains(folder, kept));
+    }
+
+    [Fact]
     public void ARefusedSecondUpgradeLeavesEveryBackupAndASuccessfulOneAddsToThem()
     {
         Create(Store, Project);

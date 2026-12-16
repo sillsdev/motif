@@ -3823,7 +3823,7 @@ try
             var pruneApply = flags.TryGetValue("apply", out var pruneApplyFlag) && IsTruthyFlag(pruneApplyFlag);
             if (pruneApply != flags.ContainsKey("plan")) return Usage(UsageLineFor("store prune"), asJson);
             var forgetMissing = flags.TryGetValue("forget-missing", out var forgetFlag)
-                ? (IsTruthyFlag(forgetFlag) ? StorePruneRequest.AllMissing : forgetFlag) : null;
+                ? (forgetFlag is "true" or "all" ? StorePruneRequest.AllMissing : forgetFlag) : null;
             result = RenderCommand(StorePruneCommand.Run(new StorePruneRequest(storeProject, pruneApply,
                 flags.GetValueOrDefault("plan"), forgetMissing)));
             break;
