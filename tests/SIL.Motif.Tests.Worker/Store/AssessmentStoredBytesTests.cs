@@ -19,8 +19,8 @@ public sealed class AssessmentStoredBytesTests(ITestOutputHelper output) : IDisp
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-stored-bytes-" + Guid.NewGuid().ToString("N"));
 
-    // Taken from the positional writer, so a typed row that stores one byte differently fails here.
-    private const string GoldenLargeDigest = "";
+    // Taken from the positional writer (c1d7703931), so a typed row that stores one byte differently fails here.
+    private const string GoldenLargeDigest = "7A5A1E5E6191D8182729836FF4D96B124584CB92A7C241C6DC3B880CF4109852";
 
     private const string GoldenDigest = "472E7080A9B8FD538FDE701711233C0E38DBBD5232655447BE296B48EAF75D69";
 

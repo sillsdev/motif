@@ -16,6 +16,8 @@ public sealed class TypedStoreRowTests
         StoredPayload? missed, StoredPayload? comparison) => new()
     {
         AssessedWordId = 1, AssessmentId = "a", OrdinalIndex = 0, Word = "w", Outcome = "o", IsIncomplete = false,
+        ElapsedMs = null, RawSignature = null, ProjectStanding = null, OccurrenceCount = null, MissedApprovedCount = null,
+        Attempts = null, ParserWork = null, LowercaseOf = null,
         Morphology = morphology, Correctness = correctness, ReadingGrades = readingGrades, MissedApproved = missed,
         AnalysisComparison = comparison,
     };
