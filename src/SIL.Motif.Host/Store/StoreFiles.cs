@@ -39,6 +39,13 @@ internal static class StoreFiles
             if (File.Exists(file + suffix)) File.Delete(file + suffix);
     }
 
+    /// <summary>Removes the log and journal a main file that is gone left behind, so a new file there never replays them.</summary>
+    internal static void DeleteOrphanSidecars(string file)
+    {
+        foreach (var suffix in new[] { "-wal", "-shm", "-journal" })
+            if (File.Exists(file + suffix)) File.Delete(file + suffix);
+    }
+
     internal static void RegisterPoolOwner(string poolKey)
     {
         lock (PoolOwnersGate)

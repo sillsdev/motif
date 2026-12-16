@@ -1,16 +1,4 @@
--- Schema 82: sqlite_master of schema 81 plus the RegressionEdits table, the one change schema 82 made.
-CREATE TABLE ActiveParse (
-    Id INTEGER PRIMARY KEY CHECK (Id = 1),
-    Token TEXT NOT NULL,
-    ProcessId INTEGER NOT NULL,
-    ProcessStartIdentity TEXT NOT NULL
-);
-CREATE TABLE AppliedIndex (
-    ProposalId TEXT PRIMARY KEY,
-    IntentDigest TEXT NOT NULL,
-    AppliedUtc TEXT NOT NULL,
-    RecordJson TEXT NULL
-);
+-- An older project store (the Motif schema 91 shape), kept fixed so a schema bump never needs a new file. It holds Trials, Baselines and Assessments that an upgrade must drop.
 CREATE TABLE AssessedWords (
     AssessedWordId INTEGER PRIMARY KEY AUTOINCREMENT,
     AssessmentId TEXT NOT NULL REFERENCES Assessments(AssessmentId),
@@ -320,7 +308,6 @@ CREATE TABLE Jobs (
     Status TEXT NOT NULL,
     Attempt INTEGER NOT NULL DEFAULT 1 CHECK (Attempt > 0),
     LineageId TEXT NOT NULL,
-    InputJson TEXT NOT NULL,
     ResultJson TEXT NULL,
     ProgressJson TEXT NULL,
     CancellationRequested INTEGER NOT NULL DEFAULT 0 CHECK (CancellationRequested IN (0, 1)),
@@ -328,7 +315,6 @@ CREATE TABLE Jobs (
     UpdatedUtc TEXT NOT NULL,
     Version INTEGER NOT NULL DEFAULT 0 CHECK (Version >= 0),
     DryRunPublished INTEGER NOT NULL DEFAULT 0 CHECK (DryRunPublished IN (0, 1)),
-    DryRunJson TEXT NULL,
     FailureCategory TEXT NOT NULL DEFAULT 'none',
     NotBeforeUtc TEXT NULL,
     ArchivedUtc TEXT NULL,
@@ -336,7 +322,14 @@ CREATE TABLE Jobs (
     ClaimToken TEXT NULL,
     LeaseUntilUtc TEXT NULL,
     HeartbeatUtc TEXT NULL,
-    QueueOrder REAL NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000.0 AS REAL))
+    QueueOrder REAL NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000.0 AS REAL)),
+    TrialProposalId TEXT NULL,
+    TrialSample TEXT NULL
+);
+CREATE TABLE JobPayloads (
+    JobId TEXT PRIMARY KEY REFERENCES Jobs(JobId) ON DELETE CASCADE,
+    InputJson TEXT NOT NULL,
+    DryRunJson TEXT NULL
 );
 CREATE TABLE MotifMetadata (
     Id INTEGER PRIMARY KEY CHECK (Id = 1),
@@ -359,6 +352,7 @@ CREATE TABLE NamedSelections (
     Revision INTEGER NOT NULL CHECK (Revision > 0),
     AssessBudgetSeconds INTEGER NOT NULL DEFAULT 3600 CHECK (AssessBudgetSeconds >= 60),
     WordListJson TEXT NULL,
+    ExcludedTextIdsJson TEXT NOT NULL DEFAULT '[]',
     Kind TEXT NOT NULL DEFAULT 'named' CHECK (Kind IN ('named', 'regression')),
     RegressionWordLimit INTEGER NULL CHECK (RegressionWordLimit IS NULL OR RegressionWordLimit > 0),
     CHECK ((Kind = 'regression') = (SelectionName = 'regression')),
@@ -612,7 +606,8 @@ CREATE TABLE Proposals (
     DraftName TEXT NULL,
     DraftJson TEXT NULL,
     Role TEXT NULL CHECK (Role IS NULL OR Role = 'pending-changes'),
-    RequestId TEXT NULL
+    RequestId TEXT NULL,
+    CreatedBy TEXT NULL
 );
 CREATE TABLE ReadOccurrences (
     TextId TEXT NOT NULL,
@@ -640,16 +635,40 @@ CREATE TABLE RegressionWords (
     SetAsideReason TEXT NULL,
     GrammarObjectsJson TEXT NOT NULL DEFAULT '[]',
     ResultChangedUtc TEXT NULL,
+    AnalysesDigest TEXT NULL,
+    ParseState TEXT NOT NULL DEFAULT 'not-measured' CHECK (ParseState IN ('not-measured', 'no-parse', 'parsed')),
+    DerivedObjectsJson TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(DerivedObjectsJson)),
+    CHECK ((ParseState = 'not-measured') = (AnalysesDigest IS NULL)),
     CHECK ((State = 'Dormant') = (SetAsideUtc IS NOT NULL))
 );
 CREATE TABLE RegressionEdits (
     EditId INTEGER PRIMARY KEY AUTOINCREMENT,
     Utc TEXT NOT NULL,
     EditedBy TEXT NOT NULL,
-    Kind TEXT NOT NULL CHECK (Kind IN ('person', 'lane')),
+    Kind TEXT NOT NULL CHECK (Kind IN ('person', 'lane', 'proposal')),
     Operation TEXT NOT NULL CHECK (Operation IN ('add', 'set-aside', 'restore', 'remove')),
     Word TEXT NOT NULL CHECK (length(Word) > 0),
     Reason TEXT NULL
+);
+CREATE TABLE RegressionLimitEdits (
+    EditId INTEGER PRIMARY KEY AUTOINCREMENT,
+    Utc TEXT NOT NULL,
+    EditedBy TEXT NOT NULL,
+    Kind TEXT NOT NULL CHECK (Kind IN ('person', 'lane', 'proposal')),
+    OldLimit INTEGER NOT NULL CHECK (OldLimit > 0),
+    NewLimit INTEGER NOT NULL CHECK (NewLimit > 0),
+    Reason TEXT NULL
+);
+CREATE TABLE ProposalRegressionWords (
+    ProposalId TEXT NOT NULL REFERENCES Proposals(ProposalId),
+    Word TEXT NOT NULL CHECK (length(Word) > 0),
+    Action TEXT NOT NULL CHECK (Action IN ('add', 'set-aside', 'remove', 'measure')),
+    Reason TEXT NULL,
+    ListedBy TEXT NOT NULL,
+    ListedUtc TEXT NOT NULL,
+    AppliedUtc TEXT NULL,
+    CHECK ((Action = 'measure') = (Reason IS NULL)),
+    PRIMARY KEY (ProposalId, Word)
 );
 CREATE TABLE Reports (
     ReportId TEXT PRIMARY KEY,
@@ -932,3 +951,72 @@ CREATE TABLE CorpusScreenSummaries (
 );
 CREATE UNIQUE INDEX IX_CorpusScreenSummaries_Key ON CorpusScreenSummaries(GrammarKind, GrammarDigest, CorpusDigest, Backend, ParserIdentity);
 CREATE INDEX IX_CorpusScreenSummaries_Taken ON CorpusScreenSummaries(TakenUtc);
+CREATE TABLE CorpusWordOpinions (
+    FormKey TEXT NOT NULL CHECK (length(FormKey) > 0),
+    Signature TEXT NOT NULL CHECK (length(Signature) > 0),
+    Agent TEXT NOT NULL CHECK (Agent IN ('person', 'Motif assistant')),
+    ProposalId TEXT NOT NULL,
+    Form TEXT NOT NULL,
+    Source TEXT NOT NULL CHECK (Source IN ('answer')),
+    Decision TEXT NOT NULL CHECK (Decision IN ('approve', 'disapprove')),
+    Rationale TEXT NULL,
+    ReceiptId TEXT NULL,
+    RecordedUtc TEXT NOT NULL,
+    EndedUtc TEXT NULL,
+    EndedKind TEXT NULL CHECK (EndedKind IN ('superseded', 'overturned')),
+    CHECK ((EndedUtc IS NULL) = (EndedKind IS NULL)),
+    PRIMARY KEY (FormKey, Signature, Agent, ProposalId)
+);
+CREATE TABLE BacklogItems (
+    ItemId TEXT PRIMARY KEY,
+    Seq INTEGER NOT NULL,
+    Title TEXT NOT NULL,
+    Intent TEXT NULL,
+    Scope TEXT NULL,
+    WordSet TEXT NULL,
+    WordsJson TEXT NOT NULL DEFAULT '[]',
+    Effect TEXT NULL,
+    Rung INTEGER NULL,
+    RungTriedJson TEXT NOT NULL DEFAULT '[]',
+    CitesJson TEXT NOT NULL DEFAULT '[]',
+    IsQuestion INTEGER NOT NULL DEFAULT 0 CHECK (IsQuestion IN (0, 1)),
+    ParentId TEXT NULL,
+    Position INTEGER NOT NULL,
+    CreatedBy TEXT NOT NULL,
+    CreatedSession TEXT NULL,
+    CreatedUtc TEXT NOT NULL,
+    UpdatedBy TEXT NOT NULL,
+    UpdatedUtc TEXT NOT NULL,
+    ClosedKind TEXT NULL CHECK (ClosedKind IS NULL OR ClosedKind IN ('done', 'answered', 'dropped')),
+    ClosedText TEXT NULL,
+    ClosedGuide TEXT NULL,
+    ClosedRefKind TEXT NULL,
+    ClosedRef TEXT NULL,
+    ClosedBy TEXT NULL,
+    ClosedUtc TEXT NULL
+);
+CREATE INDEX IX_BacklogItems_Seq ON BacklogItems(Seq);
+CREATE INDEX IX_BacklogItems_Parent ON BacklogItems(ParentId, Position);
+CREATE TABLE BacklogLabels (
+    Name TEXT PRIMARY KEY,
+    Description TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE BacklogOwnerLabels (
+    OwnerId TEXT NOT NULL,
+    Label TEXT NOT NULL,
+    PRIMARY KEY (OwnerId, Label)
+);
+CREATE INDEX IX_BacklogOwnerLabels_Label ON BacklogOwnerLabels(Label);
+CREATE TABLE BacklogLinks (
+    LinkId INTEGER PRIMARY KEY AUTOINCREMENT,
+    OwnerId TEXT NOT NULL,
+    Kind TEXT NOT NULL,
+    Ref TEXT NOT NULL,
+    Text TEXT NULL,
+    CreatedBy TEXT NOT NULL,
+    CreatedUtc TEXT NOT NULL,
+    ClearedUtc TEXT NULL,
+    Answer TEXT NULL
+);
+CREATE INDEX IX_BacklogLinks_Owner ON BacklogLinks(OwnerId, Kind);
+CREATE INDEX IX_BacklogLinks_Ref ON BacklogLinks(Kind, Ref);

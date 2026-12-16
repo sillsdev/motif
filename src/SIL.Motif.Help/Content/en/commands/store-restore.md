@@ -25,4 +25,4 @@ A restore that fails while the process lives puts everything back and names the 
 4. The old store moved too, the new store not yet renamed: there is no store and no sidecar at the path, the complete old files are in `moved`, and the complete new store is staged. Motif sees no store, never a half one.
 5. The new store renamed: done.
 
-An older backup is restored as it is; Motif upgrades it the next time it opens it. The FieldWorks project file is never touched.
+Restoring replaces the store as it is now, so any newer work in it goes back to the backup's state; that newer work is kept in the `pre-restore-<time>` folder, which Motif never deletes. Motif keeps the last three `pre-upgrade` backups, so the newest is never removed automatically, and backups you made yourself are never touched. You can restore from the same folder again. An older backup is restored as it is; Motif upgrades it the next time it opens it. The FieldWorks project file is never touched.

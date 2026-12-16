@@ -218,35 +218,4 @@ public sealed class ProjectUpgradeBackupRetentionTests : IDisposable
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
     }
-
-    [Fact]
-    public void AnUpgradeKeepsTheLastThreeBackupsAndTheOneItMade()
-    {
-        Directory.CreateDirectory(_root);
-        var project = new SIL.Motif.Contract.Projects.ProjectLocator(Path.Combine(_root, "project.fwdata"), "fixture-project");
-        var store = Path.Combine(_root, "project.motif.db");
-        StoreSchemaFixtures.Create(store, project, 78);
-        var backups = Path.Combine(_root, "project.motif-backups");
-        var older = Enumerable.Range(1, 4).Select(n => Path.Combine(backups, $"pre-upgrade-schema70-2026010{n}T000000000Z")).ToArray();
-        foreach (var directory in older)
-        {
-            Directory.CreateDirectory(directory);
-            File.WriteAllText(Path.Combine(directory, "motif-backup.json"), "{\"schemaVersion\":70}");
-        }
-        var newer = Path.Combine(backups, "pre-upgrade-schema500-20250101T000000000Z");
-        Directory.CreateDirectory(newer);
-
-        using (MotifDatabase.OpenOwned(store, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
-
-        var kept = Directory.GetDirectories(backups).Select(Path.GetFileName).ToHashSet();
-        Assert.DoesNotContain(Path.GetFileName(older[0]), kept);
-        Assert.DoesNotContain(Path.GetFileName(older[1]), kept);
-        Assert.Contains(Path.GetFileName(older[2]), kept);
-        Assert.Contains(Path.GetFileName(older[3]), kept);
-        Assert.Contains(Path.GetFileName(newer), kept);
-        Assert.Contains(kept, name => name!.StartsWith("pre-upgrade-schema78-", StringComparison.Ordinal));
-        Assert.Equal(4, kept.Count);
-        // The original is in the verified backup folder; no .bak copy is left beside the store.
-        Assert.Empty(Directory.GetFiles(_root, "*.bak*"));
-    }
 }

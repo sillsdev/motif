@@ -7,7 +7,7 @@ released when no longer useful, while authored work, primary sources and permane
 
 **Amended 2026-11-17:** Hand-analysis annotation and its full-fidelity Home boundary.
 
-**Amended 2026-11-25:** A project store is upgraded across versions, always after a backup (D7); MCP upgrades too.
+**Amended 2026-12-15:** A project store of another schema is replaced by a fresh one that keeps everything a person or agent wrote and drops only what Motif recomputes, with no per-version steps (D7, ADR 0046 D6); MCP upgrades too.
 
 ## Context
 
@@ -84,46 +84,44 @@ its measurement results do not belong in the language project.
 
 ### D7. Upgrades carry authored data and written summaries
 
-Construct the current schema in a separate file under ownership and exclusive-use locks; copy authored
-columns by name, clear discarded-evidence references, verify, retain a versioned original backup and only
-then replace. Unparseable Proposal revisions remain intact and are identified in the upgrade report.
-Source/output inspection leaves the source untouched. Refuse newer schemas. No blanket refusal/recreation of
+Construct the current schema in a separate file under ownership and exclusive-use locks; copy every table on the
+carried list (the Proposal tables with their Drafts, Receipts, Backlog, Hypotheses, opinions, marks, dispositions,
+Requests, selections, phonology example sets, relocations, store id) by column name, verify, and only then replace the old store. A column the
+old store lacks takes its default. Unparseable Proposal revisions are copied as they are. Source/output inspection leaves the source untouched. Refuse newer schemas. No blanket refusal/recreation of
 older project stores is permitted in place of preserving authored work. The 2026-11-25 amendment below
 replaces the earlier rules that MCP cannot initiate an upgrade and that the machine store has a separate policy. `store relocate` points a copied store at its project's new
 path after confirmation and a project-identity check, and records the old path, new path, time and basis in the
-store's `StoreRelocations` history, which an upgrade carries like other authored records.
+store's `StoreRelocations` history, which an upgrade does not carry: it carries.
 
-Keep authored Proposal records and the written frozen review summaries/bounded examples of ADR 0021,
-Difference summaries eligible under that contract, durable corpus language summary tables and Harvest
-provenance. Drop/recompute derived detail and indexes rather than migrate their semantics. A failed summary
-archive retains its source evidence for retry. An upgrade cannot erase an unreadable authored revision just
-because the current operation registry cannot parse it.
+A project store of an older schema is not migrated step by step. Trials, Assessments, Baselines, Jobs, review
+reports and indexes are dropped and rebuilt when a command needs them; Proposal Differences (summaries, Cases, occurrences and
+buckets) are carried, because once a Proposal is applied or declined nothing can rebuild them (amended 2026-12-15). An upgrade
+cannot erase an unreadable Proposal revision just because the current operation registry cannot parse it.
 
-**A project store is upgraded across versions, always after a backup (amended 2026-11-25).** The steps are
-declared in one table keyed on the store's `user_version`, and the original is never touched.
+**A project store is replaced, not migrated (amended 2026-12-15).** There is no step table and no per-schema fixture:
+a schema bump changes nothing about the upgrade.
 
-- Authored data is carried. Derived data (Trials, Jobs, indexes, parser-bound results) is dropped and listed in the
-  upgrade receipt with the command that rebuilds it; it stays in the backup. Two computed groups are the exception
-  (amended 2026-12-02, #918): the Baseline tables (with the progress tables made from them) and the Assessments that
-  have no Proposal. They are copied as they are (Assessments only the rows with no Proposal), with no transform, when no step the store crosses names them in its
-  required `Changes` (`[]` for none), their table definitions are the same in the old store and the new one, and every
-  stored Baseline has the current projection version. A step that changes how they are read must say so, and then they
-  are dropped like the rest.
-- A newer store is refused. Upgrade is not offered for it: install the newer Motif, or recover with
-  `motif store restore <backup-dir> --project <fwdata>`. A corrupt store is recovered the same way. To discard a
-  store deliberately, run `motif store backup` and then delete the store file by hand; there is no reset verb.
-- A backup precedes every upgrade, and `store restore` is the way back. The receipt
-  names the backup; the last three pre-upgrade backups are kept, and the newest is never deleted automatically.
-  The cap is three copies and 4 GiB together, oldest evicted first, after the upgrade has succeeded; the copies are the
-  backup folders plus any `<store>.schemaN.bak` an older Motif left. Never evicted are the
-  backup the upgrade just made, the newest folder with a receipt, and any backup of a newer store, so those protected
-  copies can exceed the cap. Folders from `store backup` or `store restore` are never touched.
+- Open builds the fresh store beside the old one (`<store>.rebuilding`), copies the Proposal tables and Receipts, and
+  swaps. A crash before the swap leaves the old store usable; a crash after the old file is removed is finished by the
+  next open. Another process opening meanwhile waits on the store owner lock or refuses cleanly.
+- The notice is one line naming what was kept (Proposals, Receipts and each other carried table with rows) and what was
+  dropped with its row counts. A Proposal whose Trial is gone reports "no Trial yet". Every table of the schema is on the
+  carried list or the recomputable list in `StoreCarry`; a test fails for a table on neither.
+- A row that cannot be carried (a constraint, a dangling reference) refuses the upgrade, names the table and why, and
+  leaves the old store untouched. The old main file is removed before its write-ahead log, so a crash never leaves an
+  older main file without the log's committed rows.
+- A newer store is refused. Upgrade is not offered for it: install the newer Motif. An upgrade always keeps the old store: once the
+  new one is complete the old main file, with its write-ahead log folded in, is moved (not copied) into
+  `<stem>.motif-backups/pre-upgrade-schema<N>-<time>` with a receipt, the folder `motif store restore` already takes. The
+  last three such folders are kept under the existing caps, the newest is never deleted automatically, and old ones go
+  only after the new store has been reopened and read; manual and pre-restore folders are never touched. They count toward
+  the store's budget and prune's report. If the old store cannot be kept the upgrade is refused and the old store stays where it was. The upgrade's one line
+  names the folder.
 - The machine store is rebuilt after a backup, taken to `motif.db-backups` beside `motif.db` under the same caps.
   `KnownProjects` (its `ProjectTag` is chosen by a person) is carried across; `Usage` is recomputable and dropped. A
   newer machine store is refused and left alone.
-- MCP upgrades too, so installing a newer Motif does not stop an open MCP client. Its first tool result says the
-  store was upgraded, names the backup and lists what was dropped. A failed upgrade changes nothing and names
-  the backup and `motif store restore`.
+- MCP upgrades too, so installing a newer Motif does not stop an open MCP client. Its first tool result carries the
+  same notice. A failed upgrade changes nothing.
 
 ### D8. Project and per-user byte budgets are housekeeping targets
 

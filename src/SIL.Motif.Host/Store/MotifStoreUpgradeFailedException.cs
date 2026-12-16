@@ -19,6 +19,9 @@ public sealed class MotifStoreUpgradeFailedException : IOException
     /// <summary>The upgraded copy could not be moved into place; the next open finishes it.</summary>
     public const string SwapStep = "swap";
 
+    /// <summary>The upgraded store was in place but could not be opened; the old store is kept in the backup.</summary>
+    public const string ReopenStep = "reopen";
+
     /// <summary>Creates the failure for <paramref name="step"/>, with the backup when one was taken.</summary>
     public MotifStoreUpgradeFailedException(string storePath, string step, int fromSchema, int toSchema,
         StoreSafetyBackup? backup, Exception cause)
@@ -51,7 +54,7 @@ public sealed class MotifStoreUpgradeFailedException : IOException
         var name = Path.GetFileName(storePath);
         if (backup is null)
             return StoreUpgradeMessages.Format("UpgradeFailedNoBackup", name, from, to, cause.Message);
-        return StoreUpgradeMessages.Format(step == SwapStep ? "UpgradeFailedSwap" : "UpgradeFailedBuild",
+        return StoreUpgradeMessages.Format(step == SwapStep ? "UpgradeFailedSwap" : step == ReopenStep ? "UpgradeFailedReopen" : "UpgradeFailedBuild",
             name, from, to, backup.Directory, cause.Message);
     }
 }

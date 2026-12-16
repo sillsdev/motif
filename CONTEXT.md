@@ -921,7 +921,9 @@ Baselines and disposable parser and grammar-analysis artifacts live separately u
 immutable intent and evidence, but neither storage location is content-addressed. This workflow database has no merge
 engine or replication; the full-fidelity hand-analysis Home is a separate canonical store with namespaced
 annotation anchors and audit. The Machine store holds what belongs to the installation rather than to a
-project.
+project. When Motif opens a store of another schema it builds a fresh one and carries everything a person or agent wrote
+(Proposals with Drafts, Receipts, the Backlog, Hypotheses, word opinions, review marks, selections and more); only what
+Motif recomputes (Trials, Assessments, Baselines, jobs, caches, indexes) is dropped. The old store is moved aside, the last three kept, for `motif store restore`. There are no per-version upgrade steps.
 _Avoid_: proposal store, change store, database, repository, queue
 
 **Store relocation**:

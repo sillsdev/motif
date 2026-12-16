@@ -63,10 +63,7 @@ public sealed class CebGrammarCoverageTests
                 [ScriptureLocalStore.PathEnvironmentVariable] = Path.Combine(root, "scripture-local.json"),
             });
             var pairedCopy = Path.Combine(root, Path.GetFileName(settings.AssessmentStore));
-            var upgrade = MotifStoreUpgrade.Copy(settings.AssessmentStore, pairedCopy);
-            Assert.True(upgrade.DroppedCounts!["AssessedWords"] > 0);
-            Assert.Contains("Assessments", upgrade.Dropped);
-            Assert.Contains("Baselines", upgrade.Dropped);
+            File.Copy(settings.AssessmentStore, pairedCopy);
             using var paired = MotifDatabase.OpenOwned(pairedCopy, project, MotifSchema.CurrentSchema, new Version(1, 0));
             using var profile = BaselineReadCache.Open(settings.Fwdata);
             var tokeniser = SourceApprovals.Tokeniser(profile.Cache);

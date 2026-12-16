@@ -93,18 +93,18 @@ public sealed partial class MotifDatabase : IDisposable
             Create = (connection, transaction) => MotifSchema.Create(connection, transaction, project, timeProvider),
             // Every job, progress and Proposal write goes through here, so its files stay open between calls.
             PooledConnections = true,
-            Upgrade = supportedSchema == MotifSchema.CurrentSchema
-                ? (output, _, backup, safety) =>
-                    MotifStoreUpgrade.Build(path, output, project, false, backup, workerVersion, safetyBackup: safety)
-                : null,
-            BackUp = reason =>
-            {
-                if (reason == StoreBackups.PreUpgrade) RefuseOtherProjectOrNewerWorker(path, project, workerVersion);
-                return StoreBackups.WriteHeldExclusively(project, path, reason, timeProvider);
-            },
-            Retain = safety => StoreBackupRetention.Prune(
-                Path.GetDirectoryName(safety.Directory)!, StoreBackups.PreUpgrade, safety.Directory, supportedSchema,
-                storePath: path),
+            // An older store is replaced by a fresh one that keeps the Proposals and Receipts.
+            RebuildOlder = supportedSchema == MotifSchema.CurrentSchema,
+            CheckBeforeRebuild = old => RefuseOtherProjectOrNewerWorker(old, project, workerVersion),
+            CarryAfterRebuild = StoreCarry.Copy,
+            // The old store is moved aside, not deleted; the backup caps keep the last three.
+            MoveAside = reason => StoreBackups.MoveAsideHeldExclusively(project, path, reason, timeProvider),
+            MoveAsideUnfinished = finished => StoreBackups.HasMoveAsideWithoutReceipt(project, finished, StoreBackups.PreUpgrade),
+            CompleteMoveAside = finished => StoreBackups.CompleteMoveAside(project, finished, StoreBackups.PreUpgrade),
+            Retain = safety => StoreBackupRetention.Prune(Path.GetDirectoryName(safety.Directory)!, StoreBackups.PreUpgrade,
+                safety.Directory, supportedSchema, storePath: path),
+            CarriedTables = StoreCarry.KeptTables,
+            NoticeName = "project store",
             OnWritableOpen = MotifSchema.EnsureStoreId,
             BeforeOpen = connection =>
             {

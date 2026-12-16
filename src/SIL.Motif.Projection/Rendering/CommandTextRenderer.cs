@@ -22,9 +22,7 @@ public static class CommandTextRenderer
         var store = projection.Store;
         sb.AppendLine(store.State switch
         {
-            StoreOpenState.Upgraded => $"Motif store: upgraded from schema {store.FromSchema?.ToString() ?? "?"} to {store.ToSchema}" +
-                (store.BackupDirectory is null ? "." : $"; backup {store.BackupDirectory}.") +
-                (store.ReportPath is null ? "" : $" Report {store.ReportPath}."),
+            StoreOpenState.Upgraded => $"Motif store: upgraded from schema {store.FromSchema?.ToString() ?? "?"} to {store.ToSchema}; what was written there was kept.",
             StoreOpenState.Current => $"Motif store: already current (schema {store.ToSchema}).",
             _ => "Motif store: none yet.",
         });
