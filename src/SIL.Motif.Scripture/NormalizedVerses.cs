@@ -21,7 +21,7 @@ public sealed record SegmentTexts(IReadOnlyList<ScriptureSegment> Segments, IRea
 
 /// <summary>
 /// A Segment's scripture ID is the normalized verse: the reference in Machine's <see cref="ScrVers.Original"/>, which lists
-/// the Segments that exist. Machine converts every verse; Motif holds no versification table (ADR 0024 D19).
+/// the Segments that exist. Machine converts every verse; Motif holds no versification table.
 /// </summary>
 public static class NormalizedVerses
 {
@@ -107,7 +107,7 @@ public static class NormalizedVerses
 
     private static string Key(VerseRef verse) => $"{verse.BookNum} {verse.ChapterNum}:{verse.VerseNum}";
 
-    // The listed verses that convert into each source verse: this is how Machine spreads one source verse over two Segments.
+    // Machine spreads one source verse over two Segments only in this direction.
     private static Dictionary<string, List<int>> ReachFrom(ScrVers own)
     {
         var map = new Dictionary<string, List<int>>(StringComparer.Ordinal);
