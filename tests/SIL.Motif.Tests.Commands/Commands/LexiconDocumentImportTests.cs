@@ -236,16 +236,22 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         Assert.Contains("is not an analysis writing system", Assert.Single(outcome.Value.Unmapped).Reason);
     }
 
-    private static void AddEntry(LcmCache cache, Guid pos, string form, string gloss, int glossWs)
+    private static void AddEntry(LcmCache cache, Project project, string form, string gloss, int glossWs, bool likeTheDocument = true)
     {
         var services = cache.ServiceLocator;
         var entry = services.GetInstance<ILexEntryFactory>().Create();
         var allomorph = services.GetInstance<IMoStemAllomorphFactory>().Create();
         entry.LexemeFormOA = allomorph;
+        allomorph.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
         allomorph.Form.set_String(cache.DefaultVernWs, form);
         var msa = services.GetInstance<IMoStemMsaFactory>().Create();
         entry.MorphoSyntaxAnalysesOC.Add(msa);
-        msa.PartOfSpeechRA = (IPartOfSpeech)services.GetInstance<ICmObjectRepository>().GetObject(pos);
+        msa.PartOfSpeechRA = (IPartOfSpeech)services.GetInstance<ICmObjectRepository>().GetObject(project.Pos);
+        if (likeTheDocument)
+        {
+            msa.InflectionClassRA = (IMoInflClass)services.GetInstance<ICmObjectRepository>().GetObject(project.Class);
+            msa.ProdRestrictRC.Add((ICmPossibility)services.GetInstance<ICmObjectRepository>().GetObject(project.Exception));
+        }
         var sense = services.GetInstance<ILexSenseFactory>().Create();
         entry.SensesOS.Add(sense);
         sense.MorphoSyntaxAnalysisRA = msa;
@@ -261,8 +267,8 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
-                AddEntry(cache, project.Pos, "zzsame", "zzdefaultgloss", cache.DefaultAnalWs);
-                AddEntry(cache, project.Pos, "zzsamees", "zzesgloss", cache.ServiceLocator.WritingSystemManager.GetWsFromStr("es"));
+                AddEntry(cache, project, "zzsame", "zzdefaultgloss", cache.DefaultAnalWs);
+                AddEntry(cache, project, "zzsamees", "zzesgloss", cache.ServiceLocator.WritingSystemManager.GetWsFromStr("es"));
                 var withId = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create(known, cache.LangProject.LexDbOA);
                 _ = withId;
             });
@@ -280,6 +286,32 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         Assert.True(spanish.Succeeded, spanish.Refusal?.Message);
         Assert.Equal(1, spanish.Value!.SkippedIdentical);
         Assert.Equal(1, spanish.Value.Staged);
+    }
+
+    [Fact]
+    public void AStemThatDiffersFromAnExistingEntryOnlyInItsClassIsStagedAndListedAsANearMatch()
+    {
+        var project = Seed();
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(project.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                AddEntry(cache, project, "zzsame", "zzdefaultgloss", cache.DefaultAnalWs, likeTheDocument: false));
+            new FwDataProjectLoader().Save(cache);
+        }
+        var file = Write(Document(project, project.Ws, [NounSignature(project)],
+            Stem(Guid.NewGuid(), "zzsame", "zzdefaultgloss", NounId(project))));
+
+        var dry = LexiconDocumentImport.Run(new(project.Path, file));
+
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.Equal(0, dry.Value!.SkippedIdentical);
+        Assert.Equal(1, dry.Value.Staged);
+        Assert.Equal(1, dry.Value.NearMatchCount);
+        var near = Assert.Single(dry.Value.NearMatches!);
+        Assert.Equal("the project", near.Origin);
+        Assert.Contains("inflection class", near.Differs);
+        Assert.Contains("exception features", near.Differs);
+        Assert.True(LexiconDocumentImport.Run(new(project.Path, file, "lexdoc")).Succeeded);
     }
 
     [Fact]
@@ -348,7 +380,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         using (LexiconDocumentImport.BeforeStage.Set(() =>
         {
             using var cache = new FwDataProjectLoader().LoadScratchCache(project.Path);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => AddEntry(cache, project.Pos, "zzrace", "zzracegloss", cache.DefaultAnalWs));
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => AddEntry(cache, project, "zzrace", "zzracegloss", cache.DefaultAnalWs));
             new FwDataProjectLoader().Save(cache);
         }))
         {

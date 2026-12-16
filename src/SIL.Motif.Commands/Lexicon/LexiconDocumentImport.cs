@@ -29,7 +29,7 @@ public static class LexiconDocumentImport
     private sealed record Planned(Guid Guid, AuthorLexicalEntryIntent Intent);
 
     private sealed record Plan(IReadOnlyList<Planned> Entries, int Identical, int Superseded, IReadOnlyList<LexiconDocumentUnmapped> Unmapped,
-        (string Id, string Class)? Taken = null);
+        (string Id, string Class)? Taken = null, IReadOnlyList<LexiconDocumentNearMatch>? NearMatches = null);
 
     private const int PageSize = 25;
 
@@ -114,7 +114,11 @@ public static class LexiconDocumentImport
         var page = plan.Unmapped.Skip(offset).Take(limit).ToList();
         return new(mode, document.GrammarName, document.Entries.Count, plan.Entries.Count, plan.Identical, plan.Superseded,
             plan.Unmapped.Count, page, document.SourceGrammarFingerprint, ResultPaging.NextCursor(offset, page.Count, plan.Unmapped.Count),
-            draft?.DraftName, draft?.ProposalId);
+            draft?.DraftName, draft?.ProposalId)
+        {
+            NearMatchCount = plan.NearMatches is { Count: > 0 } ? plan.NearMatches.Count : null,
+            NearMatches = plan.NearMatches is { Count: > 0 } near ? near.Take(LexiconDocumentImportResponse.ListedNearMatchLimit).ToArray() : null,
+        };
     }
 
     /// <summary>Runs between the preview and the stage; a test changes the project here.</summary>
@@ -128,7 +132,8 @@ public static class LexiconDocumentImport
             ? services.WritingSystems.DefaultAnalysisWritingSystem
             : services.WritingSystems.AnalysisWritingSystems.FirstOrDefault(ws => ws.Id == document.GlossLanguage);
         var signatures = document.Signatures.ToDictionary(signature => signature.Id, StringComparer.Ordinal);
-        var known = analysis is null ? new HashSet<(string, Guid, string)>() : KnownEntries(cache, analysis.Handle);
+        var planned = new List<PendingEntry>();
+        var nearMatches = new List<LexiconDocumentNearMatch>();
         var stem = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem);
         var entries = new List<Planned>();
         var unmapped = new List<LexiconDocumentUnmapped>();
@@ -155,36 +160,19 @@ public static class LexiconDocumentImport
             if (entry.Signatures.Count != 1 || !signatures.TryGetValue(entry.Signatures[0], out var signature))
             { Skip("The stem names " + (entry.Signatures.Count == 1 ? "a class signature the document does not define." : $"{entry.Signatures.Count} class signatures; a stem needs exactly one.")); continue; }
             if (Msa(cache, signature) is not { } msa) { Skip(MsaFailure(cache, signature)); continue; }
-            var pos = ((IPartOfSpeech)services.GetInstance<ICmObjectRepository>().GetObject(msa.Category.ToGuid()));
-            var key = (Nfd(entry.Stem), pos.Guid, Nfd(entry.Gloss));
-            if (known.Contains(key)) { identical++; continue; }
-            known.Add(key);
-            entries.Add(new(guid, new AuthorLexicalEntryIntent(entry.Stem, vernacular, stem, entry.Gloss, analysis.Id, msa.Msa)));
+            var intent = new AuthorLexicalEntryIntent(entry.Stem, vernacular, stem, entry.Gloss, analysis.Id, msa.Msa);
+            // A whole-analysis repeat is skipped; a near-match is staged and reported.
+            var matches = DuplicateEntryGuard.Matches(cache, intent, guid, planned, _ => null);
+            if (matches.Any(match => match.Identical)) { identical++; continue; }
+            planned.Add(DuplicateEntryGuard.PendingOf(intent, guid, "the document"));
+            nearMatches.AddRange(matches.Select(match => new LexiconDocumentNearMatch(entry.Id, entry.Stem,
+                CanonicalId.FromGuid(match.Entry).Value, match.Origin, string.Join(", ", match.Differs))));
+            entries.Add(new(guid, intent));
         }
-        return new(entries, identical, superseded, unmapped);
+        return new(entries, identical, superseded, unmapped, NearMatches: nearMatches);
     }
 
     private sealed record Mapped(CanonicalId Category, LexicalEntryMsa Msa);
-
-    private static string Nfd(string text) => text.Normalize(NormalizationForm.FormD);
-
-    private static HashSet<(string, Guid, string)> KnownEntries(LcmCache cache, int analysis)
-    {
-        var vernacular = cache.DefaultVernWs;
-        var known = new HashSet<(string, Guid, string)>();
-        foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances())
-        {
-            var form = entry.LexemeFormOA?.Form.get_String(vernacular).Text;
-            if (form is null) continue;
-            foreach (var sense in entry.SensesOS)
-            {
-                var gloss = sense.Gloss.get_String(analysis).Text;
-                if (gloss is null || sense.MorphoSyntaxAnalysisRA is not IMoStemMsa { PartOfSpeechRA: { } pos }) continue;
-                known.Add((Nfd(form), pos.Guid, Nfd(gloss)));
-            }
-        }
-        return known;
-    }
 
     private static Mapped? Msa(LcmCache cache, ClassSignature signature) => Resolve(cache, signature, out _);
 

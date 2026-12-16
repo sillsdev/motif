@@ -123,7 +123,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AHomographIntentRepeatedInAFreshDraftAfterAnApplyAppliesAgain()
+    public void AnIntentRepeatedInAFreshDraftAfterAnApplyIsRefusedAsADuplicate()
     {
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         var (path, _) = Prepare();
@@ -135,25 +135,26 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         }
         var stem = new { form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
-        var created = new List<CanonicalId>();
-        foreach (var name in new[] { "first", "again" })
+        Assert.True(ProposalCommands.New(new(path, Version, "first", "Synthetic")).Succeeded);
+        var composed = Compose(path, "first", "compose-author-lexical-entry", stem);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        var proposal = LoadProposal(path, "first");
+        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
         {
-            Assert.True(ProposalCommands.New(new(path, Version, name, "Synthetic")).Succeeded);
-            var homograph = new { stem.form, stem.formWs, stem.morphType, gloss = $"eat {name}", stem.analysisWs, stem.msa };
-            var composed = Compose(path, name, "compose-author-lexical-entry", homograph);
-            Assert.True(composed.Succeeded, composed.Refusal?.Message);
-            var proposal = LoadProposal(path, name);
-            created.Add(proposal.Operations.First(operation => operation.Kind == "lexical/lexDb/createEntries").EntityId!.Value);
-            using var cache = new FwDataProjectLoader().LoadScratchCache(path);
-            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), name))
+            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "first"))
             {
                 var dry = ProposalDryRunner.Run(scratch, proposal);
                 ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
             }
             new FwDataProjectLoader().Save(cache);
         }
+        Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic")).Succeeded);
 
-        Assert.NotEqual(created[0], created[1]);
+        var again = Compose(path, "again", "compose-author-lexical-entry", stem);
+
+        Assert.False(again.Succeeded);
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, again.Refusal!.Code);
+        Assert.Equal("the project", again.Refusal.Facts["origin"]);
     }
 
     [Fact]

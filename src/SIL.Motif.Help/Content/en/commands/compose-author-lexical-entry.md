@@ -21,6 +21,8 @@ Every id can belong to something an earlier command added to the same Draft, suc
 
 A derivational affix's composed summary lists a `Derivation: From -> To` line naming both categories, so a swapped pair shows at once, and its Dry Run warns when the project has no stem, subcategory stem or derivation that makes the From category, or when nothing takes the To category (or a subcategory) as input, which usually means the categories are the wrong way round.
 
+A new entry whose whole analysis an existing entry already has is refused with `author-lexical-entry.duplicate`, because the parser would read each of its words twice. The whole analysis is the form, morph type, gloss, category (and the category a derivational affix makes), slots, inflection class, `exceptionFeatures`, `inflFeats`, `inflectionClasses` and `environments`. The refusal names every such entry and where it is: the project, a Draft or a Proposal. To add a meaning, use `compose-add-sense` on that entry; to author a different morpheme, change the gloss or one of those parts. An entry that shares the form, morph type, category and gloss but differs in a slot, class, feature or environment is composed, and the response carries a `compose.near-duplicate-entry` advisory naming the entry it nearly repeats and what differs; check that it is meant.
+
 ## When not to use this
 
 - For an affix, choose an inflectional or derivational MSA, not unclassified, which attaches without restriction; only an inflectional one fills an inflectional slot.

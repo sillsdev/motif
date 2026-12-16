@@ -52,8 +52,8 @@ internal static class CreatedEntryFile
         Rename(document.Data, renamed);
         var text = RecordFileWriter.Write(document, schema.Schema);
         foreach (var pair in renamed) text = text.Replace(pair.Key.ToString("D"), pair.Value.ToString("D"), StringComparison.OrdinalIgnoreCase);
-        // A new entry that repeated the template's gloss would be refused as a duplicate.
         var file = Path.Combine(Path.GetDirectoryName(cache.ProjectId.Path)!, "new-entry.md");
+        // A new entry that repeated the template's gloss would be refused as a duplicate.
         File.WriteAllText(file, text.Replace("zzgloss", "zzglossnew", StringComparison.Ordinal));
         return (cache.ProjectId.Path, file);
     }

@@ -514,7 +514,7 @@ public static partial class ProposalCommands
     internal static CommandOutcome<ComposedOperationsResponse[]> ComposeStepsIntoDraft(
         MotifDatabase database, ProjectLocator project, string draftName, IReadOnlyList<ComposeStep> steps,
         bool describeBatchFailure = false, IReadOnlyList<string>? remove = null, List<ComposeAdvisory>? advisories = null,
-        bool validateOnly = false, bool agent = false)
+        bool validateOnly = false, bool agent = false, List<ComposeAdvisory>? entryWarnings = null)
     {
         agent |= IsAgentCall;
         using var composeScope = ComposeProjectScope.Ensure(database, project);
@@ -574,6 +574,7 @@ public static partial class ProposalCommands
             foreach (var kept in draft.Operations.Where(operation => operation.DependsOn.Any(bridged.ContainsKey)))
                 kept.DependsOn = BridgeDependencies(kept.DependsOn, bridged).ToList();
             IReadOnlyList<ComposeAdvisory> scratchAdvisories = [];
+            IReadOnlyList<ComposeAdvisory> entryAdvisories = [];
             var stepGuides = new OperationGuideRefs?[steps.Count];
             string? shadowedUnreadable = null;
             var shadowedReport = advisories is null ? null : StoredShadowedReport(database, project, out shadowedUnreadable);
@@ -627,6 +628,7 @@ public static partial class ProposalCommands
                         other.Status is not (ManifestStatus.Applied or ManifestStatus.Rejected or ManifestStatus.Superseded or ManifestStatus.Withdrawn))
                     .SelectMany(other => PendingEntriesOf(other)).ToArray());
                 var keptApartAdvisories = new List<ComposeAdvisory>();
+                var nearDuplicateAdvisories = new List<ComposeAdvisory>();
                 for (var index = 0; index < steps.Count; index++)
                 {
                     var step = steps[index];
@@ -765,6 +767,7 @@ public static partial class ProposalCommands
                         slotIndex.Append(added);
                         if (advisories is not null)
                             keptApartAdvisories.AddRange(KeptApartAdvisories(cache, index, added));
+                        nearDuplicateAdvisories.AddRange(NearDuplicateAdvisories(index, DuplicateEntryGuard.TakeNearMatches()));
                         // Later steps read the project as a later single call would, after this step's changes.
                         if (index < steps.Count - 1)
                         {
@@ -807,6 +810,7 @@ public static partial class ProposalCommands
                 }
                 if (expansionFailures.Count > 0) throw new ComposeStepFailures(expansionFailures);
                 // Assigned, not appended, so a retried read leaves one copy.
+                entryAdvisories = nearDuplicateAdvisories;
                 if (advisories is not null)
                 {
                     var composedResults = results.Select(result => (result.Input, result.Added)).ToArray();
@@ -818,6 +822,8 @@ public static partial class ProposalCommands
                 return results;
             });
             advisories?.AddRange(scratchAdvisories);
+            advisories?.AddRange(entryAdvisories);
+            entryWarnings?.AddRange(entryAdvisories);
             draft.Operations = draft.Operations.Where(operation => !replacedSet.Contains(operation.OperationId)).ToList();
             var composeCall = draft.ComposerProvenance
                 .Select(recorded => recorded.TryGetProperty("composeCall", out var earlier) && earlier.ValueKind == JsonValueKind.Number ? earlier.GetInt32() + 1 : 0)

@@ -48,12 +48,11 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         if (record is { } made) { renamed[root] = made; document.Data.Guid = made; }
         var text = RecordFileWriter.Write(document, schema.Schema);
         foreach (var pair in renamed) text = text.Replace(pair.Key.ToString("D"), pair.Value.ToString("D"), StringComparison.OrdinalIgnoreCase);
-        // A new entry that repeated the fixture's gloss would be refused as a duplicate.
-        return text.Replace("zzgloss", "zzglossnew", StringComparison.Ordinal).Replace("zzcompgloss", "zzcompglossnew", StringComparison.Ordinal);
+        return text;
     }
 
     /// <summary>A saved project with one entry, and a file that would create a second entry like it.</summary>
-    private (string Project, string File, Guid Guid) Fixture(Guid? guid = null, bool withBase = false)
+    private (string Project, string File, Guid Guid) Fixture(Guid? guid = null, bool withBase = false, bool repeatsExisting = false)
     {
         Directory.CreateDirectory(_folder);
         using var cache = pristine.NewScratch();
@@ -88,7 +87,9 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         read.Document!.Data["head-word"] = null;
         read.Document.Data["homograph-number"] = null;
         var file = Path.Combine(_folder, "create.md");
-        File.WriteAllText(file, WriteRenamed(read.Document, schema, made));
+        var text = WriteRenamed(read.Document, schema, made);
+        // Most tests need a new entry, so the file's gloss differs unless a test wants the repeat.
+        File.WriteAllText(file, repeatsExisting ? text : text.Replace("zzgloss", "zzglossnew", StringComparison.Ordinal));
         return (cache.ProjectId.Path, file, made);
     }
 
@@ -130,6 +131,18 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(1, DraftCount(project));
+    }
+
+    [Fact]
+    public void StagingACreatedEntryThatRepeatsAnExistingOneIsRefusedAsADuplicate()
+    {
+        var (project, file, _) = Fixture(repeatsExisting: true);
+
+        var outcome = RecordImportCommand.Run(new(project, file, "create-draft"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("already has the form 'zzword'", outcome.Refusal!.Message);
+        Assert.Equal(0, DraftCount(project));
     }
 
     [Fact]
