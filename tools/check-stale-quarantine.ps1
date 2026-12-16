@@ -32,8 +32,14 @@ $lines = [System.Collections.Generic.List[string]]::new()
 $failed = $true
 try {
     $traits = @(Get-ChildItem -LiteralPath $TestsRoot -Filter '*.cs' -File -Recurse |
-        Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' } |
+        # Only the path below TestsRoot is judged: Windows TEMP is <repo>/bin/t.
+        Where-Object { [IO.Path]::GetRelativePath($TestsRoot, $_.FullName) -notmatch '(^|[\\/])(obj|bin)[\\/]' } |
         ForEach-Object { Get-QuarantineTrait -Path $_.FullName -RelativeTo $repoRoot })
+    # Reading no trait where the sources name one means the scan is blind, which must never look clean.
+    if ($traits.Count -eq 0 -and (Get-ChildItem -LiteralPath $TestsRoot -Filter '*.cs' -File -Recurse |
+            Select-String -Pattern 'Trait\(\s*"Quarantine' -Quiet)) {
+        throw "No quarantine trait was read under $TestsRoot, though its sources name some: the file filter is wrong."
+    }
     $verdict = Test-QuarantineIssue -Trait $traits -Lookup $lookup
     $failed = $verdict.Failed
     $lines.Add("## Stale quarantine: $($traits.Count) quarantine trait(s) checked")
