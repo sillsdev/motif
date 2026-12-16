@@ -151,11 +151,15 @@ public static class AssessReportParser
                         morphemes.Add(Resolve(index.GetInt32(), keyTable, "morpheme"));
                 }
 
-                analyses.Add(new ParsedAnalysis(
+                var parsed = new ParsedAnalysis(
                     CategoryGuid: category,
                     MorphemeGuids: morphemes,
                     RootIndex: identity.TryGetProperty("rootIndex", out var r) ? r.GetInt32() : -1,
-                    IdentityDigest: StringOrEmpty(analysis, "identityDigest")));
+                    IdentityDigest: StringOrEmpty(analysis, "identityDigest"));
+                // The parser reports one analysis found n times as one entry with a count; each copy is a reading.
+                var copies = analysis.TryGetProperty("duplicateCount", out var count) && count.ValueKind == JsonValueKind.Number
+                    ? Math.Max(1, count.GetInt32()) : 1;
+                for (var copy = 0; copy < copies; copy++) analyses.Add(parsed);
             }
         }
 
