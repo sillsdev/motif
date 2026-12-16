@@ -577,7 +577,7 @@ public sealed class WarmPanGlossPool : IDisposable
                     pool._sessions.Remove(Key);
                 pool._closing[Key] = closed.Task;
             }
-            // Shutdown waits for the parser to exit, so it runs on its own thread, not inside a stepped lane's Advance.
+            // Shutdown waits for the parser to exit, so it goes through the lane's blocking call (its own thread on the real lane, inline on a stepped one).
             _ = pool._lane.Block("idle-close", () =>
             {
                 try { Shutdown(); }

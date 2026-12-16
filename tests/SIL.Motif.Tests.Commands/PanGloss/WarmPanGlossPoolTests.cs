@@ -204,7 +204,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         Assert.IsType<WarmParseResult.Completed>(await first);
         Assert.IsType<WarmParseResult.Completed>(
             await pool.TryWordAsync(grammar, "t1", grammar, "next", true, CancellationToken.None));
-        Assert.Equal(["hold", "next"], Lines(requestLog).Where(word => word != "waiter"));
+        Assert.Equal(["hold", "next"], Lines(requestLog));
         Assert.Single(Lines(startLog));
     }
 
@@ -219,15 +219,22 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
         var pid = int.Parse(Assert.Single(Lines(startLog)));
 
-        stepped.Advance(WarmPanGlossPool.IdleClose);
-        Assert.Equal(WarmSessionPhase.Idle, pool.GetState(grammar).Phase);
-        var evicting = pool.EvictAsync(grammar);
-        Assert.False(evicting.IsCompleted);
-        Assert.True(Alive(pid));
+        try
+        {
+            stepped.Advance(WarmPanGlossPool.IdleClose);
+            Assert.Equal(WarmSessionPhase.Idle, pool.GetState(grammar).Phase);
+            var evicting = pool.EvictAsync(grammar);
+            Assert.False(evicting.IsCompleted);
+            Assert.True(Alive(pid));
 
-        lane.ReleaseBlocks();
-        await evicting.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60)));
-        Assert.False(Alive(pid), "Evict completed while the closing parser was still running.");
+            lane.ReleaseBlocks();
+            await evicting.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60)));
+            Assert.False(Alive(pid), "Evict completed while the closing parser was still running.");
+        }
+        finally
+        {
+            lane.ReleaseBlocks();
+        }
     }
 
     // Runs a blocking call only once released, as the real lane does on its own thread.
