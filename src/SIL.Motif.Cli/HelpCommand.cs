@@ -35,7 +35,7 @@ public static class HelpCommand
         TextWriter output,
         TextWriter error)
     {
-        var catalog = HelpCatalog.Load();
+        var catalog = CliNext.Help;
         var all = arguments.Contains("--all", StringComparer.Ordinal);
         var json = arguments.Contains("--json", StringComparer.Ordinal);
         var full = arguments.Contains("--full", StringComparer.Ordinal);
