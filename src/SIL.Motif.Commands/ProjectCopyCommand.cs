@@ -259,7 +259,7 @@ public static class ProjectCopyCommand
         if (!File.Exists(sourceConfig)) return found;
         IReadOnlyList<ReviewWordSetConfiguration> sets;
         try { sets = ProjectConfigurationFile.Parse(File.ReadAllText(sourceConfig), sourceConfig).ReviewWordSets; }
-        catch (ProjectConfigurationException exception)
+        catch (Exception exception) when (exception is ProjectConfigurationException or IOException or UnauthorizedAccessException)
         {
             refusal = Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,
                 "The project's settings could not be read, so the files they name cannot be copied: " + exception.Message,
@@ -270,8 +270,16 @@ public static class ProjectCopyCommand
         var destinationFolder = Path.GetFullPath(Path.GetDirectoryName(destinationConfig)!);
         foreach (var set in sets.Where(set => set.Manifest is not null))
         {
-            var from = set.ResolveManifestPath(sourceConfig)!;
             if (Path.IsPathRooted(set.Manifest)) continue;
+            string from;
+            try { from = set.ResolveManifestPath(sourceConfig)!; }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                refusal = Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,
+                    $"Review word set '{set.Id}' names a manifest path that is not valid: " + exception.Message,
+                    ("projectPath", source), ("to", destination));
+                return found;
+            }
             var relative = Path.GetRelativePath(sourceFolder, from);
             if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
@@ -288,6 +296,8 @@ public static class ProjectCopyCommand
                     ("projectPath", source), ("to", destination), ("path", from));
                 return found;
             }
+            // The corpora copy carries a manifest under corpora, and a second copy of it would fail.
+            if (relative.StartsWith("corpora" + Path.DirectorySeparatorChar, StringComparison.Ordinal)) continue;
             if (found.All(item => item.Item1 != from))
                 found.Add((from, Path.Combine(destinationFolder, relative), relative.Replace(Path.DirectorySeparatorChar, (char)47)));
         }
