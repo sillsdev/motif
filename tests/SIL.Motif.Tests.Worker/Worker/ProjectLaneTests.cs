@@ -191,7 +191,7 @@ public sealed class ProjectLaneTests
                 cancelled.SetResult();
             }
         }), CancellationToken.None);
-        await started.Task;
+        await Wait.Bound(started.Task, "the lane work started");
 
         var disposal = Task.Run(lane.Dispose);
         await Wait.UntilAsync(() => disposal.IsCompleted, "Lane disposal did not finish after cancelling active work.");

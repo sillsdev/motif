@@ -1337,7 +1337,6 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         using var resumeOldSnapshot = new ManualResetEventSlim();
         var validationPauseUsed = 0;
         var snapshotPauseUsed = 0;
-        // A paused read holds on while the test thread does several reads and writes; only a failure pays this.
         var opened = await SelectionReader.OpenAsync(database, new SelectionReadRequest(
             ProjectWorkspaceKey.Compute(project), [text.TextId], [])
         {
@@ -1348,6 +1347,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                     Interlocked.CompareExchange(ref validationPauseUsed, 1, 0) == 0)
                 {
                     firstValidationReached.Set();
+                    // A paused read holds on while the test thread does several reads and writes; only a failure pays this.
                     Wait.Bound(resumeFirstValidation, "The first presentation read was not resumed.", TimeSpan.FromMinutes(3));
                 }
                 if (point == SelectionReaderPausePoint.AfterPresentationStateLoad &&

@@ -221,7 +221,7 @@ public sealed class JobRunnerLoopTests : IDisposable
         finally
         {
             callerCancellation.Cancel();
-            await running;
+            await Wait.Bound(running, "the loop ended after the caller cancelled");
         }
 
         Assert.Equal(0, claims.FinishCount);
@@ -257,10 +257,10 @@ public sealed class JobRunnerLoopTests : IDisposable
             return JobOutcome.Completed;
         }, lease: TimeSpan.FromMilliseconds(300)).RunUntilIdleAsync(CancellationToken.None);
 
-        await started.Task;
+        await Wait.Bound(started.Task, "the handler started");
         // Set from outside the handler, exactly like `jobs cancel` does against a running row.
         jobs.RequestCancellation("job-1");
-        await running;
+        await Wait.Bound(running, "the loop ended after the cancellation request");
 
         var job = jobs.Get("job-1")!;
         Assert.Equal(JobStatus.Cancelled, job.Status);
