@@ -54,7 +54,7 @@ function Test-NamedInText {
 # Decides whether a PR evicted for failed checks may be requeued. Returns Requeue (bool) and Reason.
 #   FailingTests    fully qualified names from the failed queue run
 #   FlakeTexts      title plus body of each open issue labelled flake
-#   QuarantineNames TODO: tests tagged [Trait("Quarantine", ...)] once cli/quarantine lands (always empty today)
+#   QuarantineNames tests the caller treats as quarantined; the keeper passes none, since a quarantined test never gates a queue run
 #   PrFiles         paths changed by the PR
 #   TestFiles       hashtable of test name to the repo path that defines its class
 #   RequeuesToday   requeues the keeper already made for this PR today
