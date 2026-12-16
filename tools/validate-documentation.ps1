@@ -21,14 +21,9 @@ if ($ReleaseValidation -and [string]::IsNullOrWhiteSpace($ParserArtifact)) {
 
 $env:MSBUILDDISABLENODEREUSE = '1'
 $env:UseSharedCompilation = 'false'
-$env:AVALONIA_TELEMETRY_OPTOUT = '1'
-$env:MOTIF_WALKTHROUGH_UPDATE_BASELINES = '0'
 $runRoot = Join-Path $repoRoot ('bin/Release/documentation-validation/' + [Guid]::NewGuid().ToString('N'))
-$walkthroughOutput = Join-Path $runRoot 'walkthroughs'
-[System.IO.Directory]::CreateDirectory($walkthroughOutput) | Out-Null
-$env:MOTIF_WALKTHROUGH_OUTPUT = $walkthroughOutput
-$env:MOTIF_WALKTHROUGH_CLIPS = if ($ReleaseValidation) { '1' } else { '0' }
-$env:MOTIF_WALKTHROUGH_REQUIRE_CLIPS = if ($ReleaseValidation) { '1' } else { '0' }
+# The window that recorded the Guide captures is gone; the site reads the checked-in captures.
+$walkthroughOutput = Join-Path $repoRoot 'site/fixtures/walkthroughs'
 
 $pinModule = Join-Path $PSScriptRoot 'PanGlossRelease.psm1'
 Import-Module $pinModule -Force

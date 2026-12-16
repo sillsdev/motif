@@ -25,7 +25,7 @@ internal static class HeadlessSourceScanner
         "UseWin32", "UsePlatformDetect", "UseX11", "UseAvaloniaNative"
     };
 
-    public static IEnumerable<int> Find(string source, bool allowedLauncher = false)
+    public static IEnumerable<int> Find(string source)
     {
         var tokens = Tokenize(source);
         var results = new List<int>();
@@ -44,8 +44,8 @@ internal static class HeadlessSourceScanner
         }
         var executable = tokens.Select((token, index) => (token, index))
             .FirstOrDefault(item => (item.token.Literal && IsGuiExecutable(item.token.Text)
-                && !IsSourceDirectory(tokens, item.index)) || IsAppOutput(tokens, item.index));
-        if (!allowedLauncher && executable.token != null && tokens.Select((token, index) => (token, index))
+                && !IsSourceDirectory(tokens, item.index)));
+        if (executable.token != null && tokens.Select((token, index) => (token, index))
                 .Any(item => !item.token.Literal && IsProcessReference(tokens, item.index)))
             results.Add(executable.token.Offset);
         return results.Distinct().OrderBy(i => i);
@@ -75,19 +75,11 @@ internal static class HeadlessSourceScanner
     private static bool IsGuiExecutable(string value)
     {
         var name = value.Replace('\\', '/').Split('/').Last();
-        return name.Equals("SIL.Motif.App", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("SIL.Motif.App.exe", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("SIL.Motif.App.dll", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("Playground.Desktop", StringComparison.OrdinalIgnoreCase)
+        return name.Equals("Playground.Desktop", StringComparison.OrdinalIgnoreCase)
             || name.Equals("Playground.Desktop.exe", StringComparison.OrdinalIgnoreCase)
             || name.Equals("Host48", StringComparison.OrdinalIgnoreCase)
             || name.Equals("Host48.exe", StringComparison.OrdinalIgnoreCase);
     }
-
-    private static bool IsAppOutput(List<Token> tokens, int index) =>
-        index + 2 < tokens.Count && !tokens[index].Literal && tokens[index].Text == "BuildOutput"
-        && tokens[index + 1].Text == "." && (tokens[index + 2].Text == "App"
-            || tokens[index + 2].Text == "AppExecutable" || tokens[index + 2].Text == "AppPath");
 
     private static bool IsSourceDirectory(List<Token> tokens, int index) =>
         index >= 2 && tokens[index - 1].Text == "," && tokens[index - 2].Literal

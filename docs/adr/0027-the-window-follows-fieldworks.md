@@ -1,6 +1,6 @@
 # ADR 0027 — The window follows FieldWorks
 
-**Status:** Accepted, 2026-11-14.
+**Status:** Retired 2026-12-15: the window was removed (ADR 0046 D11); Vern is the person-facing surface (ADR 0045).
 
 **Superseded 2026-12-11:** Superseded by [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md): the person-facing window is now a VS Code extension.
 
@@ -19,7 +19,7 @@ is the window's design authority.
 
 A difference is necessary only when a FieldWorks constraint cannot apply to Motif's runtime, Motif's job differs,
 the same content feeds the CLI or docs site, or the guide is silent. Taste is not a reason. Every difference goes
-in the [deviation register](../ux/deviations.md), with the topic, linked FieldWorks rule, Motif behavior, necessity
+in the deviation register (removed with the window), with the topic, linked FieldWorks rule, Motif behavior, necessity
 and revisit trigger. An unregistered difference is a defect. Choices where the guide is silent are registered as
 proposals to send upstream. Every UX change checks the register, and hosting revisits its rows.
 

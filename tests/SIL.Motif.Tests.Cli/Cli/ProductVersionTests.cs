@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
-using Velopack;
 using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
@@ -54,19 +53,6 @@ public sealed class ProductVersionTests
     [InlineData("99.2.3-rc.1+build.001")]
     public void PrereleaseCompatibilityUsesItsOwnNumericCore(string version) =>
         Assert.Equal(new Version(99, 2, 3), MotifProductVersion.CompatibilityVersion(version));
-
-    [Fact]
-    public void VelopackOrdersBetaUpdatesBeforeTheStableRelease()
-    {
-        var first = SemanticVersion.Parse("0.2.0-beta001");
-        var next = SemanticVersion.Parse("0.2.0-beta002");
-        var stable = SemanticVersion.Parse("0.2.0");
-        Assert.Equal("0.2.0-beta001", first.ToString());
-        Assert.Equal("0.2.0-beta002", next.ToString());
-        Assert.True(first.IsPrerelease);
-        Assert.True(next > first);
-        Assert.True(stable > next);
-    }
 
     private static string FindRepoRoot()
     {

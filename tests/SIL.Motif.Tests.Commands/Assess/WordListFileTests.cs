@@ -144,14 +144,14 @@ public sealed class WordListFileTests : IDisposable
     }
 
     [Theory]
-    [InlineData("ambiguous", "assess.words-ambiguous", true, "either")]
-    [InlineData("empty", "assess.words-file-empty", true, "one word")]
-    [InlineData("missing", "assess.words-file-unreadable", true, "read")]
-    [InlineData("large", "assess.words-file-too-large", false, "8 MiB")]
-    [InlineData("nul", "assess.words-file-not-text", false, "UTF-8")]
-    [InlineData("badrow", "assess.words-file-bad-row", false, "tab")]
+    [InlineData("ambiguous", "assess.words-ambiguous", "either")]
+    [InlineData("empty", "assess.words-file-empty", "one word")]
+    [InlineData("missing", "assess.words-file-unreadable", "read")]
+    [InlineData("large", "assess.words-file-too-large", "8 MiB")]
+    [InlineData("nul", "assess.words-file-not-text", "UTF-8")]
+    [InlineData("badrow", "assess.words-file-bad-row", "tab")]
     public void EveryWordFileRefusalHasTypedFactsRepeatGuidanceAndHelp(
-        string kind, string code, bool shownInWindow, string explanation)
+        string kind, string code, string explanation)
     {
         byte[] bytes = kind switch
         {
@@ -171,7 +171,6 @@ public sealed class WordListFileTests : IDisposable
         Assert.Equal(FailureReason.InvalidArgument, spec.DefaultReason);
         Assert.NotNull(spec.Next);
         Assert.Equal(NextStep.RepeatCall, spec.Next.Command);
-        Assert.Equal(shownInWindow, spec.ShownInWindow);
         var why = HelpCatalog.Load(CultureInfo.InvariantCulture).RefusalWhy(code);
         Assert.NotNull(why);
         Assert.Contains(explanation, why, StringComparison.OrdinalIgnoreCase);

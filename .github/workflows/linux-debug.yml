@@ -15,7 +15,6 @@ jobs:
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
       ICU_RID: linux-x64
     steps:
       - uses: actions/checkout@v4

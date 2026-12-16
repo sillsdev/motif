@@ -53,8 +53,4 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'SIL.Motif.Tests.Commands' or '$(MSBuildProjectName)' == 'SIL.Motif.Tests.Cli' or '$(MSBuildProjectName)' == 'SIL.Motif.Tests.Worker'">
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11" />
   </ItemGroup>
-
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'SIL.Motif.Tests.App'">
-    <PackageReference Include="Avalonia.Headless" Version="12.1.2" />
-  </ItemGroup>
 </Project>

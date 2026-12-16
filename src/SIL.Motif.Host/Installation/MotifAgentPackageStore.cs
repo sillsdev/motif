@@ -12,12 +12,11 @@ public sealed class MotifAgentPackageStore
     private readonly string _bundleRoot;
     private readonly string _dataRoot;
     private readonly string _cliPath;
-    private readonly string? _appImagePath;
     private readonly IMotifAssistantClientLifecycle _clientLifecycle;
 
     /// <summary>Creates a package store from a product payload and a per-user data directory.</summary>
     public MotifAgentPackageStore(
-        string bundleRoot, string dataRoot, string cliPath, string? appImagePath = null,
+        string bundleRoot, string dataRoot, string cliPath,
         IMotifAssistantClientLifecycle? clientLifecycle = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(bundleRoot);
@@ -26,7 +25,6 @@ public sealed class MotifAgentPackageStore
         _bundleRoot = Path.GetFullPath(bundleRoot);
         _dataRoot = Path.GetFullPath(dataRoot);
         _cliPath = Path.GetFullPath(cliPath);
-        _appImagePath = string.IsNullOrWhiteSpace(appImagePath) ? null : Path.GetFullPath(appImagePath);
         _clientLifecycle = clientLifecycle ?? new MotifAssistantClientLifecycle();
     }
 
@@ -132,7 +130,7 @@ public sealed class MotifAgentPackageStore
     public static MotifAgentPackageStore ForInstallation()
     {
         return new MotifAgentPackageStore(AppContext.BaseDirectory, InstallLayout.AgentPackageFolder(),
-            InstallLayout.CliPath(AppContext.BaseDirectory), InstallLayout.AppImagePath());
+            InstallLayout.CliPath(AppContext.BaseDirectory));
     }
 
     private void EnsureOwnedDirectory(string path)
@@ -174,11 +172,7 @@ public sealed class MotifAgentPackageStore
         if (!HostPlatform.IsLinux)
             throw new PlatformNotSupportedException("The Motif launcher is available only on Linux.");
         EnsureOwnedDirectory(Path.GetDirectoryName(path)!);
-        var target = _appImagePath is null
-            ? "exec " + ShellQuote(_cliPath) + " \"$@\"\n"
-            : "if [ ! -f " + ShellQuote(_appImagePath) + " ]; then\n" +
-              "  printf '%s\\n' 'Motif is not installed.' >&2\n  exit 127\nfi\n" +
-              "exec " + ShellQuote(_appImagePath) + " --appimage-extract-and-run --cli \"$@\"\n";
+        var target = "exec " + ShellQuote(_cliPath) + " \"$@\"\n";
         File.WriteAllText(path, "#!/bin/sh\n" + target);
         File.SetUnixFileMode(path,
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |

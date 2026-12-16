@@ -15,9 +15,6 @@
   The hygiene script is invoked as a child process so that its own `exit` code arrives here intact
   rather than terminating this script's scope.
 
-  The design-token gate is the same idea for the App's look: a view styles itself from Intent and Component
-  keys, never from a raw colour or size, so the look changes in one place.
-
   .PARAMETER Configuration
   MSBuild configuration. Defaults to Debug, matching a bare `dotnet build`.
 
@@ -30,7 +27,7 @@
   The test project (through SIL.Motif.Tests.Support) builds the CLI and worker apphosts its tests start.
 
 .PARAMETER SkipHygiene
-  Compile without the grammar-data guard and the comment, documentation, design-token and localization gates. For
+  Compile without the grammar-data guard and the comment, documentation gates. For
   bisecting a build break, and for CI's linux-build job, whose sibling linux-checks job runs those gates
   (-HygieneOnly) in parallel; the required aggregate needs both, so nothing they catch is let through.
 
@@ -46,7 +43,7 @@
 .PARAMETER STILE_SEED_PRODUCER
   Environment variable, not a parameter. "1" turns seed-producer mode on (stile's follow-main sets it). Unset, empty
   or "0" mean off, a normal build; any other value throws. Seed mode skips the checks CI already runs: the
-  grammar-data guard, comment, documentation, design-token and localization hygiene, the PanGloss interface gate and
+  grammar-data guard, comment, documentation hygiene, the PanGloss interface gate and
   the Help golden. Everything a worktree restores still compiles, and ICU and the pinned PanGloss are staged.
   Each step then prints `seed-step <slug> <seconds>` (seconds with one invariant-culture decimal), a skipped step
   prints `seed-step <slug> skipped`, and the last line is `seed-step total <seconds>`. -HygieneOnly cannot be combined.
@@ -244,7 +241,7 @@ else {
 
 if ($seedProducer) { Write-SeedSkipped 'hygiene' }
 elseif ($SkipHygiene) {
-    Write-Step 'comment, documentation, design-token, test and localization hygiene -- SKIPPED (-SkipHygiene)'
+    Write-Step 'comment, documentation, test hygiene -- SKIPPED (-SkipHygiene)'
 }
 else {
     $commentGate = Start-MotifGate -RepoRoot $repoRoot -Name 'comment-hygiene' -Key (Get-GateKey 'comment-hygiene') -Force:$Force -TreeHash $treeHash
@@ -271,21 +268,6 @@ else {
         Complete-MotifGate $docsGate
     }
 
-    $tokenGate = Start-MotifGate -RepoRoot $repoRoot -Name 'token-hygiene' -Key (Get-GateKey 'token-hygiene') -Force:$Force -TreeHash $treeHash
-    if ($tokenGate.Skip) { Write-GateSkipped 'design-token hygiene' }
-    else {
-        Write-Step 'design-token hygiene'
-        Push-Location $repoRoot
-        try { & dotnet run --file tools/TokenHygiene/token-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'token-hygiene') }
-        finally { Pop-Location }
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host ''
-            Write-Host 'Design-token hygiene failed. Run: dotnet run --file tools/TokenHygiene/token-hygiene.cs' -ForegroundColor Red
-            Exit-Run 1
-        }
-        Complete-MotifGate $tokenGate
-    }
-
     $testGate = Start-MotifGate -RepoRoot $repoRoot -Name 'test-hygiene' -Key (Get-GateKey 'test-hygiene') -Force:$Force -TreeHash $treeHash
     if ($testGate.Skip) { Write-GateSkipped 'test hygiene' }
     else {
@@ -300,23 +282,12 @@ else {
         }
         Complete-MotifGate $testGate
     }
-
-    $localizationGate = Start-MotifGate -RepoRoot $repoRoot -Name 'localization-hygiene' -Key (Get-GateKey 'localization-hygiene') -Force:$Force -TreeHash $treeHash
-    if ($localizationGate.Skip) { Write-GateSkipped 'localization hygiene (report only)' }
-    else {
-        Write-Step 'localization hygiene (report only)'
-        Push-Location $repoRoot
-        try { & dotnet run --file tools/LocalizationHygiene/localization-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'localization-hygiene') }
-        finally { Pop-Location }
-        $global:LASTEXITCODE = 0
-        Complete-MotifGate $localizationGate
-    }
 }
 
 if ($HygieneOnly) {
     Write-StepTimes
     Write-Host ''
-    Write-Host 'Hygiene OK: grammar-data guard, comment, documentation, design-token, test and localization gates passed.' -ForegroundColor Green
+    Write-Host 'Hygiene OK: grammar-data guard, comment, documentation and test gates passed.' -ForegroundColor Green
     Exit-Run 0
 }
 
@@ -472,7 +443,7 @@ if ($Configuration -eq 'Debug' -and -not $Project) {
 
 Write-StepTimes
 Write-Host ''
-$hygieneText = if ($seedProducer) { 'seed producer, hygiene, interface gate and Help golden skipped' } elseif ($SkipHygiene) { 'hygiene skipped' } else { 'grammar-data guard, comment, documentation and design-token hygiene' }
+$hygieneText = if ($seedProducer) { 'seed producer, hygiene, interface gate and Help golden skipped' } elseif ($SkipHygiene) { 'hygiene skipped' } else { 'grammar-data guard, comment, documentation hygiene' }
 $gateText = if ($seedProducer) { '' } else { ', PanGloss interface gate and Help golden all passed' }
 Write-Host "Build OK: $hygieneText, restore, $targetText compiles$gateText." -ForegroundColor Green
 Exit-Run 0

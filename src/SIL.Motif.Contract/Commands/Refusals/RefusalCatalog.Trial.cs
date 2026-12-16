@@ -33,18 +33,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.TrialNone, FailureReason.NotFound),
         Spec(RefusalCodes.TrialScratchGone, FailureReason.NotFound),
     ];
-
-    private static IEnumerable<string> WindowCodesTrial() =>
-    [
-        RefusalCodes.TrialChangesChanged,
-        RefusalCodes.TrialMeasurementIncomplete,
-        RefusalCodes.TrialNone,
-        RefusalCodes.TrialNothingPending,
-        RefusalCodes.TrialProposalGone,
-        RefusalCodes.TrialReviewBaselineChanged,
-        RefusalCodes.TrialReviewInputUnavailable,
-        RefusalCodes.TrialTraceUnavailable,
-        RefusalCodes.TrialScratchGone,
-        RefusalCodes.TrialUpdateInProgress,
-    ];
 }

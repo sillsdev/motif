@@ -14,8 +14,7 @@
 
   Each test project runs in one or more separate processes, with concurrent processes capped at 0.6 of the
   available processor count and at one per 2 GB of memory (at least two, at most twelve; MOTIF_TEST_PROCESSES sets it). The gate is bound by
-  total process time, and App tests run one at a time inside a process (one UI dispatcher), so the App project is
-  split into many shards that run side by side. Machine-wide test slots still bound how many suites run at once. Classes that open a LibLCM cache share a serialized xUnit collection within their
+  total process time. Machine-wide test slots still bound how many suites run at once. Classes that open a LibLCM cache share a serialized xUnit collection within their
   assembly, because two caches opening in one process race; a project that declares
   <MotifTestShards>N</MotifTestShards> is split by test class into N processes, which cannot race, so its
   LibLCM tests run N at a time. Classes are dealt to shards by the seconds tests/test-shard-weights.json records
@@ -427,7 +426,7 @@ if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $
         @{ Name = 'release smoke regression'; Title = 'release smoke helper regression'; Script = 'MotifReleaseSmoke.Tests.ps1' }
         @{ Name = 'PanGloss interface regression'; Title = 'PanGloss interface regression'; Script = 'Test-PanGlossInterfaces.Tests.ps1'; Configured = $true }
         @{ Name = 'tunnel staging regression'; Title = 'tunnel staging regression'; Script = 'Test-StageTunnelClient.Tests.ps1' }
-        @{ Name = 'artifact preparation host regression'; Title = 'artifact preparation host regression'; Script = 'Test-PrepareTestArtifacts.Tests.ps1'; Configured = $true }
+        @{ Name = 'artifact preparation host regression'; Title = 'artifact preparation host regression'; Script = 'Test-PrepareTestArtifacts.Tests.ps1'; Configured = $true; AfterPrepare = $true }
         @{ Name = 'publication policy regression'; Title = 'publication policy regression'; Script = 'MotifReleasePublication.Tests.ps1' }
         @{ Name = 'help golden regression'; Title = 'help golden gate regression'; Script = 'MotifHelpGolden.Tests.ps1' }
         @{ Name = 'build incremental manifest regression'; Title = 'seed no-op check wiring regression'; Script = 'BuildIncrementalManifest.Tests.ps1' }
@@ -443,9 +442,6 @@ if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $
         @{ Name = 'gate stamp regression'; Title = 'gate stamp and idle class regression'; Script = 'MotifGateStamp.Tests.ps1' }
         @{ Name = 'build seed regression'; Title = 'build seed file handling regression'; Script = 'MotifBuildSeed.Tests.ps1' }
     )
-    if ($All) {
-        $regressions += @{ Name = 'capture screen regression'; Title = 'capture screenshot tooling regression'; Script = 'Capture-Screens.Tests.ps1' }
-    }
 }
 
 $testProjects = @()
@@ -657,22 +653,14 @@ $artifactRequirements = Get-MotifTestArtifactRequirements -All:$All -System:$Sys
 if ($changedClasses) {
     # Only the classes that read a prepared artifact need it prepared.
     $artifactRequirements = [pscustomobject]@{
-        PortableWorkerPackage = $changedPlan.NeedsPortable; ExplainedWordCardFixture = $changedPlan.NeedsExplainedWordCard
+        PortableWorkerPackage = $changedPlan.NeedsPortable
     }
 }
 $preparePortable = $artifactRequirements.PortableWorkerPackage
-$prepareExplainedWordCard = $artifactRequirements.ExplainedWordCardFixture
 $prepareTestArtifacts = Join-Path $repoRoot 'tools/Prepare-TestArtifacts.ps1'
-if ($preparePortable -or $prepareExplainedWordCard) {
+if ($preparePortable) {
     if (-not (Test-Path -LiteralPath $prepareTestArtifacts -PathType Leaf)) {
         throw "Required test artifact preparation script is missing: $prepareTestArtifacts"
-    }
-}
-if ($prepareExplainedWordCard) {
-    Write-Step 'prepare selected test artifacts: Explained Word Card fixture'
-    & $prepareTestArtifacts -Configuration $Configuration -ExplainedWordCardFixture
-    if ($LASTEXITCODE -ne 0) {
-        throw "Prepare-TestArtifacts.ps1 failed with exit code $LASTEXITCODE."
     }
 }
 # Only the Cli process consumes the 50 s of publishes, so they run beside the other tests and it waits.
@@ -682,8 +670,7 @@ if ($preparePortable) {
     $portableInput = Join-Path $resultsRoot 'portable-package.stdin'
     [IO.File]::WriteAllText($portableInput, 'portable-package')
     $portablePrepare = Start-Process -FilePath 'pwsh' -PassThru -NoNewWindow `
-        -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f $prepareTestArtifacts), '-Configuration', $Configuration,
-            '-PortableWorkerPackage') `
+        -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f $prepareTestArtifacts), '-Configuration', $Configuration) `
         -RedirectStandardInput $portableInput -RedirectStandardOutput (Join-Path $resultsRoot 'portable-package.log') `
         -RedirectStandardError (Join-Path $resultsRoot 'portable-package.stderr.log')
     [void] $portablePrepare.Handle
@@ -694,6 +681,11 @@ $regressionRuns = foreach ($regression in $regressions) {
     $scriptPath = Join-Path $repoRoot "tools/$($regression.Script)"
     $regressionArguments = @('-NoProfile', '-File', ('"{0}"' -f $scriptPath))
     if ($regression.ContainsKey('Configured')) { $regressionArguments += @('-Configuration', $Configuration) }
+    # It reads the one real preparation's result, so it waits for that process and publishes nothing itself.
+    if ($regression.ContainsKey('AfterPrepare')) {
+        if (-not $portablePrepare) { continue }
+        $regressionArguments += @('-PreparationProcessId', $portablePrepare.Id)
+    }
     $regressionName = $regression.Name -replace '\s', '-'
     $regressionInput = Join-Path $resultsRoot "regression-$regressionName.stdin"
     [IO.File]::WriteAllText($regressionInput, "regression-$regressionName")

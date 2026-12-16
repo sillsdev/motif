@@ -8,9 +8,4 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.ConfigInvalid, FailureReason.Refused, NextStep.PersonStep()),
     ];
-
-    private static IEnumerable<string> WindowCodesConfig() =>
-    [
-        RefusalCodes.ConfigInvalid,
-    ];
 }

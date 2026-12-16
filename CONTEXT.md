@@ -100,7 +100,7 @@ never reused, so an expect-file reason may cite it. A Backlog item is resolved b
 _Avoid_: ticket, task, issue, epic, Request, hypothesis, Disposition
 
 **Request**:
-Something a person asks Claude about by naming it to Claude in Claude Desktop (the window has no Ask Claude), with an optional note in
+Something a person asks Claude about by naming it to Claude in Claude Desktop, with an optional note in
 the person's own words. A Request targets a Proposal, Comment, Guide section, word, word group or Passage. A Proposal answers a Request; the Request is answered when that Proposal is
 finalized, and reopens if the Proposal is withdrawn or superseded before a decision
 ([ADR 0008](docs/adr/0008-requests-how-a-person-asks-claude-for-a-proposal.md)).
@@ -114,7 +114,7 @@ somewhere else ([ADR 0023](docs/adr/0023-one-store-beside-each-project-inside-a-
 _Avoid_: working copy, staging area, scratch proposal, uncommitted proposal
 
 **Proposal status**:
-Where a Proposal is in its life, in the window's words: **Draft** (still being authored), **Ready** (finalized and
+Where a Proposal is in its life, in a person's words: **Draft** (still being authored), **Ready** (finalized and
 open for review; stored `proposed`), **Deferred** (wanted later, still open), and the closed ones: **Applied**
 (final: never reopened or deleted, its Receipts kept), **Declined** (a person said no; stored `rejected`),
 **Superseded** (replaced by the Proposal it names) and **Withdrawn** (its author took it back before review).
@@ -134,7 +134,7 @@ _Avoid_: description (that is Help text), summary, commit message
 **Comment**:
 A remark attached to a Proposal, shown under its Rationale, in FieldWorks Markdown; its findings never block. A Proposal can have many and they can grow. People can add,
 edit and delete any Comment; an agent can only add its own, attributed to it, and cannot change or remove one. Comments
-freeze when the Proposal is decided. The window also records, as a Comment, which choice a person made for a change
+freeze when the Proposal is decided. Vern also records, as a Comment, which choice a person made for a change
 that no longer fits. A Comment is a label for readers, not an approval.
 _Avoid_: note, review, sign-off, annotation
 
@@ -202,7 +202,7 @@ reports problems and never fixes them. It is internal: people see "parser update
 _Avoid_: compile, realize, materialize, render, Lowering (which turns one operation into store changes)
 
 **Update baseline**:
-Bringing a Proposal up to the project as it stands now, so its changes are checked against the current state. The window
+Bringing a Proposal up to the project as it stands now, so its changes are checked against the current state. Vern
 says **Update to current project**; each change that cannot be carried over then "no longer fits" and offers Use mine,
 Use FieldWorks or Fix with chatbot. A person can view both versions and copy from either.
 _Avoid_: rebase, refresh, sync, merge
@@ -301,7 +301,7 @@ the Grammar Guide, Claude and Proposals. **Matrix** is removed; Progress describ
 and an assistant reads Motif through its tools ([ADR 0038](docs/adr/0038-advanced-ai-mode-and-the-ai-handoff-are-retired.md)).
 
 **Purpose is not a product term.** Scripture, academic and general audience are design lenses for personas only;
-they are never shown in the window or stored.
+they are never shown to a person or stored.
 
 ## Sources and passages
 
@@ -404,9 +404,8 @@ _Avoid_: the approved analysis, any parse
 **Candidate**:
 An analysis a FieldWorks project holds for a word form that no person has approved or disapproved, whoever
 produced it: FieldWorks' parser, its guesser, or nobody. FieldWorks' own name for these is "Analysis
-Candidates", and it offers them in texts as guesses, coloured tan. The window shows a candidate as
-**Unknown**, the Opinion FieldWorks' User Opinion menu gives it
-([ADR 0027](docs/adr/0027-the-window-follows-fieldworks.md)). One of the five things a project
+Candidates", and it offers them in texts as guesses, coloured tan. A person sees a candidate as
+**Unknown**, the Opinion FieldWorks' User Opinion menu gives it. One of the five things a project
 can hold for a word that Motif compares an Assessment against: not present, candidate, approved,
 disapproved, or an incorrect spelling. FieldWorks' parser re-judges candidates whenever it runs, and deletes
 one it no longer produces unless a text uses it.
@@ -464,7 +463,7 @@ does not hold is chosen and approved. Both stage changes for Review and Apply; *
 _Avoid_: Fix, Opinion as the action name
 
 **Read**:
-A word the linguist has looked at in Motif. Its opposite is **Unread**. It is kept in the Motif store and never sent to FieldWorks. It clears on its own, by the same fingerprint rules as a pending change: a new PanGloss result for the word, a change to its FieldWorks analyses or opinion, or a change to the sentence it was read in. The window colours Unread words and can show only those.
+A word the linguist has looked at in Motif. Its opposite is **Unread**. It is kept in the Motif store and never sent to FieldWorks. It clears on its own, by the same fingerprint rules as a pending change: a new PanGloss result for the word, a change to its FieldWorks analyses or opinion, or a change to the sentence it was read in.
 _Avoid_: reviewed, checked, seen, approved, needs a look
 
 **Parser agreement**:
@@ -566,7 +565,7 @@ than the Proposal says: an environment it cannot read, an allomorph it cannot se
 form. Every Trial checks for it. The Trial is *clean* only when that check ran and found none in what the
 Proposal adds or edits; it is not clean when it found some, and also when the check did not run, did not
 finish, or could not compare with the Baseline's own check. "Clean" says nothing about the Correctness numbers,
-which a Trial reports separately. Apply refuses a Proposal that is not clean and the window offers Try again for
+which a Trial reports separately. Apply refuses a Proposal that is not clean, and a person can try again for
 one whose check did not finish; `--force` on the command line applies in spite of it. Check findings, which the
 parser reports for a rule it keeps as partial or for data that is missing, leave nothing out and do not count. A
 finding the Baseline already had is counted but does not make a Trial unclean, except one of the listed drops on an
@@ -614,11 +613,6 @@ timing measurements, its grammar check, and where it came from, the project or a
 current evidence set and a Trial's have the same shape, so a page cannot tell them apart.
 _Avoid_: context, source, data context, snapshot, Evidence (that is the input, not the measured result)
 
-**Proposal mode**:
-The window's state while the person works on a selected Proposal. Where a comparison is available, Today,
-Today → Proposal and Proposal distinguish the current project's evidence from the Proposal's Trial evidence.
-_Avoid_: compare mode, diff view, Proposal page, branch
-
 **Looked at**:
 A review mark a person puts on one change in a Proposal with Keep, or by stepping past it with Next.
 Kept in the Motif store, never in the Proposal; it clears when the change's content or the Trial evidence
@@ -636,15 +630,14 @@ The final non-mutating comparison against the live model immediately before Appl
 measured evidence still matches the project; it is not the earlier, reusable Dry Run.
 It runs per change as well as per Proposal: each change carries the wordform and analysis identities it
 touches and the Baseline token it was made against, and a change whose inputs are gone or different fails
-and blocks Apply ([ADR 0028](docs/adr/0028-the-window-is-one-workspace-of-pages-on-a-fixed-grid.md)). The CLI verb is `preflight`; the window
-never shows the word.
+and blocks Apply. The CLI verb is `preflight`.
 _Avoid_: dry run, assessment, validation pass
 
 **Readiness**:
 Whether a Proposal has enough evidence to apply. Normally a Trial of its Affected Set covers its current
 content and project state and shows no regression; a judgment-only Proposal needs no Correctness when its
 current bound Dry Run confirms that its effects are limited to the bounded Notebook judgment writes. Every
-Apply, from the App or the CLI, passes this evaluation: it needs a bound Dry Run anchor and no Readiness
+Apply passes this evaluation: it needs a bound Dry Run anchor and no Readiness
 reasons, unless forced. Readiness is computed from evidence, never granted by a person, and `--force` applies
 in spite of it.
 _Avoid_: approval, sign-off, review, gate
@@ -655,7 +648,7 @@ describes what applying the Proposal would do. Applying one Proposal drifts ever
 evidence that was measured against the earlier state; evidence counts only for the same content and the same
 project state. Finalizing unchanged content does not drift it.
 A single change drifts too, when FieldWorks has saved since and something it was made against is gone or
-different. The window says such a change "no longer fits".
+different. Vern says such a change "no longer fits".
 _Avoid_: staleness, conflict, merge failure
 
 **Apply**:
@@ -666,7 +659,7 @@ has Proposals, Dry Run and Trials ([ADR 0017](docs/adr/0017-dry-runs-and-trials-
 _Avoid_: commit, save, publish, roll back
 
 **Apply Authorization**:
-The check every Apply passes on both the App and CLI paths: the Readiness evaluation (see **Readiness**).
+The check every Apply passes: the Readiness evaluation (see **Readiness**).
 It refuses another Proposal while the pending-changes Draft holds unapplied changes.
 It is not a grant or a credential, and it is not anyone's approval — nothing in Motif authorises an Apply.
 _Avoid_: approval, token, permission
@@ -875,8 +868,8 @@ _Avoid_: inferred preference, hidden override
 
 **Overview**:
 Where a project stands, read from what the last run stored: the project's counts, Text Coverage, accuracy
-against the manual analyses, timing and warnings. The window's first page and the `overview` command show the
-same numbers, computed once. A projection of stored evidence, never a trigger to rerun. Its Look First rows are
+against the manual analyses, timing and warnings. The `overview` command shows the
+same numbers Vern shows, computed once. A projection of stored evidence, never a trigger to rerun. Its Look First rows are
 advice that ranks and links; one names the entries with a stem not tagged with an inflection class, and none of
 them stops an Apply, a Draft or an edit.
 _Avoid_: dashboard, summary, health, status, to-do list
@@ -885,18 +878,9 @@ _Avoid_: dashboard, summary, health, status, to-do list
 The first of two things a person does to bring Motif up to date with the FieldWorks project: Refresh captures a
 new Baseline, then Parse all words measures the saved Default Selection against it. Both steps are started by a
 person, never on their own. Motif records when each Refresh happened and when the FieldWorks project had last been
-saved, so the window can say how far behind it is. Coming back to the window only re-reads what Motif has already
+saved, so a person can see how far behind it is. Looking again only re-reads what Motif has already
 stored.
 _Avoid_: reload, sync, auto-refresh, update
-
-**Review Changes**:
-The window's page where a person reads, together, what applying their pending changes would write (the Dry
-Run), what it would do to the numbers (an Assessment of the touched words) and whether each change still fits
-(Preflight). A page, not a lifecycle step: reading it is not recorded, grants nothing and gates nothing, and
-the CLI has no `review` verb ([ADR 0028](docs/adr/0028-the-window-is-one-workspace-of-pages-on-a-fixed-grid.md)). Its button is "Apply to
-FieldWorks project", which is Apply. The pending changes are a Draft Proposal in the Motif store, shown to
-the linguist only as "N changes not applied yet".
-_Avoid_: approval, sign-off, review decision, save
 
 **Trace**:
 The parser's own account of what it tried on one word: each step's rule, stratum or template, which subrule
@@ -1210,7 +1194,7 @@ _Avoid_: sequences, lists, sorted fields
 ## Help and documentation
 
 **Help text**:
-What Motif says about a documented thing, in four lengths written once and shown by the window, the CLI
+What Motif says about a documented thing, in four lengths written once and shown by the CLI
 and the website alike: its code, its Title, its Description and its Help page.
 _Avoid_: docs strings, tooltips, localization strings
 
@@ -1221,7 +1205,7 @@ _Avoid_: label, caption, display name, summary
 
 **Help page**:
 The full explanation of a documented thing, a paragraph to half a page of plain Markdown, one file per
-language. Shipped inside Motif so the CLI and the window show it offline; the website shows it with its
+language. Shipped inside Motif so the CLI shows it offline; the website shows it with its
 screenshots and clips.
 _Avoid_: article, manual page, docs page
 

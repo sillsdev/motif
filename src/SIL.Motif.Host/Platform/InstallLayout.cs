@@ -3,12 +3,9 @@ namespace SIL.Motif.Host.Platform;
 /// <summary>
 /// Where Motif's executables, install registration, per-user config and data live on each operating system.
 /// </summary>
-/// <remarks>Every file-name suffix, app-bundle and AppImage rule and config-folder rule is here so no caller branches on the OS.</remarks>
+/// <remarks>Every file-name suffix, app-bundle rule and config-folder rule is here so no caller branches on the OS.</remarks>
 public static class InstallLayout
 {
-    /// <summary>The environment variable an AppImage sets to its own path.</summary>
-    public const string AppImageVariable = "APPIMAGE";
-
     /// <summary>The file name of a program called <paramref name="stem"/> on this operating system.</summary>
     public static string ExecutableName(string stem) => ExecutableName(stem, HostPlatform.IsWindows);
 
@@ -18,13 +15,6 @@ public static class InstallLayout
     /// <summary>The suffixes a command on <c>PATH</c> may carry on this operating system.</summary>
     public static IReadOnlyList<string> PathExtensions =>
         HostPlatform.IsWindows ? [".exe", ".cmd", ".bat"] : [string.Empty];
-
-    /// <summary>The path of the running AppImage, or null off Linux or outside an AppImage.</summary>
-    public static string? AppImagePath() =>
-        AppImagePath(Environment.GetEnvironmentVariable(AppImageVariable), HostPlatform.IsLinux);
-
-    internal static string? AppImagePath(string? variable, bool linux) =>
-        linux && !string.IsNullOrWhiteSpace(variable) ? variable : null;
 
     /// <summary>The user-level folder a command shim goes in off Windows.</summary>
     public static string UserShimPath(string home) => Path.Combine(home, ".local", "bin", "motif");

@@ -40,15 +40,6 @@ internal static class TestHygiene
     /// <summary>The longest letters-and-digits needle that can occur inside a random id.</summary>
     internal const int ShortNeedleLimit = 4;
 
-    /// <summary>
-    /// Folders the scan skips, each with the one reason it is skipped. The App's GUI is paused, so its tests are
-    /// not edited until the GUI returns.
-    /// </summary>
-    internal static readonly (string Path, string Reason)[] ExcludedRoots =
-    [
-        ("tests/SIL.Motif.Tests.App/", "the GUI is paused, so its tests are left alone until it returns"),
-    ];
-
     private const string TimerReason =
         "a deadline or wait on the shared thread pool can lag under load; use Timing After (Deadline), Watch or Block";
 
@@ -61,7 +52,7 @@ internal static class TestHygiene
     // The platform bans also cover build tools, which no other rule reads.
     private const string PlatformRoots = "src/|tests/|tools/";
 
-    // Each file that may declare a native import; the paused App is out of scope until it is deleted.
+    // Each file that may declare a native import.
     private static readonly string[] NativeSeamFiles =
     [
         "src/SIL.Motif.Host/Platform/FileIdentity.cs",
@@ -82,15 +73,14 @@ internal static class TestHygiene
     private static readonly string[] StandAloneFiles =
     [
         "tests/FakePanGloss/Program.cs",
-        "tools/CaptureScreens/CaptureDiff.Core.cs",
         "tools/GrammarDataHygiene/grammar-data-hygiene.cs",
     ];
 
     private static readonly string NativeImportScope = ScopeExcept(PlatformRoots,
-        ["src/SIL.Motif.App/", "tests/SIL.Motif.Tests.App", .. NativeSeamFiles]);
+        NativeSeamFiles);
 
     private static readonly string OsCheckScope = ScopeExcept(PlatformRoots,
-        ["src/SIL.Motif.App/", "src/SIL.Motif.Generator/", "src/SIL.Motif.Host/Platform/HostPlatform.cs", "tests/SIL.Motif.Tests.App",
+        ["src/SIL.Motif.Generator/", "src/SIL.Motif.Host/Platform/HostPlatform.cs",
             "tests/Shared/ProcessMemoryDiagnostics.cs", .. StandAloneFiles]);
 
     private static string ScopeExcept(string included, IEnumerable<string> excluded) =>
@@ -187,28 +177,8 @@ internal static class TestHygiene
             "the runner's startup handshake is its standard output, which the launching process reads"),
         new("src/SIL.Motif.Generator/Program.cs", "Console.",
             "the generator is a build-time console tool whose output is its interface"),
-        new("src/SIL.Motif.App/Walkthroughs/ReleasePathwayReplay.cs", "Console.",
-            "a replay executable whose output is its interface; the GUI is paused, so it is left as it is"),
         new("src/SIL.Motif.Host/AmbientEnvironment.cs", "Environment.GetEnvironmentVariable(name)",
             "the one process-level read every MotifSettings read falls through to when no layer is pushed"),
-        new("src/SIL.Motif.App/App.axaml.cs", "Environment.GetEnvironmentVariable",
-            "the GUI is paused, so its sources are left alone until it returns"),
-        new("src/SIL.Motif.App/Controls/WordPresentation/WordStripToken.axaml.cs", "Environment.GetEnvironmentVariable",
-            "the GUI is paused, so its sources are left alone until it returns"),
-        new("src/SIL.Motif.App/Preview/SenseDefinitionPreviewWindow.cs", "Environment.GetEnvironmentVariable",
-            "the GUI is paused, so its sources are left alone until it returns"),
-        new("src/SIL.Motif.App/Preview/TextEditorPreviewWindow.cs", "Environment.GetEnvironmentVariable",
-            "the GUI is paused, so its sources are left alone until it returns"),
-        new("src/SIL.Motif.App/Program.cs", "Environment.GetEnvironmentVariable",
-            "the GUI is paused, so its sources are left alone until it returns"),
-        new("src/SIL.Motif.App/Services/ApplicationFacts.cs", "Environment.GetEnvironmentVariable",
-            "the GUI is paused, so its sources are left alone until it returns"),
-        new("src/SIL.Motif.App/Services/MotifTrace.cs", "Environment.GetEnvironmentVariable",
-            "the GUI is paused, so its sources are left alone until it returns"),
-        new("src/SIL.Motif.App/Services/ProblemReport.cs", "Environment.GetEnvironmentVariable",
-            "the GUI is paused, so its sources are left alone until it returns"),
-        new("src/SIL.Motif.App/Walkthroughs/ReleasePathwayReplay.cs", "Environment.GetEnvironmentVariable",
-            "the GUI is paused, so its sources are left alone until it returns"),
         new("src/SIL.Motif.Cli/McpInstallCommand.cs", "Environment.GetEnvironmentVariable(\"PATH\")",
             "an operating-system variable, not a Motif setting: the search path"),
         new("src/SIL.Motif.Cli/Program.cs", "Environment.GetEnvironmentVariables()",
@@ -221,14 +191,10 @@ internal static class TestHygiene
             "the generator is a build-time tool below Host, and NUGET_PACKAGES is a tooling variable"),
         new("src/SIL.Motif.Generator/ModelSource/ModelPathResolver.cs", "Environment.GetEnvironmentVariable(\"MOTIF_LIBLCM_CHECKOUT\")",
             "the generator is a build-time tool below Host, so it cannot reach MotifSettings"),
-        new("src/SIL.Motif.Host/Installation/LinuxDesktopEntry.cs", "Environment.GetEnvironmentVariable(\"XDG_DATA_HOME\")",
-            "an operating-system variable, not a Motif setting: the XDG data folder"),
         new("src/SIL.Motif.Host/Processes/DetachedChild.cs", "Environment.GetEnvironmentVariable(\"PATH\")",
             "an operating-system variable, not a Motif setting: the search path"),
         new("src/SIL.Motif.Host/Installation/MotifAssistantClientLifecycle.cs", "Environment.GetEnvironmentVariable(\"PATH\")",
             "an operating-system variable, not a Motif setting: the search path"),
-        new("src/SIL.Motif.Host/Platform/InstallLayout.cs", "Environment.GetEnvironmentVariable(AppImageVariable)",
-            "an operating-system variable, not a Motif setting: the AppImage path"),
         new("src/SIL.Motif.Host/Platform/InstallLayout.cs", "Environment.GetEnvironmentVariable(name)",
             "it reads the OS config-folder variables (APPDATA, XDG_CONFIG_HOME), not Motif settings"),
         new("src/SIL.Motif.Host/LcmUtils/FwDataProjectLoader.cs", "Environment.GetEnvironmentVariable(\"ICU_DATA\")",
@@ -247,14 +213,6 @@ internal static class TestHygiene
             "the Windows owner of a MachineScope lock name, where a named mutex is the machine-wide lock"),
         new("src/SIL.Motif.Host/LcmUtils/ProjectStartupGate.cs", "new Mutex(false,",
             "the startup gate's named mutexes take MachineScope names; moving it onto a file lock changes lock behaviour and is a separate change"),
-        new("src/SIL.Motif.App/Services/MotifTrace.cs", "Path.GetTempPath",
-            "the GUI is paused, so its sources are left alone until it returns"),
-        new("src/SIL.Motif.App/Services/UserPreferencesStore.cs", "new Mutex(",
-            "the GUI is paused, so its sources are left alone until it returns"),
-        new("src/SIL.Motif.App/Walkthroughs/ReleasePathwayReplay.cs", "Path.GetTempPath",
-            "the GUI is paused, so its sources are left alone until it returns"),
-        new("tests/SIL.Motif.Tests.Contract/Process/HeadlessGuardTests.cs", "OperatingSystem.IsWindows() ? \"SIL.Motif.App.exe\"",
-            "the guard pins the paused App launcher's exact text, which still asks OperatingSystem"),
         new("tests/FakePanGloss/Program.cs", "Console.",
             "a stand-in for the pangloss executable, a child process whose standard streams are its interface"),
         new("tests/Shared/ProcessMemoryDiagnostics.cs", "Console.WriteLine",
@@ -283,10 +241,6 @@ internal static class TestHygiene
             "the tunnel supervisor owns its child's session and moves onto the module last"),
         new("src/SIL.Motif.Cli/TunnelSuperviseCommand.cs", "Process.Start(",
             "the tunnel supervisor owns its child's session and moves onto the module last"),
-        new("src/SIL.Motif.App/Program.cs", "Process.Start(",
-            "the App's passthrough relaunch; the GUI is paused, so its code is left alone"),
-        new("src/SIL.Motif.App/Program.cs", ".WaitForExit(",
-            "the App's passthrough relaunch; the GUI is paused, so its code is left alone"),
         new("src/SIL.Motif.Generator/Descriptions/Harvest/SourceArtifact.cs", "Process.Start(",
             "a build-time dev tool outside the product, exempt from the module"),
         new("src/SIL.Motif.Generator/Descriptions/Harvest/SourceArtifact.cs", ".WaitForExit(",
@@ -295,22 +249,6 @@ internal static class TestHygiene
             "a build-time dev tool outside the product, exempt from the module"),
         new("src/SIL.Motif.Generator/Descriptions/Harvest/CompiledHelpExtractor.cs", ".WaitForExit(",
             "a build-time dev tool outside the product, exempt from the module"),
-        new("src/SIL.Motif.App/Services/ApplicationFacts.cs", "OperatingSystem.IsWindows()",
-            "the GUI is paused, so its path comparisons are left alone until it returns"),
-        new("src/SIL.Motif.App/Services/MotifTrace.cs", "OperatingSystem.IsWindows()",
-            "the GUI is paused, so its path comparisons are left alone until it returns"),
-        new("src/SIL.Motif.App/Services/UserPreferenceViewState.cs", "OperatingSystem.IsLinux()",
-            "the GUI is paused, so its path comparisons are left alone until it returns"),
-        new("src/SIL.Motif.App/ViewModels/ProjectFreshness.cs", "OperatingSystem.IsLinux()",
-            "the GUI is paused, so its path comparisons are left alone until it returns"),
-        new("src/SIL.Motif.App/ViewModels/WorkspaceShellViewModel.ProjectIdentity.cs", "OperatingSystem.IsLinux()",
-            "the GUI is paused, so its path comparisons are left alone until it returns"),
-        new("src/SIL.Motif.App/ViewModels/WorkspaceShellViewModel.cs", "OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase",
-            "the GUI is paused, so its path comparisons are left alone until it returns"),
-        new("src/SIL.Motif.App/ViewModels/WorkspaceShellViewModel.cs", "OperatingSystem.IsLinux() ? StringComparison.Ordinal",
-            "the GUI is paused, so its path comparisons are left alone until it returns"),
-        new("src/SIL.Motif.App/Walkthroughs/ReleasePathwayReplay.cs", "OperatingSystem.IsWindows()",
-            "the GUI is paused, so its path comparisons are left alone until it returns"),
         new("tests/FakePanGloss/Program.cs", "OperatingSystem.IsWindows()",
             "a stand-in executable that references no Motif assembly, so it cannot call HostPaths"),
         new("tests/SIL.Motif.Tests.Cli/Cli/AssessmentCostPresentationTests.cs", "DoesNotContain(\"9876\"",
@@ -466,8 +404,7 @@ internal static class TestHygiene
         }
 
         var violations = Check(files, allowlist);
-        var excluded = string.Join("; ", ExcludedRoots.Select(root => $"{root.Path} ({root.Reason})"));
-        output.WriteLine($"test-hygiene: scanned {files.Count} file(s); excluded {excluded}.");
+        output.WriteLine($"test-hygiene: scanned {files.Count} file(s).");
         if (violations.Count == 0)
         {
             output.WriteLine("test-hygiene: clean.");
@@ -661,7 +598,6 @@ internal static class TestHygiene
         {
             var relative = Path.GetRelativePath(repoRoot, full).Replace('\\', '/');
             if (relative.Contains("/obj/", StringComparison.Ordinal) || relative.Contains("/bin/", StringComparison.Ordinal)) continue;
-            if (ExcludedRoots.Any(root => relative.StartsWith(root.Path, StringComparison.Ordinal))) continue;
             files.Add(new(relative, File.ReadAllText(full)));
         }
         files.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));

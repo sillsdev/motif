@@ -47,7 +47,6 @@ public static partial class RefusalCatalog
         Spec(ParsimonyRefusalCodes.ResultInvalid, FailureReason.Refused),
         Spec(ParsimonyRefusalCodes.ResultMissing, FailureReason.StoreInconsistent),
         Spec(ParsimonyRefusalCodes.RetirementExpectationsUnavailable, FailureReason.Refused),
-        Spec(ParsimonyRefusalCodes.RunnerStartFailed, FailureReason.Refused),
         Spec(ParsimonyRefusalCodes.SelectionUnavailable, FailureReason.Refused),
         Spec(ParsimonyRefusalCodes.ViewItemNotFound, FailureReason.NotFound),
     ];

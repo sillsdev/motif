@@ -10,11 +10,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.RuleAttemptsNoBaseline, FailureReason.Refused),
         Spec(RefusalCodes.RuleAttemptsPlanInvalid, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesRuleAttempts() =>
-    [
-        RefusalCodes.RuleAttemptsInvalid,
-        RefusalCodes.RuleAttemptsNoBaseline,
-        RefusalCodes.RuleAttemptsPlanInvalid,
-    ];
 }

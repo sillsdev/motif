@@ -58,7 +58,7 @@ CONTEXT, glossaries). Batching changes nothing else: `./test.ps1 -All` with a fr
 `-SkipBuild`, and at most two suites at once (`MOTIF_TEST_SLOTS=2`) stay as they are. The report lists the branches with
 their commit SHAs and the passed, failed and skipped counts for each project.
 
-**The text editor library is the sealed folder `textediting/` (ADR 0006).** It has its own build, solution, rules (`textediting/AGENTS.md`) and ADRs, and its own CI job (`.github/workflows/textediting.yml`); `build.ps1` and `test.ps1` build only the textediting projects Motif references, at net10.0: `SIL.Motif.App` uses the core library and `SIL.TextEditing.Avalonia`; `SIL.Motif.Host` uses `SIL.TextEditing.Project` (with `.LCModel` and `.Markdown`) for the `gdr` read verbs; `SIL.Motif.Runner` uses `SIL.TextEditing.LCModel` for liblcm's load-back rules on rich-text edits (ADR 0006); `SIL.Motif.RecordStore` uses `SIL.TextEditing.Markdown` to resolve native project links. Reference them with `SetTargetFramework="TargetFramework=net10.0"`, never `AdditionalProperties`: a global property reaches only some paths to a shared textediting project, and MSBuild then builds it twice into one `obj` folder at once. Nothing in it may reference Motif except `Directory.Build.Common.props` and `SilVersions.props`, and Motif projects are never added to its solution nor its projects to `Motif.sln`. Raising `SilVersions.props` re-tests its .NET Framework 4.8 line.
+**The text editor library is the sealed folder `textediting/` (ADR 0006).** It has its own build, solution, rules (`textediting/AGENTS.md`) and ADRs, and its own CI job (`.github/workflows/textediting.yml`); `build.ps1` and `test.ps1` build only the textediting projects Motif references, at net10.0: `SIL.Motif.Host` uses `SIL.TextEditing.Project` (with `.LCModel` and `.Markdown`) for the `gdr` read verbs; `SIL.Motif.Runner` uses `SIL.TextEditing.LCModel` for liblcm's load-back rules on rich-text edits (ADR 0006); `SIL.Motif.RecordStore` uses `SIL.TextEditing.Markdown` to resolve native project links. Reference them with `SetTargetFramework="TargetFramework=net10.0"`, never `AdditionalProperties`: a global property reaches only some paths to a shared textediting project, and MSBuild then builds it twice into one `obj` folder at once. Nothing in it may reference Motif except `Directory.Build.Common.props` and `SilVersions.props`, and Motif projects are never added to its solution nor its projects to `Motif.sln`. Raising `SilVersions.props` re-tests its .NET Framework 4.8 line.
 
 **One machine, many worktrees: the scripts size themselves.** `build.ps1` passes `-m:N` to restore and build, with
 `N = MOTIF_BUILD_NODES` or, on a developer machine, a quarter of the processors (minimum two). CI is uncapped: no `-m`, no slot, and xUnit keeps its own thread default.
@@ -105,7 +105,7 @@ path-specific facts do not claim an exhaustive semantic scan or guarantee that e
 has been found; apply the ban to every change and never commit serialized inputs.
 
 **`./test.ps1` gives each test class exactly one level from its project's `MotifTestDefaultLevel`, with
-System overrides for walkthroughs and real-parser tests. With no switch it selects Unit and Integration;
+System overrides for real-parser tests. With no switch it selects Unit and Integration;
 `-All` selects all three levels. A bare `dotnet test` leaves `MOTIF_TEST_LEVELS` unset and runs every test.
 It runs each selected test project as one or more processes, with concurrency capped at 0.6 of the
 available processor count (rounded down, one per 2 GiB of memory, minimum two, maximum twelve; on CI one fewer than the processors, at most eight; `MOTIF_TEST_PROCESSES=N` sets it). App tests run
@@ -159,7 +159,7 @@ every OS.
 worktree, and two worktrees must never race on one per-user folder. So `build.ps1` and `test.ps1` point
 every per-user cache their tools keep at `bin/.cache/` in this checkout (`tools/MotifToolEnvironment.psm1`):
 the .NET CLI's first-run, telemetry and workload files, the compiled hygiene tools, NuGet's HTTP and
-plugin caches, Avalonia's build statistics, and on Linux the XDG data folder. A value you set
+plugin caches, and on Linux the XDG data folder. A value you set
 yourself is kept. Three things stay outside, by design:
 - On Linux and macOS `XDG_CACHE_HOME` defaults to `<temp>/motif-xdg-cache-<checkout hash>`, because a child
   pwsh's exit-time startup-profile write takes tens of seconds on a drvfs checkout.
@@ -209,7 +209,6 @@ One directory per configuration at the repository root, not a `bin` tree under e
 
 ```
 bin/Debug/motif                     the CLI apphost (.exe on Windows)
-bin/Debug/SIL.Motif.App             the window apphost (.exe on Windows)
 bin/Debug/SIL.Motif.Worker          the job runner apphost (.exe on Windows)
 bin/Debug/pangloss                  the pinned PanGloss, staged by build.ps1 (.exe on Windows)
 bin/Debug/tests/SIL.Motif.Tests.Support.dll
@@ -219,8 +218,6 @@ bin/Debug/tests/SIL.Motif.Tests.Commands.dll
 bin/Debug/tests/SIL.Motif.Tests.Cli.dll
 bin/Debug/tests/SIL.Motif.Tests.Mcp.dll
 bin/Debug/tests/SIL.Motif.Tests.Worker.dll
-bin/Debug/tests/SIL.Motif.Tests.App.dll
-bin/Debug/tests/SIL.Motif.Tests.App.Lifetime.dll
 bin/Debug/tests/fake-pangloss/      the suite's fake parser
 bin/Debug/spikes/                   the throwaway harnesses
 ```
@@ -292,7 +289,7 @@ To interpret a Parsimony finding for a linguist, or to stage its fix, keep, ask 
 [`parsimony-review`](plugin/skills/parsimony-review/SKILL.md) skill first.
 
 **Linux and macOS:** before changing code that touches child processes, environment variables, file
-locks, paths, native libraries, stored timestamps or the Avalonia dispatcher, or when a test fails only on
+locks, paths, native libraries, stored timestamps or a UI dispatcher, or when a test fails only on
 CI's Ubuntu or macOS jobs, read [`cross-platform`](.claude/skills/cross-platform/SKILL.md).
 
 **The vocabulary changed on 2026-07-31** ([ADR 0020](docs/adr/0020-a-job-produces-assessments-and-scope-decides-comparability.md)).
@@ -300,21 +297,10 @@ CI's Ubuntu or macOS jobs, read [`cross-platform`](.claude/skills/cross-platform
 run and nothing else. Documents written before that date use the old words — they are historical
 records, not counter-examples.
 
-**DONE for UI, layout, progress, shared-control, or window-copy work requires final-source validation.**
-Run `pwsh ./test.ps1 -All -Configuration Release` with `MOTIF_PANGLOSS_EXE` set to the pinned executable
-from `pangloss-release.json`. Headless layout invariants are the layout gate: the quick tier runs in the
-default developer loop, and the full grid runs at System level.
-
-Screenshots are optional and default off, and never gate READY, DONE or landing ([ADR
-0030](docs/adr/0030-all-automated-testing-is-headless.md)). Leave
-`MOTIF_SCREENSHOTS` unset for batch gates and READY validation. Keep the capture harness, matrix and
-walkthrough infrastructure; set `MOTIF_SCREENSHOTS` when making a new design, publishing website media
-or recording walkthrough video, and use `pwsh ./tools/Capture-Screens.ps1` to regenerate, review, and
-diff the captures.
-
-Report the tested source SHA, parser path/version, all skipped test categories and any Windows-only
-follow-up. When captures are requested, also report the completed capture states. A missing parser,
-failed gate or missing final result means validation is incomplete.
+**DONE requires final-source validation.** Run `pwsh ./test.ps1 -All -Configuration Release` with
+`MOTIF_PANGLOSS_EXE` set to the pinned executable from `pangloss-release.json`. Report the tested source SHA,
+parser path/version, all skipped test categories and any Windows-only follow-up. A missing parser, failed gate or
+missing final result means validation is incomplete.
 
 ## Comments
 
@@ -351,7 +337,7 @@ one-sided version while removing the `using` block along with the comment above 
 
 ## Test hygiene
 
-**Tests wait on signals and assert on structure. Enforced by `tools/TestHygiene/test-hygiene.cs`, which `./build.ps1` runs after the design-token gate.**
+**Tests wait on signals and assert on structure. Enforced by `tools/TestHygiene/test-hygiene.cs`, which `./build.ps1` runs after the documentation gate.**
 
 Zero tolerance, like the comment gate: the only exceptions are the allowlist entries in the tool, each with a reason, and an entry that matches nothing fails. The rules:
 
@@ -359,39 +345,6 @@ Zero tolerance, like the comment gate: the only exceptions are the allowlist ent
 - `test-hex-needle`, `test-short-needle`: `Assert.DoesNotContain` with a needle of up to 8 hex digits, or up to 4 letters and digits, can match inside a random id. Assert on a parsed field, a collection element or a longer anchored needle.
 - `test-silent-os-guard`: `if (OperatingSystem.IsX()) return;` reports a pass without running. Use `RequiresNonWindowsFact`, `RequiresLinuxFact`, `RequiresUnixFact`, `RequiresWindowsFact` or their `Theory` forms from `Tests.Support`.
 - `quarantine-needs-issue`: a `Quarantine` trait names an issue number like `#123`; drop the trait when its issue closes.
-
-`tests/SIL.Motif.Tests.App` is excluded because the GUI is paused.
-
-## Design tokens
-
-**The App's look is changed in one place, so no view spells a colour or a size. Enforced by
-`tools/TokenHygiene/token-hygiene.cs`, which `./build.ps1` runs after the comment gate.**
-
-The tokens come in three layers, each built only from the layers below it:
-
-| Layer | File | May name |
-|---|---|---|
-| Primitive | `src/SIL.Motif.App/Tokens/Primitives.axaml` | raw values, named by value (`Primitive.Space.8`, `Primitive.Color.Blue500`) — the only file that may |
-| Intent | `src/SIL.Motif.App/Tokens/Intent.axaml` | a `Primitive.*` key or a Semi role; colours per theme, used through `DynamicResource` |
-| Component | `src/SIL.Motif.App/Tokens/Components/*.axaml` | colours from `{DynamicResource Intent.*}` only; sizes from Intent, its own `Component.<File>.*` keys, or Primitives |
-
-A view (`src/SIL.Motif.App/Views/**`, the `.axaml` and the `.cs` beside it) names Intent and Component
-keys only, never a Primitive or Semi key, and takes a colour through `DynamicResource` so it follows a theme
-change.
-
-In a view or a component the gate fails on a literal colour (hex, or a name such as `White` or
-`Transparent`) and on a literal Margin, Padding, Spacing, FontSize, CornerRadius, BorderThickness,
-StrokeThickness, or fixed Width/Height/Min*/Max*, whether it is an attribute, a style setter, a resource,
-or a value a control sets in code. What is not styling passes: path data, a zero, `Auto` and star grid
-sizes, bindings. A code-built control wears component classes rather than setting values itself.
-
-The same rule as comments applies: zero tolerance, no baseline. The only exceptions are the named
-entries in the tool's `Allowlist`, each with a one-line reason. An entry that no longer matches
-anything fails the run, so an entry cannot outlive the value it excuses. A new value goes in
-`Primitives.axaml`. A new shared meaning goes in `Intent.axaml`, and its header lists it. A new
-component file gets a `StyleInclude` in `App.axaml` and a case in `ComponentStyleTests`.
-Page-only styles go in `Tokens/Components/<Page>Scoped.axaml` instead, included by the owning view
-(and by pane DataTemplate roots), never in `App.axaml`; `DesignTokenTests` enforces this.
 
 ## Help text and the documentation site
 
@@ -406,11 +359,10 @@ seconds; after an intended edit, run `pwsh ./tools/Update-HelpGolden.ps1 -Config
 The MCP tool-list golden is one file per tool per profile, `tests/SIL.Motif.Tests.Mcp/Golden/tools/<profile>/<tool>.json`, plus `_index.json` naming the profile's tools in server order;
 after an intended tool or schema change run the Mcp tests with `MOTIF_UPDATE_GOLDEN=1` to rewrite it. Keep the entries of `commands.json` sorted by command name (`CommandsJsonKeepsItsEntriesSortedByOrdinalCommandName` fails otherwise).
 
-Help pages and Guide pages are plain CommonMark read by three readers — `motif help`, the window and the site —
+Help pages and Guide pages are plain CommonMark read by three readers — `motif help` and the site —
 so they carry no front matter, MDX or HTML. Cross-links name codes, not URLs: `[text](cmd:assess)`,
 `[text](term:proposal)`, with multi-word codes percent-encoded (`cmd:baseline%20capture`) and Released commands
-only. Every statement about the window or the CLI must match the code; the window's words (ADR 0028) on Guide
-pages, the CLI's on command and agent pages. English is the source; other languages arrive through Crowdin as
+only. Every statement about the CLI must match the code. English is the source; other languages arrive through Crowdin as
 sibling folders, so never hard-code English text where a Title or Description would do.
 
 The site in `site/` is built from those files (see `README.md`, "Documentation"); `cd site; npm test` covers its
@@ -421,8 +373,7 @@ sync script. Website validation runs in CI only when `publish_website` is enable
 Run ./tools/Build-Media.ps1 to rebuild media outputs. Website generation is excluded by default;
 the CI workflow's explicit `publish_website` flag enables release documentation validation and site upload.
 Every committed image, video, and diagram belongs in media.json as generated, source, or record; regenerate generated assets
-from their source with the named Build-Media step. The walkthroughs step replays the App walkthrough tests
-into bin/<Configuration>/media/walkthroughs, which the site sync consumes. The media workflow skips the
+from their source with the named Build-Media step. The media workflow skips the
 site step and uploads bin/Release/media.
 
 ## Non-negotiable design rules
@@ -512,7 +463,7 @@ recovered by running `motif apply --proposal <id> --project <p>` again: it recor
 log holds the Proposal with a matching intent digest. While the warning stands, an Apply whose Proposal the log
 does not hold is refused with `apply.reconciliation-needed`. A command clears the warning only when it names Applies
 that were saved but not recorded and none remains; a Save failure or an older warning with no boundary is cleared only by
-Refresh in the Motif window after a person has inspected the project.
+Refresh after a person has inspected the project.
 
 The JSON response records live in `SIL.Motif.Contract`, which has no LibLCM reference. Their
 `LcmCache`-dependent builders remain in `SIL.Motif.Projection`.

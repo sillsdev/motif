@@ -27,12 +27,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.SelectionRetryWorkInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SelectionRevisionConflict, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesSelection() =>
-    [
-        RefusalCodes.SelectionDefaultMissing,
-        RefusalCodes.SelectionEmpty,
-        RefusalCodes.SelectionInvalid,
-        RefusalCodes.SelectionTextNotFound,
-    ];
 }

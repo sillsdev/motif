@@ -90,23 +90,7 @@ public sealed class InstalledWorkerLocatorTests : IDisposable
             info => info.ProcessId == worker.Id);
     }
 
-    [LinuxFact]
-    public async Task AWorkerOfTheSameAppImageIsFoundFromAnotherMount()
-    {
-        var image = Path.Combine(_scratch, "Motif.AppImage");
-        var worker = await StartWorkerAsync(BuildOutput.Worker,
-            "SIL.Motif.UpdateActivity.Test." + Guid.NewGuid().ToString("N"), appImage: image);
-        var otherMount = Path.Combine(_scratch, ".mount_other");
-
-        Assert.Contains(InstalledWorkerLocator.FindOnLinux("/proc", otherMount, image),
-            info => info.ProcessId == worker.Id);
-        Assert.DoesNotContain(InstalledWorkerLocator.FindOnLinux("/proc", otherMount,
-            Path.Combine(_scratch, "Other.AppImage")), info => info.ProcessId == worker.Id);
-        Assert.DoesNotContain(InstalledWorkerLocator.FindOnLinux("/proc", otherMount, null),
-            info => info.ProcessId == worker.Id);
-    }
-
-    private async Task<Process> StartWorkerAsync(string executable, string gate, string? appImage = null)
+    private async Task<Process> StartWorkerAsync(string executable, string gate)
     {
         var start = new ProcessStartInfo(executable)
         {
@@ -120,7 +104,6 @@ public sealed class InstalledWorkerLocatorTests : IDisposable
             start.ArgumentList.Add(argument);
         start.Environment.Remove("ICU_DATA");
         start.Environment["MOTIF_TEST_UPDATE_GATE_NAMESPACE"] = gate["SIL.Motif.UpdateActivity.Test.".Length..];
-        if (appImage is not null) start.Environment[InstalledWorkerLocator.AppImageVariable] = appImage;
         var process = Process.Start(start) ?? throw new InvalidOperationException("The Worker did not start.");
         _started.Add(process);
         var error = process.StandardError.ReadToEndAsync();

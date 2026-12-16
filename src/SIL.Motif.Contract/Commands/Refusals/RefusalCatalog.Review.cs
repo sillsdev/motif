@@ -13,11 +13,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ReviewInvalidMark, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ReviewUnreadable, FailureReason.StoreInconsistent),
     ];
-
-    private static IEnumerable<string> WindowCodesReview() =>
-    [
-        RefusalCodes.ReviewAssessmentNotFound,
-        RefusalCodes.ReviewNumbersUnavailable,
-        RefusalCodes.ReviewWrongAssessmentKind,
-    ];
 }

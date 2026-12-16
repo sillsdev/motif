@@ -22,12 +22,9 @@ function Get-MotifTestArtifactRequirements {
     $prepareAllSelectedTests = [string]::IsNullOrWhiteSpace($Filter) -or -not $fullyQualifiedNameOnly
     $portableSelected = $SelectedProjects -contains 'SIL.Motif.Tests.Cli' -and
         ($prepareAllSelectedTests -or $Filter -match 'PortableWorkerPackageTests')
-    $explainedWordCardSelected = $SelectedProjects -contains 'SIL.Motif.Tests.App' -and
-        ($prepareAllSelectedTests -or $Filter -match 'ExplainedWordCard')
 
     [pscustomobject]@{
         PortableWorkerPackage = ($All -or $System) -and $portableSelected
-        ExplainedWordCardFixture = ($All -or $System) -and $explainedWordCardSelected
     }
 }
 
@@ -39,9 +36,8 @@ function Get-MotifTestArtifactRequirements {
   MOTIF_TEST_PROCESSES, a positive whole number, wins. Otherwise a developer machine, which shares its processors
   with other worktrees, gets 0.6 of them, rounded down, and no more than one per 2 GiB of memory, never fewer than
   two and never more than twelve; machine-wide test slots bound how many suites share it. CI owns
-  its runner and App shards are mostly one UI thread each, so it gets one fewer than the processors (at least two,
-  at most eight) and no more than one per 2 GiB of memory. The gate is bound by total process time, and each App
-  shard process has its own UI dispatcher, so more concurrent processes is what makes App tests run side by side.
+  its runner, so it gets one fewer than the processors (at least two, at most eight) and no more than one per 2 GiB
+  of memory.
 #>
 function Get-MotifTestProcessConcurrency {
     [CmdletBinding()]

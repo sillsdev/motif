@@ -37,36 +37,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ChangeWordformChanged, FailureReason.Refused),
         Spec(RefusalCodes.ChangeWordformMissing, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesChange() =>
-    [
-        RefusalCodes.ChangeAnalysisIdentityRequired,
-        RefusalCodes.ChangeAnalysisOwnerInvalid,
-        RefusalCodes.ChangeAssessmentIncomplete,
-        RefusalCodes.ChangeAssessmentKind,
-        RefusalCodes.ChangeAssessmentMissing,
-        RefusalCodes.ChangeAssessmentRequired,
-        RefusalCodes.ChangeAssessmentStale,
-        RefusalCodes.ChangeAssessmentWordMissing,
-        RefusalCodes.ChangeBaselineMissing,
-        RefusalCodes.ChangeCannotCompose,
-        RefusalCodes.ChangeInvalidIdentity,
-        RefusalCodes.ChangeNoEffect,
-        RefusalCodes.ChangeNotFound,
-        RefusalCodes.ChangeOccurrenceUnavailable,
-        RefusalCodes.ChangeOccurrenceWordformMismatch,
-        RefusalCodes.ChangeProjectSaving,
-        RefusalCodes.ChangeReadingMissing,
-        RefusalCodes.ChangeReconfirmNotAllowed,
-        RefusalCodes.ChangeReconfirmUnneeded,
-        RefusalCodes.ChangeRefreshRequired,
-        RefusalCodes.ChangeRevisionConflict,
-        RefusalCodes.ChangeScopeInvalid,
-        RefusalCodes.ChangeSlotOccupied,
-        RefusalCodes.ChangeStoredAnalysisMissing,
-        RefusalCodes.ChangeTextUnavailable,
-        RefusalCodes.ChangeWordformAmbiguous,
-        RefusalCodes.ChangeWordformChanged,
-        RefusalCodes.ChangeWordformMissing,
-    ];
 }

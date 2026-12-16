@@ -13,8 +13,8 @@ try {
     Set-Content (Join-Path $hung 'Sequence_1.xml') @'
 <?xml version="1.0"?>
 <TestSequence>
-  <Test Name="SIL.Motif.Tests.App.SwitchProjectWalkthroughTests.Walks" Source="x.dll" Completed="False" />
-  <Test Name="SIL.Motif.Tests.App.OtherTests.Fine" Source="x.dll" Completed="True" />
+  <Test Name="SIL.Motif.Tests.Commands.SwitchProjectWalkthroughTests.Walks" Source="x.dll" Completed="False" />
+  <Test Name="SIL.Motif.Tests.Commands.OtherTests.Fine" Source="x.dll" Completed="True" />
 </TestSequence>
 '@
     $log = Join-Path $root 'hung.log'

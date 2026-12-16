@@ -22,13 +22,12 @@ public static partial class RefusalCatalog
     private static IReadOnlyDictionary<string, RefusalSpec> Build()
     {
         var specs = new Dictionary<string, RefusalSpec>(StringComparer.Ordinal);
-        var windowCodes = new HashSet<string>(Areas<string>("WindowCodes"), StringComparer.Ordinal);
         foreach (var spec in Areas<RefusalSpec>("Specs"))
-            specs.Add(spec.Code, spec with { ShownInWindow = windowCodes.Contains(spec.Code) });
+            specs.Add(spec.Code, spec);
         return specs;
     }
 
-    // Area files supply Specs<Area>() and WindowCodes<Area>(); a new area then edits no shared list.
+    // Area files supply Specs<Area>(); a new area then edits no shared list.
     private static IEnumerable<T> Areas<T>(string prefix) =>
         typeof(RefusalCatalog).GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
             .Where(method => method.Name.StartsWith(prefix, StringComparison.Ordinal) &&

@@ -90,7 +90,7 @@ and unresolved findings. Do not import FieldWorks release branches or merge sett
 
 Review the surfaces that actually changed, with particular attention to LibLCM lifecycle and authority,
 one atomic Proposal unit of work, exact identity and normalization, the distinction between Dry Run and
-Assessment, CLI and JSON contracts, Avalonia behavior, and the `net10.0` target. Confirm that callers
+Assessment, CLI and JSON contracts, and the `net10.0` target. Confirm that callers
 own project lifecycle and persistence, and that generated LibLCM Mutation Plans remain output-only.
 Do not add back-compat scaffolding before 1.0, but a project store is upgraded across versions after a
 backup (ADR 0023 D7): carry authored data, drop derived data, refuse a newer store. Code is implementation evidence, not
@@ -102,46 +102,6 @@ The normal build and test commands are `./build.ps1` and `./test.ps1`. A bare `.
 affect ([testing-changed-files.md](testing-changed-files.md)); `-All` runs every project at every level and `-System` selects System tests.
 Use `-Project <name-or-path>` to select a test project and `-Filter <expression>` with `-Project` to
 narrow its tests. Do not claim a full .NET run for Markdown-only work.
-
-For UI, layout, progress, shared-control, or window-copy changes, do not report DONE until the final
-source passes `pwsh ./test.ps1 -All -Configuration Release` with `MOTIF_PANGLOSS_EXE` pointing to the
-pinned executable in `pangloss-release.json`. Headless layout, reachability, contrast and automation-id tests
-are the UI gate ([ADR 0030](adr/0030-all-automated-testing-is-headless.md)); leave
-`MOTIF_SCREENSHOTS` unset. Report every skipped test category. Record the tested source SHA, the completed command,
-parser path/version, and any required Windows-only follow-up. A missing parser, a failed gate, or a missing final
-result means validation is incomplete. Screenshots never gate READY, DONE or landing; set `MOTIF_SCREENSHOTS` only
-for a person's visual review, website media or walkthrough video, and then report the capture states.
-
-Use `pwsh ./tools/Capture-Screens.ps1 -All -Configuration Release` to capture every screenshot class
-and the full size matrix. Without `-All`, only the size-matrix class runs, capturing each scene in 7 cells (thin, half, full
-and short at 100% light; half at 150% light; thin and full at 100% dark). `-All` captures every scene
-at all 4 sizes x 2 zooms (100, 150) x 2 themes, may fail on real defects in cells the expected list
-does not name, and still writes the PNGs, `findings.json` and the sheet. `-Scenes 1-overview` captures one
-matrix scene, and `-Sizes thin` captures one size; use `-Zooms 100,150` or `-Themes light,dark` to select both zooms or themes.
-With any selector supplied, omitted zoom and theme default to 100% and light. Each run writes PNGs,
-`index.html`, `diff.csv`, and pixel diffs under `bin/captures/<run>/`; the `bin/captures/latest` text
-file names the newest completed run. A normal run compares with the previous latest run automatically.
-Use `-Output <new-folder> -Previous <old-folder>` to choose both paths, or `-NoRun -Output <folder>`
-to rebuild that folder's sheet and diff without recapturing screenshots. Without `-Output` every run
-writes a fresh dated folder (a `-NN` suffix when the name is taken). Naming an existing `-Output` folder
-reruns into it after deleting the previous capture files there (`*.png`, `matrix/`, `diff/`,
-`index.html`, `diff.csv`); other files stay. `-NoDiff` skips the compiled pixel-diff tool and builds
-only the sheet.
-
-To capture the main pages of one real project, set `MOTIF_SCREENSHOTS` to a folder, `MOTIF_CAPTURE_PROJECT` to a
-`.fwdata` file and `MOTIF_PANGLOSS_EXE` to the pinned parser, then run
-`pwsh ./test.ps1 -System -Project SIL.Motif.Tests.App -Filter FullyQualifiedName~RealProjectReadmeCapture`. The test copies
-the project (with its `WritingSystemStore` and `SharedSettings` folders), runs an Assessment, stages one pending
-change in the copy, and saves Overview, Analyze texts, Warnings, Review changes and Try a Word at 1600x1000, 100%
-zoom, light theme, into `real-project/` under the screenshot folder. With either variable unset it skips.
-
-For a design comparison, pass `-ReferenceMap <json-file>`: a JSON object maps matrix scene names to
-artboard PNG paths, absolute or relative to the map file, for example
-`{"1-overview":"H/Overview.png","6-review":"H/Review.png"}`. The sheet copies references into its
-`references/` folder and pairs each artboard with the actual capture; scenes without a mapped board
-say so. Reference geometry stays as supplied: a full-size board beside a thin capture describes the
-design, while responsive validation still comes from the actual size matrix. The same option works
-with `-NoRun`.
 
 ## Landing through the merge queue
 

@@ -16,7 +16,7 @@ public sealed class MediaManifestTests
     };
 
     [Fact]
-    public void ManifestListsEveryRepositoryMediaFileExactlyOnceAndWalkthroughScreenshotsExist()
+    public void ManifestListsEveryRepositoryMediaFileExactlyOnce()
     {
         var root = FindRepositoryRoot();
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "media.json")));
@@ -45,29 +45,6 @@ public sealed class MediaManifestTests
             $"media.json names files that are not repository media: {string.Join(", ", missing)}");
 
         AssertWalkthroughScreenshotsExist(root);
-    }
-
-    [Fact]
-    public void CheckedInWalkthroughCapturesAreGeneratedByTheWalkthroughsStep()
-    {
-        var root = FindRepositoryRoot();
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "media.json")));
-        var entries = document.RootElement.GetProperty("media").EnumerateArray()
-            .ToDictionary(entry => entry.GetProperty("path").GetString()!, StringComparer.Ordinal);
-        var captures = TrackedAndUntrackedFiles(root)
-            .Where(IsMediaPath)
-            .Where(path => path.StartsWith("site/fixtures/walkthroughs/", StringComparison.Ordinal)
-                || path.StartsWith("tests/SIL.Motif.Tests.App/Assets/WalkthroughBaselines/", StringComparison.Ordinal))
-            .ToArray();
-
-        Assert.NotEmpty(captures);
-        foreach (var path in captures)
-        {
-            Assert.True(entries.TryGetValue(path, out var entry), $"Walkthrough capture is missing from media.json: {path}");
-            Assert.Equal("generated", entry.GetProperty("classification").GetString());
-            Assert.Equal("walkthroughs", entry.GetProperty("step").GetString());
-            Assert.Equal(path, entry.GetProperty("outputPath").GetString());
-        }
     }
 
     private static void AssertValidClassification(JsonElement entry, string root, string path)

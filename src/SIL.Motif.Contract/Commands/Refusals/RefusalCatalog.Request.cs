@@ -14,12 +14,4 @@ public static partial class RefusalCatalog
             Command("list requests", Caller("project"))),
         Spec(RefusalCodes.RequestProposalOpen, FailureReason.Refused),
     ];
-
-    private static IEnumerable<string> WindowCodesRequest() =>
-    [
-        RefusalCodes.RequestInvalid,
-        RefusalCodes.RequestNoRequest,
-        RefusalCodes.RequestNotFound,
-        RefusalCodes.RequestNotOpen,
-    ];
 }

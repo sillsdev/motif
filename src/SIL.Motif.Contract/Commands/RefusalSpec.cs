@@ -8,9 +8,6 @@ namespace SIL.Motif.Contract.Commands;
 /// <param name="Next">What to do about it, or <see langword="null"/> when no single step applies.</param>
 public sealed record RefusalSpec(string Code, FailureReason DefaultReason, NextStep? Next)
 {
-    /// <summary>Whether the window can show this refusal, so it needs a sentence in the window's words.</summary>
-    public bool ShownInWindow { get; init; }
-
     /// <summary>The step for a refusal carrying <paramref name="facts"/>: <see cref="Next"/>, or a person's step when its required fact is absent.</summary>
     public NextStep? StepFor(IReadOnlyDictionary<string, string> facts) =>
         Next is { RequiresFact: { } fact } && !facts.ContainsKey(fact) ? NextStep.PersonStep() : Next;

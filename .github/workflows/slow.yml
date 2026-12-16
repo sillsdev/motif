@@ -22,7 +22,6 @@ jobs:
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
       ICU_RID: linux-x64
       MOTIF_SLOW_SCALE: '1'
 

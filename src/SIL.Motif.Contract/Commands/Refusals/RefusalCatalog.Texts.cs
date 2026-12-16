@@ -8,13 +8,6 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.TextsWordsCancelled, FailureReason.Cancelled),
         Spec(RefusalCodes.TextsEvidenceChanged, FailureReason.Refused),
-        Spec(RefusalCodes.TextsMixedEvidence, FailureReason.Refused),
         Spec(RefusalCodes.TextsOccurrenceNotFound, FailureReason.Refused),
-    ];
-
-    private static IEnumerable<string> WindowCodesTexts() =>
-    [
-        RefusalCodes.TextsEvidenceChanged,
-        RefusalCodes.TextsWordsCancelled,
     ];
 }

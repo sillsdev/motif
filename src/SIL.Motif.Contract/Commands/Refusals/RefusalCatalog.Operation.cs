@@ -12,10 +12,4 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.OperationInvalidTarget, FailureReason.InvalidArgument),
         Spec(RefusalCodes.OperationInvalidWritingSystem, FailureReason.InvalidArgument),
     ];
-
-    private static IEnumerable<string> WindowCodesOperation() =>
-    [
-        RefusalCodes.OperationCascadingDelete,
-        RefusalCodes.OperationInvalidDependency,
-    ];
 }

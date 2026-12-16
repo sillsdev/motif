@@ -40,19 +40,4 @@ public static partial class RefusalCatalog
             NextStep.Repeat()),
         Spec(RefusalCodes.AssessInvalidReplacement, FailureReason.InvalidArgument),
     ];
-
-    private static IEnumerable<string> WindowCodesAssess() =>
-    [
-        RefusalCodes.AssessBaselineChanged,
-        RefusalCodes.AssessInvalidLimit,
-        RefusalCodes.AssessInvocationInconsistent,
-        RefusalCodes.AssessMeasurementsIncomplete,
-        RefusalCodes.AssessParserUnavailable,
-        RefusalCodes.AssessUnavailable,
-        RefusalCodes.AssessUnsupportedKind,
-        RefusalCodes.AssessWordsAmbiguous,
-        RefusalCodes.AssessWordsFileEmpty,
-        RefusalCodes.AssessWordsMultiWord,
-        RefusalCodes.AssessWordsFileUnreadable,
-    ];
 }

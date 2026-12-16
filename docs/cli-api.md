@@ -4,7 +4,7 @@ This page is a current orientation to Motif's command surface, not a second comm
 
 ## Shared command source
 
-The command catalog in `SIL.Motif.Commands` lists typed requests, responses and handlers. The CLI catalog maps each command to its invocation names and usage lines. The Avalonia application calls the shared command handlers in-process rather than invoking the CLI or interpreting CLI JSON. See [`CommandCatalog`](../src/SIL.Motif.Commands/Catalog/CommandCatalog.cs) and [`CliVerbCatalog`](../src/SIL.Motif.Cli/CliVerbCatalog.cs) for those source inventories.
+The command catalog in `SIL.Motif.Commands` lists typed requests, responses and handlers. The CLI catalog maps each command to its invocation names and usage lines. The MCP server and the Worker call the same handlers. See [`CommandCatalog`](../src/SIL.Motif.Commands/Catalog/CommandCatalog.cs) and [`CliVerbCatalog`](../src/SIL.Motif.Cli/CliVerbCatalog.cs) for those source inventories.
 
 Use the built-in Help output for the current command reference:
 
@@ -73,4 +73,4 @@ FieldWorks integration follows the save-boundary contract: release the project, 
 - [Current architecture](architecture.md) — actual project-reference graph and ownership boundaries.
 - [Semantic change contract](proposal-contract.md) — portable Proposal input and semantic rules.
 - [Proposal lifecycle](proposal-lifecycle.md) — workflow and state transitions.
-- [Shared Help and agent Guides](../src/SIL.Motif.Help/Content/en/guide/) — product explanations for CLI and desktop readers.
+- [Shared Help and agent Guides](../src/SIL.Motif.Help/Content/en/guide/) — product explanations for CLI and MCP readers.

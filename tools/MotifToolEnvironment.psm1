@@ -48,7 +48,6 @@ function Initialize-MotifToolEnvironment {
     Set-Default 'DOTNET_ADD_GLOBAL_TOOLS_TO_PATH' 'false'
     Set-Default 'NUGET_HTTP_CACHE_PATH' (Join-Path $cache 'nuget/http-cache')
     Set-Default 'NUGET_PLUGINS_CACHE_PATH' (Join-Path $cache 'nuget/plugins-cache')
-    Set-Default 'AVALONIA_TELEMETRY_OPTOUT' '1'
     Set-Default 'POWERSHELL_TELEMETRY_OPTOUT' '1'
     Set-Default 'POWERSHELL_UPDATECHECK' 'Off'
     Set-Default 'PSModuleAnalysisCachePath' (Join-Path $cache 'powershell/ModuleAnalysisCache')

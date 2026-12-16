@@ -14,8 +14,7 @@ namespace SIL.Motif.Projection.Store;
 /// Lives here rather than beside <c>SIL.Motif.Worker.Store.ProposalRepository</c> so a projection
 /// (List, Show, the anchor a DryRun binds, the status an Apply writes) can be built from it without
 /// the projection layer depending on the Worker project — the dependency runs the other way, from
-/// Worker to here, so a future Avalonia consumer can read the same rendering shape without pulling in
-/// the Worker.
+/// Worker to here, so any consumer can read the same rendering shape without pulling in the Worker.
 /// </remarks>
 public sealed class ManifestDocument
 {

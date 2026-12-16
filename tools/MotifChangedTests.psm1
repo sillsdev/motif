@@ -519,7 +519,7 @@ function Select-MotifChangedTests {
             foreach ($reader in (Find-MotifQuotedMentions $RepoRoot ($parent + '/'))) { [void] $readers.Add($reader) }
             foreach ($reader in (Find-MotifQuotedMentions $RepoRoot ('"' + $parent + '"'))) { [void] $readers.Add($reader) }
         }
-        if ($path -match '\.(axaml|resx)$') {
+        if ($path -match '\.resx$') {
             $owner = "$path.cs"
             if ($fileIndex.ContainsKey($owner)) { [void] $readers.Add($owner) }
             foreach ($reader in (Find-MotifWordMentions $RepoRoot $stem)) { [void] $readers.Add($reader) }
@@ -789,7 +789,7 @@ function Get-MotifChangedPlan {
 
     $plan = [pscustomobject]@{
         Projects = @{}; SelectionEntries = @(); ClassCount = 0; Seconds = 0.0; EstimatedSeconds = 0.0
-        NeedsPortable = $false; NeedsExplainedWordCard = $false
+        NeedsPortable = $false
     }
     if ($Selection.Full) { return $plan }
     $weights = @{}
@@ -806,7 +806,6 @@ function Get-MotifChangedPlan {
         $plan.Projects[$project].Seconds += $seconds
         $entries.Add($name)
         if ($name -match 'PortableWorkerPackageTests') { $plan.NeedsPortable = $true }
-        if ($name -match 'ExplainedWordCard') { $plan.NeedsExplainedWordCard = $true }
     }
     foreach ($declared in @($Selection.DeclaredEntries)) {
         $entries.Add($declared.Entry)
@@ -816,7 +815,6 @@ function Get-MotifChangedPlan {
             $plan.Projects[$declared.Project].Seconds += 1.0
         }
         if ($declared.Entry -match 'PortableWorkerPackageTests') { $plan.NeedsPortable = $true }
-        if ($declared.Entry -match 'ExplainedWordCard') { $plan.NeedsExplainedWordCard = $true }
     }
     $plan.SelectionEntries = @($entries | Select-Object -Unique)
     $plan.ClassCount = $Selection.Classes.Count
