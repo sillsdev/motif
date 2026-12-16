@@ -95,6 +95,9 @@ internal static class TestHygiene
     private const string TimedFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Parsimony/|src/SIL.Motif.Worker.Runtime/Jobs/";
 
+    private const string SleepFolders =
+        "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Store/|src/SIL.Motif.Host/LcmUtils/|src/SIL.Motif.Worker.Runtime/Jobs/|src/SIL.Motif.Worker.Runtime/Scheduling/";
+
     /// <summary>
     /// One row per banned token (a leading <c>~</c> makes it a regex): what it is, why not (naming what to use instead), and the folder prefix it is banned under
     /// (empty for everywhere; several are separated by <c>|</c>, and a prefix marked <c>!</c> is carved out of the others). Add a row to ban another.
@@ -145,9 +148,9 @@ internal static class TestHygiene
         (".WaitAsync(TimeSpan", TimerReason, TimedFolders),
         ("~\\.WaitAsync\\(\\s*[\\w.]+\\s*,", TimerReason, TimedFolders),
         ("new Timer(", TimerReason, TimedFolders),
-        ("Task.Delay(", TimerReason, "src/SIL.Motif.Host/Processes/"),
-        ("Thread.Sleep(", TimerReason, "src/SIL.Motif.Host/Processes/"),
-        ("Task.Run(", TimerReason, "src/SIL.Motif.Host/Processes/"),
+        ("Task.Delay(", TimerReason, SleepFolders),
+        ("Thread.Sleep(", TimerReason, SleepFolders),
+        ("Task.Run(", TimerReason, SleepFolders),
     ];
 
     /// <summary>
@@ -156,6 +159,40 @@ internal static class TestHygiene
     /// </summary>
     internal static readonly TestAllowance[] Allowlist =
     [
+        new("src/SIL.Motif.Host/LcmUtils/ProjectStartupGate.cs", "Thread.Sleep(remaining",
+            "a bounded poll of a lock that has no wake-up signal; the lock is thread-affine and the caller already blocks"),
+        new("src/SIL.Motif.Host/LcmUtils/ScratchCacheFactory.cs", "Thread.Sleep(50)",
+            "a bounded poll for another process to finish a cache that has no wake-up signal"),
+        new("src/SIL.Motif.Host/LcmUtils/SerializedGlobalWritingSystemRepository.cs", "Thread.Sleep(10)",
+            "a try-acquire poll on a machine lock that has no wake-up signal"),
+        new("src/SIL.Motif.Host/PanGloss/MachinePanGlossQueue.cs", "Task.Delay(SlotPollInterval",
+            "the poll between attempts at machine slots held by other processes, which signal nothing"),
+        new("src/SIL.Motif.Host/PanGloss/PanGlossInvocationStore.cs", "Thread.Sleep(10)",
+            "a short retry while another writer holds the invocation file"),
+        new("src/SIL.Motif.Host/PanGloss/PanGlossSlotHolder.cs", "Thread.Sleep(ReplaceRetryDelay)",
+            "a short retry while another process holds the holder file during replace"),
+        new("src/SIL.Motif.Host/PanGloss/UnixPanGlossJob.cs", "Task.Delay(TimeSpan.FromMilliseconds(50)",
+            "a poll for a process group to be gone, which the kernel does not signal"),
+        new("src/SIL.Motif.Host/PanGloss/WarmPanGlossPool.cs", "return Task.Run(async",
+            "closing an evicted parser is bookkeeping with no deadline, off the caller"),
+        new("src/SIL.Motif.Host/PanGloss/WarmPanGlossPool.cs", "_ = Task.Run(() => LoadAsync",
+            "the load runs under its own Deadline; only its start is moved off the caller"),
+        new("src/SIL.Motif.Host/PanGloss/WindowsCpuJob.cs", "Task.Delay(TimeSpan.FromMilliseconds(50)",
+            "a poll for a job object to empty, which Windows does not signal"),
+        new("src/SIL.Motif.Host/Store/MotifSqliteStore.cs", "Thread.Sleep(25)",
+            "a bounded retry of a store file another process holds"),
+        new("src/SIL.Motif.Worker.Runtime/Jobs/JobRepository.cs", "Thread.Sleep(25)",
+            "a bounded retry of a store transaction another process holds"),
+        new("src/SIL.Motif.Worker.Runtime/Jobs/JobRunnerLoop.cs", "Task.Delay(Jittered(_poll), _timeProvider",
+            "the runner's poll, on the injected TimeProvider"),
+        new("src/SIL.Motif.Worker.Runtime/Jobs/JobRunnerLoop.cs", "Task.Delay(TimeSpan.FromMilliseconds(200)",
+            "a short backoff before the runner's next claim attempt"),
+        new("src/SIL.Motif.Worker.Runtime/Jobs/ReviewInputArtifacts.cs", "Thread.Sleep(50)",
+            "a try-acquire poll on a machine lock that has no wake-up signal"),
+        new("src/SIL.Motif.Worker.Runtime/Jobs/TrialJobHandler.cs", "Task.Delay(50",
+            "a poll for a parse lease held by another process"),
+        new("src/SIL.Motif.Worker.Runtime/Scheduling/ProjectLane.cs", "Task.Delay(ApplyHoldBackInterval",
+            "the hold-back between Apply attempts while a project lease is held elsewhere"),
         new("src/SIL.Motif.Host/Output/InvocationOutput.cs", "lock (Console.Error)",
             "the module's own fallback, so a notice raised outside any scope still reaches the person"),
         new("src/SIL.Motif.Host/Output/InvocationOutput.cs", "Console.OpenStandardInput()",
