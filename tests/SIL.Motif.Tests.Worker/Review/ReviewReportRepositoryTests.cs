@@ -469,7 +469,7 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         Assert.Equal(stopped, streamed.Length);
         Assert.All(streamed, row => { Assert.Equal(Side.After, row.Side); Assert.Equal(["time-limit"], row.Reasons); Assert.Equal(["slow"], row.Details); });
         Assert.Equal(streamed.Select(row => row.CaseKey).Order(StringComparer.Ordinal), streamed.Select(row => row.CaseKey));
-        Assert.Equal(_repository.ReadManifest(id)!.Summary.Pins, _repository.ReadPins(id));
+        Assert.Equal(JsonSerializer.Serialize(_repository.ReadManifest(id)!.Summary.Pins, ReviewJson.Options), JsonSerializer.Serialize(_repository.ReadPins(id), ReviewJson.Options));
         Assert.Null(_repository.ReadPins(new ReviewReportId("review-report/absent")));
     }
 
