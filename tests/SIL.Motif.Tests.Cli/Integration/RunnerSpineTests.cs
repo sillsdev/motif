@@ -238,9 +238,10 @@ public sealed class RunnerSpineTests : IDisposable
         };
         start.ArgumentList.Add("--idle-ms");
         start.ArgumentList.Add("500");
+        start.ArgumentList.Add(RunnerOptions.LeaseArgument);
+        start.ArgumentList.Add((leaseSeconds * 1000).ToString());
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[RunnerOptions.NamespaceVariable] = _ownerNamespace;
-        start.Environment[RunnerOptions.LeaseVariable] = leaseSeconds.ToString();
         var process = Process.Start(start)!;
         _started.Add(process);
         // Drained on background threads: an unread pipe that fills would block the runner mid-job.

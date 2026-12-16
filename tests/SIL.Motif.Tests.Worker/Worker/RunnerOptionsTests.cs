@@ -20,7 +20,6 @@ public sealed class RunnerOptionsTests : IDisposable
     private static readonly string[] RunnerVariables =
     [
         MotifSettings.WorkerRoot, RunnerOptions.NamespaceVariable, RunnerOptions.IdleVariable,
-        RunnerOptions.LeaseVariable,
     ];
 
     private readonly string _directory =
@@ -106,7 +105,7 @@ public sealed class RunnerOptionsTests : IDisposable
         Assert.Equal(environmentRoot, read.Root);
         Assert.Equal("environment-namespace", read.OwnerNamespace);
         Assert.Equal(TimeSpan.FromSeconds(7), read.IdleTimeout);
-        Assert.Equal(TimeSpan.FromSeconds(11), read.Lease);
+        Assert.Equal(TimeSpan.FromMinutes(5), read.Lease);
     }
 
     [Fact]
@@ -129,7 +128,6 @@ public sealed class RunnerOptionsTests : IDisposable
             Environment.SetEnvironmentVariable(MotifSettings.WorkerRoot, Path.Combine(_directory, "environment-root"));
             Environment.SetEnvironmentVariable(RunnerOptions.NamespaceVariable, "environment-namespace");
             Environment.SetEnvironmentVariable(RunnerOptions.IdleVariable, "7");
-            Environment.SetEnvironmentVariable(RunnerOptions.LeaseVariable, "11");
             return read();
         }
         finally

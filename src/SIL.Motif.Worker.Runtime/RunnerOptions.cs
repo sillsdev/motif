@@ -41,7 +41,6 @@ public sealed record RunnerOptions
     public const string LeaseArgument = "--lease-ms";
 
     /// <summary>How long a claimed job is held before another runner may take it back.</summary>
-    public static readonly string LeaseVariable = MotifSettings.RunnerLeaseSeconds.Name;
 
     /// <summary>
     /// Isolates this runner's owner mutex. <b>Test-only.</b>
@@ -106,8 +105,7 @@ public sealed record RunnerOptions
     {
         Root = ArgumentValue(args, RootArgument) ?? ResolveRoot(),
         ParserPath = ParserFrom(args),
-        Lease = Milliseconds(ArgumentValue(args, LeaseArgument)) ?? Seconds(Value(MotifSettings.RunnerLeaseSeconds)) ??
-            TimeSpan.FromMinutes(5),
+        Lease = Milliseconds(ArgumentValue(args, LeaseArgument)) ?? TimeSpan.FromMinutes(5),
         OwnerNamespace = ArgumentValue(args, NamespaceArgument) ?? Value(MotifSettings.RunnerNamespace),
         WakeProjectPath = ArgumentValue(args, WakeProjectArgument),
         IdleTimeout = Milliseconds(ArgumentValue(args, IdleArgument)) ?? Seconds(Value(MotifSettings.RunnerIdleSeconds)) ??

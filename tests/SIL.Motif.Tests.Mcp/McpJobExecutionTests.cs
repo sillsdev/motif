@@ -121,7 +121,6 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
             start.Environment[RunnerOptions.NamespaceVariable] = ownerNamespace ??
                 "motif-mcp-job-" + Guid.NewGuid().ToString("N");
             start.Environment[RunnerOptions.IdleVariable] = "1";
-            start.Environment[RunnerOptions.LeaseVariable] = "1";
             start.Environment[PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath;
             if (workerExecutable is not null)
                 CliProcess.UnderFaultHost(start, "--worker-exe", workerExecutable);

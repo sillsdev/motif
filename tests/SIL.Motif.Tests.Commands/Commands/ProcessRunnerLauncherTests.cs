@@ -27,7 +27,6 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
     private static readonly string[] RunnerVariables =
     [
         RunnerOptions.IdleVariable,
-        RunnerOptions.LeaseVariable,
     ];
 
     [Fact]

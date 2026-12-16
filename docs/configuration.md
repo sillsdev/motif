@@ -70,7 +70,6 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_TEST_FAIL_WRITING_SYSTEM_FOR` | tests | A .fwdata file name whose every open fails as a missing writing system does. |
 | `MOTIF_TEST_HOLD_APPLY_LEASE_FOR` | tests | A project path whose Apply holds the lease forever, so a test can kill it. |
 | `MOTIF_TEST_HOLD_PROJECT_FILE_FOR` | tests | A project file path whose every open fails as a file another process holds does. |
-| `MOTIF_TEST_RUNNER_LEASE_SECONDS` | tests | How long a claimed job is held before another runner may take it back; tests shorten it. |
 | `MOTIF_TEST_SCRIPTURE_LOCAL_PATH` | tests | A private file for the local Scripture store, so a test never touches the real one. |
 | `MOTIF_TEST_SLDR_CACHE_PATH` | tests | Points a process's SLDR cache at a private folder instead of the machine-wide one. |
 <!-- motif-settings:end -->
