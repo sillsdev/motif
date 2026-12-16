@@ -36,6 +36,9 @@ internal sealed record PanGlossSlotHolder(
             "SIL", "Motif", Path.GetFileName(lockPath) + ".holder");
     }
 
+    private const int ReplaceAttempts = 10;
+    private static readonly TimeSpan ReplaceRetryDelay = TimeSpan.FromMilliseconds(20);
+
     /// <summary>Records the current process as the holder. Nothing here may fail the work that holds the slots.</summary>
     internal static void Record(string path, string purpose, string projectPath)
     {
@@ -60,26 +63,45 @@ internal sealed record PanGlossSlotHolder(
     }
 
     /// <summary>Writes the record, replacing any earlier one. A failure to write never blocks the work.</summary>
-    internal void Write(string path)
+    internal void Write(string path, Action? beforeRetry = null)
     {
+        var temporary = path + "." + Environment.ProcessId + ".tmp";
         try
         {
             var bounded = this with
             {
                 SourceSha = Cap(SourceSha), Purpose = Cap(Purpose), ProjectPath = Cap(ProjectPath),
             };
-            var temporary = path + "." + Environment.ProcessId + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(bounded));
-            File.Move(temporary, path, overwrite: true);
+            // An open reader blocks the replace on Windows for the moment it reads, so retry a few times.
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    File.Move(temporary, path, overwrite: true);
+                    break;
+                }
+                catch (Exception exception) when (attempt < ReplaceAttempts
+                    && exception is IOException or UnauthorizedAccessException)
+                {
+                    beforeRetry?.Invoke();
+                    Thread.Sleep(ReplaceRetryDelay);
+                }
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             Trace.TraceWarning("PanGloss slot holder record not written: {0}", exception.Message);
+            try { File.Delete(temporary); }
+            catch (Exception leftover) when (leftover is IOException or UnauthorizedAccessException) { }
         }
     }
 
-    /// <summary>Deletes the record only if this process wrote it, so a successor's record survives.</summary>
-    internal static void Delete(string path, int pid)
+    /// <summary>
+    /// Deletes the record only if this process wrote it, so a successor's record survives. A delete that fails is
+    /// reported through <paramref name="report"/>, and the record is emptied so it cannot name this process as a holder.
+    /// </summary>
+    internal static void Delete(string path, int pid, Action<string>? report = null)
     {
         try
         {
@@ -88,7 +110,16 @@ internal sealed record PanGlossSlotHolder(
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Trace.TraceWarning("PanGloss slot holder record not deleted: {0}", exception.Message);
+            var emptied = false;
+            try
+            {
+                File.WriteAllBytes(path, []);
+                emptied = true;
+            }
+            catch (Exception emptyFailure) when (emptyFailure is IOException or UnauthorizedAccessException) { }
+            var line = "PanGloss slot holder record not deleted" + (emptied ? " (emptied instead): " : ": ") + exception.Message;
+            if (report is null) Trace.TraceWarning(line);
+            else report(line);
         }
     }
 
@@ -100,7 +131,11 @@ internal sealed record PanGlossSlotHolder(
         {
             var info = new FileInfo(path);
             if (!info.Exists || info.Length > MaxRecordBytes) return null;
-            var record = JsonSerializer.Deserialize<PanGlossSlotHolder>(File.ReadAllText(path));
+            // FileShare.Delete lets a holder replace or delete the record while a waiter reads it.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var text = new StreamReader(stream);
+            var record = JsonSerializer.Deserialize<PanGlossSlotHolder>(text.ReadToEnd());
             if (record is null || record.SourceSha is null || record.Purpose is null || record.ProjectPath is null)
                 return null;
             return includeStale || !record.IsStale(processStart) ? record : null;

@@ -75,6 +75,97 @@ public sealed class PanGlossSlotHolderTests : IDisposable
         Assert.False(File.Exists(RecordPath));
     }
 
+    [RequiresWindowsFact]
+    public void AReaderHoldingTheRecordOpenDoesNotBlockItsDeletion()
+    {
+        Holder(pid: 4242).Write(RecordPath);
+        using var reader = new FileStream(RecordPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+        PanGlossSlotHolder.Delete(RecordPath, pid: 4242, report: line => Assert.Fail(line));
+
+        Assert.False(File.Exists(RecordPath));
+    }
+
+    [RequiresWindowsFact]
+    public void AReaderHoldingTheRecordOpenOnlyDelaysItsReplacement()
+    {
+        Holder(pid: 4242).Write(RecordPath);
+        var reader = new FileStream(RecordPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        try
+        {
+            // The reader lets go on the first refused replacement, so the retry is what lands the record.
+            Holder(pid: 4243).Write(RecordPath, beforeRetry: reader.Dispose);
+
+            Assert.Equal(4243, PanGlossSlotHolder.Read(RecordPath, includeStale: true)!.Pid);
+        }
+        finally
+        {
+            reader.Dispose();
+        }
+    }
+
+    [RequiresUnixFact]
+    public void AReplacementThatNeverLandsLeavesNoTemporaryFile()
+    {
+        // A directory in the record's place makes every replace attempt fail on any user.
+        Directory.CreateDirectory(RecordPath);
+
+        Holder(pid: 4242).Write(RecordPath);
+
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(RecordPath)!, "*.tmp"));
+    }
+
+    [RequiresUnixFact]
+    public void AFailedDeleteIsReportedAndNoRecordNamesAHolder()
+    {
+        // A directory in the record's place cannot be deleted by any user, so the failure is the same as root and not.
+        Directory.CreateDirectory(RecordPath);
+        var reports = new List<string>();
+
+        PanGlossSlotHolder.Delete(RecordPath, pid: 4242, reports.Add);
+
+        Assert.Single(reports);
+        Assert.Contains("not deleted", reports[0]);
+        Assert.Null(PanGlossSlotHolder.Read(RecordPath, includeStale: true));
+    }
+
+    [RequiresWindowsFact]
+    public void ADeleteBlockedByAnotherHandleIsReportedAndEmptiesTheRecord()
+    {
+        Holder(pid: 4242).Write(RecordPath);
+        using var blocker = new FileStream(RecordPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var reports = new List<string>();
+
+        PanGlossSlotHolder.Delete(RecordPath, pid: 4242, reports.Add);
+
+        Assert.Single(reports);
+        Assert.Contains("emptied instead", reports[0]);
+        Assert.Null(PanGlossSlotHolder.Read(RecordPath, includeStale: true));
+    }
+
+    [Fact]
+    public async Task ASettledJobHasAlreadyDeletedItsRecordAndFreedItsSlotsForTheNextQueue()
+    {
+        // A caller that sees its job settle must find the record gone and the slots free.
+        for (var round = 0; round < 50; round++)
+        {
+            var (names, recordPath) = NewNames();
+            using var first = new MachinePanGlossQueue(names);
+            using var second = new MachinePanGlossQueue(names);
+            var waited = false;
+            second.SlotWaitStarted = _ => waited = true;
+
+            await first.RunAsync("first", (_, _) => Task.FromResult(1), CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.False(File.Exists(recordPath));
+            await second.RunAsync("second", (_, _) => Task.FromResult(2), CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.False(waited);
+            Assert.False(File.Exists(recordPath));
+        }
+    }
+
     [Fact]
     public void TheNoticeNamesTheHolderOnceAndRepeatsOnlyForANewHolderAfterTheInterval()
     {
@@ -144,15 +235,11 @@ public sealed class PanGlossSlotHolderTests : IDisposable
 
             release.SetResult();
             Assert.Equal(1, await held.WaitAsync(TimeSpan.FromSeconds(10)));
-            // The record goes in the admitted job's cleanup, a moment after its work returns.
-            var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (File.Exists(recordPath) && DateTime.UtcNow < deadline) await Task.Delay(20);
             Assert.False(File.Exists(recordPath));
         }
         finally
         {
             release.TrySetResult();
-            File.Delete(recordPath);
         }
     }
 
@@ -189,7 +276,6 @@ public sealed class PanGlossSlotHolderTests : IDisposable
         finally
         {
             release.TrySetResult();
-            File.Delete(recordPath);
         }
     }
 
@@ -227,7 +313,6 @@ public sealed class PanGlossSlotHolderTests : IDisposable
         finally
         {
             release.TrySetResult();
-            File.Delete(recordPath);
         }
     }
 
@@ -270,7 +355,6 @@ public sealed class PanGlossSlotHolderTests : IDisposable
         finally
         {
             release.TrySetResult();
-            File.Delete(recordPath);
         }
     }
 
