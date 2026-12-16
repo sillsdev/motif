@@ -88,7 +88,6 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         var project = NewProject();
         var proposal = Draft(project, "plural");
         var other = Draft(project, "other");
-        AddItem(project, "a blocker");
 
         Assert.True(Link(project, "plural", foundDuring: other).Succeeded);
         Assert.True(Link(project, "plural", guide: "gdr-4").Succeeded);
