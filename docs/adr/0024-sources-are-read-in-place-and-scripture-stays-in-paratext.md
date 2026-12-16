@@ -14,6 +14,8 @@ Their judgements travel with the language project; computed annotations can be r
 - Motif creates three kinds of Text in the Genre "Motif" (D17);
 - pinned paragraphs, budgets and retirement (D18).
 
+**Amended 2026-12-16:** a Segment has one definition and one ID, using Machine's normalized verses (D19).
+
 ## Context
 
 Running text must preserve order, repetitions, provenance and location. Scripture, editable corpus files
@@ -423,6 +425,113 @@ A human Text is any Text not in the Genre "Motif". The Genre item is created by 
 - An agent may retire an Exhibit with no pinned paragraph and no Grammar Guide link once it has been untouched for 30 days (configurable). Anything else needs a person.
 - A Harvester linked from the Grammar Guide is pinned against retirement.
 - The Sources stats show each Source's Motif Text count and size.
+
+### D19. A Segment has one definition and one ID
+
+Owner decision, 2026-12-16: scripture uses SIL.Machine's USFM handling and the eBible text format (one line per
+normalized verse), and handles versification. Motif has no USFM or versification parser of its own. Machine
+facts below were tested against the pinned SIL.Machine 3.9.7 (see "What was tested"). Examples use references
+only, never language data (ADR 0002).
+
+**What is not built yet.** Nothing in this decision exists in code except where a rule says "today". Not built:
+the ID function, the unplaced report, the token-offset mapping, the retirement of the word-list splitter,
+translations, whole-Bible extracts and alignment. Translations and whole-Bible extracts are out of scope until
+the rig's tools are ready; no storage for a translation is added.
+
+**Scripture ID.** A Segment is one normalized verse: `BOOK c:v` in Machine's `ScrVers.Original`, with Machine's
+three-letter book id, such as `MAT 1:2`. It has no part letter and no versification name. Its line number is its
+index in Machine's reference list (`ScriptureTextCorpus.CreateVersificationRefCorpus()`, 41,899 verses at 3.9.7),
+derived on demand and never stored or compared as an identity. That list and the eBible `vref.txt` differ at
+3.9.7 by three Esther (Greek) verses (`vref.txt` has ESG 8:40, 8:41 and 10:14; Machine's list has ESG 4:6, 9:5 and
+9:30), and agree in order otherwise. Machine's list is the authority; a file Motif writes would differ from
+`vref.txt` in those three lines.
+
+**Conversion.** Machine converts: `VerseRef.ChangeVersificationWithSegments(ScrVers.Original)`, then the part
+letter is dropped. A Paratext Source uses the versification of its Settings.xml, with the project's `custom.vrs`
+when it has one (Machine loads it; tested). A plain USFM folder has no Settings.xml, so its versification is
+declared on the Source and never detected. Motif never carries its own table.
+
+**Merged verses and `<range>`.** A bridge such as `\v 1-2` is one text on its first verse; each later verse of the
+bridge is a Segment with no text and no words, and its line in the eBible format is `<range>`. Word anchors stay
+under the first verse (D5).
+
+**Two source verses, one normalized verse.** Their texts join in source order with one space into the one
+Segment (tested). Each word keeps its own anchor (D5), so the anchor is looked up, never renumbered.
+
+**One source verse, two normalized verses.** Machine puts the same text on both lines (tested). Rule: the ID
+function returns every Segment an anchor reaches, in order. The Occurrence belongs to the first for counts and
+the other is a reported link, so no word is counted twice. This is the chosen rule; the issue did not settle it.
+
+**Verse parts such as 3a.** Machine keeps the part through conversion but the reference list has none, so `3a`
+and `3b` give one Segment `MAT 1:3` holding both texts joined by a space (tested). Anchors keep the part's verse
+as written (D5).
+
+**Outside the list: reported, never silently dropped.** Tested at 3.9.7 with default reading: an intro
+paragraph and a section heading produce no verse row at all, and `ScriptureRef.IsVerse` is false for verse 0 and
+for any row with a path. A book outside Machine's list (front matter `FRT`, an extra book `XXA`) is read as rows
+but `ExtractScripture` drops it, and today `ParatextPassages.Read` skips non-canonical books and verse numbers
+below 1 without a word. The rig's `tools/parallel-bible/src/Extract.cs` already lists verses the extract
+dropped. Rule: Motif's Source load report counts and names each source verse with text that reaches no Segment
+(verse 0 with text, an unlisted book, an unlisted chapter or verse, a verse whose line collides with another), as
+a structured, queryable report; nothing is dropped without a line in it. Text outside verses (headings, intro,
+notes) stays outside the Segment model and is not Evidence (D5). In one hand-written table where two own verses
+both mapped to one line, `ExtractScripture` wrote `<range>` and lost both texts without saying so, so the ID
+function checks every source verse with text reached a line instead of trusting the extract.
+
+**An existing approval anchor.** An anchor stays `BOOK c:v#n` in the text's own numbering (D5). Its Segment is
+derived: convert the verse with the Source's versification as above. An anchor that reaches no Segment is
+"unplaced": the approval is kept, marked changed since, and reported (D1), never discarded.
+
+**FieldWorks.** A FieldWorks Text's Segment is its FieldWorks segment, identified by the segment GUID; an
+Occurrence is `<segment GUID>#<occurrence index>`, as the Texts index builds it today. Its line number, the
+verse column of the index, is derived from paragraph order and is not an identity. A FieldWorks Text that holds
+scripture is still a FieldWorks Text with GUID Segments: Motif does not read scripture from FieldWorks (D1), and
+it gets no normalized verse. Scripture is tied to a verse through its Paratext Source.
+
+**Plain-text and JSONL corpora.** A plain-text Segment is a line, identified by the Document (its relative path)
+and its one-based line number; a JSONL Segment is a line of the Document's `text`, identified by the Document id
+and a one-based line number (D1). These IDs are weaker than a verse: inserting a line renumbers later ones, and
+the changed-since rule (D1, D5) carries the approvals. An eBible-format `.txt`, whose line is a normalized
+verse, becomes a scripture Segment only if its Source declares the format and the reference list; that is not
+built, and until then it is read as plain text.
+
+**One rule for splitting words.** The only splitter is the FieldWorks one, `WritingSystemWordTokeniser`, with
+positions (D5, D9). `CorpusWordList.Tokenize` (letters and combining marks, an apostrophe or hyphen between
+letters stays inside the word, optional case folding) is a second rule that today reads `*.txt` folders in
+`CorpusWordList.FromFolder`, so one text can give different words by route. Chosen rule: it is deleted with its
+tests, and a word list is read with the declared writing system's tokeniser; a corpus with no declared writing
+system refuses to load, naming the missing declaration. Case folding and NFC merging in `CorpusWordList.FromCounts`
+stay, since they are about merging forms and not about splitting. This is not built; it follows the ID function
+as its own slice.
+
+**Token offsets and morph spans.** At a place (Segment and word number) a reader needs the original token, with
+its original case and normalization, its offsets, and a way to put a reading's morph spans onto it. Rules:
+- Token offsets refer to the Segment text exactly as Motif holds it: the verse text from Machine with runs of
+  whitespace collapsed to one space and the ends trimmed (what `ParatextPassages` keeps today), or the line for
+  other Sources. They are not offsets into the USFM or the file.
+- The unit is UTF-16 code units, end exclusive, to match the morph spans of #1765. (`IWordSpanTokeniser`
+  already gives UTF-16 offsets beside UTF-8 ones; UTF-8 offsets stay a storage detail.)
+- A reading's morph spans count positions in the token's NFD, lower-case surface (#1765). Their lengths can
+  differ from the original's: a composed character is one unit in the original and two or more in NFD, and lower
+  casing can change length.
+- Motif maps them in one function, `original span = Map(original token, spans in the NFD lower-case surface)`.
+  No caller does its own arithmetic, so no two callers can disagree.
+- A mapped boundary can fall inside a composed character of the original (a boundary between a base letter and
+  its accent in NFD, where the original has one precomposed unit). Rule: the original is never split inside a
+  character. A span start snaps back to the start of that character and a span end snaps forward to its end, and
+  the mapped span carries a flag `inside-composed-character` so the caller can show the boundary as approximate.
+  This snapping is the chosen rule; the issue did not settle it.
+- Not built. The offsets exist today only as part of the span tokeniser's output and the stored `ByteOffset` and
+  `ByteLength` of plain-text places.
+
+**What was tested.** In a scratch program on SIL.Machine 3.9.7 (net10.0, USFM read with `UsfmMemoryText`, a
+custom versification loaded with `Versification.Table.Implementation.Load`): an English-versified Matthew with a
+bridge and `3a`/`3b`; an English psalm title and chapter overflow (English PSA 3:1 gives Original PSA 3:2;
+English GEN 31:55 gives GEN 32:1); a custom `&MAT 1:2-3 = MAT 1:2` many-to-one table; a hand-written
+one-to-two table; custom parts; `FRT`, `XXA` and `TOB` books; and the reference list against `vref.txt`.
+Not tested: `includeAllText`, a Settings.xml project folder with `custom.vrs` end to end (the table loading was
+tested through `Load`), `includeMarkers`, and verse 0 text beyond `IsVerse`. Where Machine's behaviour is
+unclear beyond that, the ID function's tests, not this text, settle it.
 
 ## Proposed
 
