@@ -1075,6 +1075,9 @@ public static class CommandTextRenderer
             text += string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneUserDataFormat, r.SourcesRemoved,
                 r.BaselinesRemoved, r.UserDataBytesRemoved, r.UserDataBytesKept) +
                 Reasons(CliStrings.StorePruneKeptUserData, r.UserDataKept);
+        foreach (var folder in r.ProjectFolders ?? [])
+            text += string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneFolder, folder.Folder, folder.Files,
+                folder.Bytes, folder.BytesFreed) + Environment.NewLine;
         return text + (r.UnownedSizeComplete ? "" : CliStrings.StorePruneSizeIncomplete) +
             (r.CheckpointComplete ? "" : CliStrings.StorePruneIncomplete) + Environment.NewLine;
 
@@ -1108,6 +1111,9 @@ public static class CommandTextRenderer
             lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePrunePlanMissing, project.Path,
                 project.FirstMissingUtc?.ToString("u", CultureInfo.InvariantCulture) ?? "not yet recorded",
                 project.Forgotten ? "forgotten" : "kept"));
+        foreach (var folder in r.ProjectFolders ?? [])
+            lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneFolder, folder.Folder, folder.Files,
+                folder.Bytes, folder.BytesFreed));
         foreach (var file in r.Files ?? [])
             lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePrunePlanFile, file));
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;

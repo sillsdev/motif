@@ -33,8 +33,12 @@ public static class AssessmentSourceFolders
     /// Publishes the project as <c>&lt;directory&gt;/&lt;identity&gt;/source.fwdata</c> with its <c>WritingSystemStore</c>, or
     /// returns the folder already there after verifying it. Two sources that differ only in an LDML file get different folders.
     /// </summary>
-    public static string Publish(string directory, string sourceFwData)
+    public static string Publish(string directory, string sourceFwData) => Publish(directory, sourceFwData, out _);
+
+    /// <summary>As <see cref="Publish(string, string)"/>; <paramref name="created"/> says this call made the folder.</summary>
+    public static string Publish(string directory, string sourceFwData, out bool created)
     {
+        created = false;
         var digest = BatchInvocationEvidence.DigestSource(sourceFwData);
         var folder = Path.Combine(directory, digest["sha256:".Length..]);
         var destination = Path.Combine(folder, FwDataName);
@@ -53,7 +57,11 @@ public static class AssessmentSourceFolders
             var staged = Path.Combine(temporary, FwDataName);
             Copy(sourceFwData, staged);
             Verify(staged, digest);
-            try { Directory.Move(temporary, folder); }
+            try
+            {
+                Directory.Move(temporary, folder);
+                created = true;
+            }
             catch (IOException) when (Directory.Exists(folder)) { Verify(destination, digest); }
             return destination;
         }

@@ -93,7 +93,12 @@ public static class BaselineSupersede
                 PendingRelease.Mark(root, projectKey, rows: false, result.Pending);
                 LogFailure(database, "a store or a file was not available; the next Assess, Trial or runner start retries it.");
             }
-            else PendingRelease.Unmark(root, projectKey, digest);
+            else
+            {
+                PendingRelease.Unmark(root, projectKey, digest);
+                // Earlier Baselines this project published, held back until now, go too once nothing names them.
+                UserDataSweep.ReleaseSupersededBaselines(root, database.FullPath, newDigest, CancellationToken.None, out _);
+            }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

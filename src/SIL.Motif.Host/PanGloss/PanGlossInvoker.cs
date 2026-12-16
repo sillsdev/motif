@@ -328,9 +328,10 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         }
                         try
                         {
-                            stagedSource = isFwData ? AssessmentSourceFolders.Publish(sharedDirectory, batch.ProjectFilePath)
+                            var createdSource = false;
+                            stagedSource = isFwData ? AssessmentSourceFolders.Publish(sharedDirectory, batch.ProjectFilePath, out createdSource)
                                 : SharedAssessmentArtifacts.Publish(sharedDirectory, batch.ProjectFilePath);
-                            if (isFwData) batch.OnSourcePublished?.Invoke(Path.GetFileName(Path.GetDirectoryName(stagedSource)!));
+                            if (isFwData) batch.OnSourcePublished?.Invoke(Path.GetFileName(Path.GetDirectoryName(stagedSource)!), createdSource);
                         }
                         catch (InvalidDataException) { CopySource(batch.ProjectFilePath, stagedSource, isFwData); }
                     }

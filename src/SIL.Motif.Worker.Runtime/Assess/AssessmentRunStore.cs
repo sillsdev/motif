@@ -74,6 +74,12 @@ public sealed class AssessmentRunStore : IAssessorCachePathResolver
     }
 
     /// <inheritdoc />
+    public void RecordSourceOwner(string sourceSha256, bool created)
+    {
+        if (_projectStorePath is not null) EntryOwners.Record(_ownership.WorkerRoot, "assessment-sources", sourceSha256, _projectStorePath, created);
+    }
+
+    /// <inheritdoc />
     public void DiscardRunMarker(string directory)
     {
         if (Directory.Exists(directory)) return;

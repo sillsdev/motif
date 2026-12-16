@@ -493,7 +493,6 @@ public sealed class UserDataSweepTests : IDisposable
     [InlineData("Proposals", "DraftJson")]
     [InlineData("Proposals", "AnchorJson")]
     [InlineData("ProposalRevisions", "ProposalJson")]
-    [InlineData("Receipts", "ReceiptJson")]
     public void ABaselineNamedOnlyByProposalMaterialIsKept(string table, string column)
     {
         var digest = new string('e', 64);
@@ -974,6 +973,152 @@ public sealed class UserDataSweepTests : IDisposable
         command.Parameters.AddWithValue("$id", "job-" + token[..8] + Guid.NewGuid().ToString("N")[..6]);
         command.Parameters.AddWithValue("$input", "{\"path\":\"/data/x/" + token + "/stats.sqlite\"}");
         command.ExecuteNonQuery();
+    }
+
+    private static void Exec(string store, string sql, params (string Name, object Value)[] parameters)
+    {
+        using var connection = new SqliteConnection("Data Source=" + store + ";Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
+        command.ExecuteNonQuery();
+    }
+
+    private string Baseline(string digest, string? owner, bool created = true, int bytes = 1000)
+    {
+        var folder = Path.Combine(Data, "baselines", digest);
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "x.fwdata"), new byte[bytes]);
+        Age(folder, 30);
+        if (owner is not null) EntryOwners.Record(Data, "baselines", digest, owner, created);
+        return folder;
+    }
+
+    [Theory]
+    [InlineData("Receipts")]
+    [InlineData("ProposalRevisions")]
+    public void AReceiptOrAClosedProposalsRecordDoesNotHoldABaselineOrASource(string table)
+    {
+        var digest = new string('e', 64);
+        var store = AddLiveProject("history-" + table.ToLowerInvariant(), "run-live-0016");
+        var json = "{\"baseline\":\"" + digest + "\"}";
+        Exec(store, "INSERT INTO Proposals (ProposalId, Status) VALUES ('p1', 'applied');");
+        Exec(store, table == "Receipts"
+            ? "INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) VALUES ('r1', 'p1', 'i', $json, 'now');"
+            : "INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ('p1', 'i', $json, 'now');",
+            ("$json", json));
+        var baseline = Baseline(digest, null);
+        var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), digest, ".fwdata", "gone");
+        Age(Path.GetDirectoryName(source)!, 30);
+
+        Sweep();
+
+        Assert.False(Directory.Exists(baseline));
+        Assert.False(File.Exists(source));
+    }
+
+    [Fact]
+    public void AnOpenProposalsRecordStillHoldsABaseline()
+    {
+        var digest = new string('e', 64);
+        var store = AddLiveProject("open-proposal", "run-live-0016");
+        Exec(store, "INSERT INTO Proposals (ProposalId, Status, DraftName, Role) VALUES ('p1', 'proposed', 'd', 'pending-changes');");
+        Exec(store, "INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ('p1', 'i', $json, 'now');",
+            ("$json", "{\"baseline\":\"" + digest + "\"}"));
+        var baseline = Baseline(digest, null);
+
+        Sweep();
+
+        Assert.True(Directory.Exists(baseline));
+    }
+
+    [Fact]
+    public void AMissingProjectHoldsOnlyTheEntriesItOwnsAndEntriesWithNoOwnerStayHeldByAnyMissingProject()
+    {
+        var live = AddLiveProject("live-owner", "run-live-0020");
+        var gone = Path.Combine(_root, "unmounted", "p.fwdata");
+        _registry.Record("absent", gone, Now.AddDays(-2));
+        var goneStore = Path.ChangeExtension(gone, ".motif.db");
+        var ownedByLive = Baseline(new string('1', 64), live);
+        var ownedByGone = Baseline(new string('2', 64), goneStore);
+        var shared = Baseline(new string('3', 64), live);
+        EntryOwners.Record(Data, "baselines", new string('3', 64), goneStore, created: false);
+        var legacy = Baseline(new string('4', 64), null);
+        var unknownPast = Baseline(new string('5', 64), live, created: false);
+
+        var result = Sweep();
+
+        Assert.False(Directory.Exists(ownedByLive));
+        Assert.True(Directory.Exists(ownedByGone));
+        Assert.True(Directory.Exists(shared));
+        Assert.True(Directory.Exists(legacy));
+        Assert.True(Directory.Exists(unknownPast));
+        Assert.Equal(1, result.BaselinesRemoved);
+        Assert.False(File.Exists(Path.Combine(Data, "entry-owners", "baselines", new string('1', 64))));
+    }
+
+    [Fact]
+    public void AnUnreadableOwnerStoreKeepsOnlyItsOwnEntries()
+    {
+        var readable = AddLiveProject("readable-owner", "run-live-0021");
+        var broken = AddLiveProject("broken-owner", "run-live-0022");
+        File.WriteAllText(broken, "not a store");
+        var mine = Baseline(new string('1', 64), readable);
+        var theirs = Baseline(new string('2', 64), broken);
+
+        Sweep();
+
+        Assert.False(Directory.Exists(mine));
+        Assert.True(Directory.Exists(theirs));
+    }
+
+    [Fact]
+    public void AStoreWithNoRecordedOwnerForAnExistingEntryReadsAsUnattributed()
+    {
+        var store = AddLiveProject("owner-sentinel", "run-live-0023");
+        var digest = new string('7', 64);
+        Baseline(digest, store, created: false);
+
+        Assert.Null(EntryOwners.Read(Data, "baselines", digest));
+        EntryOwners.Record(Data, "baselines", new string('8', 64), store, created: true);
+        Assert.Equal(new[] { Path.GetFullPath(store) }, EntryOwners.Read(Data, "baselines", new string('8', 64))!.ToArray());
+    }
+
+    [Fact]
+    public void TwentyApplyCyclesLeaveABoundedWorkerRoot()
+    {
+        var store = AddLiveProject("cycles", "run-live-0030");
+        var sources = Path.Combine(Data, "assessment-sources");
+        string? previous = null;
+        for (var cycle = 0; cycle < 20; cycle++)
+        {
+            var digest = cycle.ToString("x2").PadLeft(64, 'a');
+            var baseline = Baseline(digest, store, bytes: 10_000);
+            var (_, sourceFolder) = NewSource(sources, digest, ".fwdata", new string('s', 5_000));
+            Age(sourceFolder, 30);
+            EntryOwners.Record(Data, "assessment-sources", digest, store, created: true);
+            Exec(store, "DELETE FROM Baselines;");
+            Exec(store, "INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion, CapturedUtc, BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc) VALUES ('k', 'i', 's', 'v', 'now', $digest, $root, $root, 'now', 'now');",
+                ("$digest", "sha256:" + digest), ("$root", baseline));
+            // The Apply closes its Proposal; the Receipt and the revision cite this cycle's Baseline and source.
+            Exec(store, "INSERT INTO Proposals (ProposalId, Status) VALUES ($id, 'applied');", ("$id", "p" + cycle));
+            Exec(store, "INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) VALUES ($id, $id, 'i', $json, 'now');",
+                ("$id", "p" + cycle), ("$json", "{\"baseline\":\"" + digest + "\",\"source\":\"" + digest + "\"}"));
+            Exec(store, "INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ($id, 'i', $json, 'now');",
+                ("$id", "p" + cycle), ("$json", "{\"baseline\":\"" + digest + "\"}"));
+            UserDataSweep.ReleaseSupersededBaselines(Data, store, digest, CancellationToken.None, out _);
+            if (previous is not null) UserDataSweep.ReleaseSources(Data, store, [previous], CancellationToken.None);
+            previous = digest;
+        }
+
+        var baselines = Directory.GetDirectories(Path.Combine(Data, "baselines"));
+        var retainedSources = Directory.GetDirectories(sources);
+        Assert.Single(baselines);
+        Assert.Single(retainedSources);
+        var bytes = baselines.Concat(retainedSources)
+            .Sum(folder => new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(file => file.Length));
+        Assert.True(bytes <= 15_000, $"{bytes} bytes retained");
     }
 
     public void Dispose()

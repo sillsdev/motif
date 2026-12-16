@@ -95,8 +95,8 @@ public abstract record PanGlossRequest
 
         internal string? SharedArtifactDirectory { get; init; }
 
-        /// <summary>Receives the folder name (the source's sha256) when this batch published a shared source folder.</summary>
-        internal Action<string>? OnSourcePublished { get; init; }
+        /// <summary>Receives the folder name (the source's sha256) and whether this batch created it, when it used a shared source folder.</summary>
+        internal Action<string, bool>? OnSourcePublished { get; init; }
 
         internal bool WorkColumns { get; init; }
 

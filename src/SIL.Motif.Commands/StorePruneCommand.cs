@@ -53,7 +53,8 @@ public sealed record StorePruneRequest(string ProjectPath, bool Apply = false, s
 /// <c>PlanId</c> names that set for the apply. <c>Files</c> lists every file and folder outside the store that the run removes or would remove. <c>AssessmentBytesRemoved</c> estimates the store bytes those Assessments hold from row and payload lengths,
 /// <c>UserDataGroups</c> counts the per-user runs, sources and Baselines by family, disposition and reason with bytes, and
 /// <c>Retained</c> names, for the largest kept entries, the stores and records that keep them. A Plan does not cover
-/// the sidecar files or schema backups; <c>MissingProjects</c> lists each Known project whose folder is gone, which keeps every unowned run, source and Baseline until it is forgotten; it keeps a run or source a live parse is reading as <c>inUse</c>, as an Apply does.
+/// the sidecar files or schema backups; <c>MissingProjects</c> lists each Known project whose folder is gone, which keeps every unowned run, source and Baseline until it is forgotten; it keeps a run or source a live parse is reading as <c>inUse</c>, as an Apply does. <c>ProjectFolders</c> gives, for each folder beside the store
+/// (Trial exports, review evidence, inputs, before-states and readings, and job word lists), the files and bytes it holds and the bytes nothing references that the run frees or would free.
 /// </summary>
 public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore, long BytesAfter, bool CheckpointComplete,
     int InvocationDirectoriesRemoved = 0, int UnownedDirectoriesKept = 0, long UnownedBytesKept = 0,
@@ -66,7 +67,7 @@ public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore
     bool SidecarOverBudget = false, int SchemaBackupsRemoved = 0, long SchemaBackupBytesRemoved = 0,
     bool Applied = false, string? PlanId = null, long AssessmentBytesRemoved = 0, IReadOnlyList<SweepGroup>? UserDataGroups = null,
     IReadOnlyList<SweepRetained>? Retained = null, IReadOnlyList<string>? Files = null,
-    IReadOnlyList<MissingProject>? MissingProjects = null)
+    IReadOnlyList<MissingProject>? MissingProjects = null, IReadOnlyList<ProjectFolderUsage>? ProjectFolders = null)
 {
     /// <summary>The bytes the worker root's runs, sources and Baselines should hold together: 5 GiB.</summary>
     public const long UserDataBudgetBytes = 5L * 1024 * 1024 * 1024;
@@ -217,7 +218,7 @@ public static class StorePruneCommand
             UserDataKept: preview.Kept, InvocationDirectoriesRemoved: preview.RunsRemoved,
             ClosedProposalsEvicted: walk.Closed.Proposals, TrialJobsRemoved: walk.Closed.Jobs, PlanId: plan.Id,
             AssessmentBytesRemoved: estimate, UserDataGroups: preview.Groups, Retained: preview.Retained, MissingProjects: preview.MissingProjects,
-            Files: plan.Files));
+            Files: plan.Files, ProjectFolders: ProjectSidecarFolders.Measure(database.FullPath, files.Paths)));
     }
 
     private sealed record PlannedFiles(IReadOnlyList<string> Paths, UserDataSweepResult UserData);
@@ -229,6 +230,7 @@ public static class StorePruneCommand
         var paths = new List<string>();
         paths.AddRange(ClosedProposalEvidence.UnboundExports(connection, transaction, database.FullPath));
         paths.AddRange(ReviewInputArtifacts.Unretained(connection, transaction, database.FullPath));
+        paths.AddRange(ProjectSidecarFolders.Unreferenced(connection, transaction, database.FullPath));
         paths.AddRange(StoreBackupRetention.SchemaBackupsToRemove(database.FullPath,
             StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema));
         try
@@ -279,7 +281,8 @@ public static class StorePruneCommand
 
     private sealed record ReleasedFiles(SidecarSweep Sidecars, (IReadOnlyList<string> Removed, long Bytes) SchemaBackups,
         (int Pruned, int UnownedCount, long UnownedBytes, bool SizeComplete, string Parent,
-            IReadOnlyDictionary<string, int> Kept) Reclaimed, UserDataSweepResult? Swept, bool Stopped);
+            IReadOnlyDictionary<string, int> Kept) Reclaimed, UserDataSweepResult? Swept, bool Stopped,
+        IReadOnlyList<ProjectFolderUsage> Folders);
 
     // Step 1 of a release: the row removals, in one transaction. Nothing on disk changes until it has committed.
     private static ReleasedRows ReleaseRows(SqliteConnection connection, MotifDatabase database, ProjectLocator project,
@@ -336,7 +339,9 @@ public static class StorePruneCommand
         string? managedRoot, IReadOnlyList<string> removedInvocations, bool sweepUserData, CancellationToken cancellationToken,
         IReadOnlySet<string>? allowed = null)
     {
+        var folderUsage = ProjectSidecarFolders.Measure(database.FullPath, []);
         var sidecars = ClosedProposalEvidence.SweepFiles(database, default, allowed);
+        ProjectSidecarFolders.Sweep(database, allowed);
         var schemaBackups = StoreBackupRetention.RemoveSchemaBackups(database.FullPath,
             StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema, allowed);
         // A stopped sweep committed whole removals; the rest wait for the next release, so skip the slow compaction.
@@ -347,7 +352,8 @@ public static class StorePruneCommand
         // The held parse lease means no run of this project is unrecorded, so an hour covers clock and publish skew.
         var reclaimed = cache.Reclaim(database, lease, removedInvocations, sweepUserData ? UnreferencedRunAge : null, allowed);
         var swept = sweepUserData && !stopped ? SweepUserData(root, database.FullPath, cancellationToken, allowed) : null;
-        return new ReleasedFiles(sidecars, schemaBackups, reclaimed, swept, stopped);
+        return new ReleasedFiles(sidecars, schemaBackups, reclaimed, swept, stopped,
+            ProjectSidecarFolders.Freed(folderUsage, database.FullPath));
     }
 
     /// <summary>What <see cref="ReleaseSuperseded"/> removed.</summary>
@@ -371,8 +377,14 @@ public static class StorePruneCommand
         afterRowsCommitted?.Invoke();
         var files = ReleaseFiles(database, project, lease, managedRoot, rows.RemovedInvocations, sweepUserData: false,
             cancellationToken);
-        var sources = UserDataSweep.ReleaseSources(managedRoot ?? RunnerOptions.ResolveRoot(), database.FullPath,
+        var releaseRoot = managedRoot ?? RunnerOptions.ResolveRoot();
+        var sources = UserDataSweep.ReleaseSources(releaseRoot, database.FullPath,
             rows.SourceCandidates ?? [], cancellationToken);
+        // The closed Proposal's evidence is gone, so the Baselines it held back may now go too.
+        var current = new SIL.Motif.Worker.Baselines.BaselineRepository(database)
+            .GetLatestCaptured(ProjectWorkspaceKey.Compute(project))?.Token.BundleDigest;
+        if (current is not null)
+            UserDataSweep.ReleaseSupersededBaselines(releaseRoot, database.FullPath, current, cancellationToken, out _);
         return new SupersededRelease(rows.Removed, files.Reclaimed.Pruned, sources);
     }
 
@@ -415,7 +427,8 @@ public static class StorePruneCommand
                 return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
                     new FileInfo(database.FullPath).Length, false, reclaimed.Pruned, reclaimed.UnownedCount,
                     reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent,
-                    AssessmentsKept: kept, RunDirectoriesKept: reclaimed.Kept, Applied: true, PlanId: expectedPlanId, Files: rows.Files));
+                    AssessmentsKept: kept, RunDirectoriesKept: reclaimed.Kept, Applied: true, PlanId: expectedPlanId, Files: rows.Files,
+                    ProjectFolders: files.Folders));
             timeout.CommandText = "PRAGMA busy_timeout = 0;";
             timeout.ExecuteNonQuery();
             var first = Checkpoint(connection);
@@ -440,7 +453,7 @@ public static class StorePruneCommand
                 inUse, kept, reclaimed.Kept, swept?.SourcesRemoved ?? 0, swept?.BaselinesRemoved ?? 0,
                 swept?.BytesRemoved ?? 0, swept?.BytesKept ?? 0, swept?.Kept, closedEvicted.Proposals, closedEvicted.Jobs,
                 sidecars.BytesRemoved, sidecars.BytesKept, sidecars.OverBudget, schemaBackups.Removed.Count,
-                schemaBackups.Bytes, Applied: true, PlanId: expectedPlanId, Files: rows.Files));
+                schemaBackups.Bytes, Applied: true, PlanId: expectedPlanId, Files: rows.Files, ProjectFolders: files.Folders));
         }
         finally
         {

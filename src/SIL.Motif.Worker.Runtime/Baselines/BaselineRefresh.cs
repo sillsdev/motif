@@ -95,11 +95,12 @@ public sealed class BaselineRefresh
             // The lease from the existence check to the commit keeps a pending release from deleting a reused folder.
             for (var attempt = 0; recorded is null; attempt++)
             {
-                publication = await new BaselineBundleReceiver().PublishVerifiedAsync(
+                var outcome = await new BaselineBundleReceiver().PublishVerifiedWithOutcomeAsync(
                     transfer, token,
                     new BaselinePublicationTarget(Path.Combine(_root, "baselines"),
                         ProjectIdentityOf(savedCache)),
                     cancellationToken).ConfigureAwait(false);
+                publication = outcome.Publication;
                 using var held = BaselineSupersede.HoldIfPresent(_root, publication.FwDataPath, cancellationToken);
                 if (held is null)
                 {
@@ -111,6 +112,8 @@ public sealed class BaselineRefresh
                 var sourceIdentity = _loadedSidecars.TryGetValue(savedCache, out var loaded) &&
                     source?.SidecarDigest == loaded.Digest ? source.Serialize() : null;
                 previousDigest = _baselines.GetLatestCaptured(workspaceKey)?.Token.BundleDigest;
+                EntryOwners.Record(_root, "baselines", Path.GetFileName(publication.RootDirectory),
+                    _baselines.Database.FullPath, outcome.Created);
                 BaselineSupersede.MarkReplacement(_root, workspaceKey, previousDigest, publication.Token.BundleDigest);
                 recorded = _baselines.Record(workspaceKey, publication, _clock.GetUtcNow(), savedUtc,
                     textWords, summary, sourceIdentity);
