@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Resources;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -214,6 +215,9 @@ public sealed class HelpCatalog
         return new HelpCatalog(
             locale, entries, () =>
             {
+                // English has no localized pages to merge, so the index stands in for reading every page.
+                if (locale == EnglishLocale && ReadResource(GuideIndexResource) is { } indexJson)
+                    return ReadGuideEntriesFromIndex(indexJson, selectedCulture);
                 var localizedGuides = locale == EnglishLocale
                     ? Array.Empty<KeyValuePair<string, string>>()
                     : ReadGuidePages(locale);
@@ -296,6 +300,63 @@ public sealed class HelpCatalog
                 "Guide Markdown",
                 page,
                 BuildUrl(locale, HelpEntryKind.Guide, slug)));
+        }
+
+        return entries;
+    }
+
+    /// <summary>The embedded English Guide index: each Guide's title and opening paragraph, so listing Guides reads no page.</summary>
+    internal const string GuideIndexResource = "help/en/guide-index.json";
+
+    /// <summary>The checked-in path of the Guide index, relative to the repository root.</summary>
+    public const string GuideIndexPath = "src/SIL.Motif.Help/Content/en/guide-index.json";
+
+    /// <summary>Renders the Guide index from the English Guide pages; the Generator writes it and a test pins it.</summary>
+    public static string RenderGuideIndex()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions
+        {
+            Indented = true,
+            NewLine = "\n",
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        }))
+        {
+            writer.WriteStartObject();
+            foreach (var (rawCode, markdown) in WithGeneratedShortcutPage(EnglishLocale, CultureInfo.GetCultureInfo(EnglishLocale)))
+            {
+                var code = ManifestResourceLookup.NormalizeName(rawCode);
+                var metadata = ReadGuideMetadata(markdown);
+                if (metadata.Title is null || metadata.Description is null)
+                    throw new InvalidDataException($"The English Guide page '{code}' needs a title and opening paragraph.");
+                writer.WriteStartObject(code);
+                writer.WriteString("title", metadata.Title);
+                writer.WriteString("description", metadata.Description);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray()) + "\n";
+    }
+
+    private static IReadOnlyList<HelpEntry> ReadGuideEntriesFromIndex(string indexJson, CultureInfo culture)
+    {
+        using var document = JsonDocument.Parse(indexJson);
+        var entries = new List<HelpEntry>();
+        foreach (var property in document.RootElement.EnumerateObject())
+        {
+            var code = property.Name;
+            entries.Add(new HelpEntry(
+                HelpEntryKind.Guide, code, code,
+                property.Value.GetProperty("title").GetString()!,
+                property.Value.GetProperty("description").GetString()!,
+                "Guide Markdown",
+                () => code == "keyboard-shortcuts"
+                    ? KeyboardShortcutCatalog.RenderHelpPage(culture)
+                    : ReadResource($"help/{EnglishLocale}/guide/{code}.md"),
+                BuildUrl(EnglishLocale, HelpEntryKind.Guide, code), null, null, null, null));
         }
 
         return entries;
