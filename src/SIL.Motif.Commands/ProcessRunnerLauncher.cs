@@ -82,12 +82,15 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
         }
 
         var arguments = LaunchArguments(Options).Append(WorkerRunnerOptions.WakeProjectArgument).Append(projectPath).ToList();
+        var log = SIL.Motif.Worker.RunnerStartLog.Allocate(Options.Root);
         var spec = new ProcessSpec(executable, arguments)
         {
             Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA"],
+            EnvironmentSet = log is null ? null : new Dictionary<string, string> { [MotifSettings.RunnerStartLog.Name] = log },
         };
+        if (log is not null) SIL.Motif.Worker.RunnerStartLog.RecordLaunch(Options.Root, log);
         // Reported, not thrown: the enqueue already succeeded, and the next enqueue will kick again.
-        if (DetachedChild.Start(spec) is { } failure)
+        if (DetachedChild.Start(spec, log) is { } failure)
             reportWarning?.Invoke("warning: could not start the background runner (" + failure +
                 "). Queued work will run once one is started.");
     }

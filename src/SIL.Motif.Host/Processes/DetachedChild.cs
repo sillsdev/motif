@@ -22,11 +22,11 @@ internal static class DetachedChild
             var start = spec.Describe(redirectInput: redirect);
             start.RedirectStandardOutput = redirect;
             start.RedirectStandardError = redirect;
-            if (!HostPlatform.IsWindows) InOwnProcessGroup(start, searchPath);
+            if (!HostPlatform.IsWindows) InOwnProcessGroup(start, searchPath, logPath);
             var process = Process.Start(start);
             if (process is null) return "the operating system returned no process";
             if (!redirect) process.Dispose();
-            else _ = DrainAndDisposeAsync(process, logPath);
+            else _ = DrainAndDisposeAsync(process, isWindows ? logPath : null);
             return null;
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or Win32Exception)
@@ -37,17 +37,24 @@ internal static class DetachedChild
 
     // A session of its own keeps the runner out of its caller's group kill.
     [UnsupportedOSPlatform("windows")]
-    private static void InOwnProcessGroup(ProcessStartInfo start, string? searchPath)
+    private static void InOwnProcessGroup(ProcessStartInfo start, string? searchPath, string? logPath)
     {
         // The wrapper would hide a spawn failure behind a successful start, so refuse here what the OS would refuse.
         if (!Path.IsPathRooted(start.FileName)) throw new Win32Exception(2, $"The program '{start.FileName}' is not an absolute path.");
         if (!File.Exists(start.FileName)) throw new Win32Exception(2, $"The file '{start.FileName}' does not exist.");
         if (!IsExecutable(start.FileName)) throw new Win32Exception(13, $"The file '{start.FileName}' is not executable.");
         var arguments = start.ArgumentList.ToList();
+        var program = start.FileName;
+        if (logPath is not null)
+        {
+            // The shell sends the child's output to the log first, so a death before its own logging is kept.
+            arguments.InsertRange(0, ["-c", "log=$1; shift; exec \"$@\" >>\"$log\" 2>&1", "sh", logPath, program]);
+            program = "/bin/sh";
+        }
         string[] wrapper;
-        if (FindOnPath("setsid", searchPath) is { } setsid) wrapper = [setsid, start.FileName];
+        if (FindOnPath("setsid", searchPath) is { } setsid) wrapper = [setsid, program];
         else if (FindOnPath("perl", searchPath) is { } perl)
-            wrapper = [perl, "-e", "use POSIX qw(setsid); setsid(); exec @ARGV or exit 127", start.FileName];
+            wrapper = [perl, "-e", "use POSIX qw(setsid); setsid(); exec @ARGV or exit 127", program];
         else
             throw new Win32Exception(2, "Neither setsid nor perl was found on PATH, and the runner cannot be kept out of its caller's process group without one; install util-linux (setsid) or perl.");
         start.ArgumentList.Clear();

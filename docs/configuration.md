@@ -34,6 +34,7 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_MACHINE_SCOPE` | operators | Gives a process and its children their own lock files, PanGloss slots and update gate, so unrelated runs share none. It simulates a separate machine and is not for normal use. |
 | `MOTIF_PARSER_MEMORY_LIMIT` | operators | The memory ceiling for one parser process: a size such as 4GiB, a percentage, or none. |
 | `MOTIF_RECORD_STORE_WORKERS` | operators | Overrides how many threads the verified read and the history scan use: a positive integer, 1 meaning sequential. |
+| `MOTIF_RUNNER_START_LOG` | operators | The file a runner appends its start trace to; a launcher sets it, and an operator starting a runner by hand may too. |
 | `MOTIF_SESSION` | operators | Names the session a CLI call is logged under. |
 | `MOTIF_SLDR_ONLINE` | operators | Set to allow SLDR lookups over the network; by default a project open never goes online. |
 | `MOTIF_TRIAL_SCRATCH_ROOT` | operators | Relocates the private Trial copies, so two processes or installations never share a folder. |

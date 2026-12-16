@@ -39,7 +39,7 @@ public sealed class RunnerKickRaceTests : IDisposable
         Assert.True(run.ExitCode == 0, run.Error);
         var jobId = JobProgress.LatestJobId(project, "source-index") ?? string.Empty;
         Assert.False(string.IsNullOrWhiteSpace(jobId));
-        await WaitForWakeWaiter(occupying.OwnerName, run.Error);
+        await WaitForWakeWaiter(occupying.OwnerName, project, jobId, run.Error);
         Assert.Equal(JobStatus.Queued, JobProgress.Read(project, jobId).Status);
 
         occupying.Dispose();
@@ -110,7 +110,7 @@ public sealed class RunnerKickRaceTests : IDisposable
         Assert.Equal(JobStatus.Completed, completed.Status);
     }
 
-    private static Task WaitForWakeWaiter(string ownerName, string stderr)
+    private Task WaitForWakeWaiter(string ownerName, string project, string jobId, string stderr)
     {
         var name = ownerName + ".WakeWaiter";
         return Wait.UntilAsync(() =>
@@ -120,7 +120,25 @@ public sealed class RunnerKickRaceTests : IDisposable
             if (!Mutex.TryOpenExisting(name, out var waiter)) return false;
             waiter.Dispose();
             return true;
-        }, "The kicked runner waits beyond its initial ownership retry window", detail: () => stderr);
+        }, "The kicked runner waits beyond its initial ownership retry window", detail: () => KickState(ownerName, project, jobId, stderr));
+    }
+
+    private string LatestRunnerLog()
+    {
+        var folder = Path.Combine(_root, "runner-logs");
+        var newest = Directory.Exists(folder)
+            ? new DirectoryInfo(folder).GetFiles("runner-*.log").OrderByDescending(file => file.LastWriteTimeUtc).FirstOrDefault()
+            : null;
+        return newest is null ? "none" : RunnerStartLog.Describe(newest.FullName);
+    }
+
+    // Only what the product reports: the job, the runner's own start log and the lock folder.
+    private string KickState(string ownerName, string project, string jobId, string stderr)
+    {
+        var lockFolder = Path.GetDirectoryName(MachineScope.GetLockPath(ownerName, machineWide: false))!;
+        var locks = Directory.Exists(lockFolder) ? string.Join(", ", Directory.GetFileSystemEntries(lockFolder)) : "absent";
+        return stderr + "\njob " + JobProgress.Read(project, jobId).Status + "\nrunner log " +
+            LatestRunnerLog() + "\nlocks in " + lockFolder + ": " + locks;
     }
 
     private async Task<CliProcessResult> Cli(string project)

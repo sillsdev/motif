@@ -51,6 +51,9 @@ public static class MotifSettings
     public static readonly Setting WorkerRoot = Operator("MOTIF_WORKER_ROOT",
         "Moves everything the runner owns (jobs, invocation records, scratch); an operator running two installations sets it.");
 
+    public static readonly Setting RunnerStartLog = Operator("MOTIF_RUNNER_START_LOG",
+        "The file a runner appends its start trace to; a launcher sets it, and an operator starting a runner by hand may too.");
+
     public static readonly Setting TrialScratchRoot = Operator("MOTIF_TRIAL_SCRATCH_ROOT",
         "Relocates the private Trial copies, so two processes or installations never share a folder.");
 
