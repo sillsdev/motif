@@ -883,9 +883,9 @@ public sealed class TrialReviewArgvTests
             }
             var file = Path.Combine(seed.Root, "evicted.jsonl");
             var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, ReportId: report.ReportId),
-                file, new TrialRowsSelection(), force: true);
-            Assert.NotEqual("review.detail-unavailable", outcome.Refusal?.Code);
-            if (outcome.Succeeded) Assert.Equal(0, outcome.Value!.StoppedRows);
+                file, new TrialRowsSelection(Rows: false), force: true);
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            Assert.Equal(0, outcome.Value!.StoppedRows);
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
