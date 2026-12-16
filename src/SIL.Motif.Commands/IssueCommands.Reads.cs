@@ -32,6 +32,8 @@ public static partial class IssueCommands
         return CommandOutcome<IssueResponse>.Success(new IssueResponse(view));
     }
 
+    private static readonly string Proposed = ProposalLifecycle.ToWire(ProposalStatus.Proposed);
+
     /// <summary>A page of issues, filtered, each with the Proposals that resolve it.</summary>
     public static CommandOutcome<IssueListResponse> List(ListIssuesRequest request)
     {
@@ -40,7 +42,7 @@ public static partial class IssueCommands
         var outcome = request.Outcome?.Trim().ToLowerInvariant();
         if (outcome is not null && !Outcomes.Contains(outcome)) return Invalid<IssueListResponse>("The outcome is done, answered or dropped.");
         var stage = request.Stage?.Trim().ToLowerInvariant();
-        if (stage is not null && stage != "draft" && stage != "proposed") return Invalid<IssueListResponse>("The stage is draft or proposed.");
+        if (stage is not null && stage != "draft" && stage != Proposed) return Invalid<IssueListResponse>("The stage is draft or proposed.");
         if (!ResultPaging.TryOffset(request.Cursor, out var offset) || (request.Limit is { } asked && !ResultPaging.IsValid(offset, asked)))
             return Refused<IssueListResponse>(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 "The cursor must be the nextCursor a previous page returned and the limit from 1 to 200.");
@@ -149,7 +151,7 @@ public static partial class IssueCommands
             var proposals = view.Links.Where(link => link.Kind == IssueLinkKinds.Resolves)
                 .Select(link => items.GetValueOrDefault(link.Ref)).OfType<IssueProposalItem>().ToList();
             var stage = view.Status != "open" ? null
-                : proposals.Any(p => p.State == "proposal") ? "proposed" : proposals.Any(p => p.State == "draft") ? "draft" : null;
+                : proposals.Any(p => p.State == "proposal") ? Proposed : proposals.Any(p => p.State == "draft") ? "draft" : null;
             return view with { Proposals = proposals, Stage = stage };
         }).ToList();
     }

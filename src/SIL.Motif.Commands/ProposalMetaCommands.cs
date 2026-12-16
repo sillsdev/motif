@@ -59,7 +59,8 @@ public static class ProposalMetaCommands
             var (kind, value) = given[0];
             value = value.Trim();
             var by = CallerIdentity.Creator;
-            var tree = IssueCommands.TryReadTree(project);
+            var tree = kind is BacklogLinkKinds.Resolves or BacklogLinkKinds.FollowUpOf || ItemPattern.IsMatch(value)
+                ? IssueCommands.TryReadTree(project) : null;
             switch (kind)
             {
                 case BacklogLinkKinds.Resolves:
