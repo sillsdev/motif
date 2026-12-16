@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -157,6 +158,76 @@ public static class StoreBackups
         {
             Discard(destination);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Moves the store, with its write-ahead log folded in, into a new backup folder for a caller that holds it
+    /// exclusively, so the old store survives an upgrade without a second copy on disk. The folder has the same shape a
+    /// copy makes, so <c>motif store restore</c> takes it. A failure puts the store back and leaves no folder.
+    /// </summary>
+    /// <exception cref="IOException">The store could not be moved, or the folder could not be written.</exception>
+    /// <exception cref="InvalidDataException">The moved store failed verification.</exception>
+    public static StoreSafetyBackup MoveAsideHeldExclusively(ProjectLocator project, string storePath, string reason,
+        TimeProvider? clock = null)
+    {
+        var now = clock?.GetUtcNow() ?? DateTimeOffset.UtcNow;
+        var root = BackupsRoot(storePath, project);
+        var schema = MotifDatabase.ReadStoreFileFacts(storePath).SchemaVersion;
+        var name = $"{reason}-schema{schema.ToString(CultureInfo.InvariantCulture)}-{Stamp(now)}";
+        var destination = Path.Combine(root, name);
+        for (var n = 2; Directory.Exists(destination) || File.Exists(destination); n++)
+            destination = Path.Combine(root, name + "-" + n.ToString(CultureInfo.InvariantCulture));
+        var moved = Path.Combine(destination, StoreName);
+        try
+        {
+            MotifDatabase.CheckpointHeldExclusively(storePath);
+            var receipt = Write(project, storePath, destination, now, file =>
+            {
+                File.Move(storePath, file);
+                return MotifDatabase.ReadStoreFileFacts(file);
+            });
+            Verify(receipt, schema);
+            return new StoreSafetyBackup(destination, receipt.ReceiptPath);
+        }
+        catch
+        {
+            if (!File.Exists(storePath) && File.Exists(moved)) File.Move(moved, storePath);
+            Discard(destination);
+            throw;
+        }
+    }
+
+    /// <summary>Whether a moved-aside store of <paramref name="reason"/> lacks the receipt that makes it restorable.</summary>
+    public static bool HasMoveAsideWithoutReceipt(ProjectLocator project, string storePath, string reason)
+    {
+        var root = BackupsRoot(storePath, project);
+        return Directory.Exists(root) && Directory.EnumerateDirectories(root, reason + "-schema*").Any(folder =>
+            File.Exists(Path.Combine(folder, StoreName)) && !File.Exists(Path.Combine(folder, ReceiptName)));
+    }
+
+    /// <summary>
+    /// Gives every moved-aside store a crash left without a receipt the receipt it should have, so restore takes it, whatever
+    /// schema it was at.
+    /// </summary>
+    public static void CompleteMoveAside(ProjectLocator project, string storePath, string reason)
+    {
+        var root = BackupsRoot(storePath, project);
+        if (!Directory.Exists(root)) return;
+        foreach (var folder in Directory.EnumerateDirectories(root, reason + "-schema*").Order(StringComparer.Ordinal))
+        {
+            var moved = Path.Combine(folder, StoreName);
+            if (!File.Exists(moved) || File.Exists(Path.Combine(folder, ReceiptName))) continue;
+            try
+            {
+                var schema = MotifDatabase.ReadStoreFileFacts(moved).SchemaVersion;
+                var receipt = Write(project, storePath, folder, DateTimeOffset.UtcNow, file => MotifDatabase.ReadStoreFileFacts(file));
+                Verify(receipt, schema);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or SqliteException)
+            {
+                // The folder stays as it was and the next open tries again.
+            }
         }
     }
 

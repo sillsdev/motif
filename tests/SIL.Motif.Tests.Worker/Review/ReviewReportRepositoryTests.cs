@@ -327,31 +327,6 @@ public sealed class ReviewReportRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task StoreUpgradeCarriesSummaryAndReleasesDetail()
-    {
-        var id = await _repository.PublishAsync(Publication("upgrade"), Cases(Case("a")), CancellationToken.None);
-        using (var connection = _database.OpenConnection())
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "PRAGMA user_version=62; PRAGMA wal_checkpoint(TRUNCATE);";
-            command.ExecuteNonQuery();
-        }
-        var output = Path.Combine(_root, "upgraded.db");
-        MotifStoreUpgrade.Copy(Path.Combine(_root, "project.motif.db"), output);
-        using var upgraded = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = output }.ToString());
-        upgraded.Open();
-        using var read = upgraded.CreateCommand();
-        read.CommandText = "SELECT SummaryJson,DetailAvailable,InputReferencesJson FROM ReviewReports WHERE ReportId=$id;";
-        read.Parameters.AddWithValue("$id", id.Value);
-        using var rows = read.ExecuteReader();
-        Assert.True(rows.Read());
-        var summary = JsonSerializer.Deserialize<ReportView>(rows.GetString(0), ReviewJson.Options)!;
-        Assert.Equal(DetailAvailability.Unavailable, summary.DetailAvailability);
-        Assert.Equal(0L, rows.GetInt64(1));
-        Assert.Equal("[]", rows.GetString(2));
-    }
-
-    [Fact]
     public async Task LaneScaleReportFarOverBudgetStaysAvailableEvenWhenUnderestimated()
     {
         var id = await _repository.PublishAsync(Publication("lane") with { EstimatedDetailBytes = 1 }, ManyCases(120_000), CancellationToken.None);

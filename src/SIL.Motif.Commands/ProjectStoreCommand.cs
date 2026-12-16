@@ -162,8 +162,8 @@ public static class ProjectStoreCommand
     private static readonly object CurrentStoreAbsent = new();
 
     /// <summary>
-    /// Brings an existing store to the current schema the way a writing verb's open does (backup, <c>upgrade.json</c>,
-    /// <c>user_version</c>), and says what it found. A project with no store is left without one.
+    /// Brings an existing store to the current schema the way a writing verb's open does (a fresh store that keeps
+    /// the Proposals and Receipts), and says what it found. A project with no store is left without one.
     /// </summary>
     internal static CommandOutcome<StoreOpenState> OpenAndUpgradeStore(string fwDataPath, string productVersion)
     {
@@ -178,18 +178,12 @@ public static class ProjectStoreCommand
         var refusal = probe.Refusal!;
         if (refusal.Code != RefusalCodes.StoreOtherVersion || !refusal.Facts.ContainsKey(RefusalFactNames.StoreUpgradable))
             return CommandOutcome<StoreOpenState>.Refused(refusal);
+        using var notices = StoreUpgradeNotices.Begin();
         var upgraded = Run<object>(fwDataPath, productVersion, (_, _) => CommandOutcome<object>.Success(new object()));
         if (!upgraded.Succeeded) return CommandOutcome<StoreOpenState>.Refused(upgraded.Refusal!);
-        var reportPath = ProjectDatabaseCatalog.DatabasePathFor(located.Value!) + ".upgrade.json";
-        MotifStoreUpgrade.Report? report = null;
-        try
-        {
-            if (File.Exists(reportPath))
-                report = System.Text.Json.JsonSerializer.Deserialize<MotifStoreUpgrade.Report>(File.ReadAllText(reportPath));
-        }
-        catch (Exception exception) when (exception is System.Text.Json.JsonException or IOException) { }
-        return CommandOutcome<StoreOpenState>.Success(new StoreOpenState(StoreOpenState.Upgraded, report?.SourceSchema,
-            MotifSchema.CurrentSchema, report?.BackupDirectory, report is null ? null : reportPath));
+        var notice = notices.Notices.LastOrDefault();
+        return CommandOutcome<StoreOpenState>.Success(new StoreOpenState(StoreOpenState.Upgraded, notice?.FromSchema,
+            MotifSchema.CurrentSchema));
     }
 
     /// <summary>

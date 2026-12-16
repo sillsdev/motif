@@ -59,14 +59,8 @@ internal sealed class MotifSqliteStoreDescriptor
     public bool IncrementalVacuum { get; init; }
 
     /// <summary>
-    /// Builds the upgraded copy at the first path from a store at the given schema, naming where the original will be
-    /// kept and the backup taken first. Null when this database is never upgraded.
-    /// </summary>
-    public Func<string, int, string, StoreSafetyBackup, MotifStoreUpgrade.Report>? Upgrade { get; init; }
-
-    /// <summary>
-    /// Backs the store up for a caller holding it exclusively, for the reason named (<c>pre-upgrade</c>),
-    /// refusing a store that is not this project's before any file is written.
+    /// Backs the store up for a caller holding it exclusively, for the reason named (<c>pre-upgrade</c>) before it is
+    /// rebuilt. Null when the old store is simply kept until the rebuilt one has replaced it.
     /// </summary>
     public Func<string, StoreSafetyBackup>? BackUp { get; init; }
 
@@ -76,17 +70,29 @@ internal sealed class MotifSqliteStoreDescriptor
     /// </summary>
     public Action<StoreSafetyBackup>? Retain { get; init; }
 
+    /// <summary>Moves the old store aside instead of deleting it and returns where it went; null deletes it.</summary>
+    public Func<string, StoreSafetyBackup>? MoveAside { get; init; }
+
+    /// <summary>Runs when a crash left the old store moved aside but the new one not yet in place, to finish what the move owed.</summary>
+    public Action<string>? CompleteMoveAside { get; init; }
+
+    /// <summary>Whether a moved-aside store still lacks its receipt, which <see cref="CompleteMoveAside"/> would write.</summary>
+    public Func<string, bool>? MoveAsideUnfinished { get; init; }
+
     /// <summary>
-    /// When true, an existing store of an older schema is not upgraded but rebuilt empty after <see cref="BackUp"/>
-    /// has taken its backup (the machine store: it holds only records that are recomputed). A newer store is still refused.
+    /// When true, an existing store of an older schema is replaced by a fresh one that <see cref="CarryAfterRebuild"/>
+    /// fills from the old one. A newer store is still refused.
     /// </summary>
     public bool RebuildOlder { get; init; }
 
     /// <summary>
-    /// Copies what a person authored out of the backup store (the second argument) into the freshly created store, in the
-    /// transaction that creates it, when <see cref="RebuildOlder"/> has just rebuilt it.
+    /// Copies what a person authored out of the old store (the second argument; its backup when one was taken) into the
+    /// freshly created store, in the transaction that creates it, and returns the rows it kept for each table.
     /// </summary>
-    public Action<SqliteConnection, string>? CarryAfterRebuild { get; init; }
+    public Func<SqliteConnection, string, IReadOnlyDictionary<string, long>?>? CarryAfterRebuild { get; init; }
+
+    /// <summary>Runs before an older store is replaced, to refuse one that is not this project's or needs a newer worker.</summary>
+    public Action<string>? CheckBeforeRebuild { get; init; }
 
     /// <summary>Tables <see cref="CarryAfterRebuild"/> copies, so a rebuild's notice does not list them as dropped.</summary>
     public IReadOnlyCollection<string> CarriedTables { get; init; } = [];
@@ -154,10 +160,11 @@ internal sealed class MotifSqliteStore : IDisposable
 
         FileStream? useLease = null;
         FileStream? ownership = null;
+        StoreSafetyBackup? keptBackup = null;
         try
         {
-            if (descriptor.Upgrade is not null) PrepareUpgrade(fullPath, descriptor, ownershipPatience ?? DefaultOwnershipPatience);
-            else if (descriptor.RebuildOlder) PrepareRebuild(fullPath, descriptor, ownershipPatience ?? DefaultOwnershipPatience);
+            if (descriptor.RebuildOlder)
+                keptBackup = PrepareRebuild(fullPath, descriptor, ownershipPatience ?? DefaultOwnershipPatience);
             useLease = AcquireUseLease(fullPath, ownershipPatience ?? DefaultOwnershipPatience);
             // This orders first creation without excluding other readers.
             if (NeedsCreation(fullPath))
@@ -191,11 +198,22 @@ internal sealed class MotifSqliteStore : IDisposable
             }
 
             SqliteConnections.EnableWal(connection);
+            Step("opened");
             ownership?.Dispose();
             ownership = null;
             var store = new MotifSqliteStore(fullPath, descriptor.Name, useLease, descriptor.PooledConnections);
             useLease = null;
+            // Old backups are pruned only once the new store has been opened and read.
+            if (keptBackup is not null) Retain(descriptor, keptBackup);
             return store;
+        }
+        catch (Exception exception) when (keptBackup is not null && exception is not MotifStoreLockException)
+        {
+            ownership?.Dispose();
+            useLease?.Dispose();
+            var from = MotifDatabase.ReadStoreFileFacts(Path.Combine(keptBackup.Directory, StoreBackups.StoreName)).SchemaVersion;
+            throw new MotifStoreUpgradeFailedException(fullPath, MotifStoreUpgradeFailedException.ReopenStep, from,
+                descriptor.CurrentSchema, keptBackup, exception);
         }
         catch (SqliteException exception) when (SqliteConnections.IsCorruption(exception))
         {
@@ -251,149 +269,6 @@ internal sealed class MotifSqliteStore : IDisposable
         }
     }
 
-    private static void PrepareUpgrade(string path, MotifSqliteStoreDescriptor descriptor, TimeSpan patience)
-    {
-        var pending = path + ".upgrading";
-        if (!File.Exists(path) && !File.Exists(pending)) return;
-        if (File.Exists(path))
-        {
-            try
-            {
-                using var initial = OpenReadOnly(path);
-                var version = PragmaInt(initial, "user_version");
-                if (version == 0 || version > descriptor.CurrentSchema) return;
-                if (version == descriptor.CurrentSchema &&
-                    (!File.Exists(pending + ".upgrade.json") || File.Exists(pending) || StoreUpgradeContext.IsSuppressed)) return;
-            }
-            catch (SqliteException exception) when (exception.SqliteErrorCode == 14) { }
-        }
-        using var ownership = AcquireOwnership(path, patience);
-        if (File.Exists(path))
-        {
-            using var current = OpenReadOnly(path);
-            var version = PragmaInt(current, "user_version");
-            if (version == 0 || version > descriptor.CurrentSchema ||
-                version == descriptor.CurrentSchema &&
-                (!File.Exists(pending + ".upgrade.json") || File.Exists(pending) || StoreUpgradeContext.IsSuppressed)) return;
-        }
-        using var lease = AcquireExclusiveUseLease(path);
-        if (!File.Exists(path))
-        {
-            if (StoreUpgradeContext.IsSuppressed)
-                throw new MotifStoreVersionException(path, StoreUpgradeMessages.Get("Suppressed"));
-            var reportFile = pending + ".upgrade.json";
-            if (!File.Exists(pending) || !File.Exists(reportFile))
-                throw new InvalidDataException(StoreUpgradeMessages.Get("RecoveryFailed"));
-            var report = System.Text.Json.JsonSerializer.Deserialize<MotifStoreUpgrade.Report>(File.ReadAllText(reportFile))
-                ?? throw new InvalidDataException(StoreUpgradeMessages.Get("ReportInvalid"));
-            if (report.BackupPath is null || !File.Exists(report.BackupPath))
-                throw new InvalidDataException(StoreUpgradeMessages.Get("BackupMissing"));
-            MoveSidecars(path, report.BackupPath);
-            File.Move(pending, path);
-            File.Move(reportFile, path + ".upgrade.json", true);
-            DropSwapCopyIfBackedUp(report);
-            Announce(path, report);
-            return;
-        }
-        int schema;
-        using (var connection = OpenReadOnly(path))
-        {
-            schema = PragmaInt(connection, "user_version");
-            if (schema == descriptor.CurrentSchema && !StoreUpgradeContext.IsSuppressed &&
-                !File.Exists(pending) && File.Exists(pending + ".upgrade.json"))
-            {
-                var report = System.Text.Json.JsonSerializer.Deserialize<MotifStoreUpgrade.Report>(
-                    File.ReadAllText(pending + ".upgrade.json"));
-                if (report?.BackupPath is not null && File.Exists(report.BackupPath))
-                {
-                    File.Move(pending + ".upgrade.json", path + ".upgrade.json", true);
-                    DropSwapCopyIfBackedUp(report);
-                    Announce(path, report);
-                }
-            }
-            if (schema == 0 || schema >= descriptor.CurrentSchema) return;
-            if (PragmaInt(connection, "application_id") != descriptor.ApplicationId)
-                throw new InvalidDataException($"The file is not a {descriptor.Name}.");
-        }
-        if (StoreUpgradeContext.IsSuppressed)
-            throw new MotifStoreVersionException(path,
-                StoreUpgradeMessages.Format("OlderStore", descriptor.Name, Path.GetFileName(path), schema, descriptor.CurrentSchema))
-            { Upgradable = true };
-        var next = descriptor.CurrentSchema;
-        StoreSafetyBackup safety;
-        try
-        {
-            safety = descriptor.BackUp!(StoreBackups.PreUpgrade);
-        }
-        catch (Exception exception) when (IsUpgradeFailure(exception))
-        {
-            throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.BackupStep, schema, next, null, exception);
-        }
-        Step("backed-up");
-        var backup = FreeBackupPath(path, schema);
-        MotifStoreUpgrade.Report built;
-        try
-        {
-            foreach (var suffix in new[] { "", "-journal", "-wal", "-shm", ".upgrade.json" })
-                if (File.Exists(pending + suffix)) File.Delete(pending + suffix);
-            built = descriptor.Upgrade!(pending, schema, backup, safety);
-        }
-        catch (Exception exception) when (IsUpgradeFailure(exception) ||
-            exception is System.Text.Json.JsonException or InvalidOperationException or NotSupportedException)
-        {
-            throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.BuildStep, schema, next, safety, exception);
-        }
-        Step("built");
-        try
-        {
-            File.Move(path, backup);
-            Step("original-moved");
-            MoveSidecars(path, backup);
-            Step("sidecars-moved");
-            File.Move(pending, path);
-            Step("store-swapped");
-            File.Move(pending + ".upgrade.json", path + ".upgrade.json", true);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.SwapStep, schema, next, safety, exception);
-        }
-        // The verified backup folder holds the original, so the sibling copy that only guarded the swap is dropped.
-        DropSwapCopyIfVerified(backup, safety.ReceiptPath, schema);
-        Announce(path, built);
-        Retain(descriptor, safety);
-    }
-
-    private static void DropSwapCopyIfBackedUp(MotifStoreUpgrade.Report report)
-    {
-        if (report.BackupPath is not null && report.BackupReceiptPath is not null)
-            DropSwapCopyIfVerified(report.BackupPath, report.BackupReceiptPath, report.SourceSchema);
-    }
-
-    // The original goes only when its backup verifies; otherwise it stays.
-    private static void DropSwapCopyIfVerified(string original, string receiptPath, int schema)
-    {
-        if (!File.Exists(original)) return;
-        if (StoreBackups.MatchesOriginal(receiptPath, original, schema, out var why)) DropSwapCopy(original);
-        else
-        {
-            System.Diagnostics.Trace.TraceWarning($"Motif kept '{original}': its backup did not verify ({why}).");
-            // Retention must never count or evict a copy that is the only good one.
-            try { File.WriteAllText(original + StoreBackupRetention.UnverifiedMarker, why); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        }
-    }
-
-    private static void DropSwapCopy(string backup)
-    {
-        try
-        {
-            foreach (var part in new[] { backup + "-wal", backup + "-shm", backup + "-journal", backup })
-                if (File.Exists(part)) File.Delete(part);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-    }
-
     // A failure to tidy old backups must never undo or hide an upgrade that finished.
     private static void Retain(MotifSqliteStoreDescriptor descriptor, StoreSafetyBackup safety)
     {
@@ -405,9 +280,10 @@ internal sealed class MotifSqliteStore : IDisposable
     }
 
     // Backs up and removes an older store under both locks; the open that follows creates it empty.
-    private static void PrepareRebuild(string path, MotifSqliteStoreDescriptor descriptor, TimeSpan patience)
+    private static StoreSafetyBackup? PrepareRebuild(string path, MotifSqliteStoreDescriptor descriptor, TimeSpan patience)
     {
-        if (StoreUpgradeContext.IsSuppressed || !NeedsRebuild(path, descriptor, out _) && !File.Exists(path + RebuildingSuffix)) return;
+        if (!NeedsRebuild(path, descriptor, out _) && !File.Exists(path + RebuildingSuffix) &&
+            descriptor.MoveAsideUnfinished?.Invoke(path) != true) return null;
         using var ownership = AcquireOwnership(path, patience);
         var deadline = DateTime.UtcNow.Add(patience);
         FileStream lease;
@@ -422,28 +298,41 @@ internal sealed class MotifSqliteStore : IDisposable
             if (!File.Exists(path) && File.Exists(pending) && IsFinished(pending, descriptor))
             {
                 // A crash after the old store was removed: the finished new store is the one to keep.
+                StoreFiles.DeleteOrphanSidecars(path);
                 File.Move(pending, path);
-                return;
+                descriptor.CompleteMoveAside?.Invoke(path);
+                return null;
             }
             StoreFiles.DeleteWithSidecars(pending);
-            if (!NeedsRebuild(path, descriptor, out var schema)) return;
+            // A moved-aside store that a crash left without its receipt gets it on any later open.
+            descriptor.CompleteMoveAside?.Invoke(path);
+            if (!NeedsRebuild(path, descriptor, out var schema)) return null;
             var next = descriptor.CurrentSchema;
+            descriptor.CheckBeforeRebuild?.Invoke(path);
             var dropped = CountRows(path).Where(pair => !descriptor.CarriedTables.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value);
-            StoreSafetyBackup safety;
-            try { safety = descriptor.BackUp!(StoreBackups.PreUpgrade); }
-            catch (Exception exception) when (IsUpgradeFailure(exception))
+            StoreSafetyBackup? safety = null;
+            if (descriptor.BackUp is not null)
             {
-                throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.BackupStep, schema, next, null, exception);
+                try { safety = descriptor.BackUp(StoreBackups.PreUpgrade); }
+                catch (Exception exception) when (IsUpgradeFailure(exception))
+                {
+                    throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.BackupStep, schema, next, null, exception);
+                }
             }
             Step("backed-up");
             StoreFiles.Quiesce(path);
+            IReadOnlyDictionary<string, long>? kept = null;
             try
             {
                 // The new store is built and checked beside the old one, which stays until the new one is complete.
-                BuildRebuilt(pending, descriptor, Path.Combine(safety.Directory, StoreBackups.StoreName));
+                kept = BuildRebuilt(pending, descriptor, safety is null ? path : Path.Combine(safety.Directory, StoreBackups.StoreName));
                 Step("carried");
                 StoreFiles.Quiesce(path);
-                StoreFiles.DeleteWithSidecars(path);
+                // The main file goes first so a crash never leaves an older main file beside the log that was removed.
+                if (descriptor.MoveAside is null) File.Delete(path);
+                else safety = descriptor.MoveAside(StoreBackups.PreUpgrade);
+                Step("main-removed");
+                StoreFiles.DeleteOrphanSidecars(path);
                 Step("old-removed");
                 File.Move(pending, path);
             }
@@ -460,15 +349,15 @@ internal sealed class MotifSqliteStore : IDisposable
                 throw;
             }
             Step("rebuilt");
-            StoreUpgradeNotices.Record(new StoreUpgradeNotice(path, schema, next, safety.Directory, safety.ReceiptPath, dropped,
-                descriptor.NoticeName));
-            Retain(descriptor, safety);
+            StoreUpgradeNotices.Record(new StoreUpgradeNotice(path, schema, next, safety?.Directory, safety?.ReceiptPath, dropped,
+                descriptor.NoticeName, kept));
+            return safety;
         }
     }
 
     private const string RebuildingSuffix = ".rebuilding";
 
-    private static void BuildRebuilt(string pending, MotifSqliteStoreDescriptor descriptor, string backupStore)
+    private static IReadOnlyDictionary<string, long>? BuildRebuilt(string pending, MotifSqliteStoreDescriptor descriptor, string backupStore)
     {
         using var connection = OpenInspectionConnection(pending);
         if (descriptor.IncrementalVacuum) Execute(connection, "PRAGMA auto_vacuum = INCREMENTAL;");
@@ -477,10 +366,11 @@ internal sealed class MotifSqliteStore : IDisposable
         {
             SetApplicationId(connection, descriptor.ApplicationId);
             descriptor.Create(connection, null);
-            descriptor.CarryAfterRebuild?.Invoke(connection, backupStore);
+            var kept = descriptor.CarryAfterRebuild?.Invoke(connection, backupStore);
             descriptor.ValidateSchema(connection, null);
             SetUserVersion(connection, null, descriptor.CurrentSchema);
             Execute(connection, "COMMIT;");
+            return kept;
         }
         catch
         {
@@ -562,26 +452,6 @@ internal sealed class MotifSqliteStore : IDisposable
         IOException or UnauthorizedAccessException or SqliteException => true,
         _ => false,
     };
-
-    // The first free name: an earlier upgrade of this schema, or a restored copy of it, may hold the file.
-    private static string FreeBackupPath(string path, int schema)
-    {
-        var name = path + ".schema" + schema + ".bak";
-        for (var n = 2; File.Exists(name) || File.Exists(name + "-wal") || File.Exists(name + "-shm"); n++)
-            name = path + ".schema" + schema + ".bak" + n;
-        return name;
-    }
-
-    private static void Announce(string path, MotifStoreUpgrade.Report report) =>
-        StoreUpgradeNotices.Record(new StoreUpgradeNotice(path, report.SourceSchema, report.TargetSchema,
-            report.BackupDirectory, report.BackupReceiptPath, report.DroppedCounts ?? new Dictionary<string, long>(),
-            KeptCounts: report.KeptComputed));
-
-    private static void MoveSidecars(string path, string backup)
-    {
-        foreach (var suffix in new[] { "-wal", "-shm" })
-            if (File.Exists(path + suffix)) File.Move(path + suffix, backup + suffix);
-    }
 
     private static SqliteConnection OpenReadOnly(string path)
     {
@@ -843,11 +713,11 @@ internal sealed class MotifSqliteStore : IDisposable
         if (schema == 0 && hasTables)
             throw new InvalidDataException($"The existing database has no registered {descriptor.Name} schema.");
 
-        // A read-only open cannot upgrade; a store with no upgrade callback cannot be upgraded at all.
+        // A read-only open cannot upgrade; a store that is never rebuilt cannot be upgraded at all.
         if (schema != 0 && schema != descriptor.CurrentSchema)
             throw new MotifStoreVersionException(fullPath,
-                StoreUpgradeMessages.Format(descriptor.Upgrade is null ? "UnsupportedSchema" : "OlderStore", descriptor.Name, Path.GetFileName(fullPath), schema, descriptor.CurrentSchema))
-            { Upgradable = descriptor.Upgrade is not null };
+                StoreUpgradeMessages.Format(descriptor.RebuildOlder ? "OlderStore" : "UnsupportedSchema", descriptor.Name, Path.GetFileName(fullPath), schema, descriptor.CurrentSchema))
+            { Upgradable = descriptor.RebuildOlder };
         return schema;
     }
 

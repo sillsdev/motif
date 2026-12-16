@@ -100,7 +100,7 @@ never answers a query as if it were current. The chunk digests sum exactly to th
 checks only the chunk it consumes, against that chunk's row and header rows and the binding; it does not consult the
 certificate or re-check the sum, which the certified keyed path adds later. A format that adds such tables is a new
 format, not an additive change: an older writer would leave them silently stale on every write, which a refusal
-makes visible. Only a read-write operation upgrades an older store, inside its own transaction; a reader never does. A
+makes visible. Only a read-write operation upgrades an older store, by building a fresh one that keeps everything a person or agent wrote (ADR 0023 D7); a reader never does. A
 list operation commits its history and its publication in one transaction, so history is never ahead of its publication.
 
 Do not, to win a benchmark or for any other reason:

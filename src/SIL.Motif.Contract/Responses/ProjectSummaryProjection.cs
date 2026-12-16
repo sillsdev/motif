@@ -14,10 +14,8 @@ public sealed record ProjectSummaryProjection(string ProjectName, int LexicalEnt
 /// <param name="State"><c>absent</c> (no store yet; nothing created), <c>current</c> (already at the current schema) or <c>upgraded</c>.</param>
 /// <param name="FromSchema">The schema the store was at before an upgrade; only when <paramref name="State"/> is <c>upgraded</c>.</param>
 /// <param name="ToSchema">The schema the store is at now; absent when there is no store.</param>
-/// <param name="BackupDirectory">The backup taken before an upgrade, which <c>store restore</c> takes.</param>
-/// <param name="ReportPath">The <c>upgrade.json</c> beside the store describing what the upgrade carried and dropped.</param>
 public sealed record StoreOpenState(
-    string State, int? FromSchema = null, int? ToSchema = null, string? BackupDirectory = null, string? ReportPath = null)
+    string State, int? FromSchema = null, int? ToSchema = null)
 {
     /// <summary>No store exists beside the project yet.</summary>
     public const string Absent = "absent";

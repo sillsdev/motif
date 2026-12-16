@@ -11,6 +11,7 @@ public sealed record StoreBackupRetentionPolicy(int MaxCount, long MaxBytes)
 {
     /// <summary>The caps Motif applies: the last 3 backups, and 4 GiB between them.</summary>
     public static StoreBackupRetentionPolicy Default { get; } = new(3, 4L * 1024 * 1024 * 1024);
+
 }
 
 /// <summary>

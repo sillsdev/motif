@@ -20,7 +20,7 @@ public sealed class OpenUpgradesStoreTests : IDisposable
     public OpenUpgradesStoreTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void OpeningAnOlderStoreUpgradesItWithABackupAndAReportAndALaterReadSucceeds()
+    public void OpeningAnOlderStoreUpgradesItAndALaterReadSucceeds()
     {
         var (project, storePath) = ProjectWithStoreAt("older", MotifSchema.CurrentSchema - 1);
         Assert.Equal("store.other-version", Read(project).Refusal!.Code);
@@ -32,15 +32,12 @@ public sealed class OpenUpgradesStoreTests : IDisposable
         Assert.Equal(StoreOpenState.Upgraded, state.State);
         Assert.Equal(MotifSchema.CurrentSchema - 1, state.FromSchema);
         Assert.Equal(MotifSchema.CurrentSchema, state.ToSchema);
-        Assert.True(Directory.Exists(state.BackupDirectory), "the pre-upgrade backup");
-        Assert.True(File.Exists(storePath + ".upgrade.json"));
-        Assert.Equal(storePath + ".upgrade.json", state.ReportPath);
         Assert.Equal(MotifSchema.CurrentSchema, UserVersion(storePath));
         Assert.True(Read(project).Succeeded);
     }
 
     [Fact]
-    public void AProjectLoadFailureAfterTheUpgradeStillReportsTheUpgradeAndItsBackup()
+    public void AProjectLoadFailureAfterTheUpgradeStillReportsTheUpgrade()
     {
         var (project, _) = ProjectWithStoreAt("loadfails", MotifSchema.CurrentSchema - 1);
 
@@ -50,8 +47,6 @@ public sealed class OpenUpgradesStoreTests : IDisposable
         var facts = opened.Refusal!.Facts;
         Assert.Equal("true", facts[RefusalFactNames.StoreUpgraded]);
         Assert.Equal((MotifSchema.CurrentSchema - 1).ToString(), facts["fromSchema"]);
-        Assert.True(Directory.Exists(facts[RefusalFactNames.StoreBackupDirectory]));
-        Assert.True(File.Exists(facts[RefusalFactNames.StoreUpgradeReport]));
         Assert.Contains("already upgraded", opened.Refusal.Message);
     }
 
@@ -65,7 +60,6 @@ public sealed class OpenUpgradesStoreTests : IDisposable
 
         Assert.Equal(StoreOpenState.Current, opened.Value!.State);
         Assert.Equal(before, File.ReadAllBytes(storePath));
-        Assert.False(File.Exists(storePath + ".upgrade.json"));
     }
 
     [Fact]

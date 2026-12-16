@@ -123,14 +123,14 @@ public sealed class MachineDatabase : IDisposable
     }
 
     // Copies every KnownProjects row for the columns both schemas have.
-    private static void CarryKnownProjects(SqliteConnection target, string backupStore)
+    private static IReadOnlyDictionary<string, long>? CarryKnownProjects(SqliteConnection target, string backupStore)
     {
         using var source = new SqliteConnection(new SqliteConnectionStringBuilder
         { DataSource = backupStore, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         source.Open();
         var oldColumns = Columns(source, "KnownProjects");
         var shared = Columns(target, "KnownProjects").Where(oldColumns.Contains).ToArray();
-        if (shared.Length == 0) return;
+        if (shared.Length == 0) return null;
         var list = string.Join(", ", shared.Select(column => "\"" + column + "\""));
         using var read = source.CreateCommand();
         read.CommandText = "SELECT " + list + " FROM KnownProjects;";
@@ -143,6 +143,7 @@ public sealed class MachineDatabase : IDisposable
             for (var i = 0; i < shared.Length; i++) insert.Parameters.AddWithValue("$p" + i, reader.GetValue(i));
             insert.ExecuteNonQuery();
         }
+        return null;
     }
 
     private static HashSet<string> Columns(SqliteConnection connection, string table)

@@ -2,54 +2,47 @@ using System.Globalization;
 
 namespace SIL.Motif.Host.Store;
 
-/// <summary>What one finished store upgrade tells the person: how far it went, the backup, and what it dropped.</summary>
+/// <summary>What one finished store upgrade tells the person: how far it went, what it kept and what it dropped.</summary>
 /// <param name="StorePath">The upgraded store.</param>
 /// <param name="FromSchema">The schema it was at.</param>
 /// <param name="ToSchema">The schema it is at now.</param>
-/// <param name="BackupDirectory">The backup taken first, which <c>motif store restore</c> takes; null for an upgrade recovered from before backups.</param>
+/// <param name="BackupDirectory">The backup taken first, which <c>motif store restore</c> takes; null when none was taken.</param>
 /// <param name="ReceiptPath">The backup's receipt.</param>
-/// <param name="DroppedCounts">Each derived table dropped, with the rows it held.</param>
+/// <param name="DroppedCounts">Each table not carried, with the rows it held.</param>
 /// <param name="StoreName">What the store is called in the message: the project store, or the machine store.</param>
-/// <param name="KeptCounts">Each computed table the upgrade copied as it was, with its rows.</param>
+/// <param name="KeptCounts">Each table the upgrade copied, with its rows.</param>
 public sealed record StoreUpgradeNotice(string StorePath, int FromSchema, int ToSchema, string? BackupDirectory,
     string? ReceiptPath, IReadOnlyDictionary<string, long> DroppedCounts, string StoreName = "project store",
     IReadOnlyDictionary<string, long>? KeptCounts = null)
 {
-    /// <summary>The computed tables copied as they were, with their rows; empty when none was.</summary>
+    /// <summary>The tables copied, with their rows; empty when none was.</summary>
     public IReadOnlyDictionary<string, long> Kept => KeptCounts ?? new Dictionary<string, long>();
-
-    /// <summary>The kept tables in one sentence, or empty when none was kept.</summary>
-    public string KeptSentence => Kept.Count == 0 ? "" :
-        " Kept as they were, because no step changes them: " + string.Join(", ", Kept.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => $"{pair.Key} ({pair.Value.ToString(CultureInfo.InvariantCulture)})")) + ".";
-
-    /// <summary>What the upgrade dropped, as results, each with the command that makes it again.</summary>
-    public IReadOnlyList<DroppedResult> Rebuild => DroppedResults.For(DroppedCounts);
-
-    /// <summary>The rebuild commands in one sentence, or empty when nothing was dropped.</summary>
-    public string RebuildSentence
-    {
-        get
-        {
-            var parts = Rebuild.Select(result => result.Command is null
-                ? $"{result.What}: nothing to run, Motif recomputes it when a command needs it"
-                : $"{result.What}: run `{result.Command}`").ToArray();
-            return parts.Length == 0 ? "" : " To make them again: " + string.Join("; ", parts) + ".";
-        }
-    }
 
     /// <summary>The sentence a surface shows after an upgrade.</summary>
     public string Message
     {
         get
         {
+            if (KeptCounts is not null)
+            {
+                var proposals = Kept.GetValueOrDefault("Proposals").ToString(CultureInfo.InvariantCulture);
+                var receipts = Kept.GetValueOrDefault("Receipts").ToString(CultureInfo.InvariantCulture);
+                var others = Kept.Where(pair => pair.Key is not ("Proposals" or "Receipts") && pair.Value > 0)
+                    .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => $"{pair.Key} ({pair.Value.ToString(CultureInfo.InvariantCulture)})").ToArray();
+                var lost = DroppedCounts.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => $"{pair.Key} ({pair.Value.ToString(CultureInfo.InvariantCulture)})").ToArray();
+                return $"Motif store upgraded: kept {proposals} Proposals and {receipts} Receipts" +
+                    (others.Length == 0 ? "" : ", and " + string.Join(", ", others)) +
+                    "; dropped what Motif rebuilds as needed" +
+                    (lost.Length == 0 ? "." : ": " + string.Join(", ", lost) + ".") +
+                    (BackupDirectory is null ? "" : $" The old store is kept at {BackupDirectory}; `motif store restore` brings it back.");
+            }
             var dropped = DroppedCounts.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => $"{pair.Key} ({pair.Value.ToString(CultureInfo.InvariantCulture)})").ToArray();
-            var backup = BackupDirectory is null ? "none was taken for this upgrade" : BackupDirectory;
             return $"Your Motif {StoreName} was upgraded from schema {FromSchema} to {ToSchema}; " +
-                $"a backup is at {backup}; these derived results were dropped: " +
-                (dropped.Length == 0 ? "none" : string.Join(", ", dropped)) + ". " +
-                "They stay in the backup." + RebuildSentence + KeptSentence;
+                $"a backup is at {BackupDirectory}; these results were dropped: " +
+                (dropped.Length == 0 ? "none" : string.Join(", ", dropped)) + ". They stay in the backup.";
         }
     }
 }

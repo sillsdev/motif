@@ -93,7 +93,6 @@ public sealed class SchemaVersionGateTests : IDisposable
         }
         using (MotifDatabase.OpenOwned(path, locator, MotifSchema.CurrentSchema, new Version(1, 0))) { }
         Assert.Equal(MotifSchema.CurrentSchema, PragmaUserVersion(path));
-        Assert.Equal(oldSchema, PragmaUserVersion(SIL.Motif.Tests.TestFixtures.PreUpgradeBackups.StoreOf(path)));
     }
 
     [Fact]

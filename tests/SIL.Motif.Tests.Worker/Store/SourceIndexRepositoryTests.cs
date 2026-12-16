@@ -88,24 +88,22 @@ public sealed class SourceIndexRepositoryTests : IDisposable
     [Fact]
     public void UpgradeDropsComputedSourceGenerations()
     {
-        string path;
         using (var database = Open())
         {
             Publish(new SourceIndexRepository(database), "one");
-            path = database.FullPath;
             using var oldVersion = database.OpenConnection();
             using var version = oldVersion.CreateCommand();
             version.CommandText = "PRAGMA user_version=72;";
             version.ExecuteNonQuery();
         }
-        var output = Path.Combine(_root, "copy.motif");
-        var report = MotifStoreUpgrade.Copy(path, output);
-        Assert.Contains("SourceIndexState", report.Dropped);
-        using var connection = new SqliteConnection("Data Source=" + output + ";Pooling=False");
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM SourceIndexState;";
-        Assert.Equal(0L, command.ExecuteScalar());
+        StoreFiles.Quiesce(Path.Combine(_root, "test.motif"));
+        using (var reopened = Open())
+        using (var connection = reopened.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM SourceIndexState;";
+            Assert.Equal(0L, command.ExecuteScalar());
+        }
     }
 
     [Fact]

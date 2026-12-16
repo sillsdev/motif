@@ -45,12 +45,17 @@ and after), open warnings, and an optional Parsimony section. The Trial review r
 Coverage (each word's parses with its two numbers; formerly ParseTime), Correctness and Phonology examples.
 ObjectTiming, EngineSize, Completion and Difference are removed.
 
-### D6. Every upgrade keeps Proposals and Receipts and drops the rest
+### D6. Every upgrade keeps what a person or agent wrote and drops only what Motif recomputes
 
-An upgrade makes a fresh store and copies Proposals (with their Drafts) and Receipts into it: the pull requests and
-commits of a project's history. Trials, Assessments, Baselines, jobs and caches are the CI runs: they are dropped and
-rebuilt when needed. A Proposal whose Trial is gone reports "no Trial yet". The step-by-step migration engine is
-removed. Apply restore points are FieldWorks project copies, not store rows, and are left to the normal prune.
+An upgrade makes a fresh store and copies, by column name from one list of tables, everything a person or agent wrote:
+Proposals (with their Drafts, Comments, pictures and rationale revisions), Receipts, the Backlog, the Hypothesis ledger,
+word opinions, review marks, word type dispositions, Requests, named selections, phonology example sets, relocations,
+the store id and the setup-skipped mark. Trials, Assessments, Baselines, jobs, caches and indexes are the CI runs: they
+are dropped and rebuilt when needed. A carried row whose Trial or Assessment is gone stays, and its reader reports "no
+Trial yet". A table is on the carried list or the recomputable list, and a test fails for a table on neither. A row that
+cannot be carried refuses the upgrade, names the table and leaves the old store untouched. The old store is always kept: moved
+aside into a `pre-upgrade` folder (ADR 0023 D7), which `motif store restore` takes, so a wrong class loses nothing for good. The step-by-step migration
+engine is removed. Apply restore points are FieldWorks project copies, not store rows, and are left to the normal prune.
 
 ### D7. Memory budget
 
@@ -80,13 +85,13 @@ test is never kept alive by recreating the removed thing in test code. Fixtures 
 
 ### D11. Also removed
 
-`backlog` and `hypothesis` (superseding ADR 0043 and ADR 0011), the GUI App (tagged `gui-paused-2026-12`), and help
+`hypothesis` (superseding ADR 0011, once the grammar skills are rewritten), the GUI App (tagged `gui-paused-2026-12`), and help
 pages that no call log ever reached, after triage. Motif bumps its PanGloss pin only when a grammar lane needs a fix
 or a contract change forces it; it does not track releases.
 
 ## Consequences
 
-- ADRs 0011 and 0043 are superseded. ADRs 0001, 0019, 0020, 0022, 0023 and 0034 are edited by the slice that changes
+- ADR 0011 is superseded; ADR 0043 stays accepted. ADRs 0001, 0019, 0020, 0022, 0023 and 0034 are edited by the slice that changes
   what they decide.
 - Agents lose Motif's timing views; `pangloss stats` and `ruleCosts` answer the same questions from PanGloss.
-- An upgrade loses Trials and Baselines; the first Trial after an upgrade rebuilds a Baseline.
+- An upgrade loses Trials and Baselines but keeps everything a person or agent wrote; the first Trial after an upgrade rebuilds a Baseline.

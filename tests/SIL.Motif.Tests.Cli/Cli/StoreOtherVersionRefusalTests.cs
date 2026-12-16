@@ -20,7 +20,7 @@ public sealed class StoreOtherVersionRefusalTests : IDisposable
     public StoreOtherVersionRefusalTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void AStoreAtAnOlderSchemaIsUpgradedAndItsOriginalKept()
+    public void AStoreAtAnOlderSchemaIsUpgradedInPlace()
     {
         var project = Project("older");
         var storePath = Path.ChangeExtension(project, ".motif.db");
@@ -30,17 +30,7 @@ public sealed class StoreOtherVersionRefusalTests : IDisposable
             project, "1.0", (_, _) => CommandOutcome<string>.Success(string.Empty));
 
         Assert.True(result.Succeeded);
-        Assert.Equal(MotifSchema.CurrentSchema - 1,
-            MotifDatabase.ReadStoreFileFacts(SIL.Motif.Tests.TestFixtures.PreUpgradeBackups.StoreOf(storePath)).SchemaVersion);
-        using var backup = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
-        {
-            DataSource = SIL.Motif.Tests.TestFixtures.PreUpgradeBackups.StoreOf(storePath),
-            Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly, Pooling = false,
-        }.ToString());
-        backup.Open();
-        using var check = backup.CreateCommand();
-        check.CommandText = "PRAGMA integrity_check;";
-        Assert.Equal("ok", check.ExecuteScalar());
+        Assert.Equal(MotifSchema.CurrentSchema, MotifDatabase.ReadStoreFileFacts(storePath).SchemaVersion);
     }
 
     [Fact]

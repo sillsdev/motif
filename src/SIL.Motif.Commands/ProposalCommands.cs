@@ -131,11 +131,8 @@ public static partial class ProposalCommands
             ["fromSchema"] = upgraded.FromSchema?.ToString(CultureInfo.InvariantCulture) ?? "",
             ["toSchema"] = upgraded.ToSchema?.ToString(CultureInfo.InvariantCulture) ?? "",
         };
-        if (upgraded.BackupDirectory is { } backup) facts[RefusalFactNames.StoreBackupDirectory] = backup;
-        if (upgraded.ReportPath is { } report) facts[RefusalFactNames.StoreUpgradeReport] = report;
         return new Refusal(refusal.Code, refusal.Reason,
-            $"{refusal.Message} The Motif store was already upgraded" +
-            (upgraded.BackupDirectory is null ? "." : $"; backup {upgraded.BackupDirectory}."), facts);
+            $"{refusal.Message} The Motif store was already upgraded.", facts);
     }
 
     public static CommandOutcome<DraftCreatedResponse> New(NewDraftRequest request)
