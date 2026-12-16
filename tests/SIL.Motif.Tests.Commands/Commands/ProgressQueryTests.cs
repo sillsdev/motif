@@ -427,7 +427,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
         {
             SeededProject.SeedText(cache, pristine.Seed);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var retry = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
         Assert.True(retry.Succeeded, retry.Refusal?.Message);

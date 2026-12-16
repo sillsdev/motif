@@ -117,7 +117,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.StylesOC.Clear());
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         Assert.Empty(StyleNames(path));
@@ -140,7 +140,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.StylesOC.Clear());
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
 
@@ -192,7 +192,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
                 style.Name = "Code";
                 style.Type = StyleType.kstCharacter;
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
 
@@ -304,7 +304,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
             }
         });
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         return path;
     }

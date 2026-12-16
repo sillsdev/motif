@@ -323,7 +323,7 @@ public sealed class WordTraceQueryTests : IDisposable
                 foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().Skip(count).ToArray())
                     entry.Delete();
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var captured = BaselineCaptureCommand.Capture(new(path), NewManagedRoot());
@@ -333,7 +333,7 @@ public sealed class WordTraceQueryTests : IDisposable
         {
             NonUndoableUnitOfWorkHelper.Do(live.ActionHandlerAccessor, () =>
                 live.ServiceLocator.GetInstance<ILexEntryFactory>().Create(Guid.NewGuid(), live.LangProject.LexDbOA));
-            new FwDataProjectLoader().Save(live);
+            new FwDataProjectLoader().SavePrivate(live);
             Assert.Equal(count + 1, live.ServiceLocator.GetInstance<ILexEntryRepository>().Count);
         }
         var json = TraceEnvelope.Of("-", """
