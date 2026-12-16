@@ -142,7 +142,7 @@ public sealed class CommandCatalogParityTests
         "job.wait-cancelled", "job.wait-timeout",
         "operation.cascading-delete", "operation.invalid-dependency", "operation.invalid-id",
         "operation.invalid-target", "operation.invalid-writing-system",
-        "initialization.analysis-writing-system-required", "initialization.cancelled", "initialization.confirmation-required", "initialization.issue-schema-ambiguous", "initialization.issue-schema-incompatible", "initialization.not-saved",
+        "initialization.analysis-writing-system-required", "initialization.cancelled", "initialization.confirmation-required", "initialization.not-saved",
         "initialization.outcome-unknown", "initialization.recovery-copy-failed",
         "judgment.field-ambiguous", "judgment.field-incompatible", "judgment.old-format",
         "parsimony.assessment-baseline-mismatch", "parsimony.automatic-failed", "parsimony.bundle-busy", "parsimony.bundle-invalid",
