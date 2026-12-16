@@ -87,7 +87,7 @@ internal static class TestHygiene
         included + string.Concat(excluded.Select(path => "|!" + path));
 
     private const string CliStartReason =
-        "a test starts the CLI through CliProcess so it gets a worker root, and with it PanGloss slots, of its own; a bare start shares them with every parallel test";
+        "a test starts the CLI through CliProcess so it gets a worker root, and with it PanGloss slots, of its own; naming the executable lets a bare start share them with every parallel test";
 
     private const string CliStartScope = "tests/|!tests/SIL.Motif.Tests.Support/TestFixtures/CliProcess.cs";
 
@@ -136,8 +136,7 @@ internal static class TestHygiene
         ("RuntimeInformation.IsOSPlatform", OsCheckReason, OsCheckScope),
         ("~\\busing\\s+(?:static\\s+)?(?:\\w+\\s*=\\s*)?(?:System\\.)?OperatingSystem\\s*;", OsCheckReason, OsCheckScope),
         ("~\\busing\\s+(?:static\\s+)?(?:\\w+\\s*=\\s*)?(?:System\\.Runtime\\.InteropServices\\.)?RuntimeInformation\\s*;", OsCheckReason, OsCheckScope),
-        ("~ProcessStartInfo\\s*\\(\\s*BuildOutput\\.Cli\\b", CliStartReason, CliStartScope),
-        ("~=\\s*BuildOutput\\.Cli\\s*;", CliStartReason, CliStartScope),
+        ("BuildOutput.Cli", CliStartReason, CliStartScope),
         (".CancelAfter(", TimerReason, TimedFolders),
         (".ContinueWith(", TimerReason, TimedFolders),
         ("~new CancellationTokenSource\\([^)\\s]", TimerReason, TimedFolders),
@@ -214,6 +213,8 @@ internal static class TestHygiene
             "the generator is a build-time tool below Host, so it cannot reach MachineScope"),
         new("src/SIL.Motif.Host/PanGloss/WorkerMutexOwner.cs", "new Mutex(false, name)",
             "the Windows owner of a MachineScope lock name, where a named mutex is the machine-wide lock"),
+        new("tests/SIL.Motif.Tests.Mcp/McpRoundTripTests.cs", "Command = BuildOutput.Cli,",
+            "the MCP stdio transport launches the CLI itself and the test gives it a worker root of its own"),
         new("tests/FakePanGloss/Program.cs", "Console.",
             "a stand-in for the pangloss executable, a child process whose standard streams are its interface"),
         new("tests/Shared/ProcessMemoryDiagnostics.cs", "Console.WriteLine",
