@@ -838,10 +838,14 @@ internal static class Program
                 continue;
             }
             var word = request.RootElement.GetProperty("word").GetString() ?? string.Empty;
+            if (behaviour.ServeParseLog is { } parseLog) File.AppendAllText(parseLog, line + "\n");
             if (behaviour.ServeRequestLog is { } requestLog) File.AppendAllText(requestLog, word + "\n");
             if (File.Exists(Path.Combine(AppContext.BaseDirectory, RecordInvocationsSentinel)))
                 File.AppendAllText(Path.Combine(AppContext.BaseDirectory, ServeTraceRequestsFileName), word + "\n");
             if (word == "hang") Thread.Sleep(Timeout.Infinite);
+            // "hold" answers once a file named "release" appears beside the project, so a test decides when.
+            if (word == "hold")
+                while (!File.Exists(Path.Combine(directory!, "release"))) Thread.Sleep(20);
             if (behaviour.ServeRequestDelayMs > 0) Thread.Sleep(behaviour.ServeRequestDelayMs);
             if (word == "partial")
             {
@@ -1206,6 +1210,7 @@ internal static class Program
         // serve only: a log of one pid per start, a log of one word per request, and failure modes.
         public string? ServeStartLog { get; init; }
         public string? ServeRequestLog { get; init; }
+        public string? ServeParseLog { get; init; }
         public string? ServeFatalCode { get; init; }
         public bool ServeCrashOnLoad { get; init; }
         public int ServeLoadDelayMs { get; init; }

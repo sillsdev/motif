@@ -259,8 +259,6 @@ public sealed class MachinePanGlossQueueTests
             PanGlossInvoker.JobClassFor(new PanGlossRequest.GenerateRequests("g.json", ["l"], "o")));
         Assert.Equal(PanGlossJobClass.Batch,
             PanGlossInvoker.JobClassFor(new PanGlossRequest.Facts("s.json", "{}")));
-        Assert.Equal(PanGlossJobClass.Small, PanGlossInvoker.JobClassForWords(500));
-        Assert.Equal(PanGlossJobClass.Batch, PanGlossInvoker.JobClassForWords(501));
     }
 
     [Fact]

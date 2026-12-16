@@ -31,12 +31,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
 
     private WarmPanGlossPool Pool(WarmPanGlossOptions? options = null, string? executable = null)
     {
-        var queue = new MachinePanGlossQueue(
-        [
-            "Local\\MotifWarmTests-" + Guid.NewGuid().ToString("N") + "-0",
-            "Local\\MotifWarmTests-" + Guid.NewGuid().ToString("N") + "-1",
-        ]);
-        var pool = new WarmPanGlossPool(executable ?? FakeParser.ExecutablePath, queue, ownsQueue: true, options);
+        var pool = new WarmPanGlossPool(executable ?? FakeParser.ExecutablePath, options);
         _disposables.Add(pool);
         return pool;
     }
@@ -172,16 +167,105 @@ public sealed class WarmPanGlossPoolTests : IDisposable
     }
 
     [Fact]
-    public async Task AnIdleSessionIsEvictedAndTheNextWordStartsANewOne()
+    public async Task ASecondCallerWaitsForTheFirstAndThenRuns()
     {
+        var (grammar, startLog, requestLog) = Project("waits-turn");
+        using var pool = Pool();
+        var first = pool.TryWordAsync(grammar, "t1", grammar, "hold", true, CancellationToken.None);
+        await Wait.UntilAsync(() => Lines(requestLog).Contains("hold"), "Timed out waiting for the first word to reach the parser");
+        var second = pool.TryWordAsync(grammar, "t1", grammar, "two", true, CancellationToken.None);
+        var third = pool.TryWordAsync(grammar, "t1", grammar, "three", true, CancellationToken.None);
+
+        Assert.False(first.IsCompleted);
+        Assert.False(second.IsCompleted);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(grammar)!, "release"), "");
+        Assert.IsType<WarmParseResult.Completed>(await first);
+        Assert.IsType<WarmParseResult.Completed>(await second);
+        Assert.IsType<WarmParseResult.Completed>(await third);
+        Assert.Equal(["hold", "two", "three"], Lines(requestLog));
+        Assert.Single(Lines(startLog));
+    }
+
+    [Fact]
+    public async Task AWaiterThatCancelsLeavesTheSessionAndTheCurrentCallerUntouched()
+    {
+        var (grammar, startLog, requestLog) = Project("waiter-cancels");
+        using var pool = Pool();
+        var first = pool.TryWordAsync(grammar, "t1", grammar, "hold", true, CancellationToken.None);
+        await Wait.UntilAsync(() => Lines(requestLog).Contains("hold"), "Timed out waiting for the first word to reach the parser");
+        using var cancel = new CancellationTokenSource();
+        var waiter = pool.TryWordAsync(grammar, "t1", grammar, "waiter", true, cancel.Token);
+        cancel.Cancel();
+        Assert.IsType<WarmParseResult.Cancelled>(await waiter.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60))));
+
+        Assert.False(first.IsCompleted);
+        Assert.Equal(WarmSessionPhase.Ready, pool.GetState(grammar).Phase);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(grammar)!, "release"), "");
+        Assert.IsType<WarmParseResult.Completed>(await first);
+        Assert.IsType<WarmParseResult.Completed>(
+            await pool.TryWordAsync(grammar, "t1", grammar, "next", true, CancellationToken.None));
+        Assert.Equal(["hold", "next"], Lines(requestLog));
+        Assert.Single(Lines(startLog));
+    }
+
+    [Fact]
+    public async Task EvictWaitsForAnIdleCloseAlreadyUnderWay()
+    {
+        using var stepped = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var lane = new DeferredBlockLane(stepped);
+        using var installed = TimingLanes.Use(lane);
+        var (grammar, startLog, _) = Project("evict-closing");
+        using var pool = Pool();
+        await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
+        var pid = int.Parse(Assert.Single(Lines(startLog)));
+
+        try
+        {
+            stepped.Advance(WarmPanGlossPool.IdleClose);
+            Assert.Equal(WarmSessionPhase.Idle, pool.GetState(grammar).Phase);
+            var evicting = pool.EvictAsync(grammar);
+            Assert.False(evicting.IsCompleted);
+            Assert.True(Alive(pid));
+
+            lane.ReleaseBlocks();
+            await evicting.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60)));
+            Assert.False(Alive(pid), "Evict completed while the closing parser was still running.");
+        }
+        finally
+        {
+            lane.ReleaseBlocks();
+        }
+    }
+
+    // Runs a blocking call only once released, as the real lane does on its own thread.
+    private sealed class DeferredBlockLane(SteppedLane inner) : ITimingLane, IDisposable
+    {
+        private readonly ManualResetEventSlim _released = new(false);
+        public TimeProvider Clock => ((ITimingLane)inner).Clock;
+        public void ReleaseBlocks() => _released.Set();
+        public void Dispose() => _released.Dispose();
+        public Task Watch(string name, TimeSpan interval, Func<bool> tick, CancellationToken stop, bool tickFirst = true,
+            Action? last = null) => inner.Watch(name, interval, tick, stop, tickFirst, last);
+        public Task<T> Block<T>(string name, Func<T> call) => Task.Run(() => { _released.Wait(); return call(); });
+        public IDisposable After(TimeSpan delay, Action fire) => inner.After(delay, fire);
+    }
+
+    [Fact]
+    public async Task ASessionClosesAfterTenIdleMinutesAndTheNextWordStartsANewOne()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
         var (grammar, startLog, _) = Project("idle");
-        using var pool = Pool(new WarmPanGlossOptions { IdleTimeout = TimeSpan.FromMilliseconds(400) });
+        using var pool = Pool();
         var first = await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
         Assert.True(first is WarmParseResult.Completed, first.ToString());
         var pid = int.Parse(Assert.Single(Lines(startLog)));
 
-        await Wait.UntilAsync(() => pool.GetState(grammar).Phase == WarmSessionPhase.Idle, "Timed out waiting for idle eviction");
-        await Wait.UntilAsync(() => !Alive(pid), "Timed out waiting for the evicted process to exit");
+        lane.Advance(TimeSpan.FromMinutes(9));
+        Assert.Equal(WarmSessionPhase.Ready, pool.GetState(grammar).Phase);
+        lane.Advance(TimeSpan.FromMinutes(1));
+        await Wait.UntilAsync(() => pool.GetState(grammar).Phase == WarmSessionPhase.Idle, "Timed out waiting for the idle close");
+        await Wait.UntilAsync(() => !Alive(pid), "Timed out waiting for the closed process to exit");
 
         var restarted = await pool.TryWordAsync(grammar, "t1", grammar, "second", true, CancellationToken.None);
         Assert.True(restarted is WarmParseResult.Completed, restarted.ToString());
@@ -189,43 +273,25 @@ public sealed class WarmPanGlossPoolTests : IDisposable
     }
 
     [Fact]
-    public async Task ASubmittedWordSurvivesAnIdleSweepBeforeRequestAdmission()
+    public async Task AWordInFlightKeepsTheSessionOpenPastTheIdleTime()
     {
-        var (grammar, startLog, requestLog) = Project("idle-before-request");
-        var options = new WarmPanGlossOptions();
-        using var pool = Pool(options);
-        var timeout = Wait.Scaled(Wait.Default);
-        Assert.Equal(WarmSessionState.Ready, await pool.Prewarm(grammar, "t1", grammar).WaitAsync(timeout));
-        var pid = int.Parse(Assert.Single(Lines(startLog)));
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        var (grammar, startLog, requestLog) = Project("idle-busy");
+        using var pool = Pool();
+        Assert.IsType<WarmParseResult.Completed>(
+            await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None));
+        lane.Advance(TimeSpan.FromMinutes(9));
 
-        var selected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        pool.BeforeRequestAdmission = cancellationToken =>
-        {
-            selected.SetResult();
-            return release.Task.WaitAsync(cancellationToken);
-        };
-
-        var parsing = pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
-        try
-        {
-            await selected.Task.WaitAsync(timeout);
-            pool.SweepIdle(DateTime.UtcNow + options.IdleTimeout);
-        }
-        finally
-        {
-            release.TrySetResult();
-        }
-
-        var result = await parsing.WaitAsync(timeout);
-        Assert.True(result is WarmParseResult.Completed, result.ToString());
-        Assert.Equal(["motifa"], Lines(requestLog));
-        Assert.Single(Lines(startLog));
+        var pending = pool.TryWordAsync(grammar, "t1", grammar, "hang", true, CancellationToken.None);
+        await Wait.UntilAsync(() => Lines(requestLog).Contains("hang"), "Timed out waiting for the word to reach the parser");
+        lane.Advance(TimeSpan.FromMinutes(2));
         Assert.Equal(WarmSessionPhase.Ready, pool.GetState(grammar).Phase);
+        Assert.False(pending.IsCompleted);
 
-        pool.SweepIdle(DateTime.UtcNow + options.IdleTimeout);
-        Assert.Equal(WarmSessionPhase.Idle, pool.GetState(grammar).Phase);
-        Assert.False(Alive(pid));
+        lane.Advance(WarmPanGlossPool.HangStop);
+        Assert.IsType<WarmParseResult.Fallback>(await pending.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60))));
+        Assert.Single(Lines(startLog));
     }
 
     [Fact]
@@ -265,42 +331,30 @@ public sealed class WarmPanGlossPoolTests : IDisposable
     }
 
     [Fact]
-    public async Task AWordTheParserNeverAnswersTimesOutKillsTheSessionAndFallsBackToCold()
-    {
-        var (grammar, startLog, _) = Project("timeout");
-        using var pool = Pool(new WarmPanGlossOptions { ParseTimeout = TimeSpan.FromMilliseconds(500) });
-        await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
-        var pid = int.Parse(Lines(startLog)[0]);
-
-        var clock = Stopwatch.StartNew();
-        var stuck = Assert.IsType<WarmParseResult.Fallback>(
-            await pool.TryWordAsync(grammar, "t1", grammar, "hang", true, CancellationToken.None));
-
-        Assert.Equal("parse-timeout", stuck.Code);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), "The stuck word must not hold the caller.");
-        await Wait.UntilAsync(() => !Alive(pid), "Timed out waiting for the unresponsive process to be killed");
-        Assert.Equal(WarmSessionPhase.Failed, pool.GetState(grammar).Phase);
-    }
-
-    [Fact]
-    public async Task AParseLimitStepsOnTheInstalledLaneAndKillsTheSession()
+    public async Task AHangKillsTheSessionAtTheFixedStopAndTheNextWordGetsAFreshOne()
     {
         using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
         using var installed = TimingLanes.Use(lane);
         var (grammar, startLog, requestLog) = Project("stepped-parse");
-        using var pool = Pool(new WarmPanGlossOptions { ParseTimeout = TimeSpan.FromHours(1) });
+        using var pool = Pool(new WarmPanGlossOptions { RetryCooldown = TimeSpan.Zero });
         await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
         var pid = int.Parse(Lines(startLog)[0]);
 
         var pending = pool.TryWordAsync(grammar, "t1", grammar, "hang", true, CancellationToken.None);
         await Wait.UntilAsync(() => Lines(requestLog).Length == 2, "Timed out waiting for the hanging word to reach the parser");
+        lane.Advance(WarmPanGlossPool.HangStop - TimeSpan.FromSeconds(1));
         Assert.False(pending.IsCompleted);
-        lane.Advance(TimeSpan.FromHours(1));
-        var stuck = Assert.IsType<WarmParseResult.Fallback>(await pending.WaitAsync(TimeSpan.FromSeconds(60)));
+        lane.Advance(TimeSpan.FromSeconds(1));
+        var stuck = Assert.IsType<WarmParseResult.Fallback>(await pending.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60))));
 
         Assert.Equal("parse-timeout", stuck.Code);
         Assert.False(Alive(pid));
         Assert.Equal(WarmSessionPhase.Failed, pool.GetState(grammar).Phase);
+
+        Assert.IsType<WarmParseResult.Completed>(
+            await pool.TryWordAsync(grammar, "t1", grammar, "motifb", true, CancellationToken.None));
+        Assert.Equal(2, Lines(startLog).Length);
+        Assert.NotEqual(pid, int.Parse(Lines(startLog)[1]));
     }
 
     [Fact]
@@ -309,13 +363,13 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
         using var installed = TimingLanes.Use(lane);
         var (slow, slowLog, _) = Project("stepped-load", new { ServeLoadDelayMs = 30_000 });
-        using var pool = Pool(new WarmPanGlossOptions { LoadTimeout = TimeSpan.FromHours(1) });
+        using var pool = Pool();
 
         var loading = pool.Prewarm(slow, "t1", slow);
         await Wait.UntilAsync(() => Lines(slowLog).Length == 1, "Timed out waiting for the loader to start");
         Assert.False(loading.IsCompleted);
-        lane.Advance(TimeSpan.FromHours(1));
-        var timedOut = await loading.WaitAsync(TimeSpan.FromSeconds(60));
+        lane.Advance(WarmPanGlossPool.HangStop);
+        var timedOut = await loading.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60)));
 
         Assert.Equal("load-timeout", timedOut.FailureCode);
         Assert.False(Alive(int.Parse(Lines(slowLog)[0])));
@@ -404,25 +458,13 @@ public sealed class WarmPanGlossPoolTests : IDisposable
     }
 
     [Fact]
-    public async Task ACrashOnLoadAndALoadThatNeverFinishesBothEndFailedNotLoading()
+    public async Task ACrashOnLoadEndsFailedNotLoading()
     {
         var (crash, _, _) = Project("crash", new { ServeCrashOnLoad = true });
         using var pool = Pool();
         var crashed = await pool.Prewarm(crash, "t1", crash);
         Assert.Equal(WarmSessionPhase.Failed, crashed.Phase);
         Assert.Equal("process-exited", crashed.FailureCode);
-
-        var (slow, slowLog, _) = Project("slow", new { ServeLoadDelayMs = 30_000 });
-        using var impatient = Pool(new WarmPanGlossOptions { LoadTimeout = TimeSpan.FromMilliseconds(800) });
-        var timedOut = await impatient.Prewarm(slow, "t1", slow);
-        Assert.Equal("load-timeout", timedOut.FailureCode);
-        Assert.Equal(WarmSessionPhase.Failed, impatient.GetState(slow).Phase);
-        // Under load the child may not have logged a PID before the kill; only a logged PID must be seen dead.
-        foreach (var line in Lines(slowLog))
-        {
-            var pid = int.Parse(line);
-            await Wait.UntilAsync(() => !Alive(pid), "Timed out waiting for the slow loader to be killed");
-        }
     }
 
     [Fact]
@@ -465,32 +507,26 @@ public sealed class WarmPanGlossPoolTests : IDisposable
     }
 
     [Fact]
-    public async Task AWordWithADifferentParserWorkLimitGetsItsOwnSessionStartedWithThatCap()
+    public async Task TheParserWorkLimitTravelsWithEachRequestAndNeverSplitsTheSession()
     {
-        var (grammar, startLog, _) = Project("caps", new { ServeArgvLog = Path.Combine(_root, "caps", "argv.log") });
-        var argvLog = Path.Combine(_root, "caps", "argv.log");
+        var parseLog = Path.Combine(_root, "limits", "parse.log");
+        var (grammar, startLog, _) = Project("limits",
+            new { ServeArgvLog = Path.Combine(_root, "limits", "argv.log"), ServeParseLog = parseLog });
         using var pool = Pool();
 
         await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
-        await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None, new ParserWorkLimit(100_000));
         await pool.TryWordAsync(grammar, "t1", grammar, "motifb", true, CancellationToken.None, new ParserWorkLimit(100_000));
         await pool.TryWordAsync(grammar, "t1", grammar, "motifc", true, CancellationToken.None, ParserWorkLimit.Unbounded);
+        await pool.TryWordAsync(grammar, "t1", grammar, "motifd", true, CancellationToken.None, ParserWorkLimit.Default);
 
-        await pool.TryWordAsync(grammar, "t1", grammar, "motifd", true, CancellationToken.None, new ParserWorkLimit(5_000_000_000));
-        var argv = Lines(argvLog);
-        Assert.Equal(3, Lines(startLog).Length);
-        Assert.DoesNotContain("--work-cap", argv[0]);
-        Assert.Contains("\"--work-cap\",\"100000\"", argv[1]);
-        Assert.Contains("\"--work-cap\",\"unbounded\"", argv[2]);
+        Assert.Single(Lines(startLog));
+        Assert.Contains("\"--work-cap\",\"unbounded\"", Assert.Single(Lines(Path.Combine(_root, "limits", "argv.log"))));
+        var requests = Lines(parseLog).Select(line => System.Text.Json.JsonDocument.Parse(line).RootElement).ToArray();
+        Assert.Equal(5_000_000_000, requests[0].GetProperty("maxWork").GetInt64());
+        Assert.Equal(100_000, requests[1].GetProperty("maxWork").GetInt64());
+        Assert.False(requests[2].TryGetProperty("maxWork", out _));
+        Assert.Equal(ParserWorkLimit.DefaultWork, requests[3].GetProperty("maxWork").GetInt64());
         Assert.Equal(WarmSessionPhase.Ready, pool.GetState(grammar).Phase);
-        Assert.Equal(WarmSessionPhase.Ready, pool.GetState(grammar, new ParserWorkLimit(100_000)).Phase);
-        Assert.Equal(WarmSessionPhase.Idle, pool.GetState(grammar, new ParserWorkLimit(7)).Phase);
-
-        await pool.TryWordAsync(grammar, "t1", grammar, "motife", true, CancellationToken.None, ParserWorkLimit.Default);
-        Assert.Equal(4, Lines(startLog).Length);
-
-        pool.Evict(grammar);
-        Assert.Equal(WarmSessionPhase.Idle, pool.GetState(grammar, new ParserWorkLimit(100_000)).Phase);
     }
 
     [Fact]

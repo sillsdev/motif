@@ -73,9 +73,6 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     /// A word-set Batch is small only when its caller records admissions (so the overlap is never silent) and it has a
     /// per-word limit (so the small lane is never held without bound).
     /// </remarks>
-    internal static PanGlossJobClass JobClassForWords(int words) =>
-        words <= SmallBatchWordLimit ? PanGlossJobClass.Small : PanGlossJobClass.Batch;
-
     internal static PanGlossJobClass JobClassFor(PanGlossRequest request) => request switch
     {
         PanGlossRequest.Batch { PerWordLimit: not null } batch when batch.Words.Count <= SmallBatchWordLimit &&

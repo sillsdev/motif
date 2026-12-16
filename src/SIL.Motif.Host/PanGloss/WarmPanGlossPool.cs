@@ -140,19 +140,11 @@ public abstract record WarmMatchResult
     public sealed record Cancelled : WarmMatchResult;
 }
 
-/// <summary>Limits of the resident parsers, with the owner-decided defaults.</summary>
+/// <summary>Settings of the resident parsers, with the owner-decided defaults.</summary>
 public sealed record WarmPanGlossOptions
 {
     /// <summary>The memory ceiling for the life of a session (3 GB, ADR 0019).</summary>
     public ulong MemoryCeilingBytes { get; init; } = 3UL * 1024 * 1024 * 1024;
-    /// <summary>
-    /// A session unused this long is stopped. Submitted words keep it in use while waiting or parsing.
-    /// </summary>
-    public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromMinutes(10);
-    /// <summary>A load still not ready after this long becomes Failed.</summary>
-    public TimeSpan LoadTimeout { get; init; } = TimeSpan.FromSeconds(120);
-    /// <summary>A word still unanswered after this long kills the session and takes the cold path; infinite waits forever.</summary>
-    public TimeSpan ParseTimeout { get; init; } = TimeSpan.FromMinutes(5);
     /// <summary>After a failure a word takes the cold path for this long before the session is tried again.</summary>
     public TimeSpan RetryCooldown { get; init; } = TimeSpan.FromSeconds(30);
     /// <summary>How long a kill waits for the parser to be gone, so a caller can delete its files; exceeding it is logged.</summary>
@@ -160,73 +152,47 @@ public sealed record WarmPanGlossOptions
 }
 
 /// <summary>
-/// Resident <c>pangloss serve</c> processes, one per project, so a word costs a parse instead of a load (ADR 0019,
-/// long-lived parser session). Each request takes machine-queue admission; the process lives in its own containment
-/// job with the memory ceiling for its whole life. Requests to one session run one at a time, in order.
-/// A cancel kills the process; ordinary session failures fall back to the cold path for that word. Fatal probe
-/// outcomes remain failures. A session is keyed by project and
-/// by the parser work limit it was started with, because <c>serve</c> applies its caps to every request.
+/// One resident <c>pangloss serve</c> per open project, so a word costs a parse instead of a load. The
+/// process lives in its own containment job with the memory ceiling for its whole life. One caller uses a session at
+/// a time and the others wait their turn on it, with no slots and no queue. The parser work limit travels with each
+/// request, and a session closes after sitting idle. A cancel or a hang kills the process; ordinary session failures
+/// fall back to the cold path for that word. Fatal probe outcomes remain failures.
 /// </summary>
 public sealed class WarmPanGlossPool : IDisposable
 {
     /// <summary>The <c>pangloss.serve</c> schema version Motif speaks.</summary>
     public const int ServeSchemaVersion = PanGlossInterfaceVersions.ServeSchemaVersion;
 
+    /// <summary>A session unused this long is closed.</summary>
+    internal static readonly TimeSpan IdleClose = TimeSpan.FromMinutes(10);
+
+    /// <summary>The one wall-clock stop for a hang: a load or a request unanswered this long kills the session.</summary>
+    internal static readonly TimeSpan HangStop = TimeSpan.FromMinutes(5);
+
     private readonly string? _executable;
-    private readonly MachinePanGlossQueue _queue;
-    private readonly bool _ownsQueue;
     private readonly WarmPanGlossOptions _options;
     private readonly object _gate = new();
     private readonly Dictionary<string, Session> _sessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Task> _closing = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, PanGlossSurfaceCheck> _surfaces = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _sweepGate = new();
     private readonly ITimingLane _lane = TimingLanes.Current;
-    private IDisposable? _sweeper;
-    private bool _sweepClosed;
     private bool _disposed;
     private long _nextId;
 
     public WarmPanGlossPool(string? executablePath, WarmPanGlossOptions? options = null)
-        : this(executablePath, new MachinePanGlossQueue(), ownsQueue: true, options)
-    {
-    }
-
-    internal WarmPanGlossPool(string? executablePath, MachinePanGlossQueue queue, bool ownsQueue,
-        WarmPanGlossOptions? options = null)
     {
         _executable = executablePath;
-        _queue = queue ?? throw new ArgumentNullException(nameof(queue));
-        _ownsQueue = ownsQueue;
         _options = options ?? new WarmPanGlossOptions();
-        var period = TimeSpan.FromMilliseconds(Math.Clamp(_options.IdleTimeout.TotalMilliseconds / 4, 25, 30_000));
-        ArmSweeper(period);
-    }
-
-    // Each sweep re-arms the next, so no pool timer is involved and a slow sweep never overlaps itself.
-    private void ArmSweeper(TimeSpan period)
-    {
-        lock (_sweepGate)
-        {
-            if (_sweepClosed) return;
-            _sweeper = _lane.After(period, () =>
-            {
-                try { SweepIdle(DateTime.UtcNow); }
-                finally { ArmSweeper(period); }
-            });
-        }
     }
 
     /// <summary>Raised off the caller's thread when any project's state changes.</summary>
     public event EventHandler<WarmSessionStateChangedEventArgs>? StateChanged;
 
-    /// <summary>Allows a test to pause a selected word before it enters the session request queue.</summary>
-    internal Func<CancellationToken, Task>? BeforeRequestAdmission { get; set; }
-
     /// <summary>The state of a project's session; <see cref="WarmSessionState.Idle"/> when it has none.</summary>
-    public WarmSessionState GetState(string projectKey, ParserWorkLimit? parserWorkLimit = null)
+    public WarmSessionState GetState(string projectKey)
     {
         lock (_gate)
-            return _sessions.TryGetValue(SessionKey(projectKey, parserWorkLimit), out var session) ? session.State : WarmSessionState.Idle;
+            return _sessions.TryGetValue(Normalize(projectKey), out var session) ? session.State : WarmSessionState.Idle;
     }
 
     /// <summary>
@@ -235,10 +201,10 @@ public sealed class WarmPanGlossPool : IDisposable
     /// or <see cref="WarmSessionPhase.Failed"/> (with code and message) and never faults. A Failed session is retried.
     /// A different <paramref name="stateToken"/> or grammar replaces the session.
     /// </summary>
-    public Task<WarmSessionState> Prewarm(string projectKey, string stateToken, string grammarPath, ParserWorkLimit? parserWorkLimit = null)
+    public Task<WarmSessionState> Prewarm(string projectKey, string stateToken, string grammarPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
-        return Acquire(projectKey, stateToken, grammarPath, parserWorkLimit, retryFailed: true).Loaded;
+        return Acquire(projectKey, stateToken, grammarPath, retryFailed: true).Loaded;
     }
 
     /// <summary>
@@ -246,7 +212,7 @@ public sealed class WarmPanGlossPool : IDisposable
     /// <paramref name="cancellationToken"/>, which then abandons only the wait), starts one if there is none, and
     /// returns <see cref="WarmParseResult.Fallback"/> when the session failed, the parser answered the word with an error,
     /// or a reply line was malformed or unterminated, so the caller runs the cold path.
-    /// <paramref name="parserWorkLimit"/> is passed to <c>serve</c> as <c>--work-cap</c> and is part of the session key.
+    /// <paramref name="parserWorkLimit"/> is sent with this request only; null means the parser's own default.
     /// Cancelling during a parse kills the process.
     /// </summary>
     public async Task<WarmParseResult> TryWordAsync(string projectKey, string stateToken, string grammarPath,
@@ -254,7 +220,7 @@ public sealed class WarmPanGlossPool : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
         ArgumentException.ThrowIfNullOrEmpty(word);
-        var session = Acquire(projectKey, stateToken, grammarPath, parserWorkLimit, retryFailed: false, reserveWord: true);
+        var session = Acquire(projectKey, stateToken, grammarPath, retryFailed: false, reserveWord: true);
         try
         {
             if (session.CoolingDown(_options.RetryCooldown) is { } cooling) return cooling;
@@ -262,9 +228,7 @@ public sealed class WarmPanGlossPool : IDisposable
             if (state.Phase != WarmSessionPhase.Ready)
                 return new WarmParseResult.Fallback(state.FailureCode ?? "session-unavailable",
                     state.FailureMessage ?? "The resident parser is not available.") { ProbeFailure = state.ProbeFailure };
-            if (BeforeRequestAdmission is { } beforeAdmission)
-                await beforeAdmission(cancellationToken).ConfigureAwait(false);
-            return await session.ParseAsync(word, traceDetails, cancellationToken).ConfigureAwait(false);
+            return await session.ParseAsync(word, traceDetails, parserWorkLimit, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -282,7 +246,7 @@ public sealed class WarmPanGlossPool : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
         ArgumentNullException.ThrowIfNull(request);
-        var session = Acquire(projectKey, stateToken, grammarPath, parserWorkLimit: null, retryFailed: false, reserveWord: true);
+        var session = Acquire(projectKey, stateToken, grammarPath, retryFailed: false, reserveWord: true);
         try
         {
             if (session.CoolingDown(_options.RetryCooldown) is { } cooling)
@@ -311,7 +275,7 @@ public sealed class WarmPanGlossPool : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
         ArgumentNullException.ThrowIfNull(request);
-        var session = Acquire(projectKey, stateToken, grammarPath, parserWorkLimit: null, retryFailed: false, reserveWord: true);
+        var session = Acquire(projectKey, stateToken, grammarPath, retryFailed: false, reserveWord: true);
         try
         {
             if (session.CoolingDown(_options.RetryCooldown) is { } cooling)
@@ -340,7 +304,7 @@ public sealed class WarmPanGlossPool : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
         ArgumentNullException.ThrowIfNull(request);
-        var session = Acquire(projectKey, stateToken, grammarPath, parserWorkLimit: null, retryFailed: false, reserveWord: true);
+        var session = Acquire(projectKey, stateToken, grammarPath, retryFailed: false, reserveWord: true);
         try
         {
             if (session.CoolingDown(_options.RetryCooldown) is { } cooling)
@@ -368,7 +332,7 @@ public sealed class WarmPanGlossPool : IDisposable
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
-        var session = Acquire(projectKey, stateToken, grammarPath, parserWorkLimit: null, retryFailed: false, reserveWord: true);
+        var session = Acquire(projectKey, stateToken, grammarPath, retryFailed: false, reserveWord: true);
         try
         {
             if (session.CoolingDown(_options.RetryCooldown) is { } cooling)
@@ -391,7 +355,7 @@ public sealed class WarmPanGlossPool : IDisposable
         }
     }
 
-    /// <summary>Kills and drops every session of the project, whatever its caps, so nothing holds its Baseline files open. Idempotent. Returns only after the parsers are gone; never call it from the UI thread.</summary>
+    /// <summary>Kills and drops the project's session, so nothing holds its Baseline files open. Idempotent. Returns only after the parsers are gone; never call it from the UI thread.</summary>
     public void Evict(string projectKey) => EvictAsync(projectKey).GetAwaiter().GetResult();
 
     /// <summary>
@@ -402,49 +366,44 @@ public sealed class WarmPanGlossPool : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
         var project = Normalize(projectKey);
-        List<Session> evicted;
+        Session? evicted;
+        Task closing;
         lock (_gate)
         {
             if (_disposed) return Task.CompletedTask;
-            evicted = _sessions.Values.Where(session => string.Equals(session.ProjectKey, project,
-                StringComparison.OrdinalIgnoreCase)).ToList();
-            foreach (var session in evicted) _sessions.Remove(session.Key);
+            _sessions.Remove(project, out evicted);
+            // An idle close already under way has left the table but its parser may still be running.
+            closing = _closing.TryGetValue(project, out var inFlight) ? inFlight : Task.CompletedTask;
         }
-        if (evicted.Count == 0) return Task.CompletedTask;
+        if (evicted is null) return closing;
         Raise(project, WarmSessionState.Idle);
-        return Task.Run(() =>
+        return Task.Run(async () =>
         {
-            // Nobody observes this task from the UI, so one failing kill must neither skip the rest nor vanish silently.
-            foreach (var session in evicted)
+            // Nobody observes this task from the UI, so a failing kill must not vanish silently.
+            try { evicted.Kill(WarmSessionState.Idle, raise: false); }
+            catch (Exception exception)
             {
-                try { session.Kill(WarmSessionState.Idle, raise: false); }
-                catch (Exception exception)
-                {
-                    Trace.TraceWarning("Stopping the resident parser of session '{0}' for project '{1}' failed: {2}",
-                        session.Key, session.ProjectKey, exception.Message);
-                }
+                Trace.TraceWarning("Stopping the resident parser of session '{0}' failed: {1}", evicted.Key, exception.Message);
             }
+            await closing.ConfigureAwait(false);
         });
     }
 
     public void Dispose()
     {
         Session[] all;
+        Task[] closing;
         lock (_gate)
         {
             if (_disposed) return;
             _disposed = true;
             all = _sessions.Values.ToArray();
             _sessions.Clear();
-        }
-        lock (_sweepGate)
-        {
-            _sweepClosed = true;
-            _sweeper?.Dispose();
+            closing = _closing.Values.ToArray();
         }
         foreach (var session in all) session.Kill(WarmSessionState.Idle, raise: false);
+        Task.WaitAll(closing);
         PanGlossServeRequestWriter.Flush();
-        if (_ownsQueue) _queue.Dispose();
     }
 
     /// <summary>Stops the process, then waits for it to be gone, because a caller that deletes the parser copy next would meet "access denied". Logs when it outlives the wait.</summary>
@@ -458,18 +417,12 @@ public sealed class WarmPanGlossPool : IDisposable
 
     private static string Normalize(string projectKey) => Path.GetFullPath(projectKey);
 
-    /// <summary>PanGloss's own per-word guard for a parse without a cap: 50,000,000 attempts times 100.</summary>
+    /// <summary>PanGloss's own per-word guard for a parse without a limit: 50,000,000 attempts times 100.</summary>
     private const long ParserDefaultWork = 5_000_000_000;
 
-    /// <summary>No cap and the parser's default cap share a session; any other cap has its own.</summary>
-    private static string SessionKey(string projectKey, ParserWorkLimit? parserWorkLimit) =>
-        Normalize(projectKey) + "\n" + (parserWorkLimit is null || parserWorkLimit.Work == ParserDefaultWork
-            ? string.Empty : parserWorkLimit.ToArgument());
-
-    private Session Acquire(string projectKey, string token, string grammarPath, ParserWorkLimit? parserWorkLimit,
-        bool retryFailed, bool reserveWord = false)
+    private Session Acquire(string projectKey, string token, string grammarPath, bool retryFailed, bool reserveWord = false)
     {
-        var key = SessionKey(projectKey, parserWorkLimit);
+        var key = Normalize(projectKey);
         Session? stale = null;
         Session session;
         lock (_gate)
@@ -496,7 +449,7 @@ public sealed class WarmPanGlossPool : IDisposable
             }
             if (existing is null)
             {
-                existing = new Session(this, key, Normalize(projectKey), token, grammarPath, parserWorkLimit?.ToArgument());
+                existing = new Session(this, key, token, grammarPath);
                 _sessions[key] = existing;
             }
             session = existing;
@@ -514,19 +467,6 @@ public sealed class WarmPanGlossPool : IDisposable
             session.ReleaseWord();
             throw;
         }
-    }
-
-    internal void SweepIdle(DateTime utcNow)
-    {
-        List<Session> idle = [];
-        lock (_gate)
-        {
-            if (_disposed) return;
-            foreach (var session in _sessions.Values)
-                if (session.IsIdleFor(_options.IdleTimeout, utcNow)) idle.Add(session);
-            foreach (var session in idle) _sessions.Remove(session.Key);
-        }
-        foreach (var session in idle) session.Shutdown();
     }
 
     private void Raise(string key, WarmSessionState state)
@@ -550,8 +490,7 @@ public sealed class WarmPanGlossPool : IDisposable
         public static WarmParseResult.Fallback Result(TimeSpan limit) => new(Code, Message(limit));
     }
 
-    private sealed class Session(WarmPanGlossPool pool, string key, string projectKey, string token, string grammarPath,
-        string? parserWorkLimitArgument)
+    private sealed class Session(WarmPanGlossPool pool, string projectKey, string token, string grammarPath)
     {
         private readonly object _lock = new();
         private readonly TaskCompletionSource<WarmSessionState> _loaded =
@@ -562,15 +501,16 @@ public sealed class WarmPanGlossPool : IDisposable
         private TerminatedLineReader? _reader;
         private Task<string>? _stderr;
         private WarmSessionState _state = WarmSessionState.Loading;
-        private DateTime _lastUsedUtc = DateTime.UtcNow;
         private DateTime _failedUtc;
         private int _pendingWords;
+        private IDisposable? _idleTimer;
+        private long _idleGeneration;
         private string[] _serveArgv = [];
         private string? _serveVersion;
         private bool _started;
         private bool _retired;
 
-        public string Key { get; } = key;
+        public string Key => ProjectKey;
         public string ProjectKey { get; } = projectKey;
         public string Token { get; } = token;
         public string GrammarPath { get; } = grammarPath;
@@ -588,24 +528,66 @@ public sealed class WarmPanGlossPool : IDisposable
                         { ProbeFailure = _state.ProbeFailure } : null;
         }
 
-        public bool IsIdleFor(TimeSpan idle, DateTime utcNow)
-        {
-            lock (_lock)
-                return _state.Phase == WarmSessionPhase.Ready && _pendingWords == 0 && utcNow - _lastUsedUtc >= idle;
-        }
-
         public void ReserveWord()
         {
-            lock (_lock) _pendingWords++;
+            lock (_lock)
+            {
+                _pendingWords++;
+                CancelIdleTimerLocked();
+            }
         }
 
         public void ReleaseWord()
         {
             lock (_lock)
             {
-                _lastUsedUtc = DateTime.UtcNow;
                 _pendingWords--;
+                ArmIdleTimerLocked();
             }
+        }
+
+        // One timer per session, armed only while it is Ready and unused, so no pool-wide sweep decides who is idle.
+        private void ArmIdleTimerLocked()
+        {
+            if (_retired || _pendingWords != 0 || _state.Phase != WarmSessionPhase.Ready) return;
+            _idleTimer?.Dispose();
+            var generation = ++_idleGeneration;
+            _idleTimer = pool._lane.After(IdleClose, () => CloseIfIdle(generation));
+        }
+
+        private void CancelIdleTimerLocked()
+        {
+            _idleGeneration++;
+            _idleTimer?.Dispose();
+            _idleTimer = null;
+        }
+
+        private void CloseIfIdle(long generation)
+        {
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (pool._gate)
+            {
+                if (pool._disposed) return;
+                lock (_lock)
+                {
+                    if (generation != _idleGeneration || _pendingWords != 0 || _retired || _state.Phase != WarmSessionPhase.Ready) return;
+                    _retired = true;
+                }
+                if (pool._sessions.TryGetValue(Key, out var current) && ReferenceEquals(current, this))
+                    pool._sessions.Remove(Key);
+                pool._closing[Key] = closed.Task;
+            }
+            // Shutdown waits for the parser to exit, so it uses the lane's blocking call (inline when stepped).
+            _ = pool._lane.Block("idle-close", () =>
+            {
+                try { Shutdown(); }
+                finally
+                {
+                    lock (pool._gate)
+                        if (pool._closing.TryGetValue(Key, out var held) && ReferenceEquals(held, closed.Task)) pool._closing.Remove(Key);
+                    closed.TrySetResult();
+                }
+            });
         }
 
         public void StartLoadOnce()
@@ -622,7 +604,7 @@ public sealed class WarmPanGlossPool : IDisposable
 
         private async Task LoadAsync(PanGlossInvocationStore.Frame frame)
         {
-            using var timeout = new Deadline(TimingLanes.Current, pool._options.LoadTimeout);
+            using var timeout = new Deadline(TimingLanes.Current, HangStop);
             try
             {
                 if (pool._executable is null)
@@ -630,14 +612,12 @@ public sealed class WarmPanGlossPool : IDisposable
                     Fail("parser-unavailable", PanGlossExecutable.NotFoundMessage);
                     return;
                 }
-                await pool._queue.RunAsync("warm-load:" + Path.GetFileName(GrammarPath),
-                    (_, token) => StartAndAwaitReadyAsync(token, frame), timeout.Token,
-                    jobClass: PanGlossJobClass.Small).ConfigureAwait(false);
+                await StartAndAwaitReadyAsync(timeout.Token, frame).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
                 Fail("load-timeout",
-                    $"The parser did not finish loading within {pool._options.LoadTimeout.TotalSeconds:0.#} seconds.");
+                    $"The parser did not finish loading within {HangStop.TotalSeconds:0.#} seconds.");
             }
             catch (Exception exception)
             {
@@ -700,13 +680,8 @@ public sealed class WarmPanGlossPool : IDisposable
             }
 
             Capabilities = surface.Capabilities;
-            List<string> serveArguments = ["serve", "--project", GrammarPath];
-            if (parserWorkLimitArgument is not null)
-            {
-                var limit = ParserWorkLimit.Parse(parserWorkLimitArgument);
-                serveArguments.Add("--work-cap");
-                serveArguments.Add(limit.ToWorkCapArgument());
-            }
+            // Each parse sends its own limit, which can only tighten the server's, so the server's is lifted.
+            List<string> serveArguments = ["serve", "--project", GrammarPath, "--work-cap", "unbounded"];
             var spec = new ProcessSpec(executable, serveArguments);
             ResidentChild child;
             using var record = PanGlossSpawnRecord.Begin("serve", "serve", spec.ToStartInfo(), frame);
@@ -763,8 +738,8 @@ public sealed class WarmPanGlossPool : IDisposable
                     root.TryGetProperty("schemaVersion", out var p) && p.TryGetInt32(out var version) &&
                     version == ServeSchemaVersion)
                 {
-                    lock (_lock) _lastUsedUtc = DateTime.UtcNow;
                     SetState(WarmSessionState.Ready);
+                    lock (_lock) ArmIdleTimerLocked();
                     _loaded.TrySetResult(WarmSessionState.Ready);
                     return true;
                 }
@@ -777,11 +752,20 @@ public sealed class WarmPanGlossPool : IDisposable
             return false;
         }
 
-        public Task<WarmParseResult> ParseAsync(string word, bool traceDetails, CancellationToken cancellationToken) =>
-            ExchangeAsync("warm-parse:" + word,
-                id => JsonSerializer.Serialize(new { id, op = "parse", word, traceDetails }),
+        public Task<WarmParseResult> ParseAsync(string word, bool traceDetails, ParserWorkLimit? limit,
+            CancellationToken cancellationToken) =>
+            ExchangeAsync("warm-parse", id => ParseLine(id, word, traceDetails, limit),
                 ReadParseReply, (code, message) => new WarmParseResult.Fallback(code, message),
                 () => new WarmParseResult.Cancelled(), cancellationToken);
+
+        // The limit rides on the request: none names the parser's own default and unbounded sends no limit at all.
+        private static string ParseLine(string id, string word, bool traceDetails, ParserWorkLimit? limit)
+        {
+            var work = limit is null ? ParserDefaultWork : limit.Work;
+            return work is { } steps
+                ? JsonSerializer.Serialize(new { id, op = "parse", word, traceDetails, maxWork = steps })
+                : JsonSerializer.Serialize(new { id, op = "parse", word, traceDetails });
+        }
 
         public Task<WarmGenerateResult> GenerateAsync(ServeGenerateRequest request, CancellationToken cancellationToken) =>
             ExchangeAsync("warm-generate", request.ToLine, ReadGenerateReply,
@@ -791,13 +775,12 @@ public sealed class WarmPanGlossPool : IDisposable
         public Task<WarmMatchResult> MatchAsync(ServeMatchRequest request, CancellationToken cancellationToken) =>
             ExchangeAsync("warm-match", request.ToLine, ReadMatchReply,
                 (code, message) => new WarmMatchResult.Failed(code, message),
-                () => new WarmMatchResult.Cancelled(), cancellationToken, request.Timeout(pool._options.ParseTimeout),
-                request.Words.Count);
+                () => new WarmMatchResult.Cancelled(), cancellationToken, request.Timeout(HangStop));
 
         public Task<WarmEffectsResult> EffectsAsync(ServeEffectsRequest request, CancellationToken cancellationToken) =>
             ExchangeAsync("warm-effects", request.ToLine, ReadEffectsReply,
                 (code, message) => new WarmEffectsResult.Failed(code, message),
-                () => new WarmEffectsResult.Cancelled(), cancellationToken, request.Timeout(pool._options.ParseTimeout));
+                () => new WarmEffectsResult.Cancelled(), cancellationToken, request.Timeout(HangStop));
 
         private static WarmEffectsResult ReadEffectsReply(JsonElement root, TimeSpan elapsed)
         {
@@ -850,30 +833,24 @@ public sealed class WarmPanGlossPool : IDisposable
             return new WarmGenerateResult.Rejected(code, message);
         }
 
-        // One request and its reply on the resident process, after queue admission and in order with the others.
+        // One request and its reply on the resident process; callers take turns on the session.
         private async Task<T> ExchangeAsync<T>(string label, Func<string, string> requestLine,
             Func<JsonElement, TimeSpan, T> read, Func<string, string, T> failed, Func<T> cancelled,
-            CancellationToken cancellationToken, TimeSpan? timeout = null, int words = 1)
+            CancellationToken cancellationToken, TimeSpan? timeout = null)
         {
-            // The queue lane may run the request on another async flow, so the job scope is captured here.
             var frame = PanGlossInvocationStore.Capture();
+            // The one caller using the session runs; every other waits here, honouring its own cancel.
             await _requests.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                return await pool._queue.RunAsync(label,
-                    (_, token) => RequestAsync(RecordedLabel(label), frame, requestLine, read, failed, cancelled, token, timeout ?? pool._options.ParseTimeout), cancellationToken,
-                    jobClass: PanGlossInvoker.JobClassForWords(words),
-                    words: words)
-                    .ConfigureAwait(false);
+                return await RequestAsync(label, frame, requestLine, read, failed, cancelled, cancellationToken,
+                    timeout ?? HangStop).ConfigureAwait(false);
             }
             finally
             {
                 _requests.Release();
             }
         }
-
-        // "warm-parse:word" is the queue's label; the record keeps the op only, never the word.
-        private static string RecordedLabel(string label) => label.Contains(':') ? label[..label.IndexOf(':')] : label;
 
         private static (string Status, string? Stop, string? Detail) Classify(object? result) => result switch
         {
@@ -1039,6 +1016,7 @@ public sealed class WarmPanGlossPool : IDisposable
                 child = _child;
                 if (state is not null)
                 {
+                    CancelIdleTimerLocked();
                     if (_state.Phase == WarmSessionPhase.Failed && state.Phase == WarmSessionPhase.Idle) { }
                     else
                     {
@@ -1072,7 +1050,7 @@ public sealed class WarmPanGlossPool : IDisposable
         public void Shutdown()
         {
             ResidentChild? child;
-            lock (_lock) { child = _child; _retired = true; _state = WarmSessionState.Idle; }
+            lock (_lock) { child = _child; _retired = true; _state = WarmSessionState.Idle; CancelIdleTimerLocked(); }
             try { child?.Input.Dispose(); child?.Exited.Wait(TimeSpan.FromSeconds(2)); }
             catch (Exception exception) when (exception is AggregateException or IOException or ObjectDisposedException) { }
             Kill(null, raise: false);
