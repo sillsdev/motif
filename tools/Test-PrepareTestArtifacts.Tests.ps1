@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string] $Configuration = 'Debug'
+    [string] $Configuration = 'Debug',
+    [int] $PreparationProcessId = 0
 )
 
 Set-StrictMode -Version Latest
@@ -13,86 +14,62 @@ if (-not (Test-Path -LiteralPath $prepareScript -PathType Leaf)) {
     throw "Test artifact preparation script is missing: $prepareScript"
 }
 
+# This never publishes, because the one real preparation owns the shared build folders; it reads that result.
 $regressionBase = Join-Path $repositoryRoot 'bin/.cache/test-artifact-preparation'
-$regressionRoot = Join-Path $regressionBase ([Guid]::NewGuid().ToString('N'))
-$artifactOutputRoot = Join-Path $regressionRoot 'artifacts'
-$preparedPackage = Join-Path $artifactOutputRoot 'prepared/portable-worker-package'
-$defaultPreparedRoot = Join-Path $configurationRoot 'tests/prepared'
-$environmentNames = @(
-    'DOTNET_ROOT', 'DOTNET_ROOT_X64', 'DOTNET_ROOT_X86', 'DOTNET_ROOT_ARM64',
-    'DOTNET_CLI_HOME', 'DOTNET_CLI_TELEMETRY_OPTOUT', 'DOTNET_SKIP_FIRST_TIME_EXPERIENCE',
-    'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'TMPDIR', 'TEMP', 'TMP',
-    'MOTIF_SLDR_ONLINE', 'MOTIF_TEST_SLDR_CACHE_PATH',
-    'MOTIF_WRITING_SYSTEM_REPOSITORY_PATH', 'MOTIF_PACKAGE_INTERMEDIATE_ROOT'
-)
-$previousEnvironment = @{}
-foreach ($name in $environmentNames) {
-    $previousEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
-}
+$outsideRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
+$refused = $false
+try { & $prepareScript -Configuration $Configuration -ArtifactOutputRoot $outsideRoot } catch { $refused = $true }
+if (-not $refused) { throw 'Artifact preparation accepted an output root outside the isolated cache.' }
+if (Test-Path -LiteralPath $outsideRoot) { throw "A refused output root was still created: $outsideRoot" }
 
-$regressionItem = $null
+$linkRoot = Join-Path $regressionBase ('link-' + [Guid]::NewGuid().ToString('N'))
 try {
     [System.IO.Directory]::CreateDirectory($regressionBase) | Out-Null
-    [System.IO.Directory]::CreateDirectory($regressionRoot) | Out-Null
-    $regressionItem = Get-Item -LiteralPath $regressionRoot -Force
-    if (($regressionItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
-        throw "Regression output root may not be a reparse point: $regressionRoot"
+    $linkTarget = Join-Path $regressionBase ('target-' + [Guid]::NewGuid().ToString('N'))
+    [System.IO.Directory]::CreateDirectory($linkTarget) | Out-Null
+    $linked = $false
+    try { New-Item -ItemType SymbolicLink -Path $linkRoot -Target $linkTarget | Out-Null; $linked = $true } catch { }
+    if ($linked) {
+        $refused = $false
+        try { & $prepareScript -Configuration $Configuration -ArtifactOutputRoot $linkRoot } catch { $refused = $true }
+        if (-not $refused) { throw 'Artifact preparation accepted an output root that is a reparse point.' }
     }
-
-    $env:DOTNET_ROOT = $configurationRoot
-    $env:DOTNET_ROOT_X64 = $configurationRoot
-    foreach ($name in @('DOTNET_ROOT_X86', 'DOTNET_ROOT_ARM64')) {
-        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
-    }
-    $env:DOTNET_CLI_HOME = Join-Path $regressionRoot 'dotnet-home'
-    $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-    $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
-    $env:XDG_DATA_HOME = Join-Path $regressionRoot 'xdg-data'
-    $env:XDG_CACHE_HOME = Join-Path $regressionRoot 'xdg-cache'
-    $env:TMPDIR = Join-Path $regressionRoot 'temp'
-    $env:TEMP = Join-Path $regressionRoot 'temp'
-    $env:TMP = Join-Path $regressionRoot 'temp'
-    foreach ($directory in @($env:DOTNET_CLI_HOME, $env:XDG_DATA_HOME, $env:XDG_CACHE_HOME, $env:TMPDIR)) {
-        [System.IO.Directory]::CreateDirectory($directory) | Out-Null
-    }
-
-    & $prepareScript -Configuration $Configuration -ArtifactOutputRoot $artifactOutputRoot
-
-    $suffix = if ($IsWindows) { '.exe' } else { '' }
-    foreach ($asset in @("motif$suffix", "SIL.Motif.Worker$suffix", 'SIL.Motif.Worker.Runtime.dll')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $preparedPackage $asset) -PathType Leaf)) {
-            throw "Artifact preparation did not write $asset beneath its private output root: $preparedPackage"
-        }
-    }
-    $validationPath = Join-Path $artifactOutputRoot 'prepared/portable-worker-package-validation.json'
-    if (-not (Test-Path -LiteralPath $validationPath -PathType Leaf)) {
-        throw "Artifact preparation did not write its validation record: $validationPath"
-    }
-    $validation = Get-Content -LiteralPath $validationPath -Raw | ConvertFrom-Json
-    if ([string]::IsNullOrWhiteSpace([string] $validation.runtimeIdentifier)) {
-        throw 'The validation record must name the runtime identifier.'
-    }
-
-    # The real preparation writes the shared directory meanwhile, so only check it does not point here.
-    $sharedValidation = Join-Path $defaultPreparedRoot 'portable-worker-package-validation.json'
-    if ((Test-Path -LiteralPath $sharedValidation -PathType Leaf) -and
-        (Get-Content -LiteralPath $sharedValidation -Raw).Contains($regressionRoot)) {
-        throw 'The isolated artifact preparation regression wrote into the shared prepared-artifact directory.'
-    }
-    if (-not $preparedPackage.StartsWith($regressionRoot, [System.StringComparison]::Ordinal)) {
-        throw 'The isolated artifact preparation output is not beneath the regression root.'
-    }
-    Write-Host "Artifact preparation wrote a private portable package ($($validation.runtimeIdentifier)) and nothing in the shared prepared directory points at it." -ForegroundColor Green
 }
 finally {
-    foreach ($name in $environmentNames) {
-        [Environment]::SetEnvironmentVariable($name, $previousEnvironment[$name], 'Process')
-    }
-    if (Test-Path -LiteralPath $regressionRoot) {
-        $item = Get-Item -LiteralPath $regressionRoot -Force
-        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw "Refusing to remove a regression reparse point: $regressionRoot"
-        }
-        Remove-Item -LiteralPath $regressionRoot -Recurse -Force
+    foreach ($path in @($linkRoot, $linkTarget)) {
+        if ($path -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Recurse -Force }
     }
 }
+
+$preparationStart = $null
+if ($PreparationProcessId -gt 0) {
+    $preparation = Get-Process -Id $PreparationProcessId -ErrorAction SilentlyContinue
+    if ($preparation) {
+        $preparationStart = $preparation.StartTime
+        $preparation.WaitForExit()
+    }
+}
+
+$preparedRoot = Join-Path $configurationRoot 'tests/prepared'
+$preparedPackage = Join-Path $preparedRoot 'portable-worker-package'
+$suffix = if ($IsWindows) { '.exe' } else { '' }
+foreach ($asset in @("motif$suffix", "SIL.Motif.Worker$suffix", 'SIL.Motif.Worker.Runtime.dll')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $preparedPackage $asset) -PathType Leaf)) {
+        throw "Artifact preparation did not write $asset to its package: $preparedPackage"
+    }
+}
+$validationPath = Join-Path $preparedRoot 'portable-worker-package-validation.json'
+if (-not (Test-Path -LiteralPath $validationPath -PathType Leaf)) {
+    throw "Artifact preparation did not write its validation record: $validationPath"
+}
+if ($preparationStart -and (Get-Item -LiteralPath $validationPath).LastWriteTime -lt $preparationStart) {
+    throw 'The validation record predates the preparation that just ran.'
+}
+$validation = Get-Content -LiteralPath $validationPath -Raw | ConvertFrom-Json
+if ([string]::IsNullOrWhiteSpace([string] $validation.runtimeIdentifier)) {
+    throw 'The validation record must name the runtime identifier.'
+}
+if ($validation.workerPublish.sharedWorkerAssetsUnchanged -ne $true) {
+    throw 'The validation record says the Worker publish changed the shared Worker assets.'
+}
+Write-Host "Artifact preparation refuses bad output roots and wrote a valid package ($($validation.runtimeIdentifier))." -ForegroundColor Green

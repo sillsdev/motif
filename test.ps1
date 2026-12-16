@@ -427,7 +427,7 @@ if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $
         @{ Name = 'release smoke regression'; Title = 'release smoke helper regression'; Script = 'MotifReleaseSmoke.Tests.ps1' }
         @{ Name = 'PanGloss interface regression'; Title = 'PanGloss interface regression'; Script = 'Test-PanGlossInterfaces.Tests.ps1'; Configured = $true }
         @{ Name = 'tunnel staging regression'; Title = 'tunnel staging regression'; Script = 'Test-StageTunnelClient.Tests.ps1' }
-        @{ Name = 'artifact preparation host regression'; Title = 'artifact preparation host regression'; Script = 'Test-PrepareTestArtifacts.Tests.ps1'; Configured = $true }
+        @{ Name = 'artifact preparation host regression'; Title = 'artifact preparation host regression'; Script = 'Test-PrepareTestArtifacts.Tests.ps1'; Configured = $true; AfterPrepare = $true }
         @{ Name = 'publication policy regression'; Title = 'publication policy regression'; Script = 'MotifReleasePublication.Tests.ps1' }
         @{ Name = 'help golden regression'; Title = 'help golden gate regression'; Script = 'MotifHelpGolden.Tests.ps1' }
         @{ Name = 'build incremental manifest regression'; Title = 'seed no-op check wiring regression'; Script = 'BuildIncrementalManifest.Tests.ps1' }
@@ -682,6 +682,11 @@ $regressionRuns = foreach ($regression in $regressions) {
     $scriptPath = Join-Path $repoRoot "tools/$($regression.Script)"
     $regressionArguments = @('-NoProfile', '-File', ('"{0}"' -f $scriptPath))
     if ($regression.ContainsKey('Configured')) { $regressionArguments += @('-Configuration', $Configuration) }
+    # It reads the one real preparation's result, so it waits for that process and publishes nothing itself.
+    if ($regression.ContainsKey('AfterPrepare')) {
+        if (-not $portablePrepare) { continue }
+        $regressionArguments += @('-PreparationProcessId', $portablePrepare.Id)
+    }
     $regressionName = $regression.Name -replace '\s', '-'
     $regressionInput = Join-Path $resultsRoot "regression-$regressionName.stdin"
     [IO.File]::WriteAllText($regressionInput, "regression-$regressionName")
