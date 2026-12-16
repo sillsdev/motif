@@ -112,7 +112,7 @@ public static class ProjectConfigurationFile
                     throw Malformed(path, lineNumber, "'scope' must be declared as '[[scope]]', not '[scope]'");
                 if (name == CorpusTable)
                     throw Malformed(path, lineNumber, "the [corpus] table is gone; register each corpus as a Source with: motif source add <id> --kind corpus --path <folder> (or --kind word-list|non-word)");
-                if (name != ParserTable && name != AlertsTable && name != TrialTable && name != RegressionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable && name != AgentsTable)
+                if (name != ParserTable && name != AlertsTable && name != TrialTable && name != RetentionTable && name != RegressionTable && name != GainGateTable && name != ParsimonyTable && name != GateTable && name != AgentsTable)
                     throw Malformed(path, lineNumber, $"unknown table '[{name}]'");
                 if (name == GateTable)
                 {

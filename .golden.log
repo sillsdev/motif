@@ -1,0 +1,9 @@
+stile run: waiting for normal admission: a run was admitted 14 s ago; waiting 1 s for its load to show up (grant interval 15 s)
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:02:42.66
+Wrote 509 files under /home/johnm/work/motif.worktrees/cli-issue-1736-retention/tests/SIL.Motif.Tests.Cli/Golden/help
+done

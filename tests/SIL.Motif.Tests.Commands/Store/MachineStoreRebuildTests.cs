@@ -184,7 +184,7 @@ public sealed class MachineStoreRebuildTests : IDisposable
     }
 
     [Fact]
-    public void ARebuildKeepsTheLastThreeBackupsAndAlwaysTheOneItJustMade()
+    public void ARebuildKeepsTheLastTwoBackupsAndAlwaysTheOneItJustMade()
     {
         Directory.CreateDirectory(Backups);
         var old = new List<string>();
@@ -203,14 +203,14 @@ public sealed class MachineStoreRebuildTests : IDisposable
         using (MachineDatabase.Open(_root)) { }
 
         var kept = Directory.GetDirectories(Backups).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray();
-        // Oldest evicted first: the four old ones and the new one make five counted; two are removed.
+        // Oldest evicted first: the four old ones and the new one make five counted; three are removed.
         Assert.DoesNotContain(Path.GetFileName(old[0]), kept);
         Assert.DoesNotContain(Path.GetFileName(old[1]), kept);
-        Assert.Contains(Path.GetFileName(old[2]), kept);
+        Assert.DoesNotContain(Path.GetFileName(old[2]), kept);
         Assert.Contains(Path.GetFileName(old[3]), kept);
         Assert.Contains(Path.GetFileName(newer), kept);
         Assert.Contains(kept, name => name!.StartsWith($"pre-upgrade-schema{MachineSchema.CurrentSchema - 1}-", StringComparison.Ordinal));
-        Assert.Equal(4, kept.Length);
+        Assert.Equal(3, kept.Length);
     }
 
     [Fact]

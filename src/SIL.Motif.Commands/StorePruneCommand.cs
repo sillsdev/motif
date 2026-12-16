@@ -24,7 +24,7 @@ namespace SIL.Motif.Commands;
 /// <param name="PlanId">The id an earlier run without Apply returned, naming the set that Apply removes.</param>
 /// <param name="ForgetMissing">
 /// <c>all</c>, or the <c>.fwdata</c> path of one, drops Known projects whose folder is gone now, without waiting for the
-/// 30-day grace. The Plan lists them and the Apply must be planned with the same value.
+/// 30-day grace. Without apply the verb lists them, and apply must pass the same value.
 /// </param>
 public sealed record StorePruneRequest(string ProjectPath, bool Apply = false, string? PlanId = null,
     string? ForgetMissing = null)

@@ -471,16 +471,16 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     }
 
     [Fact]
-    public void AnUpgradeKeepsTwoOlderBackupsAndNeverTouchesAPreRestoreFolder()
+    public void AnUpgradeKeepsTheOlderBackupAndNeverTouchesAPreRestoreFolder()
     {
         Create(Store, Project);
-        var older = new[] { "pre-upgrade-schema70-20260101T000000000Z", "pre-upgrade-schema70-20260102T000000000Z" }.Select(OlderBackup).ToArray();
+        var older = new[] { "pre-upgrade-schema70-20260101T000000000Z" }.Select(OlderBackup).ToArray();
         var manual = OlderBackup("pre-restore-20250101T000000000Z");
 
         OpenCurrent();
 
         var kept = CopyFolders();
-        Assert.Equal(4, kept.Length);
+        Assert.Equal(3, kept.Length);
         Assert.All(older, folder => Assert.Contains(folder, kept));
         Assert.Contains(manual, kept);
     }
@@ -489,16 +489,31 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     public void TheOldestBackupGoesOnlyAfterTheNewStoreWasOpenedAndRead()
     {
         Create(Store, Project);
-        var older = new[] { "pre-upgrade-schema70-20260101T000000000Z", "pre-upgrade-schema70-20260102T000000000Z",
-            "pre-upgrade-schema70-20260103T000000000Z" }.Select(OlderBackup).ToArray();
+        var older = new[] { "pre-upgrade-schema70-20260101T000000000Z", "pre-upgrade-schema70-20260102T000000000Z" }
+            .Select(OlderBackup).ToArray();
         var seenAtRebuilt = -1;
         MotifSqliteStore.StepHook = name => { if (name == "rebuilt") seenAtRebuilt = CopyFolders().Length; };
         try { OpenCurrent(); }
         finally { MotifSqliteStore.StepHook = null; }
 
-        Assert.Equal(4, seenAtRebuilt);
-        Assert.Equal(3, CopyFolders().Length);
+        Assert.Equal(3, seenAtRebuilt);
+        Assert.Equal(2, CopyFolders().Length);
         Assert.False(Directory.Exists(older[0]));
+    }
+
+    [Fact]
+    public void TheProjectsRetentionSettingDecidesHowManyOlderBackupsStay()
+    {
+        Create(Store, Project);
+        File.WriteAllText(Path.ChangeExtension(Project.FullFwDataPath, ".motif.toml"), "[retention]\nbackups = 4\n");
+        var older = new[] { "pre-upgrade-schema70-20260101T000000000Z", "pre-upgrade-schema70-20260102T000000000Z",
+            "pre-upgrade-schema70-20260103T000000000Z" }.Select(OlderBackup).ToArray();
+
+        OpenCurrent();
+
+        var kept = CopyFolders();
+        Assert.Equal(4, kept.Length);
+        Assert.All(older, folder => Assert.Contains(folder, kept));
     }
 
     [Fact]
