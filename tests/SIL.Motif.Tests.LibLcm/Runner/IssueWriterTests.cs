@@ -99,7 +99,7 @@ public sealed class IssueWriterTests : IDisposable
         Assert.True(shown.Blocked);
         Assert.Contains(shown.Links, l => l.Kind == "blocked-by" && l.Ref == "BI-2");
         Assert.Contains(shown.Links, l => l.Kind == "blocked-by" && l.External);
-        Assert.Equal(blocker.Id, "BI-2");
+        Assert.Equal("BI-2", blocker.Id);
     }
 
     [Fact]
@@ -134,9 +134,9 @@ public sealed class IssueWriterTests : IDisposable
         var project = NewProject();
 
         Assert.Equal("issue.value-has-line-break", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Title", Scope: "a\nb"))));
-        Assert.Equal("issue.value-has-line-break", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Title", Cites: ["a b"]))));
+        Assert.Equal("issue.value-has-line-break", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Title", Cites: ["a\u2028b"]))));
         Assert.Equal("issue.value-has-line-break", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Two\nlines"))));
-        Assert.Empty(Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Fine"))).Id[..0]);
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Fine")));
         Assert.Equal(1, IssueCommands.List(new ListIssuesRequest(project, V)).Value!.Total);
     }
 
@@ -144,7 +144,7 @@ public sealed class IssueWriterTests : IDisposable
     public void OpenInFieldWorksRefusesAWriteWithProjectInUse()
     {
         var project = NewProject();
-        using var held = new FwDataProjectLoader().LoadCache(project);
+        using var held = new FileStream(project, FileMode.Open, FileAccess.Read, FileShare.None);
 
         Assert.Equal("project.in-use", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Blocked"))));
     }
