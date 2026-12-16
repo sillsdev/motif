@@ -87,7 +87,7 @@ public static class StorePruneCommand
         finally { Forget.Value = previous; }
     }
 
-    // A named path must be a Known project whose folder and store are both gone; a typo must not forget nothing quietly.
+    // A typo in a named path must refuse, not forget nothing quietly.
     internal static string? UnknownForgetPath(StorePruneRequest request, string root)
     {
         var selection = request.Selection;
