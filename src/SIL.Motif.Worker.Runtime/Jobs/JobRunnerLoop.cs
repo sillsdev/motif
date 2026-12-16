@@ -115,6 +115,7 @@ public sealed class JobRunnerLoop
             () => Interlocked.Exchange(ref claimLost, 1));
         WorkerMutexOwner? execution = null;
         ClaimedJob? job = null;
+        using var memoryCommand = SIL.Motif.Host.MemoryBudget.Command("job " + claimed.Kind);
         try
         {
             job = _claims.Wrap(claimed);

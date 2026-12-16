@@ -12,7 +12,8 @@ public static class AssessOutOfMemoryRefusal
     /// </summary>
     /// <param name="projectPath">The project that was being assessed.</param>
     /// <param name="wordCount">The number of words requested, when the caller named them.</param>
-    public static Refusal From(string projectPath, int? wordCount)
+    /// <param name="exception">The out-of-memory failure that ended the run.</param>
+    public static Refusal From(string projectPath, int? wordCount, OutOfMemoryException exception)
     {
         var facts = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -20,7 +21,7 @@ public static class AssessOutOfMemoryRefusal
         };
         if (wordCount is { } words) facts["words"] = words.ToString(CultureInfo.InvariantCulture);
         return new Refusal(RefusalCodes.AssessOutOfMemory, FailureReason.Refused,
-            "Assess ran out of memory, and no Assessment was saved. Nothing in the project or the store is damaged. " +
+            SIL.Motif.Host.MemoryBudget.Refusal(exception) + " No Assessment was saved. Nothing in the project or the store is damaged. " +
             "Assess fewer words.", facts);
     }
 }

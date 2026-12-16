@@ -202,6 +202,7 @@ public static class MotifMcpServer
         CancellationToken cancellation)
     {
         var gated = tool.Tool.Serialized;
+        using var memoryCommand = MemoryBudget.Command("tool " + tool.Name);
         try
         {
             using var guideScope = GuideArgument.Take(tool.Tool, ref args);
@@ -241,9 +242,9 @@ public static class MotifMcpServer
         }
         catch (OutOfMemoryException exception)
         {
-            await context.Log.WriteLineAsync($"tool {tool.Name} ran out of memory: {exception}");
-            return ToolOutcome.Refused(HostRefusalCodes.ToolOutOfMemory, FailureReason.Refused,
-                "The tool ran out of memory. Nothing is damaged; repeat with a smaller request, such as fewer words.",
+            var message = MemoryBudget.Refusal(exception);
+            await context.Log.WriteLineAsync($"tool {tool.Name} ran out of memory: {message}");
+            return ToolOutcome.Refused(HostRefusalCodes.ToolOutOfMemory, FailureReason.Refused, message,
                 new Dictionary<string, string> { ["toolName"] = tool.Name });
         }
         catch (Exception exception)

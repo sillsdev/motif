@@ -7,6 +7,11 @@ internal static class Program
     private static Task<int> Main(string[] args)
     {
         CrashDialogs.Suppress();
+        if (MemoryBudget.Start("motif-worker") is { } unusableBudget)
+        {
+            SIL.Motif.Host.Output.InvocationOutput.Notice(SIL.Motif.Host.Output.NoticeKinds.Error, unusableBudget);
+            return Task.FromResult(2);
+        }
         InterruptSignal.RestoreIfIgnored();
         return WorkerRuntime.RunAsync(args);
     }

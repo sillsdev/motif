@@ -152,10 +152,10 @@ public static class AssessCommand
                 limitParserPath);
         }
         // Memory pressure is no corruption: nothing was saved, and a cheaper run is the cure.
-        catch (OutOfMemoryException)
+        catch (OutOfMemoryException exception)
         {
             return CommandOutcome<AssessCommandResponse>.Refused(
-                AssessOutOfMemoryRefusal.From(request.ProjectPath, request.Selection?.Words.Count));
+                AssessOutOfMemoryRefusal.From(request.ProjectPath, request.Selection?.Words.Count, exception));
         }
     }
 

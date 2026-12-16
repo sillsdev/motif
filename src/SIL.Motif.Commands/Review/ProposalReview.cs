@@ -60,6 +60,7 @@ public static class ProposalReview
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(project);
         OperationRegistryBootstrap.Initialize();
+        using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing("reading the Trial review");
         var repository = new ProposalRepository(database);
         ProposalRecord? record;
         try

@@ -45,6 +45,7 @@ public static class WordTraceQuery
     public static CommandOutcome<WordTraceResponse> Load(WordTraceLoadRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing("reading a saved trace");
         string json;
         try
         {

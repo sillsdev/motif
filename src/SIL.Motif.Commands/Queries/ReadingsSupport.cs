@@ -232,7 +232,27 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
     /// <summary>The spelling the parse index holds a corpus word under, when the index was built over another spelling of the word; null when it is the word itself.</summary>
     public Func<string, string>? IndexKey { get; init; }
 
-    public WordReadings? Get(string word) => _cache.GetOrAdd(word, key => Index.Get(IndexKey?.Invoke(key) ?? key) is { } indexed ? Convert(indexed) : null) ?? Extra?.Get(word);
+    /// <summary>The most converted words kept; the oldest go first and are converted again when asked for.</summary>
+    internal const int MaxCachedWords = 20_000;
+
+    private readonly ConcurrentQueue<string> _cachedOrder = new();
+
+    /// <summary>How many converted words are held now.</summary>
+    internal int CachedWords => _cache.Count;
+
+    public WordReadings? Get(string word)
+    {
+        if (!_cache.TryGetValue(word, out var cached))
+        {
+            cached = Index.Get(IndexKey?.Invoke(word) ?? word) is { } indexed ? Convert(indexed) : null;
+            if (_cache.TryAdd(word, cached))
+            {
+                _cachedOrder.Enqueue(word);
+                while (_cache.Count > MaxCachedWords && _cachedOrder.TryDequeue(out var oldest)) _cache.TryRemove(oldest, out _);
+            }
+        }
+        return cached ?? Extra?.Get(word);
+    }
 
     private WordReadings Convert(IndexedWord indexed)
     {

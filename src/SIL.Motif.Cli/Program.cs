@@ -57,6 +57,11 @@ public static int Main(string[] args)
 {
     CrashDialogs.Suppress();
     InterruptSignal.RestoreIfIgnored();
+    if (MemoryBudget.Start("motif " + string.Join(' ', args.TakeWhile(arg => !arg.StartsWith('-')).Take(2))) is { } unusableBudget)
+    {
+        InvocationOutput.Notice(NoticeKinds.Error, unusableBudget);
+        return FailureEnvelope.ExitCodeFor(FailureReason.Refused);
+    }
     if (ArtifactInventoryCli.IsInvocation(args))
         return ArtifactInventoryCli.Run(args, Console.Out, Console.Error,
             MotifSettings.Text(MotifSettings.DeveloperCommands));
@@ -4036,7 +4041,7 @@ catch (OutOfMemoryException ex)
 {
     NoteStoreUpgrades();
     // A memory shortage says nothing about the store, so it is a refusal, not the "something broke" bucket.
-    var message = string.IsNullOrWhiteSpace(ex.Message) ? "The CLI ran out of memory." : ex.Message;
+    var message = MemoryBudget.Refusal(ex);
     if (asJson)
         error.WriteLine(ProjectionJson.Serialize(
             CliNext.Envelope(FailureReason.Refused, message, code: HostRefusalCodes.CliOutOfMemory)));
