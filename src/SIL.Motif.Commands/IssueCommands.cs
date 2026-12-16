@@ -58,7 +58,7 @@ public static partial class IssueCommands
             Put(data, "question", request.Question ? "yes" : null);
             Put(data, "labels", Join(Names(request.Labels), ", "));
             Put(data, "links", Join(links, ", "));
-            var by = CallerIdentity.Creator;
+            var by = CallerIdentity.Author;
             var created = editor.Add(new MotifIssueNew(request.Title, Clean(request.Intent), parent, request.At, by, Session(), data));
             foreach (var token in links.Where(t => Guid.TryParse(SplitToken(t).Target, out _)))
                 editor.SeeAlso(created.Guid, Guid.Parse(SplitToken(token).Target), add: true);
@@ -81,7 +81,13 @@ public static partial class IssueCommands
         {
             var node = editor.Find(request.ItemId);
             Mine(node);
-            var by = CallerIdentity.Creator;
+            if (request.Intent is not null && CallerIdentity.IsAgent
+                && node.Description.Any(paragraph => !paragraph.StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal)))
+                throw new MotifIssueWriteException(RefusalCodes.IssueNotYours,
+                    $"{node.DisplayId} already has intent text, and --intent replaces all of it, which could drop what a person added in FieldWorks. " +
+                    "Add a note with issue comment, or ask the person to change the intent.",
+                    new Dictionary<string, string> { ["itemId"] = node.DisplayId });
+            var by = CallerIdentity.Author;
             var data = new Dictionary<string, string?>(StringComparer.Ordinal);
             if (request.Scope is not null) data["scope"] = Clean(request.Scope);
             if (request.Rung is not null) data["rung"] = request.Rung.Value.ToString(CultureInfo.InvariantCulture);
@@ -139,9 +145,12 @@ public static partial class IssueCommands
                     $"({string.Join(", ", openChildren.Take(5).Select(child => child.DisplayId))}). Close or move them first" +
                     (dropping ? ", or drop them with it using cascade." : "."),
                     new Dictionary<string, string> { ["itemId"] = node.DisplayId });
-            var by = CallerIdentity.Creator;
+            var by = CallerIdentity.Author;
+            // Every issue the cascade would close is checked before the first write.
+            var cascaded = dropping && request.Cascade ? Descendants(node).Where(d => !MotifIssueStatuses.IsClosed(d.Status)).ToList() : [];
+            foreach (var child in cascaded) Mine(child);
             if (dropping && request.Cascade)
-                foreach (var child in Descendants(node).Where(d => !MotifIssueStatuses.IsClosed(d.Status)))
+                foreach (var child in cascaded)
                     editor.Close(child.Guid, MotifIssueStatuses.Dropped, request.Drop!.Trim() + $" (dropped with {node.DisplayId})", null, null, null, by);
             if (request.Done) editor.Close(node.Guid, MotifIssueStatuses.Done, null, null, null, null, by);
             else if (dropping) editor.Close(node.Guid, MotifIssueStatuses.Dropped, request.Drop!.Trim(), null, refKind, refIssue, by);
@@ -163,7 +172,7 @@ public static partial class IssueCommands
         {
             var node = editor.Find(request.ItemId);
             Mine(node);
-            var by = CallerIdentity.Creator;
+            var by = CallerIdentity.Author;
             var held = Split(node, "labels", ',');
             editor.ChangeData(node.Guid, values => values["labels"] = Join(held.Concat(labels).Distinct(StringComparer.Ordinal).ToList(), ", ") ?? "", by);
             Record(editor, node.Guid, request.Interpretation, by);
@@ -182,7 +191,7 @@ public static partial class IssueCommands
         {
             var node = editor.Find(request.ItemId);
             Mine(node);
-            var by = CallerIdentity.Creator;
+            var by = CallerIdentity.Author;
             var kept = Split(node, "labels", ',').Where(label => !labels.Contains(label, StringComparer.Ordinal)).ToList();
             editor.ChangeData(node.Guid, values =>
             {
@@ -218,7 +227,7 @@ public static partial class IssueCommands
         {
             var node = editor.Find(request.ItemId);
             Mine(node);
-            var by = CallerIdentity.Creator;
+            var by = CallerIdentity.Author;
             string token;
             switch (kind)
             {
@@ -279,7 +288,7 @@ public static partial class IssueCommands
         {
             var node = editor.Find(request.ItemId);
             Mine(node);
-            var by = CallerIdentity.Creator;
+            var by = CallerIdentity.Author;
             var tokens = LinkTokens(node);
             var tree = editor.Tree;
             bool Matches(string token)
@@ -323,7 +332,7 @@ public static partial class IssueCommands
         return Write(request.FwDataPath, "Comment on Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
-            editor.Comment(node.Guid, CallerIdentity.IsAgent ? "Interpretation" : "Comment", CallerIdentity.Creator, request.Text);
+            editor.Comment(node.Guid, CallerIdentity.IsAgent ? "Interpretation" : "Comment", CallerIdentity.Author, request.Text);
             return Shown(editor, node.Guid, $"Commented on {node.DisplayId}.");
         });
     }
@@ -341,7 +350,7 @@ public static partial class IssueCommands
     {
         if (!CallerIdentity.IsAgent) return;
         var creator = node.Data?.Values.GetValueOrDefault("by");
-        if (string.Equals(creator, CallerIdentity.Creator, StringComparison.Ordinal)) return;
+        if (string.Equals(creator, CallerIdentity.Author, StringComparison.Ordinal)) return;
         throw new MotifIssueWriteException(RefusalCodes.IssueNotYours,
             $"{node.DisplayId} was filed by {creator ?? "someone not recorded"}, not by this caller. An agent changes only its own issues; add a comment with issue comment, or ask the person.",
             new Dictionary<string, string> { ["itemId"] = node.DisplayId, ["creator"] = creator ?? "" });
@@ -451,23 +460,11 @@ public static partial class IssueCommands
         var path = Path.GetFullPath(fwDataPath);
         if (!File.Exists(path))
             return Refused<IssueResponse>("project.not-found", FailureReason.NotFound, $"Project file not found: '{Path.GetFileName(path)}'.");
-        var loader = new FwDataProjectLoader();
-        LcmCache cache;
-        try
+        // The shared operation runner names the load and save failures the store commands already name.
+        return ProjectStoreCommand.RunOperation(path, () =>
         {
-            cache = loader.LoadCache(path);
-        }
-        catch (ProjectStartupBusyException failure)
-        {
-            return CommandOutcome<IssueResponse>.Refused(failure.ToRefusal());
-        }
-        catch (LcmFileLockedException)
-        {
-            return CommandOutcome<IssueResponse>.Refused(new Refusal(RefusalCodes.ProjectInUse, FailureReason.Busy,
-                ProjectStoreCommand.ProjectInUseMessage(path, "change issues"), new Dictionary<string, string> { ["fwDataPath"] = path }));
-        }
-        using (cache)
-        {
+            var loader = new FwDataProjectLoader();
+            using var cache = loader.LoadCache(path);
             IssueResponse response;
             try
             {
@@ -479,7 +476,7 @@ public static partial class IssueCommands
             }
             loader.Save(cache, path);
             return CommandOutcome<IssueResponse>.Success(response);
-        }
+        });
     }
 
     private static FailureReason ReasonOf(string code) => code switch

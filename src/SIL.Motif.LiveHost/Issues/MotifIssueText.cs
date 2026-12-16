@@ -1,4 +1,5 @@
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Host.RichText;
 using SIL.TextEditing.LCModel;
@@ -32,6 +33,10 @@ internal sealed class MotifIssueText
             throw new MotifIssueWriteException(RefusalCodes.IssueInvalid, "The text is not valid FieldWorks Markdown: " + string.Join("; ", errors));
         return TsStringConversion.ToTextParagraphs(read.Document, _writingSystems);
     }
+
+    /// <summary>A paragraph holding <paramref name="text"/> exactly as typed, styled like any other, so no mark in it is read as Markdown.</summary>
+    public TextParagraph Plain(string text, int ws) =>
+        new(null, TsStringUtils.MakeString(text, ws), Parse("x")[0].StyleRules);
 
     /// <summary>One stored paragraph as Markdown, with its runs, writing systems and links.</summary>
     public string ToMarkdown(IStTxtPara paragraph)

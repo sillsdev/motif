@@ -177,7 +177,7 @@ public sealed class MotifIssueEditor
                 new Dictionary<string, string> { ["itemId"] = node.DisplayId });
         Set(record, _fields.Status, outcome);
         var note = string.IsNullOrWhiteSpace(text) ? $"{MotifIssueWriter.ClosurePrefix}{outcome})" : $"{MotifIssueWriter.ClosurePrefix}{outcome}): {text.Trim()}";
-        AppendParagraphs(record, r => r.DescriptionOA, (r, t) => r.DescriptionOA = t, note);
+        AppendPlain(record, r => r.DescriptionOA, (r, t) => r.DescriptionOA = t, note);
         UpdateData(record, values =>
         {
             values["closed-by"] = by;
@@ -193,7 +193,7 @@ public sealed class MotifIssueEditor
     {
         var record = Record(issue);
         var oneLine = Regex.Replace(text.Trim(), "\r\n|[\n\r\u2028\u2029]+", " ");
-        AppendParagraphs(record, r => r.DiscussionOA, (r, t) => r.DiscussionOA = t,
+        AppendPlain(record, r => r.DiscussionOA, (r, t) => r.DiscussionOA = t,
             $"{DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} {kind} by {by}: {oneLine}");
     }
 
@@ -201,7 +201,7 @@ public sealed class MotifIssueEditor
     public void Question(Guid issue, string text)
     {
         var record = Record(issue);
-        AppendParagraphs(record, r => r.FurtherQuestionsOA, (r, t) => r.FurtherQuestionsOA = t, text);
+        AppendPlain(record, r => r.FurtherQuestionsOA, (r, t) => r.FurtherQuestionsOA = t, text);
     }
 
     /// <summary>Changes the data block through <paramref name="edit"/>.</summary>
@@ -259,6 +259,14 @@ public sealed class MotifIssueEditor
         for (var index = 0; index < paragraphs.Count; index++) InsertParagraph(target, target.ParagraphsOS.Count, paragraphs[index]);
     }
 
+    // Text Motif builds from a caller's words is kept as typed, so a mark in it is never read as Markdown.
+    private void AppendPlain(IRnGenericRec record, Func<IRnGenericRec, IStText?> get, Action<IRnGenericRec, IStText> set, string text)
+    {
+        var target = get(record) ?? CreateText(created => set(record, created));
+        foreach (var line in Regex.Split(text, "\r\n|[\n\r\u2028\u2029]+").Where(line => line.Trim().Length > 0))
+            InsertParagraph(target, target.ParagraphsOS.Count, _text.Plain(line.Trim(), _cache.DefaultAnalWs));
+    }
+
     private IStText CreateText(Action<IStText> set)
     {
         var created = _cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
@@ -278,7 +286,13 @@ public sealed class MotifIssueEditor
     public void SeeAlso(Guid issue, Guid other, bool add)
     {
         var record = Record(issue);
-        var target = Record(other);
+        var records = _cache.ServiceLocator.GetInstance<IRnGenericRecRepository>();
+        if (!records.TryGetObject(other, out var target))
+        {
+            // A target deleted in FieldWorks is already gone from See Also, so removing it has nothing to do.
+            if (add) throw NotFound(other.ToString());
+            return;
+        }
         if (add && !record.SeeAlsoRC.Contains(target)) record.SeeAlsoRC.Add(target);
         else if (!add && record.SeeAlsoRC.Contains(target)) record.SeeAlsoRC.Remove(target);
     }

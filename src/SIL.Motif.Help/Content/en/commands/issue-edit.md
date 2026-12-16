@@ -1,6 +1,6 @@
 # Change an issue
 
-Changes an issue's title, intent, scope, rung, parent or place among its siblings.
+Changes an issue's title, intent, scope, rung, parent or place among its siblings. `--intent` replaces the whole intent, so text a person added in FieldWorks goes with it.
 
 ## Example
 
@@ -8,9 +8,9 @@ Changes an issue's title, intent, scope, rung, parent or place among its sibling
 motif issue edit BI-12 --project <fwdata> --title "Plural -ti after vowel stems" --parent BI-3 --at 2
 ```
 
-An issue cannot become part of itself or of anything below it. Positions are whole numbers; --at renumbers only the siblings that must move. An agent may change only the issues it created, and is refused with `issue.not-yours` for others; it may still add a note with `issue comment`.
+An issue cannot become part of itself or of anything below it. Positions are whole numbers; --at renumbers only the siblings that must move. An agent may change only the issues it created, and is refused with `issue.not-yours` for others; it may still add a note with `issue comment`. An agent's `--intent` is refused the same way when the issue already has intent text, because it cannot tell a person's additions from its own; add a note instead.
 
-Agents (MCP and `--autonomous`) must add `--interpretation <text>`: one line on how they read the request and what they did. It is kept as a dated note on the issue and a call without it is refused with `issue.interpretation-required`. A person's CLI call needs none.
+Agents (MCP and `--autonomous`) must add `--interpretation <text>`: one line on how they read the request and what they did. It is kept as a dated note on the issue and a call without it is refused with `issue.interpretation-required`. A person's CLI call needs none. An MCP caller's identity includes its session, so an agent in a new session is refused `issue.not-yours` on issues it filed in an earlier one.
 
 ## Related commands
 

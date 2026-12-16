@@ -1,6 +1,6 @@
 # 0043. An issue is kept in the project, and is never applied
 
-**Status:** Accepted, 2026-12-07; amended 2026-12-16 (owner, #1699 slice 3): the Backlog is now issues, stored as Notebook records by [ADR 0047](0047-issues-and-epics-are-notebook-records-recognised-by-their-own-fields.md), and the verbs are `issue ...`. The store tables stay until the mover (slice 4) copies them into the project. Slices 1 and 1b of #1334 first set this out.
+**Status:** Accepted, 2026-12-07; amended 2026-12-16 (owner, #1699 slice 3): the Backlog is now issues, stored as Notebook records by [ADR 0047](0047-issues-and-epics-are-notebook-records-recognised-by-their-own-fields.md), and the verbs are `issue ...`. The old store tables are not moved: there is no move command and no migration, so a lane re-adds its open items from its committed backlog export with `issue add`, and slice 4 drops the Backlog tables. Slices 1 and 1b of #1334 first set this out.
 
 A grammar lane needs a list of the changes it plans and the questions it has open, with the order, the blockers and the progress of each. Today that list is a file a lane edits by hand, and nothing checks that a reason in an expect file points at a real item.
 
@@ -12,11 +12,11 @@ A grammar lane needs a list of the changes it plans and the questions it has ope
 
 ### D1a. A writer's interpretation
 
-An agent (MCP, or the CLI with `--autonomous`) may add and edit issues without approval, but every agent write carries `--interpretation`: one line on how it read the request. It is refused by name as `issue.interpretation-required` when missing and stored as a dated note in the record's own Discussion, never in the data text. An agent may change only issues it created (`issue.not-yours`); `issue comment` lets it add a note to any issue. A person's CLI call needs no interpretation.
+An agent (MCP, or the CLI with `--autonomous`) may add and edit issues without approval, but every agent write carries `--interpretation`: one line on how it read the request. It is refused by name as `issue.interpretation-required` when missing and stored as a dated note in the record's own Discussion, never in the data text. An agent may change only issues it created (`issue.not-yours`), and an autonomous CLI agent is recorded as `cli-agent:<name>`, never as the person's `cli:<name>`; the MCP identity includes the session, so a new session does not own an earlier session's issues; an agent's `--intent` is refused while the intent holds text, as it replaces all of it and could drop what a person added in FieldWorks; a cascading drop checks every issue it would close; `issue comment` lets it add a note to any issue. A person's CLI call needs no interpretation.
 
 ### D1b. Text and links are the record's own
 
-The intent, the closing note and every comment are written as FieldWorks Markdown, the Guide's notation, into the record's own Description and Discussion StText, so styled runs, other writing systems and `silfw://` links are kept as they are. A link from one issue to another is also named in the record's See Also field, so FieldWorks shows it as a link. A link to a Proposal, which is not a FieldWorks object, is a dated "Link" note in the Discussion, such as "resolved-by Proposal plural (id)", with the kind and id kept in the data text.
+The intent is written as FieldWorks Markdown, the Guide's notation, into the record's own Description StText, so styled runs, other writing systems and `silfw://` links are kept as they are. The closing note, comments and questions are one-line plain text that Motif keeps as typed. A paragraph FieldWorks Markdown cannot write back is shown as plain text with a `text-unwritable` finding. A link from one issue to another is also named in the record's See Also field, so FieldWorks shows it as a link. A link to a Proposal, which is not a FieldWorks object, is a dated "Link" note in the Discussion, such as "resolved-by Proposal plural (id)", with the kind and id kept in the data text.
 
 ### D2. An item is separate from a Proposal, as an issue is from a pull request
 

@@ -15,6 +15,7 @@ public static class MotifIssueFindingKinds
     public const string DuplicateNumber = "duplicate-number";
     public const string NumberInvalid = "number-invalid";
     public const string DataMalformed = "data-malformed";
+    public const string TextUnwritable = "text-unwritable";
 }
 
 /// <summary>One thing wrong with the stored issues; the read never repairs it.</summary>
@@ -297,8 +298,8 @@ public static class MotifIssueReader
                 Created = record.DateCreated,
                 Modified = record.DateModified,
                 Description = Paragraphs(record.DescriptionOA),
-                DescriptionMarkdown = Markdown(text, record.DescriptionOA),
-                DiscussionMarkdown = Markdown(text, record.DiscussionOA),
+                DescriptionMarkdown = Markdown(text, record.DescriptionOA, record.Guid, number, findings),
+                DiscussionMarkdown = Markdown(text, record.DiscussionOA, record.Guid, number, findings),
                 SeeAlso = record.SeeAlsoRC.Select(other => other.Guid).ToArray(),
                 Discussion = Paragraphs(record.DiscussionOA),
                 Questions = Paragraphs(record.FurtherQuestionsOA),
@@ -322,8 +323,24 @@ public static class MotifIssueReader
         return records;
     }
 
-    private static string[] Markdown(MotifIssueText text, IStText? stText) =>
-        stText is null ? [] : stText.ParagraphsOS.OfType<IStTxtPara>().Select(text.ToMarkdown).ToArray();
+    // One odd FieldWorks edit must not hide the issue, so the paragraph shows as plain text with a finding.
+    private static string[] Markdown(MotifIssueText text, IStText? stText, Guid issue, string number, List<MotifIssueFinding> findings)
+    {
+        if (stText is null) return [];
+        return stText.ParagraphsOS.OfType<IStTxtPara>().Select(paragraph =>
+        {
+            try
+            {
+                return text.ToMarkdown(paragraph);
+            }
+            catch (SIL.TextEditing.Markdown.MarkdownWriteException problem)
+            {
+                findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.TextUnwritable, [issue],
+                    $"BI-{number} ({issue}) has a paragraph FieldWorks Markdown cannot write ({problem.Message}); it is shown as plain text."));
+                return paragraph.Contents?.Text ?? "";
+            }
+        }).ToArray();
+    }
 
     private static string[] Paragraphs(IStText? text) =>
         text is null ? [] : text.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents?.Text ?? "").ToArray();
