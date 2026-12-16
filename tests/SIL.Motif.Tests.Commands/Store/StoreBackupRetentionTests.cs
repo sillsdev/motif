@@ -39,12 +39,12 @@ public sealed class StoreBackupRetentionTests : IDisposable
     }
 
     [Fact]
-    public void TheDefaultKeepsTheLastThree()
+    public void TheDefaultKeepsTheLastTwo()
     {
         var dirs = Enumerable.Range(1, 5).Select(n => Make(Stamp(n))).ToArray();
         StoreBackupRetention.Prune(_root, "pre-upgrade", dirs[4], 79);
-        Assert.Equal(3, Names().Length);
-        Assert.Equal(3, StoreBackupRetentionPolicy.Default.MaxCount);
+        Assert.Equal(2, Names().Length);
+        Assert.Equal(2, StoreBackupRetentionPolicy.Default.MaxCount);
     }
 
     [Fact]
@@ -202,9 +202,9 @@ public sealed class StoreBackupRetentionTests : IDisposable
     [Fact]
     public void UnderTheCapsNothingIsRemoved()
     {
-        Enumerable.Range(1, 3).ToList().ForEach(n => Make(Stamp(n)));
+        Enumerable.Range(1, 2).ToList().ForEach(n => Make(Stamp(n)));
         Assert.Empty(StoreBackupRetention.Prune(_root, "pre-upgrade", null, 79));
-        Assert.Equal(3, Names().Length);
+        Assert.Equal(2, Names().Length);
     }
 }
 

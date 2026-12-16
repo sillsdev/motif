@@ -230,6 +230,42 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
+    public void ForgettingAMissingProjectNowFreesTheEntriesItWasKeeping()
+    {
+        var path = Path.Combine(_root, "unmounted", "p.fwdata");
+        _registry.Record("absent", path, Now.AddDays(-2));
+        var orphan = Run("run-orphan-0005", 30);
+        var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('e', 64), ".fwdata", "gone");
+
+        var kept = Sweep();
+        var forgotten = Sweep(new UserDataSweepOptions { ForgetMissing = new ForgetMissingSelection(false, [path]) });
+
+        Assert.Equal(2, kept.Kept!["projectFolderMissing"]);
+        Assert.Equal(1, forgotten.ProjectsForgotten);
+        Assert.False(File.Exists(source));
+        Assert.False(Directory.Exists(orphan));
+        Assert.Empty(_registry.List());
+    }
+
+    [Fact]
+    public void ForgettingOneNamedProjectLeavesAnotherMissingProjectBlockingAndListed()
+    {
+        var named = Path.Combine(_root, "unmounted", "p.fwdata");
+        var other = Path.Combine(_root, "other-drive", "q.fwdata");
+        _registry.Record("named", named, Now.AddDays(-2));
+        _registry.Record("other", other, Now.AddDays(-2));
+        NewSource(Path.Combine(Data, "assessment-sources"), new string('e', 64), ".fwdata", "kept");
+
+        var result = Sweep(new UserDataSweepOptions { ForgetMissing = new ForgetMissingSelection(false, [named]) });
+
+        Assert.Equal(1, result.ProjectsForgotten);
+        Assert.Equal(1, result.Kept!["projectFolderMissing"]);
+        Assert.Contains(result.MissingProjects!, project => project.Path == named && project.Forgotten);
+        Assert.Contains(result.MissingProjects!, project => project.Path == other && !project.Forgotten);
+        Assert.Equal(["other"], _registry.List().Select(project => project.WorkspaceKey));
+    }
+
+    [Fact]
     public void AGarbledMarkerIsReportedAsInvalid()
     {
         var run = Run("run-garbled-0006", 30);

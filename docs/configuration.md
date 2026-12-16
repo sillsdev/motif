@@ -11,6 +11,17 @@ directories are older than 30 days. Directories whose ownership cannot be proven
 
 The worker root's retained Assessment sources (`assessment-sources`), runs (`assessment-runs`) and published Baselines (`baselines`) have no size budget and no settings. Each Assess, Trial, Apply and Baseline capture removes what it supersedes once its rows commit, and a release that a busy lease or a crash left pending is finished by the next Assess or Trial, and for Baselines also by a runner start; a pending Assessment-row release waits for the project's next Assess, Trial or Apply. A runner start also removes orphan run and source folders. `store prune` repairs anything else.
 
+## Retention
+
+A project's `.motif.toml` sets how many backups of each kind Motif keeps, oldest removed first:
+
+```toml
+[retention]
+backups = 2
+```
+
+The default is 2 and the least is 1. It caps the `pre-upgrade-*` folders in `<project>.motif-backups` (the newest verified one is never removed, and `manual` and pre-restore folders are never touched). The machine store keeps the default. The worker root's runs, sources and Baselines target 5 GiB together; `store prune` reports the bytes kept and sets `userDataOverBudget` when they exceed it, and never refuses on size.
+
 The optional `MOTIF_TRACE=1` JSONL trace rotates at 10 MiB, keeping the current file and one previous file
 with a `.1` suffix. `MOTIF_TRACE_MAX_BYTES` selects another positive limit for each file; an individual line larger
 than the limit is dropped. `MOTIF_TRACE_FILE` selects the path; otherwise the trace uses a per-user file in the

@@ -158,6 +158,12 @@ public sealed record ProjectConfiguration
     /// <summary>The canary size a project that declares none gets.</summary>
     public const int DefaultTrialCanary = 200;
 
+    /// <summary>How many backups of each kind (pre-upgrade, store, restore point) the project keeps, from <c>[retention] backups</c>.</summary>
+    public int RetentionBackups { get; init; } = DefaultRetentionBackups;
+
+    /// <summary>The backup count a project that declares none gets.</summary>
+    public const int DefaultRetentionBackups = 2;
+
     /// <summary>Whether a regression blocks <c>apply</c> (ADR 0020 decision 5). Off by default.</summary>
     public bool GateOnRegression { get; }
 

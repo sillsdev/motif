@@ -64,6 +64,10 @@ public sealed partial class MotifDatabase : IDisposable
         return new MotifDatabase(MotifSqliteStore.OpenExistingReadOnly(path, descriptor), project);
     }
 
+    // A malformed .motif.toml throws, so the store's Retain wrapper keeps every backup and traces why.
+    private static int RetainedBackups(ProjectLocator project) =>
+        new SIL.Motif.Host.Config.ProjectConfigurationReader().Read(project).RetentionBackups;
+
     private static MotifSqliteStoreDescriptor Describe(
         string path, ProjectLocator project, int supportedSchema, Version workerVersion,
         TimeProvider? timeProvider = null)
@@ -97,12 +101,13 @@ public sealed partial class MotifDatabase : IDisposable
             RebuildOlder = supportedSchema == MotifSchema.CurrentSchema,
             CheckBeforeRebuild = old => RefuseOtherProjectOrNewerWorker(old, project, workerVersion),
             CarryAfterRebuild = StoreCarry.Copy,
-            // The old store is moved aside, not deleted; the backup caps keep the last three.
+            // The old store is moved aside, not deleted; the project's [retention] backups setting caps how many stay.
             MoveAside = reason => StoreBackups.MoveAsideHeldExclusively(project, path, reason, timeProvider),
             MoveAsideUnfinished = finished => StoreBackups.HasMoveAsideWithoutReceipt(project, finished, StoreBackups.PreUpgrade),
             CompleteMoveAside = finished => StoreBackups.CompleteMoveAside(project, finished, StoreBackups.PreUpgrade),
             Retain = safety => StoreBackupRetention.Prune(Path.GetDirectoryName(safety.Directory)!, StoreBackups.PreUpgrade,
-                safety.Directory, supportedSchema, storePath: path),
+                safety.Directory, supportedSchema, new StoreBackupRetentionPolicy(RetainedBackups(project),
+                    StoreBackupRetentionPolicy.Default.MaxBytes), path),
             CarriedTables = StoreCarry.KeptTables,
             NoticeName = "project store",
             OnWritableOpen = MotifSchema.EnsureStoreId,

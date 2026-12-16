@@ -28,11 +28,27 @@ namespace SIL.Motif.Worker.Store;
 /// A dry run only: the largest referenced entries with the stores and records that name them, so the pin can be found.
 /// </param>
 /// <param name="Paths">Every file and folder the sweep removed, or in a dry run would remove, sorted.</param>
+/// <param name="MissingProjects">The Known projects whose folder is gone, each with when it was first seen missing and whether this run forgets it.</param>
 public sealed record UserDataSweepResult(int RunsRemoved, int SourcesRemoved, int BaselinesRemoved,
     int ProjectsForgotten, long BytesRemoved, long BytesKept, int UnreadableStores, IReadOnlyList<string> Failures,
     IReadOnlyDictionary<string, int>? Kept = null,
     IReadOnlyList<SweepGroup>? Groups = null, IReadOnlyList<SweepRetained>? Retained = null,
-    IReadOnlyList<string>? Paths = null);
+    IReadOnlyList<string>? Paths = null, IReadOnlyList<MissingProject>? MissingProjects = null);
+
+/// <summary>A Known project whose folder is gone; it blocks every unowned removal until forgotten or its grace ends.</summary>
+/// <param name="Path">The project's <c>.fwdata</c> path.</param>
+/// <param name="FirstMissingUtc">When a sweep first saw the folder missing; null when no applied sweep has yet.</param>
+/// <param name="Forgotten">Whether this run forgets the project (a Plan says it would).</param>
+public sealed record MissingProject(string Path, DateTimeOffset? FirstMissingUtc, bool Forgotten);
+
+/// <summary>Which missing Known projects a run forgets now, without waiting for the grace: all of them, or the named paths.</summary>
+/// <param name="All">Forget every missing project.</param>
+/// <param name="Paths">Forget only the missing projects at these <c>.fwdata</c> paths.</param>
+public sealed record ForgetMissingSelection(bool All, IReadOnlyList<string> Paths)
+{
+    internal bool Matches(string fullFwDataPath) => All ||
+        Paths.Any(path => HostPaths.Comparer.Equals(System.IO.Path.GetFullPath(path), fullFwDataPath));
+}
 
 /// <summary>The entries of one family that share a disposition (<c>removed</c> or <c>kept</c>) and reason.</summary>
 public sealed record SweepGroup(string Family, string Disposition, string Reason, int Count, long Bytes);
@@ -51,6 +67,9 @@ public sealed record UserDataSweepOptions
 
     /// <summary>How long a Known project whose folder is gone stays registered.</summary>
     public TimeSpan ProjectGrace { get; init; } = TimeSpan.FromDays(30);
+
+    /// <summary>The missing projects to forget now; null forgets only those past <see cref="ProjectGrace"/>.</summary>
+    public ForgetMissingSelection? ForgetMissing { get; init; }
 }
 
 /// <summary>
@@ -120,12 +139,12 @@ public sealed class UserDataSweep
     /// <paramref name="minimumAge"/> goes, counting <paramref name="storePath"/> as live. Cancelling stops the sweep.
     /// </summary>
     public static UserDataSweepResult SweepAfterRelease(string root, string storePath, TimeSpan minimumAge,
-        CancellationToken cancellationToken, IReadOnlySet<string>? allowed = null)
+        CancellationToken cancellationToken, IReadOnlySet<string>? allowed = null, ForgetMissingSelection? forget = null)
     {
         try
         {
             using var machine = MachineDatabase.Open(root);
-            return Release(machine, root, storePath, minimumAge, held: null, dryRun: false, allowed).Sweep(cancellationToken);
+            return Release(machine, root, storePath, minimumAge, held: null, dryRun: false, allowed, forget).Sweep(cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -139,11 +158,11 @@ public sealed class UserDataSweep
     /// the caller reads, a private copy that it may change freely. A run or source a live parse is reading is kept as <c>inUse</c>.
     /// </summary>
     public static UserDataSweepResult PreviewAfterRelease(MachineDatabase machine, string root, string storePath,
-        TimeSpan minimumAge, CancellationToken cancellationToken, HeldStore held)
+        TimeSpan minimumAge, CancellationToken cancellationToken, HeldStore held, ForgetMissingSelection? forget = null)
     {
         try
         {
-            return Release(machine, root, storePath, minimumAge, held, dryRun: true, allowed: null).Sweep(cancellationToken);
+            return Release(machine, root, storePath, minimumAge, held, dryRun: true, allowed: null, forget).Sweep(cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -152,8 +171,8 @@ public sealed class UserDataSweep
     }
 
     private static UserDataSweep Release(MachineDatabase machine, string root, string storePath, TimeSpan minimumAge,
-        HeldStore? held, bool dryRun, IReadOnlySet<string>? allowed) =>
-        new(root, new KnownProjectRegistry(machine), options: new UserDataSweepOptions { MinimumAge = minimumAge },
+        HeldStore? held, bool dryRun, IReadOnlySet<string>? allowed, ForgetMissingSelection? forget = null) =>
+        new(root, new KnownProjectRegistry(machine), options: new UserDataSweepOptions { MinimumAge = minimumAge, ForgetMissing = forget },
             alsoLive: [storePath], held: held, dryRun: dryRun, allowed: allowed);
 
     /// <summary>
@@ -368,6 +387,7 @@ public sealed class UserDataSweep
         var liveStores = new Dictionary<string, bool>(PathComparer);
         var forgotten = 0;
         var missingProjects = 0;
+        var missing = new List<MissingProject>();
         foreach (var project in _projects.List())
         {
             var store = Path.ChangeExtension(project.FullFwDataPath, ".motif.db");
@@ -385,7 +405,11 @@ public sealed class UserDataSweep
                 File.WriteAllText(marker, project.FullFwDataPath);
                 File.SetLastWriteTimeUtc(marker, now);
             }
-            if (File.Exists(marker) && now - File.GetLastWriteTimeUtc(marker) >= _options.ProjectGrace)
+            var forgetNow = _options.ForgetMissing?.Matches(project.FullFwDataPath) == true;
+            var pastGrace = File.Exists(marker) && now - File.GetLastWriteTimeUtc(marker) >= _options.ProjectGrace;
+            missing.Add(new MissingProject(project.FullFwDataPath,
+                File.Exists(marker) ? new DateTimeOffset(File.GetLastWriteTimeUtc(marker), TimeSpan.Zero) : null, forgetNow || pastGrace));
+            if (pastGrace || forgetNow)
             {
                 if (_allowed is not null && !_allowed.Contains("known-project:" + project.WorkspaceKey)) continue;
                 if (!_dryRun)
@@ -502,7 +526,8 @@ public sealed class UserDataSweep
             : null;
         return new UserDataSweepResult(counts.GetValueOrDefault("assessment-runs"),
             counts.GetValueOrDefault("assessment-sources"), counts.GetValueOrDefault("baselines"), forgotten,
-            removedBytes, remaining, unreadable, failures, kept, groups, retained, [.. paths.Order(StringComparer.Ordinal)]);
+            removedBytes, remaining, unreadable, failures, kept, groups, retained, [.. paths.Order(StringComparer.Ordinal)],
+            missing);
 
         string KeptReason(Entry entry) => keptBy[entry];
 
