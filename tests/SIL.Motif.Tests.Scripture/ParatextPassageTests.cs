@@ -101,7 +101,7 @@ public sealed class ParatextPassageTests
         var passage = Assert.Single(read.Passages);
         Assert.Equal(["2CO 13:13", "2CO 13:14"], passage.Verses.Select(verse => verse.AnchorReference));
         Assert.Equivalent(ParatextPassages.Read(project.Folder), read.Passages);
-        Assert.Equal(["2CO 13:14#1", "2CO 13:13#1"].Order(), ParatextPassages.Tokenize(passage, Tokeniser).Select(word => word.Anchor).Order());
+        Assert.Equal(["2CO 13:13#1", "2CO 13:14#1"], ParatextPassages.Tokenize(passage, Tokeniser).Select(word => word.Anchor));
         Assert.Equal([("2CO 13:14", NormalizedVerses.VerseNotListed, 5), ("XXA 1:1", NormalizedVerses.BookNotListed, 7)],
             read.Unplaced.OrderBy(text => text.Reference).Select(text => (text.Reference, text.Reason, text.Characters)));
     }
