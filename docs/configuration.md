@@ -55,7 +55,6 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_WRITING_SYSTEM_REPOSITORY_PATH` | operators | Selects the shared writing-system repository folder in place of the one FieldWorks keeps. |
 | `MOTIF_TEST_BUSY_PARSER_REFUSAL_CLEAR_FOR` | tests | A project path whose parser-refusal clear fails as a locked database does. |
 | `MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR` | tests | A project path whose receipt write fails as a locked database does. |
-| `MOTIF_TEST_DISPOSED_IN_APPLY_FOR` | tests | A project path whose cache is disposed in the middle of Apply. |
 | `MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR` | tests | A project path whose Apply fails after its receipt is written. |
 | `MOTIF_TEST_FAIL_BIND_FOR` | tests | A project path whose Apply bind fails. |
 | `MOTIF_TEST_FAIL_CACHE_DISPOSE_FOR` | tests | A project path whose cache disposal fails after Apply. |

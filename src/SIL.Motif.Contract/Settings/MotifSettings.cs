@@ -102,9 +102,6 @@ public static class MotifSettings
     public static readonly Setting TestFailLiveApplyWritingSystemFor = Test("MOTIF_TEST_FAIL_LIVE_APPLY_WRITING_SYSTEM_FOR",
         "A project path whose live Apply fails to load a writing system.");
 
-    public static readonly Setting TestDisposedInApplyFor = Test("MOTIF_TEST_DISPOSED_IN_APPLY_FOR",
-        "A project path whose cache is disposed in the middle of Apply.");
-
     public static readonly Setting TestBusyReceiptWriteFor = Test("MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR",
         "A project path whose receipt write fails as a locked database does.");
 
