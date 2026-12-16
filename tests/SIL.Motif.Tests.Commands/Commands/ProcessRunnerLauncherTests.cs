@@ -28,8 +28,6 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
     [
         RunnerOptions.IdleVariable,
         RunnerOptions.LeaseVariable,
-        MotifSettings.WorkerExecutable.Name,
-        MotifSettings.SuppressKick.Name,
     ];
 
     [Fact]

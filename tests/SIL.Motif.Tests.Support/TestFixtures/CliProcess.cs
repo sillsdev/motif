@@ -63,12 +63,58 @@ public static class CliProcess
         return RunStartedAsync(start);
     }
 
+    /// <summary>
+    /// Makes the start run the CLI under the fault host with the named faults set (for example <c>--no-runner</c> or
+    /// <c>--worker-exe</c> and a path); the product never reads a test switch from its environment.
+    /// </summary>
+    /// <remarks>May be called more than once, before or after the arguments are added.</remarks>
+    public static ProcessStartInfo UnderFaultHost(ProcessStartInfo start, params string[] faults)
+    {
+        if (start.FileName != BuildOutput.FaultHost)
+        {
+            start.FileName = BuildOutput.FaultHost;
+            if (string.IsNullOrEmpty(start.Arguments)) start.ArgumentList.Insert(0, "--");
+            else start.Arguments = "-- " + start.Arguments;
+        }
+
+        if (string.IsNullOrEmpty(start.Arguments))
+        {
+            var at = start.ArgumentList.IndexOf("--");
+            foreach (var fault in faults) start.ArgumentList.Insert(at++, fault);
+        }
+        else
+            start.Arguments = string.Join(' ', faults.Select(fault => '"' + fault + '"')) + ' ' + start.Arguments;
+        return start;
+    }
+
+    /// <summary>
+    /// Makes the runner this CLI start also run under the fault host with the named faults; the CLI runs under it too, as
+    /// the faults reach the runner through the fault host's own variable and not through the product's environment.
+    /// </summary>
+    public static ProcessStartInfo RunnerUnderFaultHost(ProcessStartInfo start, params string[] faults)
+    {
+        start.Environment[FaultHostWorkerFaultsVariable] = string.Join('\n', faults);
+        return UnderFaultHost(start, "--worker-exe", BuildOutput.FaultHost);
+    }
+
+    private const string FaultHostWorkerFaultsVariable = "FAULT_HOST_WORKER_FAULTS";
+
     /// <summary>Runs the CLI without the detached background runner a successful verb would kick.</summary>
     public static Task<CliProcessResult> RunWithoutRunnerAsync(
         string workerRoot, string? parserPath, bool developerCommands, params string[] arguments)
     {
         var start = CreateStartInfo(workerRoot, parserPath, developerCommands, arguments);
-        start.Environment[MotifSettings.SuppressKick] = "1";
+        UnderFaultHost(start, "--no-runner");
+        return RunStartedAsync(start);
+    }
+
+    /// <summary>Runs the CLI with extra environment variables set and without the detached background runner.</summary>
+    public static Task<CliProcessResult> RunWithoutRunnerAsync(
+        string workerRoot, IReadOnlyDictionary<string, string> environment, params string[] arguments)
+    {
+        var start = CreateStartInfo(workerRoot, null, false, arguments);
+        foreach (var (name, value) in environment) start.Environment[name] = value;
+        UnderFaultHost(start, "--no-runner");
         return RunStartedAsync(start);
     }
 
@@ -91,9 +137,9 @@ public static class CliProcess
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         start.Environment[MotifSettings.WorkerRoot] = runner.Root;
-        start.Environment[MotifSettings.WorkerExecutable] = runner.WorkerExecutable;
         start.Environment[PanGlossExecutable.PathVariable] = runner.ParserPath;
         start.Environment[RunnerOptions.NamespaceVariable] = runner.OwnerNamespace;
+        if (runner.WorkerExecutable is { } worker && worker != BuildOutput.Worker) UnderFaultHost(start, "--worker-exe", worker);
         start.Environment[RunnerOptions.IdleVariable] = "1";
         start.Environment.Remove(MotifSettings.DeveloperCommands);
         start.Environment.Remove(CommandSurfacePolicy.AutonomousEnvironmentVariable);

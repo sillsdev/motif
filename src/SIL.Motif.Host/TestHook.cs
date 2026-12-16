@@ -9,11 +9,11 @@ namespace SIL.Motif.Host;
 /// there: a stale hook from one class fired in another and reopened a project whose scratch copy was already gone
 /// (sillsdev/motif#800). <see cref="Set"/> returns the scope that puts the previous value back, so no hook outlives its test.
 /// </remarks>
-internal sealed class TestHook<T> where T : class
+internal sealed class TestHook<T>
 {
     private readonly AsyncLocal<T?> _value = new();
 
-    /// <summary>The hook in force for this async flow, or <see langword="null"/>.</summary>
+    /// <summary>The hook in force for this async flow, or <see langword="default"/> when none is.</summary>
     internal T? Value => _value.Value;
 
     /// <summary>Puts <paramref name="value"/> in force until the returned scope is disposed, which restores the previous value.</summary>

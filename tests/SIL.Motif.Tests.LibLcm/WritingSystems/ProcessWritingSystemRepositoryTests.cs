@@ -416,7 +416,7 @@ public sealed class ProcessWritingSystemRepositoryTests
             start.UseShellExecute = false;
             start.CreateNoWindow = true;
             start.Environment[MotifSettings.WorkerRoot] = childWorkerRoot;
-            start.Environment[MotifSettings.SuppressKick] = "1";
+            CliProcess.UnderFaultHost(start, "--no-runner");
             start.ArgumentList.Add("open");
             start.ArgumentList.Add(fwDataPath);
             start.ArgumentList.Add("--json");

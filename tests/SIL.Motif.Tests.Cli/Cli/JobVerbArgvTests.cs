@@ -422,10 +422,11 @@ public sealed class JobVerbArgvTests : IDisposable
         start.CreateNoWindow = true;
         // This suite asserts on the queue with nothing claiming it; a real kicked runner would race it.
         start.Environment[MotifSettings.WorkerRoot] = _root;
-        start.Environment[MotifSettings.SuppressKick] = "1";
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         if (cleanupBudget is { } budget)
-            start.Environment[JobWait.CleanupBudgetVariable] = ((int)budget.TotalMilliseconds).ToString();
+            CliProcess.UnderFaultHost(start, "--no-runner", "--cleanup-ms", ((int)budget.TotalMilliseconds).ToString());
+        else
+            CliProcess.UnderFaultHost(start, "--no-runner");
         return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 

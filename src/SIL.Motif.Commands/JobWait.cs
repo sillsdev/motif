@@ -14,11 +14,8 @@ namespace SIL.Motif.Commands;
 /// <summary>Waits asynchronously for one durable job and requests cancellation when the wait is cancelled.</summary>
 public static class JobWait
 {
-    /// <summary>Test-only: milliseconds a terminal wait allows for cleanup, in place of eight seconds.</summary>
-    public const string CleanupBudgetVariable = "MOTIF_TEST_TERMINAL_CLEANUP_MS";
-
-    private static readonly TimeSpan TerminalCleanupBudget =
-        int.TryParse(AmbientEnvironment.Get(CleanupBudgetVariable), out var milliseconds) && milliseconds > 0
+    private static TimeSpan TerminalCleanupBudget =>
+        TestPoints.TerminalCleanupMilliseconds.Value is > 0 and var milliseconds
             ? TimeSpan.FromMilliseconds(milliseconds) : TimeSpan.FromSeconds(8);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
 
@@ -145,9 +142,10 @@ public static class JobWait
         CancellationToken caller, TimeSpan timeout, Action? wakeRunner, TimeSpan rewake, bool wakeImmediately,
         Action<string>? reportStall, TimeSpan stallAfter)
     {
+        var cleanupBudget = TerminalCleanupBudget;
         var started = Stopwatch.StartNew();
         var startedTimestamp = Stopwatch.GetTimestamp();
-        var overall = timeout + TerminalCleanupBudget;
+        var overall = timeout + cleanupBudget;
         long EndAt(TimeSpan elapsed) => startedTimestamp + (long)(elapsed.TotalSeconds * Stopwatch.Frequency);
         var cutoff = EndAt(overall);
         using var deadline = new CancellationTokenSource(overall);
@@ -155,10 +153,10 @@ public static class JobWait
         {
             var remaining = overall - started.Elapsed;
             if (remaining <= TimeSpan.Zero) deadline.Cancel();
-            else if (remaining > TerminalCleanupBudget)
+            else if (remaining > cleanupBudget)
             {
-                Volatile.Write(ref cutoff, EndAt(started.Elapsed + TerminalCleanupBudget));
-                deadline.CancelAfter(TerminalCleanupBudget);
+                Volatile.Write(ref cutoff, EndAt(started.Elapsed + cleanupBudget));
+                deadline.CancelAfter(cleanupBudget);
             }
         });
         using var normalWait = CancellationTokenSource.CreateLinkedTokenSource(caller, deadline.Token);

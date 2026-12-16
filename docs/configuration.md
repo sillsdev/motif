@@ -63,9 +63,6 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_TEST_HOLD_APPLY_LEASE_FOR` | tests | A project path whose Apply holds the lease forever, so a test can kill it. |
 | `MOTIF_TEST_HOLD_PROJECT_FILE_FOR` | tests | A project file path whose every open fails as a file another process holds does. |
 | `MOTIF_TEST_SLDR_CACHE_PATH` | tests | Points a process's SLDR cache at a private folder instead of the machine-wide one. |
-| `MOTIF_TEST_SOURCE_INDEX_READ_MARKER` | tests | A marker file path that holds the source-index read open until the test releases it. |
-| `MOTIF_TEST_SUPPRESS_KICK` | tests | Starts no background runner after a command; a test that starts and manages its own runner sets it. |
-| `MOTIF_TEST_WORKER_EXE` | tests | The runner executable to start in place of the one beside the CLI. |
 <!-- motif-settings:end -->
 
 ## The corpus is a Source

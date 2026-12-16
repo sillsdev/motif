@@ -11,4 +11,5 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("SIL.Motif.Tests.Support")]
 [assembly: InternalsVisibleTo("SIL.Motif.Worker.Runtime")]
 [assembly: InternalsVisibleTo("invocation-writer")]
+[assembly: InternalsVisibleTo("fault-host")]
 [assembly: InternalsVisibleTo("SIL.Motif.Tests.Mcp")]

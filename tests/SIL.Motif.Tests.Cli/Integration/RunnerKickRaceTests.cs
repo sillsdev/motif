@@ -125,7 +125,6 @@ public sealed class RunnerKickRaceTests : IDisposable
 
         var options = new JobRunnerLaunchOptions(_root, null) { OwnerNamespace = _ownerNamespace, WorkerExecutable = worker };
         var start = CliProcess.Start(options, "baseline", "capture", "--project", project);
-        start.Environment.Remove(MotifSettings.SuppressKick);
         var run = await TestChildren.RunAsync(start, CliBound);
         Assert.True(run.ExitCode == 0, run.Error);
 
@@ -169,7 +168,6 @@ public sealed class RunnerKickRaceTests : IDisposable
         var options = new JobRunnerLaunchOptions(_root, null) { OwnerNamespace = _ownerNamespace };
         var start = CliProcess.Start(options, "baseline", "capture", "--project", project);
         start.Environment[RunnerOptions.IdleVariable] = "2";
-        start.Environment.Remove(MotifSettings.SuppressKick);
         return await TestChildren.RunAsync(start, CliBound);
     }
 

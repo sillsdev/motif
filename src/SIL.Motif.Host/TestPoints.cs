@@ -11,4 +11,16 @@ internal static class TestPoints
 
     /// <summary>The store whose metadata read fails as a storage outage does.</summary>
     internal static readonly TestHook<string> StorageUnavailable = new();
+
+    /// <summary>When true, a command starts no background runner, for a test that starts and manages its own.</summary>
+    internal static readonly TestHook<bool> SuppressKick = new();
+
+    /// <summary>The runner executable to start in place of the one beside the CLI.</summary>
+    internal static readonly TestHook<string> WorkerExecutable = new();
+
+    /// <summary>Milliseconds a terminal wait allows for cleanup in place of eight seconds; zero means the default.</summary>
+    internal static readonly TestHook<int> TerminalCleanupMilliseconds = new();
+
+    /// <summary>A marker file path that holds the source-index read open until the test creates its .release file.</summary>
+    internal static readonly TestHook<string> SourceIndexReadMarker = new();
 }

@@ -1,0 +1,67 @@
+using SIL.Motif.Host;
+using SIL.Motif.Host.Output;
+
+namespace SIL.Motif.FaultHost;
+
+/// <summary>
+/// Runs the Motif CLI, or the background runner, in this process with the named test faults set, so a child-process
+/// test reaches a fault point without the product reading a test switch from its environment.
+/// </summary>
+/// <remarks>
+/// As the CLI: <c>fault-host [--no-runner] [--worker-exe path] [--cleanup-ms n] [--source-index-read-marker path] -- cli arguments</c>.
+/// As the runner the CLI starts (its <c>--worker-exe</c> names this program): the same faults, one per line, in
+/// <see cref="WorkerFaultsVariable"/>, which only this program reads; the arguments are the runner's own.
+/// </remarks>
+internal static class Program
+{
+    internal const string WorkerFaultsVariable = "FAULT_HOST_WORKER_FAULTS";
+
+    private static int Main(string[] args)
+    {
+        var separator = Array.IndexOf(args, "--");
+        var workerFaults = Environment.GetEnvironmentVariable(WorkerFaultsVariable);
+        var asWorker = separator < 0 && !string.IsNullOrEmpty(workerFaults);
+        var faults = asWorker ? workerFaults!.Split('\n') : separator < 0 ? args : args[..separator];
+        var scopes = new List<IDisposable>();
+        try
+        {
+            for (var index = 0; index < faults.Length; index++)
+            {
+                switch (faults[index])
+                {
+                    case "--no-runner":
+                        scopes.Add(TestPoints.SuppressKick.Set(true));
+                        break;
+                    case "--worker-exe":
+                        scopes.Add(TestPoints.WorkerExecutable.Set(Value(faults, ref index)));
+                        break;
+                    case "--cleanup-ms":
+                        scopes.Add(TestPoints.TerminalCleanupMilliseconds.Set(int.Parse(Value(faults, ref index))));
+                        break;
+                    case "--source-index-read-marker":
+                        scopes.Add(TestPoints.SourceIndexReadMarker.Set(Value(faults, ref index)));
+                        break;
+                    default:
+                        InvocationOutput.Notice(NoticeKinds.Error, "fault-host: unknown fault '" + faults[index] + "'.");
+                        return 64;
+                }
+            }
+
+            if (asWorker) return SIL.Motif.Worker.Program.Main(args).GetAwaiter().GetResult();
+            if (separator < 0)
+            {
+                InvocationOutput.Notice(NoticeKinds.Error, "fault-host: the CLI arguments must follow a '--'.");
+                return 64;
+            }
+
+            return SIL.Motif.Cli.Program.Main(args[(separator + 1)..]);
+        }
+        finally
+        {
+            foreach (var scope in scopes) scope.Dispose();
+        }
+    }
+
+    private static string Value(string[] faults, ref int index) =>
+        ++index < faults.Length ? faults[index] : throw new ArgumentException("fault-host: '" + faults[index - 1] + "' needs a value.");
+}

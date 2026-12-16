@@ -43,20 +43,20 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
 
     /// <summary>
     /// The launcher a process's environment selects: <see cref="JobRunnerLaunchOptions.FromEnvironment"/>,
-    /// or one that starts nothing when <see cref="MotifSettings.SuppressKick"/> is set.
+    /// or one that starts nothing when a test has suppressed the kick.
     /// </summary>
     public static IJobRunnerLauncher FromEnvironment()
     {
         var options = JobRunnerLaunchOptions.FromEnvironment();
-        return string.IsNullOrEmpty(MotifSettings.Text(MotifSettings.SuppressKick))
-            ? new ProcessRunnerLauncher(options)
-            : new NoRunnerLauncher(options);
+        return TestPoints.SuppressKick.Value
+            ? new NoRunnerLauncher(options)
+            : new ProcessRunnerLauncher(options);
     }
 
-    /// <summary>The runner executable <see cref="MotifSettings.WorkerExecutable"/> names, or <see langword="null"/>.</summary>
-    public static string? ConfiguredExecutable()
+    /// <summary>The runner executable a test has named, or <see langword="null"/>.</summary>
+    internal static string? ConfiguredExecutable()
     {
-        var configured = MotifSettings.Text(MotifSettings.WorkerExecutable);
+        var configured = TestPoints.WorkerExecutable.Value;
         return string.IsNullOrWhiteSpace(configured) ? null : configured;
     }
 

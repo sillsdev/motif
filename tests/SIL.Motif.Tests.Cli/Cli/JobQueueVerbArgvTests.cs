@@ -457,7 +457,7 @@ public sealed class JobQueueVerbArgvTests : IDisposable
     {
         var start = CliProcess.NewStart();
         start.Environment[MotifSettings.WorkerRoot] = _root;
-        start.Environment[MotifSettings.SuppressKick] = "1";
+        CliProcess.UnderFaultHost(start, "--no-runner");
         var result = CliInProcess.RunCommandLine(start, arguments);
         return new CliProcessResult(result.ExitCode, result.Output, result.Error);
     }

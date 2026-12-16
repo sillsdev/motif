@@ -18,6 +18,10 @@ internal static class BuildOutput
     /// <summary>The command-line front end, which most of this suite drives argv-first.</summary>
     internal static string Cli { get; } = InProductDirectory("motif");
 
+    /// <summary>Runs the CLI in its own process with named test faults set; see <see cref="CliProcess.UnderFaultHost"/>.</summary>
+    internal static string FaultHost { get; } = Path.Combine(AppContext.BaseDirectory, "fault-host",
+        HostPlatform.IsWindows ? "fault-host.exe" : "fault-host");
+
     /// <summary>The background job runner, started directly by the integration suites.</summary>
     internal static string Worker { get; } = InProductDirectory("SIL.Motif.Worker");
 

@@ -145,7 +145,6 @@ public sealed class RewriteRuleSampleTrialTests(ITestOutputHelper output)
                 PanGlossExecutable.TryLocate(), true,
                 "trial", "--pending", "--project", projectPath, "--words", string.Join(',', words),
                 "--wait", "--wait-timeout-ms", trialWaitMs, "--before-correctness", beforeCorrectnessId, "--json");
-            trialStart.Environment[MotifSettings.WorkerExecutable] = BuildOutput.Worker;
             trialStart.Environment[RunnerOptions.NamespaceVariable] = Guid.NewGuid().ToString("N");
             trialStart.Environment[RunnerOptions.IdleVariable] = "1";
             var trial = await CliProcess.RunAsync(trialStart);

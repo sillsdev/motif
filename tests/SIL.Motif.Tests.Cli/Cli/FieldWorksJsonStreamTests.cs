@@ -56,7 +56,7 @@ public sealed class FieldWorksJsonStreamTests(PristineProjectFixture pristine)
     private static Task<(int ExitCode, string Output, string Error)> ApplyAllPendingJson(string path, string root)
     {
         var apply = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path, "--json");
-        apply.Environment[MotifSettings.SuppressKick] = "1";
+        CliProcess.UnderFaultHost(apply, "--no-runner");
         return CliProcess.RunAsync(apply);
     }
 
