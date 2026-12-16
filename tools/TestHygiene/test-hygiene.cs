@@ -309,8 +309,6 @@ internal static class TestHygiene
             "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
         new("tests/SIL.Motif.Tests.Commands/PanGloss/ServeRequestRecordTests.cs", "watch.Elapsed < Wait.Scaled(TimeSpan.FromSeconds(5))",
             "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
-        new("tests/SIL.Motif.Tests.Commands/PanGloss/WarmPanGlossPoolTests.cs", "clock.Elapsed < TimeSpan.FromSeconds(20)",
-            "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
         new("tests/SIL.Motif.Tests.Worker/Worker/StoreFileIdentityTests.cs", "started.Elapsed < Wait.Scaled(TimeSpan.FromSeconds(10))",
             "bounds a hang, not speed: the limit is far above the real time, so only a stuck wait fails it"),
         new("tests/SIL.Motif.Tests.Worker/Worker/ClaimedJobTests.cs", "timer.Elapsed + TimeSpan.FromSeconds(1)",

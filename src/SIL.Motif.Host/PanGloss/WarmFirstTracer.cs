@@ -18,7 +18,7 @@ public interface IWarmPanGlossTracer : IPanGlossTracer
 /// Fatal probe outcomes remain failures. The reply is the same
 /// document and exit code the cold <c>parse</c> produces, so both are read by <see cref="PanGlossTracer"/>'s own
 /// interpretation. <paramref name="parserWorkLimit"/> is the cap the cold tracer passes as <c>--work-cap</c>; the resident
-/// parser starts with the same cap and is a different session from one started with another.
+/// parser gets the same cap with each request.
 /// </summary>
 public sealed class WarmFirstTracer(WarmPanGlossPool pool, IPanGlossTracer cold, PanGlossInvoker? ownedInvoker = null,
     ParserWorkLimit? parserWorkLimit = null)

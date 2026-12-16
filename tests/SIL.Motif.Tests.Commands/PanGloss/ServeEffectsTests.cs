@@ -211,6 +211,5 @@ public sealed class ServeEffectsTests : IDisposable
         return (grammar, directory);
     }
 
-    private static WarmPanGlossPool Pool(string executable) => new(executable,
-        new MachinePanGlossQueue(["Local\\MotifEffectsTests-" + Guid.NewGuid().ToString("N") + "-0"]), ownsQueue: true);
+    private static WarmPanGlossPool Pool(string executable) => new(executable);
 }

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using Xunit.Abstractions;
@@ -27,15 +28,13 @@ public sealed class ServeRequestRecordTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    private WarmPanGlossPool Pool(WarmPanGlossOptions? options = null) => new(FakeParser.ExecutablePath,
-        new MachinePanGlossQueue(["Local\\MotifServeRec-" + Guid.NewGuid().ToString("N") + "-0", "Local\\MotifServeRec-" + Guid.NewGuid().ToString("N") + "-1"]),
-        ownsQueue: true, options);
+    private WarmPanGlossPool Pool() => new(FakeParser.ExecutablePath);
 
     private string Grammar(object? extra = null)
     {
         var grammar = Path.Combine(_root, "p.fwdata");
         File.WriteAllText(grammar, "the fake parser never reads this.");
-        var values = new Dictionary<string, object?> { ["ServeStartLog"] = Path.Combine(_root, "starts.log") };
+        var values = new Dictionary<string, object?> { ["ServeStartLog"] = Path.Combine(_root, "starts.log"), ["ServeRequestLog"] = Path.Combine(_root, "requests.log") };
         if (extra is not null)
             foreach (var property in extra.GetType().GetProperties()) values[property.Name] = property.GetValue(extra);
         FakeParser.Behave(_root, values);
@@ -83,12 +82,18 @@ public sealed class ServeRequestRecordTests : IDisposable
     public async Task ATimedOutRequestIsRecordedAsTimedOutWithDeadline()
     {
         using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
         var grammar = Grammar();
-        using var pool = Pool(new WarmPanGlossOptions { ParseTimeout = TimeSpan.FromMilliseconds(500) });
+        using var pool = Pool();
         using (PanGlossInvocationStore.BeginScope("job-8"))
         {
             await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
-            await pool.TryWordAsync(grammar, "t1", grammar, "hang", true, CancellationToken.None);
+            var hung = pool.TryWordAsync(grammar, "t1", grammar, "hang", true, CancellationToken.None);
+            await Wait.UntilAsync(() => File.ReadAllLines(Path.Combine(_root, "requests.log")).Contains("hang"),
+                "Timed out waiting for the hanging word to reach the parser");
+            lane.Advance(WarmPanGlossPool.HangStop);
+            await hung.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60)));
         }
         PanGlossServeRequestWriter.Flush();
         var stuck = PanGlossInvocationStore.Read("job-8", 0, null)!.Items.First(r => r.Subcommand == "serve-request");
