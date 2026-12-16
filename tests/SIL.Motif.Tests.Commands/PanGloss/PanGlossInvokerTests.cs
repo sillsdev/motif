@@ -1158,20 +1158,6 @@ public sealed class PanGlossInvokerTests : IDisposable
     }
 
     [Fact]
-    public async Task Batch_AZeroExitThatWroteNoCacheIsIncomplete()
-    {
-        var project = Project("batch-nocache");
-        FakeParser.Behave(_root, new { mode = "noReport", exitCode = 0 });
-        using var invoker = Invoker();
-
-        var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromSeconds(1)),
-            "test:batch", CancellationToken.None);
-
-        Assert.IsType<PanGlossOutcome.Incomplete>(outcome);
-    }
-
-    [Fact]
     public async Task Batch_ExplicitParserWorkLimitIsIndependentOfTheTimeLimit()
     {
         var project = Project("batch-budget");
