@@ -227,7 +227,7 @@ public sealed partial class RecordChangeSetLowerer
                         sense.Guid is { } senseGuid ? CanonicalId.FromGuid(senseGuid) : Id("create:sense"));
                     var intent = new AuthorLexicalEntryIntent(formText, formWs, CanonicalId.FromGuid(morph), gloss.Value.Value.Text, gloss.Value.Key,
                         msaIntent, null, inflectionClasses.Count == 0 ? null : inflectionClasses, environments.Count == 0 ? null : environments);
-                    created.AddRange(AuthorLexicalEntryComposer.Build(cache, intent, ids, Mint));
+                    using (DuplicateEntryGuard.BeginProjectOnly()) created.AddRange(AuthorLexicalEntryComposer.Build(cache, intent, ids, Mint));
                     var glossWs = gloss.Value.Key;
                     required.UnionWith([senseIndex, msaIndex]);
                     consumed[senseIndex] = (ids.Sense!.Value, (key, item) => key == "morpho-syntax-analysis" || key == "gloss" && item == glossWs);

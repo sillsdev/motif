@@ -90,6 +90,8 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
             var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
             var stem = new { form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
                 gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
+            var other = new { stem.form, stem.formWs, stem.morphType, gloss = "eat more", stem.analysisWs, stem.msa };
+            var third = new { stem.form, stem.formWs, stem.morphType, gloss = "eat most", stem.analysisWs, stem.msa };
             Assert.True(ProposalCommands.New(new(path, Version, "lane", "Synthetic lane")).Succeeded);
             var first = ProposalCommands.ComposeBatch(new(path, Version, "lane", JsonSerializer.Serialize(new
             {
@@ -97,7 +99,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
                 {
                     new { verb = "compose-author-exception-feature", intent = new { name = "Loan stem", ws } },
                     new { verb = "compose-author-lexical-entry", intent = stem },
-                    new { verb = "compose-author-lexical-entry", intent = stem },
+                    new { verb = "compose-author-lexical-entry", intent = other },
                     new { verb = "compose-add-sense", intent = new { entry, gloss = "another", analysisWs = ws } },
                     new { verb = "compose-author-alternate-form", intent = new { entry, form = "kauni", formWs = vernacular,
                         morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value } },
@@ -106,7 +108,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
                 },
             })));
             Assert.True(first.Succeeded, first.Refusal?.Message);
-            var second = Compose(path, "lane", "compose-author-lexical-entry", stem);
+            var second = Compose(path, "lane", "compose-author-lexical-entry", third);
             Assert.True(second.Succeeded, second.Refusal?.Message);
             var operations = Envelopes(path, "lane");
             Assert.Equal(operations.Count, operations.Select(operation => operation.OperationId).Distinct().Count());
@@ -137,7 +139,8 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         foreach (var name in new[] { "first", "again" })
         {
             Assert.True(ProposalCommands.New(new(path, Version, name, "Synthetic")).Succeeded);
-            var composed = Compose(path, name, "compose-author-lexical-entry", stem);
+            var homograph = new { stem.form, stem.formWs, stem.morphType, gloss = $"eat {name}", stem.analysisWs, stem.msa };
+            var composed = Compose(path, name, "compose-author-lexical-entry", homograph);
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
             var proposal = LoadProposal(path, name);
             created.Add(proposal.Operations.First(operation => operation.Kind == "lexical/lexDb/createEntries").EntityId!.Value);

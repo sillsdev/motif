@@ -48,7 +48,8 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         if (record is { } made) { renamed[root] = made; document.Data.Guid = made; }
         var text = RecordFileWriter.Write(document, schema.Schema);
         foreach (var pair in renamed) text = text.Replace(pair.Key.ToString("D"), pair.Value.ToString("D"), StringComparison.OrdinalIgnoreCase);
-        return text;
+        // A new entry that repeated the fixture's gloss would be refused as a duplicate.
+        return text.Replace("zzgloss", "zzglossnew", StringComparison.Ordinal).Replace("zzcompgloss", "zzcompglossnew", StringComparison.Ordinal);
     }
 
     /// <summary>A saved project with one entry, and a file that would create a second entry like it.</summary>

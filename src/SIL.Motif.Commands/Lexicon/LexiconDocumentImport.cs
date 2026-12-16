@@ -89,6 +89,7 @@ public static class LexiconDocumentImport
                     changed = true;
                     throw new InvalidOperationException("The project changed since the preview.");
                 }
+                using var duplicateScope = DuplicateEntryGuard.BeginProjectOnly();
                 return again.Entries.SelectMany(entry => AuthorLexicalEntryComposer.Build(cache, entry.Intent,
                     new NewEntryIds(CanonicalId.FromGuid(entry.Guid), CanonicalId.Mint(), CanonicalId.Mint(), CanonicalId.Mint()),
                     () => CanonicalId.Mint())).ToList();
