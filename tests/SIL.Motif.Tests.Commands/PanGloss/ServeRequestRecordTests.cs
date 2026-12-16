@@ -90,7 +90,7 @@ public sealed class ServeRequestRecordTests : IDisposable
         {
             await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
             var hung = pool.TryWordAsync(grammar, "t1", grammar, "hang", true, CancellationToken.None);
-            await Wait.UntilAsync(() => File.ReadAllLines(Path.Combine(_root, "requests.log")).Contains("hang"),
+            await Wait.UntilAsync(() => SharedLog.ReadLines(Path.Combine(_root, "requests.log")).Contains("hang"),
                 "Timed out waiting for the hanging word to reach the parser");
             lane.Advance(WarmPanGlossPool.HangStop);
             await hung.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60)));

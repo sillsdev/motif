@@ -54,6 +54,14 @@ internal static class Program
     internal const string ServeEffectsSentinel = "_fake-pangloss-serve-effects";
 
     /// <summary>Beside a recording copy, one word per trace request a resident serve answered.</summary>
+    // Open for one record with ReadWrite sharing, so a test reading the log meanwhile is not denied on Windows.
+    private static void AppendLine(string path, string line)
+    {
+        using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+        var bytes = new UTF8Encoding(false).GetBytes(line + "\n");
+        stream.Write(bytes, 0, bytes.Length);
+    }
+
     internal const string ServeTraceRequestsFileName = "_pangloss-serve-trace-requests.log";
 
     /// <summary>One <c>--stored-analyses</c> value per grammar-health run, for a copy that carries the sentinel.</summary>
@@ -669,7 +677,7 @@ internal static class Program
     private static string AnswerGenerate(JsonElement request, string line, Behaviour behaviour)
     {
         var id = request.GetProperty("id").GetString();
-        if (behaviour.ServeGenerateLog is { } log) File.AppendAllText(log, line + "\n");
+        if (behaviour.ServeGenerateLog is { } log) AppendLine(log, line);
         var root = request.TryGetProperty("request", out var body) && body.TryGetProperty("root", out var r) &&
             r.TryGetProperty("entryGuid", out var guid) ? guid.GetString() : null;
         JsonElement? reply = root is not null && behaviour.ServeGenerateByRoot?.TryGetValue(root, out var chosen) == true
@@ -690,7 +698,7 @@ internal static class Program
     private static string AnswerEffects(JsonElement request, string line, Behaviour behaviour)
     {
         var id = request.GetProperty("id").GetString();
-        if (behaviour.ServeEffectsLog is { } log) File.AppendAllText(log, line + "\n");
+        if (behaviour.ServeEffectsLog is { } log) AppendLine(log, line);
         if (behaviour.ServeEffects is not { ValueKind: JsonValueKind.Object } recorded)
             return JsonSerializer.Serialize(new { id, type = "error", code = "unknown_morpheme", message = "the fake has no answer for this morpheme" });
         var node = System.Text.Json.Nodes.JsonNode.Parse(recorded.GetRawText())!.AsObject();
@@ -714,8 +722,8 @@ internal static class Program
         var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         var output = new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true, NewLine = "\n" };
         if (behaviour.ServeStartLog is { } startLog)
-            File.AppendAllText(startLog, Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + "\n");
-        if (behaviour.ServeArgvLog is { } argvLog) File.AppendAllText(argvLog, JsonSerializer.Serialize(args) + "\n");
+            AppendLine(startLog, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+        if (behaviour.ServeArgvLog is { } argvLog) AppendLine(argvLog, JsonSerializer.Serialize(args));
         if (behaviour.ServeLoadDelayMs > 0) Thread.Sleep(behaviour.ServeLoadDelayMs);
         if (behaviour.ServeFatalCode is { } fatalCode)
         {
@@ -760,8 +768,8 @@ internal static class Program
                 continue;
             }
             var word = request.RootElement.GetProperty("word").GetString() ?? string.Empty;
-            if (behaviour.ServeParseLog is { } parseLog) File.AppendAllText(parseLog, line + "\n");
-            if (behaviour.ServeRequestLog is { } requestLog) File.AppendAllText(requestLog, word + "\n");
+            if (behaviour.ServeParseLog is { } parseLog) AppendLine(parseLog, line);
+            if (behaviour.ServeRequestLog is { } requestLog) AppendLine(requestLog, word);
             if (File.Exists(Path.Combine(AppContext.BaseDirectory, RecordInvocationsSentinel)))
                 File.AppendAllText(Path.Combine(AppContext.BaseDirectory, ServeTraceRequestsFileName), word + "\n");
             if (word == "hang") Thread.Sleep(Timeout.Infinite);

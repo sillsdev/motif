@@ -56,7 +56,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         FakeParser.Behave(Path.GetDirectoryName(grammar)!, values);
     }
 
-    private static string[] Lines(string path) => File.Exists(path) ? File.ReadAllLines(path) : [];
+    private static string[] Lines(string path) => SharedLog.ReadLines(path);
 
     private static bool Alive(int pid)
     {
