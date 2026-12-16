@@ -230,7 +230,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         Assert.False(Alive(pid), "Evict completed while the closing parser was still running.");
     }
 
-    // Runs a blocking call on another thread only once released, as the real lane does, so a test can hold a close open.
+    // Runs a blocking call only once released, as the real lane does on its own thread.
     private sealed class DeferredBlockLane(SteppedLane inner) : ITimingLane, IDisposable
     {
         private readonly ManualResetEventSlim _released = new(false);
