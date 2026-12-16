@@ -505,4 +505,14 @@ public sealed class MorphSeqQueryTests : IDisposable
         Assert.Equal(RefusalCodes.QueryReadingsNeedsProject, refused.Code);
         Assert.Contains("could not be read", refused.Message);
     }
+
+    [Fact]
+    public void ComparingTwoStatesNamesTheAtSideByItsOwnLexiconAndNeverByTheVsSides()
+    {
+        var at = ProjectFile("at.fwdata", "at");
+        var vs = ProjectFile("vs.fwdata", "vs");
+        var outcome = RunReading(new CorpusFormsRequest(Corpus(), null, GrammarPath: at, ProjectPath: ProjectFile("live.fwdata", "live"), BaselineGrammarPath: vs) { WithMorphSeq = true });
+        Assert.Equal(["plai/at0 + n/at1"], Assert.Single(outcome.Value!.Rows, row => row.Form == "plain").MorphSeq);
+        Assert.DoesNotContain(outcome.Value.Rows, row => row.MorphSeq?.Any(seq => seq.Contains("vs") || seq.Contains("live")) == true);
+    }
 }
