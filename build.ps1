@@ -380,6 +380,10 @@ try {
     }
 }
 catch {
+    if ($_.Exception.Message -like 'PanGloss download failed*') {
+        Write-Host $_.Exception.Message -ForegroundColor Red
+        Exit-Run 1
+    }
     Write-Host "PanGloss was not staged beside the product: $($_.Exception.Message)" -ForegroundColor Yellow
     Write-Host 'The window and CLI from this build need MOTIF_PANGLOSS_EXE until it is.' -ForegroundColor Yellow
 }
