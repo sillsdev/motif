@@ -103,10 +103,8 @@ public static class MemoryBudget
         }
         _ledger = new MemoryBudgetLedger(setting ?? MemoryBudgetLedger.DefaultBudgetBytes);
         _applier(_ledger.LimitBytes);
-        // The runtime reports the limit of the last collection, so one is forced or a fresh process reports the old limit.
-        GC.Collect(0, GCCollectionMode.Forced, true);
         if (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes is var reported && reported > _ledger.LimitBytes)
-            _warn($"The runtime reports {reported >> 20} MB available after the budget was set to {_ledger.LimitBytes >> 20} MB, so this system does not enforce the memory budget.");
+            _startupNotice = $"The runtime reports {reported >> 20} MB available after the budget was set to {_ledger.LimitBytes >> 20} MB, so this system does not enforce the memory budget.";
         CurrentFlow.Value = new Flow(command);
         ObserveOutOfMemory();
         return null;
@@ -126,12 +124,21 @@ public static class MemoryBudget
         };
     }
 
+    private static string? _startupNotice;
+
+    /// <summary>Raises the warning found at start-up, once, inside the invocation that is open now, so a <c>--json</c> call carries it in its envelope instead of ahead of it.</summary>
+    public static void ReportStartup()
+    {
+        if (Interlocked.Exchange(ref _startupNotice, null) is { } text) _warn(text);
+    }
+
     /// <summary>The budget now, in bytes.</summary>
     public static long LimitBytes => _ledger.LimitBytes;
 
     /// <summary>Names the command this flow runs, so a refusal can say which one went over; also the point where a limit that could not be lowered is tried again.</summary>
     public static IDisposable Command(string command)
     {
+        ReportStartup();
         RetryPendingLower();
         var previous = CurrentFlow.Value;
         CurrentFlow.Value = new Flow(command);

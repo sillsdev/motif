@@ -129,6 +129,7 @@ internal static int Run(
     if (Array.IndexOf(args, "--json") < 0)
     {
         using var text = InvocationOutput.Begin(OutputText.Displaying(error), NoticeMode.Text);
+        MemoryBudget.ReportStartup();
         return RunCore(args, output, error, environment, startRunner, assess, null);
     }
     // A --json call holds both streams until the end so its notices can join the one envelope it writes.
@@ -137,6 +138,7 @@ internal static int Run(
     var named = new NamedProject();
     IReadOnlyList<InvocationNotice> notices = [];
     using var scope = InvocationOutput.Begin(null, NoticeMode.Collect);
+    MemoryBudget.ReportStartup();
     try
     {
         return RunCore(args, heldOutput, heldError, environment, startRunner, assess, named);
