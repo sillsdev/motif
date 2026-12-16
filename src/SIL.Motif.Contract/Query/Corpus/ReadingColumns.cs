@@ -29,8 +29,6 @@ public static class ReadingColumns
     /// <summary>Whether a name is one of these columns.</summary>
     public static bool IsColumn(string column) => column is Cause or CauseDetail or MorphSeq or Ambiguity or AmbiguityIds;
 
-    /// <summary>Whether the column needs the project's lexicon (morph classes and glosses) as well as the readings.</summary>
-    public static bool NeedsProject(string column) => column is Cause or CauseDetail or Ambiguity or AmbiguityIds;
 
     /// <summary>Whether a word can have several values in the column, so a grouping counts it under each.</summary>
     public static bool IsMulti(string column) => column is MorphSeq or AmbiguityIds or Realizes;

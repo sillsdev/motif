@@ -311,7 +311,8 @@ public static class CorpusQueryCommand
             try
             {
                 var needsEntries = OnlyViaLowering.Find(where).Select(via => new ReadingTarget(via.Kind, via.Id)).Concat(retire).Where(target => target.Kind == "entry").ToList();
-                var needsClasses = readingColumns.Any(ReadingColumns.NeedsProject) || wantsDraft || approvedWords is not null || retire.Count > 0 || OnlyViaLowering.Find(where).Count > 0 || seqItems.Any(item => item.NeedsProject);
+                var namesMorphs = readingColumns.Count > 0 || request.WithParses;
+                var needsClasses = namesMorphs || wantsDraft || approvedWords is not null || retire.Count > 0 || OnlyViaLowering.Find(where).Count > 0 || seqItems.Any(item => item.NeedsProject);
                 string? catalogFailure = null;
                 var loaded = catalog;
                 var formEntries = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -332,7 +333,7 @@ public static class CorpusQueryCommand
                 if (loaded is not null)
                     foreach (var item in seqItems.Where(item => item.Kind == MorphItem.RootClassKind))
                         if (loaded.AmbiguousCategories(item.Value) is { Count: > 0 } both) throw RootClassAmbiguity.Of(item, both);
-                if (readingColumns.Any(ReadingColumns.NeedsProject) && loaded is null) throw ReadingsIdRefusals.CausesNeedProject(catalogFailure);
+                if (namesMorphs && loaded is null) throw ReadingsIdRefusals.MorphsNeedProject(catalogFailure);
                 if (needsEntries.Count > 0 && loaded is null) throw ReadingsRefusals.NeedsProject(needsEntries[0], catalogFailure);
                 var catalogUsed = loaded;
                 draftCatalog = loaded;

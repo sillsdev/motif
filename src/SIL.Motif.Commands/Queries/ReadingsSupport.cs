@@ -152,14 +152,21 @@ internal sealed class MorphCatalog
     };
 
     /// <summary>
-    /// Reads the catalog of the project named, else of the grammar when it is a FieldWorks project file, by streaming the file.
+    /// The file the lexicon is read from: the grammar the parses came from when it is a FieldWorks project file (a Baseline, Trial or scratch copy,
+    /// so morphs are named by the state that parsed them), else the project named.
+    /// </summary>
+    internal static string? LexiconPath(string? projectPath, string? grammarPath) =>
+        grammarPath is { } grammar && grammar.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase) ? grammar
+        : !string.IsNullOrWhiteSpace(projectPath) ? projectPath : null;
+
+    /// <summary>
+    /// Reads the catalog of the grammar's project file, else of the project named, by streaming the file.
     /// Null when neither is, or the project cannot be read.
     /// </summary>
     public static MorphCatalog? Load(string? projectPath, string? grammarPath, out string? failure, bool withForms = false)
     {
         failure = null;
-        var path = !string.IsNullOrWhiteSpace(projectPath) ? projectPath
-            : grammarPath is { } grammar && grammar.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase) ? grammar : null;
+        var path = LexiconPath(projectPath, grammarPath);
         if (path is null) return null;
         try
         {
@@ -189,7 +196,7 @@ internal sealed class CatalogRead
     /// <summary>The catalog of the project, as <see cref="MorphCatalog.Load"/> reads it, reusing this call's earlier read of the same file.</summary>
     public MorphCatalog? Load(string? projectPath, string? grammarPath, out string? failure, bool withForms)
     {
-        var path = !string.IsNullOrWhiteSpace(projectPath) ? projectPath : grammarPath;
+        var path = MorphCatalog.LexiconPath(projectPath, grammarPath);
         if (_catalog is not null && string.Equals(path, _path, StringComparison.Ordinal) && (_withForms || !withForms)) { failure = null; return _catalog; }
         var loaded = MorphCatalog.Load(projectPath, grammarPath, out failure, withForms);
         Loads++;
@@ -367,8 +374,8 @@ internal static class RootClassAmbiguity
 /// <summary>Further refusals of the readings queries.</summary>
 internal static class ReadingsIdRefusals
 {
-    public static QueryRefusalException CausesNeedProject(string? failure) => new(new Refusal(RefusalCodes.QueryReadingsNeedsProject, FailureReason.InvalidArgument,
-        "The cause column tells a harmless homophone from a different root only with each morph's class, which PanGloss's batch does not give and the project's lexicon does. " +
+    public static QueryRefusalException MorphsNeedProject(string? failure) => new(new Refusal(RefusalCodes.QueryReadingsNeedsProject, FailureReason.InvalidArgument,
+        "Morph glosses, entries and classes (cause, morph-seq, ambiguity, +parses) come only from the project's lexicon; PanGloss's batch gives ids, so an answer without it would have no glosses. " +
         "Pass --project <fwdata> (or a .fwdata as --at file:<path>)." + (failure is null ? "" : " " + failure),
         new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = "--project" }));
 
