@@ -114,7 +114,8 @@ public sealed class NormalizedVerseTests
         var result = Read(ScrVers.English, false, ("MAT", Book("MAT", "\\v 1-2 t1\n\\v 3 t3\n")));
         Assert.Equal(["MAT 1:1", "MAT 1:2", "MAT 1:3"], result.Segments.Select(segment => segment.Id));
         Assert.Equal(("t1", null), (result.Segments[0].Text, result.Segments[0].MergedInto));
-        Assert.Equal(("", "MAT 1:1", (IReadOnlyList<string>)["MAT 1:2"]), (result.Segments[1].Text, result.Segments[1].MergedInto, result.Segments[1].From));
+        Assert.Equal(("", "MAT 1:1"), (result.Segments[1].Text, result.Segments[1].MergedInto));
+        Assert.Equal(["MAT 1:2"], result.Segments[1].From);
         Assert.Empty(result.Unplaced);
     }
 
