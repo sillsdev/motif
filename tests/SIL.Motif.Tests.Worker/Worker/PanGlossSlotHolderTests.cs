@@ -92,7 +92,7 @@ public sealed class PanGlossSlotHolderTests : IDisposable
     [Fact]
     public void AFailedDeleteIsReportedAndLeavesNoRecordThatNamesAHolder()
     {
-        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        if (!SIL.Motif.Host.Platform.HostPlatform.IsUnix || Environment.UserName == "root") return;
         var folder = Directory.CreateDirectory(Path.Combine(_directory, "locked"));
         var path = Path.Combine(folder.FullName, "slots.holder");
         Holder(pid: 4242).Write(path);
