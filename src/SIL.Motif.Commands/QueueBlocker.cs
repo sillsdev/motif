@@ -81,7 +81,8 @@ internal sealed record QueueBlocker(int Ahead, JobQueueEntryResponse? First, int
                     ? ", started " + Math.Max(0, (int)(now - started).TotalSeconds).ToString(CultureInfo.InvariantCulture) +
                         " seconds ago (a runner opening a large store can take minutes before it claims a job)"
                     : "") + "; `motif worker stop` ends it."
-            : " No live runner is recorded for this worker root.";
+            : " No live runner is recorded for this worker root." +
+                (RunnerStartLog.Describe(RunnerOptions.ResolveRoot()) is { } log ? " Last runner start log " + log : "");
         return text;
     }
 

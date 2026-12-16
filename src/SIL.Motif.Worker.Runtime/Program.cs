@@ -55,27 +55,32 @@ internal static class WorkerRuntime
     {
         // The daemon has no envelope, so its notices stay lines on its own standard error.
         using var notices = InvocationOutput.Begin(Console.Error, NoticeMode.Text);
+        RunnerStartLog? log = null;
         try
         {
-            return await RunWorkerAsync(args).ConfigureAwait(false);
+            var options = RunnerOptions.Read(args);
+            log = RunnerStartLog.Open(options.Root);
+            log?.Append("start pid " + Environment.ProcessId.ToString() + " root " + options.Root);
+            return await RunWorkerAsync(options, log).ConfigureAwait(false);
         }
         catch (OutOfMemoryException exception)
         {
             // Shortage of memory is a refusal, never a sign the store is inconsistent.
+            log?.Append("error: " + exception.Message);
             InvocationOutput.Notice(NoticeKinds.Error, "error: " + exception.Message);
             return FailureEnvelope.ExitCodeFor(FailureReason.Refused);
         }
         catch (Exception exception)
         {
             // Escaped everything: reported and exited, the way the CLI treats an escaped exception.
+            log?.Append("error: " + exception);
             InvocationOutput.Notice(NoticeKinds.Error, "error: " + exception.Message);
             return FailureEnvelope.ExitCodeFor(FailureReason.StoreInconsistent);
         }
     }
 
-    private static async Task<int> RunWorkerAsync(string[] args)
+    private static async Task<int> RunWorkerAsync(RunnerOptions options, RunnerStartLog? log)
     {
-        var options = RunnerOptions.Read(args);
         using var host = JobRunnerHost.ForRoot(options.Root, options.OwnerNamespace);
         var ownership = WorkspaceOwnership.Bootstrap(options.Root);
         host.ConfigureWorkspaces(ownership);
@@ -89,13 +94,16 @@ internal static class WorkerRuntime
                     new WorkspaceCleaner(ownership), new EvidenceRetentionCleaner(artifacts, ownership),
                     new EvidenceArtifactPublisher(options.Root, key));
             });
+        log?.Append("owner " + host.OwnerName + " wake project " + (options.WakeProjectPath ?? "none"));
         if (!await TryAcquireOwnershipWithRetryAsync(host, wakeProjectPath: options.WakeProjectPath,
-            extraWaitLimit: options.Lease, reportWarning: Warn)
+            extraWaitLimit: options.Lease, reportWarning: line => { log?.Append(line); Warn(line); })
             .ConfigureAwait(false))
         {
+            log?.Append("existing runner: " + host.OwnerName);
             Console.WriteLine("existing runner: " + host.OwnerName);
             return 0;
         }
+        log?.Append("ownership acquired");
 
         using var shutdown = new CancellationTokenSource();
         Console.CancelKeyPress += (_, eventArgs) =>
