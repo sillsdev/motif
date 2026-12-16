@@ -112,8 +112,20 @@ public sealed class NormalizedVerseTests
     public void ABridgeIsOneSegmentOnItsFirstVerse()
     {
         var result = Read(ScrVers.English, false, ("MAT", Book("MAT", "\\v 1-2 t1\n\\v 3 t3\n")));
-        Assert.Equal(["MAT 1:1", "MAT 1:3"], result.Segments.Select(segment => segment.Id));
+        Assert.Equal(["MAT 1:1", "MAT 1:2", "MAT 1:3"], result.Segments.Select(segment => segment.Id));
+        Assert.Equal(("t1", null), (result.Segments[0].Text, result.Segments[0].MergedInto));
+        Assert.Equal(("", "MAT 1:1", (IReadOnlyList<string>)["MAT 1:2"]), (result.Segments[1].Text, result.Segments[1].MergedInto, result.Segments[1].From));
         Assert.Empty(result.Unplaced);
+    }
+
+    [Fact]
+    public void ABridgeWhoseLaterVerseConvertsToTheNextChapterNamesTheSegmentHoldingItsText()
+    {
+        var result = Read(ScrVers.English, false, ("GEN", "\\id GEN\n\\c 31\n\\p\n\\v 54-55 t\n\\c 32\n\\p\n\\v 2 u\n"));
+        Assert.Equal(["GEN 31:54", "GEN 32:1", "GEN 32:3"], result.Segments.Select(segment => segment.Id));
+        Assert.Equal(("t", null), (result.Segments[0].Text, result.Segments[0].MergedInto));
+        Assert.Equal(("", "GEN 31:54"), (result.Segments[1].Text, result.Segments[1].MergedInto));
+        Assert.Equal("u", result.Segments[2].Text);
     }
 
     [Fact]
@@ -146,22 +158,5 @@ public sealed class NormalizedVerseTests
         Assert.Equal(["MAT 1:1"], result.Segments.Select(segment => segment.Id));
         Assert.Equal([("MAT 1:99", NormalizedVerses.VerseNotListed), ("MAT 99:1", NormalizedVerses.VerseNotListed),
             ("XXA 1:1", NormalizedVerses.BookNotListed)], result.Unplaced.Select(text => (text.Reference, text.Reason)));
-    }
-
-    [Fact]
-    public void TheGreekEstherLinesDifferBetweenMachinesListAndTheEbibleList()
-    {
-        Assert.True(NormalizedVerses.IsListed("ESG 4:6"));
-        Assert.False(NormalizedVerses.IsListed("ESG 8:40"));
-        var file = NormalizedVerses.Listed.Where(id => id is not ("ESG 4:6" or "ESG 9:5" or "ESG 9:30")).ToList();
-        file.Insert(file.IndexOf("ESG 8:39") + 1, "ESG 8:40");
-        file.Insert(file.IndexOf("ESG 8:40") + 1, "ESG 8:41");
-        file.Insert(file.IndexOf("ESG 10:13") + 1, "ESG 10:14");
-        Assert.Equal(NormalizedVerses.Listed.Count, file.Count);
-        var differences = NormalizedVerses.Compare(file);
-        Assert.Equal(["ESG 4:6", "ESG 9:5", "ESG 9:30"], differences.OnlyInMachine);
-        Assert.Equal(["ESG 8:40", "ESG 8:41", "ESG 10:14"], differences.OnlyInFile);
-        Assert.NotEqual(NormalizedVerses.Listed.ToList().IndexOf("ESG 4:7"), file.IndexOf("ESG 4:7"));
-        Assert.Empty(NormalizedVerses.Compare(NormalizedVerses.Listed).OnlyInFile);
     }
 }

@@ -462,7 +462,9 @@ declared on the Source and never detected. Motif never carries its own table.
 
 **Merged verses and `<range>`.** A bridge such as `\v 1-2` is one text on its first verse; each later verse of the
 bridge is a Segment with no text and no words, and its line in the eBible format is `<range>`. Word anchors stay
-under the first verse (D5).
+under the first verse (D5). `NormalizedVerses.Read` returns each later verse as a Segment with empty text whose
+`MergedInto` names the Segment that holds the text, including when the later verse converts to another chapter
+(English GEN 31:54-55 puts GEN 31:55 on `GEN 32:1`); it is not left looking like a verse the text lacks (tested).
 
 **Two source verses, one normalized verse.** Their texts join in source order with one space into the one
 Segment (tested). Each word keeps its own anchor (D5), so the anchor is looked up, never renumbered.
@@ -497,7 +499,7 @@ elsewhere (English: `DAG` 359 and `LAO` 20, with 1ES 14 and single verses of TOB
 66 books: English 1 (`2CO 13:14`; `Original` has 13 verses and SIL.Scripture's English table has 14 with no
 mapping, its own comment says "sometimes 2CO 13 has 14 verses e.g. KJV"), Vulgate 88 (`EST` verses of the additions,
 which `Original` holds as `ESG`), Septuagint 15 (`1KI` 14, `EZR` 1), Russian Orthodox 8 (`JOS` 3, `PSA` 1, `PRO` 2,
-`DAN` 2), Russian Protestant 0. An ordinary English project hits one verse, 2CO 13:14, and is told so.
+`DAN` 2), Russian Protestant 0. An ordinary English project hits one verse, 2CO 13:14, and is told so. 2CO 13:14 exists in English numbering and not in `Original`, so every Bible with that verse has text that reaches no Segment, and the eBible files made with `ExtractScripture` have dropped it (engwebp, tam2017 and tamtcv each go from 2CO 13:13 straight to GAL 1:1).
 
 **An existing approval anchor.** An anchor stays `BOOK c:v#n` in the text's own numbering (D5). Its Segment is
 derived: convert the verse with the Source's versification as above. An anchor that reaches no Segment is
