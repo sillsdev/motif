@@ -66,7 +66,7 @@ public static class MachineScope
     internal static string? SlotScope =>
         Name is not { } scope ? null
         : MotifSettings.NonBlank(MotifSettings.WorkerRoot) is { } root
-            ? scope + "-" + Sha256Lower(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)))[..12]
+            ? scope + "-" + Sha256Lower(HostPaths.Key(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root))))[..12]
             : scope;
 
     /// <summary>The folder every machine scope's own folder lives in; on Unix it ignores a TMPDIR override so a child finds its parent's scope.</summary>

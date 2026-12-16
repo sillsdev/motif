@@ -29,12 +29,11 @@ public sealed class CliSlotIsolationTests
     }
 
     [Fact]
-    public void ACliAndItsWorkerOnOneRootShareTheirSlotsAndEveryLock()
+    public void ACliKeepsTheTestProcessScopeSoItsWorkerInheritsTheSameSlotsAndLocks()
     {
         var cli = CliProcess.CreateStartInfo("root-same", null, false);
 
-        Assert.False(cli.Environment.ContainsKey(MotifSettings.MachineScope) &&
-            cli.Environment[MotifSettings.MachineScope] != Environment.GetEnvironmentVariable(MotifSettings.MachineScope));
-        Assert.Equal(SlotsOf("s", "root-same"), SlotsOf("s", "root-same"));
+        Assert.Equal(Environment.GetEnvironmentVariable(MotifSettings.MachineScope),
+            cli.Environment.GetValueOrDefault(MotifSettings.MachineScope));
     }
 }
