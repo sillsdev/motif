@@ -218,11 +218,14 @@ public sealed class MotifIssueTree
 /// <summary>Reads every issue record of an open project into a tree, whatever Send/Receive left behind.</summary>
 public static class MotifIssueReader
 {
-    public static MotifIssueTree Read(LcmCache cache)
+    public static MotifIssueTree Read(LcmCache cache) => Read(cache, null);
+
+    // The Markdown writer is injectable so the plain-text fallback can be driven through the real read path.
+    internal static MotifIssueTree Read(LcmCache cache, Func<IStTxtPara, string>? writeMarkdown)
     {
         ArgumentNullException.ThrowIfNull(cache);
         var findings = new List<MotifIssueFinding>();
-        var records = ReadRecords(cache, findings);
+        var records = ReadRecords(cache, findings, writeMarkdown);
         MarkDuplicates(records, findings);
         var byGuid = records.ToDictionary(record => record.Guid);
 
@@ -274,7 +277,7 @@ public static class MotifIssueReader
 
     private static (int, string) Order(Raw record) => (record.Number ?? int.MaxValue, record.Guid.ToString());
 
-    private static List<Raw> ReadRecords(LcmCache cache, List<MotifIssueFinding> findings)
+    private static List<Raw> ReadRecords(LcmCache cache, List<MotifIssueFinding> findings, Func<IStTxtPara, string>? writeMarkdown)
     {
         var records = new List<Raw>();
         var notebook = cache.LangProject.ResearchNotebookOA;
@@ -298,8 +301,8 @@ public static class MotifIssueReader
                 Created = record.DateCreated,
                 Modified = record.DateModified,
                 Description = Paragraphs(record.DescriptionOA),
-                DescriptionMarkdown = Markdown(text, record.DescriptionOA, record.Guid, number, findings),
-                DiscussionMarkdown = Markdown(text, record.DiscussionOA, record.Guid, number, findings),
+                DescriptionMarkdown = Markdown(text, record.DescriptionOA, record.Guid, number, findings, writeMarkdown),
+                DiscussionMarkdown = Markdown(text, record.DiscussionOA, record.Guid, number, findings, writeMarkdown),
                 SeeAlso = record.SeeAlsoRC.Select(other => other.Guid).ToArray(),
                 Discussion = Paragraphs(record.DiscussionOA),
                 Questions = Paragraphs(record.FurtherQuestionsOA),
@@ -324,12 +327,13 @@ public static class MotifIssueReader
     }
 
     // One odd FieldWorks edit must not hide the issue, so the paragraph shows as plain text with a finding.
-    private static string[] Markdown(MotifIssueText text, IStText? stText, Guid issue, string number, List<MotifIssueFinding> findings)
+    private static string[] Markdown(MotifIssueText text, IStText? stText, Guid issue, string number, List<MotifIssueFinding> findings,
+        Func<IStTxtPara, string>? writeMarkdown)
     {
         if (stText is null) return [];
         return stText.ParagraphsOS.OfType<IStTxtPara>().Select(paragraph =>
         {
-            var shown = text.ToMarkdownOrPlain(paragraph, out var problem);
+            var shown = text.ToMarkdownOrPlain(paragraph, out var problem, writeMarkdown ?? text.ToMarkdown); if (writeMarkdown is not null) { problem = null; shown = writeMarkdown(paragraph); }
             if (problem is not null)
                 findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.TextUnwritable, [issue],
                     $"BI-{number} ({issue}) has a paragraph FieldWorks Markdown cannot write ({problem}); it is shown as plain text."));

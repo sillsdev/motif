@@ -144,7 +144,7 @@ public sealed class IssueWriterTests : IDisposable
     }
 
     [Fact]
-    public void OpenInFieldWorksRefusesAWriteWithProjectInUse()
+    public void AProjectFileAnotherProgramHoldsOpenRefusesAWriteWithProjectInUse()
     {
         var project = NewProject();
         using var held = new FileStream(project, FileMode.Open, FileAccess.Read, FileShare.None);
@@ -362,13 +362,12 @@ public sealed class IssueWriterTests : IDisposable
     }
 
     [Fact]
-    public void AParagraphFwmdCannotWriteIsShownAsPlainTextWithAProblemInsteadOfCrashing()
+    public void AParagraphFwmdCannotWriteIsReadAsPlainTextWithAFindingInsteadOfCrashing()
     {
         var project = NewProject();
         Add(project, "One", null);
-        using var cache = new FwDataProjectLoader().LoadCache(project);
-        var text = new MotifIssueText(cache);
-        var paragraph = cache.LangProject.ResearchNotebookOA.RecordsOC.Single().DescriptionOA?.ParagraphsOS.OfType<IStTxtPara>().FirstOrDefault();
+        var loader = new FwDataProjectLoader();
+        using var cache = loader.LoadCache(project);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             var record = cache.LangProject.ResearchNotebookOA.RecordsOC.Single();
@@ -377,15 +376,13 @@ public sealed class IssueWriterTests : IDisposable
             var created = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
             description.ParagraphsOS.Add(created);
             created.Contents = TsStringUtils.MakeString("odd *text*", cache.DefaultAnalWs);
-            paragraph = created;
         });
 
-        var shown = text.ToMarkdownOrPlain(paragraph!, out var problem,
-            _ => throw new SIL.TextEditing.Markdown.MarkdownWriteException("cannot read back"));
+        var tree = MotifIssueReader.Read(cache, _ => throw new SIL.TextEditing.Markdown.MarkdownWriteException("cannot read back"));
 
-        Assert.Equal("odd *text*", shown);
-        Assert.Equal("cannot read back", problem);
-        Assert.Null(MotifIssueReader.Read(cache).Findings.FirstOrDefault(f => f.Kind == MotifIssueFindingKinds.TextUnwritable));
+        var finding = Assert.Single(tree.Findings, f => f.Kind == MotifIssueFindingKinds.TextUnwritable);
+        Assert.Contains("cannot read back", finding.Message, StringComparison.Ordinal);
+        Assert.Single(tree.All);
     }
 
     [Fact]
@@ -453,7 +450,7 @@ public sealed class IssueWriterTests : IDisposable
     }
 
     [Fact]
-    public void AWriterRefusedWhileAnotherHoldsTheProjectLeavesTheNumbersAloneAndWritesOnceItIsFree()
+    public void AWriteRefusedBecauseAnotherProgramHoldsTheProjectFileLeavesTheNumbersAloneAndWritesOnceItIsFree()
     {
         var project = NewProject();
         Add(project, "One");
@@ -490,18 +487,270 @@ public sealed class IssueWriterTests : IDisposable
     }
 
     [Fact]
-    public void ValuesMotifInsertsAreKeptAsTypedAndNeverReadAsMarkdown()
+    public void ValuesMotifInsertsAreStoredAsTypedAndTheCallersTextIsReadAsMarkdown()
+    {
+        var project = NewProject();
+        Add(project, "One");
+
+        var asked = Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "a*b_c", Question: "Is *-ti* right?")));
+
+        Assert.Equal("Is *-ti* right?", asked.Links.Single(l => l.Kind == "needs-decision").Text);
+        using var cache = new FwDataProjectLoader().LoadCache(project);
+        var stored = cache.LangProject.ResearchNotebookOA.RecordsOC.Single().FurtherQuestionsOA.ParagraphsOS.OfType<IStTxtPara>().Single().Contents;
+        Assert.StartsWith("Needs a*b_c: Is -ti right?", stored.Text, StringComparison.Ordinal);
+        Assert.Equal(1, Enumerable.Range(0, stored.RunCount).Count(i => stored.get_Properties(i).GetIntPropValues((int)FwTextPropType.ktptItalic, out _) == (int)FwTextToggleVal.kttvForceOn));
+    }
+
+    [Fact]
+    public void AProposalNameMotifInsertsIntoANoteIsNeverReadAsMarkdown()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var id = CanonicalId.Mint();
+        using (var database = ProjectMotifDatabase.Open(project))
+            new ProposalRepository(database).CreateDraft("plural*x_y", id,
+                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""");
+
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", ResolvedBy: "plural*x_y")));
+
+        using var cache = new FwDataProjectLoader().LoadCache(project);
+        var stored = cache.LangProject.ResearchNotebookOA.RecordsOC.Single().DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single().Contents;
+        Assert.Contains("Proposal plural*x_y (", stored.Text, StringComparison.Ordinal);
+        Assert.Equal(1, stored.RunCount);
+        Assert.Contains("Proposal plural\\*x\\_y (", Show(project, "BI-1").Comments.Single(), StringComparison.Ordinal);
+    }
+
+    private string RichText(out Guid target)
+    {
+        target = Guid.NewGuid();
+        var link = $"silfw://localhost/link?database={NewLangProjFixture.ProjectName}&tool=phonemeEdit&guid={target}&tag=";
+        return $"First **bold** paragraph with [una palabra]{{ws=es}} and [a phoneme]({link}).\n\nSecond paragraph.";
+    }
+
+    private static void AssertRich(string? shown, Guid target)
+    {
+        Assert.NotNull(shown);
+        Assert.Contains("**bold**", shown, StringComparison.Ordinal);
+        Assert.Contains("[una palabra]{ws=es}", shown, StringComparison.Ordinal);
+        Assert.Contains($"[a phoneme](/objects/{target}){{url=\"silfw://", shown, StringComparison.Ordinal);
+        Assert.Contains("\n\nSecond paragraph.", shown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACommentKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var text = RichText(out var target);
+
+        var shown = Ok(IssueCommands.Comment(new CommentIssueRequest(project, V, "BI-1", text)));
+
+        AssertRich(shown.Comments.Single(), target);
+    }
+
+    [Fact]
+    public void AQuestionKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var text = RichText(out var target);
+
+        var shown = Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Question: text)));
+
+        AssertRich(shown.Links.Single(l => l.Kind == "needs-decision").Text, target);
+        AssertRich(Show(project, "BI-1").Links.Single(l => l.Kind == "needs-decision").Text, target);
+    }
+
+    [Fact]
+    public void AnAnswerToAQuestionKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Question: "Keep it?")));
+        var text = RichText(out var target);
+
+        var shown = Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Answer: text)));
+
+        AssertRich(shown.Links.Single(l => l.Kind == "needs-decision").Answer, target);
+        Assert.Equal("Keep it?", Show(project, "BI-1").Links.Single(l => l.Kind == "needs-decision").Text);
+    }
+
+    [Fact]
+    public void AnAnswerThatClosesAnIssueKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var text = RichText(out var target);
+
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Answer: text)));
+
+        AssertRich(Show(project, "BI-1").Answer, target);
+    }
+
+    [Fact]
+    public void ADropReasonKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var text = RichText(out var target);
+
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Drop: text)));
+
+        AssertRich(Show(project, "BI-1").DropReason, target);
+    }
+
+    [Fact]
+    public void AnInterpretationKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        var text = RichText(out var target);
+
+        var added = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "One", Interpretation: text)));
+
+        AssertRich(added.Comments.Single(), target);
+    }
+
+    [Fact]
+    public void ARawAngleBracketInACommentIsKeptAsTheLiteralTextTheWriterTyped()
+    {
+        var project = NewProject();
+        Add(project, "One");
+
+        var shown = Ok(IssueCommands.Comment(new CommentIssueRequest(project, V, "BI-1", "Is <ti> right?")));
+
+        Assert.EndsWith("Is \\<ti> right?", shown.Comments.Single(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TextThatIsNotValidMarkdownIsRefusedWithHowToWriteACharacterLiterallyAndNothingIsWritten()
     {
         var project = NewProject();
         Add(project, "One");
         Add(project, "Two");
+        var bad = "Fine so far, then [broken]{ws=no-such-ws}.";
 
-        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Question: "Is <ti> right?")));
-        var decided = Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Answer: "Yes, *-ti* and <ti>.")));
-        var closed = Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-2", Drop: "Not *-ti* <b>")));
+        var comment = IssueCommands.Comment(new CommentIssueRequest(project, V, "BI-1", bad));
+        Assert.Equal("issue.invalid", Code(comment));
+        Assert.Contains("backslash", comment.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal("issue.invalid", Code(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Question: bad))));
+        Assert.Equal("issue.invalid", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Answer: bad))));
+        Assert.Equal("issue.invalid", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Drop: bad))));
+        Assert.Equal("issue.invalid", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-2", Done: true, Interpretation: bad))));
 
-        Assert.Equal("Yes, *-ti* and <ti>.", decided.Links.Single(l => l.Kind == "needs-decision").Answer);
-        Assert.Equal("Not *-ti* <b>", closed.DropReason);
+        var after = Show(project, "BI-1");
+        Assert.Empty(after.Comments);
+        Assert.Equal("open", after.Status);
+        Assert.Empty(after.Links);
+        Assert.Equal("open", Show(project, "BI-2").Status);
+    }
+
+    [Fact]
+    public void AMultiLineClosingNoteIsKeptWholeReadBackAsTheClosureAndSurvivesALaterIntentEdit()
+    {
+        var project = NewProject();
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "One", Intent: "The intent.")));
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Two", Intent: "Other intent.")));
+
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Answer: "Answer line one.\n\nAnswer line two.")));
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-2", Drop: "Drop line one.\n\nDrop line two.")));
+
+        var one = Show(project, "BI-1");
+        Assert.Equal("Answer line one.\n\nAnswer line two.", one.Answer);
+        Assert.Equal("The intent.", one.Intent);
+        Assert.Equal("Drop line one.\n\nDrop line two.", Show(project, "BI-2").DropReason);
+
+        Ok(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-1", Intent: "Replaced intent.")));
+        Ok(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-2", Intent: "Replaced too.")));
+
+        var edited = Show(project, "BI-1");
+        Assert.Equal("Replaced intent.", edited.Intent);
+        Assert.Equal("Answer line one.\n\nAnswer line two.", edited.Answer);
+        Assert.Equal("Drop line one.\n\nDrop line two.", Show(project, "BI-2").DropReason);
+    }
+
+    [Fact]
+    public void AMultiParagraphQuestionAndAnswerAreEachKeptWhole()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Question: "Question one.\n\nQuestion two.")));
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "lead", Question: "For the lead.")));
+
+        Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Answer: "Answer one.\n\nAnswer two.")));
+
+        var links = Show(project, "BI-1").Links.Where(l => l.Kind == "needs-decision").ToList();
+        var owner = links.Single(l => l.Ref == "owner");
+        Assert.Equal("Question one.\n\nQuestion two.", owner.Text);
+        Assert.Equal("Answer one.\n\nAnswer two.", owner.Answer);
+        Assert.Equal("For the lead.", links.Single(l => l.Ref == "lead").Text);
+    }
+
+    [Fact]
+    public void ConcurrentWritersToOneProjectEachGetADistinctNumberAndEveryIssueIsStored()
+    {
+        var project = NewProject();
+        const int threads = 4, each = 3;
+        var numbers = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
+
+        var workers = Enumerable.Range(0, threads).Select(thread => new Thread(() =>
+        {
+            for (var n = 0; n < each; n++)
+            {
+                for (var attempt = 0; attempt < 40; attempt++)
+                {
+                    try
+                    {
+                        var outcome = IssueCommands.Add(new AddIssueRequest(project, V, $"T{thread}-{n}"));
+                        if (outcome.Succeeded) { numbers.Add(outcome.Value!.Item.Id); break; }
+                        if (outcome.Refusal?.Code != "project.in-use") { failures.Add(outcome.Refusal?.Code + ": " + outcome.Refusal?.Message); break; }
+                    }
+                    catch (Exception exception) { failures.Add(exception.GetType().Name + ": " + exception.Message); break; }
+                }
+            }
+        })).ToList();
+        workers.ForEach(w => w.Start());
+        workers.ForEach(w => w.Join());
+
+        Assert.Empty(failures);
+        Assert.Equal(threads * each, numbers.Count);
+        Assert.Equal(numbers.Count, numbers.Distinct().Count());
+        Assert.True(File.Exists(project));
+        using var cache = new FwDataProjectLoader().LoadCache(project);
+        Assert.Equal(threads * each, MotifIssueReader.Read(cache).All.Count);
+    }
+
+    [Fact]
+    public void AWriteWhileAnotherWriterHoldsTheProjectLeaseIsRefusedInUse()
+    {
+        var project = NewProject();
+        using var lease = ProjectApplyLease.TryAcquire(project);
+        Assert.NotNull(lease);
+
+        var outcome = IssueCommands.Add(new AddIssueRequest(project, V, "Blocked"));
+
+        Assert.Equal("project.in-use", Code(outcome));
+        lease!.Dispose();
+        Assert.Equal("BI-1", Add(project, "Free now").Id);
+    }
+
+    [Fact]
+    public void AnAutonomousAgentMayLinkAProposalToItsOwnIssueAndIsRefusedOnAPersonsIssue()
+    {
+        var project = NewProject();
+        var person = Add(project, "A person's issue");
+        using var _ = CallerIdentity.EnterAutonomousCli();
+        var mine = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Mine", Interpretation: "filed")));
+        var id = CanonicalId.Mint();
+        using (var database = ProjectMotifDatabase.Open(project))
+            new ProposalRepository(database).CreateDraft("plural", id,
+                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""");
+
+        var refused = ProposalMetaCommands.LinkProposal(new LinkProposalRequest(project, V, "plural", person.Id, null, null, null, null, null, null));
+        var linked = ProposalMetaCommands.LinkProposal(new LinkProposalRequest(project, V, "plural", mine.Id, null, null, null, null, null, null));
+
+        Assert.Equal("issue.not-yours", Code(refused));
+        Assert.True(linked.Succeeded, linked.Refusal?.Code + ": " + linked.Refusal?.Message);
     }
 
     private static MotifIssueNew New(string title, IReadOnlyDictionary<string, string>? data = null) =>

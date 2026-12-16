@@ -862,7 +862,7 @@ public static class PendingChanges
     }
 
     // The undo waits briefly for the lease instead of leaving the staged change when it is still being released.
-    private static readonly TimeSpan UndoLeaseWait = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan UndoLeaseWait = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Puts the pending Draft back to <paramref name="before"/> when it still holds exactly <paramref name="after"/> and
