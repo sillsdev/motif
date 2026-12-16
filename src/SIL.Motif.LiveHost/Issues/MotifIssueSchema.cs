@@ -39,7 +39,7 @@ public static class MotifIssueSchema
     /// <summary>The parent record's guid, empty for a top-level issue.</summary>
     public const string ParentField = "MotifIssueParent";
 
-    /// <summary>The zero-padded position among its siblings.</summary>
+    /// <summary>The position among its siblings: an integer, compared as a number.</summary>
     public const string PositionField = "MotifIssuePos";
 
     /// <summary>Machine-written block holding scope, words, links, labels, closure text and author.</summary>

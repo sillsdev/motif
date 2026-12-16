@@ -1,63 +1,79 @@
 using System.Globalization;
 using SIL.LCModel;
+using SIL.Motif.Contract.Commands;
 
 namespace SIL.Motif.LiveHost.Issues;
 
-/// <summary>The codes a read of the issue records reports, one per way the merged records can be wrong.</summary>
-public static class MotifIssueFindingCodes
+/// <summary>The kinds of finding a read reports, one per way the merged records can be wrong; they are not refusals.</summary>
+public static class MotifIssueFindingKinds
 {
-    public const string ParentLoop = "issue.parent-loop";
-    public const string ParentMissing = "issue.parent-missing";
-    public const string PositionTied = "issue.position-tied";
-    public const string PositionMissing = "issue.position-missing";
-    public const string DuplicateNumber = "issue.duplicate-number";
-    public const string NumberInvalid = "issue.number-invalid";
-    public const string DataMalformed = "issue.data-malformed";
-
-    /// <summary>What a lookup by number returns when two records hold that number.</summary>
-    public const string Ambiguous = "issue.ambiguous";
+    public const string ParentLoop = "parent-loop";
+    public const string ParentMissing = "parent-missing";
+    public const string PositionTied = "position-tied";
+    public const string PositionMissing = "position-missing";
+    public const string DuplicateNumber = "duplicate-number";
+    public const string NumberInvalid = "number-invalid";
+    public const string DataMalformed = "data-malformed";
 }
 
 /// <summary>One thing wrong with the stored issues; the read never repairs it.</summary>
-/// <param name="Code">A <see cref="MotifIssueFindingCodes"/> value.</param>
+/// <param name="Kind">A <see cref="MotifIssueFindingKinds"/> value.</param>
 /// <param name="Issues">The guids of the records involved, in the order the reader met them.</param>
 /// <param name="Message">A sentence naming the records and what was done to show them.</param>
-public sealed record MotifIssueFinding(string Code, IReadOnlyList<Guid> Issues, string Message);
+public sealed record MotifIssueFinding(string Kind, IReadOnlyList<Guid> Issues, string Message);
 
-/// <summary>The parsed <c>MotifIssueData</c> block: one <c>key: value</c> per line.</summary>
+/// <summary>The parsed <c>MotifIssueData</c> block: one <c>key: value</c> per line, keys from <see cref="Keys"/>.</summary>
 public sealed record MotifIssueData(IReadOnlyDictionary<string, string> Values)
 {
-    /// <summary>The empty block of a record that has no data yet.</summary>
-    public static MotifIssueData Empty { get; } = new(new Dictionary<string, string>());
+    /// <summary>The keys a block may hold; anything else is refused, so a typo is never silently kept.</summary>
+    public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "scope", "wordset", "words", "rung", "rung-tried", "cites", "labels", "links",
+        "closed-ref", "closed-guide", "closed-by", "closed-utc", "by", "session", "updated-by",
+    };
 
     /// <summary>Parses the block, or says why it cannot; the caller keeps the raw text.</summary>
     public static bool TryParse(string raw, out MotifIssueData data, out string problem)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
-        data = Empty;
+        data = new MotifIssueData(values);
         problem = "";
+        if (raw.Trim().Length == 0)
+        {
+            problem = "the block is empty.";
+            return false;
+        }
+
         var lineNumber = 0;
-        foreach (var rawLine in raw.Split('\n'))
+        foreach (var rawLine in LineBreaks.Split(raw))
         {
             lineNumber++;
-            var line = rawLine.TrimEnd('\r');
-            if (line.Trim().Length == 0) continue;
-            var colon = line.IndexOf(':');
-            var key = colon > 0 ? line[..colon] : "";
-            if (key.Length == 0 || key.Any(c => !(c is >= 'a' and <= 'z' or '-')))
+            var colon = rawLine.IndexOf(':');
+            var key = colon > 0 ? rawLine[..colon].Trim() : "";
+            if (key.Length == 0 || !IsKey(key))
             {
-                problem = $"line {lineNumber} is not 'key: value' with a lower-case key.";
+                problem = $"line {lineNumber} is not 'key: value' with a key of lower-case letters, digits and '-'.";
                 return false;
             }
-            if (!values.TryAdd(key, line[(colon + 1)..].Trim()))
+            if (!Keys.Contains(key))
+            {
+                problem = $"line {lineNumber} uses the unknown key '{key}'.";
+                return false;
+            }
+            if (!values.TryAdd(key, rawLine[(colon + 1)..].Trim()))
             {
                 problem = $"line {lineNumber} repeats the key '{key}'.";
                 return false;
             }
         }
-        data = new MotifIssueData(values);
         return true;
     }
+
+    private static readonly System.Text.RegularExpressions.Regex LineBreaks =
+        new("\r\n|[\n\r\u2028\u2029]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static bool IsKey(string key) =>
+        key[0] is >= 'a' and <= 'z' && key.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
 }
 
 /// <summary>One issue or epic as stored, with what the read decided about where it shows.</summary>
@@ -127,7 +143,7 @@ public sealed class MotifIssueTree
 
     public IReadOnlyList<MotifIssueFinding> Findings { get; }
 
-    /// <summary>Finds the issue with this number; two holders give <see cref="MotifIssueFindingCodes.Ambiguous"/>.</summary>
+    /// <summary>Finds the issue with this number; two holders give <see cref="RefusalCodes.IssueAmbiguous"/>.</summary>
     public MotifIssueLookup FindByNumber(int number)
     {
         var holders = All.Where(node => node.Number == number).ToArray();
@@ -135,7 +151,7 @@ public sealed class MotifIssueTree
         {
             0 => new MotifIssueLookup(null, null, []),
             1 => new MotifIssueLookup(holders[0], null, [holders[0].Guid]),
-            _ => new MotifIssueLookup(null, MotifIssueFindingCodes.Ambiguous, holders.Select(n => n.Guid).ToArray()),
+            _ => new MotifIssueLookup(null, RefusalCodes.IssueAmbiguous, holders.Select(n => n.Guid).ToArray()),
         };
     }
 }
@@ -161,7 +177,7 @@ public static class MotifIssueReader
                 continue;
             }
             parents[record.Guid] = null;
-            findings.Add(new MotifIssueFinding(MotifIssueFindingCodes.ParentMissing, [record.Guid],
+            findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.ParentMissing, [record.Guid],
                 $"{record.Label} names parent '{record.RawParent}', which is not an issue; it shows at the top level."));
         }
 
@@ -178,6 +194,7 @@ public static class MotifIssueReader
         public required string Status;
         public required string RawParent;
         public required string Position;
+        public long? Pos;
         public required DateTime Created;
         public required string RawData;
         public MotifIssueData? Data;
@@ -210,13 +227,14 @@ public static class MotifIssueReader
                 Status = Text(cache, record, fields.Status),
                 RawParent = Text(cache, record, fields.Parent).Trim(),
                 Position = Text(cache, record, fields.Position).Trim(),
+                Pos = long.TryParse(Text(cache, record, fields.Position).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var pos) ? pos : null,
                 Created = record.DateCreated,
                 RawData = data,
             };
             if (!MotifIssueData.TryParse(data, out var parsed, out var problem))
             {
                 raw.DataProblem = problem;
-                findings.Add(new MotifIssueFinding(MotifIssueFindingCodes.DataMalformed, [raw.Guid],
+                findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.DataMalformed, [raw.Guid],
                     $"{raw.Label} has malformed data ({problem}); the text is kept as written and not used."));
             }
             else
@@ -224,7 +242,7 @@ public static class MotifIssueReader
                 raw.Data = parsed;
             }
             if (raw.Number is null)
-                findings.Add(new MotifIssueFinding(MotifIssueFindingCodes.NumberInvalid, [raw.Guid],
+                findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.NumberInvalid, [raw.Guid],
                     $"{raw.Label} has the number '{number}', which is not digits."));
             records.Add(raw);
         }
@@ -241,7 +259,7 @@ public static class MotifIssueReader
             if (group.Count() < 2) continue;
             var ordered = group.OrderBy(r => r.Created).ThenBy(r => r.Guid.ToString(), StringComparer.Ordinal).ToArray();
             foreach (var later in ordered.Skip(1)) later.RenumberFrom = group.Key;
-            findings.Add(new MotifIssueFinding(MotifIssueFindingCodes.DuplicateNumber, ordered.Select(r => r.Guid).ToArray(),
+            findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.DuplicateNumber, ordered.Select(r => r.Guid).ToArray(),
                 $"BI-{group.Key} is held by {ordered.Length} records; {ordered[0].Guid} keeps it and " +
                 string.Join(", ", ordered.Skip(1).Select(r => r.Guid)) + " need a renumber (was BI-" + group.Key + ")."));
         }
@@ -263,7 +281,7 @@ public static class MotifIssueReader
                     var members = path.Skip(path.IndexOf(id)).Select(g => byGuid[g]).ToList();
                     var cut = members.OrderBy(Order, Comparer).First();
                     parents[cut.Guid] = null;
-                    findings.Add(new MotifIssueFinding(MotifIssueFindingCodes.ParentLoop,
+                    findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.ParentLoop,
                         members.Select(m => m.Guid).ToArray(),
                         "Parents form a loop: " + string.Join(" -> ", members.Select(m => m.Label)) +
                         $"; {cut.Label} shows at the top level to break it."));
@@ -280,37 +298,43 @@ public static class MotifIssueReader
         List<Raw> records, Dictionary<Guid, Guid?> parents, List<MotifIssueFinding> findings)
     {
         var childrenOf = records.GroupBy(r => parents[r.Guid] ?? Guid.Empty).ToDictionary(g => g.Key, g => g.ToList());
-        var built = new Dictionary<Guid, MotifIssueNode>();
+        var byGuid = records.ToDictionary(r => r.Guid);
 
-        List<MotifIssueNode> Build(Guid parent)
+        // Breadth first from the top, so each sibling list is sorted once and no level costs a stack frame.
+        var sorted = new Dictionary<Guid, List<Raw>>();
+        var visit = new List<Guid> { Guid.Empty };
+        for (var index = 0; index < visit.Count; index++)
         {
-            if (!childrenOf.TryGetValue(parent, out var siblings)) return [];
-            var ordered = SortSiblings(siblings, findings, parent);
-            return ordered.Select(record =>
-            {
-                var node = new MotifIssueNode
-                {
-                    Guid = record.Guid,
-                    Number = record.Number,
-                    RawNumber = record.RawNumber,
-                    Title = record.Title,
-                    Status = record.Status,
-                    RawParent = record.RawParent,
-                    Position = record.Position,
-                    Created = record.Created,
-                    RawData = record.RawData,
-                    Data = record.Data,
-                    DataProblem = record.DataProblem,
-                    NeedsRenumberFrom = record.RenumberFrom,
-                    ParentGuid = parent == Guid.Empty ? null : parent,
-                    Children = Build(record.Guid),
-                };
-                built[record.Guid] = node;
-                return node;
-            }).ToList();
+            if (!childrenOf.TryGetValue(visit[index], out var siblings)) continue;
+            var ordered = SortSiblings(siblings, findings, visit[index]);
+            sorted[visit[index]] = ordered;
+            visit.AddRange(ordered.Select(r => r.Guid));
         }
 
-        var roots = Build(Guid.Empty);
+        var built = new Dictionary<Guid, MotifIssueNode>();
+        for (var index = visit.Count - 1; index > 0; index--)
+        {
+            var record = byGuid[visit[index]];
+            built[record.Guid] = new MotifIssueNode
+            {
+                Guid = record.Guid,
+                Number = record.Number,
+                RawNumber = record.RawNumber,
+                Title = record.Title,
+                Status = record.Status,
+                RawParent = record.RawParent,
+                Position = record.Position,
+                Created = record.Created,
+                RawData = record.RawData,
+                Data = record.Data,
+                DataProblem = record.DataProblem,
+                NeedsRenumberFrom = record.RenumberFrom,
+                ParentGuid = parents[record.Guid],
+                Children = sorted.TryGetValue(record.Guid, out var kids) ? kids.Select(k => built[k.Guid]).ToList() : [],
+            };
+        }
+
+        var roots = sorted.TryGetValue(Guid.Empty, out var top) ? top.Select(r => built[r.Guid]).ToList() : [];
         var all = built.Values.OrderBy(n => n.Number ?? int.MaxValue).ThenBy(n => n.Guid.ToString(), StringComparer.Ordinal)
             .ToArray();
         return new MotifIssueTree(roots, all, findings);
@@ -319,19 +343,21 @@ public static class MotifIssueReader
     private static List<Raw> SortSiblings(List<Raw> siblings, List<MotifIssueFinding> findings, Guid parent)
     {
         var where = parent == Guid.Empty ? "at the top level" : $"under {parent}";
-        var missing = siblings.Where(s => s.Position.Length == 0).ToArray();
-        if (missing.Length > 0 && siblings.Count > 1)
-            findings.Add(new MotifIssueFinding(MotifIssueFindingCodes.PositionMissing,
+        var missing = siblings.Where(s => s.Pos is null).ToArray();
+        if (missing.Length > 0)
+            findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.PositionMissing,
                 missing.OrderBy(Order, Comparer).Select(s => s.Guid).ToArray(),
-                $"{missing.Length} issues {where} have no position; they follow the positioned ones."));
-        foreach (var tied in siblings.Where(s => s.Position.Length > 0).GroupBy(s => s.Position, StringComparer.Ordinal)
-                     .Where(g => g.Count() > 1).OrderBy(g => g.Key, StringComparer.Ordinal))
-            findings.Add(new MotifIssueFinding(MotifIssueFindingCodes.PositionTied,
+                $"{missing.Length} issues {where} have no integer position (" +
+                string.Join(", ", missing.OrderBy(Order, Comparer).Select(s => $"'{s.Position}'")) +
+                "); they follow the positioned ones."));
+        foreach (var tied in siblings.Where(s => s.Pos is not null).GroupBy(s => s.Pos!.Value)
+                     .Where(g => g.Count() > 1).OrderBy(g => g.Key))
+            findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.PositionTied,
                 tied.OrderBy(Order, Comparer).Select(s => s.Guid).ToArray(),
-                $"{tied.Count()} issues {where} share position '{tied.Key}'; they are ordered by number then id."));
+                $"{tied.Count()} issues {where} share position {tied.Key}; they are ordered by number then id."));
         return siblings
-            .OrderBy(s => s.Position.Length == 0)
-            .ThenBy(s => s.Position, StringComparer.Ordinal)
+            .OrderBy(s => s.Pos is null)
+            .ThenBy(s => s.Pos ?? 0)
             .ThenBy(s => s.Number ?? int.MaxValue)
             .ThenBy(s => s.Guid.ToString(), StringComparer.Ordinal)
             .ToList();

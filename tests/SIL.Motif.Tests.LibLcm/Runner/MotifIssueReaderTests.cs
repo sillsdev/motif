@@ -5,6 +5,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Tests.TestFixtures;
@@ -90,7 +91,7 @@ public sealed class MotifIssueReaderTests : IDisposable
         Assert.Equal(["B"], root.Children.Select(c => c.Title));
         Assert.Equal(["Under B"], root.Children[0].Children.Select(c => c.Title));
         var finding = Assert.Single(tree.Findings);
-        Assert.Equal(MotifIssueFindingCodes.ParentLoop, finding.Code);
+        Assert.Equal(MotifIssueFindingKinds.ParentLoop, finding.Kind);
         Assert.Equal(2, finding.Issues.Count);
         Assert.Equal(3, tree.All.Count);
         Assert.Equal(finding.Message, MotifIssueReader.Read(cache).Findings.Single().Message);
@@ -105,7 +106,7 @@ public sealed class MotifIssueReaderTests : IDisposable
         var tree = MotifIssueReader.Read(cache);
 
         Assert.Equal("Self", Assert.Single(tree.Roots).Title);
-        Assert.Equal(MotifIssueFindingCodes.ParentLoop, Assert.Single(tree.Findings).Code);
+        Assert.Equal(MotifIssueFindingKinds.ParentLoop, Assert.Single(tree.Findings).Kind);
     }
 
     [Theory]
@@ -120,7 +121,7 @@ public sealed class MotifIssueReaderTests : IDisposable
         var tree = MotifIssueReader.Read(cache);
 
         Assert.Equal("Orphan", Assert.Single(tree.Roots).Title);
-        Assert.Equal(MotifIssueFindingCodes.ParentMissing, Assert.Single(tree.Findings).Code);
+        Assert.Equal(MotifIssueFindingKinds.ParentMissing, Assert.Single(tree.Findings).Kind);
     }
 
     [Fact]
@@ -133,7 +134,7 @@ public sealed class MotifIssueReaderTests : IDisposable
         var tree = MotifIssueReader.Read(cache);
 
         Assert.Equal("Child", Assert.Single(tree.Roots).Title);
-        Assert.Equal(MotifIssueFindingCodes.ParentMissing, Assert.Single(tree.Findings).Code);
+        Assert.Equal(MotifIssueFindingKinds.ParentMissing, Assert.Single(tree.Findings).Kind);
     }
 
     [Fact]
@@ -149,8 +150,8 @@ public sealed class MotifIssueReaderTests : IDisposable
         var tree = MotifIssueReader.Read(cache);
 
         Assert.Equal(["Early", "Four", "Nine", "NoPos A", "NoPos B"], tree.Roots.Select(r => r.Title));
-        Assert.Contains(tree.Findings, f => f.Code == MotifIssueFindingCodes.PositionTied);
-        Assert.Contains(tree.Findings, f => f.Code == MotifIssueFindingCodes.PositionMissing);
+        Assert.Contains(tree.Findings, f => f.Kind == MotifIssueFindingKinds.PositionTied);
+        Assert.Contains(tree.Findings, f => f.Kind == MotifIssueFindingKinds.PositionMissing);
     }
 
     [Fact]
@@ -166,7 +167,7 @@ public sealed class MotifIssueReaderTests : IDisposable
 
         Assert.Null(tree.All.Single(n => n.Title == "Earlier").NeedsRenumberFrom);
         Assert.Equal(57, tree.All.Single(n => n.Title == "Later").NeedsRenumberFrom);
-        var finding = Assert.Single(tree.Findings, f => f.Code == MotifIssueFindingCodes.DuplicateNumber);
+        var finding = Assert.Single(tree.Findings, f => f.Kind == MotifIssueFindingKinds.DuplicateNumber);
         Assert.Contains("was BI-57", finding.Message);
         Assert.Equal(2, tree.Roots.Count);
     }
@@ -197,7 +198,7 @@ public sealed class MotifIssueReaderTests : IDisposable
 
         var ambiguous = tree.FindByNumber(5);
         Assert.Null(ambiguous.Issue);
-        Assert.Equal("issue.ambiguous", ambiguous.RefusalCode);
+        Assert.Equal(RefusalCodes.IssueAmbiguous, ambiguous.RefusalCode);
         Assert.Equal(2, ambiguous.Candidates.Count);
         Assert.Equal("Three", tree.FindByNumber(6).Issue!.Title);
         Assert.Null(tree.FindByNumber(7).Issue);
@@ -220,7 +221,7 @@ public sealed class MotifIssueReaderTests : IDisposable
         Assert.NotNull(broken.DataProblem);
         Assert.Equal("scope: a\nthis is not a pair\n", broken.RawData);
         Assert.Equal("b", tree.All.Single(n => n.Title == "Good").Data!.Values["words"]);
-        var finding = Assert.Single(tree.Findings, f => f.Code == MotifIssueFindingCodes.DataMalformed);
+        var finding = Assert.Single(tree.Findings, f => f.Kind == MotifIssueFindingKinds.DataMalformed);
         Assert.Contains("BI-2", finding.Message);
         Assert.Equal(2, tree.Roots.Count);
     }
@@ -229,17 +230,44 @@ public sealed class MotifIssueReaderTests : IDisposable
     [InlineData("scope: a\nscope: b")]
     [InlineData("Scope: a")]
     [InlineData(": a")]
+    [InlineData("scope: a\n\nby: b")]
+    [InlineData("1scope: a")]
     public void DataThatRepeatsOrMisnamesAKeyIsRefused(string data)
     {
         Assert.False(MotifIssueData.TryParse(data, out _, out var problem));
         Assert.NotEmpty(problem);
     }
 
-    [Fact]
-    public void EmptyDataIsValid()
+    [Theory]
+    [InlineData("")]
+    [InlineData("  \n ")]
+    public void AnEmptyBlockIsRefused(string data)
     {
-        Assert.True(MotifIssueData.TryParse("", out var data, out _));
-        Assert.Empty(data.Values);
+        Assert.False(MotifIssueData.TryParse(data, out _, out var problem));
+        Assert.Contains("empty", problem);
+    }
+
+    [Fact]
+    public void AKeyOutsideTheListIsRefusedByName()
+    {
+        Assert.False(MotifIssueData.TryParse("scope: a\nscoop: b", out _, out var problem));
+        Assert.Contains("scoop", problem);
+    }
+
+    [Fact]
+    public void ALineBreakFieldWorksStoresSplitsTheBlockLikeANewline()
+    {
+        Assert.True(MotifIssueData.TryParse("scope: s1\u2028words: a: b\r\nrung: 2\u2029by: me\rcites: x", out var data, out _));
+        Assert.Equal(["scope", "words", "rung", "by", "cites"], data.Values.Keys);
+        Assert.Equal("a: b", data.Values["words"]);
+        Assert.Equal("x", data.Values["cites"]);
+    }
+
+    [Fact]
+    public void SpacesAroundAValueAreTrimmed()
+    {
+        Assert.True(MotifIssueData.TryParse("scope:   s1   ", out var data, out _));
+        Assert.Equal("s1", data.Values["scope"]);
     }
 
     [Fact]
@@ -251,7 +279,118 @@ public sealed class MotifIssueReaderTests : IDisposable
         var tree = MotifIssueReader.Read(cache);
 
         Assert.Equal(G(1).ToString(), Assert.Single(tree.Roots).DisplayId);
-        Assert.Equal(MotifIssueFindingCodes.NumberInvalid, Assert.Single(tree.Findings).Code);
+        Assert.Equal(MotifIssueFindingKinds.NumberInvalid, Assert.Single(tree.Findings).Kind);
+    }
+
+    [Fact]
+    public void TwoSeparateLoopsAreEachBrokenAndReported()
+    {
+        using var cache = NewCache();
+        Add(cache, 1, "A", "1", parent: G(2));
+        Add(cache, 2, "B", "2", parent: G(1));
+        Add(cache, 3, "C", "3", parent: G(4));
+        Add(cache, 4, "D", "4", parent: G(3));
+
+        var tree = MotifIssueReader.Read(cache);
+
+        Assert.Equal(["A", "C"], tree.Roots.Select(r => r.Title));
+        Assert.Equal(2, tree.Findings.Count(f => f.Kind == MotifIssueFindingKinds.ParentLoop));
+        Assert.Equal(4, tree.All.Count);
+    }
+
+    [Fact]
+    public void AParentChainTenThousandLongIsReadWithoutOverflowingTheStack()
+    {
+        using var cache = NewCache();
+        const int length = 10_000;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+            int Flid(string name) => metadata.GetFieldIds().Single(id => metadata.GetFieldName(id) == name);
+            var (number, parent, pos, data) = (Flid(MotifIssueSchema.NumberField), Flid(MotifIssueSchema.ParentField),
+                Flid(MotifIssueSchema.PositionField), Flid(MotifIssueSchema.DataField));
+            for (var i = 1; i <= length; i++)
+            {
+                var record = cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(G(i));
+                cache.LangProject.ResearchNotebookOA.RecordsOC.Add(record);
+                void Set(int flid, string value) =>
+                    cache.DomainDataByFlid.SetString(record.Hvo, flid, TsStringUtils.MakeString(value, cache.DefaultAnalWs));
+                Set(number, i.ToString());
+                Set(parent, i == 1 ? "" : G(i - 1).ToString());
+                Set(pos, "1");
+                Set(data, "by: test");
+            }
+        });
+
+        var tree = MotifIssueReader.Read(cache);
+
+        Assert.Equal(length, tree.All.Count);
+        var depth = 0;
+        for (var node = Assert.Single(tree.Roots); ; node = node.Children[0])
+        {
+            depth++;
+            if (node.Children.Count == 0) break;
+        }
+        Assert.Equal(length, depth);
+        Assert.Empty(tree.Findings);
+    }
+
+    [Fact]
+    public void AMissingCreationDateStillOrdersDuplicatesAndAnEarlierDateWins()
+    {
+        using var cache = NewCache();
+        var dated = Add(cache, 1, "Dated", "4");
+        var undated = Add(cache, 2, "Undated", "4");
+        SetCreated(cache, dated, new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc));
+        SetCreated(cache, undated, default);
+
+        var tree = MotifIssueReader.Read(cache);
+
+        Assert.Null(tree.All.Single(n => n.Title == "Undated").NeedsRenumberFrom);
+        Assert.Equal(4, tree.All.Single(n => n.Title == "Dated").NeedsRenumberFrom);
+    }
+
+    [Fact]
+    public void ARecordWhoseTypeWasRemovedIsStillAnIssue()
+    {
+        using var cache = NewCache();
+        Add(cache, 1, "Typed", "1");
+        var type = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().GetObject(MotifIssueSchema.RecordTypeGuid);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.DomainDataByFlid.DeleteObj(type.Hvo));
+
+        var tree = MotifIssueReader.Read(cache);
+
+        Assert.Equal("Typed", Assert.Single(tree.Roots).Title);
+        Assert.Empty(tree.Findings);
+    }
+
+    [Fact]
+    public void PositionTenSortsAfterNineAndATextPositionIsReportedWithItsRawText()
+    {
+        using var cache = NewCache();
+        Add(cache, 1, "Ten", "1", pos: "10");
+        Add(cache, 2, "Nine", "2", pos: "9");
+        Add(cache, 3, "Words", "3", pos: "first");
+
+        var tree = MotifIssueReader.Read(cache);
+
+        Assert.Equal(["Nine", "Ten", "Words"], tree.Roots.Select(r => r.Title));
+        Assert.Equal("first", tree.Roots[2].Position);
+        var finding = Assert.Single(tree.Findings);
+        Assert.Equal(MotifIssueFindingKinds.PositionMissing, finding.Kind);
+        Assert.Contains("'first'", finding.Message);
+    }
+
+    [Fact]
+    public void ADataBlockWithALineBreakFromFieldWorksIsReadAsTwoKeys()
+    {
+        using var cache = NewCache();
+        Add(cache, 1, "Edited", "1");
+        SetField(cache, G(1), MotifIssueSchema.DataField, "scope: s1\u2028words: a");
+
+        var node = Assert.Single(MotifIssueReader.Read(cache).Roots);
+
+        Assert.Equal(["scope", "words"], node.Data!.Values.Keys);
     }
 
     [Fact]
@@ -270,11 +409,11 @@ public sealed class MotifIssueReaderTests : IDisposable
 
         Assert.Equal(6, tree.All.Count);
         Assert.Equal(6, Count(tree.Roots));
-        var codes = tree.Findings.Select(f => f.Code).ToHashSet();
-        Assert.Contains(MotifIssueFindingCodes.ParentLoop, codes);
-        Assert.Contains(MotifIssueFindingCodes.ParentMissing, codes);
-        Assert.Contains(MotifIssueFindingCodes.DuplicateNumber, codes);
-        Assert.Contains(MotifIssueFindingCodes.PositionTied, codes);
+        var codes = tree.Findings.Select(f => f.Kind).ToHashSet();
+        Assert.Contains(MotifIssueFindingKinds.ParentLoop, codes);
+        Assert.Contains(MotifIssueFindingKinds.ParentMissing, codes);
+        Assert.Contains(MotifIssueFindingKinds.DuplicateNumber, codes);
+        Assert.Contains(MotifIssueFindingKinds.PositionTied, codes);
     }
 
     [Fact]
@@ -297,7 +436,7 @@ public sealed class MotifIssueReaderTests : IDisposable
         using var reloaded = loader.LoadCache(path);
         var tree = MotifIssueReader.Read(reloaded);
         Assert.Equal(3, tree.All.Count);
-        Assert.Contains(tree.Findings, f => f.Code == MotifIssueFindingCodes.DuplicateNumber);
+        Assert.Contains(tree.Findings, f => f.Kind == MotifIssueFindingKinds.DuplicateNumber);
     }
 
     private static int Count(IReadOnlyList<MotifIssueNode> nodes) => nodes.Sum(n => 1 + Count(n.Children));
@@ -320,6 +459,7 @@ public sealed class MotifIssueReaderTests : IDisposable
         SetField(cache, record, MotifIssueSchema.StatusField, "open");
         SetField(cache, record, MotifIssueSchema.ParentField, parent?.ToString() ?? "");
         SetField(cache, record, MotifIssueSchema.PositionField, pos);
+        SetField(cache, record, MotifIssueSchema.DataField, "by: test");
         return record;
     }
 
