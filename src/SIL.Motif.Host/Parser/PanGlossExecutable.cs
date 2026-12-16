@@ -10,7 +10,7 @@ namespace SIL.Motif.Host.Parser;
 public static class PanGlossExecutable
 {
     /// <summary>Overrides discovery. Set this when the parser lives somewhere unusual, or in CI.</summary>
-    public const string PathVariable = "MOTIF_PANGLOSS_EXE";
+    public static readonly string PathVariable = MotifSettings.PanGlossExe.Name;
 
     /// <summary>The parser's file name on this operating system, without any folder.</summary>
     public static string ExecutableFileName =>
@@ -30,7 +30,7 @@ public static class PanGlossExecutable
     public static string? TryLocate()
     {
         return TryLocate(
-            AmbientEnvironment.Get(PathVariable),
+            MotifSettings.Text(MotifSettings.PanGlossExe),
             AppContext.BaseDirectory,
             FileName,
             TryFindRepositoryRoot());
@@ -55,7 +55,7 @@ public static class PanGlossExecutable
     /// PanGloss has to be.
     /// </summary>
     public static string NotFoundMessage => NotFoundMessageFor(PlacesSearched(
-        AmbientEnvironment.Get(PathVariable), AppContext.BaseDirectory, FileName,
+        MotifSettings.Text(MotifSettings.PanGlossExe), AppContext.BaseDirectory, FileName,
         TryFindRepositoryRoot()));
 
     /// <summary>The not-found sentence for the given places, in the order discovery looked at them.</summary>
@@ -95,7 +95,7 @@ public static class PanGlossExecutable
     /// <see cref="TryLocate()"/> returned, which is probed alone because it is the one that was tried.
     /// </summary>
     public static string UnavailableMessage(string? located) => UnavailableMessage(located,
-        AmbientEnvironment.Get(PathVariable), AppContext.BaseDirectory, FileName, TryFindRepositoryRoot());
+        MotifSettings.Text(MotifSettings.PanGlossExe), AppContext.BaseDirectory, FileName, TryFindRepositoryRoot());
 
     internal static string UnavailableMessage(string? located, string? configuredPath, string applicationDirectory,
         string fileName, string? repositoryRoot)

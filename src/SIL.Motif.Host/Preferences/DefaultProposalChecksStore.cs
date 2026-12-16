@@ -40,7 +40,7 @@ public sealed class MemoryDefaultProposalChecksStore : IDefaultProposalChecksSto
 public sealed class FileDefaultProposalChecksStore : IDefaultProposalChecksStore
 {
     /// <summary>The environment variable tests use to select a private preference file.</summary>
-    public const string PathEnvironmentVariable = "MOTIF_DEFAULT_PROPOSAL_CHECKS_PATH";
+    public static readonly string PathEnvironmentVariable = MotifSettings.DefaultProposalChecksPath.Name;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -125,7 +125,7 @@ public sealed class FileDefaultProposalChecksStore : IDefaultProposalChecksStore
     /// <summary>Creates a store using the installed user's preference path or the test override.</summary>
     public static FileDefaultProposalChecksStore ForInstallation()
     {
-        var configuredPath = AmbientEnvironment.Get(PathEnvironmentVariable);
+        var configuredPath = MotifSettings.Text(MotifSettings.DefaultProposalChecksPath);
         return new FileDefaultProposalChecksStore(
             string.IsNullOrWhiteSpace(configuredPath) ? DefaultPath : configuredPath);
     }

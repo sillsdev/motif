@@ -22,7 +22,7 @@ public static class UserDataHome
         {
             if (HostPlatform.IsWindows)
                 return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var xdg = AmbientEnvironment.Get("XDG_DATA_HOME");
+            var xdg = MotifSettings.XdgDataHome();
             if (!string.IsNullOrWhiteSpace(xdg) && System.IO.Path.IsPathRooted(xdg))
                 return System.IO.Path.GetFullPath(xdg);
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

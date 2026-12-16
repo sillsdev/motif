@@ -41,7 +41,6 @@ public sealed record RunnerOptions
     public const string LeaseArgument = "--lease-ms";
 
     /// <summary>How long a claimed job is held before another runner may take it back.</summary>
-    public const string LeaseVariable = "MOTIF_RUNNER_LEASE_SECONDS";
 
     /// <summary>
     /// Isolates this runner's owner mutex. <b>Test-only.</b>
@@ -50,14 +49,14 @@ public sealed record RunnerOptions
     /// It lets tests avoid both the developer's normal owner lock and other test runs. Product ownership
     /// always includes <see cref="MotifSettings.WorkerRoot"/>, so two roots can drain independently for one user.
     /// </remarks>
-    public const string NamespaceVariable = "MOTIF_RUNNER_NAMESPACE";
+    public static readonly string NamespaceVariable = MotifSettings.RunnerNamespace.Name;
 
     /// <summary>
     /// How long the runner stays alive with nothing to do, in seconds. A kicked runner inherits its caller's
     /// environment, so an operator shortening the wait on a machine that idles badly sets it there.
     /// <see cref="IdleArgument"/>, which a launcher passes when its options name an idle timeout, still wins.
     /// </summary>
-    public const string IdleVariable = "MOTIF_RUNNER_IDLE_SECONDS";
+    public static readonly string IdleVariable = MotifSettings.RunnerIdleSeconds.Name;
 
     /// <summary>The root directory whose Known projects and machine database this runner uses.</summary>
     public required string Root { get; init; }
@@ -88,11 +87,11 @@ public sealed record RunnerOptions
     /// serialized machine-wide, so more slots mostly add open stores and CPU-heavy store work: raise it only
     /// on a machine with room, lower it to 1 to run one job at a time.
     /// </summary>
-    public const string MaxJobsVariable = "MOTIF_RUNNER_MAX_JOBS";
+    public static readonly string MaxJobsVariable = MotifSettings.RunnerMaxJobs.Name;
 
     /// <summary>The slot count <see cref="MaxJobsVariable"/> names, or <see cref="DefaultMaxConcurrentJobs"/>.</summary>
     public static int ResolveMaxConcurrentJobs() =>
-        int.TryParse(Value(MaxJobsVariable), NumberStyles.Integer, CultureInfo.InvariantCulture, out var jobs) &&
+        int.TryParse(Value(MotifSettings.RunnerMaxJobs), NumberStyles.Integer, CultureInfo.InvariantCulture, out var jobs) &&
         jobs > 0
             ? jobs
             : DefaultMaxConcurrentJobs;
@@ -106,17 +105,16 @@ public sealed record RunnerOptions
     {
         Root = ArgumentValue(args, RootArgument) ?? ResolveRoot(),
         ParserPath = ParserFrom(args),
-        Lease = Milliseconds(ArgumentValue(args, LeaseArgument)) ?? Seconds(Value(LeaseVariable)) ??
-            TimeSpan.FromMinutes(5),
-        OwnerNamespace = ArgumentValue(args, NamespaceArgument) ?? Value(NamespaceVariable),
+        Lease = Milliseconds(ArgumentValue(args, LeaseArgument)) ?? TimeSpan.FromMinutes(5),
+        OwnerNamespace = ArgumentValue(args, NamespaceArgument) ?? Value(MotifSettings.RunnerNamespace),
         WakeProjectPath = ArgumentValue(args, WakeProjectArgument),
-        IdleTimeout = Milliseconds(ArgumentValue(args, IdleArgument)) ?? Seconds(Value(IdleVariable)) ??
+        IdleTimeout = Milliseconds(ArgumentValue(args, IdleArgument)) ?? Seconds(Value(MotifSettings.RunnerIdleSeconds)) ??
             TimeSpan.FromMinutes(5),
         MaxConcurrentJobs = ResolveMaxConcurrentJobs(),
     };
 
     /// <summary>The root any process (runner or CLI) uses: <see cref="MotifSettings.WorkerRoot"/>, or the per-user default.</summary>
-    public static string ResolveRoot() => Value(MotifSettings.WorkerRoot.Name) ?? DefaultRoot;
+    public static string ResolveRoot() => Value(MotifSettings.WorkerRoot) ?? DefaultRoot;
 
     /// <summary>The per-user root used when no command-line configuration supplies another location.</summary>
     /// <remarks>
@@ -126,9 +124,9 @@ public sealed record RunnerOptions
     /// </remarks>
     public static string DefaultRoot => Path.Combine(UserDataHome.Path, "SIL", "Motif");
 
-    private static string? Value(string name)
+    private static string? Value(Setting setting)
     {
-        var value = AmbientEnvironment.Get(name);
+        var value = MotifSettings.Text(setting);
         return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 

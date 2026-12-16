@@ -22,6 +22,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="SIL.Motif.Tests.Worker" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Schemas/*.schema.json" />
     <EmbeddedResource Include="Schemas/*.vectors.json" />
     <EmbeddedResource Include="Schemas/*.refusals.json" />

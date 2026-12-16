@@ -30,9 +30,6 @@ public sealed record CallRecord(
 /// </summary>
 public sealed class CallLog
 {
-    public const string Variable = "MOTIF_CALL_LOG";
-    public const string LaneVariable = "MOTIF_LANE";
-    public const string AgentVariable = "MOTIF_AGENT";
     public const int SchemaVersion = 1;
     public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
     /// <summary>Hard cap on the whole call folder: when a first write finds more, the oldest day files go first.</summary>
@@ -98,12 +95,12 @@ public sealed class CallLog
     internal static string[] StatFields(string text) => text[(text.LastIndexOf(')') + 2)..].TrimEnd().Split(' ');
 
     /// <summary>The log the environment asks for, under <paramref name="defaultRoot"/>/calls unless it names a directory.</summary>
-    public static CallLog FromEnvironment(Func<string, string?> environment, string defaultRoot, Func<string>? derivedSession = null)
+    public static CallLog FromEnvironment(Func<Setting, string?> environment, string defaultRoot, Func<string>? derivedSession = null)
     {
-        var setting = environment(Variable)?.Trim();
-        var lane = environment(LaneVariable);
-        var agent = environment(AgentVariable);
-        var session = environment(MotifSettings.Session.Name);
+        var setting = environment(MotifSettings.CallLog)?.Trim();
+        var lane = environment(MotifSettings.Lane);
+        var agent = environment(MotifSettings.Agent);
+        var session = environment(MotifSettings.Session);
         if (string.Equals(setting, "off", StringComparison.OrdinalIgnoreCase))
             return new CallLog(null);
         var full = string.Equals(setting, "full", StringComparison.OrdinalIgnoreCase);

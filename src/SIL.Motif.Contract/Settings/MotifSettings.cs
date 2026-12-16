@@ -87,6 +87,33 @@ public static class MotifSettings
     public static readonly Setting Session = Operator("MOTIF_SESSION",
         "Names the session a CLI call is logged under.");
 
+    public static readonly Setting PanGlossExe = Operator("MOTIF_PANGLOSS_EXE",
+        "The pangloss executable to use in place of the one found beside Motif; set it when the parser lives somewhere unusual, or in CI.");
+
+    public static readonly Setting CallLog = Operator("MOTIF_CALL_LOG",
+        "Where the call log goes: off, a folder, full (adds argument values) or full:<folder>; by default under the runner root.");
+
+    public static readonly Setting Lane = Operator("MOTIF_LANE",
+        "Names the lane a call is logged under and a Draft or Proposal is created by.");
+
+    public static readonly Setting Agent = Operator("MOTIF_AGENT",
+        "Names the agent a call is logged under and a Draft or Proposal is created by; it wins over the lane.");
+
+    public static readonly Setting RunnerNamespace = Operator("MOTIF_RUNNER_NAMESPACE",
+        "Isolates a runner's owner lock from the developer's normal one and from other runs; evals and tests set it.");
+
+    public static readonly Setting RunnerIdleSeconds = Operator("MOTIF_RUNNER_IDLE_SECONDS",
+        "How long a runner stays alive with nothing to do, in seconds; a kicked runner inherits it from its caller.");
+
+    public static readonly Setting RunnerMaxJobs = Operator("MOTIF_RUNNER_MAX_JOBS",
+        "How many jobs one runner works at once; raise it only on a machine with room, lower it to 1 to run one at a time.");
+
+    public static readonly Setting DefaultProposalChecksPath = Test("MOTIF_TEST_DEFAULT_PROPOSAL_CHECKS_PATH",
+        "A private file for the Default proposal checks, so a test never touches the real one.");
+
+    public static readonly Setting ScriptureLocalPath = Test("MOTIF_TEST_SCRIPTURE_LOCAL_PATH",
+        "A private file for the local Scripture store, so a test never touches the real one.");
+
     public static readonly Setting TestSldrCachePath = Test("MOTIF_TEST_SLDR_CACHE_PATH",
         "Points a process's SLDR cache at a private folder instead of the machine-wide one.");
 
@@ -122,6 +149,9 @@ public static class MotifSettings
 
     /// <summary>The setting's value in this flow's pushed environment, else the process's; null when unset.</summary>
     public static string? Text(Setting setting) => AmbientEnvironment.Get(setting.Name);
+
+    /// <summary>The system <c>XDG_DATA_HOME</c> in this flow's pushed environment, else the process's; the one variable not named MOTIF_*.</summary>
+    public static string? XdgDataHome() => AmbientEnvironment.Get("XDG_DATA_HOME");
 
     /// <summary>The setting's value, or null when it is unset or only whitespace.</summary>
     public static string? NonBlank(Setting setting) => Text(setting) is { } value && !string.IsNullOrWhiteSpace(value) ? value : null;
