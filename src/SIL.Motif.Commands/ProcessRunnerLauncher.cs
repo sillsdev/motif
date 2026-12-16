@@ -41,9 +41,6 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
 
     public JobRunnerLaunchOptions Options { get; }
 
-    /// <summary>The start log of the runner this process launched last, so a stalled wait names that runner's trace and never an older one.</summary>
-    internal static string? LastStartLog { get; private set; }
-
     /// <summary>
     /// The launcher a process's environment selects: <see cref="JobRunnerLaunchOptions.FromEnvironment"/>,
     /// or one that starts nothing when <see cref="MotifSettings.SuppressKick"/> is set.
@@ -91,7 +88,7 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
             Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["ICU_DATA"],
             EnvironmentSet = log is null ? null : new Dictionary<string, string> { [MotifSettings.RunnerStartLog.Name] = log },
         };
-        if (log is not null) LastStartLog = log;
+        if (log is not null) SIL.Motif.Worker.RunnerStartLog.RecordLaunch(Options.Root, log);
         // Reported, not thrown: the enqueue already succeeded, and the next enqueue will kick again.
         if (DetachedChild.Start(spec, log) is { } failure)
             reportWarning?.Invoke("warning: could not start the background runner (" + failure +

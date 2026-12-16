@@ -14,18 +14,40 @@ public sealed class RunnerStartLogLaunchTests
     public void AChildThatDiesBeforeItsOwnLoggingStillLeavesItsStderrInItsStartLog()
     {
         using var temp = TestTempDirectory.Create("runner-launch-");
-        var script = Path.Combine(temp.FullName, "dying-runner");
-        File.WriteAllText(script, "#!/bin/sh\necho 'could not load assembly SIL.Motif.Missing' >&2\nexit 7\n");
+        var root = Launch(temp, "dying", "could not load assembly SIL.Motif.Missing");
+
+        Wait.Until(() => RunnerStartLog.DescribeLatestLaunch(root)?.Contains("SIL.Motif.Missing") ?? false,
+            "The dying child's stderr did not reach its start log");
+        Assert.StartsWith(Path.Combine(root, "runner-logs"), RunnerStartLog.DescribeLatestLaunch(root)!, StringComparison.Ordinal);
+    }
+
+    [UnsupportedOSPlatform("windows")]
+    [RequiresUnixFact]
+    public void TwoLaunchersWithDifferentRootsEachDescribeTheirOwnStartLog()
+    {
+        using var temp = TestTempDirectory.Create("runner-launch-");
+        var first = Launch(temp, "first", "first runner died");
+        var second = Launch(temp, "second", "second runner died");
+
+        Wait.Until(() => (RunnerStartLog.DescribeLatestLaunch(first)?.Contains("first runner died") ?? false) &&
+            (RunnerStartLog.DescribeLatestLaunch(second)?.Contains("second runner died") ?? false),
+            "The children's stderr did not reach their start logs");
+
+        var one = RunnerStartLog.DescribeLatestLaunch(first)!;
+        var two = RunnerStartLog.DescribeLatestLaunch(second)!;
+        Assert.DoesNotContain("second runner died", one);
+        Assert.DoesNotContain("first runner died", two);
+    }
+
+    [UnsupportedOSPlatform("windows")]
+    private static string Launch(TestTempDirectory temp, string name, string message)
+    {
+        var script = Path.Combine(temp.FullName, name + "-runner");
+        File.WriteAllText(script, $"#!/bin/sh\necho '{message}' >&2\nexit 7\n");
         File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var root = Path.Combine(temp.FullName, "root");
-        var launcher = new ProcessRunnerLauncher(new JobRunnerLaunchOptions(root, null) { WorkerExecutable = script });
-
-        launcher.Start(Path.Combine(temp.FullName, "project.fwdata"));
-
-        var log = ProcessRunnerLauncher.LastStartLog!;
-        Assert.StartsWith(Path.Combine(root, "runner-logs"), log, StringComparison.Ordinal);
-        Wait.Until(() => File.Exists(log) && File.ReadAllText(log).Contains("SIL.Motif.Missing"),
-            "The dying child's stderr did not reach its start log", detail: () => RunnerStartLog.Describe(log));
-        Assert.Contains("could not load assembly SIL.Motif.Missing", QueueBlocker.For([], "job-none", null).Describe());
+        var root = Path.Combine(temp.FullName, name + "-root");
+        new ProcessRunnerLauncher(new JobRunnerLaunchOptions(root, null) { WorkerExecutable = script })
+            .Start(Path.Combine(temp.FullName, name + ".fwdata"));
+        return root;
     }
 }

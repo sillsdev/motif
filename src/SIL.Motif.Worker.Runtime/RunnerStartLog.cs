@@ -8,6 +8,7 @@ namespace SIL.Motif.Worker;
 public sealed class RunnerStartLog
 {
     private const string Folder = "runner-logs";
+    private const string LatestPointer = "latest";
     private const int KeptFiles = 8;
     private const int CapBytes = 8 * 1024;
     private const int ErrorReserveBytes = 3 * 1024;
@@ -38,6 +39,30 @@ public sealed class RunnerStartLog
         {
             return null;
         }
+    }
+
+    /// <summary>Records that <paramref name="path"/> is the start log of the runner just launched for <paramref name="root"/>.</summary>
+    public static void RecordLaunch(string root, string path)
+    {
+        try
+        {
+            var pointer = System.IO.Path.Combine(root, Folder, LatestPointer);
+            var temporary = pointer + "." + Guid.NewGuid().ToString("N")[..8];
+            File.WriteAllText(temporary, path);
+            File.Move(temporary, pointer, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>The start log of the runner last launched for <paramref name="root"/>, described; null when none was launched.</summary>
+    public static string? DescribeLatestLaunch(string root)
+    {
+        try
+        {
+            var pointer = System.IO.Path.Combine(root, Folder, LatestPointer);
+            return File.Exists(pointer) ? Describe(File.ReadAllText(pointer).Trim()) : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>The log this process writes: the file its launcher named, else a new one under <paramref name="root"/>; null when none can be written.</summary>
