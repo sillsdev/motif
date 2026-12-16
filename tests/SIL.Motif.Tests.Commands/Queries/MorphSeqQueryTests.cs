@@ -457,4 +457,62 @@ public sealed class MorphSeqQueryTests : IDisposable
         Assert.Equal(RefusalCodes.QuerySeqItemUnknown, Run("seq(CAU, RECP)").Refusal!.Code);
         Assert.Equal(RefusalCodes.QuerySeqItemUnknown, Run("morph(deriv)").Refusal!.Code);
     }
+
+    // A project file the streaming reader accepts: one entry per analysis, each with one sense.
+    private string ProjectFile(string name, string gloss)
+    {
+        var path = Path.Combine(_folder, name);
+        var entries = new[] { (Entries[0], Root), (Entries[3], Sm) };
+        File.WriteAllText(path, "<languageproject version=\"7000072\">" + string.Concat(entries.Select((pair, at) =>
+            $"<rt class=\"LexEntry\" guid=\"{pair.Item1}\"><MorphoSyntaxAnalyses><objsur guid=\"{pair.Item2}\" t=\"o\"/></MorphoSyntaxAnalyses><Senses><objsur guid=\"s{at}\" t=\"o\"/></Senses></rt>" +
+            $"<rt class=\"{(at == 0 ? "MoStemMsa" : "MoInflAffMsa")}\" guid=\"{pair.Item2}\"/>" +
+            $"<rt class=\"LexSense\" guid=\"s{at}\"><MorphoSyntaxAnalysis><objsur guid=\"{pair.Item2}\" t=\"r\"/></MorphoSyntaxAnalysis><Gloss><AUni ws=\"en\">{gloss}{at}</AUni></Gloss></rt>")) +
+            "</languageproject>");
+        return path;
+    }
+
+    private CommandOutcome<CorpusFormsResponse> RunReading(CorpusFormsRequest request) => CorpusQueryCommand.Forms(request with { Where = "readings > 0" }, null, default,
+        new Recorded(Recording(false), false), Path.Combine(_folder, "cache-lexicon"), read: new CatalogRead());
+
+    [Fact]
+    public void AMorphSeqColumnAloneNamesTheGlossesOfTheLexiconAtTheGrammarsState()
+    {
+        var grammar = ProjectFile("state.fwdata", "state");
+        var live = ProjectFile("live.fwdata", "live");
+        var outcome = RunReading(new CorpusFormsRequest(Corpus(), null, GrammarPath: grammar, ProjectPath: live) { WithMorphSeq = true });
+        var row = Assert.Single(outcome.Value!.Rows, row => row.Form == "plain");
+        Assert.Equal(["plai/state0 + n/state1"], row.MorphSeq);
+    }
+
+    [Fact]
+    public void AParsesColumnAloneNamesTheEntryOfEachMorph()
+    {
+        var outcome = RunReading(new CorpusFormsRequest(Corpus(), null, GrammarPath: ProjectFile("state.fwdata", "state"), ProjectPath: ProjectFile("live.fwdata", "live")) { WithParses = true });
+        var morphs = Assert.Single(Assert.Single(outcome.Value!.Rows, row => row.Form == "plain").Parses!);
+        Assert.All(morphs, morph => Assert.NotNull(morph.Entry));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMorphColumnWithoutAReadableLexiconIsRefusedNotAnsweredWithoutGlosses(bool parses)
+    {
+        var request = new CorpusFormsRequest(Corpus(), null, GrammarPath: Path.Combine(_folder, "grammar.json"), ProjectPath: null) { WithMorphSeq = !parses, WithParses = parses };
+        File.WriteAllText(request.GrammarPath!, "grammar");
+        Assert.Equal(RefusalCodes.QueryReadingsNeedsProject, RunReading(request).Refusal!.Code);
+        var unreadable = request with { ProjectPath = Path.Combine(_folder, "missing.fwdata") };
+        var refused = RunReading(unreadable).Refusal!;
+        Assert.Equal(RefusalCodes.QueryReadingsNeedsProject, refused.Code);
+        Assert.Contains("could not be read", refused.Message);
+    }
+
+    [Fact]
+    public void ComparingTwoStatesNamesTheAtSideByItsOwnLexiconAndNeverByTheVsSides()
+    {
+        var at = ProjectFile("at.fwdata", "at");
+        var vs = ProjectFile("vs.fwdata", "vs");
+        var outcome = RunReading(new CorpusFormsRequest(Corpus(), null, GrammarPath: at, ProjectPath: ProjectFile("live.fwdata", "live"), BaselineGrammarPath: vs) { WithMorphSeq = true });
+        Assert.Equal(["plai/at0 + n/at1"], Assert.Single(outcome.Value!.Rows, row => row.Form == "plain").MorphSeq);
+        Assert.DoesNotContain(outcome.Value.Rows, row => row.MorphSeq?.Any(seq => seq.Contains("vs") || seq.Contains("live")) == true);
+    }
 }

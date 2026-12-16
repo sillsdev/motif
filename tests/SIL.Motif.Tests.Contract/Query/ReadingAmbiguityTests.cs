@@ -82,6 +82,6 @@ public sealed class ReadingAmbiguityTests
         var second = new WordReadings("parsed", [R(Stem("e9"), M("om", "ttt", 3, MorphKinds.Inflectional, "2SG")), R(Stem("e9"), M("sm", "ttt", 3, MorphKinds.Inflectional, "1SG"))]);
         Assert.Equal(ReadingColumns.Values(first, ReadingColumns.Ambiguity), ReadingColumns.Values(second, ReadingColumns.Ambiguity));
         Assert.Equal(["ttt.2SG | ttt.1SG"], ReadingColumns.Values(first, ReadingColumns.Ambiguity));
-        Assert.True(ReadingColumns.IsColumn("ambiguity") && ReadingColumns.NeedsProject("ambiguity.ids"));
+        Assert.True(ReadingColumns.IsColumn("ambiguity") && ReadingColumns.IsColumn("ambiguity.ids"));
     }
 }
