@@ -66,6 +66,13 @@ public static class Program
         return 1;
     }
 
+    private static GeneratedCatalogWriter.WrittenFile WriteHelpGuideIndex(string repoRoot)
+    {
+        var relative = SIL.Motif.Help.HelpCatalog.GuideIndexPath;
+        File.WriteAllText(Path.Combine(repoRoot, relative.Replace('/', Path.DirectorySeparatorChar)), SIL.Motif.Help.HelpCatalog.RenderGuideIndex());
+        return new GeneratedCatalogWriter.WrittenFile(relative);
+    }
+
     private static int RunEmit()
     {
         var model = MotifModelLoader.Load();
@@ -80,6 +87,7 @@ public static class Program
             .Concat(Emit.RedundantZeroAffixDeleteCatalogWriter.WriteAll(repoRoot))
             .Concat(HumanJudgmentCatalogWriter.WriteAll(model, repoRoot))
             .ToList();
+        written.Add(WriteHelpGuideIndex(repoRoot));
 
         Console.WriteLine($"Wrote {written.Count} generated file(s):");
         foreach (var file in written.OrderBy(f => f.RelativePath, StringComparer.Ordinal))

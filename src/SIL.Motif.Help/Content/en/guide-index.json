@@ -1,0 +1,398 @@
+{
+  "agents/measure-a-grammar": {
+    "title": "Measuring a grammar",
+    "description": "These commands answer different questions. grammar check asks PanGloss to inspect the whole grammar and stores findings for the current Baseline. It does not parse selected words. assess parses a Selection and records one or more Assessments. overview reads stored summaries; stats queries statistics from a stored run."
+  },
+  "agents/output-and-exit-codes": {
+    "title": "Output and exit codes",
+    "description": "Use the process exit code as the success signal. Successful text output goes to stdout; handled failures go to stderr. With --json, successful responses are usually the command’s JSON object itself, using camelCase fields, not a common success wrapper. Some enqueue-only commands return a bare job ID even with --json."
+  },
+  "agents/start-here": {
+    "title": "Using Motif from an agent",
+    "description": "A CLI call counts as a person; agents are told apart by MCP. Claude Code uses Motif through MCP and asks the person before it uses the CLI, unless the developer has said \"act on my behalf\". The CLI is the person's tool."
+  },
+  "agents/work-with-jobs": {
+    "title": "Working with jobs",
+    "description": "The Motif job runner handles durable work that outlives the command that queued it. baseline capture (its Source index and Parsimony bundle jobs), dry-run and trial enqueue jobs. A synchronous assess command is not a job."
+  },
+  "ai-assistants": {
+    "title": "Connect an assistant",
+    "description": "Claude is not in Motif's window. You work with Claude in Claude Desktop, through the MCP only: Motif gives Claude Desktop no command-line or shell access. For Claude Code and the command line, see Using Motif from an agent. Claude can use Motif's project tools to draft a Proposal, run a Dry Run and run a Trial. It cannot Apply. You review the Proposal in Motif and choose Apply yourself."
+  },
+  "apply-to-fieldworks": {
+    "title": "Apply to FieldWorks",
+    "description": "In Proposals, open the Proposal you want to apply and read its proposed changes, Rationale and evidence. Complete Before you apply, then choose Apply…. Motif activates that Proposal, reads its current review and checks whether Apply is available. Before you confirm, the question names the backup: Motif does not back up your project, so back it up in FieldWorks first (How to Back Up a Project in FieldWorks opens FieldWorks' own help). Confirm Apply only when you want those changes written to FieldWorks."
+  },
+  "ask-claude": {
+    "title": "Working with Claude",
+    "description": "You work with Claude in Claude Desktop, through the MCP. Motif's window has no Claude button or panel."
+  },
+  "assessment": {
+    "title": "Parse all words",
+    "description": "Parse all words asks PanGloss to parse the words you chose and keeps the result with the version of the project and the words it measured."
+  },
+  "back-up-and-upgrade-the-store": {
+    "title": "Back up the store, and what happens with an older store",
+    "description": "Motif keeps its own records for each project in a store beside the .fwdata file. The store holds your pending changes, Proposals, selections and measurements. It is not a copy of the FieldWorks project. The commands below protect the store."
+  },
+  "baseline": {
+    "title": "Baseline",
+    "description": "A Baseline is Motif’s saved reference copy of a FieldWorks project. Motif uses it to reproduce parser behavior and to compare later results with the project state it measured. It reads the .fwdata file on disk, so the Baseline reflects FieldWorks’ last save, not edits still open and unsaved there."
+  },
+  "building-a-grammar": {
+    "title": "Building a grammar: a suggested order",
+    "description": "This page describes the order in which linguists usually build a morphological grammar for FieldWorks, and the reason for each step. It is advice, not a rule. Motif does not check, enforce or remember where you are in it, and nothing in the window is greyed out or reordered by it. Motif has no setting for the type of language, and FieldWorks has none either. Work in whatever order your language and your data suggest, and go back to any part when a test shows a gap."
+  },
+  "call-log": {
+    "title": "The call log",
+    "description": "Motif keeps a small log of the commands and tools that were called on your computer. It helps you see which tools an assistant used and where it was refused. The log stays on your machine. Motif does not send it anywhere."
+  },
+  "cancel-a-long-run": {
+    "title": "Cancelling a run",
+    "description": "While Parse all words runs, choose Cancel in the progress panel at the top of the window. The panel stays visible when you move between pages. If no word has finished for a long time, the panel shows a stalled-search notice. Cancel there if you do not want to keep waiting."
+  },
+  "change-an-analysis": {
+    "title": "Changing an analysis",
+    "description": "In Texts or Words, find the word, then choose the analysis and the opinion you want for it: approve or disapprove it, or make it Unknown. Opinions change one analysis at a time, in the text. To keep one reading at several places of the same word, use the word panel described in Passage. The available action may vary with the word’s current state and the reading you select."
+  },
+  "compare-proposals": {
+    "title": "Compare Proposals",
+    "description": "Check two Proposals in Proposals, then choose Compare 2 Proposals. The comparison shows exactly that pair side by side. Choose Back to Proposals to return to the open documents; your edits and checks are still there."
+  },
+  "corpus": {
+    "title": "Corpus",
+    "description": "A Corpus is a body of text that Motif searches for evidence. It keeps each Document in order, with repeats, and records where the text came from and what its licence allows."
+  },
+  "default-selection": {
+    "title": "Default Selection",
+    "description": "The Default Selection is the set of Texts and added words Motif measures when you run the project without choosing another Selection. Motif saves it with the project. Each parse keeps the exact word list it measured, so changing the Default Selection does not rewrite earlier results."
+  },
+  "diagnostics": {
+    "title": "Diagnostics",
+    "description": "Turn on Diagnostics in the health details or the View menu to add this page to the rail. Inspect the stored grammar check and recorded parser work here. The choice belongs to you and starts off. Turning Diagnostics off closes Diagnostics and removes diagnostic details from the window."
+  },
+  "drift": {
+    "title": "Stale numbers and changes",
+    "description": "In the window, Motif marks a pending change as No longer fits when the FieldWorks project has changed something that choice depended on, such as the word form or an analysis. This means the pending choice cannot safely be applied as written. It is different from stale numbers, which mean stored measurement evidence describes an earlier project state."
+  },
+  "encoding/archiphonemes": {
+    "title": "Archiphonemes and the glottal stop",
+    "description": "An archiphoneme is a sound that an underlying form carries and a rule changes. The nasal of a prefix such as paN- is one example: it is m, n or ng by the sound after it, and never N. LibLCM has no archiphoneme flag, and neither HermitCrab nor PanGloss treats one specially. It is a plain phoneme, so Motif authors it with Author a phoneme like any other."
+  },
+  "encoding/ask-the-linguist": {
+    "title": "Ask the linguist when evidence runs out",
+    "description": "Ask when two analyses fit the evidence and choosing between them changes the Proposal. A useful question lets the linguist distinguish those analyses using forms already in the project and one concrete prediction."
+  },
+  "encoding/conditioned-allomorphs": {
+    "title": "Phonologically conditioned allomorphs",
+    "description": "A linguist sees one morpheme with different spoken or written forms in different sound contexts. FieldWorks can keep those forms together and condition each one on its surrounding sounds."
+  },
+  "encoding/feature-conditioned-slots": {
+    "title": "Feature-conditioned template slots",
+    "description": "A linguist sees an affix change with a grammatical value such as person, number or noun class. FieldWorks records those values on grammatical analyses and uses them to restrict which affix can fill a template slot."
+  },
+  "encoding/feature-rules": {
+    "title": "Feature changes and alpha variables",
+    "description": "A feature change sets named features on the segment matched by the Input and preserves its other features. Use it for a regular alternation such as voicing, nasalisation or place assimilation. Follow Andy Black's section 6.3.2: an archiphoneme N takes its place from the following consonant across a morpheme boundary, N → [α place] /  + [α place]."
+  },
+  "encoding/mechanism-ladder": {
+    "title": "The mechanism ladder: which tool to try first",
+    "description": "When a grammar parses wrong, pick the tightest mechanism FieldWorks gives you that explains the facts, and climb only when the lower one cannot. This page lists the mechanisms in that order, each with the lines of Black's own text that support it. Line numbers refer to docs/parser-help/workflow/sources/black-flex-conceptual-intro-fulltext.txt, H. Andrew Black, A Conceptual Introduction to Morphological Parsing for FieldWorks Language Explorer."
+  },
+  "encoding/nasal-assimilation": {
+    "title": "Segmental nasal assimilation",
+    "description": "A linguist sees a nasal change its sound near another consonant, while the morpheme remains the same. When the evidence supports a sound rule, FieldWorks can encode the change as a phonological rule instead of listing a separate affix spelling for every context."
+  },
+  "encoding/no-inflection": {
+    "title": "A supported finding of no inflection",
+    "description": "A linguist may find that words keep the same form across grammatical contexts that another language marks with affixes. Motif should preserve that finding instead of inventing a prefix, suffix or template to match expectations from another language."
+  },
+  "encoding/phonological-rules": {
+    "title": "Authoring and editing phonological rules",
+    "description": "A regular rewrite rule shares its Input, name and direction across one or more right-hand sides. Each right-hand side has its own Output, left and right environments, required and excluded rule features, and optional input categories. Input and Output each contain up to eight ordered phoneme or natural-class items. Empty Input means insertion; empty Output means deletion. Context items can be optional or repeated and can name word and morpheme boundaries."
+  },
+  "encoding/stem-names": {
+    "title": "Stem names: a stem form chosen by the word's inflection features",
+    "description": "A stem takes one shape in some grammatical contexts and another in the rest, and sound does not explain which. Black's example is Orizaba Nahuatl, where the root is neki in the present but nek in the past, pluperfect, durative and special aspectuals; \"this truncation of the final vowel does not appear to be phonologically conditioned. Rather, it is conditioned by the inflectional features of the word itself\" (section 3.7.1, lines 3635-3665 of docs/parser-help/workflow/sources/black-flex-conceptual-intro-fulltext.txt). Black's text calls the tool a Stem Allomorph Label and notes the literature calls it a stem name (lines 3667-3669); Motif says stem name. This page is where it sits on the mechanism ladder, rung 3. Use an environment instead when sound conditions the shape."
+  },
+  "encoding/suffix-prefix-slots": {
+    "title": "Prefix and suffix slots",
+    "description": "A linguist sees prefixes or suffixes recurring in the same grammatical order across words. FieldWorks represents each affix as a lexical entry and uses a template to say where it can occur."
+  },
+  "encoding/workflow": {
+    "title": "Work through one grammar question",
+    "description": "Start by learning what the saved project and words already show. Make one small Proposal, try it against observed examples and counterexamples, and hand the measured result to the linguist."
+  },
+  "first-run-setup": {
+    "title": "Choosing what to measure",
+    "description": "Motif measures words from the same texts and any added words each time, so its numbers can be compared from run to run. On a new project, Motif captures its first Baseline when you open the project, then opens setup. Setup takes four steps."
+  },
+  "grammar-guide": {
+    "title": "Grammar Guide",
+    "description": "Grammar Guide lists the saved Guide sections for the open project as parts and sections, the structured explanation of your grammar. Read it here beside your texts, and edit its writing here when you want to. The grammar itself, such as rules and categories, is read and edited only in FieldWorks."
+  },
+  "guide-query-blocks": {
+    "title": "Query blocks in the Grammar Guide",
+    "description": "A Grammar Guide section can carry a live query over a corpus. The window shows the answer as a table beside the text that explains it. The query only reads."
+  },
+  "install": {
+    "title": "Installing Motif",
+    "description": "Motif ships as a command-line package with no window. Download Motif-cli-<version>-win-x64.zip or Motif-cli-<version>-linux-x64.tar.gz from the Motif Releases page, and extract it to a folder you keep. Beta downloads are marked as prereleases. The folder holds motif, the Worker, the PanGloss parser, the language library Motif needs and the assistant plugin. You do not need FieldWorks installed to run it, and nothing else to download."
+  },
+  "keyboard-shortcuts": {
+    "title": "Keyboard Shortcuts",
+    "description": "Inside text inputs, Ctrl+C/X/V and Ctrl+Z/Y use the control's own copy, cut, paste, undo and redo. Elsewhere, Ctrl+C copies selected text or the focused word, Ctrl+V does nothing, Ctrl+Z undoes the last staging action, and Ctrl+Y redoes it; on macOS use ⌘, with ⌘+Shift+Z also redoing. Letter shortcuts work when focus is outside text entry. In Words, A, D and U stage an opinion for the focused analysis. In Texts, Enter keeps the focused word's analysis, Shift+Enter keeps it at all the places like this one, Tab moves to the next word without an approved analysis, and Shift+F10 opens the word's opinion tiles. See Passage. In Texts, Up and Down focus the first word on the previous or next line, Page Up and Page Down move by a screen of visible lines, and Home and End focus the first or last line of the Text. For the available display choices, see Settings."
+  },
+  "learn/affixes-slots-and-templates": {
+    "title": "Affixes, slots, and templates",
+    "description": "An affix is a meaningful piece attached to a stem. A prefix comes before it, a suffix after it, and an infix inside it. As illustrative English examples, un-happy shows a prefix and kind-ness a suffix. The Turkish form evler (“houses”) illustrates a suffix attached to ev (“house”)."
+  },
+  "learn/allomorphs-and-environments": {
+    "title": "Allomorphs and environments",
+    "description": "One meaningful piece can have more than one form. Those forms are allomorphs. The conditions that choose between them are their environments: the sounds or features around a form that make it fit."
+  },
+  "learn/index": {
+    "title": "Help the parser work with your language",
+    "description": "You know the words and patterns of your language. A parser does not. It follows the lexicon and rules someone entered for it, one step at a time. An AI consultant may help you work out which parser setting to inspect; Motif gives both of you evidence about what happened."
+  },
+  "learn/modelling-a-grammar-the-parser-can-use": {
+    "title": "Modelling grammar in FieldWorks",
+    "description": "Start with the patterns you want your grammar to describe. Write down what each part means, then compare that account with forms and contrasts in the language."
+  },
+  "learn/phonological-rules": {
+    "title": "Phonological rules",
+    "description": "When a sound alternation follows a regular pattern, a phonological rule can describe the change once instead of listing a separate form for every word. The choice depends on how the language works: some alternations are best represented with allomorphs, some with rules, and some with both."
+  },
+  "learn/reading-why-a-word-fails": {
+    "title": "Reading why a word fails",
+    "description": "Why This Analysis? records the parser's search for the selected word. Turn on View → Diagnostics, select a word in Texts, open the grey fold in the word panel, and read the result."
+  },
+  "learn/stems-and-the-lexicon": {
+    "title": "Stems and the lexicon",
+    "description": "The lexicon is the grammar’s store of words and their linguistic information. A lexical entry may include a stem, a gloss that reminds you of its meaning, and a part of speech such as noun or verb. Those labels help the grammar decide which forms and patterns can apply."
+  },
+  "learn/what-the-parser-knows": {
+    "title": "What the parser knows",
+    "description": "A parser is literal. It sees the word you give it and searches using the lexicon, grammar, character information, and limits in the current Baseline. It does not know what you meant or guess a missing entry from the conversation."
+  },
+  "learn/why-a-grammar-is-slow": {
+    "title": "Why a grammar is slow",
+    "description": "A grammar can find the right analysis and still make the parser do too much work. Optional slots, broad environments, duplicated affixes and empty affixes can each give it more paths to explore, but none of them is always costly: measure before you change anything."
+  },
+  "learn/working-with-an-ai-consultant": {
+    "title": "Working with an AI consultant",
+    "description": "You bring knowledge of the language. An assistant can suggest a Proposal for you to review. Motif supplies recorded evidence, and you decide whether a proposed change fits."
+  },
+  "open-a-project": {
+    "title": "Opening a project",
+    "description": "Open the project menu and choose Select new… to browse for a FieldWorks .fwdata file. To return to another project Motif knows, choose Open recent and select it, or choose it from the list on the initial Choose a project page. The window opens on Progress and shows the results from the last run. Opening a project doesn't parse anything."
+  },
+  "overview": {
+    "title": "Progress and project health",
+    "description": "Progress shows supported next actions for the open project. A Proposal appears as a next action when its stored standing says it is waiting for a decision. If there is no supported action, the page does not invent one."
+  },
+  "pangloss": {
+    "title": "PanGloss",
+    "description": "In Texts, PanGloss runs the project's grammar on selected texts and compares its analyses with what FieldWorks stores."
+  },
+  "parsimony-findings": {
+    "title": "Proposal Parsimony",
+    "description": "Parsimony is advisory evidence about a Proposal. Turn on View → Diagnostics to make diagnostic content available. There is no separate Parsimony page."
+  },
+  "parsimony/recipes/b-adhoc-is-slot-order": {
+    "title": "Prohibitions could state order",
+    "description": "A slot order can replace repeated prohibitions only when it preserves their intended effect. Some restrictions express limits that order cannot capture."
+  },
+  "parsimony/recipes/b-affix-null-vs-optional": {
+    "title": "A zero affix may add no value",
+    "description": "Remove a zero affix only when it adds no grammatical distinction and no Approved reading depends on its identity. Keep meaningful zero morphology and explain what it contributes."
+  },
+  "parsimony/recipes/b-affix-unslotted": {
+    "title": "An affix has no position",
+    "description": "Attested sequences can suggest where an affix belongs, but the linguist chooses its position class. Distance from a root is evidence, not a slot identity."
+  },
+  "parsimony/recipes/p-adhoc-duplicate": {
+    "title": "Repeated ad hoc restrictions",
+    "description": "Several prohibitions may encode the same parser restriction. Keep one supported statement and verify that the bounded cleanup preserves readings."
+  },
+  "parsimony/recipes/p-allo-alternation-family": {
+    "title": "Listed shapes share a rule",
+    "description": "Repeated listed shapes can point to one sound change when their segment identities, conditions, and grammatical categories agree. This static report gives a lead to review; it is not evidence that a sound change is productive."
+  },
+  "parsimony/recipes/p-allo-duplicate-form": {
+    "title": "Repeated allomorph forms",
+    "description": "This check finds non-abstract allomorphs of one entry with the same morph type, the same forms in every writing system, and the same environment list. Different environment lists are excluded from this finding."
+  },
+  "parsimony/recipes/p-allo-repeated-form": {
+    "title": "Subsumed allomorph forms",
+    "description": "This check finds an entry whose allomorphs repeat the same morph type and forms with different environment lists, where one copy's conditions are already covered by another: one copy has no environment, one list is a subset of the other, or both list the same environments in another order. Copies with disjoint or partly overlapping lists are not reported, because different environments for one form are a legitimate disjunction. Copies with identical environment lists belong to the repeated-forms check, and allomorphs without forms are skipped."
+  },
+  "parsimony/recipes/p-entry-duplicate": {
+    "title": "Duplicate or clone entries",
+    "description": "This check finds lexical entries that say the same thing twice. Entries are compared by their hyphen-trimmed form and morph type class. Two kinds of group are reported. A duplicate group holds entries whose gloss sets and MSA signatures (kind, categories with their from and to roles, and slots) are equal. A clone group is one clone entry listed first, followed by only the same-form homographs whose glosses it extends: every gloss of the clone is a gloss of that homograph plus a dotted suffix, or the capitalised form plus a dotted suffix, a clone made only to carry a feature. Each clone is its own group, so two clones of one entry give two findings. A clone whose glosses are all the capitalised form plus a dotted suffix names no homograph, so its group holds the clone alone. Entries whose lexeme form has no form text, such as a reduplication entered twice, are grouped by morph type class, glosses and MSA signature alone."
+  },
+  "parsimony/recipes/p-env-duplicate": {
+    "title": "Duplicate environments",
+    "description": "This check finds sets of two or more environments whose left sides match and whose right sides match, token for token. Spacing and class names do not matter, so /   l and /  l are the same environment. Each finding names every environment in the set and every allomorph that uses each copy."
+  },
+  "parsimony/recipes/p-env-literal-host": {
+    "title": "Literal host contexts",
+    "description": "This check finds an environment side or a phonological rule context made only of literal segments: no natural class, variable, repetition or option. A side is flagged when it spells three or more segments, or two or more segments next to a word anchor, a morpheme boundary or an affix hyphen. / # w o r d  is the shape: it limits an allomorph to one host word, which is a lexical listing written as phonology. Each finding names the environment or rule and every allomorph that uses the environment."
+  },
+  "parsimony/recipes/p-feature-few-carriers": {
+    "title": "Features with few carriers",
+    "description": "This check finds exception features that fewer than four entries carry on stem MSAs, yet that an affix MSA requires or a phonological rule uses. An exception feature restricts an affix or rule to the stems that carry it. When only one to three stems carry it, the restriction lists words instead of describing a productive pattern. A feature with no carrier at all, and no affix or rule that uses it, is left to unused-statement reporting."
+  },
+  "parsimony/recipes/p-gloss-echoes-form": {
+    "title": "Gloss that echoes the form",
+    "description": "This check finds senses whose gloss is only the entry's form written in capitals: XYZ on xyz-, or the capitals followed by a dotted suffix (XYZ.V). Hyphens and = are ignored, and any allomorph form of the entry counts. A gloss that adds only a dotted suffix is the mark of a clone entry made to carry a feature. A gloss written in the same case as the form, such as a proper name or a loanword (radar on radar), is not reported, because it can be a real gloss."
+  },
+  "parsimony/recipes/p-lexeme-near-duplicate": {
+    "title": "Entries differing in spelling",
+    "description": "This check finds entries whose forms differ only in case, Unicode form or a fold rule the project declares ([parsimony] fold, for example iy>y for Cebuano). They are bucketed by a folded form, never compared pairwise."
+  },
+  "parsimony/recipes/p-msa-no-category": {
+    "title": "Stem with no part of speech",
+    "description": "This check finds stem MSAs that name no part of speech. A stem with no category takes no affix that is restricted to a category, so a linguist meets it as an unexplained gap. Each finding names the entry and says whether its senses have glosses: an entry with no glosses is usually a stub, and one with glosses is usually missing its category."
+  },
+  "parsimony/recipes/p-statement-unused": {
+    "title": "Unused grammar statements",
+    "description": "This check finds environments and natural classes that the parser never applies. A statement is used when some grammar object applies it: an affix process, a rule context, an infix position, or an allomorph environment. A statement that no reference the parser applies is reported as unused, and its finding names the referrers that do not apply it."
+  },
+  "parsimony/recipes/p-tag-implied-by-context": {
+    "title": "Tag the context implies",
+    "description": "This check finds a tag whose carriers all already match a rule's context. The context alone may select the same stems, so the tag may be redundant."
+  },
+  "parsimony/recipes/p-tag-polarity-majority": {
+    "title": "Tag on most possible hosts",
+    "description": "This check finds a tag that at least half of a rule's possible hosts carry. The tag is then the default, and the rule is better stated as applying everywhere with the minority tagged instead. It is computed from per-rule host counts that PanGloss already holds, in one pass over the tag and rule facts."
+  },
+  "parsimony/recipes/p-variant-same-shape": {
+    "title": "Variants of one shape",
+    "description": "This check finds five or more added variants that share one variant type, environment, feature and string correspondence. One alternation may cover them. A package adding such a group must carry a recorded rule attempt, or a reviewer holds it."
+  },
+  "parsimony/recipes/r-allo-unconditioned": {
+    "title": "A broad variant competes",
+    "description": "An unconditioned allomorph may be an intentional final fallback. Its selection order and other grammatical restrictions determine what to change."
+  },
+  "parsimony/recipes/r-env-broad": {
+    "title": "Environment may be too broad",
+    "description": "Unobserved contexts are not bad forms. The first check covers one neighboring phoneme or an explicit boundary on one side; unsupported shapes and ambiguous alignments abstain."
+  },
+  "parsimony/recipes/r-nc-excess": {
+    "title": "Class contains extra segments",
+    "description": "Extra natural-class members may be productive. Review every usage site, its Approved triggers, the feature intersection, and unknown membership before changing the class. A feature intersection is a deterministic set calculation, not a probability; it cannot show that an unobserved member is wrong."
+  },
+  "parsimony/recipes/r-slot-blocking": {
+    "title": "A required slot blocks a form",
+    "description": "This Text-tier finding shows an Approved form that fits no applicable template with all obligatory slots filled. A template accepts the reading when it embeds the sequence in order and all its obligatory slots are filled; one accepting template prevents a finding. The measure does not run a parser counterfactual and does not establish that the parser blocked the form."
+  },
+  "parsimony/recipes/r-tmpl-precedence": {
+    "title": "Order excludes a valid form",
+    "description": "An Approved reading may conflict with the order declared by a template. Alternative templates and ambiguous placements must remain visible."
+  },
+  "parsimony/recipes/r-word-disapproved-produced": {
+    "title": "A Disapproved reading parses",
+    "description": "A word can have both an Approved reading and a Disapproved one. Narrow only the condition that licenses the unwanted morphology."
+  },
+  "parsimony/recipes/r-word-negative-accepted": {
+    "title": "A reviewed negative parses",
+    "description": "A reviewed negative that parses is direct evidence of a possible restriction problem. The repair must target the witnessed structure and preserve valid readings."
+  },
+  "passage": {
+    "title": "Passage",
+    "description": "Passage is the reader in Texts. Each word shows where it stands: approved, a guess, needing an analysis, or waiting for Apply because you staged a change. Words that need an analysis are the gaps; Tab moves to the next word without an approved analysis."
+  },
+  "pending-changes": {
+    "title": "Pending Changes",
+    "description": "Changes staged from a word stay pending until a person applies them. Open Proposals to inspect the pending document and its Comments and evidence. Staging does not write changes to FieldWorks."
+  },
+  "progress": {
+    "title": "Progress",
+    "description": "Progress shows supported next actions for the current project. A Proposal appears here when its stored standing says it is waiting for a decision. When no supported action is available, the page leaves it out."
+  },
+  "proposals": {
+    "title": "Proposals",
+    "description": "Proposals lists every set of changes people and assistants have proposed. A Proposal shows Built by, Model and Question only when an MCP session recorded them. Choose a name in Open Proposals. Each selected Proposal stays open as a document, with its own Rationale, Comments and evidence. Choose an open document's name to return to it. Switching documents keeps your typing; Close Proposal asks you to save or cancel an unsaved edit first."
+  },
+  "query-a-corpus": {
+    "title": "Query a corpus",
+    "description": "A corpus query asks what your texts show about your grammar. It can tell you which words carry an affix, how many words parse, and which words a change would lose. The query only reads. It does not change your project."
+  },
+  "reading-the-overview": {
+    "title": "Reading project health",
+    "description": "The health strip reports facts available from the saved project and stored results. A warning is a finding to inspect, not an instruction to change the grammar. Open Diagnostics when enabled to read stored warnings and rule timing."
+  },
+  "refresh-numbers": {
+    "title": "Refresh the project",
+    "description": "Use Refresh after saving changes in FieldWorks when you want Motif to read that saved state. Refresh captures a new Baseline and checks the grammar for Warnings. It does not parse words. Choose Parse all words after Refresh to measure the current Default Selection."
+  },
+  "replace-a-pending-change": {
+    "title": "Replace a Pending Change",
+    "description": "Return to the word in Texts. Press Ctrl+Z (⌘+Z on macOS) to take back the last staged choice, or stage the new choice for the same place. There is no on-screen Undo button, and Ctrl+Z takes back only the most recent staging action. Read the word's current context before making another choice. Undo affects staging only and does not reverse an applied Proposal."
+  },
+  "review-a-proposal": {
+    "title": "Review a Proposal",
+    "description": "Select a Proposal in Proposals. Read its Rationale and supported effects above Comments. You can keep several documents open, including Drafts and Waiting Proposals, without sharing their edits or Trial results."
+  },
+  "review-changes": {
+    "title": "Review Changes in a Proposal",
+    "description": "Review changes within the selected document on Proposals. Read its Rationale, supported evidence and Comments, then prepare Apply using the current command readiness. There is no separate Review Changes page."
+  },
+  "settings": {
+    "title": "Settings",
+    "description": "Open Settings from the bottom of the left navigation rail, or choose Tools → Options…. Settings changes how Motif looks. It also holds the keyboard shortcut list, project parsing limits, grammar-check defaults, problem reports and version information. Help → Help Topics opens guidance for the current page. Display choices are remembered for this user on this computer; a project's parsing limits are saved with that project's Default Selection."
+  },
+  "sources": {
+    "title": "Sources",
+    "description": "Open Texts, then its Sources side panel. A Source names external material; its Context is the books and chapters the project works on. Current Chapter records where you are working on this machine, including a chapter outside that Context. The folder on this machine and Current stay local."
+  },
+  "switch-projects": {
+    "title": "Switching projects",
+    "description": "Use the project menu at the top of the Motif window to move between FieldWorks projects."
+  },
+  "text-coverage": {
+    "title": "Text Coverage",
+    "description": "Text Coverage measures how much of the Default Selection produced a completed parse in the saved results. The Overview command reports selected words and their places separately: one written form can appear many times in a Text."
+  },
+  "texts": {
+    "title": "Texts",
+    "description": "Texts shows the reader and the current Selection in Sources and Passage. Open the side panel to inspect Paratext Source metadata or choose FieldWorks Texts. Check the FieldWorks Texts to include in the current Selection, then choose a Text in the reader to open its Passage and available analyses. Opening Texts does not start a parse."
+  },
+  "the-window": {
+    "title": "The Motif window",
+    "description": "The window has five main pages: Progress, Texts, Words, Grammar Guide, and Proposals. Choose a page in the rail on the left. Settings stays at the bottom of the rail."
+  },
+  "timing": {
+    "title": "Speed by Rule",
+    "description": "Turn on View → Diagnostics, open Diagnostics, and choose Speed by Rule. This tab reads recorded rule work for the current parse and its contributing reruns. Opening it does not start a parse."
+  },
+  "warnings": {
+    "title": "Warnings",
+    "description": "Turn on View → Diagnostics, then open the Warnings tab on Diagnostics. It reads the stored grammar check for the current project. Opening the page does not start a check or a parse."
+  },
+  "what-is-motif": {
+    "title": "What Motif does",
+    "description": "Motif reads a saved FieldWorks project and records how its parser handles a Selection of words. It helps you inspect texts, word analyses, stored grammar warnings and Proposals for changes. FieldWorks remains the place where you edit the project; Motif writes changes only when you choose Apply."
+  },
+  "when-a-change-no-longer-fits": {
+    "title": "When a Change No Longer Fits",
+    "description": "A staged change names the project content it was made against. A later FieldWorks save can leave that change unable to fit, or leave its occurrence uncertain. Apply stays unavailable until the engine can establish that the changes fit."
+  },
+  "when-something-goes-wrong": {
+    "title": "When something goes wrong",
+    "description": "If a command or action is refused, first read the message in Motif. It often explains what needs to change, such as saving in FieldWorks, refreshing the Baseline, or removing a change that no longer fits."
+  },
+  "why-this-analysis": {
+    "title": "Why This Analysis?",
+    "description": "Why This Analysis? is a grey fold in the word panel on Texts. It is visible only when View → Diagnostics is on. With Diagnostics off the word panel is unchanged and Motif does no diagnostic work."
+  },
+  "words": {
+    "title": "Words",
+    "description": "Words lists every written shape in the whole Context: all the chapters or documents you have chosen to work on, and none of the ones left for Later. Choosing a different Current chapter in Texts does not change this list or its counts."
+  },
+  "writing-systems": {
+    "title": "Writing systems in the window",
+    "description": "Motif uses the writing-system settings saved in the Baseline when it displays project language text. Text keeps its FieldWorks direction and style size in the window."
+  }
+}

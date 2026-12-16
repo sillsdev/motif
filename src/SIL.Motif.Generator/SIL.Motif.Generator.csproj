@@ -26,6 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- emit renders the Guide index with the same code the CLI reads it with. -->
+    <ProjectReference Include="..\SIL.Motif.Help\SIL.Motif.Help.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AssemblyMetadata Include="SilLCModelPackageVersion" Value="$(SilLCModelPackageVersion)" />
     <InternalsVisibleTo Include="SIL.Motif.Tests.Contract" />
   </ItemGroup>

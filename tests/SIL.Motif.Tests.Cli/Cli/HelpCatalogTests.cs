@@ -668,4 +668,27 @@ public sealed class HelpCatalogTests
             Assert.Equal(1, reads);
         }
     }
+
+    [Fact]
+    public void TheGuideIndexIsWhatTheGuidePagesProduceNow()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Motif.sln")))
+            root = root.Parent;
+        var path = Path.Combine(root?.FullName ?? throw new InvalidOperationException("Could not find Motif.sln."), HelpCatalog.GuideIndexPath.Replace('/', Path.DirectorySeparatorChar));
+
+        Assert.True(
+            File.ReadAllText(path).ReplaceLineEndings("\n") == HelpCatalog.RenderGuideIndex(),
+            "A Help Guide page changed without its index; run `dotnet run --project src/SIL.Motif.Generator -- emit` and commit the result.");
+    }
+
+    [Fact]
+    public void EveryIndexedGuideTitleHeadsItsPage()
+    {
+        var guides = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en")).Entries
+            .Where(entry => entry.Kind == HelpEntryKind.Guide).ToArray();
+
+        Assert.Contains(guides, guide => guide.Code == "keyboard-shortcuts");
+        Assert.All(guides, guide => Assert.Contains("# " + guide.Title, guide.HelpPage));
+    }
 }
