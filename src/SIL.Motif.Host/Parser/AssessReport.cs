@@ -21,12 +21,8 @@ public sealed record AssessedWord(
     string? RawSignature = null)
 {
     public SIL.Motif.Contract.Responses.ParseWordEvidence? Morphology { get; init; }
-    /// <summary>The exact whole-word elapsed time recorded in the PanGloss statistics cache.</summary>
-    public long? ElapsedNs { get; init; }
-    /// <summary>The word's attempt count from the statistics of its producing run.</summary>
+    /// <summary>The word's attempt count of its producing run.</summary>
     public int? Attempts { get; init; }
-    /// <summary>The word's passing attempt count from the statistics of its producing run.</summary>
-    public int? Passes { get; init; }
     /// <summary>The total parser work for the word, when PanGloss reported it; null otherwise.</summary>
     public long? ParserWork { get; init; }
     /// <summary>The producing run, attached when its stored words are selected as evidence.</summary>

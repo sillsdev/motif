@@ -864,6 +864,44 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     }
 
     [Fact]
+    public void LimitEstimateUsesTheLatestStoredCoverageRate()
+    {
+        using var seeded = NewSeededScratch();
+        // 2,000 ms over 1,000 parser work is 200 ms for each 100-work attempt.
+        var assessor = new FakeAssessor("fake-assessor", CollectedKinds, kind => kind switch
+        {
+            AssessmentKind.Coverage => new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
+                [new(0, "motifa", 2000, SIL.Motif.Host.Parser.WordOutcome.Analysed, "complete")
+                {
+                    ParserWork = 1000,
+                    Morphology = new ParseWordEvidence(
+                        SIL.Motif.Host.Parser.ParseMorphEvidence.Schema, 0, "motifa", 2000,
+                        false, false, false, [], []),
+                }],
+                1000, seeded.FwDataPath, []) { PerWordParserWorkLimit = ParserWorkLimit.Default }),
+            _ => new AssessmentRaw.WordMeasurements([]),
+        })
+        {
+            CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(
+                _managedRootsParent, scope, candidate),
+        };
+        var measured = AssessCommand.Run(new AssessRequest(seeded.FwDataPath,
+            new SelectionRequest(false, [], ["motifa"], false, null)), NewManagedRoot(), assessor,
+            NewInvoker(), null, CancellationToken.None);
+        Assert.True(measured.Succeeded, measured.Refusal?.Message);
+
+        var rate = SelectionLimitEstimateQuery.ReadParserAttemptRate(seeded.FwDataPath);
+
+        Assert.True(rate.Succeeded, rate.Refusal?.Message);
+        Assert.False(rate.Value!.IsTypicalMachine);
+        Assert.Equal(200m, rate.Value.MillisecondsPerAttempt);
+        var estimate = ParserWorkLimitEstimator.Calculate(new ParserWorkLimit(400), rate.Value);
+        Assert.NotNull(estimate);
+        Assert.Equal(800m, estimate.EstimatedMilliseconds);
+        Assert.Equal(8_000, estimate.PerWordTimeLimitMs);
+    }
+
+    [Fact]
     public void SavingNoParserWorkLimitStoresNoTimeLimitAndTheDefaultRunUsesNoTimeLimit()
     {
         using var seeded = NewSeededScratch();

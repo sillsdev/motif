@@ -599,8 +599,8 @@ public static class EvidenceWriter
         using var cases = connection.CreateCommand();
         cases.Transaction = transaction;
         cases.CommandText = "INSERT INTO parser_cases (assessment_id, case_key, surface, surface_nfd, writing_system, " +
-            "wordform_guid, completion, identity_status, reason, capped, timed_out, invalid_shape, attempts, passes, analysis_count) " +
-            "VALUES ($assessment, $key, $surface, $nfd, $ws, $wordform, $completion, $identity, $reason, $capped, $timeout, $invalid, $attempts, $passes, $count);";
+            "wordform_guid, completion, identity_status, reason, capped, timed_out, invalid_shape, attempts, analysis_count) " +
+            "VALUES ($assessment, $key, $surface, $nfd, $ws, $wordform, $completion, $identity, $reason, $capped, $timeout, $invalid, $attempts, $count);";
         foreach (var item in overlay.Cases)
         {
             cases.Parameters.Clear();
@@ -617,7 +617,6 @@ public static class EvidenceWriter
             cases.Parameters.AddWithValue("$timeout", item.TimedOut ? 1 : 0);
             cases.Parameters.AddWithValue("$invalid", item.InvalidShape ? 1 : 0);
             cases.Parameters.AddWithValue("$attempts", (object?)item.Attempts ?? DBNull.Value);
-            cases.Parameters.AddWithValue("$passes", (object?)item.Passes ?? DBNull.Value);
             cases.Parameters.AddWithValue("$count", item.AnalysisCount);
             cases.ExecuteNonQuery();
         }

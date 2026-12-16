@@ -17,7 +17,7 @@ if (-not (Test-PanGlossPinnedForRuntime -RepositoryRoot $repoRoot -RuntimeIdenti
 }
 
 $criticalTests = @(
-    'SIL.Motif.Tests.Commands.AssessCommandTests.SupportedAssessmentRecordsRealTimingAndStatisticsWithOneInvocation',
+    'SIL.Motif.Tests.Commands.AssessCommandTests.SupportedAssessmentRecordsRealCoverageAndCorrectnessWithOneInvocation',
     'SIL.Motif.Tests.PanGloss.PanGlossSurfaceTests.RealDescriptionContainsEveryTypedRequestAndFakeCommand',
     'SIL.Motif.Tests.Parser.RealParserTraceTests.ATracedWordReturnsTheVerbatimTreeAndAMatchingDerivedSummary',
     'SIL.Motif.Tests.Parser.ParserSeamIntegrationTests.EveryMorphologyIdentityNamesAnObjectInTheParsedProject'

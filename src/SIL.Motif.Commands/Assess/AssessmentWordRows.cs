@@ -91,7 +91,6 @@ internal static class AssessmentWordRows
             OccurrenceCount = word.OccurrenceCount,
             MissedApproved = word.MissedApproved,
             Attempts = word.Attempts,
-            Passes = word.Passes,
             ParserWork = word.ParserWork,
             Origin = word.Origin,
             LowercaseOf = word.LowercaseOf,

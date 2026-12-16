@@ -754,12 +754,12 @@ public static class MotifSchema
         "AssessmentWordSetBindings" => [C("AssessmentId", "TEXT", true, 1), C("OwnerAssessmentId", "TEXT", true)],
         "AssessedWords" =>
         [C("AssessedWordId", "INTEGER", false, 1), C("AssessmentId", "TEXT", true), C("OrdinalIndex", "INTEGER", true),
-            C("Word", "TEXT", true), C("Outcome", "TEXT", true), C("ElapsedMs", "INTEGER"), C("ElapsedNs", "INTEGER"),
+            C("Word", "TEXT", true), C("Outcome", "TEXT", true), C("ElapsedMs", "INTEGER"),
             C("RawSignature", "TEXT"),
             C("MorphologyJson", "BLOB"), C("CorrectnessJson", "BLOB"), C("ProjectStanding", "TEXT"),
             C("OccurrenceCount", "INTEGER"), C("ReadingGradesJson", "BLOB"), C("AnalysisComparisonJson", "BLOB"), C("MissedApprovedCount", "INTEGER"),
             C("MissedApprovedJson", "BLOB"), C("IsIncomplete", "INTEGER", true, defaultValue: "0"),
-            C("Attempts", "INTEGER"), C("Passes", "INTEGER"), C("ParserWork", "INTEGER"), C("LowercaseOf", "TEXT")],
+            C("Attempts", "INTEGER"), C("ParserWork", "INTEGER"), C("LowercaseOf", "TEXT")],
         "BaselineSummaries" => [C("ProjectKey", "TEXT", false, 1), C("SummaryJson", "TEXT", true)],
         "BaselineTextWords" => [C("ProjectKey", "TEXT", true, 1), C("TextId", "TEXT", true, 2),
             C("BundleDigest", "TEXT", true), C("TextJson", "TEXT", true)],
@@ -1468,7 +1468,6 @@ public static class MotifSchema
             Word TEXT NOT NULL,
             Outcome TEXT NOT NULL,
             ElapsedMs INTEGER NULL,
-            ElapsedNs INTEGER NULL,
             RawSignature TEXT NULL,
             MorphologyJson BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
             CorrectnessJson BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
@@ -1480,7 +1479,6 @@ public static class MotifSchema
             MissedApprovedJson BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
             IsIncomplete INTEGER NOT NULL DEFAULT 0 CHECK (IsIncomplete IN (0, 1)),
             Attempts INTEGER NULL,
-            Passes INTEGER NULL,
             ParserWork INTEGER NULL,
             LowercaseOf TEXT NULL
         );

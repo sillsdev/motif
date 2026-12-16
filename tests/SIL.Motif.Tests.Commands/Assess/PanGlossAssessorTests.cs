@@ -206,8 +206,8 @@ public sealed class PanGlossAssessorTests : IDisposable
                 new
                 {
                     word = "slow", outcome = "timed-out", recoversAtTimeoutMs = 5000, elapsedMs = 900,
-                    attempts = 11, passes = 2, parserWork = 777,
-                    recoveredAttempts = 29, recoveredPasses = 8, recoveredParserWork = 2900,
+                    attempts = 11, parserWork = 777,
+                    recoveredAttempts = 29, recoveredParserWork = 2900,
                 },
                 new { word = "quick", outcome = "complete" },
             },

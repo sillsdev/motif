@@ -7,7 +7,7 @@ public static class EvidenceSchema
     public const int ApplicationId = 0x4D4F5445;
 
     /// <summary>The exact schema generation accepted by this build.</summary>
-    public const int Version = 4;
+    public const int Version = 5;
 
     internal const string Ddl = """
         CREATE TABLE artifact_metadata (
@@ -194,7 +194,6 @@ public static class EvidenceSchema
             timed_out INTEGER NOT NULL CHECK (timed_out IN (0, 1)),
             invalid_shape INTEGER NOT NULL CHECK (invalid_shape IN (0, 1)),
             attempts INTEGER CHECK (attempts >= 0),
-            passes INTEGER CHECK (passes >= 0),
             analysis_count INTEGER NOT NULL CHECK (analysis_count >= 0),
             PRIMARY KEY (assessment_id, case_key)
         );

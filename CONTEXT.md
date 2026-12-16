@@ -286,7 +286,7 @@ _Avoid_: override, exception, waiver
 ## Working with texts and grammar
 
 **Diagnostics**:
-The views of the grammar's machinery: grammar warnings, Parsimony, speed by rule and parser trace. They are shown
+The views of the grammar's machinery: grammar warnings, Parsimony and parser trace. They are shown
 only when a person turns on the Diagnostics switch, which is off by default for each person.
 _Avoid_: Polish, Polish stage
 
@@ -884,7 +884,7 @@ _Avoid_: reload, sync, auto-refresh, update
 **Trace**:
 The parser's own account of what it tried on one word: each step's rule, stratum or template, which subrule
 or allomorph fired, the word forms in and out, and where a path died. The only thing in the system that
-answers *why* a word did not parse, where statistics answer *whether* and *how expensively*. Costlier than
+answers *why* a word did not parse. Costlier than
 the parse it describes, because the parser stops collapsing equivalent analyses while tracing — so which
 words get one is a decision, never a default for all of them. A Trace that ran out of budget is kept and
 marked, not discarded.

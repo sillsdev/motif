@@ -117,7 +117,7 @@ The Guide says what to work on, corpus queries harvest the evidence, a Proposal 
 
 Experts look underneath the Guide, and agents use the same tools under review.
 
-- **Diagnostics** Ask why a word does not parse as expected (`explain --expect`, command line and agents), or read the trace of the analysis it got (the Why This Analysis? fold, under Diagnostics). The redesign folds both into a **Try a Word** panel, reachable from any word and outside Diagnostics. Speed by Rule shows which rules cost the parser most. Parsimony points to duplication and broad conditions; it is advisory, and a person's choice is a Ruling.
+- **Diagnostics** Ask why a word does not parse as expected (`explain --expect`, command line and agents), or read the trace of the analysis it got (the Why This Analysis? fold, under Diagnostics). The redesign folds both into a **Try a Word** panel, reachable from any word and outside Diagnostics. Parsimony points to duplication and broad conditions; it is advisory, and a person's choice is a Ruling.
 - **Agents** The command line, window and MCP tools share one catalogue ([ADR 0018](https://github.com/sillsdev/motif/blob/main/docs/adr/0018-one-command-catalog-behind-the-cli-window-and-mcp.md)). Connected assistants (Claude Desktop or ChatGPT, through MCP) can read, draft Proposals and run Trials. Apply is a person's action, except in Autonomous mode (green declared Gate, `--message`, never `--force`).
 - **The command line is the mature surface** Queries, the Guide, Proposals and Trials, corpus ingestion, word dispositions, and store backup and restore.
 

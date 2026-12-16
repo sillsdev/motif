@@ -9,7 +9,7 @@
   "steps": [
     {
       "id": "trace",
-      "caption": "Diagnostics shows the recorded warnings and speed by rule for the current grammar.",
+      "caption": "Diagnostics shows the recorded warnings for the current grammar.",
       "startMs": 750,
       "endMs": 2250,
       "screenshot": "steps/01-trace.png",

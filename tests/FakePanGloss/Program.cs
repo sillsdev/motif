@@ -359,7 +359,6 @@ internal static class Program
                 {
                     Outcome = word.RecoveredOutcome ?? "complete",
                     Attempts = word.RecoveredAttempts ?? word.Attempts,
-                    Passes = word.RecoveredPasses ?? word.Passes,
                     ParserWork = word.RecoveredParserWork ?? word.ParserWork,
                 } : word).ToArray(),
         };
@@ -1049,9 +1048,9 @@ internal static class Program
         }));
 
     private sealed record FakeWord(string Word, string Outcome, string? Signature = null,
-        IReadOnlyList<JsonElement>? Analyses = null, int? Attempts = null, int? Passes = null, double ElapsedMs = 3,
+        IReadOnlyList<JsonElement>? Analyses = null, int? Attempts = null, double ElapsedMs = 3,
         int? RecoversAtTimeoutMs = null, long? ParserWork = null,
-        int? RecoveredAttempts = null, int? RecoveredPasses = null, long? RecoveredParserWork = null,
+        int? RecoveredAttempts = null, long? RecoveredParserWork = null,
         string? RecoveredOutcome = null, long? RecoversAtWorkCap = null);
 
     private sealed record Behaviour

@@ -18,7 +18,7 @@ public sealed partial class ParsimonyQuerySession
             command.CommandText = "SELECT c.assessment_id, r.invocation_id, r.source_sha256, r.parser_sha256, " +
                 "c.case_key, c.surface, c.surface_nfd, c.writing_system, c.wordform_guid, c.completion, " +
                 "c.identity_status, c.reason, c.capped, c.timed_out, c.invalid_shape, c.analysis_count, " +
-                "c.attempts, c.passes, r.status FROM evidence.parser_cases AS c " +
+                "c.attempts, r.status FROM evidence.parser_cases AS c " +
                 "JOIN evidence.parser_runs AS r USING (assessment_id) " +
                 "WHERE ($case IS NULL OR c.case_key=$case) ORDER BY c.assessment_id, c.case_key;";
             command.Parameters.AddWithValue("$case", (object?)caseKey ?? DBNull.Value);
@@ -28,7 +28,7 @@ public sealed partial class ParsimonyQuerySession
                 var key = (reader.GetString(0), reader.GetString(4));
                 var completion = reader.GetString(9);
                 var identity = reader.GetString(10);
-                var runStatus = reader.GetString(18);
+                var runStatus = reader.GetString(17);
                 var status = runStatus == "unavailable" ? "unavailable"
                     : completion != "complete" ? "incomplete"
                     : identity != "complete" ? "identity-unavailable" : "complete";
@@ -39,7 +39,6 @@ public sealed partial class ParsimonyQuerySession
                     ["timedOut"] = reader.GetInt32(13),
                     ["invalidShape"] = reader.GetInt32(14),
                     ["attempts"] = reader.IsDBNull(16) ? null : reader.GetInt64(16),
-                    ["passes"] = reader.IsDBNull(17) ? null : reader.GetInt64(17),
                 };
                 cases.Add(key, new ParserCaseViewBuilder(reader.GetString(0), reader.GetString(1),
                     reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5),

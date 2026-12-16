@@ -156,7 +156,6 @@ public sealed class ParsimonyParserEvidenceTests : IDisposable
 
         var parserCase = Assert.Single(projection.Cases);
         Assert.Null(parserCase.Attempts);
-        Assert.Null(parserCase.Passes);
     }
 
     [Fact]

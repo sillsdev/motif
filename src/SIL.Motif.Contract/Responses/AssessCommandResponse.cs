@@ -125,8 +125,6 @@ public sealed record AssessmentWordResult(
     public ParserReading? ExpectedAnalysis { get; init; }
     /// <summary>How many rule applications and lexical lookups the parser attempted for this word, when measured.</summary>
     public int? Attempts { get; init; }
-    /// <summary>How many of those attempts passed, when measured.</summary>
-    public int? Passes { get; init; }
     /// <summary>
     /// The total parser work reserved for this word across all phases, when PanGloss reported it; deterministic
     /// for a grammar, word and PanGloss version, unlike elapsed time.

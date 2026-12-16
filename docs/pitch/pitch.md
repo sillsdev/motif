@@ -479,7 +479,6 @@ A second Tamil Proposal, applied on 30 November 2026, was tried on a copy first.
 - **Proposals**: the single unit of change. A Draft is tried as a Dry Run, then a Trial, then Reviewed, then Applied in one step; a Proposal keeps its rationale and comments ([ADR 0007](https://github.com/sillsdev/motif/blob/main/docs/adr/0007-a-proposal-has-one-lifecycle-a-conversation-citations-and-one-apply-path.md)).
 - **Trials**: before-and-after evidence on a scratch copy ([ADR 0017](https://github.com/sillsdev/motif/blob/main/docs/adr/0017-dry-runs-and-trials-use-a-scratch-copy-and-apply-is-read-back.md), [ADR 0021](https://github.com/sillsdev/motif/blob/main/docs/adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md)).
 - **Parsimony**: duplication and broad conditions a sound rule might explain. Advisory unless a project opts in; a person's choice is recorded as a **Ruling**.
-- **Speed by Rule**: which rules cost the parser the most work.
 - **Why not**: `explain --word <word> --expect <morphs>` (command line and agents) names the first constraint that blocked the expected analysis. The window cannot reach it yet. The **Why This Analysis?** fold in the Texts word panel shows the trace of the analysis a word got. The redesign moves both into a **Try a Word** panel outside Diagnostics, which keeps only a strip (full trace, parser work, copy trace).
 - **Timing, statistics and grammar health** over a whole word list: the next page.
 
@@ -509,21 +508,9 @@ The next release renames the Guide's verbs and MCP tools (`gdr` becomes `guide`)
 <!-- _class: cols dense -->
 <!-- header: Chapter 3 · Diagnostics -->
 
-# Diagnostics: timing, statistics and grammar health
+# Diagnostics: grammar health
 
-A grammar author cannot fix what they cannot see. `explain --expect` explains one word that did not parse as expected; Diagnostics adds three measures across a whole word list, all from PanGloss.
-
-### Timing
-
-Every word is timed. The slowest words are listed, and a runaway word is stopped at a fixed search limit and reported, instead of hanging the batch.
-
-### Statistics
-
-Run over a representative word list, the statistics answer the questions an author actually asks:
-
-- Where did the time go, and in which parts of the grammar?
-- Which rules never produced anything?
-- Which rules build forms that no root can finish?
+A grammar author cannot fix what they cannot see. `explain --expect` explains one word that did not parse as expected; Diagnostics adds grammar health across a whole word list.
 
 <div class="break"></div>
 
@@ -538,7 +525,7 @@ Run over a representative word list, the statistics answer the questions an auth
 
 > **The principle** A diagnostic reports evidence; it does not edit the grammar. An unfinished search never proves that a reading is absent.
 
-> > **Why it matters** Statistics make improvement measurable. Motif's new Parsimony checks add evidence about duplication and broad conditions, with the decision left to the linguist.
+> > **Why it matters** Motif's Parsimony checks add evidence about duplication and broad conditions, with the decision left to the linguist.
 
 ---
 

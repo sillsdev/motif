@@ -105,8 +105,7 @@ internal static class BaselineBudget
             : parsed && outcome == WordOutcome.Capped || word.Morphology?.Capped == true ? AffectedFallbacks.BaselineCap
             : retryStopped;
         double? work = word.ParserWork is { } used && trial.Work is > 0 ? (double)used / trial.Work.Value : null;
-        double? elapsedMs = word.ElapsedNs is { } ns ? ns / 1_000_000.0 : word.ElapsedMs;
-        double? time = elapsedMs is { } ms && trial.TimeoutMs is > 0 ? ms / trial.TimeoutMs.Value : null;
+        double? time = word.ElapsedMs is { } ms && trial.TimeoutMs is > 0 ? ms / trial.TimeoutMs.Value : null;
         stopped ??= work >= 1 ? AffectedFallbacks.BaselineCap : time >= 1 ? AffectedFallbacks.BaselineTimeout : null;
         return new BaselineWordBudget(stopped, Larger(work, time));
     }

@@ -567,9 +567,9 @@ public sealed class AssessmentRepository : IAssessmentRepository
 
     private static readonly string[] WordColumns =
     [
-        "AssessedWordId", "AssessmentId", "OrdinalIndex", "Word", "Outcome", "ElapsedMs", "ElapsedNs", "RawSignature",
+        "AssessedWordId", "AssessmentId", "OrdinalIndex", "Word", "Outcome", "ElapsedMs", "RawSignature",
         "MorphologyJson", "CorrectnessJson", "ProjectStanding", "OccurrenceCount", "ReadingGradesJson",
-        "MissedApprovedCount", "MissedApprovedJson", "IsIncomplete", "Attempts", "Passes", "AnalysisComparisonJson",
+        "MissedApprovedCount", "MissedApprovedJson", "IsIncomplete", "Attempts", "AnalysisComparisonJson",
         "ParserWork", "LowercaseOf",
     ];
 
@@ -589,7 +589,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             var word = rows[wordIndex];
             wordRows[wordIndex] =
             [
-                null, assessment.AssessmentId, wordIndex, word.Word, word.Outcome, word.ElapsedMs, word.ElapsedNs,
+                null, assessment.AssessmentId, wordIndex, word.Word, word.Outcome, word.ElapsedMs,
                 word.RawSignature,
                 word.Morphology is null ? null : Compress(JsonSerializer.Serialize(word.Morphology, ParseMorphEvidence.StoredJsonOptions)),
                 word.Correctness is null ? null : Compress(JsonSerializer.Serialize(word.Correctness, ParseMorphEvidence.JsonOptions)),
@@ -597,7 +597,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 word.ReadingGrades is null ? null : Compress(JsonSerializer.Serialize(word.ReadingGrades)),
                 word.MissedApprovedCount,
                 word.MissedApproved is null ? null : Compress(JsonSerializer.Serialize(word.MissedApproved, ParseMorphEvidence.JsonOptions)),
-                word.IsIncomplete ? 1 : 0, word.Attempts, word.Passes,
+                word.IsIncomplete ? 1 : 0, word.Attempts,
                 word.AnalysisComparison is null ? null
                     : Compress(JsonSerializer.Serialize(word.AnalysisComparison, ParseMorphEvidence.JsonOptions)),
                 word.ParserWork, word.LowercaseOf,
@@ -1371,10 +1371,10 @@ public sealed class AssessmentRepository : IAssessmentRepository
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.ElapsedNs,
+            SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs,
                    pa.CategoryGuid, pa.MorphemeGuidsJson, pa.RootIndex, pa.IdentityDigest, aw.RawSignature,
                    (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson), (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson), aw.OrdinalIndex, aw.ProjectStanding, aw.OccurrenceCount,
-                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson), aw.MissedApprovedCount, aw.IsIncomplete, (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson), aw.Attempts, aw.Passes, (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson),
+                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson), aw.MissedApprovedCount, aw.IsIncomplete, (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson), aw.Attempts, (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson),
                    aw.ParserWork,
                    (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) OR
                    (aw.CorrectnessJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson)) OR
@@ -1398,7 +1398,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
         string currentWord = "";
         string currentOutcome = "";
         int? currentElapsedMs = null;
-        long? currentElapsedNs = null;
         string? currentSignature = null;
         ParseWordEvidence? currentMorphology = null;
         WordCorrectness? currentCorrectness = null;
@@ -1410,7 +1409,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
         IReadOnlyList<ParserReading>? currentMissedApproved = null;
         bool currentIncomplete = false;
         int? currentAttempts = null;
-        int? currentPasses = null;
         long? currentParserWork = null;
         string? currentLowercaseOf = null;
         List<ParsedAnalysis> currentAnalyses = [];
@@ -1422,53 +1420,51 @@ public sealed class AssessmentRepository : IAssessmentRepository
             var wordId = reader.GetInt64(0);
             if (wordId != currentWordId)
             {
-                if (reader.GetBoolean(23)) throw new InvalidDataException("An Assessment word payload is missing.");
+                if (reader.GetBoolean(21)) throw new InvalidDataException("An Assessment word payload is missing.");
                 if (currentWordId is not null)
                 {
                     RepositoryReadCounters.RecordDeserialized();
                     words.Add(new AssessedWord(currentWord, currentOutcome, currentAnalyses, currentElapsedMs, currentSignature)
-                    { Morphology = currentMorphology, ElapsedNs = currentElapsedNs, Correctness = currentCorrectness,
+                    { Morphology = currentMorphology, Correctness = currentCorrectness,
                         ProjectStanding = currentStanding, OccurrenceCount = currentOccurrenceCount,
                         ReadingGrades = currentReadingGrades, AnalysisComparison = currentComparison, MissedApprovedCount = currentMissedApprovedCount,
                         MissedApproved = currentMissedApproved, IsIncomplete = currentIncomplete,
-                        Attempts = currentAttempts, Passes = currentPasses, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf });
+                        Attempts = currentAttempts, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf });
                 }
-                if (wordForms is null && reader.GetInt32(12) != words.Count)
+                if (wordForms is null && reader.GetInt32(11) != words.Count)
                     throw new InvalidDataException("Assessment case ordinals must be contiguous and begin at zero.");
                 currentWordId = wordId;
                 currentWord = reader.GetString(1);
                 currentOutcome = reader.GetString(2);
                 currentElapsedMs = reader.IsDBNull(3) ? null : reader.GetInt32(3);
-                currentElapsedNs = reader.IsDBNull(4) ? null : reader.GetInt64(4);
-                currentSignature = reader.IsDBNull(9) ? null : reader.GetString(9);
-                currentMorphology = reader.IsDBNull(10) ? null
-                    : JsonSerializer.Deserialize<ParseWordEvidence>(Decompress(reader, 10), ParseMorphEvidence.StoredJsonOptions);
-                currentCorrectness = reader.IsDBNull(11) ? null
-                    : JsonSerializer.Deserialize<WordCorrectness>(Decompress(reader, 11), ParseMorphEvidence.JsonOptions);
-                currentStanding = reader.IsDBNull(13) ? null : reader.GetString(13);
-                currentOccurrenceCount = reader.IsDBNull(14) ? null : reader.GetInt32(14);
-                currentReadingGrades = reader.IsDBNull(15) ? null : JsonSerializer.Deserialize<string[]>(Decompress(reader, 15));
-                currentMissedApprovedCount = reader.IsDBNull(16) ? null : reader.GetInt32(16);
-                currentIncomplete = reader.GetInt32(17) != 0;
-                currentMissedApproved = reader.IsDBNull(18) ? null
-                    : JsonSerializer.Deserialize<ParserReading[]>(Decompress(reader, 18), ParseMorphEvidence.JsonOptions);
-                currentAttempts = reader.IsDBNull(19) ? null : reader.GetInt32(19);
-                currentPasses = reader.IsDBNull(20) ? null : reader.GetInt32(20);
-                currentComparison = reader.IsDBNull(21) ? null
-                    : JsonSerializer.Deserialize<WordAnalysisComparison>(Decompress(reader, 21), ParseMorphEvidence.JsonOptions);
-                currentParserWork = reader.IsDBNull(22) ? null : reader.GetInt64(22);
-                currentLowercaseOf = reader.IsDBNull(24) ? null : reader.GetString(24);
+                currentSignature = reader.IsDBNull(8) ? null : reader.GetString(8);
+                currentMorphology = reader.IsDBNull(9) ? null
+                    : JsonSerializer.Deserialize<ParseWordEvidence>(Decompress(reader, 9), ParseMorphEvidence.StoredJsonOptions);
+                currentCorrectness = reader.IsDBNull(10) ? null
+                    : JsonSerializer.Deserialize<WordCorrectness>(Decompress(reader, 10), ParseMorphEvidence.JsonOptions);
+                currentStanding = reader.IsDBNull(12) ? null : reader.GetString(12);
+                currentOccurrenceCount = reader.IsDBNull(13) ? null : reader.GetInt32(13);
+                currentReadingGrades = reader.IsDBNull(14) ? null : JsonSerializer.Deserialize<string[]>(Decompress(reader, 14));
+                currentMissedApprovedCount = reader.IsDBNull(15) ? null : reader.GetInt32(15);
+                currentIncomplete = reader.GetInt32(16) != 0;
+                currentMissedApproved = reader.IsDBNull(17) ? null
+                    : JsonSerializer.Deserialize<ParserReading[]>(Decompress(reader, 17), ParseMorphEvidence.JsonOptions);
+                currentAttempts = reader.IsDBNull(18) ? null : reader.GetInt32(18);
+                currentComparison = reader.IsDBNull(19) ? null
+                    : JsonSerializer.Deserialize<WordAnalysisComparison>(Decompress(reader, 19), ParseMorphEvidence.JsonOptions);
+                currentParserWork = reader.IsDBNull(20) ? null : reader.GetInt64(20);
+                currentLowercaseOf = reader.IsDBNull(22) ? null : reader.GetString(22);
                 currentAnalyses = [];
             }
 
-            if (!reader.IsDBNull(8)) // NULL here means no analysis row; the column itself is NOT NULL.
+            if (!reader.IsDBNull(7)) // NULL here means no analysis row; the column itself is NOT NULL.
             {
                 RepositoryReadCounters.RecordDeserialized();
                 currentAnalyses.Add(new ParsedAnalysis(
-                    CategoryGuid: reader.IsDBNull(5) ? null : reader.GetString(5),
-                    MorphemeGuids: JsonSerializer.Deserialize<List<string>>(reader.GetString(6))!,
-                    RootIndex: reader.GetInt32(7),
-                    IdentityDigest: reader.GetString(8)));
+                    CategoryGuid: reader.IsDBNull(4) ? null : reader.GetString(4),
+                    MorphemeGuids: JsonSerializer.Deserialize<List<string>>(reader.GetString(5))!,
+                    RootIndex: reader.GetInt32(6),
+                    IdentityDigest: reader.GetString(7)));
             }
         }
 
@@ -1476,11 +1472,11 @@ public sealed class AssessmentRepository : IAssessmentRepository
         {
             RepositoryReadCounters.RecordDeserialized();
             words.Add(new AssessedWord(currentWord, currentOutcome, currentAnalyses, currentElapsedMs, currentSignature)
-            { Morphology = currentMorphology, ElapsedNs = currentElapsedNs, Correctness = currentCorrectness,
+            { Morphology = currentMorphology, Correctness = currentCorrectness,
                 ProjectStanding = currentStanding, OccurrenceCount = currentOccurrenceCount,
                 ReadingGrades = currentReadingGrades, AnalysisComparison = currentComparison, MissedApprovedCount = currentMissedApprovedCount,
                 MissedApproved = currentMissedApproved, IsIncomplete = currentIncomplete,
-                        Attempts = currentAttempts, Passes = currentPasses, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf });
+                        Attempts = currentAttempts, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf });
         }
         return words;
     }

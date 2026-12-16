@@ -76,7 +76,7 @@ public static class AssessmentEvidenceProjector
                 cases.Add(new ParserCaseProjection(assessment.AssessmentId, caseKey, parserCase.Word,
                     surfaceNfd, wordformIdentity?.WritingSystem, wordformIdentity?.Guid.ToString("D").ToLowerInvariant(),
                     complete ? "complete" : "incomplete", identityStatus, reason,
-                    parserCase.Capped, parserCase.TimedOut, parserCase.InvalidShape, parserCase.Attempts, null,
+                    parserCase.Capped, parserCase.TimedOut, parserCase.InvalidShape, parserCase.Attempts,
                     parserCase.Analyses.Count));
 
                 var rejectedSignatures = wordform?.Analyses.Where(item => item.Opinion == "disapproved")
@@ -360,7 +360,7 @@ public sealed record ParserRunProjection(string AssessmentId, string InvocationI
 public sealed record ParserCaseProjection(string AssessmentId, string CaseKey, string Surface,
     string SurfaceNfd, string? WritingSystem, string? WordformGuid, string Completion,
     string IdentityStatus, string? Reason, bool Capped, bool TimedOut, bool InvalidShape,
-    int? Attempts, int? Passes, int AnalysisCount);
+    int? Attempts, int AnalysisCount);
 
 /// <summary>One ordered parser reading and its canonical ordered-triple signature.</summary>
 public sealed record ParserAnalysisProjection(string AssessmentId, string CaseKey, int Ordinal,
