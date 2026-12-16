@@ -467,7 +467,8 @@
         "approvedState",
         "unreadableApprovals",
         "orphanedApprovals",
-        "conflictedApprovals"
+        "conflictedApprovals",
+        "unplacedText"
       ],
       "properties": {
         "source": {
@@ -539,6 +540,46 @@
               "analyses": {
                 "type": "array",
                 "minItems": 2,
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "unplacedText": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "book",
+              "reason",
+              "verses",
+              "characters",
+              "first"
+            ],
+            "properties": {
+              "book": {
+                "type": "string"
+              },
+              "reason": {
+                "enum": [
+                  "no-verse-number",
+                  "book-not-listed",
+                  "verse-not-listed"
+                ]
+              },
+              "verses": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "characters": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "first": {
+                "type": "array",
                 "items": {
                   "type": "string"
                 }

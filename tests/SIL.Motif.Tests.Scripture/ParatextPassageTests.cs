@@ -87,6 +87,29 @@ public sealed class ParatextPassageTests
     public void TheIndexVersionNamesTheTokeniserRuleAndProfileReusePolicy()
     {
         var tokeniser = FieldWorksTokeniser.Create();
-        Assert.Equal(ParatextPassages.TokenizerVersion, tokeniser.Name + "-" + tokeniser.Version + ".profile-2");
+        Assert.Equal(ParatextPassages.TokenizerVersion, tokeniser.Name + "-" + tokeniser.Version + ".profile-3");
+    }
+
+    [Fact]
+    public void TheReportNamesVerseTextWithNoSegmentAndLeavesPassagesAndAnchorsAsRead()
+    {
+        // Settings versification 4 is English: 2CO 13 has 14 verses there and 13 in the Original.
+        using var project = TinyProject.CreateWith(4, null,
+            ("47" + "2CO", "\\id 2CO\n\\c 13\n\\p\n\\v 13 last\n\\v 14 extra\n"),
+            ("99XXA", "\\id XXA\n\\c 1\n\\p\n\\v 1 outside\n"));
+        var read = ParatextPassages.ReadReport(project.Folder);
+        var passage = Assert.Single(read.Passages);
+        Assert.Equal(["2CO 13:13", "2CO 13:14"], passage.Verses.Select(verse => verse.AnchorReference));
+        Assert.Equivalent(ParatextPassages.Read(project.Folder), read.Passages);
+        Assert.Equal(["2CO 13:14#1", "2CO 13:13#1"].Order(), ParatextPassages.Tokenize(passage, Tokeniser).Select(word => word.Anchor).Order());
+        Assert.Equal([("2CO 13:14", NormalizedVerses.VerseNotListed, 5), ("XXA 1:1", NormalizedVerses.BookNotListed, 7)],
+            read.Unplaced.OrderBy(text => text.Reference).Select(text => (text.Reference, text.Reason, text.Characters)));
+    }
+
+    [Fact]
+    public void AProjectWhoseVersesAllHaveSegmentsHasAnEmptyReport()
+    {
+        using var project = TinyProject.Create();
+        Assert.Empty(ParatextPassages.ReadReport(project.Folder).Unplaced);
     }
 }

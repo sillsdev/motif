@@ -304,6 +304,25 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
         Assert.Equal("available", fine.Value!.ApprovedState);
         Assert.Single(fine.Value.Places, place => place.State == "approved");
     }
+
+    [Fact]
+    public void VerseTextWithNoSegmentIsReportedByBookAndReasonAndItsWordsStayIndexed()
+    {
+        var world = World_();
+        var before = SourceProgressQuery.Query(world.Path, "WEB").Value!;
+        Assert.Empty(before.UnplacedText);
+        var file = Path.Combine(world.Folder, "41MAT.SFM");
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\\c 2", "\\v 99 beyond the chapter\n\\c 2", StringComparison.Ordinal));
+        Capture(world.Path);
+        using (var database = ProjectMotifDatabase.Open(world.Path)) SIL.Motif.Worker.Sources.SourceIndexRefresh.Run(database);
+
+        var progress = SourceProgressQuery.Query(world.Path, "WEB");
+        Assert.True(progress.Succeeded, progress.Refusal?.Message);
+        var group = Assert.Single(progress.Value!.UnplacedText);
+        Assert.Equal(("MAT", "verse-not-listed", 1, 18, (IReadOnlyList<string>)["MAT 1:99"]),
+            (group.Book, group.Reason, group.Verses, group.Characters, group.First));
+        Assert.Equal(before.EligiblePlaces + 3, progress.Value.EligiblePlaces);
+    }
 }
 
 /// <summary>More Source approval tests, split from <see cref="SourceApprovalTests"/> so they run beside it.</summary>

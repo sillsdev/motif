@@ -644,7 +644,7 @@ public sealed class GrammarCoverageStoreTests : IDisposable
             using var command = connection.CreateCommand();
             command.CommandText = """
                 INSERT INTO SourceIndexState VALUES ('source', 'Paratext', 'kept-pin', 'digest', '{}', 'ready',
-                    'fieldworks-word-forming-1.profile-2', 'scripture-1');
+                    'fieldworks-word-forming-1.profile-3', 'scripture-1');
                 DROP TABLE IndexedCorpusShardWeights;
                 DROP TABLE IndexedCorpusWeights;
                 DROP TABLE IndexedCorpusOccurrences;

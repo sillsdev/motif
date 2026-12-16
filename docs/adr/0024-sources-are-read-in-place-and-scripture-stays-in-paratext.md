@@ -433,7 +433,7 @@ normalized verse), and handles versification. Motif has no USFM or versification
 facts below were tested against the pinned SIL.Machine 3.9.7 (see "What was tested"). Examples use references
 only, never language data (ADR 0002).
 
-**What is not built yet.** Built: the ID function and the unplaced report (`NormalizedVerses`), not yet wired into the Source load. Not built:
+**What is not built yet.** Built: the ID function and the unplaced report (`NormalizedVerses`), wired into the Paratext Source index. Not built:
 the token-offset mapping, the retirement of the word-list splitter,
 translations, whole-Bible extracts and alignment. Translations and whole-Bible extracts are out of scope until
 the rig's tools are ready; no storage for a translation is added. A translation will be its own Source, linked to
@@ -492,7 +492,7 @@ dropped. Rule: the ID function (`NormalizedVerses.Read`) reports each source ver
 Segment, with a reason (`no-verse-number`, `book-not-listed`, `verse-not-listed`), as a structured report grouped
 by book and reason with a count and the first few references and the full list on request; nothing is dropped
 without a line in it. Text outside verses (headings, intro, notes) stays outside the Segment model and is not
-Evidence (D5). Not yet wired into the Source load: the Paratext reader still skips these verses.
+Evidence (D5). The Paratext Source index stores the report beside the identity it keeps for unreadable and orphaned approvals. A person reads it with `motif progress --source <id>` and an agent with `motif_progress` (scope kind `source`), as `unplacedText` groups of book, reason, verse count, characters and first references; the full list per verse is not returned yet. The index's word places and anchors are unchanged by it. The Corpus Source index, which reads USFM files itself, is not wired.
 
 Source verses whose `Original` verse is not in Machine's list, counted over every included verse of each versification
 at 3.9.7 (`AllIncludedVerses`, converted forward): English 400, Vulgate 762, Septuagint 16, Russian Orthodox 152,
