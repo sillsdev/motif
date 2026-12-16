@@ -63,7 +63,8 @@ public sealed class AuthorLexemeFormEndToEndTests
             IsAbstract: true, Sense: senseId, GlossWritingSystem: "en", GlossText: glossText);
 
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease);
         var operations = AuthorLexemeFormComposer.Build(cache, intent);
         Assert.Equal(3, operations.Count);
         var newFormId = operations[0].EntityId!.Value;
