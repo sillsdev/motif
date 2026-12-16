@@ -29,12 +29,10 @@ public sealed class TrialUpdateGateArgvTests
         using var update = MotifUpdateGate.TryAcquireForUpdate();
         Assert.NotNull(update);
 
-        var start = new ProcessStartInfo(BuildOutput.Cli)
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
+        var start = CliProcess.NewStart();
+        start.UseShellExecute = false;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
         foreach (var argument in new[] { "trial", "--project", "missing.fwdata", "proposal/one", "--json" })
             start.ArgumentList.Add(argument);
         start.Environment[MotifSettings.MachineScope] = gateNamespace;

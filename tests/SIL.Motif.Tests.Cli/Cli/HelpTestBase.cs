@@ -35,7 +35,7 @@ public abstract class HelpTestBase
 
     protected static CliProcessResult Run(bool developerCommands, params string[] arguments)
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli);
+        var start = CliProcess.NewStart();
         if (developerCommands)
             start.Environment[MotifSettings.DeveloperCommands] = "1";
         else

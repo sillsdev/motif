@@ -17,6 +17,16 @@ public static class CliProcess
     // A hang guard, not a speed check: a loaded machine runs a real CLI slowly, so it is long and scaled.
     private static readonly TimeSpan Timeout = Wait.Scaled(TimeSpan.FromMinutes(5));
 
+    /// <summary>A bare CLI start with a worker root of its own, so no parallel test's CLI shares its PanGloss slot or runner.</summary>
+    public static ProcessStartInfo NewStart()
+    {
+        var start = new ProcessStartInfo(BuildOutput.Cli);
+        start.Environment[MotifSettings.WorkerRoot] = Path.Combine(
+            Path.GetFullPath(Environment.GetEnvironmentVariable(MotifSettings.WorkerRoot) ?? Path.GetTempPath()),
+            "start-" + Guid.NewGuid().ToString("N"));
+        return start;
+    }
+
     public static ProcessStartInfo CreateStartInfo(
         string workerRoot, string? parserPath, bool developerCommands, params string[] arguments)
     {

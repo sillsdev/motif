@@ -163,16 +163,13 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
 
     private (int ExitCode, string Output, string Error) RunCli(string workingDirectory, string arguments)
     {
-        var executable = BuildOutput.Cli;
-        var start = new ProcessStartInfo(executable)
-        {
-            Arguments = arguments,
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+        var start = CliProcess.NewStart();
+        start.Arguments = arguments;
+        start.WorkingDirectory = workingDirectory;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
 

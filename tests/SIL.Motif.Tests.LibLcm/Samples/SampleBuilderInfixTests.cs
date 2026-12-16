@@ -54,11 +54,9 @@ public sealed class SampleBuilderInfixTests
             var tokens = fixture.Tokens;
             using var output = await BuildAsync(root, fixture.SamplePath);
             var text = Assert.Single(output.RootElement.GetProperty("texts").EnumerateArray());
-            var assess = new ProcessStartInfo(BuildOutput.Cli)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
+            var assess = CliProcess.NewStart();
+            assess.RedirectStandardOutput = true;
+            assess.RedirectStandardError = true;
             assess.Environment["MOTIF_WORKER_ROOT"] = Path.Combine(root, "worker-root");
             assess.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
             assess.ArgumentList.Add("assess");

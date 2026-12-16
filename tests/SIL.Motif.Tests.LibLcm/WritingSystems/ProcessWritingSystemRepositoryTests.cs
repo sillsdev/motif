@@ -410,13 +410,11 @@ public sealed class ProcessWritingSystemRepositoryTests
         {
             Environment.SetEnvironmentVariable(ProcessWritingSystemRepository.RepositoryPathVariable, childStore);
             var fwDataPath = _pristine.CopyProjectFile();
-            var start = new ProcessStartInfo(BuildOutput.Cli)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
+            var start = CliProcess.NewStart();
+            start.RedirectStandardOutput = true;
+            start.RedirectStandardError = true;
+            start.UseShellExecute = false;
+            start.CreateNoWindow = true;
             start.Environment[MotifSettings.WorkerRoot] = childWorkerRoot;
             start.Environment[MotifSettings.SuppressKick] = "1";
             start.ArgumentList.Add("open");

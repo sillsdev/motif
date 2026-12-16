@@ -546,11 +546,9 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
 
     private static async Task<WorkSnapshot> AssessWorkAsync(string root, string projectPath, string textGuid)
     {
-        var assess = new ProcessStartInfo(BuildOutput.Cli)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
+        var assess = CliProcess.NewStart();
+        assess.RedirectStandardOutput = true;
+        assess.RedirectStandardError = true;
         assess.Environment["MOTIF_WORKER_ROOT"] = Path.Combine(root, "worker-root");
         assess.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         assess.ArgumentList.Add("assess");
@@ -593,11 +591,9 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
         var work = 0L;
         var assessmentId = Guid.NewGuid().ToString("N")[..8];
         var workerRoot = Path.Combine(root, "worker-root");
-        var assess = new ProcessStartInfo(BuildOutput.Cli)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
+        var assess = CliProcess.NewStart();
+        assess.RedirectStandardOutput = true;
+        assess.RedirectStandardError = true;
         assess.Environment["MOTIF_WORKER_ROOT"] = Path.Combine(workerRoot, assessmentId);
         assess.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         assess.ArgumentList.Add("assess");

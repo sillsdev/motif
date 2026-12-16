@@ -217,7 +217,7 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
 
     private CliProcessResult RunWith(string parserPath, string? preferencePath, params string[] arguments)
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli);
+        var start = CliProcess.NewStart();
         start.Environment[MotifSettings.WorkerRoot] = _managedRoot;
         start.Environment[PanGlossExecutable.PathVariable] = parserPath;
         if (preferencePath is not null)

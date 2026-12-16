@@ -25,7 +25,7 @@ public sealed class ProductVersionTests
     [Fact]
     public void CliVersionMatchesTheRuntimeSemanticVersion()
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli);
+        var start = CliProcess.NewStart();
         start.ArgumentList.Add("--version");
         var result = ToolProcess.Run(start);
         var informational = typeof(MotifProductVersion).Assembly

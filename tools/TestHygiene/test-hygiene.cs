@@ -86,6 +86,11 @@ internal static class TestHygiene
     private static string ScopeExcept(string included, IEnumerable<string> excluded) =>
         included + string.Concat(excluded.Select(path => "|!" + path));
 
+    private const string CliStartReason =
+        "a test starts the CLI through CliProcess so it gets a worker root, and with it PanGloss slots, of its own; a bare start shares them with every parallel test";
+
+    private const string CliStartScope = "tests/|!tests/SIL.Motif.Tests.Support/TestFixtures/CliProcess.cs";
+
     private const string TimedFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Parsimony/|src/SIL.Motif.Worker.Runtime/Jobs/";
 
@@ -131,6 +136,8 @@ internal static class TestHygiene
         ("RuntimeInformation.IsOSPlatform", OsCheckReason, OsCheckScope),
         ("~\\busing\\s+(?:static\\s+)?(?:\\w+\\s*=\\s*)?(?:System\\.)?OperatingSystem\\s*;", OsCheckReason, OsCheckScope),
         ("~\\busing\\s+(?:static\\s+)?(?:\\w+\\s*=\\s*)?(?:System\\.Runtime\\.InteropServices\\.)?RuntimeInformation\\s*;", OsCheckReason, OsCheckScope),
+        ("~ProcessStartInfo\\s*\\(\\s*BuildOutput\\.Cli\\b", CliStartReason, CliStartScope),
+        ("~=\\s*BuildOutput\\.Cli\\s*;", CliStartReason, CliStartScope),
         (".CancelAfter(", TimerReason, TimedFolders),
         (".ContinueWith(", TimerReason, TimedFolders),
         ("~new CancellationTokenSource\\([^)\\s]", TimerReason, TimedFolders),

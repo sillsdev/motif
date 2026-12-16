@@ -82,13 +82,11 @@ public sealed class PhonologyVerbArgvTests(PristineProjectFixture pristine)
 
     private static (int ExitCode, string Output, string Error) Run(params string[] arguments)
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+        var start = CliProcess.NewStart();
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         var root = Path.Combine(Path.GetTempPath(), "motif-phonology-cli-" + Guid.NewGuid().ToString("N"));
         start.Environment[MotifSettings.WorkerRoot] = root;

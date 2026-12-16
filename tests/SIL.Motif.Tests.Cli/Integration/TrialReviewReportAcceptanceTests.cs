@@ -57,7 +57,10 @@ public sealed class TrialReviewReportAcceptanceTests
 
     private static async Task<(int Exit, string Output, string Error)> Run(ReviewAcceptanceFixture fixture, bool json, params string[] options)
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = CliProcess.NewStart();
+        start.UseShellExecute = false;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
         foreach (var arg in new[] { "proposal", "trial", "--project", fixture.Project, fixture.Proposal, "--report", fixture.Report }
                      .Concat(json ? ["--json"] : Array.Empty<string>()).Concat(options)) start.ArgumentList.Add(arg);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
@@ -72,7 +75,10 @@ public sealed class TrialReviewReportAcceptanceTests
 
     private static async Task<JsonElement> ReadFor(ReviewAcceptanceFixture fixture, string reportId, params string[] options)
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = CliProcess.NewStart();
+        start.UseShellExecute = false;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
         foreach (var arg in new[] { "proposal", "trial", "--project", fixture.Project, fixture.Proposal, "--report", reportId, "--json" }.Concat(options))
             start.ArgumentList.Add(arg);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";

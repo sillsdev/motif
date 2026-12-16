@@ -456,7 +456,7 @@ public sealed class JobQueueVerbArgvTests : IDisposable
 
     private CliProcessResult Run(string arguments)
     {
-        var start = new ProcessStartInfo(BuildOutput.Cli);
+        var start = CliProcess.NewStart();
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[MotifSettings.SuppressKick] = "1";
         var result = CliInProcess.RunCommandLine(start, arguments);

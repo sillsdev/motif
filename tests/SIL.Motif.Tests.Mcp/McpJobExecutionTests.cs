@@ -110,14 +110,12 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
         public static async Task<McpProcessSession> StartAsync(string root, string? workerExecutable,
             string? ownerNamespace = null)
         {
-            var start = new ProcessStartInfo(BuildOutput.Cli)
-            {
-                UseShellExecute = false,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-            };
+            var start = CliProcess.NewStart();
+            start.UseShellExecute = false;
+            start.RedirectStandardInput = true;
+            start.RedirectStandardOutput = true;
+            start.RedirectStandardError = true;
+            start.CreateNoWindow = true;
             start.ArgumentList.Add("mcp");
             start.Environment[MotifSettings.WorkerRoot] = root;
             start.Environment[RunnerOptions.NamespaceVariable] = ownerNamespace ??
