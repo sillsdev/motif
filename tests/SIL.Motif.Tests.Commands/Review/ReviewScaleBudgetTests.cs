@@ -24,8 +24,6 @@ public sealed class ReviewScaleBudgetTests : IDisposable
 {
     private const int Words = 60_000;
     private const long Headroom = 640L << 20;
-    // The report keeps every stopped case, about 16 KB of heap to read each; one word in 200 is a bad Trial.
-    private const int StoppedEvery = 200;
     private const long PageHeadroom = 48L << 20;
     private const string Job = "job/review";
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-review-scale-" + Guid.NewGuid().ToString("N"));
@@ -65,9 +63,9 @@ public sealed class ReviewScaleBudgetTests : IDisposable
         var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
-        var empty = new ParseWordEvidence("pangloss.parse-analysis", 0, "word", 0, false, false, false, [], []);
-        var before = planned.Select(c => new TrialReviewObservation(c.CaseKey, c.Word, "analysed", empty)).ToList();
-        var after = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, c.Word, i % StoppedEvery == 0 ? "no-analysis" : "analysed", empty)).ToList();
+        ParseWordEvidence Empty(string word) => new("pangloss.parse-analysis", 0, word, 0, false, false, false, [], []);
+        var before = planned.Select(c => new TrialReviewObservation(c.CaseKey, c.Word, "analysed", Empty(c.Word))).ToList();
+        var after = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, c.Word, i % 3 == 0 ? "no-analysis" : "analysed", Empty(c.Word))).ToList();
         TrialReviewEvidence.Save(_database, new TrialReviewLedger(Job, reference, before, after, []));
         before = after = null!;
         planned = null!;
