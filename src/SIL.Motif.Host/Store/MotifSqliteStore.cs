@@ -647,13 +647,9 @@ internal sealed class MotifSqliteStore : IDisposable
         command.ExecuteNonQuery();
     }
 
-    private static bool HasShortTestTimeout(string path)
-    {
-        var testPath = AmbientEnvironment.Get("MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR");
-        var comparison = HostPaths.Comparison;
-        return !string.IsNullOrWhiteSpace(testPath) &&
-            string.Equals(Path.GetFullPath(testPath), Path.GetFullPath(path), comparison);
-    }
+    private static bool HasShortTestTimeout(string path) =>
+        TestPoints.ShortBusyTimeout.Value is { } shortFor &&
+        string.Equals(Path.GetFullPath(shortFor), Path.GetFullPath(path), HostPaths.Comparison);
 
     private void RemoveConnection(SqliteConnection connection)
     {

@@ -1,4 +1,4 @@
-namespace SIL.Motif.Commands.Records;
+namespace SIL.Motif.Host;
 
 /// <summary>
 /// A value a test puts in place for one scope, visible only to the async flow that set it.

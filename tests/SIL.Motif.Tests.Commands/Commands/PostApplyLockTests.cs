@@ -19,7 +19,6 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group2)]
 public sealed class PostApplyLockTests(PristineProjectFixture pristine) : IDisposable
 {
-    private const string TimeoutVariable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
     private readonly int[] _savedBackoff = BusyRetry.BackoffMilliseconds;
 
     public void Dispose() => BusyRetry.BackoffMilliseconds = _savedBackoff;
@@ -49,7 +48,7 @@ public sealed class PostApplyLockTests(PristineProjectFixture pristine) : IDispo
         string storePath;
         using (var first = ProjectMotifDatabase.Open(scratch.ProjectId.Path)) storePath = first.FullPath;
         // The short timeout is read at open, so set it first (the store then waits about a second).
-        var shortTimeout = AmbientEnvironment.Push(new Dictionary<string, string?> { [TimeoutVariable] = storePath });
+        var shortTimeout = TestPoints.ShortBusyTimeout.Set(storePath);
         using var database = ProjectMotifDatabase.Open(scratch.ProjectId.Path);
         var holder = HoldWriteLock(database);
         try
@@ -81,7 +80,7 @@ public sealed class PostApplyLockTests(PristineProjectFixture pristine) : IDispo
         string storePath;
         using (var first = ProjectMotifDatabase.Open(scratch.ProjectId.Path)) storePath = first.FullPath;
         // The short timeout is read at open, so set it first (the store then waits about a second).
-        var shortTimeout = AmbientEnvironment.Push(new Dictionary<string, string?> { [TimeoutVariable] = storePath });
+        var shortTimeout = TestPoints.ShortBusyTimeout.Set(storePath);
         using var database = ProjectMotifDatabase.Open(scratch.ProjectId.Path);
         var holder = HoldWriteLock(database);
         try

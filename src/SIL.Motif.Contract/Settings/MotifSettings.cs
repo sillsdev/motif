@@ -93,9 +93,6 @@ public static class MotifSettings
     public static readonly Setting TestHoldApplyLeaseFor = Test("MOTIF_TEST_HOLD_APPLY_LEASE_FOR",
         "A project path whose Apply holds the lease forever, so a test can kill it.");
 
-    public static readonly Setting TestBusyParserRefusalClearFor = Test("MOTIF_TEST_BUSY_PARSER_REFUSAL_CLEAR_FOR",
-        "A project path whose parser-refusal clear fails as a locked database does.");
-
     public static readonly Setting TestFailBindFor = Test("MOTIF_TEST_FAIL_BIND_FOR",
         "A project path whose Apply bind fails.");
 
@@ -122,9 +119,6 @@ public static class MotifSettings
 
     public static readonly Setting TestFailWritingSystemFor = Test("MOTIF_TEST_FAIL_WRITING_SYSTEM_FOR",
         "A .fwdata file name whose every open fails as a missing writing system does.");
-
-    public static readonly Setting TestStorageUnavailableFor = Test("MOTIF_TEST_STORAGE_UNAVAILABLE_FOR",
-        "A store path whose metadata read fails as a storage outage does.");
 
     public static readonly Setting TestSourceIndexReadMarker = Test("MOTIF_TEST_SOURCE_INDEX_READ_MARKER",
         "A marker file path that holds the source-index read open until the test releases it.");

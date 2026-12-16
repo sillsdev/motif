@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -144,8 +145,7 @@ public sealed class CurrentBaselineQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), NewManagedRoot()).Succeeded);
         var storePath = Path.GetFullPath(Path.ChangeExtension(fwDataPath, ".motif.db"));
-        Environment.SetEnvironmentVariable(StorageFaultVariable, storePath);
-        try
+        using (TestPoints.StorageUnavailable.Set(storePath))
         {
             var outcome = CurrentBaselineQuery.Query(new CurrentBaselineRequest(fwDataPath));
 
@@ -153,10 +153,6 @@ public sealed class CurrentBaselineQueryTests : IDisposable
             Assert.Equal("project.operation-io", outcome.Refusal!.Code);
             Assert.Equal(FailureReason.Busy, outcome.Refusal.Reason);
             Assert.DoesNotContain("corrupt", outcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(StorageFaultVariable, null);
         }
         Assert.True(CurrentBaselineQuery.Query(new CurrentBaselineRequest(fwDataPath)).Succeeded);
     }
@@ -179,8 +175,6 @@ public sealed class CurrentBaselineQueryTests : IDisposable
         Assert.True(read.Item1);
         Assert.Equal(liveWrite.Ticks, read.Item2);
     }
-
-    private const string StorageFaultVariable = "MOTIF_TEST_STORAGE_UNAVAILABLE_FOR";
 
     private string NewManagedRoot()
     {

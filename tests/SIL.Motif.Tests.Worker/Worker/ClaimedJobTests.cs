@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
@@ -121,11 +122,10 @@ public sealed class ClaimedJobTests : IDisposable
         var queued = jobs.Create("job-busy-progress", Project, "trial", "{}", Now());
         jobs.Transition(queued.JobId, JobStatus.Running, queued.Version);
         var claimed = ClaimedJob.Of(jobs, queued.JobId);
-        const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
         IDisposable? scope = null;
         try
         {
-            scope = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = _database.FullPath });
+            scope = TestPoints.ShortBusyTimeout.Set(_database.FullPath);
             using var writer = _database.OpenConnection();
             using var writeLock = writer.BeginTransaction(deferred: false);
 

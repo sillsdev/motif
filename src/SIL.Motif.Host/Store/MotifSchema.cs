@@ -235,13 +235,10 @@ public static class MotifSchema
             ValidateTrigger(connection, transaction, trigger);
     }
 
-    /// <summary>Lets a test fail one named store's metadata read as a storage outage does.</summary>
     private static void ThrowInjectedStorageFault(SqliteConnection connection)
     {
-        var target = MotifSettings.Text(MotifSettings.TestStorageUnavailableFor);
-        if (target is null) return;
-        var comparison = HostPaths.Comparison;
-        if (string.Equals(Path.GetFullPath(target), Path.GetFullPath(connection.DataSource), comparison))
+        if (TestPoints.StorageUnavailable.Value is { } target &&
+            string.Equals(Path.GetFullPath(target), Path.GetFullPath(connection.DataSource), HostPaths.Comparison))
             throw new SqliteException("disk I/O error", 10);
     }
 
