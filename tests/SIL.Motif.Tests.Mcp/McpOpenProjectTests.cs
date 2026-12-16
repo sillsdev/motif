@@ -150,14 +150,15 @@ public sealed class McpOpenProjectTests
         var environment = new Dictionary<string, string?>
         {
             [MotifSettings.WorkerRoot] = workerRoot,
-            ["MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR"] = shortTimeoutPath,
         };
         var toServer = new Pipe();
         var fromServer = new Pipe();
         var stop = new CancellationTokenSource();
         var options = new McpLaunchOptions(Environment: environment);
-        var server = Task.Run(() => MotifMcpServer.RunAsync(options, toServer.Reader.AsStream(),
-            fromServer.Writer.AsStream(), TextWriter.Null, stop.Token));
+        Task server;
+        using (shortTimeoutPath is null ? null : TestPoints.ShortBusyTimeout.Set(shortTimeoutPath))
+            server = Task.Run(() => MotifMcpServer.RunAsync(options, toServer.Reader.AsStream(),
+                fromServer.Writer.AsStream(), TextWriter.Null, stop.Token));
         var connecting = McpClient.CreateAsync(
             new StreamClientTransport(toServer.Writer.AsStream(), fromServer.Reader.AsStream()));
         if (await Task.WhenAny(connecting, server) == server) await server;

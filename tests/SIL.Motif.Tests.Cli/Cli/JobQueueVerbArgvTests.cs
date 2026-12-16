@@ -331,8 +331,7 @@ public sealed class JobQueueVerbArgvTests : IDisposable
         return connection;
     }
 
-    private static IDisposable ShortTimeoutFor(string databasePath) => AmbientEnvironment.Push(
-        new Dictionary<string, string?> { ["MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR"] = databasePath });
+    private static IDisposable ShortTimeoutFor(string databasePath) => TestPoints.ShortBusyTimeout.Set(databasePath);
 
     [Fact]
     public void ListAllNamesAStoreItCouldNotReadAndStillListsTheOthers()

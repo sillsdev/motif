@@ -53,7 +53,6 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_WARM_PARSER` | operators | Set to 0 to keep Try a Word on the cold parser path in a long-lived host. |
 | `MOTIF_WORKER_ROOT` | operators | Moves everything the runner owns (jobs, invocation records, scratch); an operator running two installations sets it. |
 | `MOTIF_WRITING_SYSTEM_REPOSITORY_PATH` | operators | Selects the shared writing-system repository folder in place of the one FieldWorks keeps. |
-| `MOTIF_TEST_BUSY_PARSER_REFUSAL_CLEAR_FOR` | tests | A project path whose parser-refusal clear fails as a locked database does. |
 | `MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR` | tests | A project path whose receipt write fails as a locked database does. |
 | `MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR` | tests | A project path whose Apply fails after its receipt is written. |
 | `MOTIF_TEST_FAIL_BIND_FOR` | tests | A project path whose Apply bind fails. |
@@ -65,7 +64,6 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_TEST_HOLD_PROJECT_FILE_FOR` | tests | A project file path whose every open fails as a file another process holds does. |
 | `MOTIF_TEST_SLDR_CACHE_PATH` | tests | Points a process's SLDR cache at a private folder instead of the machine-wide one. |
 | `MOTIF_TEST_SOURCE_INDEX_READ_MARKER` | tests | A marker file path that holds the source-index read open until the test releases it. |
-| `MOTIF_TEST_STORAGE_UNAVAILABLE_FOR` | tests | A store path whose metadata read fails as a storage outage does. |
 | `MOTIF_TEST_SUPPRESS_KICK` | tests | Starts no background runner after a command; a test that starts and manages its own runner sets it. |
 | `MOTIF_TEST_WORKER_EXE` | tests | The runner executable to start in place of the one beside the CLI. |
 <!-- motif-settings:end -->

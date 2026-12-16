@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Commands;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands.Assess;
@@ -29,11 +30,9 @@ public sealed class AssessmentSavedBoundaryTests(PristineProjectFixture pristine
         var project = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(project);
         var logPath = ProjectDiagnosticLog.PathFor(projectPath);
-        const string variable = "MOTIF_TEST_BUSY_PARSER_REFUSAL_CLEAR_FOR";
-        var previous = Environment.GetEnvironmentVariable(variable);
-        Environment.SetEnvironmentVariable(variable, projectPath);
         try
         {
+            using var busy = TestPoints.ParserRefusalClearBusy.Set(projectPath);
             var result = AssessCommand.Run(
                 new AssessRequest(projectPath, new SelectionRequest(true, [], [], false, null)),
                 Path.Combine(root, "managed"), new SavedAssessor(run), new FakeInvoker(), null, CancellationToken.None);
@@ -51,7 +50,6 @@ public sealed class AssessmentSavedBoundaryTests(PristineProjectFixture pristine
         }
         finally
         {
-            Environment.SetEnvironmentVariable(variable, previous);
             if (File.Exists(logPath)) File.Delete(logPath);
             Directory.Delete(root, recursive: true);
         }

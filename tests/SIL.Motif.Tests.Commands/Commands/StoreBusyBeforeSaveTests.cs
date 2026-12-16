@@ -32,8 +32,7 @@ public sealed class StoreBusyBeforeSaveTests(PristineProjectFixture pristine)
         using (var connection = database.OpenConnection())
         using (var writer = connection.BeginTransaction())
         {
-            using (AmbientEnvironment.Push(new Dictionary<string, string?>
-                { ["MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR"] = database.FullPath }))
+            using (TestPoints.ShortBusyTimeout.Set(database.FullPath))
             {
                 held = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, version, name, sense,
                     NewLangProjFixture.AnalysisTag, "while held"));

@@ -870,9 +870,8 @@ public static class AssessCommand
 
     private static void ClearParserRefusal(MotifDatabase database, string projectPath, SIL.Motif.Contract.Baselines.BaselineToken token)
     {
-        var requested = MotifSettings.Text(MotifSettings.TestBusyParserRefusalClearFor);
-        if (requested is not null && string.Equals(Path.GetFullPath(requested), Path.GetFullPath(projectPath),
-                HostPaths.Comparison))
+        if (TestPoints.ParserRefusalClearBusy.Value is { } busyFor &&
+            string.Equals(Path.GetFullPath(busyFor), Path.GetFullPath(projectPath), HostPaths.Comparison))
             throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
         new ParserRefusalRepository(database).Clear(token);
     }

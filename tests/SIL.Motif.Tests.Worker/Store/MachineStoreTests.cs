@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using Xunit;
@@ -32,12 +33,11 @@ public sealed class MachineStoreTests : IDisposable
         using var holder = new SqliteConnection($"Data Source={database.FullPath};Pooling=False");
         holder.Open();
         Execute(holder, "BEGIN IMMEDIATE;");
-        const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
         IDisposable? scope = null;
         Exception? failure = null;
         try
         {
-            scope = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
+            scope = TestPoints.ShortBusyTimeout.Set(database.FullPath);
             try { registry.Record("w", Path.Combine(_root, "p.fwdata"), DateTimeOffset.UtcNow); }
             catch (Exception exception) { failure = exception; }
         }

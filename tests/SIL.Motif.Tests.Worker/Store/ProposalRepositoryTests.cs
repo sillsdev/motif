@@ -1,4 +1,5 @@
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Host;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
@@ -141,13 +142,12 @@ public sealed class ProposalRepositoryTests : IDisposable
             touch.CommandText = "UPDATE ProgressState SET PendingReceiptId = PendingReceiptId WHERE Id = 1;";
             touch.ExecuteNonQuery();
         }
-        const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
         IDisposable? scope = null;
         var release = new Thread(() => { Thread.Sleep(1500); held.Commit(); });
         release.Start();
         try
         {
-            scope = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
+            scope = TestPoints.ShortBusyTimeout.Set(database.FullPath);
             repository.RecordAppliedReceipt(ReceiptFor(id, digest));
         }
         finally { scope?.Dispose(); }
@@ -214,11 +214,10 @@ public sealed class ProposalRepositoryTests : IDisposable
             touch.CommandText = "UPDATE ProgressState SET PendingReceiptId = PendingReceiptId WHERE Id = 1;";
             touch.ExecuteNonQuery();
         }
-        const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
         IDisposable? scope = null;
         try
         {
-            scope = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
+            scope = TestPoints.ShortBusyTimeout.Set(database.FullPath);
             Assert.Throws<SqliteException>(() => repository.RecordAppliedReceipt(ReceiptFor(id, digest)));
         }
         finally { scope?.Dispose(); }
@@ -252,11 +251,10 @@ public sealed class ProposalRepositoryTests : IDisposable
             touch.CommandText = "UPDATE ProgressState SET PendingReceiptId = PendingReceiptId WHERE Id = 1;";
             touch.ExecuteNonQuery();
         }
-        const string variable = "MOTIF_TEST_SQLITE_SHORT_TIMEOUT_FOR";
         IDisposable? scope = null;
         try
         {
-            scope = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?> { [variable] = database.FullPath });
+            scope = TestPoints.ShortBusyTimeout.Set(database.FullPath);
             var failure = Assert.Throws<SqliteException>(() => repository.RecordAppliedReceipt(ReceiptFor(id, digest)));
             Assert.Equal(5, failure.SqliteErrorCode);
         }

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Concurrent;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
@@ -702,8 +703,7 @@ public sealed class RunnerSweepTests : IDisposable
                    new ProjectRuntimeActivity()))
             storePath = first.GetOrOpen(outage).Database.FullPath;
         var warnings = new List<string>();
-        Environment.SetEnvironmentVariable("MOTIF_TEST_STORAGE_UNAVAILABLE_FOR", storePath);
-        try
+        using (TestPoints.StorageUnavailable.Set(storePath))
         {
             var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options,
                 new FakeInvoker(), OwnerId, CancellationToken.None,
@@ -714,10 +714,6 @@ public sealed class RunnerSweepTests : IDisposable
             Assert.Contains("unavailable", warning, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("retried", warning, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("corrupt", warning, StringComparison.OrdinalIgnoreCase);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_STORAGE_UNAVAILABLE_FOR", null);
         }
 
         var recovered = new List<string>();
