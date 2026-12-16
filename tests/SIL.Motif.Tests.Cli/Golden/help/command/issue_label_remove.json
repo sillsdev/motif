@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "issue label remove",
+  "slug": "issue-label-remove",
+  "title": "Unlabel an issue",
+  "description": "Takes one or more labels off an issue.",
+  "usage": [
+    "Usage: motif issue label remove \u003CBI-n\u003E \u003Clabel\u003E[,\u003Clabel\u003E...] --project \u003Cfwdata\u003E [--interpretation \u003Ctext\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/issue-label-remove/"
+}

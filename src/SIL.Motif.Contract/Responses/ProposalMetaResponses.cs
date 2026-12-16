@@ -5,7 +5,7 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="Labels">The labels on the Proposal.</param>
 /// <param name="Links">The Proposal's own links, each with its kind and reference.</param>
 /// <param name="Blocked">Whether an open blocked-by link holds the Proposal; a flag only.</param>
-public sealed record ProposalMetaView(string ProposalId, IReadOnlyList<string> Labels, IReadOnlyList<BacklogLinkItem> Links, bool Blocked);
+public sealed record ProposalMetaView(string ProposalId, IReadOnlyList<string> Labels, IReadOnlyList<IssueLinkItem> Links, bool Blocked);
 
 /// <summary>The answer of every verb that changes a Proposal's labels or links.</summary>
 /// <param name="Proposal">The Proposal's labels and links as they stand now.</param>

@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "issue unlink",
+  "slug": "issue-unlink",
+  "title": "Remove an issue link",
+  "description": "Removes a link from an issue. For a needs-decision link it records the decision.",
+  "usage": [
+    "Usage: motif issue unlink \u003CBI-n\u003E --project \u003Cfwdata\u003E (--blocked-by \u003Cref\u003E | --found-during \u003Cref\u003E | --follow-up-of \u003CBI-n\u003E | --resolved-by \u003Cproposal\u003E | --guide \u003Csection-id\u003E | --needs-decision [\u003Crole\u003E] [--answer \u003Ctext\u003E]) [--interpretation \u003Ctext\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/issue-unlink/"
+}

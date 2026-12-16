@@ -1,0 +1,758 @@
+using System;
+using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host;
+using SIL.Motif.Worker.Store;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.LiveHost.Baselines;
+using SIL.Motif.LiveHost.Issues;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Runner;
+
+[Collection(LcmCacheTestCollection.Name)]
+public sealed class IssueWriterTests : IDisposable
+{
+    private const string V = "1.0";
+    private const string Agent = CallerIdentity.McpPrefix + "tam/agent/s1";
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-issue-writer-" + Guid.NewGuid().ToString("N"));
+
+    public IssueWriterTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+    }
+
+    private string NewProject()
+    {
+        using (var cache = NewLangProjFixture.CreateCache(_root))
+        {
+            MotifIssueSchema.Create(cache);
+            new FwDataProjectLoader().Save(cache);
+        }
+        return NewLangProjFixture.FwDataPath(_root);
+    }
+
+    private static IssueView Ok(CommandOutcome<IssueResponse> outcome)
+    {
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        return outcome.Value!.Item;
+    }
+
+    private static string? Code<T>(CommandOutcome<T> outcome) where T : class
+    {
+        Assert.False(outcome.Succeeded);
+        return outcome.Refusal?.Code;
+    }
+
+    private static IssueView Add(string project, string title, string? parent = null) =>
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, title, Parent: parent)));
+
+    private static IssueView Show(string project, string id) => Ok(IssueCommands.Show(new ShowIssueRequest(project, V, id)));
+
+    private static void SetField(LcmCache cache, Guid record, string name, string value)
+    {
+        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+        var flid = metadata.GetFieldIds().Single(id => metadata.GetFieldName(id) == name);
+        var hvo = cache.ServiceLocator.GetInstance<IRnGenericRecRepository>().GetObject(record).Hvo;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            cache.DomainDataByFlid.SetString(hvo, flid, TsStringUtils.MakeString(value, cache.DefaultAnalWs)));
+    }
+
+    private void Renumber(string project, string id, string number)
+    {
+        var loader = new FwDataProjectLoader();
+        using var cache = loader.LoadCache(project);
+        var node = MotifIssueReader.Read(cache).All.Single(n => n.DisplayId == id);
+        SetField(cache, node.Guid, MotifIssueSchema.NumberField, number);
+        loader.Save(cache, project);
+    }
+
+    [Fact]
+    public void NumbersCountUpFromOneAndEveryFieldRoundTripsThroughTheProject()
+    {
+        var project = NewProject();
+        var parent = Add(project, "Epic");
+        Assert.Equal("BI-1", parent.Id);
+        var blocker = Add(project, "Blocker");
+
+        var added = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Plural -ti", Intent: "After vowel stems", Parent: "BI-1", At: 1,
+            Scope: "nouns", WordSet: "ws1", Words: ["wato", "mti"], Effect: "gain", Rung: 2, Guide: "gdr-4", Labels: ["area:noun", "tier:small"],
+            BlockedBy: ["BI-2", "pangloss#891"], Cites: ["Black 3.1", "Swahili grammar"], Question: true)));
+
+        Assert.Equal("BI-3", added.Id);
+        var shown = Show(project, "BI-3");
+        Assert.Equal(("Plural -ti", "After vowel stems", "nouns", "ws1", "gain", 2, "GDR-4"),
+            (shown.Title, shown.Intent, shown.Scope, shown.WordSet, shown.Effect, shown.Rung, shown.ClosedGuide ?? shown.Links.Single(l => l.Kind == "guide").Ref));
+        Assert.Equal(["wato", "mti"], shown.Words.Select(w => w.Form).Order(StringComparer.Ordinal).Reverse().ToArray());
+        Assert.Equal(["area:noun", "tier:small"], shown.Labels);
+        Assert.Equal(["Black 3.1", "Swahili grammar"], shown.Cites);
+        Assert.True(shown.Question);
+        Assert.Equal("BI-1", shown.Parent);
+        Assert.Equal(1, shown.Position);
+        Assert.True(shown.Blocked);
+        Assert.Contains(shown.Links, l => l.Kind == "blocked-by" && l.Ref == "BI-2");
+        Assert.Contains(shown.Links, l => l.Kind == "blocked-by" && l.External);
+        Assert.Equal("BI-2", blocker.Id);
+    }
+
+    [Fact]
+    public void TheNextNumberIsOnePastTheHighestWithAGapAndOnePastADuplicate()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        Add(project, "Two");
+        Add(project, "Three");
+        Renumber(project, "BI-2", "7");
+        Assert.Equal("BI-8", Add(project, "After a gap").Id);
+
+        Renumber(project, "BI-3", "1");
+        Assert.Equal("BI-9", Add(project, "After a duplicate").Id);
+    }
+
+    [Fact]
+    public void AWriteThatWouldTouchADuplicateNumberIsRefusedAmbiguous()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        Add(project, "Two");
+        Renumber(project, "BI-2", "1");
+
+        Assert.Equal("issue.ambiguous", Code(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-1", Title: "Changed"))));
+        Assert.Equal("issue.ambiguous", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Done: true))));
+    }
+
+    [Fact]
+    public void ALineBreakInAValueIsRefusedByName()
+    {
+        var project = NewProject();
+
+        Assert.Equal("issue.value-has-line-break", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Title", Scope: "a\nb"))));
+        Assert.Equal("issue.value-has-line-break", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Title", Cites: ["a\u2028b"]))));
+        Assert.Equal("issue.value-has-line-break", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Two\nlines"))));
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Fine")));
+        Assert.Equal(1, IssueCommands.List(new ListIssuesRequest(project, V)).Value!.Total);
+    }
+
+    [Fact]
+    public void AProjectFileAnotherProgramHoldsOpenRefusesAWriteWithProjectInUse()
+    {
+        var project = NewProject();
+        using var held = new FileStream(project, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        Assert.Equal("project.in-use", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Blocked"))));
+    }
+
+    [Fact]
+    public void OneCommandIsOneUndoAndABatchIsOneUndo()
+    {
+        var project = NewProject();
+        var loader = new FwDataProjectLoader();
+        using var cache = loader.LoadCache(project);
+
+        MotifIssueWriter.Run(cache, "Add one", editor => editor.Add(New("One")));
+        Assert.Single(MotifIssueReader.Read(cache).All);
+        cache.ActionHandlerAccessor.Undo();
+        Assert.Empty(MotifIssueReader.Read(cache).All);
+
+        MotifIssueWriter.Run(cache, "Add two", editor =>
+        {
+            var first = editor.Add(New("A"));
+            editor.Add(New("B"));
+            editor.Edit(first.Guid, "A2", null, new Dictionary<string, string?>(), "test");
+            return 0;
+        });
+        Assert.Equal(2, MotifIssueReader.Read(cache).All.Count);
+        cache.ActionHandlerAccessor.Undo();
+        Assert.Empty(MotifIssueReader.Read(cache).All);
+        cache.ActionHandlerAccessor.Redo();
+        Assert.Equal(2, MotifIssueReader.Read(cache).All.Count);
+    }
+
+    [Fact]
+    public void ARefusalInsideABatchRollsTheWholeBatchBack()
+    {
+        var project = NewProject();
+        using var cache = new FwDataProjectLoader().LoadCache(project);
+
+        Assert.Throws<MotifIssueWriteException>(() => MotifIssueWriter.Run(cache, "Add", editor =>
+        {
+            editor.Add(New("Kept?"));
+            editor.Add(New("Bad", new Dictionary<string, string> { ["scope"] = "a\nb" }));
+            return 0;
+        }));
+
+        Assert.Empty(MotifIssueReader.Read(cache).All);
+    }
+
+    [Fact]
+    public void AnAgentWriteNeedsAnInterpretationAndStoresItInTheRecordsOwnText()
+    {
+        var project = NewProject();
+        using var _ = CallerIdentity.Enter(Agent);
+
+        Assert.Equal("issue.interpretation-required", Code(IssueCommands.Add(new AddIssueRequest(project, V, "No reading"))));
+        Assert.Empty(IssueCommands.List(new ListIssuesRequest(project, V)).Value!.Items);
+
+        var added = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "With reading", Interpretation: "I read this as a plural gap.")));
+
+        var note = Assert.Single(Show(project, added.Id).Comments);
+        Assert.Contains("I read this as a plural gap.", note);
+        Assert.Contains(DateTime.UtcNow.ToString("yyyy-MM-dd"), note);
+        Assert.Equal("issue.interpretation-required", Code(IssueCommands.AddLabels(new AddIssueLabelRequest(project, V, added.Id, ["a"]))));
+    }
+
+    [Fact]
+    public void APersonsWriteNeedsNoInterpretation()
+    {
+        var project = NewProject();
+
+        var added = Add(project, "By hand");
+
+        Assert.Empty(Show(project, added.Id).Comments);
+    }
+
+    [Fact]
+    public void AnAgentChangesOnlyIssuesItCreatedButMayAddANoteToAnother()
+    {
+        var project = NewProject();
+        var person = Add(project, "A person's issue");
+        using var _ = CallerIdentity.Enter(Agent);
+
+        Assert.Equal("issue.not-yours", Code(IssueCommands.Edit(new EditIssueRequest(project, V, person.Id, Title: "x", Interpretation: "why"))));
+        Assert.Equal("issue.not-yours", Code(IssueCommands.Close(new CloseIssueRequest(project, V, person.Id, Done: true, Interpretation: "why"))));
+        Assert.True(IssueCommands.Comment(new CommentIssueRequest(project, V, person.Id, "Seen again in Swahili.")).Succeeded);
+        Assert.Contains("Seen again in Swahili.", Assert.Single(Show(project, person.Id).Comments));
+
+        var mine = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Mine", Interpretation: "filed")));
+        Ok(IssueCommands.Edit(new EditIssueRequest(project, V, mine.Id, Title: "Mine, renamed", Interpretation: "renamed")));
+        Assert.Equal("Mine, renamed", Show(project, mine.Id).Title);
+    }
+
+    [Fact]
+    public void MovingReparentsAndReordersAndRefusesACycle()
+    {
+        var project = NewProject();
+        Add(project, "Epic");
+        Add(project, "A", "BI-1");
+        Add(project, "B", "BI-1");
+
+        Ok(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-3", At: 1)));
+        Assert.Equal(["BI-3", "BI-2"], Show(project, "BI-1").Children);
+        Assert.Equal("issue.cycle", Code(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-1", Parent: "BI-2"))));
+        Ok(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-2", NoParent: true)));
+        Assert.Null(Show(project, "BI-2").Parent);
+    }
+
+    [Fact]
+    public void ClosingWritesTheOutcomeAndAnOpenChildBlocksAParentClose()
+    {
+        var project = NewProject();
+        Add(project, "Epic");
+        Add(project, "Part", "BI-1");
+
+        Assert.Equal("issue.parent-open-child", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Done: true))));
+        var closed = Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-2", Answer: "No, only after vowels.", Guide: "GDR-1")));
+        Assert.Equal(("closed", "answered", "No, only after vowels."), (closed.Status, closed.Outcome, closed.Answer));
+        Assert.Equal("issue.already-closed", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-2", Done: true))));
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Done: true)));
+    }
+
+    [Fact]
+    public void LabelsLinksAndANeedsDecisionQuestionRoundTrip()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        Add(project, "Two");
+
+        Ok(IssueCommands.AddLabels(new AddIssueLabelRequest(project, V, "BI-1", ["area:noun", "tier:small"])));
+        Assert.Equal(["area:noun"], Ok(IssueCommands.RemoveLabels(new RemoveIssueLabelRequest(project, V, "BI-1", ["tier:small"]))).Labels);
+        Assert.True(Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", BlockedBy: "BI-2"))).Blocked);
+        Assert.Equal("issue.cycle", Code(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-2", BlockedBy: "BI-1"))));
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-2", NeedsDecision: "owner", Question: "Keep it?")));
+        var decided = Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-2", NeedsDecision: "owner", Answer: "Yes.")));
+        var link = decided.Links.Single(l => l.Kind == "needs-decision");
+        Assert.True(link.Cleared);
+        Assert.Equal("Yes.", link.Answer);
+        Assert.False(Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-1", BlockedBy: "BI-2"))).Blocked);
+    }
+
+    [Fact]
+    public void ARichMultiParagraphDescriptionKeepsItsRunsWritingSystemsAndLinks()
+    {
+        var project = NewProject();
+        var target = Guid.NewGuid();
+        var link = $"silfw://localhost/link?database={NewLangProjFixture.ProjectName}&tool=phonemeEdit&guid={target}&tag=";
+        var intent = $"First paragraph with **bold** text, [una palabra]{{ws=es}} and [a phoneme]({link}).\n\nSecond paragraph.";
+
+        var added = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Rich", Intent: intent)));
+
+        Assert.Contains($"[a phoneme](/objects/{target}){{url=\"silfw://", added.Intent, StringComparison.Ordinal);
+        Assert.StartsWith("First paragraph with **bold** text, [una palabra]{ws=es} and ", added.Intent, StringComparison.Ordinal);
+        Assert.EndsWith("\n\nSecond paragraph.", added.Intent, StringComparison.Ordinal);
+        var loader = new FwDataProjectLoader();
+        using var cache = loader.LoadCache(project);
+        var record = cache.LangProject.ResearchNotebookOA.RecordsOC.Single(r => r.Title.Text == "Rich");
+        var paragraphs = record.DescriptionOA.ParagraphsOS.OfType<IStTxtPara>().ToList();
+        Assert.Equal(2, paragraphs.Count);
+        var runs = Enumerable.Range(0, paragraphs[0].Contents.RunCount).Select(i => paragraphs[0].Contents.get_Properties(i)).ToList();
+        Assert.Contains(runs, props => props.GetIntPropValues((int)FwTextPropType.ktptBold, out _) == (int)FwTextToggleVal.kttvForceOn);
+        var spanishWs = cache.WritingSystemFactory.GetWsFromStr(NewLangProjFixture.SecondVernacularTag);
+        Assert.Contains(runs, props => props.GetIntPropValues((int)FwTextPropType.ktptWs, out _) == spanishWs);
+        Assert.Contains(runs, props => props.GetStrPropValue((int)FwTextPropType.ktptObjData) is { Length: > 0 });
+    }
+
+    [Fact]
+    public void AnIssueLinkShowsInFieldWorksAsASeeAlsoReferenceTheReaderResolves()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        Add(project, "Two");
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", FollowUpOf: "BI-2")));
+
+        using (var cache = new FwDataProjectLoader().LoadCache(project))
+        {
+            var one = cache.LangProject.ResearchNotebookOA.RecordsOC.Single(r => r.Title.Text == "One");
+            Assert.Equal(["Two"], one.SeeAlsoRC.Select(r => r.Title.Text).ToArray());
+        }
+        Assert.Contains(Show(project, "BI-1").Links, l => l.Kind == "follow-up-of" && l.Ref == "BI-2");
+
+        Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-1", FollowUpOf: "BI-2")));
+        using var after = new FwDataProjectLoader().LoadCache(project);
+        Assert.Empty(after.LangProject.ResearchNotebookOA.RecordsOC.Single(r => r.Title.Text == "One").SeeAlsoRC);
+    }
+
+    [Fact]
+    public void AnIssueToProposalLinkIsAReadableNoteInTheRecordsDiscussion()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var id = CanonicalId.Mint();
+        using (var database = ProjectMotifDatabase.Open(project))
+            new ProposalRepository(database).CreateDraft("plural", id,
+                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""");
+
+        var shown = Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", ResolvedBy: "plural")));
+
+        Assert.Contains(shown.Comments, c => c.Contains("resolved-by Proposal plural", StringComparison.Ordinal) && c.Contains(id.Value, StringComparison.Ordinal));
+        Assert.Contains(shown.Links, l => l.Kind == "resolves" && l.Ref == id.Value);
+    }
+
+    [Fact]
+    public void AnAutonomousCliAgentIsNotThePersonWhoseCliIdentityItWouldShare()
+    {
+        var project = NewProject();
+        var person = Add(project, "A person's issue");
+        using var _ = CallerIdentity.EnterAutonomousCli();
+
+        Assert.Equal("issue.not-yours", Code(IssueCommands.Close(new CloseIssueRequest(project, V, person.Id, Drop: "x", Interpretation: "y"))));
+        Assert.Equal("issue.not-yours", Code(IssueCommands.Edit(new EditIssueRequest(project, V, person.Id, Title: "x", Interpretation: "y"))));
+        var mine = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Mine", Interpretation: "filed")));
+        Assert.StartsWith(CallerIdentity.CliAgentPrefix, mine.CreatedBy, StringComparison.Ordinal);
+        Ok(IssueCommands.Edit(new EditIssueRequest(project, V, mine.Id, Title: "Mine, renamed", Interpretation: "renamed")));
+    }
+
+    [Fact]
+    public void AParagraphFwmdCannotWriteIsReadAsPlainTextWithAFindingInsteadOfCrashing()
+    {
+        var project = NewProject();
+        Add(project, "One", null);
+        var loader = new FwDataProjectLoader();
+        using var cache = loader.LoadCache(project);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var record = cache.LangProject.ResearchNotebookOA.RecordsOC.Single();
+            var description = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            record.DescriptionOA = description;
+            var created = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            description.ParagraphsOS.Add(created);
+            created.Contents = TsStringUtils.MakeString("odd *text*", cache.DefaultAnalWs);
+        });
+
+        var tree = MotifIssueReader.Read(cache, _ => throw new SIL.TextEditing.Markdown.MarkdownWriteException("cannot read back"));
+
+        var finding = Assert.Single(tree.Findings, f => f.Kind == MotifIssueFindingKinds.TextUnwritable);
+        Assert.Contains("cannot read back", finding.Message, StringComparison.Ordinal);
+        Assert.Equal("odd *text*", tree.All.Single().Description.Single().Markdown);
+    }
+
+    [Fact]
+    public void AnAgentsIntentEditIsRefusedWhenTheDescriptionHoldsParagraphsAPersonMayHaveAdded()
+    {
+        var project = NewProject();
+        using var agent = CallerIdentity.Enter(Agent);
+        var empty = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "No intent yet", Interpretation: "filed")));
+        Ok(IssueCommands.Edit(new EditIssueRequest(project, V, empty.Id, Intent: "First reading.", Interpretation: "set intent")));
+        var loader = new FwDataProjectLoader();
+        using (var cache = loader.LoadCache(project))
+        {
+            var description = cache.LangProject.ResearchNotebookOA.RecordsOC.Single(r => r.Title.Text == "No intent yet").DescriptionOA;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+                description.ParagraphsOS.Add(paragraph);
+                paragraph.Contents = TsStringUtils.MakeString("Added by a person in FieldWorks.", cache.DefaultAnalWs);
+                paragraph.StyleRules = ((IStTxtPara)description.ParagraphsOS[0]).StyleRules;
+            });
+            loader.Save(cache, project);
+        }
+
+        Assert.Equal("issue.not-yours", Code(IssueCommands.Edit(new EditIssueRequest(project, V, empty.Id, Intent: "Replacement.", Interpretation: "rewrite"))));
+
+        Assert.Equal("First reading.\n\nAdded by a person in FieldWorks.", Show(project, empty.Id).Intent);
+    }
+
+    [Fact]
+    public void ALinkToAnIssueDeletedInFieldWorksCanStillBeRemovedAndANewOneToNothingIsRefused()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var other = Add(project, "Two");
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", BlockedBy: "BI-2")));
+        var loader = new FwDataProjectLoader();
+        using (var cache = loader.LoadCache(project))
+        {
+            var two = cache.LangProject.ResearchNotebookOA.RecordsOC.Single(r => r.Title.Text == "Two");
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.DomainDataByFlid.DeleteObj(two.Hvo));
+            loader.Save(cache, project);
+        }
+
+        var unlinked = Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-1", BlockedBy: other.RecordId)));
+
+        Assert.DoesNotContain(unlinked.Links, l => l.Kind == "blocked-by");
+        Assert.Equal("issue.not-found", Code(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", BlockedBy: Guid.NewGuid().ToString()))));
+    }
+
+    [Fact]
+    public void ACascadeDropByAnAgentIsRefusedWholeWhenAnyOpenDescendantIsAPersons()
+    {
+        var project = NewProject();
+        using (var agent = CallerIdentity.Enter(Agent))
+        {
+            Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Epic", Interpretation: "filed")));
+            Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Mine", Parent: "BI-1", Interpretation: "filed")));
+        }
+        Add(project, "A person's child", "BI-1");
+
+        using var _ = CallerIdentity.Enter(Agent);
+        Assert.Equal("issue.not-yours", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Drop: "no", Cascade: true, Interpretation: "drop"))));
+
+        Assert.All(new[] { "BI-1", "BI-2", "BI-3" }, id => Assert.Equal("open", Show(project, id).Status));
+    }
+
+    [Fact]
+    public void AWriteRefusedBecauseAnotherProgramHoldsTheProjectFileLeavesTheNumbersAloneAndWritesOnceItIsFree()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        using (new FileStream(project, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal("project.in-use", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Blocked"))));
+            Assert.Equal("project.in-use", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Done: true))));
+        }
+
+        Assert.Equal("BI-2", Add(project, "Two").Id);
+        Assert.Equal("open", Show(project, "BI-1").Status);
+    }
+
+    [Fact]
+    public void EveryWriterPathLeavesTheBaselineDigestAlone()
+    {
+        var project = NewProject();
+        string Digest()
+        {
+            using var cache = new FwDataProjectLoader().LoadCache(project);
+            return BaselineSemanticDigest.Compute(cache);
+        }
+        var before = Digest();
+
+        Add(project, "One");
+        Add(project, "Two", "BI-1");
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-2", FollowUpOf: "BI-1")));
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-2", NeedsDecision: "owner", Question: "Keep it?")));
+        Ok(IssueCommands.Comment(new CommentIssueRequest(project, V, "BI-1", "A note.")));
+        Ok(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-2", Intent: "Intent.", At: 1)));
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-2", Done: true)));
+
+        Assert.Equal(before, Digest());
+    }
+
+    [Fact]
+    public void ValuesMotifInsertsAreStoredAsTypedAndTheCallersTextIsReadAsMarkdown()
+    {
+        var project = NewProject();
+        Add(project, "One");
+
+        var asked = Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "a*b_c", Question: "Is *-ti* right?")));
+
+        Assert.Equal("Is *-ti* right?", asked.Links.Single(l => l.Kind == "needs-decision").Text);
+        using var cache = new FwDataProjectLoader().LoadCache(project);
+        var stored = cache.LangProject.ResearchNotebookOA.RecordsOC.Single().FurtherQuestionsOA.ParagraphsOS.OfType<IStTxtPara>().Single().Contents;
+        Assert.StartsWith("Needs a*b_c: Is -ti right?", stored.Text, StringComparison.Ordinal);
+        Assert.Equal(1, Enumerable.Range(0, stored.RunCount).Count(i => stored.get_Properties(i).GetIntPropValues((int)FwTextPropType.ktptItalic, out _) == (int)FwTextToggleVal.kttvForceOn));
+    }
+
+    [Fact]
+    public void AProposalNameMotifInsertsIntoANoteIsNeverReadAsMarkdown()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var id = CanonicalId.Mint();
+        using (var database = ProjectMotifDatabase.Open(project))
+            new ProposalRepository(database).CreateDraft("plural*x", id,
+                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""");
+
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", ResolvedBy: "plural*x")));
+
+        using var cache = new FwDataProjectLoader().LoadCache(project);
+        var stored = cache.LangProject.ResearchNotebookOA.RecordsOC.Single().DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single().Contents;
+        Assert.Contains("Proposal plural*x (", stored.Text, StringComparison.Ordinal);
+        Assert.Equal(1, stored.RunCount);
+        Assert.Contains("Proposal plural\\*x (", Show(project, "BI-1").Comments.Single(), StringComparison.Ordinal);
+    }
+
+    private string RichText(out Guid target)
+    {
+        target = Guid.NewGuid();
+        var link = $"silfw://localhost/link?database={NewLangProjFixture.ProjectName}&tool=phonemeEdit&guid={target}&tag=";
+        return $"First **bold** paragraph with [una palabra]{{ws=es}} and [a phoneme]({link}).\n\nSecond paragraph.";
+    }
+
+    private static void AssertRich(string? shown, Guid target)
+    {
+        Assert.NotNull(shown);
+        Assert.Contains("**bold**", shown, StringComparison.Ordinal);
+        Assert.Contains("[una palabra]{ws=es}", shown, StringComparison.Ordinal);
+        Assert.Contains($"[a phoneme](/objects/{target}){{url=\"silfw://", shown, StringComparison.Ordinal);
+        Assert.Contains("\n\nSecond paragraph.", shown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACommentKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var text = RichText(out var target);
+
+        var shown = Ok(IssueCommands.Comment(new CommentIssueRequest(project, V, "BI-1", text)));
+
+        AssertRich(shown.Comments.Single(), target);
+    }
+
+    [Fact]
+    public void AQuestionKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var text = RichText(out var target);
+
+        var shown = Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Question: text)));
+
+        AssertRich(shown.Links.Single(l => l.Kind == "needs-decision").Text, target);
+        AssertRich(Show(project, "BI-1").Links.Single(l => l.Kind == "needs-decision").Text, target);
+    }
+
+    [Fact]
+    public void AnAnswerToAQuestionKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Question: "Keep it?")));
+        var text = RichText(out var target);
+
+        var shown = Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Answer: text)));
+
+        AssertRich(shown.Links.Single(l => l.Kind == "needs-decision").Answer, target);
+        Assert.Equal("Keep it?", Show(project, "BI-1").Links.Single(l => l.Kind == "needs-decision").Text);
+    }
+
+    [Fact]
+    public void AnAnswerThatClosesAnIssueKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var text = RichText(out var target);
+
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Answer: text)));
+
+        AssertRich(Show(project, "BI-1").Answer, target);
+    }
+
+    [Fact]
+    public void ADropReasonKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var text = RichText(out var target);
+
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Drop: text)));
+
+        AssertRich(Show(project, "BI-1").DropReason, target);
+    }
+
+    [Fact]
+    public void AnInterpretationKeepsFormattingLinksAndSeveralParagraphs()
+    {
+        var project = NewProject();
+        var text = RichText(out var target);
+
+        var added = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "One", Interpretation: text)));
+
+        AssertRich(added.Comments.Single(), target);
+    }
+
+    [Fact]
+    public void ARawAngleBracketInACommentIsKeptAsTheLiteralTextTheWriterTyped()
+    {
+        var project = NewProject();
+        Add(project, "One");
+
+        var shown = Ok(IssueCommands.Comment(new CommentIssueRequest(project, V, "BI-1", "Is <ti> right?")));
+
+        Assert.EndsWith("Is \\<ti> right?", shown.Comments.Single(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TextThatIsNotValidMarkdownIsRefusedWithHowToWriteACharacterLiterallyAndNothingIsWritten()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        Add(project, "Two");
+        var bad = "Fine so far, then [broken]{ws=no-such-ws}.";
+
+        var comment = IssueCommands.Comment(new CommentIssueRequest(project, V, "BI-1", bad));
+        Assert.Equal("issue.invalid", Code(comment));
+        Assert.Contains("backslash", comment.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal("issue.invalid", Code(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Question: bad))));
+        Assert.Equal("issue.invalid", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Answer: bad))));
+        Assert.Equal("issue.invalid", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Drop: bad))));
+        Assert.Equal("issue.invalid", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-2", Done: true, Interpretation: bad))));
+
+        var after = Show(project, "BI-1");
+        Assert.Empty(after.Comments);
+        Assert.Equal("open", after.Status);
+        Assert.Empty(after.Links);
+        Assert.Equal("open", Show(project, "BI-2").Status);
+    }
+
+    [Fact]
+    public void AMultiLineClosingNoteIsKeptWholeReadBackAsTheClosureAndSurvivesALaterIntentEdit()
+    {
+        var project = NewProject();
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "One", Intent: "The intent.")));
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Two", Intent: "Other intent.")));
+
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Answer: "Answer line one.\n\nAnswer line two.")));
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-2", Drop: "Drop line one.\n\nDrop line two.")));
+
+        var one = Show(project, "BI-1");
+        Assert.Equal("Answer line one.\n\nAnswer line two.", one.Answer);
+        Assert.Equal("The intent.", one.Intent);
+        Assert.Equal("Drop line one.\n\nDrop line two.", Show(project, "BI-2").DropReason);
+
+        Ok(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-1", Intent: "Replaced intent.")));
+        Ok(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-2", Intent: "Replaced too.")));
+
+        var edited = Show(project, "BI-1");
+        Assert.Equal("Replaced intent.", edited.Intent);
+        Assert.Equal("Answer line one.\n\nAnswer line two.", edited.Answer);
+        Assert.Equal("Drop line one.\n\nDrop line two.", Show(project, "BI-2").DropReason);
+    }
+
+    [Fact]
+    public void AMultiParagraphQuestionAndAnswerAreEachKeptWhole()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Question: "Question one.\n\nQuestion two.")));
+        Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "lead", Question: "For the lead.")));
+
+        Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Answer: "Answer one.\n\nAnswer two.")));
+
+        var links = Show(project, "BI-1").Links.Where(l => l.Kind == "needs-decision").ToList();
+        var owner = links.Single(l => l.Ref == "owner");
+        Assert.Equal("Question one.\n\nQuestion two.", owner.Text);
+        Assert.Equal("Answer one.\n\nAnswer two.", owner.Answer);
+        Assert.Equal("For the lead.", links.Single(l => l.Ref == "lead").Text);
+    }
+
+    [Fact]
+    public void ConcurrentWritersToOneProjectEachGetADistinctNumberAndEveryIssueIsStored()
+    {
+        var project = NewProject();
+        const int threads = 4, each = 3;
+        var numbers = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
+
+        var workers = Enumerable.Range(0, threads).Select(thread => new Thread(() =>
+        {
+            for (var n = 0; n < each; n++)
+            {
+                for (var attempt = 0; attempt < 40; attempt++)
+                {
+                    try
+                    {
+                        var outcome = IssueCommands.Add(new AddIssueRequest(project, V, $"T{thread}-{n}"));
+                        if (outcome.Succeeded) { numbers.Add(outcome.Value!.Item.Id); break; }
+                        if (outcome.Refusal?.Code != "project.in-use") { failures.Add(outcome.Refusal?.Code + ": " + outcome.Refusal?.Message); break; }
+                    }
+                    catch (Exception exception) { failures.Add(exception.GetType().Name + ": " + exception.Message); break; }
+                }
+            }
+        })).ToList();
+        workers.ForEach(w => w.Start());
+        workers.ForEach(w => w.Join());
+
+        Assert.Empty(failures);
+        Assert.Equal(threads * each, numbers.Count);
+        Assert.Equal(numbers.Count, numbers.Distinct().Count());
+        Assert.True(File.Exists(project));
+        using var cache = new FwDataProjectLoader().LoadCache(project);
+        Assert.Equal(threads * each, MotifIssueReader.Read(cache).All.Count);
+    }
+
+    [Fact]
+    public void AWriteWhileAnotherWriterHoldsTheProjectLeaseIsRefusedInUse()
+    {
+        var project = NewProject();
+        using var lease = ProjectApplyLease.TryAcquire(project);
+        Assert.NotNull(lease);
+
+        var outcome = IssueCommands.Add(new AddIssueRequest(project, V, "Blocked"));
+
+        Assert.Equal("project.in-use", Code(outcome));
+        lease!.Dispose();
+        Assert.Equal("BI-1", Add(project, "Free now").Id);
+    }
+
+    [Fact]
+    public void AnAutonomousAgentMayLinkAProposalToItsOwnIssueAndIsRefusedOnAPersonsIssue()
+    {
+        var project = NewProject();
+        var person = Add(project, "A person's issue");
+        using var _ = CallerIdentity.EnterAutonomousCli();
+        var mine = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Mine", Interpretation: "filed")));
+        var id = CanonicalId.Mint();
+        using (var database = ProjectMotifDatabase.Open(project))
+            new ProposalRepository(database).CreateDraft("plural", id,
+                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""");
+
+        var refused = ProposalMetaCommands.LinkProposal(new LinkProposalRequest(project, V, "plural", person.Id, null, null, null, null, null, null));
+        var linked = ProposalMetaCommands.LinkProposal(new LinkProposalRequest(project, V, "plural", mine.Id, null, null, null, null, null, null));
+
+        Assert.Equal("issue.not-yours", Code(refused));
+        Assert.True(linked.Succeeded, linked.Refusal?.Code + ": " + linked.Refusal?.Message);
+    }
+
+    private static MotifIssueNew New(string title, IReadOnlyDictionary<string, string>? data = null) =>
+        new(title, null, null, null, "test", null, data ?? new Dictionary<string, string>());
+}

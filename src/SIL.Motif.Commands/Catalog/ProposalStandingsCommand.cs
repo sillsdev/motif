@@ -113,7 +113,7 @@ public static class ProposalStandingsCommand
         var readProposals = ReadSeenProposals(database);
         var requestLinks = new RequestRepository(database).LinkedProposals();
         var appliedComposers = attributed ? ProposalAppliedRecord.ReadComposers(database) : null;
-        var meta = BacklogCommands.ProposalMetaReader(database);
+        var meta = ProposalMetaCommands.ProposalMetaReader(database);
         var cards = new List<ProposalCard>();
         foreach (var candidate in candidates)
         {

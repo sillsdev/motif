@@ -12,7 +12,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary>Labels and links on Drafts and Proposals themselves (#1334 slice 1b): the Backlog's shared tables keyed by the Proposal's id.</summary>
+/// <summary>Labels and links on Drafts and Proposals themselves (#1334 slice 1b): the store's label and link tables keyed by the Proposal's id.</summary>
 public sealed class ProposalLabelsLinksTests : IDisposable
 {
     private const string V = "1.0";
@@ -41,15 +41,6 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         return id.Value;
     }
 
-    private static void Define(string project, params string[] labels)
-    {
-        foreach (var label in labels)
-            Assert.True(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(project, V, label, label)).Succeeded);
-    }
-
-    private static void AddItem(string project, string title) =>
-        Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(project, V, title)).Succeeded);
-
     private static string? Code<T>(CommandOutcome<T> outcome) where T : class
     {
         Assert.False(outcome.Succeeded);
@@ -63,21 +54,20 @@ public sealed class ProposalLabelsLinksTests : IDisposable
     }
 
     private static CommandOutcome<ProposalMetaResponse> Label(string project, string proposal, params string[] labels) =>
-        BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(project, V, proposal, labels));
+        ProposalMetaCommands.AddProposalLabels(new AddProposalLabelRequest(project, V, proposal, labels));
 
     private static CommandOutcome<ProposalMetaResponse> Link(string project, string proposal, string? resolves = null, string? blockedBy = null,
         string? foundDuring = null, string? followUpOf = null, string? guide = null, string? needsDecision = null, string? ask = null) =>
-        BacklogCommands.LinkProposal(new LinkProposalRequest(project, V, proposal, resolves, blockedBy, foundDuring, followUpOf, guide, needsDecision, ask));
+        ProposalMetaCommands.LinkProposal(new LinkProposalRequest(project, V, proposal, resolves, blockedBy, foundDuring, followUpOf, guide, needsDecision, ask));
 
     [Fact]
     public void LabelsGoOnAndOffAProposalByDraftNameOrId()
     {
         var project = NewProject();
         var id = Draft(project, "plural");
-        Define(project, "area:noun", "lane:swh");
 
         Assert.Equal(["area:noun", "lane:swh"], Meta(Label(project, "plural", "area:noun,lane:swh")).Labels);
-        Assert.Equal(["lane:swh"], Meta(BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(project, V, id, ["area:noun"]))).Labels);
+        Assert.Equal(["lane:swh"], Meta(ProposalMetaCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(project, V, id, ["area:noun"]))).Labels);
         Assert.Equal(id, Meta(Label(project, id, "lane:swh")).ProposalId);
     }
 
@@ -87,9 +77,9 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         var project = NewProject();
         Draft(project, "plural");
 
-        Assert.Equal("backlog.label-unknown", Code(Label(project, "plural", "nope")));
+        Assert.Equal("issue.invalid", Code(Label(project, "plural", "no pe")));
         Assert.Equal("proposal.not-found", Code(Label(project, "missing", "nope")));
-        Assert.Equal("backlog.invalid", Code(BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(project, V, "plural", []))));
+        Assert.Equal("issue.invalid", Code(ProposalMetaCommands.AddProposalLabels(new AddProposalLabelRequest(project, V, "plural", []))));
     }
 
     [Fact]
@@ -98,39 +88,15 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         var project = NewProject();
         var proposal = Draft(project, "plural");
         var other = Draft(project, "other");
-        AddItem(project, "an item");
-        AddItem(project, "a blocker");
 
-        Assert.True(Link(project, "plural", resolves: "BI-1").Succeeded);
-        Assert.True(Link(project, "plural", blockedBy: "BI-2").Succeeded);
         Assert.True(Link(project, "plural", foundDuring: other).Succeeded);
-        Assert.True(Link(project, "plural", followUpOf: "BI-2").Succeeded);
         Assert.True(Link(project, "plural", guide: "gdr-4").Succeeded);
         var view = Meta(Link(project, "plural", needsDecision: "owner", ask: "Keep it?"));
 
-        Assert.Equal(["resolves", "blocked-by", "found-during", "follow-up-of", "guide", "needs-decision"], view.Links.Select(l => l.Kind));
-        Assert.True(view.Blocked);
+        Assert.Equal(["found-during", "guide", "needs-decision"], view.Links.Select(l => l.Kind));
         Assert.Contains(view.Links, l => l.Kind == "guide" && l.Ref == "GDR-4");
 
-        // The same link, seen from the item, is the slice 1 resolves link: BI-1 is Open at the Draft stage.
-        Assert.Equal("draft", BacklogCommands.Show(new ShowBacklogItemRequest(project, V, "BI-1")).Value!.Item.Stage);
         Assert.Equal(proposal, view.ProposalId);
-    }
-
-    [Fact]
-    public void ABlockedByLinkClearsWhenItsItemClosesAndNeverRefusesAnything()
-    {
-        var project = NewProject();
-        Draft(project, "plural");
-        AddItem(project, "blocker");
-        Assert.True(Meta(Link(project, "plural", blockedBy: "BI-1")).Blocked);
-
-        Assert.True(BacklogCommands.Close(new CloseBacklogItemRequest(project, V, "BI-1", Done: true)).Succeeded);
-
-        var shown = Meta(Link(project, "plural", foundDuring: "pangloss#891"));
-        Assert.False(shown.Blocked);
-        Assert.True(shown.Links.Single(l => l.Kind == "blocked-by").Cleared);
-        Assert.True(shown.Links.Single(l => l.Kind == "found-during").External);
     }
 
     [Fact]
@@ -138,17 +104,13 @@ public sealed class ProposalLabelsLinksTests : IDisposable
     {
         var project = NewProject();
         Draft(project, "plural");
-        AddItem(project, "an item");
-        Link(project, "plural", resolves: "BI-1");
         Link(project, "plural", needsDecision: "owner", ask: "Keep it?");
 
-        var gone = Meta(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, "plural", Resolves: "bi-1")));
-        Assert.DoesNotContain(gone.Links, l => l.Kind == "resolves");
-        var decided = Meta(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, "plural", NeedsDecision: "owner", Answer: "yes")));
+        var decided = Meta(ProposalMetaCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, "plural", NeedsDecision: "owner", Answer: "yes")));
         var decision = decided.Links.Single();
         Assert.True(decision.Cleared);
         Assert.Equal("yes", decision.Answer);
-        Assert.Equal("backlog.not-found", Code(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, "plural", Guide: "GDR-9"))));
+        Assert.Equal("issue.not-found", Code(ProposalMetaCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, "plural", Guide: "GDR-9"))));
     }
 
     [Fact]
@@ -156,29 +118,12 @@ public sealed class ProposalLabelsLinksTests : IDisposable
     {
         var project = NewProject();
         Draft(project, "plural");
-        AddItem(project, "an item");
-        Assert.True(BacklogCommands.Close(new CloseBacklogItemRequest(project, V, "BI-1", Done: true)).Succeeded);
 
-        Assert.Equal("backlog.invalid", Code(Link(project, "plural")));
-        Assert.Equal("backlog.invalid", Code(Link(project, "plural", guide: "g1")));
-        Assert.Equal("backlog.invalid", Code(Link(project, "plural", needsDecision: "owner")));
-        Assert.Equal("backlog.not-found", Code(Link(project, "plural", resolves: "BI-9")));
-        Assert.Equal("backlog.not-found", Code(Link(project, "plural", followUpOf: "BI-9")));
-        Assert.Equal("backlog.not-found", Code(Link(project, "plural", foundDuring: "nowhere")));
-        Assert.Equal("backlog.already-closed", Code(Link(project, "plural", resolves: "BI-1")));
+        Assert.Equal("issue.invalid", Code(Link(project, "plural")));
+        Assert.Equal("issue.invalid", Code(Link(project, "plural", guide: "g1")));
+        Assert.Equal("issue.invalid", Code(Link(project, "plural", needsDecision: "owner")));
+        Assert.Equal("issue.not-found", Code(Link(project, "plural", foundDuring: "nowhere")));
         Assert.Equal("proposal.not-found", Code(Link(project, "missing", guide: "GDR-1")));
-    }
-
-    [Fact]
-    public void ApplyingAResolvingProposalClosesItsItemAsDone()
-    {
-        var project = NewProject();
-        Draft(project, "plural", "applied");
-        AddItem(project, "an item");
-        Assert.True(Link(project, "plural", resolves: "BI-1").Succeeded);
-
-        var item = BacklogCommands.Show(new ShowBacklogItemRequest(project, V, "BI-1")).Value!.Item;
-        Assert.Equal(("closed", "done"), (item.Status, item.Outcome));
     }
 
     [Fact]
@@ -186,18 +131,14 @@ public sealed class ProposalLabelsLinksTests : IDisposable
     {
         var project = NewProject();
         var person = Draft(project, "person");
-        Define(project, "area:noun");
-        AddItem(project, "a person's item");
         using (CallerIdentity.Enter(CallerIdentity.McpPrefix + "tam/agent/s1"))
         {
             Assert.Equal("proposal.not-yours", Code(Label(project, person, "area:noun")));
             Assert.Equal("proposal.not-yours", Code(Link(project, person, guide: "GDR-1")));
             var mine = Draft(project, "mine");
             Assert.True(Label(project, mine, "area:noun").Succeeded);
-            Assert.Equal("proposal.not-yours", Code(BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(project, V, person, ["area:noun"]))));
-            Assert.Equal("proposal.not-yours", Code(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, person, Guide: "GDR-1"))));
-            // The item is the person's, so the agent may not decide when it reads Done.
-            Assert.Equal("backlog.not-yours", Code(Link(project, mine, resolves: "BI-1")));
+            Assert.Equal("proposal.not-yours", Code(ProposalMetaCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(project, V, person, ["area:noun"]))));
+            Assert.Equal("proposal.not-yours", Code(ProposalMetaCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, person, Guide: "GDR-1"))));
         }
     }
 
@@ -207,7 +148,6 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         var project = NewProject();
         Draft(project, "plural");
         Draft(project, "tense");
-        Define(project, "area:noun");
         Label(project, "plural", "area:noun");
         Link(project, "plural", guide: "GDR-2");
 
@@ -227,25 +167,10 @@ public sealed class ProposalLabelsLinksTests : IDisposable
     }
 
     [Fact]
-    public void LabelCountsSeparateItemsFromProposals()
-    {
-        var project = NewProject();
-        Draft(project, "plural");
-        Define(project, "area:noun");
-        AddItem(project, "an item");
-        BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-1", ["area:noun"]));
-        Label(project, "plural", "area:noun");
-
-        var count = BacklogCommands.ListLabels(new ListBacklogLabelsRequest(project, V)).Value!.Labels.Single();
-        Assert.Equal((1, 1), (count.Items, count.Proposals));
-    }
-
-    [Fact]
     public void DiscardingADraftTakesItsLabelsAndLinksWithIt()
     {
         var project = NewProject();
         var id = Draft(project, "plural");
-        Define(project, "area:noun");
         Label(project, "plural", "area:noun");
         Link(project, "plural", guide: "GDR-2");
 
@@ -258,20 +183,16 @@ public sealed class ProposalLabelsLinksTests : IDisposable
     }
 
     [Fact]
-    public void WithdrawingAProposalTakesItsLabelsAndLinksButABacklogItemsRowsSurvive()
+    public void WithdrawingAProposalTakesItsLabelsAndLinksToo()
     {
         var project = NewProject();
         var id = Draft(project, "plural", "withdrawn");
-        Define(project, "area:noun");
-        AddItem(project, "an item");
-        BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-1", ["area:noun"]));
         Assert.True(Link(project, id, guide: "GDR-2").Succeeded);
         Assert.True(Label(project, id, "area:noun").Succeeded);
         using (var database = ProjectMotifDatabase.Open(project))
         {
             var backlog = new BacklogRepository(database);
             Assert.NotEmpty(backlog.LabelsOf(id));
-            backlog.AddLink("BI-1", "guide", "GDR-3", null, "test");
         }
 
         using (var database = ProjectMotifDatabase.Open(project))
@@ -291,20 +212,6 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         var repository = new BacklogRepository(after);
         Assert.Empty(repository.LabelsOf(id));
         Assert.Empty(repository.LinksOf(id));
-        Assert.Equal(["area:noun"], repository.LabelsOf("BI-1"));
-        Assert.Single(repository.LinksOf("BI-1"));
     }
 
-    [Fact]
-    public void ALowerCaseItemIdStillFoldsToBiWhenLabelled()
-    {
-        var project = NewProject();
-        Define(project, "area:noun");
-        AddItem(project, "an item");
-
-        Assert.True(BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "bi-1", ["area:noun"])).Succeeded);
-
-        using var database = ProjectMotifDatabase.Open(project);
-        Assert.Equal(["area:noun"], new BacklogRepository(database).LabelsOf("BI-1"));
-    }
 }

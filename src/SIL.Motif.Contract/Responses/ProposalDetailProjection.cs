@@ -203,13 +203,13 @@ public sealed record ProposalDetailProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuideReaffirmations? Reaffirmations { get; init; }
 
-    /// <summary>The labels on the Proposal (Backlog labels, ADR 0043); null when it has none.</summary>
+    /// <summary>The labels on the Proposal (labels); null when it has none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Labels { get; init; }
 
     /// <summary>The Proposal's own links (resolves, blocked-by, found-during, follow-up-of, guide, needs-decision); null when it has none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<BacklogLinkItem>? Links { get; init; }
+    public IReadOnlyList<IssueLinkItem>? Links { get; init; }
 
     /// <summary>
     /// How many changes a record-file import left out of this Proposal because they were refused; null when the Proposal

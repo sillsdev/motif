@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "issue close",
+  "slug": "issue-close",
+  "title": "Close an issue",
+  "description": "Closes an issue with one outcome: Done by hand, Answered with the answer text, or Dropped with a reason.",
+  "usage": [
+    "Usage: motif issue close \u003CBI-n\u003E --project \u003Cfwdata\u003E (--done | --answer \u003Ctext\u003E [--guide \u003Csection-id\u003E] | --drop \u003Creason\u003E [--superseded-by \u003CBI-n\u003E | --merged-into \u003CBI-n\u003E] [--cascade]) [--interpretation \u003Ctext\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/issue-close/"
+}

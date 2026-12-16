@@ -42,7 +42,7 @@ Decisions in force are edited in place; new topics receive new numbers.
 - [ADR 0040](0040-a-trial-measures-the-affected-set.md)
 - [ADR 0041](0041-expected-ambiguity-is-evidence-kept-in-fieldworks-beside-the-guide-section-that-says-so.md)
 - [ADR 0042](0042-typed-sources-are-items-of-a-guide-sources-list-and-a-section-cites-one-by-link.md)
-- [ADR 0043](0043-the-backlog-is-kept-in-the-motif-store-and-an-item-is-never-applied.md)
+- [ADR 0043](0043-an-issue-is-kept-in-the-project-and-is-never-applied.md)
 - [ADR 0044](0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md)
 - [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md)
 - [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md)
@@ -94,6 +94,7 @@ Decisions in force are edited in place; new topics receive new numbers.
 | `0040-one-api-the-cli.md` | [ADR 0018](0018-one-command-catalog-behind-the-cli-window-and-mcp.md) |
 | `0041-the-database-is-the-only-store.md` | [ADR 0023](0023-one-store-beside-each-project-inside-a-byte-budget.md) |
 | `0042-a-job-produces-assessments-an-assessor-makes-them.md` | [ADR 0020](0020-a-job-produces-assessments-and-scope-decides-comparability.md) |
+| `0043-the-backlog-is-kept-in-the-motif-store-and-an-item-is-never-applied.md` | [ADR 0043](0043-an-issue-is-kept-in-the-project-and-is-never-applied.md) |
 | `0043-one-command-catalog-two-front-ends.md` | [ADR 0018](0018-one-command-catalog-behind-the-cli-window-and-mcp.md) |
 | `0044-every-parser-process-is-one-pangloss-invocation.md` | [ADR 0019](0019-every-parser-run-is-one-contained-pangloss-invocation.md) |
 | `0045-the-handoff-is-five-files-and-a-pasted-header.md` | [ADR 0009](0009-assistants-reach-motif-through-one-agent-api.md) |

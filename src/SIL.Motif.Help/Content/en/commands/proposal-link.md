@@ -11,7 +11,7 @@ motif proposal link my-draft --project <fwdata> --found-during BI-7
 motif proposal link my-draft --project <fwdata> --needs-decision owner --ask "Keep the long vowel in plurals?"
 ```
 
-`--resolves BI-n` is the link `backlog link BI-n --resolved-by my-draft` makes from the item's side: the item reads Done when this Proposal is applied, and nothing is written when it is. It is refused for a closed item. A Proposal's blocked-by link sets a blocked flag and refuses nothing, and needs-decision never blocks. Over MCP a caller links only a Proposal it created, and a resolves link also needs an item it created.
+`--resolves BI-n` points the Proposal at an issue; the issue-side link is `issue link BI-n --resolved-by my-draft`. It is refused for a closed issue. A Proposal's blocked-by link sets a blocked flag and refuses nothing, and needs-decision never blocks. Over MCP a caller links only a Proposal it created, and a resolves link also needs an issue it created.
 
 ## Related commands
 

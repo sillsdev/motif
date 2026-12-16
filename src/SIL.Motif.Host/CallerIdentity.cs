@@ -14,6 +14,9 @@ public static class CallerIdentity
     /// <summary>The prefix of a CLI user's identity.</summary>
     public const string CliPrefix = "cli:";
 
+    /// <summary>The prefix of an autonomous CLI agent's identity, kept apart from the person's <see cref="CliPrefix"/> one.</summary>
+    public const string CliAgentPrefix = "cli-agent:";
+
     private static readonly AsyncLocal<string?> Named = new();
 
     /// <summary>Makes <paramref name="identity"/> the caller of this flow until the result is disposed.</summary>
@@ -46,11 +49,22 @@ public static class CallerIdentity
         get
         {
             if (Named.Value is { } named) return named;
-            var name = AmbientEnvironment.Get(CallLog.AgentVariable) is { Length: > 0 } agent ? agent
-                : AmbientEnvironment.Get(CallLog.LaneVariable) is { Length: > 0 } lane ? lane
-                : Environment.UserName;
-            return CliPrefix + name.Trim();
+            return CliPrefix + CliName();
         }
+    }
+
+    /// <summary>
+    /// The identity to record as the author of an issue write: <see cref="Creator"/>, except that an autonomous CLI agent gets its
+    /// own prefix, so it can never pass for the person whose <c>cli:</c> identity it would otherwise share.
+    /// </summary>
+    public static string Author => Named.Value is null && AutonomousCli.Value ? CliAgentPrefix + CliName() : Creator;
+
+    private static string CliName()
+    {
+        var name = AmbientEnvironment.Get(CallLog.AgentVariable) is { Length: > 0 } agent ? agent
+            : AmbientEnvironment.Get(CallLog.LaneVariable) is { Length: > 0 } lane ? lane
+            : Environment.UserName;
+        return name.Trim();
     }
 
     /// <summary>Whether <paramref name="identity"/> names an MCP caller.</summary>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
@@ -15,6 +16,7 @@ public static class MotifIssueFindingKinds
     public const string DuplicateNumber = "duplicate-number";
     public const string NumberInvalid = "number-invalid";
     public const string DataMalformed = "data-malformed";
+    public const string TextUnwritable = "text-unwritable";
 }
 
 /// <summary>One thing wrong with the stored issues; the read never repairs it.</summary>
@@ -23,15 +25,57 @@ public static class MotifIssueFindingKinds
 /// <param name="Message">A sentence naming the records and what was done to show them.</param>
 public sealed record MotifIssueFinding(string Kind, IReadOnlyList<Guid> Issues, string Message);
 
+/// <summary>One stored paragraph of an issue's text.</summary>
+/// <param name="Plain">The text without formatting.</param>
+/// <param name="Markdown">The whole paragraph as FieldWorks Markdown.</param>
+/// <param name="Body">The Markdown after Motif's own heading (such as "Needs owner: "), or all of it when the paragraph has none.</param>
+/// <param name="StartsEntry">Whether it begins with Motif's heading for its field, so it opens a new entry and not a continuation.</param>
+public sealed record MotifIssueParagraph(string Plain, string Markdown, string Body, bool StartsEntry);
+
+/// <summary>A write that is refused, with the refusal code a caller shows.</summary>
+public sealed class MotifIssueWriteException(string code, string message, IReadOnlyDictionary<string, string>? facts = null)
+    : Exception(message)
+{
+    public string Code { get; } = code;
+
+    public IReadOnlyDictionary<string, string>? Facts { get; } = facts;
+}
+
 /// <summary>The parsed <c>MotifIssueData</c> block: one <c>key: value</c> per line, keys from <see cref="Keys"/>.</summary>
 public sealed record MotifIssueData(IReadOnlyDictionary<string, string> Values)
 {
+    /// <summary>The keys a block may hold, in the order the writer emits them.</summary>
+    public static readonly IReadOnlyList<string> KeyOrder =
+    [
+        "by", "session", "updated-by", "scope", "wordset", "words", "effect", "rung", "rung-tried", "cites", "question",
+        "labels", "links", "closed-ref", "closed-guide", "closed-by", "closed-utc",
+    ];
+
     /// <summary>The keys a block may hold; anything else is refused, so a typo is never silently kept.</summary>
-    public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
+    public static readonly IReadOnlySet<string> Keys = new HashSet<string>(KeyOrder, StringComparer.Ordinal);
+
+    /// <summary>Writes the block: the keys that have a value, one line each, never repairing or splitting a value.</summary>
+    /// <exception cref="MotifIssueWriteException">A value holds a line break, or a key is not one of <see cref="Keys"/>.</exception>
+    public static string Serialize(IReadOnlyDictionary<string, string> values)
     {
-        "scope", "wordset", "words", "rung", "rung-tried", "cites", "labels", "links",
-        "closed-ref", "closed-guide", "closed-by", "closed-utc", "by", "session", "updated-by",
-    };
+        foreach (var key in values.Keys)
+            if (!Keys.Contains(key))
+                throw new MotifIssueWriteException(RefusalCodes.IssueInvalid, $"'{key}' is not a key an issue's data may hold.");
+        var lines = new List<string>();
+        foreach (var key in KeyOrder)
+        {
+            if (!values.TryGetValue(key, out var value)) continue;
+            var trimmed = value.Trim();
+            if (trimmed.Length == 0) continue;
+            if (trimmed.IndexOfAny(Breaks) >= 0)
+                throw new MotifIssueWriteException(RefusalCodes.IssueValueHasLineBreak,
+                    $"The value of '{key}' holds a line break; an issue's data keeps each value on one line. Put multi-line text in the intent or a comment.");
+            lines.Add($"{key}: {trimmed}");
+        }
+        return string.Join("\n", lines);
+    }
+
+    private static readonly char[] Breaks = ['\n', '\r', '\u2028', '\u2029'];
 
     /// <summary>Parses the block, or says why it cannot; the caller keeps the raw text.</summary>
     public static bool TryParse(string raw, out MotifIssueData data, out string problem)
@@ -98,6 +142,31 @@ public sealed record MotifIssueNode
 
     public required DateTime Created { get; init; }
 
+    /// <summary>When the record was last changed, as FieldWorks stamps it.</summary>
+    public DateTime Modified { get; init; }
+
+    /// <summary>The Description's paragraphs: the intent, then from the first closure paragraph on, the closure when closed.</summary>
+    public IReadOnlyList<MotifIssueParagraph> Description { get; init; } = [];
+
+    /// <summary>The Discussion's paragraphs: dated comments and interpretations, each starting at a paragraph that begins with a date.</summary>
+    public IReadOnlyList<MotifIssueParagraph> Discussion { get; init; } = [];
+
+    /// <summary>The issues the record names in its See Also field, which FieldWorks shows as links.</summary>
+    public IReadOnlyList<Guid> SeeAlso { get; init; } = [];
+
+    /// <summary>The Further questions' paragraphs: each open or answered decision starts at a "Needs" or "Decided by" paragraph.</summary>
+    public IReadOnlyList<MotifIssueParagraph> Questions { get; init; } = [];
+
+    /// <summary>Where the closure starts in <see cref="Description"/>: the first closure paragraph, or the paragraph count when none.</summary>
+    public int ClosureStart
+    {
+        get
+        {
+            var at = Description.ToList().FindIndex(p => p.Plain.StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal));
+            return at < 0 ? Description.Count : at;
+        }
+    }
+
     /// <summary>The parsed data block, null when it is malformed.</summary>
     public MotifIssueData? Data { get; init; }
 
@@ -161,11 +230,14 @@ public sealed class MotifIssueTree
 /// <summary>Reads every issue record of an open project into a tree, whatever Send/Receive left behind.</summary>
 public static class MotifIssueReader
 {
-    public static MotifIssueTree Read(LcmCache cache)
+    public static MotifIssueTree Read(LcmCache cache) => Read(cache, null);
+
+    // The Markdown writer is injectable so the plain-text fallback can be driven through the real read path.
+    internal static MotifIssueTree Read(LcmCache cache, Func<IStTxtPara, string>? writeMarkdown)
     {
         ArgumentNullException.ThrowIfNull(cache);
         var findings = new List<MotifIssueFinding>();
-        var records = ReadRecords(cache, findings);
+        var records = ReadRecords(cache, findings, writeMarkdown);
         MarkDuplicates(records, findings);
         var byGuid = records.ToDictionary(record => record.Guid);
 
@@ -198,6 +270,11 @@ public static class MotifIssueReader
         public required string Position;
         public long? Pos;
         public required DateTime Created;
+        public DateTime Modified;
+        public IReadOnlyList<MotifIssueParagraph> Description = [];
+        public IReadOnlyList<MotifIssueParagraph> Discussion = [];
+        public IReadOnlyList<Guid> SeeAlso = [];
+        public IReadOnlyList<MotifIssueParagraph> Questions = [];
         public required string RawData;
         public MotifIssueData? Data;
         public string? DataProblem;
@@ -210,11 +287,12 @@ public static class MotifIssueReader
 
     private static (int, string) Order(Raw record) => (record.Number ?? int.MaxValue, record.Guid.ToString());
 
-    private static List<Raw> ReadRecords(LcmCache cache, List<MotifIssueFinding> findings)
+    private static List<Raw> ReadRecords(LcmCache cache, List<MotifIssueFinding> findings, Func<IStTxtPara, string>? writeMarkdown)
     {
         var records = new List<Raw>();
         var notebook = cache.LangProject.ResearchNotebookOA;
         if (notebook is null || MotifIssueSchema.TryResolveFields(cache) is not { } fields) return records;
+        var text = new MotifIssueText(cache);
         foreach (var record in notebook.RecordsOC.OfType<IRnGenericRec>())
         {
             var number = Text(cache, record, fields.Number);
@@ -231,6 +309,11 @@ public static class MotifIssueReader
                 Position = Text(cache, record, fields.Position).Trim(),
                 Pos = long.TryParse(Text(cache, record, fields.Position).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var pos) ? pos : null,
                 Created = record.DateCreated,
+                Modified = record.DateModified,
+                Description = ReadParagraphs(text, record.DescriptionOA, ClosureHead, true, record.Guid, number, findings, writeMarkdown),
+                Discussion = ReadParagraphs(text, record.DiscussionOA, CommentHead, false, record.Guid, number, findings, writeMarkdown),
+                SeeAlso = record.SeeAlsoRC.Select(other => other.Guid).ToArray(),
+                Questions = ReadParagraphs(text, record.FurtherQuestionsOA, QuestionHead, true, record.Guid, number, findings, writeMarkdown),
                 RawData = data,
             };
             if (!MotifIssueData.TryParse(data, out var parsed, out var problem))
@@ -249,6 +332,38 @@ public static class MotifIssueReader
             records.Add(raw);
         }
         return records;
+    }
+
+    private static readonly Regex ClosureHead = new(@"^Closure \((?:done|answered|dropped)\)(?:: )?", RegexOptions.CultureInvariant);
+    private static readonly Regex CommentHead = new(@"^\d{4}-\d{2}-\d{2} \S+ by ", RegexOptions.CultureInvariant);
+    private static readonly Regex QuestionHead = new(@"^(?:Needs|Decided by) .+?: ", RegexOptions.CultureInvariant);
+
+    // One odd FieldWorks edit must not hide the issue, so the paragraph shows as plain text with a finding.
+    private static IReadOnlyList<MotifIssueParagraph> ReadParagraphs(MotifIssueText text, IStText? stText, Regex head, bool stripHead, Guid issue,
+        string number, List<MotifIssueFinding> findings, Func<IStTxtPara, string>? writeMarkdown)
+    {
+        if (stText is null) return [];
+        return stText.ParagraphsOS.OfType<IStTxtPara>().Select(paragraph =>
+        {
+            var plain = paragraph.Contents?.Text ?? "";
+            var shown = text.ToMarkdownOrPlain(paragraph, out var problem, writeMarkdown);
+            if (problem is not null)
+                findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.TextUnwritable, [issue],
+                    $"BI-{number} ({issue}) has a paragraph FieldWorks Markdown cannot write ({problem}); it is shown as plain text."));
+            var match = head.Match(plain);
+            var body = shown;
+            if (match.Success && stripHead)
+            {
+                if (problem is not null) body = plain[match.Length..];
+                else
+                {
+                    var rest = paragraph.Contents!.GetBldr();
+                    rest.Replace(0, match.Length, "", null);
+                    body = text.ToMarkdownOrPlain(rest.GetString(), paragraph.StyleRules);
+                }
+            }
+            return new MotifIssueParagraph(plain, shown, body, match.Success);
+        }).ToArray();
     }
 
     private static string Text(LcmCache cache, IRnGenericRec record, int flid) =>
@@ -327,6 +442,11 @@ public static class MotifIssueReader
                 RawParent = record.RawParent,
                 Position = record.Position,
                 Created = record.Created,
+                Modified = record.Modified,
+                Description = record.Description,
+                SeeAlso = record.SeeAlso,
+                Discussion = record.Discussion,
+                Questions = record.Questions,
                 RawData = record.RawData,
                 Data = record.Data,
                 DataProblem = record.DataProblem,

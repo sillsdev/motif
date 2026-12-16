@@ -89,11 +89,11 @@ not combine unrelated changes, and belongs to exactly one project: the same chan
 two Proposals, each Applied on its own. The desktop supports several Proposals and comparisons of alternatives; motif-Bible handles one Proposal at a time.
 _Avoid_: PR, change set, change group, patch, branch
 
-**Backlog item** (BI-n):
-A planned change or an open question about one project's grammar, kept in the project's Motif store beside its Proposals
-([ADR 0043](docs/adr/0043-the-backlog-is-kept-in-the-motif-store-and-an-item-is-never-applied.md)). It is separate from a
+**Backlog item** (BI-n), now an issue:
+A planned change or an open question about one project's grammar, kept as a Notebook record in the project ([ADR 0047](docs/adr/0047-issues-and-epics-are-notebook-records-recognised-by-their-own-fields.md); the `issue` verbs write it)
+([ADR 0043](docs/adr/0043-an-issue-is-kept-in-the-project-and-is-never-applied.md)). It is separate from a
 Proposal as an issue is from a pull request: it carries no operations and is never applied. An item is Open or Closed. A Closed
-item is Done, Answered (a question, with its answer) or Dropped (with a reason). Done is never set by hand: an item is Done when a
+item is Done, Answered (a question, with its answer) or Dropped (with a reason). An item is closed by hand, or Done when a
 Proposal that resolves it is applied. A Proposal may resolve several items, and an item may have several Proposals. While Open it shows Draft or Proposed when a linked Proposal is. An item may be part of one parent, may carry
 project labels, and may link to other items, Proposals, words and Guide sections; only a blocked-by link blocks. Its id is permanent and
 never reused, so an expect-file reason may cite it. A Backlog item is resolved by a Proposal, and a Proposal is measured by a Trial. A Draft or Proposal carries the same project labels and its own links (resolves, blocked-by, found-during, follow-up-of, guide, needs-decision), and `proposals --label` lists by label. A Request is a question put to Claude; a Backlog item is not.

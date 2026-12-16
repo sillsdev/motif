@@ -128,13 +128,13 @@ public sealed record ProposalCard(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AppliedComposerView>? AppliedComposers { get; init; }
 
-    /// <summary>The labels on the Proposal (Backlog labels, ADR 0043); null when it has none.</summary>
+    /// <summary>The labels on the Proposal (labels); null when it has none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Labels { get; init; }
 
     /// <summary>The Proposal's own links; null when it has none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<BacklogLinkItem>? Links { get; init; }
+    public IReadOnlyList<IssueLinkItem>? Links { get; init; }
 
     /// <summary>The id of the Request this Proposal answers, or null.</summary>
     public string? RequestId { get; init; }

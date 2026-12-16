@@ -3,89 +3,6 @@
   "siteRoot": "https://motif-docs.pages.dev",
   "verbGroups": [
     {
-      "group": "backlog",
-      "verbs": [
-        {
-          "name": "backlog add",
-          "summary": "Adds an item to the project\u0027s Backlog: a change to make or, with --question, a question to answer.",
-          "gate": "Released",
-          "helpTopic": "motif help backlog add"
-        },
-        {
-          "name": "backlog close",
-          "summary": "Closes an item with one outcome: Done by hand, Answered with the answer text, or Dropped with a r...",
-          "gate": "Released",
-          "helpTopic": "motif help backlog close"
-        },
-        {
-          "name": "backlog edit",
-          "summary": "Changes an item\u0027s title, intent, scope, rung, parent or place among its siblings.",
-          "gate": "Released",
-          "helpTopic": "motif help backlog edit"
-        },
-        {
-          "name": "backlog export",
-          "summary": "Writes the labels and items as JSON lines, parents before their parts, with each item\u0027s outcome,...",
-          "gate": "Released",
-          "helpTopic": "motif help backlog export"
-        },
-        {
-          "name": "backlog import",
-          "summary": "Reads a file written by \u0060backlog export\u0060 and adds the items and labels, keeping their ids.",
-          "gate": "Released",
-          "helpTopic": "motif help backlog import"
-        },
-        {
-          "name": "backlog label add",
-          "summary": "Puts one or more labels on an item.",
-          "gate": "Released",
-          "helpTopic": "motif help backlog label add"
-        },
-        {
-          "name": "backlog label define",
-          "summary": "Defines a label for the project, or changes its description.",
-          "gate": "Released",
-          "helpTopic": "motif help backlog label define"
-        },
-        {
-          "name": "backlog label list",
-          "summary": "Lists the project\u0027s labels with a description and how many items carry each.",
-          "gate": "Released",
-          "helpTopic": "motif help backlog label list"
-        },
-        {
-          "name": "backlog label remove",
-          "summary": "Takes one or more labels off an item.",
-          "gate": "Released",
-          "helpTopic": "motif help backlog label remove"
-        },
-        {
-          "name": "backlog link",
-          "summary": "Links an item to what blocks it, what it was found during, what it follows up, the Proposal that...",
-          "gate": "Released",
-          "helpTopic": "motif help backlog link"
-        },
-        {
-          "name": "backlog list",
-          "summary": "Lists Backlog items, newest ids last, with each item\u0027s state: Open (and Draft or Proposed while a...",
-          "gate": "Released",
-          "helpTopic": "motif help backlog list"
-        },
-        {
-          "name": "backlog show",
-          "summary": "Shows one item with its state, parent, labels, links, the roll-up of its parts and each Proposal...",
-          "gate": "Released",
-          "helpTopic": "motif help backlog show"
-        },
-        {
-          "name": "backlog unlink",
-          "summary": "Removes a link from an item.",
-          "gate": "Released",
-          "helpTopic": "motif help backlog unlink"
-        }
-      ]
-    },
-    {
       "group": "baseline",
       "verbs": [
         {
@@ -381,6 +298,71 @@
           "summary": "Reads a PanGloss lexicon document (schemaVersion 2) of added stems and stages one new entry per s...",
           "gate": "Released",
           "helpTopic": "motif help import lexicon-document"
+        }
+      ]
+    },
+    {
+      "group": "issue",
+      "verbs": [
+        {
+          "name": "issue add",
+          "summary": "Adds an issue to the FieldWorks project: a change to make or, with --question, a question to answer.",
+          "gate": "Released",
+          "helpTopic": "motif help issue add"
+        },
+        {
+          "name": "issue close",
+          "summary": "Closes an issue with one outcome: Done by hand, Answered with the answer text, or Dropped with a...",
+          "gate": "Released",
+          "helpTopic": "motif help issue close"
+        },
+        {
+          "name": "issue comment",
+          "summary": "Adds a dated note to any issue, whoever filed it.",
+          "gate": "Released",
+          "helpTopic": "motif help issue comment"
+        },
+        {
+          "name": "issue edit",
+          "summary": "Changes an issue\u0027s title, intent, scope, rung, parent or place among its siblings.",
+          "gate": "Released",
+          "helpTopic": "motif help issue edit"
+        },
+        {
+          "name": "issue label add",
+          "summary": "Puts one or more labels on an issue.",
+          "gate": "Released",
+          "helpTopic": "motif help issue label add"
+        },
+        {
+          "name": "issue label remove",
+          "summary": "Takes one or more labels off an issue.",
+          "gate": "Released",
+          "helpTopic": "motif help issue label remove"
+        },
+        {
+          "name": "issue link",
+          "summary": "Links an issue to what blocks it, what it was found during, what it follows up, the Proposal that...",
+          "gate": "Released",
+          "helpTopic": "motif help issue link"
+        },
+        {
+          "name": "issue list",
+          "summary": "Lists the issues of the project, with each one\u0027s state and the Proposals that resolve it.",
+          "gate": "Released",
+          "helpTopic": "motif help issue list"
+        },
+        {
+          "name": "issue show",
+          "summary": "Shows one issue with its state, parent, labels, links, notes, the roll-up of its parts and each P...",
+          "gate": "Released",
+          "helpTopic": "motif help issue show"
+        },
+        {
+          "name": "issue unlink",
+          "summary": "Removes a link from an issue.",
+          "gate": "Released",
+          "helpTopic": "motif help issue unlink"
         }
       ]
     },

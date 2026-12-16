@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "issue comment",
+  "slug": "issue-comment",
+  "title": "Add a note to an issue",
+  "description": "Adds a dated note to any issue, whoever filed it.",
+  "usage": [
+    "Usage: motif issue comment \u003CBI-n\u003E --project \u003Cfwdata\u003E --text \u003Ctext\u003E [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/issue-comment/"
+}

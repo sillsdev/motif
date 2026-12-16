@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "issue label add",
+  "slug": "issue-label-add",
+  "title": "Label an issue",
+  "description": "Puts one or more labels on an issue.",
+  "usage": [
+    "Usage: motif issue label add \u003CBI-n\u003E \u003Clabel\u003E[,\u003Clabel\u003E...] --project \u003Cfwdata\u003E [--interpretation \u003Ctext\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/issue-label-add/"
+}

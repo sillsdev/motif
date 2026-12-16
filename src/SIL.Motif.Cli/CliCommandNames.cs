@@ -59,8 +59,8 @@ internal static class CliCommandNames
         if (verb == "list" && positionals.SequenceEqual(new[] { "hypotheses" })) return "list hypotheses";
         if (verb == "workset" && positionals.Count > 0) return "workset " + positionals[0];
         if (verb == "hypothesis" && positionals.Count > 0) return "hypothesis " + positionals[0];
-        if (verb == "backlog" && positionals.Count > 1 && positionals[0] == "label") return "backlog label " + positionals[1];
-        if (verb == "backlog" && positionals.Count > 0) return "backlog " + positionals[0];
+        if (verb == "issue" && positionals.Count > 1 && positionals[0] == "label") return "issue label " + positionals[1];
+        if (verb == "issue" && positionals.Count > 0) return "issue " + positionals[0];
         if (verb == "wordform" && positionals.FirstOrDefault() == "dispose" && flags.ContainsKey("from-file"))
             return "wordform dispose --from-file";
         if (verb is "wordform" or "disposition" && positionals.Count > 0)

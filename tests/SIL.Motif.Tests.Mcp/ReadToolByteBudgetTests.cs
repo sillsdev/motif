@@ -29,7 +29,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     // Tool to reason; a line must go when default arguments run the tool.
     private static readonly Dictionary<string, string> NotMeasured = new(StringComparer.Ordinal)
     {
-        ["motif_backlog_show"] = "needs a stored Backlog item",
+        ["motif_issue_show"] = "needs an issue in the project",
         ["motif_grammar_duplication"] = "needs a stored Assessment and a Baseline Guide; the paging is held by DoubledWordStatisticsTests",
         ["motif_coverage"] = "needs ledger, sidecar and frequency files",
         ["motif_findings"] = "the fixture Baseline has no grammar check run",
@@ -61,7 +61,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_job"] = "the fixtures run no PanGloss, so invocations pages are empty; JobProgressProjectionTests.ShowWithInvocationsPagesTheJobsPanGlossRunsAndRefusesABadCursor proves the bound",
         ["motif_jobs_list"] = "the fixtures hold no jobs; GroupCPagingTests proves the bound",
         ["motif_sources"] = "the fixtures hold one Source; GroupCPagingTests proves the bound",
-        ["motif_backlog_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
+        ["motif_issue_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_decision_evidence"] = "the fixtures hold no evidence rows; EvidenceCommandsTests.ListWithNoLimitFillsTheReadBudgetNamesTheTotalAndPagesToEveryRow proves the bound",
         ["motif_disposition_list"] = "the fixtures hold no dispositions; ListReadsFillTheReadBudgetTests proves the bound",
         ["motif_evidence_export"] = "limit 1 and limit 100 return the same bytes on the fixtures",
