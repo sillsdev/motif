@@ -104,9 +104,13 @@ public static class MemoryBudget
         }
         _ledger = new MemoryBudgetLedger(setting ?? MemoryBudgetLedger.DefaultBudgetBytes);
         _applier(_ledger.LimitBytes);
-        // Some platforms never update the available-memory figure, so the configured limit is read instead.
-        if (!GC.GetConfigurationVariables().TryGetValue("GCHeapHardLimit", out var applied) || Convert.ToUInt64(applied, CultureInfo.InvariantCulture) != (ulong)_ledger.LimitBytes)
-            _startupNotice = $"The runtime reports a heap limit of {applied} bytes after the budget was set to {_ledger.LimitBytes} bytes, so this system does not enforce the memory budget.";
+        // Said only when an operator asked for a budget, so the default never adds a notice to every command.
+        if (setting is not null)
+        {
+            GC.GetConfigurationVariables().TryGetValue("GCHeapHardLimit", out var applied);
+            if (applied is null || Convert.ToUInt64(applied, CultureInfo.InvariantCulture) != (ulong)_ledger.LimitBytes)
+                _startupNotice = $"The runtime reports a heap limit of {applied ?? "none"} bytes after the budget was set to {_ledger.LimitBytes} bytes, so this system does not enforce the memory budget.";
+        }
         CurrentFlow.Value = new Flow(command);
         ObserveOutOfMemory();
         return null;
