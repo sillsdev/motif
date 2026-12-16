@@ -71,7 +71,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         var outcome = Initialize(project);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        Assert.Equal("MotifJudgmentData, MotifJudgmentId", outcome.Value!.FieldName);
+        Assert.Equal("MotifJudgmentData, MotifJudgmentId, MotifIssueNumber, MotifIssueStatus, MotifIssueParent, MotifIssuePos, MotifIssueData", outcome.Value!.FieldName);
         using var cache = new FwDataProjectLoader().LoadScratchCache(project);
         Assert.Equal(HumanJudgmentFieldState.Compatible, HumanJudgmentFieldDefinition.Inspect(cache).State);
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
