@@ -97,4 +97,16 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
 
         loader.Save(copy);
     }
+
+    [Fact]
+    public void ACopyMadeWhileTheLeaseIsHeldDoesNotCarryTheLeaseFile()
+    {
+        var path = pristine.CopyProjectFile();
+        var root = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(path))!, "held-" + Guid.NewGuid().ToString("N"));
+        using var lease = ProjectApplyLease.TryAcquire(path)!;
+
+        using var copy = new ScratchCacheFactory(new FwDataProjectLoader()).CreateFromFileCopy(path, root);
+
+        Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(ProjectApplyLease.IsLeaseFile));
+    }
 }

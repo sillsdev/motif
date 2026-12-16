@@ -61,7 +61,7 @@ public static class ProjectInitializationCommand
         // Held from before the load to after the verify, so no other writer's change is lost under this save.
         using var lease = ProjectApplyLease.TryAcquire(projectPath);
         if (lease is null)
-            return CommandOutcome<ProjectInitializationResponse>.Refused(ProjectApplyLease.Busy(projectPath));
+            return CommandOutcome<ProjectInitializationResponse>.Refused(ProjectLeaseRefusal.Busy(projectPath));
 
         LcmCache? cache;
         try

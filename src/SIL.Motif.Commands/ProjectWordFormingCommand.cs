@@ -53,7 +53,7 @@ public static class ProjectWordFormingCommand
                 $"Project file not found: '{Path.GetFileName(path)}'.", ("fwDataPath", path));
 
         using var lease = ProjectApplyLease.TryAcquire(path);
-        if (lease is null) return CommandOutcome<ProjectWordFormingResponse>.Refused(ProjectApplyLease.Busy(path));
+        if (lease is null) return CommandOutcome<ProjectWordFormingResponse>.Refused(ProjectLeaseRefusal.Busy(path));
 
         LcmCache cache;
         try

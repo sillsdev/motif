@@ -142,7 +142,7 @@ public static class PendingChangesWorkflow
             if (lease is null)
             {
                 return CommandOutcome<ApplyPendingResult>.Refused(
-                    ProjectApplyLease.Busy(target.ProjectPath, offerWait: true, waited: target.LockWait));
+                    ProjectLeaseRefusal.Busy(target.ProjectPath, offerWait: true, waited: target.LockWait));
             }
             HoldLeaseForTest(target.ProjectPath);
             outcome = ApplyLeased(target, lease, cancellationToken, dryRunTimeout, runnerLauncher);

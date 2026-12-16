@@ -725,6 +725,13 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
             return base.LoadCache(fwDataFilePath, templatesFolder);
         }
 
+        internal override LcmCache LoadCacheForWrite(string fwDataFilePath, ProjectApplyLease lease, string? templatesFolder = null)
+        {
+            if (failFirst || _loads++ > 0)
+                throw SIL.Motif.Projection.ProjectWritingSystemsUnavailableException.MissingStore(fwDataFilePath);
+            return base.LoadCacheForWrite(fwDataFilePath, lease, templatesFolder);
+        }
+
         public override void Save(LcmCache cache)
         {
             base.Save(cache);
@@ -787,6 +794,12 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
             LoadCount++;
             return base.LoadCache(fwDataFilePath, templatesFolder);
         }
+
+        internal override LcmCache LoadCacheForWrite(string fwDataFilePath, ProjectApplyLease lease, string? templatesFolder = null)
+        {
+            LoadCount++;
+            return base.LoadCacheForWrite(fwDataFilePath, lease, templatesFolder);
+        }
     }
 
     private sealed class ClosedUnitSaveLoader : FwDataProjectLoader
@@ -825,9 +838,9 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
 
     private sealed class NoAnalysisWritingSystemLoader : FwDataProjectLoader
     {
-        public override LcmCache LoadCache(string fwDataFilePath, string? templatesFolder = null)
+        internal override LcmCache LoadCacheForWrite(string fwDataFilePath, ProjectApplyLease lease, string? templatesFolder = null)
         {
-            var cache = base.LoadCache(fwDataFilePath, templatesFolder);
+            var cache = base.LoadCacheForWrite(fwDataFilePath, lease, templatesFolder);
             var systems = cache.ServiceLocator.WritingSystems;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {

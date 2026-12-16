@@ -100,7 +100,7 @@ public static class ProjectCreateCommand
         // The lease on the new project file is what stops two creates of one name from both passing the check above.
         Directory.CreateDirectory(projectFolder);
         var lease = ProjectApplyLease.TryAcquire(fwDataPath);
-        if (lease is null) return CommandOutcome<ProjectCreatedResponse>.Refused(ProjectApplyLease.Busy(fwDataPath));
+        if (lease is null) return CommandOutcome<ProjectCreatedResponse>.Refused(ProjectLeaseRefusal.Busy(fwDataPath));
         try
         {
             if (File.Exists(fwDataPath))

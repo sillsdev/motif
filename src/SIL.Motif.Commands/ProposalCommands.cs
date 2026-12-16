@@ -806,7 +806,7 @@ public static partial class ProposalCommands
                 var draft = DraftOf(id, manifest, envelope);
                 using var lease = record.IsPendingChanges ? ProjectApplyLease.TryAcquire(database.Project.FullFwDataPath) : null;
                 if (record.IsPendingChanges && lease is null)
-                    return CommandOutcome<ReopenedResponse>.Refused(ProjectApplyLease.Busy(request.FwDataPath));
+                    return CommandOutcome<ReopenedResponse>.Refused(ProjectLeaseRefusal.Busy(request.FwDataPath));
                 repository.ReopenAsDraft(canonicalId, request.DraftName, SerializeDraft(draft));
 
                 return CommandOutcome<ReopenedResponse>.Success(new ReopenedResponse(
@@ -1693,7 +1693,7 @@ public static partial class ProposalCommands
         CommandOutcome<ApplyProjection> outcome;
         using (var lease = ProjectApplyLease.TryAcquire(request.FwDataPath))
         {
-            if (lease is null) return CommandOutcome<ApplyProjection>.Refused(ProjectApplyLease.Busy(request.FwDataPath));
+            if (lease is null) return CommandOutcome<ApplyProjection>.Refused(ProjectLeaseRefusal.Busy(request.FwDataPath));
             outcome = ApplyWithinLease(request, lease);
         }
         if (outcome.Succeeded && request.NoBackground)
@@ -1917,7 +1917,7 @@ public static partial class ProposalCommands
     {
         using var lease = ProjectApplyLease.TryAcquire(fwDataPath);
         if (lease is null)
-            return CommandOutcome<UnrecordedAppliesResult>.Refused(ProjectApplyLease.Busy(fwDataPath));
+            return CommandOutcome<UnrecordedAppliesResult>.Refused(ProjectLeaseRefusal.Busy(fwDataPath));
         return ProjectStoreCommand.Run(fwDataPath, productVersion, (database, project) =>
         {
             var repository = CommandRepository(database, project);

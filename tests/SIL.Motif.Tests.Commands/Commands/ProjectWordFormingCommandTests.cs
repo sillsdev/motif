@@ -45,7 +45,7 @@ public sealed class ProjectWordFormingCommandTests : IDisposable
     private sealed class WrongProjectLoader(LcmCache cache) : FwDataProjectLoader
     {
         internal int Saves { get; private set; }
-        public override LcmCache LoadCache(string fwDataFilePath, string? templatesFolder = null) => cache;
+        internal override LcmCache LoadCacheForWrite(string fwDataFilePath, ProjectApplyLease lease, string? templatesFolder = null) => cache;
         public override void Save(LcmCache value)
         {
             Saves++;
