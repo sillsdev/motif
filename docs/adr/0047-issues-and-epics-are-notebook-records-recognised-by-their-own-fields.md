@@ -30,7 +30,7 @@ Through its definition-only path (ADR 0003 D7, D8: FLEx closed, recovery copy, p
 
 ### D5. Issue records stay out of the Baseline digest
 
-Issue records and the issue record type are not part of the Baseline semantic digest, so creating, editing, moving or closing an issue leaves every stored Trial and Assessment valid. Ordinary Notebook records, Motif's judgment records and the "Motif change" note are digested as before, and a project without issues digests as it did. The Notebook's record-type list is left out only while it is empty, has no abbreviation and holds nothing but the issue type, so initializing a project never moves its digest.
+Issue records and the issue record type are not part of the Baseline semantic digest, so creating, editing, moving or closing an issue leaves every stored Trial and Assessment valid. Ordinary Notebook records, Motif's judgment records and the "Motif change" note are digested as before, and a project without issues digests as it did, with one exception. The Notebook's record-type list is left out while it is empty, has no abbreviation and holds nothing but the issue type, so initializing a project never moves its digest. A project that already held such an empty, unabbreviated list digests differently once, so its stored Trials go stale until a new `baseline capture`. There is no shim for it.
 
 ### D6. What the reader must handle
 
