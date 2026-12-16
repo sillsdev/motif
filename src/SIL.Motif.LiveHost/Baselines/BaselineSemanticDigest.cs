@@ -9,6 +9,7 @@ using System.Threading;
 using SIL.LCModel;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Projection.HumanJudgments;
 using SIL.Motif.Runner.Snapshotting;
@@ -52,8 +53,9 @@ public static class BaselineSemanticDigest
         using (var crypto = new CryptoStream(Stream.Null, sha, CryptoStreamMode.Write))
         {
             crypto.WriteByte((byte)'{');
+            var issueNumberField = MotifIssueSchema.TryResolveNumberField(cache);
             var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances()
-                .Where(value => IsProjected(value, cancellationToken))
+                .Where(value => !IsIssueData(cache, value, issueNumberField) && IsProjected(value, cancellationToken))
                 .OrderBy(value => CanonicalId.FromGuid(value.Guid).Value, StringComparer.Ordinal);
             var index = 0;
             foreach (var value in objects)
@@ -103,6 +105,16 @@ public static class BaselineSemanticDigest
         Compute(cache, cancellationToken, snapshot => fingerprints[snapshot.CanonicalId.Value] = FormatDigest(
             SHA256.HashData(CanonicalJson.CanonicalizeToUtf8(ObjectSnapshotJsonWriter.WriteJson(new[] { snapshot })))));
         return fingerprints;
+    }
+
+    // Issues live in the Notebook but are work tracking, so they must not move stored Trials and Assessments.
+    private static bool IsIssueData(LcmCache cache, ICmObject value, int? numberField)
+    {
+        if (value.Guid == MotifIssueSchema.RecordTypeGuid) return true;
+        for (var current = value; current is not null; current = current.Owner)
+            if (current is IRnGenericRec record && MotifIssueSchema.IsIssueRecord(cache, record, numberField))
+                return true;
+        return false;
     }
 
     private static bool IsProjected(ICmObject value, CancellationToken cancellationToken)

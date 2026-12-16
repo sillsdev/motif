@@ -3,7 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.WritingSystems;
-using SIL.LCModel.Core.WritingSystems;
+using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Tests.TestFixtures;
@@ -101,9 +101,12 @@ public sealed class MotifIssueSchemaTests : IDisposable
         using var cache = NewLangProjFixture.CreateCache(_root);
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
             metadata.AddCustomField("LexEntry", MotifIssueSchema.DataField, CellarPropertyType.String, 0,
-                "Other class", WritingSystemServices.kwsAnal, Guid.Empty));
-        MotifIssueSchema.Create(cache);
+                "Other class", WritingSystemServices.kwsAnal, Guid.Empty);
+            metadata.AddCustomField("RnGenericRec", MotifIssueSchema.DataField, CellarPropertyType.String, 0,
+                "Same class", WritingSystemServices.kwsAnal, Guid.Empty);
+        });
 
         Assert.Equal(MotifIssueSchemaState.Ambiguous, MotifIssueSchema.Inspect(cache));
     }
