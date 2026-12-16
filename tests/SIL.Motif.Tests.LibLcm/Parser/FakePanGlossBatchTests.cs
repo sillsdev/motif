@@ -167,13 +167,8 @@ public sealed class FakePanGlossBatchTests : IDisposable
         };
         start.Environment.Remove("ICU_DATA");
         foreach (var arg in args) start.ArgumentList.Add(arg);
-        using var process = Process.Start(start)!;
-        var err = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEndAsync();
-        process.WaitForExit();
-        var standardError = err.GetAwaiter().GetResult();
-        var standardOutput = output.GetAwaiter().GetResult();
-        return new CliRun(process.ExitCode, standardOutput, standardError);
+        var run = TestChildren.Run(start, TestChildren.CliDeadline);
+        return new CliRun(run.ExitCode, run.Output, run.Error);
     }
 
     private sealed record CliRun(int ExitCode, string Output, string Error)
@@ -190,16 +185,11 @@ public sealed class FakePanGlossBatchTests : IDisposable
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
         };
         foreach (var arg in args) start.ArgumentList.Add(arg);
-        using var process = Process.Start(start)!;
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEndAsync();
-        var exited = Wait.Exited(process, TimeSpan.FromSeconds(5));
-        if (!exited)
+        try
         {
-            process.Kill(entireProcessTree: true);
-            process.WaitForExit();
+            var run = TestChildren.Run(start, TimeSpan.FromSeconds(5));
+            return (run.ExitCode, false, run.Error);
         }
-        _ = output.GetAwaiter().GetResult();
-        return (exited ? process.ExitCode : -1, !exited, error.GetAwaiter().GetResult());
+        catch (TimeoutException) { return (-1, true, string.Empty); }
     }
 }

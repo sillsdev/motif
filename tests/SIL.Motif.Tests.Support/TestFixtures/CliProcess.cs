@@ -65,35 +65,10 @@ public static class CliProcess
         return RunStartedAsync(start);
     }
 
-    private static async Task<CliProcessResult> RunStartedAsync(ProcessStartInfo start)
+    private static Task<CliProcessResult> RunStartedAsync(ProcessStartInfo start)
     {
         IsolateSlots(start);
-        using var process = Process.Start(start)!;
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        try
-        {
-            await process.WaitForExitAsync().WaitAsync(Timeout);
-        }
-        catch (TimeoutException exception)
-        {
-            try
-            {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
-
-            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
-            catch (TimeoutException) { }
-            var output = await outputTask;
-            var error = await errorTask;
-            throw new TimeoutException(
-                $"The CLI ({string.Join(' ', process.StartInfo.ArgumentList)}) did not exit within {Timeout}.{Environment.NewLine}" +
-                $"Standard error:{Environment.NewLine}{error}{Environment.NewLine}" +
-                $"Standard output:{Environment.NewLine}{output}", exception);
-        }
-        return new CliProcessResult(process.ExitCode, await outputTask, await errorTask);
+        return TestChildren.RunAsync(start, Timeout);
     }
 
     /// <summary>Builds a CLI process using the supplied runner and arguments.</summary>
@@ -126,30 +101,8 @@ public static class CliProcess
     public static async Task<(int ExitCode, string Output, string Error)> RunAsync(ProcessStartInfo start)
     {
         IsolateSlots(start);
-        using var process = Process.Start(start)!;
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        try
-        {
-            await process.WaitForExitAsync().WaitAsync(Timeout);
-        }
-        catch (TimeoutException exception)
-        {
-            try
-            {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
-
-            var output = await outputTask;
-            var error = await errorTask;
-            throw new TimeoutException(
-                $"The CLI ({string.Join(' ', process.StartInfo.ArgumentList)}) did not exit within {Timeout}.{Environment.NewLine}" +
-                $"Standard error:{Environment.NewLine}{error}{Environment.NewLine}" +
-                $"Standard output:{Environment.NewLine}{output}", exception);
-        }
-        return (process.ExitCode, await outputTask, await errorTask);
+        var run = await TestChildren.RunAsync(start, Timeout);
+        return (run.ExitCode, run.Output, run.Error);
     }
 
     /// <summary>Starts a worker after the CLI has queued a pending-change Dry Run.</summary>

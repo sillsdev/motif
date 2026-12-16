@@ -2,6 +2,7 @@ using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Processes;
 using SIL.Motif.Tests.TestFixtures;
+using System.Runtime.Versioning;
 using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
@@ -127,5 +128,31 @@ public sealed class ToolAndDetachedProcessTests
             Environment = ProcessEnvironment.Inherit,
         });
         Assert.NotNull(failure);
+    }
+
+    [RequiresNonWindowsFact]
+    public void ADetachedChildWithNeitherSetsidNorPerlIsRefusedNotStartedInTheCallersGroup()
+    {
+        var failure = DetachedChild.Start(new ProcessSpec("/bin/sh", ["-c", "exit 0"]) { Environment = ProcessEnvironment.Inherit },
+            searchPath: Path.Combine(Path.GetTempPath(), "motif-empty-path"));
+        Assert.NotNull(failure);
+        Assert.Contains("setsid", failure);
+    }
+
+    [RequiresNonWindowsFact]
+    [UnsupportedOSPlatform("windows")]
+    public void ADetachedChildThatIsNotExecutableSaysSoInsteadOfStartingTheWrapper()
+    {
+        var directory = Directory.CreateTempSubdirectory("motif-detached-");
+        try
+        {
+            var file = Path.Combine(directory.FullName, "runner");
+            File.WriteAllText(file, "#!/bin/sh\n");
+            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            var failure = DetachedChild.Start(new ProcessSpec(file, []) { Environment = ProcessEnvironment.Inherit });
+            Assert.NotNull(failure);
+            Assert.Contains("executable", failure);
+        }
+        finally { directory.Delete(recursive: true); }
     }
 }

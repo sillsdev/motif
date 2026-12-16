@@ -97,7 +97,7 @@ public sealed class MotifUpdateGateTests
         var releaseFile = Path.Combine(scratch, "release");
         var projectPath = Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.LibLcm",
             "SIL.Motif.Tests.LibLcm.csproj");
-        var childStart = DotnetTestProcess.CreateTestStartInfo(projectPath,
+        var childStart = TestChildren.DotnetTestStartInfo(projectPath,
             "FullyQualifiedName=SIL.Motif.Tests.LibLcm.Installation.MotifUpdateGateTests.ActivitiesCanShareTheGateAcrossProcesses");
         // The child runs one named test, so it must not inherit this process's shard, which may exclude it.
         childStart.Environment.Remove(ShardedTestFramework.ShardVariable);
@@ -108,10 +108,9 @@ public sealed class MotifUpdateGateTests
         childStart.Environment[ChildReadyPathVariable] = readyFile;
         childStart.Environment[ChildReleasePathVariable] = releaseFile;
 
-        using var child = Process.Start(childStart)
-            ?? throw new InvalidOperationException("Could not start the child test process.");
-        var output = child.StandardOutput.ReadToEndAsync();
-        var error = child.StandardError.ReadToEndAsync();
+        using var child = TestChildren.Start(childStart);
+        var output = child.Output;
+        var error = child.Error;
         try
         {
             await WaitForChildReadyAsync(child, readyFile, output, error, ChildHangGuard);
@@ -163,7 +162,7 @@ public sealed class MotifUpdateGateTests
     }
 
     private static async Task WaitForChildReadyAsync(
-        Process child, string readyPath, Task<string> output, Task<string> error, TimeSpan timeout)
+        TestChild child, string readyPath, Task<string> output, Task<string> error, TimeSpan timeout)
     {
         if (await Wait.ForAsync(() => File.Exists(readyPath) || child.HasExited, timeout) && File.Exists(readyPath)) return;
         if (child.HasExited)
@@ -193,7 +192,7 @@ public sealed class MotifUpdateGateTests
         return "<capture did not complete before the diagnostic deadline>";
     }
 
-    private static async Task<bool> WaitForChildExitAsync(Process child, TimeSpan timeout)
+    private static async Task<bool> WaitForChildExitAsync(TestChild child, TimeSpan timeout)
     {
         try
         {
@@ -206,17 +205,17 @@ public sealed class MotifUpdateGateTests
         }
     }
 
-    private static async Task StopChildAsync(Process child)
+    private static async Task StopChildAsync(TestChild child)
     {
         if (await WaitForChildExitAsync(child, TimeSpan.FromSeconds(15))) return;
         await KillChildTreeAndWaitForExitAsync(child);
     }
 
-    private static async Task KillChildTreeAndWaitForExitAsync(Process child)
+    private static async Task KillChildTreeAndWaitForExitAsync(TestChild child)
     {
         if (!child.HasExited)
         {
-            try { child.Kill(entireProcessTree: true); }
+            try { child.Kill(); }
             catch (InvalidOperationException) when (child.HasExited) { }
         }
         await child.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(15)));

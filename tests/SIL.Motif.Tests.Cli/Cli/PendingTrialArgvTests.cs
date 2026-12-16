@@ -274,10 +274,10 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         Assert.DoesNotContain("always waits", Envelope(result.Error).Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static Task<CliRun> RunAsync(string? root, params string[] arguments) =>
+    private static Task<CliProcessResult> RunAsync(string? root, params string[] arguments) =>
         RunWithParserAsync(root, FakeParser.ExecutablePath, arguments);
 
-    private static async Task<CliRun> RunWithParserAsync(string? root, string parser, params string[] arguments)
+    private static async Task<CliProcessResult> RunWithParserAsync(string? root, string parser, params string[] arguments)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli) { UseShellExecute = false };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
@@ -295,26 +295,21 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         start.RedirectStandardOutput = true;
         start.RedirectStandardError = true;
         CliProcess.IsolateSlots(start);
-        using var process = Process.Start(start)!;
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        var finished = Task.WhenAll(outputTask, errorTask, process.WaitForExitAsync());
+        using var stop = new CancellationTokenSource();
+        var run = TestChildren.RunAsync(start, Wait.Scaled(TimeSpan.FromMinutes(30)), stop.Token);
         var project = ProjectArgument(arguments);
-        if (root is null || project is null)
+        if (root is not null && project is not null)
         {
-            await finished.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
-        }
-        else
-        {
-            var stalled = await WatchTrialAsync(project, finished);
+            var stalled = await WatchTrialAsync(project, run);
             if (stalled is not null)
             {
-                try { process.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) { }
+                stop.Cancel();
+                try { await run; }
+                catch (OperationCanceledException) { }
                 Assert.Fail("'motif " + string.Join(' ', arguments) + "': " + stalled);
             }
         }
-        return new CliRun(process.ExitCode, await outputTask, await errorTask);
+        return await run;
     }
 
     // Why the Trial the CLI queued stopped progressing before the CLI finished, or null once it finishes.
@@ -347,7 +342,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
     private static FailureEnvelope Envelope(string text) =>
         ProjectionJson.Deserialize<FailureEnvelope>(text)!;
 
-    private static string PendingTrialFailure(string path, CliRun result)
+    private static string PendingTrialFailure(string path, CliProcessResult result)
     {
         var stderr = string.IsNullOrWhiteSpace(result.Error) ? "(empty)" : result.Error.Trim();
         try
@@ -375,5 +370,4 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         }
     }
 
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 }

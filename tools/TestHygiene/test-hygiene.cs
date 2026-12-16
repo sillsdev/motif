@@ -223,6 +223,8 @@ internal static class TestHygiene
             "the generator is a build-time tool below Host, so it cannot reach MotifSettings"),
         new("src/SIL.Motif.Host/Installation/LinuxDesktopEntry.cs", "Environment.GetEnvironmentVariable(\"XDG_DATA_HOME\")",
             "an operating-system variable, not a Motif setting: the XDG data folder"),
+        new("src/SIL.Motif.Host/Processes/DetachedChild.cs", "Environment.GetEnvironmentVariable(\"PATH\")",
+            "an operating-system variable, not a Motif setting: the search path"),
         new("src/SIL.Motif.Host/Installation/MotifAssistantClientLifecycle.cs", "Environment.GetEnvironmentVariable(\"PATH\")",
             "an operating-system variable, not a Motif setting: the search path"),
         new("src/SIL.Motif.Host/Platform/InstallLayout.cs", "Environment.GetEnvironmentVariable(AppImageVariable)",

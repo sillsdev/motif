@@ -453,22 +453,21 @@ public sealed class JobQueueVerbArgvTests : IDisposable
     private static FailureEnvelope Envelope(string stderr) =>
         ProjectionJson.Deserialize<FailureEnvelope>(stderr)!;
 
-    private CliRun Run(string arguments)
+    private CliProcessResult Run(string arguments)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli);
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[MotifSettings.SuppressKick] = "1";
         var result = CliInProcess.RunCommandLine(start, arguments);
-        return new CliRun(result.ExitCode, result.Output, result.Error);
+        return new CliProcessResult(result.ExitCode, result.Output, result.Error);
     }
 
-    private CliRun RunInProcess(string arguments)
+    private CliProcessResult RunInProcess(string arguments)
     {
         var result = CliInProcess.RunCommandLine(_root, null, developerCommands: true, arguments);
-        return new CliRun(result.ExitCode, result.Output, result.Error);
+        return new CliProcessResult(result.ExitCode, result.Output, result.Error);
     }
 
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 
     public void Dispose()
     {

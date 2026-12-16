@@ -14,7 +14,13 @@ internal abstract record ProcessOutcome
     internal sealed record Exited(int ExitCode, int? Signal, string StandardOutput, string StandardError, TimeSpan Elapsed)
         : ProcessOutcome;
 
-    internal sealed record TimedOut(TimeSpan Deadline) : ProcessOutcome;
+    /// <summary>The deadline passed; the streams hold whatever the child wrote before it was stopped.</summary>
+    internal sealed record TimedOut(TimeSpan Deadline) : ProcessOutcome
+    {
+        internal string StandardOutput { get; init; } = string.Empty;
+
+        internal string StandardError { get; init; } = string.Empty;
+    }
 
     internal sealed record Cancelled : ProcessOutcome;
 

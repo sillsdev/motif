@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
 namespace SIL.Motif.Host.Processes;
 
@@ -10,7 +11,7 @@ namespace SIL.Motif.Host.Processes;
 internal static class DetachedChild
 {
     /// <summary>Null when the child started; otherwise why it did not. A <paramref name="logPath"/> receives what the child writes to its output and error.</summary>
-    internal static string? Start(ProcessSpec spec, string? logPath = null)
+    internal static string? Start(ProcessSpec spec, string? logPath = null, string? searchPath = null)
     {
         try
         {
@@ -21,6 +22,7 @@ internal static class DetachedChild
             var start = spec.Describe(redirectInput: redirect);
             start.RedirectStandardOutput = redirect;
             start.RedirectStandardError = redirect;
+            if (!HostPlatform.IsWindows) InOwnProcessGroup(start, searchPath);
             var process = Process.Start(start);
             if (process is null) return "the operating system returned no process";
             if (!redirect) process.Dispose();
@@ -31,6 +33,41 @@ internal static class DetachedChild
         {
             return exception.Message;
         }
+    }
+
+    // A session of its own keeps the runner out of its caller's group kill.
+    [UnsupportedOSPlatform("windows")]
+    private static void InOwnProcessGroup(ProcessStartInfo start, string? searchPath)
+    {
+        // The wrapper would hide a spawn failure behind a successful start, so refuse here what the OS would refuse.
+        if (!Path.IsPathRooted(start.FileName)) throw new Win32Exception(2, $"The program '{start.FileName}' is not an absolute path.");
+        if (!File.Exists(start.FileName)) throw new Win32Exception(2, $"The file '{start.FileName}' does not exist.");
+        if (!IsExecutable(start.FileName)) throw new Win32Exception(13, $"The file '{start.FileName}' is not executable.");
+        var arguments = start.ArgumentList.ToList();
+        string[] wrapper;
+        if (FindOnPath("setsid", searchPath) is { } setsid) wrapper = [setsid, start.FileName];
+        else if (FindOnPath("perl", searchPath) is { } perl)
+            wrapper = [perl, "-e", "use POSIX qw(setsid); setsid(); exec @ARGV or exit 127", start.FileName];
+        else
+            throw new Win32Exception(2, "Neither setsid nor perl was found on PATH, and the runner cannot be kept out of its caller's process group without one; install util-linux (setsid) or perl.");
+        start.ArgumentList.Clear();
+        foreach (var argument in wrapper.Skip(1).Concat(arguments)) start.ArgumentList.Add(argument);
+        start.FileName = wrapper[0];
+    }
+
+    [UnsupportedOSPlatform("windows")]
+    private static bool IsExecutable(string path) =>
+        (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
+
+    [UnsupportedOSPlatform("windows")]
+    private static string? FindOnPath(string name, string? searchPath)
+    {
+        foreach (var directory in (searchPath ?? Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(directory, name);
+            if (File.Exists(candidate) && IsExecutable(candidate)) return candidate;
+        }
+        return null;
     }
 
     private static async Task DrainAndDisposeAsync(Process process, string? logPath)

@@ -24,6 +24,12 @@ internal sealed class ResidentChild : IDisposable
 
     internal int Id => _process.Id;
 
+    /// <summary>The raw exit code; meaningful once <see cref="Exited"/> has completed.</summary>
+    internal int ExitCode => _process.ExitCode;
+
+    /// <summary>Whether the operating system reports the root process gone.</summary>
+    internal bool HasExited => _process.HasExited;
+
     internal Stream Input => _process.InteractiveInput!;
 
     internal Stream Output => _process.InteractiveOutput!;

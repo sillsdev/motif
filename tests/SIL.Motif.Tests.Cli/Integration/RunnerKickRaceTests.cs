@@ -122,41 +122,17 @@ public sealed class RunnerKickRaceTests : IDisposable
         }, "The kicked runner waits beyond its initial ownership retry window", detail: () => stderr);
     }
 
-    private async Task<CliRun> Cli(string project)
+    private async Task<CliProcessResult> Cli(string project)
     {
         var options = new JobRunnerLaunchOptions(_root, null) { OwnerNamespace = _ownerNamespace };
         var start = CliProcess.Start(options, "baseline", "capture", "--project", project);
         start.Environment[RunnerOptions.IdleVariable] = "2";
         start.Environment.Remove(MotifSettings.SuppressKick);
-        using var process = Process.Start(start)!;
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        var exited = process.WaitForExitAsync();
-
-        try
-        {
-            await Task.WhenAll(outputTask, errorTask, exited).WaitAsync(CliBound);
-        }
-        catch (TimeoutException)
-        {
-            try { process.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
-            try { await Task.WhenAll(outputTask, errorTask, exited).WaitAsync(TimeSpan.FromSeconds(10)); }
-            catch (TimeoutException) { }
-            var output = outputTask.IsCompletedSuccessfully ? outputTask.Result : "(stdout did not close)";
-            var error = errorTask.IsCompletedSuccessfully ? errorTask.Result : "(stderr did not close)";
-            Assert.Fail("The CLI did not exit and close its output within " + CliBound + "." +
-                Environment.NewLine + "Standard error:" + Environment.NewLine + error +
-                Environment.NewLine + "Standard output:" + Environment.NewLine + output);
-        }
-
-        return new CliRun(process.ExitCode, outputTask.Result, errorTask.Result);
+        return await TestChildren.RunAsync(start, CliBound);
     }
 
     private static readonly TimeSpan CliBound = Wait.Scaled(TimeSpan.FromMinutes(2));
 
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 
     public void Dispose()
     {

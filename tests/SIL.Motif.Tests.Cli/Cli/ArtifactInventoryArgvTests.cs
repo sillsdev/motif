@@ -948,13 +948,13 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
 
     private static long FileInfoLength(string path) => new FileInfo(path).Length;
 
-    private CliRun RunInventory(bool developerCommands = true, string? artifactRoot = null)
+    private CliProcessResult RunInventory(bool developerCommands = true, string? artifactRoot = null)
     {
         var start = new ProcessStartInfo(BuildOutput.Cli);
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = developerCommands ? "1" : null;
         var result = CliInProcess.Run(start, "store", "artifacts", "--root", artifactRoot ?? _root, "--stores", StoresManifest, "--json");
-        return new CliRun(result.ExitCode, result.Output, result.Error);
+        return new CliProcessResult(result.ExitCode, result.Output, result.Error);
     }
 
     private static Dictionary<string, FileState> SnapshotTree(string root) =>
@@ -985,7 +985,6 @@ public sealed class ArtifactInventoryArgvTests : IDisposable
 
     private sealed record FileState(long Length, long LastWriteUtcTicks, string Sha256);
     private sealed record ProducerInvocation(string AssessmentId, string InvocationId, string SourcePath);
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 }
 
 public sealed class RequiresLinuxHardLinkIdentityFactAttribute : FactAttribute

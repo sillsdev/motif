@@ -112,13 +112,8 @@ public sealed class GuideSourceArgvTests : IDisposable
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = null;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = null;
-        using var process = Process.Start(start)!;
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        var output = outputTask.GetAwaiter().GetResult();
-        var error = errorTask.GetAwaiter().GetResult();
-        Assert.True(process.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(30)).TotalMilliseconds),
-            "The CLI process did not exit within 30 minutes (scaled by MOTIF_TEST_DEADLINE_SCALE).");
-        return (process.ExitCode, output, error);
+        CliProcess.IsolateSlots(start);
+        var run = TestChildren.Run(start, TestChildren.CliDeadline);
+        return (run.ExitCode, run.Output, run.Error);
     }
 }

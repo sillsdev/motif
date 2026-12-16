@@ -330,12 +330,10 @@ public sealed class ReleaseSurfaceTests : IDisposable
         catch (IOException) { }
     }
 
-    private CliRun Run(string arguments, bool developerCommands)
+    private CliProcessResult Run(string arguments, bool developerCommands)
     {
         var result = CliInProcess.RunCommandLine(
             Path.Combine(_root, "machine"), FakeParser.ExecutablePath, developerCommands, arguments);
-        return new CliRun(result.ExitCode, result.Output, result.Error);
+        return new CliProcessResult(result.ExitCode, result.Output, result.Error);
     }
-
-    private sealed record CliRun(int ExitCode, string Output, string Error);
 }

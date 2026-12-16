@@ -123,9 +123,9 @@ public sealed class NoTestBuildCommandsTests
     }
 
     [Fact]
-    public void DotnetTestProcessUsesOnlyTheTestVerb()
+    public void DotnetTestStartUsesOnlyTheTestVerb()
     {
-        var start = DotnetTestProcess.CreateTestStartInfo("project.csproj", "FullyQualifiedName=Test");
+        var start = TestChildren.DotnetTestStartInfo("project.csproj", "FullyQualifiedName=Test");
 
         Assert.Equal("dotnet", start.FileName);
         Assert.Equal("test", start.ArgumentList[0]);

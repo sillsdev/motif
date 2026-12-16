@@ -68,17 +68,16 @@ public sealed class UnixWorkerMutexTests
         var occupancyPath = Path.Combine(scratch, "occupied");
         var projectPath = Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.Worker",
             "SIL.Motif.Tests.Worker.csproj");
-        var childStart = DotnetTestProcess.CreateTestStartInfo(projectPath,
+        var childStart = TestChildren.DotnetTestStartInfo(projectPath,
             "FullyQualifiedName=SIL.Motif.Tests.Worker.UnixWorkerMutexTests.ReleaseKeepsLockFilesAndConcurrentProcessesNeverOverlap");
         childStart.Environment[LockNameVariable] = lockName;
         childStart.Environment[ReadyPathVariable] = readyPath;
         childStart.Environment[StartPathVariable] = startPath;
         childStart.Environment[OccupancyPathVariable] = occupancyPath;
 
-        using var child = Process.Start(childStart)
-            ?? throw new InvalidOperationException("Could not start the lock contention test process.");
-        var output = child.StandardOutput.ReadToEndAsync();
-        var error = child.StandardError.ReadToEndAsync();
+        using var child = TestChildren.Start(childStart);
+        var output = child.Output;
+        var error = child.Error;
         try
         {
             await WaitForFileAsync(readyPath, child);
@@ -101,7 +100,7 @@ public sealed class UnixWorkerMutexTests
                 }
                 catch (TimeoutException)
                 {
-                    child.Kill(entireProcessTree: true);
+                    child.Kill();
                     await child.WaitForExitAsync();
                 }
             }
@@ -132,13 +131,13 @@ public sealed class UnixWorkerMutexTests
         const int iterations = 2_000;
         var projectPath = Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.Worker",
             "SIL.Motif.Tests.Worker.csproj");
-        var children = new List<(Process Process, Task<string> Output, Task<string> Error)>();
+        var children = new List<(TestChild Process, Task<string> Output, Task<string> Error)>();
 
         try
         {
             for (var index = 0; index < childCount; index++)
             {
-                var childStart = DotnetTestProcess.CreateTestStartInfo(projectPath,
+                var childStart = TestChildren.DotnetTestStartInfo(projectPath,
                     "FullyQualifiedName=SIL.Motif.Tests.Worker.UnixWorkerMutexTests.ProcessesWithDifferentRegistriesCanReacquireOneLockFile");
                 childStart.Environment[LockNameVariable] = lockName;
                 childStart.Environment[ReadyPathVariable] = Path.Combine(scratch, $"ready-{index}");
@@ -148,9 +147,8 @@ public sealed class UnixWorkerMutexTests
                     Environment.GetEnvironmentVariable(ClearRegistryNamespaceVariable) != "0")
                     childStart.Environment[ClearRegistryNamespaceVariable] = "1";
 
-                var child = Process.Start(childStart)
-                    ?? throw new InvalidOperationException("Could not start the lock stress process.");
-                children.Add((child, child.StandardOutput.ReadToEndAsync(), child.StandardError.ReadToEndAsync()));
+                var child = TestChildren.Start(childStart);
+                children.Add((child, child.Output, child.Error));
             }
 
             for (var index = 0; index < children.Count; index++)
@@ -177,7 +175,7 @@ public sealed class UnixWorkerMutexTests
                     try { await child.Process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
                     catch (TimeoutException)
                     {
-                        child.Process.Kill(entireProcessTree: true);
+                        child.Process.Kill();
                         await child.Process.WaitForExitAsync();
                     }
                 }
@@ -261,7 +259,7 @@ public sealed class UnixWorkerMutexTests
         }
     }
 
-    private static async Task WaitForFileAsync(string path, Process child)
+    private static async Task WaitForFileAsync(string path, TestChild child)
     {
         if (await Wait.ForAsync(() => File.Exists(path) || child.HasExited, TimeSpan.FromSeconds(20)) && File.Exists(path)) return;
         if (child.HasExited)
