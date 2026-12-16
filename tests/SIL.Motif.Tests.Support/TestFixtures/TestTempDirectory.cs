@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// <c>Path.GetTempPath()</c> in the test process, and in the CLI and runner processes it starts with their
 /// environment, lands under that root. A process exit hook deletes the root, so a run that forgets a directory
 /// still leaves nothing behind. A run that is killed skips that hook, so the next process to start sweeps the roots
-/// of dead owners (see <see cref="ShouldDeleteRoot"/>).
+/// of dead owners that have also sat untouched for a day (see <see cref="ShouldDeleteRoot"/>).
 /// </para>
 /// <para>
 /// A directory made through <see cref="Create"/> carries a name prefix that <see cref="GuardedPrefixes"/> lists;
@@ -44,7 +44,7 @@ public sealed class TestTempDirectory : IDisposable
         RunRoot = Path.Combine(OriginalTempPath, "motif-tests-" + Environment.ProcessId + "-" +
             process.StartTime.Ticks.ToString("x"));
         Directory.CreateDirectory(RunRoot);
-        SweepDeadRoots(OriginalTempPath, RunRoot, StartTicksOfProcess);
+        SweepDeadRoots(OriginalTempPath, RunRoot, StartTicksOfProcess, DateTime.UtcNow);
         foreach (var variable in new[] { "TMPDIR", "TMP", "TEMP" })
             Environment.SetEnvironmentVariable(variable, RunRoot);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteTree(RunRoot);
@@ -136,17 +136,23 @@ public sealed class TestTempDirectory : IDisposable
     /// <summary>How far two reads of one process start time may differ; Linux derives it from boot time, which drifts.</summary>
     public static readonly TimeSpan StartTimeTolerance = TimeSpan.FromSeconds(5);
 
+    /// <summary>A root newer than this is kept; no test run lasts a day.</summary>
+    public static readonly TimeSpan MinimumAge = TimeSpan.FromHours(24);
+
     /// <summary>
     /// Decides whether a folder name is the run root of an owner that is gone: true only when the name matches
-    /// exactly and no process has that pid, or the one that does started at another time. Any doubt, including a
-    /// lookup that throws, keeps the folder.
+    /// exactly, the folder is older than <see cref="MinimumAge"/>, and no process has that pid or the one that does
+    /// started at another time. Any doubt, including a lookup that throws, keeps the folder.
     /// </summary>
     /// <param name="folderName">The folder name without its parent path.</param>
+    /// <param name="age">How long ago the folder was last written; the age floor guards against clock steps and other pid namespaces.</param>
     /// <param name="startTicksOf">The start time in ticks of the process with a pid, or null when there is none.</param>
-    public static bool ShouldDeleteRoot(string folderName, Func<int, long?> startTicksOf)
+    public static bool ShouldDeleteRoot(string folderName, TimeSpan age, Func<int, long?> startTicksOf)
     {
         try
         {
+            // A stepped WSL clock or a run in another pid namespace looks dead, so only a day-old root goes.
+            if (age <= MinimumAge) return false;
             var match = RootName.Match(folderName);
             if (!match.Success) return false;
             if (!int.TryParse(match.Groups["pid"].Value, out var pid) ||
@@ -162,7 +168,7 @@ public sealed class TestTempDirectory : IDisposable
 
     /// <summary>Deletes the <c>motif-tests-*</c> roots under <paramref name="tempPath"/> that <see cref="ShouldDeleteRoot"/> says are dead; never throws.</summary>
     /// <returns>The number of roots deleted.</returns>
-    public static int SweepDeadRoots(string tempPath, string ownRoot, Func<int, long?> startTicksOf)
+    public static int SweepDeadRoots(string tempPath, string ownRoot, Func<int, long?> startTicksOf, DateTime nowUtc)
     {
         var deleted = 0;
         try
@@ -173,14 +179,20 @@ public sealed class TestTempDirectory : IDisposable
                 {
                     if (string.Equals(Path.GetFullPath(entry), Path.GetFullPath(ownRoot), StringComparison.Ordinal)) continue;
                     if (new DirectoryInfo(entry).LinkTarget is not null || (File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0) continue;
-                    if (!ShouldDeleteRoot(Path.GetFileName(entry), startTicksOf)) continue;
-                    if (DeleteTree(entry)) deleted++;
+                    if (!ShouldDeleteRoot(Path.GetFileName(entry), nowUtc - Directory.GetLastWriteTimeUtc(entry), startTicksOf)) continue;
+                    if (DeleteOnce(entry)) deleted++;
                 }
                 catch (Exception) { }
             }
         }
         catch (Exception) { }
         return deleted;
+    }
+
+    private static bool DeleteOnce(string path)
+    {
+        try { Directory.Delete(path, recursive: true); return true; }
+        catch (Exception) { return false; }
     }
 
     private static long? StartTicksOfProcess(int pid)

@@ -53,27 +53,37 @@ public sealed class TestTempDirectoryTests
         finally { Directory.Delete(stray, recursive: true); }
     }
 
+    private static readonly TimeSpan Old = TestTempDirectory.MinimumAge + TimeSpan.FromHours(1);
     private const long Started = 0x8DE0000000000L;
     private static long? Alive(int pid) => pid == 42 ? Started : null;
 
     [Fact]
     public void ARootWhoseProcessIsGoneIsDeleted() =>
-        Assert.True(TestTempDirectory.ShouldDeleteRoot("motif-tests-7-8de0000000000", Alive));
+        Assert.True(TestTempDirectory.ShouldDeleteRoot("motif-tests-7-8de0000000000", Old, Alive));
 
     [Fact]
     public void ARootWhoseProcessIsAliveIsKeptEvenWithRoundingInTheStartTime()
     {
-        Assert.False(TestTempDirectory.ShouldDeleteRoot("motif-tests-42-" + Started.ToString("x"), Alive));
+        Assert.False(TestTempDirectory.ShouldDeleteRoot("motif-tests-42-" + Started.ToString("x"), Old, Alive));
         var drift = TestTempDirectory.StartTimeTolerance.Ticks - 1;
-        Assert.False(TestTempDirectory.ShouldDeleteRoot("motif-tests-42-" + (Started + drift).ToString("x"), Alive));
-        Assert.False(TestTempDirectory.ShouldDeleteRoot("motif-tests-42-" + (Started - drift).ToString("x"), Alive));
-        Assert.False(TestTempDirectory.ShouldDeleteRoot("motif-tests-42-" + (Started + TimeSpan.TicksPerHour).ToString("x"), Alive));
+        Assert.False(TestTempDirectory.ShouldDeleteRoot("motif-tests-42-" + (Started + drift).ToString("x"), Old, Alive));
+        Assert.False(TestTempDirectory.ShouldDeleteRoot("motif-tests-42-" + (Started - drift).ToString("x"), Old, Alive));
+        Assert.False(TestTempDirectory.ShouldDeleteRoot("motif-tests-42-" + (Started + TimeSpan.TicksPerHour).ToString("x"), Old, Alive));
     }
 
     [Fact]
     public void ARootWhosePidWasReusedByAnotherProcessIsDeleted() =>
         Assert.True(TestTempDirectory.ShouldDeleteRoot(
-            "motif-tests-42-" + (Started + TimeSpan.FromMinutes(3).Ticks).ToString("x"), Alive));
+            "motif-tests-42-" + (Started + TimeSpan.FromMinutes(3).Ticks).ToString("x"), Old, Alive));
+
+    [Fact]
+    public void ADeadButRecentRootIsKeptAndALiveOneWithAnOffStartTimeAndARecentFolderIsKept()
+    {
+        var recent = TestTempDirectory.MinimumAge - TimeSpan.FromMinutes(1);
+        Assert.False(TestTempDirectory.ShouldDeleteRoot("motif-tests-7-8de0000000000", recent, Alive));
+        Assert.False(TestTempDirectory.ShouldDeleteRoot(
+            "motif-tests-42-" + (Started + TimeSpan.FromMinutes(10).Ticks).ToString("x"), recent, Alive));
+    }
 
     [Theory]
     [InlineData("motif-tests-42")]
@@ -84,11 +94,11 @@ public sealed class TestTempDirectoryTests
     [InlineData("motif-tests-7-8DE0000000000")]
     [InlineData("motif-tests-7-fffffffffffffffff")]
     public void AFolderWithASimilarNameIsKept(string name) =>
-        Assert.False(TestTempDirectory.ShouldDeleteRoot(name, _ => null));
+        Assert.False(TestTempDirectory.ShouldDeleteRoot(name, Old, _ => null));
 
     [Fact]
     public void ARootWhoseOwnerCannotBeReadIsKept() =>
-        Assert.False(TestTempDirectory.ShouldDeleteRoot("motif-tests-7-8de0000000000",
+        Assert.False(TestTempDirectory.ShouldDeleteRoot("motif-tests-7-8de0000000000", Old,
             _ => throw new UnauthorizedAccessException()));
 
     [Fact]
@@ -97,6 +107,8 @@ public sealed class TestTempDirectoryTests
         using var temp = TestTempDirectory.Create("test-temp-directory-");
         var dead = Directory.CreateDirectory(temp.Combine("motif-tests-7-8de0000000000")).FullName;
         File.WriteAllText(Path.Combine(dead, "f.txt"), "x");
+        var recentDead = Directory.CreateDirectory(temp.Combine("motif-tests-8-8de0000000000")).FullName;
+        Directory.SetLastWriteTimeUtc(dead, DateTime.UtcNow - Old);
         var live = Directory.CreateDirectory(temp.Combine("motif-tests-42-" + Started.ToString("x"))).FullName;
         var similar = Directory.CreateDirectory(temp.Combine("motif-tests-notes")).FullName;
         var outside = Directory.CreateDirectory(temp.Combine("outside")).FullName;
@@ -104,12 +116,13 @@ public sealed class TestTempDirectoryTests
         var link = temp.Combine("motif-tests-9-8de0000000000");
         try { Directory.CreateSymbolicLink(link, outside); } catch (Exception) { }
 
-        Assert.True(TestTempDirectory.SweepDeadRoots(temp.FullName, live, Alive) >= 1);
+        Assert.Equal(1, TestTempDirectory.SweepDeadRoots(temp.FullName, live, Alive, DateTime.UtcNow));
 
         Assert.False(Directory.Exists(dead));
+        Assert.True(Directory.Exists(recentDead));
         Assert.True(Directory.Exists(live));
         Assert.True(Directory.Exists(similar));
         Assert.True(File.Exists(Path.Combine(outside, "keep.txt")));
-        Assert.Equal(0, TestTempDirectory.SweepDeadRoots(Path.Combine(temp.FullName, "missing"), live, Alive));
+        Assert.Equal(0, TestTempDirectory.SweepDeadRoots(Path.Combine(temp.FullName, "missing"), live, Alive, DateTime.UtcNow));
     }
 }
