@@ -14,15 +14,11 @@ public sealed class RecordImportHookIsolationTests
             RecordImportCommand.BeforeStage.Set(() => throw new InvalidOperationException("fired in the wrong test"));
             RecordImportCommand.ScratchProbe.Set(_ => throw new InvalidOperationException("fired in the wrong test"));
             RecordImportCommand.CapsOverride.Set(new(1, 1));
-            RecordImportCommand.FileReaderOverride.Set(_ => throw new InvalidOperationException("fired in the wrong test"));
-            RecordImportCommand.PendingScanOverride.Set((_, _) => throw new InvalidOperationException("fired in the wrong test"));
         });
 
         Assert.Null(RecordImportCommand.BeforeStage.Value);
         Assert.Null(RecordImportCommand.ScratchProbe.Value);
         Assert.Null(RecordImportCommand.CapsOverride.Value);
-        Assert.Null(RecordImportCommand.FileReaderOverride.Value);
-        Assert.Null(RecordImportCommand.PendingScanOverride.Value);
     }
 
     /// <summary>

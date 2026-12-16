@@ -45,9 +45,6 @@ public static partial class RecordImportCommand
     private static int MaxFiles => CapsOverride.Value?.Files ?? RecordImportPaging.MaxFiles;
     private static int MaxOperations => CapsOverride.Value?.Operations ?? RecordImportPaging.MaxOperations;
 
-    /// <summary>Tests replace the file reader to make a file unreadable.</summary>
-    internal static readonly TestHook<Func<string, string>> FileReaderOverride = new();
-
     /// <summary>One file of the folder as it was read.</summary>
     private sealed record DirInput(string Path, string FullPath, string? Text, string? Sha, string? ReadError);
 
@@ -714,7 +711,7 @@ public static partial class RecordImportCommand
     {
         try
         {
-            var text = FileReaderOverride.Value is { } replaced ? replaced(full) : File.ReadAllText(full);
+            var text = File.ReadAllText(full);
             return new(relative, full, text, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant(), null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
@@ -732,16 +729,6 @@ public static partial class RecordImportCommand
     private static CommandOutcome<Dictionary<Guid, string>> ScanPendingMany(string projectPath, IReadOnlyList<Guid> guids)
     {
         var found = new Dictionary<Guid, string>();
-        if (PendingScanOverride.Value is { } replaced)
-        {
-            foreach (var guid in guids)
-            {
-                var scan = replaced(projectPath, guid);
-                if (!scan.Succeeded) return CommandOutcome<Dictionary<Guid, string>>.Refused(scan.Refusal!);
-                if (scan.Value!.Name is { } name) found[guid] = name;
-            }
-            return CommandOutcome<Dictionary<Guid, string>>.Success(found);
-        }
         var wanted = guids.ToDictionary(guid => CanonicalId.FromGuid(guid).Value, guid => guid, StringComparer.Ordinal);
         return ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<Dictionary<Guid, string>>.Success(found), (database, _) =>
         {

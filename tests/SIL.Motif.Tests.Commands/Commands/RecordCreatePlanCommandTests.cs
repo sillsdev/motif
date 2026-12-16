@@ -5,6 +5,8 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Worker.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
@@ -169,16 +171,23 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     public void WhenTheOtherDraftsCannotBeReadTheStageIsRefusedAsUncheckedNotSkipped()
     {
         var (project, file, _) = Fixture();
-        using (RecordImportCommand.PendingScanOverride.Set((_, _) => CommandOutcome<RecordImportCommand.PendingScan>.Refused(
-            new Refusal("store.busy", FailureReason.Refused, "busy", new Dictionary<string, string>()))))
-        {
-            var outcome = RecordImportCommand.Run(new(project, file, "later"));
+        // A real exclusive lock on the store makes the draft scan fail the way a project in use elsewhere does.
+        var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)));
+        using var shortTimeout = TestPoints.ShortBusyTimeout.Set(databasePath);
+        using var holder = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + databasePath + ";Pooling=False");
+        holder.Open();
+        using var begin = holder.CreateCommand();
+        begin.CommandText = "BEGIN EXCLUSIVE";
+        begin.ExecuteNonQuery();
 
-            Assert.False(outcome.Succeeded);
-            Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
-            Assert.Equal("store.busy", outcome.Refusal.Facts["storeRefusal"]);
-            Assert.Equal(0, DraftCount(project));
-        }
+        var outcome = RecordImportCommand.Run(new(project, file, "later"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ProjectBusy, outcome.Refusal.Facts["storeRefusal"]);
+        begin.CommandText = "ROLLBACK";
+        begin.ExecuteNonQuery();
+        Assert.Equal(0, DraftCount(project));
     }
 
     [Fact]
