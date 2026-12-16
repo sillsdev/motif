@@ -46,7 +46,7 @@ $strict = $RequireParser -or $Configuration -eq 'Release' -or
 $pinnedExists = Test-Path -LiteralPath $PinnedParserPath -PathType Leaf
 $parserExists = Test-Path -LiteralPath $ParserPath -PathType Leaf
 if (-not $pinnedExists) {
-    $message = "The staged PanGloss pin is missing: $PinnedParserPath"
+    $message = "pangloss.exe not staged: $PinnedParserPath"
     if ($strict) { throw $message }
     Write-Warning "$message The artifact hash check is pending for this ordinary developer build."
 }

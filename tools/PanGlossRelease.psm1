@@ -34,6 +34,55 @@ function Test-PanGlossPinnedForRuntime {
     return $null -ne $pin.assets.PSObject.Properties[$RuntimeIdentifier]
 }
 
+function Get-PanGlossDownloadErrorStatus {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)] $ErrorRecord)
+
+    $exception = $ErrorRecord.Exception
+    while ($null -ne $exception) {
+        $response = $exception.PSObject.Properties['Response']
+        if ($null -ne $response -and $null -ne $response.Value -and $null -ne $response.Value.StatusCode) {
+            return [int] $response.Value.StatusCode
+        }
+        $status = $exception.PSObject.Properties['StatusCode']
+        if ($null -ne $status -and $null -ne $status.Value) { return [int] $status.Value }
+        $exception = $exception.InnerException
+    }
+    return $null
+}
+
+# Retries a transient failure (5xx, 429, no HTTP status such as a reset connection) with exponential backoff.
+function Invoke-PanGlossDownload {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [Uri] $Uri,
+        [Parameter(Mandatory = $true)] [string] $OutFile,
+        [int] $MaxAttempts = 4,
+        [double] $BaseDelaySeconds = 2,
+        [scriptblock] $Request = { param($RequestUri, $RequestOutFile) Invoke-WebRequest -Uri $RequestUri -OutFile $RequestOutFile },
+        [scriptblock] $Sleep = { param($Seconds) Start-Sleep -Seconds $Seconds }
+    )
+
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+        try {
+            & $Request $Uri $OutFile
+            Write-Host "PanGloss download attempt $attempt/${MaxAttempts}: OK ($Uri)"
+            return
+        }
+        catch {
+            $status = Get-PanGlossDownloadErrorStatus -ErrorRecord $_
+            $statusText = if ($null -eq $status) { 'no HTTP status' } else { "HTTP $status" }
+            $transient = ($null -eq $status) -or $status -ge 500 -or $status -eq 429 -or $status -eq 408
+            Write-Host "PanGloss download attempt $attempt/${MaxAttempts}: $statusText ($($_.Exception.Message)) $Uri"
+            if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force }
+            if (-not $transient -or $attempt -eq $MaxAttempts) {
+                throw "PanGloss download failed after $attempt attempt(s): $statusText for $Uri"
+            }
+            & $Sleep ($BaseDelaySeconds * [Math]::Pow(2, $attempt - 1))
+        }
+    }
+}
+
 function Get-PinnedPanGlossArtifact {
     [CmdletBinding()]
     param(
@@ -84,7 +133,7 @@ function Get-PinnedPanGlossArtifact {
             New-Item -ItemType Directory -Path $downloadDirectory -Force | Out-Null
             $temporaryPath = $ArtifactPath + '.download-' + [Guid]::NewGuid().ToString('N')
             try {
-                Invoke-WebRequest -Uri $assetUri -OutFile $temporaryPath
+                Invoke-PanGlossDownload -Uri $assetUri -OutFile $temporaryPath
                 Move-Item -LiteralPath $temporaryPath -Destination $ArtifactPath
             }
             finally {
@@ -131,4 +180,4 @@ function Get-PinnedPanGlossArtifact {
     }
 }
 
-Export-ModuleMember -Function Get-CurrentPanGlossRuntimeIdentifier, Get-PinnedPanGlossArtifact, Test-PanGlossPinnedForRuntime
+Export-ModuleMember -Function Invoke-PanGlossDownload, Get-CurrentPanGlossRuntimeIdentifier, Get-PinnedPanGlossArtifact, Test-PanGlossPinnedForRuntime
