@@ -666,8 +666,8 @@ public class FwDataProjectLoader
     /// Registers a cache a test or tool built or opened on a project of its own, so it can save without a lease.
     /// </summary>
     /// <remarks>
-    /// Internal, with <c>InternalsVisibleTo</c> granted only to the test support assembly and the sample-project tool, so
-    /// product code cannot mint a saveable cache for a live project with it.
+    /// Internal, but <c>InternalsVisibleTo</c> reaches more assemblies than tests, so the build enforces the rule: the
+    /// hygiene check bans a call from anywhere under <c>src/</c>, and product code cannot mint a saveable cache with it.
     /// </remarks>
     internal static LcmCache AdoptPrivateProject(LcmCache cache)
     {
