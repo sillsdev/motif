@@ -6,15 +6,14 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
 
-/// <summary>A cancel whose waiter deadline is already spent still ends Cancelled and keeps the rows the parser wrote.</summary>
+/// <summary>A cancelled batch ends Cancelled and keeps the rows the parser wrote.</summary>
 public sealed class CancelledBatchPartialResultsTests
 {
     [Fact]
-    public async Task ACancelledBatchWithASpentBudgetEndsCancelledAndKeepsItsPartialRows()
+    public async Task ACancelledBatchEndsCancelledAndKeepsItsPartialRows()
     {
         using var job = new WritingJob();
         var scope = new PanGlossCleanupScope();
-        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
         using var cleanup = PanGlossCleanupScope.Use(scope);
         IReadOnlyList<ParseWordEvidence>? kept = null;
         var batch = new PanGlossRequest.Batch("project.fwdata", ["first", "second"], null) { OnPartial = rows => kept = rows };

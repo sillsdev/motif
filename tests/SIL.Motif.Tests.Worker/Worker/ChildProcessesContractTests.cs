@@ -132,7 +132,6 @@ public sealed class ChildProcessesContractTests : IDisposable
         using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
         job.Lane = lane;
         var scope = new PanGlossCleanupScope();
-        scope.SetDeadline(Stopwatch.GetTimestamp() + 3600L * Stopwatch.Frequency);
         using var cleanup = PanGlossCleanupScope.Use(scope);
 
         var run = new ChildProcesses(job).RunAsync(spec, CancellationToken.None);
@@ -323,12 +322,11 @@ public sealed class ChildProcessesContractTests : IDisposable
     }
 
     [Fact]
-    public async Task ASpentCleanupBudgetDoesNotMakeAStoppedChildUnconfirmed()
+    public async Task ALateExitAfterTheKillDoesNotMakeAStoppedChildUnconfirmed()
     {
         var child = new LaggingChild(exitsOnTerminate: true);
         using var job = new LaggingJob(child);
         var scope = new PanGlossCleanupScope();
-        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
         using var cleanup = PanGlossCleanupScope.Use(scope);
         using var cancel = new CancellationTokenSource();
 
@@ -343,12 +341,11 @@ public sealed class ChildProcessesContractTests : IDisposable
     }
 
     [Fact]
-    public async Task ASpentCleanupBudgetStillReportsAChildThatIgnoresTerminationUnconfirmed()
+    public async Task AChildThatIgnoresTerminationIsStillUnconfirmed()
     {
         var child = new LaggingChild(exitsOnTerminate: false);
         using var job = new LaggingJob(child) { KillConfirmBudget = TimeSpan.FromMilliseconds(200) };
         var scope = new PanGlossCleanupScope();
-        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
         using var cleanup = PanGlossCleanupScope.Use(scope);
         using var cancel = new CancellationTokenSource();
 
@@ -361,13 +358,12 @@ public sealed class ChildProcessesContractTests : IDisposable
     }
 
     [Fact]
-    public async Task ADisposedHandleOfAGoneProcessIsNotCountedAsRunningWhenTheBudgetIsSpent()
+    public async Task ADisposedHandleOfAGoneProcessIsNotCountedAsRunning()
     {
         using var job = new FixedJob(new DisposedHandleChild(), groupGone: true);
         using var started = job.Start(new ProcessStartInfo("gone"));
         job.Remember(started);
         var scope = new PanGlossCleanupScope();
-        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
         using var cleanup = PanGlossCleanupScope.Use(scope);
 
         await job.ConfirmNoneRunningAsync().WaitAsync(BoundedWait);
@@ -376,13 +372,12 @@ public sealed class ChildProcessesContractTests : IDisposable
     }
 
     [Fact]
-    public async Task ADisposedHandleWhoseGroupIsStillActiveIsUnconfirmedWhenTheBudgetIsSpent()
+    public async Task ADisposedHandleWhoseGroupIsStillActiveIsUnconfirmed()
     {
         using var job = new FixedJob(new DisposedHandleChild(), groupGone: false) { KillConfirmBudget = TimeSpan.FromMilliseconds(200) };
         using var started = job.Start(new ProcessStartInfo("alive"));
         job.Remember(started);
         var scope = new PanGlossCleanupScope();
-        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
         using var cleanup = PanGlossCleanupScope.Use(scope);
 
         await Assert.ThrowsAsync<ParserTerminationUnconfirmedException>(job.ConfirmNoneRunningAsync);
@@ -391,14 +386,13 @@ public sealed class ChildProcessesContractTests : IDisposable
     }
 
     [Fact]
-    public async Task AKillThatTakesEffectAfterAStepStillConfirmsWithTheSpentWaiterDeadline()
+    public async Task AKillThatTakesEffectAfterAStepStillConfirmsWithinTheRunnersOwnBudget()
     {
         var child = new SteppedExitChild();
         using var job = new SteppedExitJob(child);
         using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
         job.Lane = lane;
         var scope = new PanGlossCleanupScope();
-        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
         using var cleanup = PanGlossCleanupScope.Use(scope);
         using var cancel = new CancellationTokenSource();
 
@@ -488,7 +482,6 @@ public sealed class ChildProcessesContractTests : IDisposable
         var child = new ScriptedChild(failFirstWait: false);
         using var job = new SurvivorJob(child, survivorEndsOnTerminate: true);
         var scope = new PanGlossCleanupScope();
-        scope.SetDeadline(Stopwatch.GetTimestamp() - Stopwatch.Frequency);
         using var cleanup = PanGlossCleanupScope.Use(scope);
         using var resident = new ChildProcesses(job).Start(new ProcessSpec("serve", []));
         child.Terminate();

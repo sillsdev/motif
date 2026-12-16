@@ -216,8 +216,8 @@ internal interface IPanGlossChildProcess : IDisposable
     Task<string> ReadStandardErrorAsync();
     void KillProcessTree();
 
-    /// <summary>Whether the operating system reports the process gone; a fake that only models waiting may leave it true.</summary>
-    bool HasExited => true;
+    /// <summary>Whether the operating system reports the process gone, read fresh each time.</summary>
+    bool HasExited { get; }
 
     /// <summary>What the memory ceiling did to this process, read after it exits; null when nothing.</summary>
     PanGlossMemoryKill? MemoryKill { get; }
