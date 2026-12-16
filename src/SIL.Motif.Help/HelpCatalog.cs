@@ -64,8 +64,7 @@ public sealed record HelpEntry(
     IReadOnlyList<string>? Guides = null,
     string? Redirect = null)
 {
-    private string? _page = HelpPage;
-    private Func<string?>? _readPage;
+    private PageSlot _page = new(HelpPage);
 
     /// <summary>Creates an entry whose page body is read from its embedded resource the first time it is asked for.</summary>
     internal HelpEntry(
@@ -73,22 +72,13 @@ public sealed record HelpEntry(
         Func<string?> readPage, string url, IReadOnlyDictionary<string, string>? fields, IReadOnlyList<string>? goals,
         IReadOnlyList<string>? guides, string? redirect)
         : this(kind, code, slug, title, description, source, (string?)null, url, fields, goals, guides, redirect) =>
-        _readPage = readPage;
+        _page = new PageSlot(readPage);
 
     /// <summary>The optional full Markdown page, read on first use.</summary>
     public string? HelpPage
     {
-        get
-        {
-            if (_readPage is { } read)
-            {
-                _page = read();
-                _readPage = null;
-            }
-
-            return _page;
-        }
-        init => _page = value;
+        get => _page.Value;
+        init => _page = new PageSlot(value);
     }
 
     /// <summary>The one-line nudge naming this entry's encoding guides, worded for the CLI, or null when it has none.</summary>
@@ -120,27 +110,17 @@ public sealed record HelpEntry(
 public sealed record SubjectHelp(
     string Id, string Title, string Description, string? HelpPage = null, IReadOnlyList<string>? Terms = null)
 {
-    private string? _page = HelpPage;
-    private Func<string?>? _readPage;
+    private PageSlot _page = new(HelpPage);
 
     /// <summary>Creates a Subject whose page is read from its embedded resource the first time it is asked for.</summary>
     internal SubjectHelp(string id, string title, string description, Func<string?> readPage, IReadOnlyList<string>? terms)
-        : this(id, title, description, (string?)null, terms) => _readPage = readPage;
+        : this(id, title, description, (string?)null, terms) => _page = new PageSlot(readPage);
 
     /// <summary>The Subject's full page, read on first use.</summary>
     public string? HelpPage
     {
-        get
-        {
-            if (_readPage is { } read)
-            {
-                _page = read();
-                _readPage = null;
-            }
-
-            return _page;
-        }
-        init => _page = value;
+        get => _page.Value;
+        init => _page = new PageSlot(value);
     }
 }
 

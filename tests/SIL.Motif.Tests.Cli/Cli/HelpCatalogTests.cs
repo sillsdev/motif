@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using SIL.Motif.Cli;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Help;
@@ -629,5 +630,42 @@ public sealed class HelpCatalogTests
         var names = document.RootElement.EnumerateObject().Select(property => property.Name).ToList();
 
         Assert.Equal(names.Order(StringComparer.Ordinal), names);
+    }
+
+    [Fact]
+    public void APageBodyIsNotReadUntilItIsAskedFor()
+    {
+        var reads = 0;
+        var entry = new HelpEntry(HelpEntryKind.Command, "a", "a", "A", "", "test", () => { reads++; return "body"; }, "", null, null, null, null);
+
+        Assert.Equal(0, reads);
+        Assert.Equal("body", entry.HelpPage);
+        Assert.Equal("body", entry.HelpPage);
+        Assert.Equal(1, reads);
+    }
+
+    [Fact]
+    public void EntriesWithTheSamePageAreEqualWhetherOrNotThePageWasRead()
+    {
+        var lazy = new HelpEntry(HelpEntryKind.Command, "a", "a", "A", "", "test", () => "body", "", null, null, null, null);
+        var eager = new HelpEntry(HelpEntryKind.Command, "a", "a", "A", "", "test", "body", "");
+
+        Assert.Equal(eager, lazy);
+        Assert.Equal(eager.GetHashCode(), lazy.GetHashCode());
+    }
+
+    [Fact]
+    public void ManyThreadsFirstReadingAPageSeeItWhole()
+    {
+        for (var round = 0; round < 200; round++)
+        {
+            var reads = 0;
+            var entry = new HelpEntry(HelpEntryKind.Command, "a", "a", "A", "", "test", () => { Interlocked.Increment(ref reads); return new string('x', 1000); }, "", null, null, null, null);
+            var seen = new string?[16];
+            System.Threading.Tasks.Parallel.For(0, seen.Length, i => seen[i] = entry.HelpPage);
+
+            Assert.All(seen, page => Assert.Equal(1000, page?.Length));
+            Assert.Equal(1, reads);
+        }
     }
 }
