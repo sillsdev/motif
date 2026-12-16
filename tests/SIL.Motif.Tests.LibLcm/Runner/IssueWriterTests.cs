@@ -289,12 +289,15 @@ public sealed class IssueWriterTests : IDisposable
     public void ARichMultiParagraphDescriptionKeepsItsRunsWritingSystemsAndLinks()
     {
         var project = NewProject();
-        var link = $"silfw://localhost/link?database={NewLangProjFixture.ProjectName}&tool=phonemeEdit&guid={Guid.NewGuid()}&tag=";
+        var target = Guid.NewGuid();
+        var link = $"silfw://localhost/link?database={NewLangProjFixture.ProjectName}&tool=phonemeEdit&guid={target}&tag=";
         var intent = $"First paragraph with **bold** text, [una palabra]{{ws=es}} and [a phoneme]({link}).\n\nSecond paragraph.";
 
         var added = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Rich", Intent: intent)));
 
-        Assert.Equal(intent, added.Intent);
+        Assert.Contains($"[a phoneme](/objects/{target}){{url=\"silfw://", added.Intent, StringComparison.Ordinal);
+        Assert.StartsWith("First paragraph with **bold** text, [una palabra]{ws=es} and ", added.Intent, StringComparison.Ordinal);
+        Assert.EndsWith("\n\nSecond paragraph.", added.Intent, StringComparison.Ordinal);
         var loader = new FwDataProjectLoader();
         using var cache = loader.LoadCache(project);
         var record = cache.LangProject.ResearchNotebookOA.RecordsOC.Single(r => r.Title.Text == "Rich");

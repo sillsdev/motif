@@ -14,6 +14,10 @@ A grammar lane needs a list of the changes it plans and the questions it has ope
 
 An agent (MCP, or the CLI with `--autonomous`) may add and edit issues without approval, but every agent write carries `--interpretation`: one line on how it read the request. It is refused by name as `issue.interpretation-required` when missing and stored as a dated note in the record's own Discussion, never in the data text. An agent may change only issues it created (`issue.not-yours`); `issue comment` lets it add a note to any issue. A person's CLI call needs no interpretation.
 
+### D1b. Text and links are the record's own
+
+The intent, the closing note and every comment are written as FieldWorks Markdown, the Guide's notation, into the record's own Description and Discussion StText, so styled runs, other writing systems and `silfw://` links are kept as they are. A link from one issue to another is also named in the record's See Also field, so FieldWorks shows it as a link. A link to a Proposal, which is not a FieldWorks object, is a dated "Link" note in the Discussion, such as "resolved-by Proposal plural (id)", with the kind and id kept in the data text.
+
 ### D2. An item is separate from a Proposal, as an issue is from a pull request
 
 An item carries no operations and is never applied. It is Done when a Proposal that resolves it is applied (recorded by the Apply step, slice 6) or when it is closed by hand. An item may also be closed by hand as Done, Answered (a question and its answer, optionally citing a Guide section) or Dropped (with a reason, optionally superseded by or merged into another item). A Draft or Proposed Proposal that resolves an open item is shown on it. A discarded Draft leaves no trace, and the item reads Open again.
