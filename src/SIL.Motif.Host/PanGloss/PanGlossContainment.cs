@@ -31,7 +31,10 @@ public abstract class PanGlossContainmentJob : IDisposable
     /// <summary>Where this job's deadlines run; a test steps its own lane.</summary>
     internal ITimingLane Lane { get; set; } = TimingLanes.Current;
 
-    private static readonly TimeSpan TerminationBudget = TimeSpan.FromSeconds(5);
+    /// <summary>How long the runner waits for a kill it just issued to show; it does not depend on the waiter's own deadline.</summary>
+    internal TimeSpan KillConfirmBudget { get; set; } = TimeSpan.FromSeconds(5);
+
+    private static readonly TimeSpan PostKillGrace = TimeSpan.FromSeconds(1);
 
     private readonly List<(PanGlossChildProcess Process, int Id)> _started = [];
 
@@ -49,12 +52,8 @@ public abstract class PanGlossContainmentJob : IDisposable
         lock (_started) snapshot = [.. _started];
         foreach (var (process, processId) in snapshot)
         {
-            // A disposed handle cannot say whether its process is gone, so ask the job.
-            bool running;
-            try { running = !process.HasExited; }
-            catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException) { running = true; }
-            if (!running) continue;
-            using var deadline = new Deadline(Lane, PanGlossCleanupScope.Current?.Limit(TerminationBudget) ?? TerminationBudget);
+            if (await IsGoneNowAsync(process, processId).ConfigureAwait(false)) continue;
+            using var deadline = new Deadline(Lane, KillConfirmBudget);
             try
             {
                 Terminate(process);
@@ -63,17 +62,37 @@ public abstract class PanGlossContainmentJob : IDisposable
             }
             catch (Exception exception) when (exception is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)
             {
+                // A spent budget is not proof of a survivor, so read the state before giving up.
+                if (exception is OperationCanceledException && await IsGoneNowAsync(process, processId).ConfigureAwait(false)) continue;
                 PanGlossCleanupScope.Current?.MarkUnconfirmed();
                 throw new ParserTerminationUnconfirmedException(exception);
             }
         }
     }
 
+    /// <summary>Reads, without waiting, whether the root and every member of its group are gone.</summary>
+    private async Task<bool> IsGoneNowAsync(PanGlossChildProcess process, int processId)
+    {
+        // A disposed handle whose exit was never observed cannot say, so the group count decides.
+        try { if (!process.HasExited) return false; }
+        catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException) { }
+        try
+        {
+            await WaitForTerminatedDescendantsAsync(processId, new CancellationToken(canceled: true)).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or IOException
+            or System.ComponentModel.Win32Exception or ObjectDisposedException)
+        {
+            // A state that cannot be read is not proof of absence.
+            return false;
+        }
+    }
 
     internal async Task TerminateAndConfirmAsync(PanGlossChildProcess process, Task? outputDrained = null)
     {
         var scope = PanGlossCleanupScope.Current;
-        using var deadline = new Deadline(Lane, scope?.Limit(TerminationBudget) ?? TerminationBudget);
+        using var deadline = new Deadline(Lane, KillConfirmBudget);
         try
         {
             Terminate(process);
@@ -85,6 +104,27 @@ public abstract class PanGlossContainmentJob : IDisposable
             // A wait that returned is not proof: the caller reports Cancelled or TimedOut only for a process that is gone.
             if (!process.HasExited)
                 throw new IOException($"The parser (pid {process.Id}) was still running after termination was requested.");
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            // The wait may have run out of budget after the process was already stopped.
+            if (await IsGoneNowAsync(process, process.Id).ConfigureAwait(false))
+            {
+                using var grace = new Deadline(Lane, PostKillGrace);
+                try
+                {
+                    await process.StopContainmentMonitoringAsync().WaitAsync(grace.Token).ConfigureAwait(false);
+                    if (outputDrained is not null) await outputDrained.WaitAsync(grace.Token).ConfigureAwait(false);
+                }
+                catch
+                {
+                    scope?.MarkUnconfirmed();
+                    throw;
+                }
+                return;
+            }
+            scope?.MarkUnconfirmed();
+            throw;
         }
         catch
         {
@@ -176,8 +216,8 @@ internal interface IPanGlossChildProcess : IDisposable
     Task<string> ReadStandardErrorAsync();
     void KillProcessTree();
 
-    /// <summary>Whether the operating system reports the process gone; a fake that only models waiting may leave it true.</summary>
-    bool HasExited => true;
+    /// <summary>Whether the operating system reports the process gone, read fresh each time.</summary>
+    bool HasExited { get; }
 
     /// <summary>What the memory ceiling did to this process, read after it exits; null when nothing.</summary>
     PanGlossMemoryKill? MemoryKill { get; }

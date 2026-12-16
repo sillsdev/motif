@@ -111,7 +111,7 @@ public sealed class JobRunnerLoop
         var parked = false;
         var cleanup = JobClaims.TracksExecution(claimed.Kind) ? new PanGlossCleanupScope() : null;
         using var cleanupScope = PanGlossCleanupScope.Use(cleanup);
-        var heartbeat = HeartbeatAsync(claimed, beating.Token, linked, cleanup,
+        var heartbeat = HeartbeatAsync(claimed, beating.Token, linked,
             () => Interlocked.Exchange(ref claimLost, 1));
         WorkerMutexOwner? execution = null;
         ClaimedJob? job = null;
@@ -131,7 +131,6 @@ public sealed class JobRunnerLoop
                 }
                 if (current.CancellationRequested)
                 {
-                    cleanup?.SetDeadline(JobCleanupProgress.Deadline(current.ProgressJson));
                     linked.Cancel();
                 }
             }
@@ -208,7 +207,7 @@ public sealed class JobRunnerLoop
 
     /// Cancels <paramref name="cancelIfRequested"/> the first heartbeat after <c>jobs cancel</c> sets the flag.
     private Task HeartbeatAsync(JobRecord claimed, CancellationToken stopping,
-        CancellationTokenSource cancelIfRequested, PanGlossCleanupScope? cleanup, Action claimLost)
+        CancellationTokenSource cancelIfRequested, Action claimLost)
     {
         var interval = _lease < HeartbeatShare * 3 ? _lease / 3 : HeartbeatShare;
         // Its own thread: a lease renewal that waits for a pool thread can lapse the claim under load.
@@ -226,7 +225,6 @@ public sealed class JobRunnerLoop
                 var cancellation = _claims.ReadCancellation(claimed.JobId);
                 if (cancellation.Requested)
                 {
-                    cleanup?.SetDeadline(cancellation.CleanupDeadline);
                     cancelIfRequested.Cancel();
                 }
             }

@@ -76,6 +76,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         public int Id => 1;
         public int ExitCode => 0;
+        public bool HasExited => false;
         public PanGlossMemoryKill? MemoryKill => null;
         public Task WaitForExitAsync(CancellationToken cancellationToken) => release.WaitAsync(cancellationToken);
         public Task<string> ReadStandardOutputAsync() => Task.FromResult("");
@@ -1604,6 +1605,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     private sealed class KilledChild(PanGlossMemoryKill? kill, int exitCode) : IPanGlossChildProcess
     {
         public int Id => 1;
+        public bool HasExited => true;
         public int ExitCode => exitCode;
         public PanGlossMemoryKill? MemoryKill => kill;
         public Task WaitForExitAsync(CancellationToken cancellationToken) => Task.CompletedTask;
