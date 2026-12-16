@@ -33,5 +33,4 @@ Both read the parse `coverage` already made; there is no second parse. Every sha
 
 ## Related commands
 
-- [Read an Assessment report](cmd:report) with `--kind coverage` is the share of words the parser analysed.
 - [Give word types a disposition](cmd:wordform%20dispose) records the dispositions this command counts as accounted for.

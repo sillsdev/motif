@@ -80,6 +80,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         ["evidence show"] = "needs a stored evidence subject",
         ["evidence export"] = "writes a file and prints a receipt",
         ["corpus-range"] = "developer verb that needs a registered corpus",
+        ["proposal report"] = "needs a Proposal with a Trial; ATrialReportsWordsGainedLostAndChangedWithTheirCounts holds the 8 KB cap",
         ["id convert"] = "takes ids as its arguments and prints one line per id",
         ["parsimony --rule-attempts"] = "needs a stored parsimony report",
         ["parsimony status"] = "needs a Proposal with a parsimony run",

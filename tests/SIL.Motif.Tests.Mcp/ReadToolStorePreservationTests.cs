@@ -168,7 +168,6 @@ public sealed class ReadToolStorePreservationTests(PristineProjectFixture pristi
         "motif_current" => ["default", "source"],
         "motif_decision_evidence" => ["default", "subject"],
         "motif_proposal_trial" => ["default", "report"],
-        "motif_report" => ["coverage", "correctness", "difference", "parsimony"],
         "motif_find_composer" => ["goal", "subject"],
         _ => ["default"],
     };
@@ -187,7 +186,6 @@ public sealed class ReadToolStorePreservationTests(PristineProjectFixture pristi
             case "motif_source_passage": Set("source", "unknown-source"); Set("ref", "MAT 5"); break;
             case "motif_current" when branch == "source": Set("source", "unknown-source"); break;
             case "motif_decision_evidence" when branch == "subject": Set("subject", UnknownId); break;
-            case "motif_report": Set("kind", branch); break;
             case "motif_find_composer":
                 Set(branch, branch == "goal" ? "author a phoneme" : "phonemes");
                 break;

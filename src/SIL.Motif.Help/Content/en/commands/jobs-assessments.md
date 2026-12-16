@@ -19,4 +19,3 @@ The response lists the Assessment ids and their recorded kinds. If the job has n
 ## Related commands
 
 - [Inspect a job](cmd:jobs%20show) checks its state.
-- [Read an Assessment report](cmd:report) queries one stored Assessment.

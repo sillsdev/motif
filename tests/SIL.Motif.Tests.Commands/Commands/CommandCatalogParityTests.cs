@@ -88,7 +88,7 @@ public sealed class CommandCatalogParityTests
         "apply.regression",
         "apply.reopen-failed",
         "apply.reconciliation-needed",
-        "apply.trial-missing", "apply.trial-stale", "review.invalid-mark", "review.unreadable",
+        "apply.trial-missing", "apply.trial-stale", "review.unreadable",
         "assess.baseline-changed", "assess.collect-empty", "assess.invalid-limit", "assess.invalid-replacement", "assess.invocation-inconsistent", "assess.measurements-incomplete",
         "assess.parser-unavailable", "assess.unsupported-kind",
         "selection.default-missing", "selection.invalid", "selection.retry-source-required", "selection.retry-source-not-found", "selection.retry-source-invalid",

@@ -65,8 +65,9 @@ public sealed class ProposalReportTests : IDisposable
     {
         var project = ProjectWithParityTrial(out var proposal);
 
-        var report = Report(project, proposal);
+        var report = Report(project, proposal, 50);
 
+        Assert.True(report.ToJsonString().Length <= 8192);
         Assert.False((bool)report["noTrialYet"]!);
         var words = report["words"]!.AsObject();
         Assert.True(words["unavailable"] is null, words.ToJsonString());
