@@ -169,20 +169,78 @@ public sealed class WarmPanGlossPoolTests : IDisposable
     [Fact]
     public async Task ASecondCallerWaitsForTheFirstAndThenRuns()
     {
-        var (grammar, startLog, requestLog) = Project("waits-turn", new { ServeRequestDelayMs = 1500 });
+        var (grammar, startLog, requestLog) = Project("waits-turn");
         using var pool = Pool();
-        Assert.Equal(WarmSessionState.Ready, await pool.Prewarm(grammar, "t1", grammar));
-
-        var first = pool.TryWordAsync(grammar, "t1", grammar, "one", true, CancellationToken.None);
-        await Wait.UntilAsync(() => Lines(requestLog).Contains("one"), "Timed out waiting for the first word to reach the parser");
+        var first = pool.TryWordAsync(grammar, "t1", grammar, "hold", true, CancellationToken.None);
+        await Wait.UntilAsync(() => Lines(requestLog).Contains("hold"), "Timed out waiting for the first word to reach the parser");
         var second = pool.TryWordAsync(grammar, "t1", grammar, "two", true, CancellationToken.None);
+        var third = pool.TryWordAsync(grammar, "t1", grammar, "three", true, CancellationToken.None);
 
         Assert.False(first.IsCompleted);
-        Assert.Equal(["one"], Lines(requestLog));
+        Assert.False(second.IsCompleted);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(grammar)!, "release"), "");
         Assert.IsType<WarmParseResult.Completed>(await first);
         Assert.IsType<WarmParseResult.Completed>(await second);
-        Assert.Equal(["one", "two"], Lines(requestLog));
+        Assert.IsType<WarmParseResult.Completed>(await third);
+        Assert.Equal(["hold", "two", "three"], Lines(requestLog));
         Assert.Single(Lines(startLog));
+    }
+
+    [Fact]
+    public async Task AWaiterThatCancelsLeavesTheSessionAndTheCurrentCallerUntouched()
+    {
+        var (grammar, startLog, requestLog) = Project("waiter-cancels");
+        using var pool = Pool();
+        var first = pool.TryWordAsync(grammar, "t1", grammar, "hold", true, CancellationToken.None);
+        await Wait.UntilAsync(() => Lines(requestLog).Contains("hold"), "Timed out waiting for the first word to reach the parser");
+        using var cancel = new CancellationTokenSource();
+        var waiter = pool.TryWordAsync(grammar, "t1", grammar, "waiter", true, cancel.Token);
+        cancel.Cancel();
+        Assert.IsType<WarmParseResult.Cancelled>(await waiter.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60))));
+
+        Assert.False(first.IsCompleted);
+        Assert.Equal(WarmSessionPhase.Ready, pool.GetState(grammar).Phase);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(grammar)!, "release"), "");
+        Assert.IsType<WarmParseResult.Completed>(await first);
+        Assert.IsType<WarmParseResult.Completed>(
+            await pool.TryWordAsync(grammar, "t1", grammar, "next", true, CancellationToken.None));
+        Assert.Equal(["hold", "next"], Lines(requestLog).Where(word => word != "waiter"));
+        Assert.Single(Lines(startLog));
+    }
+
+    [Fact]
+    public async Task EvictWaitsForAnIdleCloseAlreadyUnderWay()
+    {
+        using var stepped = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var lane = new DeferredBlockLane(stepped);
+        using var installed = TimingLanes.Use(lane);
+        var (grammar, startLog, _) = Project("evict-closing");
+        using var pool = Pool();
+        await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
+        var pid = int.Parse(Assert.Single(Lines(startLog)));
+
+        stepped.Advance(WarmPanGlossPool.IdleClose);
+        Assert.Equal(WarmSessionPhase.Idle, pool.GetState(grammar).Phase);
+        var evicting = pool.EvictAsync(grammar);
+        Assert.False(evicting.IsCompleted);
+        Assert.True(Alive(pid));
+
+        lane.ReleaseBlocks();
+        await evicting.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60)));
+        Assert.False(Alive(pid), "Evict completed while the closing parser was still running.");
+    }
+
+    // Runs a blocking call on another thread only once released, as the real lane does, so a test can hold a close open.
+    private sealed class DeferredBlockLane(SteppedLane inner) : ITimingLane, IDisposable
+    {
+        private readonly ManualResetEventSlim _released = new(false);
+        public TimeProvider Clock => ((ITimingLane)inner).Clock;
+        public void ReleaseBlocks() => _released.Set();
+        public void Dispose() => _released.Dispose();
+        public Task Watch(string name, TimeSpan interval, Func<bool> tick, CancellationToken stop, bool tickFirst = true,
+            Action? last = null) => inner.Watch(name, interval, tick, stop, tickFirst, last);
+        public Task<T> Block<T>(string name, Func<T> call) => Task.Run(() => { _released.Wait(); return call(); });
+        public IDisposable After(TimeSpan delay, Action fire) => inner.After(delay, fire);
     }
 
     [Fact]

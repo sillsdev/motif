@@ -29,7 +29,7 @@ A machine-readable --describe contract pins supported commands/flags and residen
 
 Each invocation takes machine-wide queue admission; one Batch-class job leases both machine slots, with half of
 Environment.ProcessorCount batch threads (minimum one). A Small-class job (a word set of 500 or fewer that has a per-word limit and whose caller records
-its admissions, a trace, a why-not, or a warm-pool read of 500 words or fewer) queues apart and leases only a third lock, the small lane, so one small job runs in its
+its admissions, a trace, or a why-not) queues apart and leases only a third lock, the small lane, so one small job runs in its
 own 50%-capped containment beside a running batch. Peak PanGloss CPU is therefore up to 100% during an overlap; the
 reason is small Trials and Applies waiting 15-45 minutes behind other lanes' batches. Batch evidence
 (Threads) is unchanged. The small lane adds no way to start PanGloss: a small run is still one admitted, contained
@@ -102,9 +102,9 @@ Sessions take no machine slot and have no queue: one caller uses a project's ses
 their turn (ADR 0046 D8). The parser work limit is sent with each parse request, so one session serves every limit.
 Containment remains for the whole process lifetime with a 3 GB ceiling. Ceiling kill marks Failed and routes words
 cold. A session closes after ten idle minutes: close input then kill; next prewarm/word starts again. One fixed
-five-minute wall-clock stop covers a load or a request that never answers: the process is killed, the session is
-Failed, and the next request starts a fresh one. Cancelling a parse kills the process (the protocol has no cancel);
-next word restarts. Cancelling a load wait abandons only that wait.
+five-minute wall-clock stop covers a load or a request that never answers: the process is killed and the session is
+Failed; the first request after the 30-second retry cooldown starts a fresh one. Cancelling a parse kills the process
+(the protocol has no cancel); next word restarts. Cancelling a load wait abandons only that wait.
 
 Load failure, crash, ceiling kill, unreadable reply or per-word error falls back to a one-shot parse, returning its
 result or cold refusal. Failed sessions retry on prewarm or a word after 30 seconds. Start serve only when --describe

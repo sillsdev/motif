@@ -173,6 +173,7 @@ public sealed class WarmPanGlossPool : IDisposable
     private readonly WarmPanGlossOptions _options;
     private readonly object _gate = new();
     private readonly Dictionary<string, Session> _sessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Task> _closing = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, PanGlossSurfaceCheck> _surfaces = new(StringComparer.OrdinalIgnoreCase);
     private readonly ITimingLane _lane = TimingLanes.Current;
     private bool _disposed;
@@ -354,7 +355,7 @@ public sealed class WarmPanGlossPool : IDisposable
         }
     }
 
-    /// <summary>Kills and drops every session of the project, whatever its caps, so nothing holds its Baseline files open. Idempotent. Returns only after the parsers are gone; never call it from the UI thread.</summary>
+    /// <summary>Kills and drops the project's session, so nothing holds its Baseline files open. Idempotent. Returns only after the parsers are gone; never call it from the UI thread.</summary>
     public void Evict(string projectKey) => EvictAsync(projectKey).GetAwaiter().GetResult();
 
     /// <summary>
@@ -365,42 +366,43 @@ public sealed class WarmPanGlossPool : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
         var project = Normalize(projectKey);
-        List<Session> evicted;
+        Session? evicted;
+        Task closing;
         lock (_gate)
         {
             if (_disposed) return Task.CompletedTask;
-            evicted = _sessions.Values.Where(session => string.Equals(session.ProjectKey, project,
-                StringComparison.OrdinalIgnoreCase)).ToList();
-            foreach (var session in evicted) _sessions.Remove(session.Key);
+            _sessions.Remove(project, out evicted);
+            // An idle close already under way has left the table but its parser may still be running.
+            closing = _closing.TryGetValue(project, out var inFlight) ? inFlight : Task.CompletedTask;
         }
-        if (evicted.Count == 0) return Task.CompletedTask;
+        if (evicted is null) return closing;
         Raise(project, WarmSessionState.Idle);
-        return Task.Run(() =>
+        return Task.Run(async () =>
         {
-            // Nobody observes this task from the UI, so one failing kill must neither skip the rest nor vanish silently.
-            foreach (var session in evicted)
+            // Nobody observes this task from the UI, so a failing kill must not vanish silently.
+            try { evicted.Kill(WarmSessionState.Idle, raise: false); }
+            catch (Exception exception)
             {
-                try { session.Kill(WarmSessionState.Idle, raise: false); }
-                catch (Exception exception)
-                {
-                    Trace.TraceWarning("Stopping the resident parser of session '{0}' for project '{1}' failed: {2}",
-                        session.Key, session.ProjectKey, exception.Message);
-                }
+                Trace.TraceWarning("Stopping the resident parser of session '{0}' failed: {1}", evicted.Key, exception.Message);
             }
+            await closing.ConfigureAwait(false);
         });
     }
 
     public void Dispose()
     {
         Session[] all;
+        Task[] closing;
         lock (_gate)
         {
             if (_disposed) return;
             _disposed = true;
             all = _sessions.Values.ToArray();
             _sessions.Clear();
+            closing = _closing.Values.ToArray();
         }
         foreach (var session in all) session.Kill(WarmSessionState.Idle, raise: false);
+        Task.WaitAll(closing);
         PanGlossServeRequestWriter.Flush();
     }
 
@@ -562,6 +564,7 @@ public sealed class WarmPanGlossPool : IDisposable
 
         private void CloseIfIdle(long generation)
         {
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             lock (pool._gate)
             {
                 if (pool._disposed) return;
@@ -572,9 +575,19 @@ public sealed class WarmPanGlossPool : IDisposable
                 }
                 if (pool._sessions.TryGetValue(Key, out var current) && ReferenceEquals(current, this))
                     pool._sessions.Remove(Key);
+                pool._closing[Key] = closed.Task;
             }
-            // Closing waits for the parser to exit, which must not hold the lane's one timer thread.
-            _ = pool._lane.Block("idle-close", Shutdown);
+            // Shutdown waits for the parser to exit, so it runs on its own thread, not inside a stepped lane's Advance.
+            _ = pool._lane.Block("idle-close", () =>
+            {
+                try { Shutdown(); }
+                finally
+                {
+                    lock (pool._gate)
+                        if (pool._closing.TryGetValue(Key, out var held) && ReferenceEquals(held, closed.Task)) pool._closing.Remove(Key);
+                    closed.TrySetResult();
+                }
+            });
         }
 
         public void StartLoadOnce()
@@ -820,7 +833,7 @@ public sealed class WarmPanGlossPool : IDisposable
             return new WarmGenerateResult.Rejected(code, message);
         }
 
-        // One request and its reply on the resident process, after queue admission and in order with the others.
+        // One request and its reply on the resident process; callers take turns on the session.
         private async Task<T> ExchangeAsync<T>(string label, Func<string, string> requestLine,
             Func<JsonElement, TimeSpan, T> read, Func<string, string, T> failed, Func<T> cancelled,
             CancellationToken cancellationToken, TimeSpan? timeout = null)

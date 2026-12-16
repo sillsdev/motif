@@ -843,6 +843,9 @@ internal static class Program
             if (File.Exists(Path.Combine(AppContext.BaseDirectory, RecordInvocationsSentinel)))
                 File.AppendAllText(Path.Combine(AppContext.BaseDirectory, ServeTraceRequestsFileName), word + "\n");
             if (word == "hang") Thread.Sleep(Timeout.Infinite);
+            // "hold" answers once a file named "release" appears beside the project, so a test decides when.
+            if (word == "hold")
+                while (!File.Exists(Path.Combine(directory!, "release"))) Thread.Sleep(20);
             if (behaviour.ServeRequestDelayMs > 0) Thread.Sleep(behaviour.ServeRequestDelayMs);
             if (word == "partial")
             {
