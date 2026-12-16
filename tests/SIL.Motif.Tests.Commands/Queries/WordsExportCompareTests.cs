@@ -227,13 +227,15 @@ public sealed class WordsExportCompareTests : IDisposable
         var corpus = Corpus(Words);
         var export = Export(corpus, "base");
         var answer = Ok(Judge(corpus, "export:" + export, loss: Declared("loss.txt", "lose"),
-            changed: Declared("changed.txt", "gain", "fewer", "swap", "retarget", "same"),
+            changed: Declared("changed.txt", "swap", "same"),
             gold: Declared("gold.txt", "more\tthe new second reading is meant")));
         var block = answer["expectations"]!.AsObject();
         Assert.True(block["met"]!.GetValue<bool>());
         Assert.Equal(0, block["undeclared"]!.GetValue<long>());
         Assert.Equal(1, block["lost"]!["words"]!.GetValue<int>());
-        Assert.Equal(4, block["changed"]!["words"]!.GetValue<int>());
+        Assert.Equal(1, block["changed"]!["words"]!.GetValue<int>());
+        Assert.Equal(1, block["gained"]!.GetValue<long>());
+        Assert.Equal(2, block["otherChanged"]!.GetValue<long>());
         Assert.Equal(1, block["doubled"]!["words"]!.GetValue<int>());
         Assert.Equal(["same"], block["changed"]!["declaredUnchangedWords"]!.AsArray().Select(item => item!.GetValue<string>()));
         Assert.Equal(1, block["changed"]!["declaredUnchanged"]!.GetValue<int>());
@@ -244,11 +246,24 @@ public sealed class WordsExportCompareTests : IDisposable
     {
         var corpus = Corpus(Words);
         var export = Export(corpus, "base");
-        var block = Ok(Judge(corpus, "export:" + export, loss: Declared("loss.txt", "lose"), changed: Declared("changed.txt", "gain", "fewer", "swap"),
+        var block = Ok(Judge(corpus, "export:" + export, loss: Declared("loss.txt", "lose"), changed: Declared("changed.txt"),
             gold: Declared("gold.txt", "more\treason")))["expectations"]!.AsObject();
         Assert.False(block["met"]!.GetValue<bool>());
-        Assert.Equal("retarget", Assert.Single(block["undeclaredWords"]!.AsArray())!["form"]!.GetValue<string>());
+        Assert.Equal("swap", Assert.Single(block["undeclaredWords"]!.AsArray())!["form"]!.GetValue<string>());
         Assert.Equal(1, block["changed"]!["undeclared"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void AnUndeclaredGainDoesNotFailTheExpectationsButAnUndeclaredReadingsChangeDoes()
+    {
+        var corpus = Corpus("gain", "swap");
+        var export = Export(corpus, "base");
+        var gained = Ok(Judge(corpus, "export:" + export, changed: Declared("c.txt", "swap")))["expectations"]!.AsObject();
+        Assert.True(gained["met"]!.GetValue<bool>());
+        Assert.Equal(1, gained["gained"]!.GetValue<long>());
+        var swapped = Ok(Judge(corpus, "export:" + export, changed: Declared("empty.txt")))["expectations"]!.AsObject();
+        Assert.False(swapped["met"]!.GetValue<bool>());
+        Assert.Equal("swap", Assert.Single(swapped["undeclaredWords"]!.AsArray())!["form"]!.GetValue<string>());
     }
 
     [Fact]
