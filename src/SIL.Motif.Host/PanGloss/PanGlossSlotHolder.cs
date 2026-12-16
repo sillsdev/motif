@@ -78,8 +78,11 @@ internal sealed record PanGlossSlotHolder(
         }
     }
 
-    /// <summary>Deletes the record only if this process wrote it, so a successor's record survives.</summary>
-    internal static void Delete(string path, int pid)
+    /// <summary>
+    /// Deletes the record only if this process wrote it, so a successor's record survives. A delete that fails is
+    /// reported through <paramref name="report"/>, and the record is emptied so it cannot name this process as a holder.
+    /// </summary>
+    internal static void Delete(string path, int pid, Action<string>? report = null)
     {
         try
         {
@@ -88,7 +91,16 @@ internal sealed record PanGlossSlotHolder(
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Trace.TraceWarning("PanGloss slot holder record not deleted: {0}", exception.Message);
+            var emptied = false;
+            try
+            {
+                File.WriteAllBytes(path, []);
+                emptied = true;
+            }
+            catch (Exception emptyFailure) when (emptyFailure is IOException or UnauthorizedAccessException) { }
+            var line = "PanGloss slot holder record not deleted" + (emptied ? " (emptied instead): " : ": ") + exception.Message;
+            if (report is null) Trace.TraceWarning(line);
+            else report(line);
         }
     }
 
@@ -100,7 +112,11 @@ internal sealed record PanGlossSlotHolder(
         {
             var info = new FileInfo(path);
             if (!info.Exists || info.Length > MaxRecordBytes) return null;
-            var record = JsonSerializer.Deserialize<PanGlossSlotHolder>(File.ReadAllText(path));
+            // FileShare.Delete lets a holder replace or delete the record while a waiter reads it.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var text = new StreamReader(stream);
+            var record = JsonSerializer.Deserialize<PanGlossSlotHolder>(text.ReadToEnd());
             if (record is null || record.SourceSha is null || record.Purpose is null || record.ProjectPath is null)
                 return null;
             return includeStale || !record.IsStale(processStart) ? record : null;

@@ -76,6 +76,66 @@ public sealed class PanGlossSlotHolderTests : IDisposable
     }
 
     [Fact]
+    public void AReaderHoldingTheRecordOpenDoesNotBlockItsReplacementOrDeletion()
+    {
+        // Fails only on Windows, where a reader opened without FileShare.Delete blocks a move or delete.
+        Holder(pid: 4242).Write(RecordPath);
+        using var reader = new FileStream(RecordPath, FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
+
+        Holder(pid: 4243).Write(RecordPath);
+        Assert.Equal(4243, PanGlossSlotHolder.Read(RecordPath, includeStale: true)!.Pid);
+        PanGlossSlotHolder.Delete(RecordPath, pid: 4243, report: line => Assert.Fail(line));
+        Assert.False(File.Exists(RecordPath));
+    }
+
+    [Fact]
+    public void AFailedDeleteIsReportedAndLeavesNoRecordThatNamesAHolder()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var folder = Directory.CreateDirectory(Path.Combine(_directory, "locked"));
+        var path = Path.Combine(folder.FullName, "slots.holder");
+        Holder(pid: 4242).Write(path);
+        File.SetUnixFileMode(folder.FullName, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var reports = new List<string>();
+        try
+        {
+            PanGlossSlotHolder.Delete(path, pid: 4242, reports.Add);
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder.FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        Assert.Single(reports);
+        Assert.Contains("not deleted", reports[0]);
+        Assert.Null(PanGlossSlotHolder.Read(path, includeStale: true));
+    }
+
+    [Fact]
+    public async Task ASettledJobHasAlreadyDeletedItsRecordAndFreedItsSlotsForTheNextQueue()
+    {
+        // The cleanup after a job used to run beside the caller, so a second queue could still find the slots taken.
+        for (var round = 0; round < 50; round++)
+        {
+            var (names, recordPath) = NewNames();
+            using var first = new MachinePanGlossQueue(names);
+            using var second = new MachinePanGlossQueue(names);
+            var waited = false;
+            second.SlotWaitStarted = _ => waited = true;
+
+            await first.RunAsync("first", (_, _) => Task.FromResult(1), CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.False(File.Exists(recordPath));
+            await second.RunAsync("second", (_, _) => Task.FromResult(2), CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.False(waited);
+            Assert.False(File.Exists(recordPath));
+        }
+    }
+
+    [Fact]
     public void TheNoticeNamesTheHolderOnceAndRepeatsOnlyForANewHolderAfterTheInterval()
     {
         var reporter = new SlotWaitReporter(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(60));
@@ -144,15 +204,11 @@ public sealed class PanGlossSlotHolderTests : IDisposable
 
             release.SetResult();
             Assert.Equal(1, await held.WaitAsync(TimeSpan.FromSeconds(10)));
-            // The record goes in the admitted job's cleanup, a moment after its work returns.
-            var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (File.Exists(recordPath) && DateTime.UtcNow < deadline) await Task.Delay(20);
             Assert.False(File.Exists(recordPath));
         }
         finally
         {
             release.TrySetResult();
-            File.Delete(recordPath);
         }
     }
 
@@ -189,7 +245,6 @@ public sealed class PanGlossSlotHolderTests : IDisposable
         finally
         {
             release.TrySetResult();
-            File.Delete(recordPath);
         }
     }
 
@@ -227,7 +282,6 @@ public sealed class PanGlossSlotHolderTests : IDisposable
         finally
         {
             release.TrySetResult();
-            File.Delete(recordPath);
         }
     }
 
@@ -270,7 +324,6 @@ public sealed class PanGlossSlotHolderTests : IDisposable
         finally
         {
             release.TrySetResult();
-            File.Delete(recordPath);
         }
     }
 

@@ -226,19 +226,28 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
         catch (OperationCanceledException) when (linked.Token.IsCancellationRequested)
         {
-            job.Cancel(linked.Token);
+            job.Settlement = () => job.Cancel(linked.Token);
         }
         catch (Exception exception)
         {
             // The caller still awaits this job, so any failure after admission must reach it.
-            job.Fail(exception);
+            job.Settlement = () => job.Fail(exception);
         }
         finally
         {
-            // The record goes before the slots do, so a successor's record is never the one removed.
-            if (lane.RecordsHolder) PanGlossSlotHolder.Delete(_holderPath, Environment.ProcessId);
-            lease.Dispose();
-            linked.Dispose();
+            try
+            {
+                // The record goes before the slots do, so a successor's record is never the one removed.
+                if (lane.RecordsHolder)
+                    PanGlossSlotHolder.Delete(_holderPath, Environment.ProcessId, line => NotifyWarning(line, job.Output));
+                lease.Dispose();
+                linked.Dispose();
+            }
+            finally
+            {
+                // The caller's task settles last, so a settled job has released its record and slots.
+                job.Settlement?.Invoke();
+            }
         }
     }
 
@@ -312,6 +321,19 @@ public sealed class MachinePanGlossQueue : IDisposable
             if (waitReported) NotifyAdmissionWait(onAdmissionWait, waiting: false);
             if (!transferred)
                 foreach (var owner in owners) owner.Dispose();
+        }
+    }
+
+    private static void NotifyWarning(string line, object? output)
+    {
+        using var scope = InvocationOutput.Reinstate(output);
+        try
+        {
+            InvocationOutput.Notice(NoticeKinds.Warning, line);
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            System.Diagnostics.Trace.TraceWarning("{0} ({1})", line, exception.Message);
         }
     }
 
@@ -428,6 +450,9 @@ public sealed class MachinePanGlossQueue : IDisposable
         public object? Output { get; init; }
         public CancellationTokenRegistration Registration { get; set; }
 
+        /// <summary>How the caller's task settles, run once the admitted job's record and slots are released.</summary>
+        public Action? Settlement { get; set; }
+
         public abstract Task ExecuteAsync(PanGlossContainmentJob cpuJob, CancellationToken linkedToken, Action finishing);
         public abstract void Cancel(CancellationToken token);
         public abstract void Fail(Exception exception);
@@ -467,11 +492,11 @@ public sealed class MachinePanGlossQueue : IDisposable
             catch (ParserTerminationUnconfirmedException unconfirmed)
             {
                 finishing();
-                _completion.TrySetException(unconfirmed);
+                Settlement = () => _completion.TrySetException(unconfirmed);
                 return;
             }
             finishing();
-            settle(_completion);
+            Settlement = () => settle(_completion);
         }
 
         public override void Cancel(CancellationToken token) => _completion.TrySetCanceled(token);
