@@ -52,8 +52,8 @@ public static class ProposalReport
     private static CommandOutcome<ProposalReportResponse> Build(ProposalReportRequest request, MotifDatabase database,
         ProjectLocator project, string format, int cap)
     {
-        var repository = new SIL.Motif.Projection.Store.ProposalRepository(database);
-        SIL.Motif.Projection.Store.ProposalRecord record;
+        var repository = new SIL.Motif.Worker.Store.ProposalRepository(database);
+        SIL.Motif.Worker.Store.ProposalRecord record;
         try
         {
             record = repository.Get(CanonicalId.Parse(ProposalCommands.NormalizeId(request.ProposalId)))
@@ -129,8 +129,8 @@ public static class ProposalReport
         return CommandOutcome<ProposalReportResponse>.Success(new ProposalReportResponse(report, text));
     }
 
-    private static JsonObject GrammarChange(SIL.Motif.Projection.Store.ProposalRepository repository,
-        SIL.Motif.Projection.Store.ProposalRecord record, int cap)
+    private static JsonObject GrammarChange(SIL.Motif.Worker.Store.ProposalRepository repository,
+        SIL.Motif.Worker.Store.ProposalRecord record, int cap)
     {
         var draft = record.DraftName is not null
             ? ProposalCommands.DeserializeDraft(record.ProposalJson!)
@@ -151,8 +151,8 @@ public static class ProposalReport
         };
     }
 
-    private static SIL.Motif.Commands.Store.DraftDocument ReadFinalized(SIL.Motif.Projection.Store.ProposalRepository repository,
-        SIL.Motif.Projection.Store.ProposalRecord record)
+    private static SIL.Motif.Commands.Store.DraftDocument ReadFinalized(SIL.Motif.Worker.Store.ProposalRepository repository,
+        SIL.Motif.Worker.Store.ProposalRecord record)
     {
         var (finalized, envelope) = repository.GetFinalized(record.ProposalId);
         return ProposalCommands.ToDraftDocument(record.ProposalId.Value, envelope, finalized.Label);

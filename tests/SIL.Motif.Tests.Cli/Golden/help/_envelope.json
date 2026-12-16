@@ -647,6 +647,12 @@
           "helpTopic": "motif help proposal rationale"
         },
         {
+          "name": "proposal report",
+          "summary": "The one report on a Proposal: its grammar change, its latest Trial\u0027s words gained, lost and chang...",
+          "gate": "Released",
+          "helpTopic": "motif help proposal report"
+        },
+        {
           "name": "proposal review",
           "summary": "Lists every change in one Proposal in the order to read them: grammar changes first, then word ch...",
           "gate": "Released",
