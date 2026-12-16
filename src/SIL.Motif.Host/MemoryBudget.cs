@@ -230,12 +230,9 @@ public static class MemoryBudget
     /// <summary>Room a project's first open may use beyond the budget before its cost is known.</summary>
     private static long AllowanceForFirstOpen() => Math.Max(0, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2);
 
-    /// <summary>Lowers the limit to the budget; if that fails twice it stays pending and is reported.</summary>
+    /// <summary>Lowers the limit to the budget; if that fails it stays pending and is reported.</summary>
     private static void Lower(long target)
     {
-        if (_applier(target)) { Volatile.Write(ref _pendingLowerSince, 0); return; }
-        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(2, GCCollectionMode.Forced, true, true);
         if (_applier(target)) { Volatile.Write(ref _pendingLowerSince, 0); return; }
         if (Interlocked.Exchange(ref _pendingLowerSince, Environment.TickCount64 | 1) == 0)
             _warn($"The memory budget could not be lowered to {target >> 20} MB after a project opened, because {GC.GetTotalMemory(false) >> 20} MB of managed memory is still in use; " +

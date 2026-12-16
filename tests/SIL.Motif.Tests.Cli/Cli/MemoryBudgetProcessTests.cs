@@ -1,6 +1,7 @@
 using SIL.Motif.Contract.Settings;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -37,11 +38,26 @@ public sealed class MemoryBudgetProcessTests(PristineProjectFixture pristine) : 
         Assert.Matches(@"\d+ MB of managed memory in use against a budget of 64 MB", message);
     }
 
+    private const string NotEnforcedNotice = "does not enforce the memory budget";
+
+    // Linux and Windows must apply the limit; macOS arm64 may not (sillsdev/motif#1738).
+    private static bool PlatformMustEnforce => !HostPlatform.IsMacOS;
+
+    private static void AssertNotEnforcedNotice(string text, string where) =>
+        Assert.True(text.Contains(NotEnforcedNotice, StringComparison.Ordinal), $"macOS may report the limit unapplied (#1738) but must say so in {where}: {text}");
+
     [Fact]
     public async Task WorkPastTheBudgetEndsInAPlainNamedRefusal()
     {
         var result = await Run("explain", "--load", BigTrace());
 
+        if (!PlatformMustEnforce)
+        {
+            AssertNotEnforcedNotice(result.Error, "stderr");
+            Assert.DoesNotContain(NotEnforcedNotice, result.Output, StringComparison.Ordinal);
+            return;
+        }
+        Assert.DoesNotContain(NotEnforcedNotice, result.Error, StringComparison.Ordinal);
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused), result.ExitCode);
         Assert.Empty(result.Output);
         Assert.StartsWith("cli.out-of-memory: ", result.Error, StringComparison.Ordinal);
@@ -53,6 +69,13 @@ public sealed class MemoryBudgetProcessTests(PristineProjectFixture pristine) : 
     {
         var result = await Run("explain", "--load", BigTrace(), "--json");
 
+        if (!PlatformMustEnforce)
+        {
+            var document = System.Text.Json.JsonDocument.Parse(result.Output.Length > 0 ? result.Output : result.Error);
+            AssertNotEnforcedNotice(document.RootElement.GetRawText(), "the JSON envelope");
+            return;
+        }
+        Assert.DoesNotContain(NotEnforcedNotice, result.Error + result.Output, StringComparison.Ordinal);
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused), result.ExitCode);
         var envelope = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
         Assert.Equal("cli.out-of-memory", envelope.Code);
