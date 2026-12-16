@@ -109,7 +109,8 @@ public static class MemoryBudget
         {
             GC.GetConfigurationVariables().TryGetValue("GCHeapHardLimit", out var applied);
             if (applied is null || Convert.ToUInt64(applied, CultureInfo.InvariantCulture) != (ulong)_ledger.LimitBytes)
-                _startupNotice = $"The runtime reports a heap limit of {applied ?? "none"} bytes after the budget was set to {_ledger.LimitBytes} bytes, so this system does not enforce the memory budget.";
+                _startupNotice = $"The runtime reports a heap limit of {applied ?? "none"} bytes after the budget was set to {_ledger.LimitBytes} bytes, so this system does not enforce the memory budget." +
+                    (_applyFailure is null ? string.Empty : " The runtime said: " + _applyFailure);
         }
         CurrentFlow.Value = new Flow(command);
         ObserveOutOfMemory();
@@ -252,8 +253,10 @@ public static class MemoryBudget
     {
         AppContext.SetData("GCHeapHardLimit", (ulong)bytes);
         try { GC.RefreshMemoryLimit(); return true; }
-        catch (InvalidOperationException) { return false; }
+        catch (InvalidOperationException exception) { _applyFailure = exception.Message; return false; }
     }
+
+    private static string? _applyFailure;
 
     private sealed class Restore : IDisposable
     {
