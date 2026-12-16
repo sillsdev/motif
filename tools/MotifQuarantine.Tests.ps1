@@ -39,6 +39,20 @@ public sealed class WholeClass { }
     $threw = $false
     try { Get-QuarantineTrait -Path $bad | Out-Null } catch { $threw = $_.Exception.Message -match 'must be the open issue' }
     Assert-True $threw 'A trait without # must be refused.'
+
+    # A trait that is not one literal must fail as "couldn't check", naming file and line.
+    $forms = [ordered]@{
+        constant      = 'Trait(Traits.Quarantine, "#5")'
+        concatenation = 'Trait("Quarantine", "#" + "5")'
+        'two on one'  = 'Trait("Quarantine", "#5"), Trait("Quarantine", "#6")'
+    }
+    foreach ($form in $forms.Keys) {
+        $odd = Join-Path $dir 'OddTests.cs'
+        [IO.File]::WriteAllText($odd, "public class O {`n    [$($forms[$form])]`n    [Fact] public void M() { }`n}")
+        $message = ''
+        try { Get-QuarantineTrait -Path $odd -RelativeTo $dir | Out-Null } catch { $message = $_.Exception.Message }
+        Assert-True ($message -match "COULDN'T CHECK OddTests\.cs:2 ") "A $form trait must name file and line: $message"
+    }
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
 
 # The digest, with a fake GitHub answer per issue.
@@ -52,6 +66,7 @@ $fake = {
         4 { throw 'gh api failed: could not resolve host' }
         5 { [pscustomobject]@{ Other = 'rate limited' } }
         6 { $null }
+        7 { [pscustomobject]@{ State = 'pullrequest' } }
     }
 }
 
@@ -75,10 +90,53 @@ foreach ($n in 5, 6) {
     Assert-True ($v.Failed -and $v.Unchecked.Count -eq 1 -and $v.Lines[0] -match "COULDN'T CHECK") "An incomplete answer for #$n must be reported as not checked."
 }
 
+$v = Test-QuarantineIssue -Trait @(New-Trait 'A.Pull' 7) -Lookup $fake
+Assert-True ($v.Failed -and $v.PullRequest.Count -eq 1 -and $v.Closed.Count -eq 0) 'A pull request must fail.'
+Assert-True ($v.Lines[0] -match 'pull request, not an issue') "Pull request line wrong: $($v.Lines[0])"
+
 $calls = [System.Collections.Generic.List[int]]::new()
 $counting = { param($Number) $calls.Add($Number); [pscustomobject]@{ State = 'closed' } }
 $v = Test-QuarantineIssue -Trait @(New-Trait 'A.One' 2; New-Trait 'A.Two' 2) -Lookup $counting
 Assert-True ($v.Failed -and $v.Closed.Count -eq 2 -and $v.Lines.Count -eq 2) 'Two tests on one closed issue must both be listed.'
 Assert-True ($calls.Count -eq 1) 'One issue must be asked about once.'
+
+# The script, with a fake gh on PATH answering from a body file and an exit code.
+$work = Join-Path ([IO.Path]::GetTempPath()) "quarantine-script-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory -Path (Join-Path $work 'bin'), (Join-Path $work 'tests') | Out-Null
+try {
+    [IO.File]::WriteAllText((Join-Path $work 'tests/T.cs'), "public class T {`n    [Trait(""Quarantine"", ""#42"")]`n    [Fact] public void M() { }`n}")
+    if ($IsWindows) {
+        [IO.File]::WriteAllText((Join-Path $work 'bin/gh.cmd'), "@echo off`r`ntype ""%FAKE_GH_BODY%""`r`nexit /b %FAKE_GH_EXIT%`r`n")
+    } else {
+        $fakeGh = Join-Path $work 'bin/gh'
+        [IO.File]::WriteAllText($fakeGh, "#!/bin/sh`ncat ""`$FAKE_GH_BODY""`nexit `$FAKE_GH_EXIT`n")
+        chmod +x $fakeGh
+    }
+    $bodyFile = Join-Path $work 'body.txt'
+    $cases = @(
+        @{ Name = 'open'; Body = '{"state":"open"}'; Exit = 0; Code = 0; Match = 'names an open issue' }
+        @{ Name = 'closed'; Body = '{"state":"closed"}'; Exit = 0; Code = 1; Match = 'T\.M \(.*T\.cs\) is quarantined on #42, which is closed' }
+        @{ Name = '404'; Body = 'gh: Not Found (HTTP 404)'; Exit = 1; Code = 1; Match = 'does not exist' }
+        @{ Name = '401'; Body = 'gh: Bad credentials (HTTP 401)'; Exit = 1; Code = 1; Match = "COULDN'T CHECK .*HTTP 401" }
+        @{ Name = 'no state'; Body = '{"message":"hello"}'; Exit = 0; Code = 1; Match = "COULDN'T CHECK" }
+        @{ Name = 'pull request'; Body = '{"state":"open","pull_request":{}}'; Exit = 0; Code = 1; Match = 'pull request, not an issue' }
+    )
+    foreach ($case in $cases) {
+        [IO.File]::WriteAllText($bodyFile, $case.Body)
+        $env:FAKE_GH_BODY = $bodyFile
+        $env:FAKE_GH_EXIT = [string]$case.Exit
+        $saved = $env:PATH
+        $env:PATH = (Join-Path $work 'bin') + [IO.Path]::PathSeparator + $saved
+        try {
+            $out = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'check-stale-quarantine.ps1') -Repo 'o/r' -TestsRoot (Join-Path $work 'tests') 2>&1 | Out-String
+            $code = $LASTEXITCODE
+        } finally { $env:PATH = $saved }
+        Assert-True ($code -eq $case.Code) "gh answer '$($case.Name)': exit $code, expected $($case.Code). $out"
+        Assert-True ($out -match $case.Match) "gh answer '$($case.Name)' printed: $out"
+    }
+} finally {
+    Remove-Item Env:FAKE_GH_BODY, Env:FAKE_GH_EXIT -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $work -Recurse -Force
+}
 
 Write-Host 'MotifQuarantine tests passed'
