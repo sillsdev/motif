@@ -47,7 +47,7 @@ public static class DuplicateEntryGuard
 {
     /// <summary>The names of the parts of an analysis beyond form, morph type, category and gloss, in the order <see cref="PendingEntry.Detail"/> holds them.</summary>
     public static readonly IReadOnlyList<string> DetailNames =
-        ["slots", "inflection class", "exception features", "inflection features", "inflection classes", "environments"];
+        ["slots", "inflection class", "exception features", "inflection features", "inflection classes", "environments", "kind"];
 
     private static readonly AsyncLocal<Scope?> Current = new();
 
@@ -98,6 +98,7 @@ public static class DuplicateEntryGuard
         Features(intent.Msa.InflFeats?.Select(choice => (choice.Feature.ToGuid(), choice.Value.ToGuid()))),
         Ids(intent.InflectionClasses?.Select(id => id.ToGuid())),
         Ids(intent.Environments?.Select(id => id.ToGuid())),
+        intent.Msa.Kind.ToString(),
     ];
 
     /// <summary>An entry about to be authored, in the form the duplicate test compares with later entries of one batch.</summary>
@@ -122,8 +123,18 @@ public static class DuplicateEntryGuard
                 IMoStemAllomorph stem => stem.PhoneEnvRC.Select(item => item.Guid),
                 _ => [],
             }),
+            KindOf(msa),
         ];
     }
+
+    private static string KindOf(IMoMorphSynAnalysis? msa) => msa switch
+    {
+        IMoStemMsa => nameof(LexicalEntryMsaKind.Stem),
+        IMoInflAffMsa => nameof(LexicalEntryMsaKind.Inflectional),
+        IMoDerivAffMsa => nameof(LexicalEntryMsaKind.Derivational),
+        IMoUnclassifiedAffixMsa => nameof(LexicalEntryMsaKind.Unclassified),
+        _ => "",
+    };
 
     private static string[] Differences(IReadOnlyList<string> existing, IReadOnlyList<string> authored) =>
         DetailNames.Where((_, at) => existing[at] != authored[at]).ToArray();
@@ -188,6 +199,7 @@ public static class DuplicateEntryGuard
         var specValue = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var formClasses = new Dictionary<string, List<Guid>>(StringComparer.Ordinal);
         var formEnvironments = new Dictionary<string, List<Guid>>(StringComparer.Ordinal);
+        var kinds = new Dictionary<string, string>(StringComparer.Ordinal);
         var entries = new HashSet<string>(StringComparer.Ordinal);
         void Add(Dictionary<string, List<Guid>> into, string key, string? member)
         {
@@ -242,7 +254,16 @@ public static class DuplicateEntryGuard
             {
                 if (operation.Kind is MoStemMsaPartOfSpeechOperationKinds.SetPartOfSpeech or MoInflAffMsaPartOfSpeechOperationKinds.SetPartOfSpeech
                     or MoUnclassifiedAffixMsaPartOfSpeechOperationKinds.SetPartOfSpeech or MoDerivAffMsaFromPartOfSpeechOperationKinds.SetFromPartOfSpeech)
+                {
                     categories[target] = (categoryId, categories.GetValueOrDefault(target).To);
+                    kinds[target] = operation.Kind switch
+                    {
+                        MoStemMsaPartOfSpeechOperationKinds.SetPartOfSpeech => nameof(LexicalEntryMsaKind.Stem),
+                        MoInflAffMsaPartOfSpeechOperationKinds.SetPartOfSpeech => nameof(LexicalEntryMsaKind.Inflectional),
+                        MoUnclassifiedAffixMsaPartOfSpeechOperationKinds.SetPartOfSpeech => nameof(LexicalEntryMsaKind.Unclassified),
+                        _ => nameof(LexicalEntryMsaKind.Derivational),
+                    };
+                }
                 else if (operation.Kind == MoDerivAffMsaToPartOfSpeechOperationKinds.SetToPartOfSpeech)
                     categories[target] = (categories.GetValueOrDefault(target).From ?? "", categoryId);
                 else if (operation.Kind == MoStemMsaInflectionClassOperationKinds.SetInflectionClass) classOf[target] = categoryId;
@@ -270,6 +291,7 @@ public static class DuplicateEntryGuard
                 Features(choices),
                 Ids(formClasses.GetValueOrDefault(formKey)),
                 Ids(formEnvironments.GetValueOrDefault(formKey)),
+                kinds.GetValueOrDefault(msaId) ?? "",
             ];
             found.Add(new PendingEntry(entryId.ToGuid(), form.Text, morphId.ToGuid(), fromId.ToGuid(), to, gloss, detail, origin));
         }

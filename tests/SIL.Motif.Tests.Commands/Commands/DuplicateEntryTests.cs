@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Commands;
+using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -157,6 +158,41 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
         Assert.Equal(ComposeAdvisoryCodes.NearDuplicateEntry, advisory.Code);
         Assert.Contains(origin, advisory.Message);
         Assert.Contains("differs in " + differs, advisory.Message);
+    }
+
+    private static string Affix(Grammar grammar, string kind) => JsonSerializer.Serialize(new
+    {
+        form = "na", formWs = grammar.Vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix).Value, gloss = "plural", analysisWs = "en",
+        msa = new { kind, category = grammar.Category },
+    });
+
+    [Fact]
+    public void AnUnclassifiedAffixIsNotARepeatOfAnInflectionalAffixWithNoSlots()
+    {
+        var grammar = NewGrammar();
+        NewDraft(grammar.Path, "a", "b", "c");
+        Assert.True(Compose(grammar.Path, "a", Affix(grammar, "inflectional")).Succeeded);
+
+        AssertNearMatch(Compose(grammar.Path, "b", Affix(grammar, "unclassified")), "Draft 'a'", "kind");
+        var same = Compose(grammar.Path, "c", Affix(grammar, "inflectional"));
+
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, same.Refusal!.Code);
+    }
+
+    [Fact]
+    public void ANearMatchAdvisoryReachesTheCliTextAndTheJsonAnAgentReads()
+    {
+        var grammar = NewGrammar();
+        NewDraft(grammar.Path, "a", "b");
+        Assert.True(Compose(grammar.Path, "a", Affix(grammar, "inflectional")).Succeeded);
+        var near = Compose(grammar.Path, "b", Affix(grammar, "unclassified"));
+
+        var text = ProposalCommandRenderer.Render(near, asJson: false).Output;
+        var json = ProposalCommandRenderer.Render(near, asJson: true).Output;
+
+        Assert.Contains("Advisory " + ComposeAdvisoryCodes.NearDuplicateEntry, text);
+        Assert.Contains("differs in kind", text);
+        Assert.Contains(ComposeAdvisoryCodes.NearDuplicateEntry, json);
     }
 
     [Fact]
