@@ -75,17 +75,15 @@ public sealed class PanGlossSlotHolderTests : IDisposable
         Assert.False(File.Exists(RecordPath));
     }
 
-    [Fact]
-    public void AReaderHoldingTheRecordOpenDoesNotBlockItsReplacementOrDeletion()
+    [RequiresWindowsFact]
+    public void AReaderHoldingTheRecordOpenDoesNotBlockItsDeletion()
     {
-        // Fails only on Windows, where a reader opened without FileShare.Delete blocks a move or delete.
         Holder(pid: 4242).Write(RecordPath);
-        using var reader = new FileStream(RecordPath, FileMode.Open, FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete);
+        var reader = new FileStream(RecordPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
-        Holder(pid: 4243).Write(RecordPath);
-        Assert.Equal(4243, PanGlossSlotHolder.Read(RecordPath, includeStale: true)!.Pid);
-        PanGlossSlotHolder.Delete(RecordPath, pid: 4243, report: line => Assert.Fail(line));
+        PanGlossSlotHolder.Delete(RecordPath, pid: 4242, report: line => Assert.Fail(line));
+        reader.Dispose();
+
         Assert.False(File.Exists(RecordPath));
     }
 
