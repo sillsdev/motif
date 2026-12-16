@@ -140,11 +140,12 @@ public sealed class ToolAndDetachedProcessTests
         {
             var log = Path.Combine(directory.FullName, "start.log");
             var report = Path.Combine(directory.FullName, "session");
-            var script = "echo out-first; echo err-first >&2; echo \"$$ $(ps -o pgid= -p $$)\" > '" + report + "'";
+            var script = "echo out-first; echo err-first >&2; echo \"$$ $(ps -o pgid= -p $$) $(echo /proc/$$/fd/* | wc -w)\" > '" + report + "'";
             Assert.Null(DetachedChild.Start(new ProcessSpec("/bin/sh", ["-c", script]) { Environment = ProcessEnvironment.Inherit }, log));
             Wait.UntilAsync(() => File.Exists(report) && File.ReadAllText(report).Contains('\n') && File.ReadAllText(log).Contains("err-first"), "The detached child ran").GetAwaiter().GetResult();
             var ids = File.ReadAllText(report).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             Assert.Equal(ids[0], ids[1]);
+            if (HostPlatform.IsLinux) Assert.Equal("3", ids[2]);
             Assert.NotEqual(RunPs("-o pgid= -p " + Environment.ProcessId), ids[1]);
             var text = File.ReadAllText(log);
             Assert.StartsWith("out-first", text);

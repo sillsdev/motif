@@ -167,11 +167,10 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
         }
     }
 
-    [Trait("Quarantine", "#576")]
     [Fact]
     public void ALaunchedRunnerDoesNotInheritALockTheCallerHolds()
     {
-        if (!HostPlatform.IsLinux)
+        if (HostPlatform.IsWindows)
             return;
         var directory = Path.Combine(Path.GetTempPath(), "motif-fd-leak-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
