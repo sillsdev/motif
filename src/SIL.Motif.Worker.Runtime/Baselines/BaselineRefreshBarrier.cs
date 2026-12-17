@@ -43,10 +43,14 @@ public sealed record BaselineRefreshResult(BaselineRefreshOutcome Outcome, strin
 public sealed class BaselineRefreshBarrier
 {
     private readonly Func<ProjectLocator, LcmCache> _open;
+    private readonly Action<LcmCache>? _release;
 
     /// <summary>Creates a barrier over the project-open seam that decides whether a refresh may run.</summary>
-    public BaselineRefreshBarrier(Func<ProjectLocator, LcmCache> open) =>
+    public BaselineRefreshBarrier(Func<ProjectLocator, LcmCache> open, Action<LcmCache>? release = null)
+    {
         _open = open ?? throw new ArgumentNullException(nameof(open));
+        _release = release;
+    }
 
     /// <summary>Runs one capture while holding the project, or declines because something else holds it.</summary>
     public async Task<BaselineRefreshResult> RefreshAsync(ProjectLocator project,
@@ -85,6 +89,7 @@ public sealed class BaselineRefreshBarrier
         finally
         {
             cache?.Dispose();
+            if (cache is not null) _release?.Invoke(cache);
         }
     }
 }

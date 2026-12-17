@@ -138,4 +138,17 @@ public sealed class PanGlossAssessorLowercasePassTests : IDisposable
         Assert.Equal("balay", pass.LowercaseOf("Balay"));
         Assert.Null(pass.LowercaseOf("balay"));
     }
+
+    [Fact]
+    public void ACopyMotifMadeOfAnOlderModelStillGivesItsCasingAndALiveOlderModelProjectDoesNot()
+    {
+        var copy = _pristine.CopyProjectFile();
+        OlderModelProject.Downgrade(copy);
+        var live = _pristine.CopyProjectFile();
+        var liveBytes = OlderModelProject.Downgrade(live);
+
+        Assert.Equal("balay", LowercasePass.ForOwnCopy(copy).LowercaseOf("Balay"));
+        Assert.Null(LowercasePass.ForProject(live).LowercaseOf("Balay"));
+        Assert.Equal(liveBytes, File.ReadAllBytes(live));
+    }
 }

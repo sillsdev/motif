@@ -74,7 +74,15 @@ public sealed class LowercasePass
     /// real failure in its own words, which a casing error here would only hide. The last project read is kept,
     /// keyed by path, size and write time, because Try a Word asks for every word it traces.
     /// </summary>
-    public static LowercasePass ForProject(string fwDataPath)
+    public static LowercasePass ForProject(string fwDataPath) => Open(fwDataPath, ownCopy: false);
+
+    /// <summary>
+    /// As <see cref="ForProject"/>, for a copy Motif made (a stored Baseline, a Trial's source), which may carry an older
+    /// model and is upgraded in place like any scratch.
+    /// </summary>
+    public static LowercasePass ForOwnCopy(string fwDataPath) => Open(fwDataPath, ownCopy: true);
+
+    private static LowercasePass Open(string fwDataPath, bool ownCopy)
     {
         ArgumentException.ThrowIfNullOrEmpty(fwDataPath);
         var info = new FileInfo(fwDataPath);
@@ -85,7 +93,8 @@ public sealed class LowercasePass
         LowercasePass pass;
         try
         {
-            using var cache = new FwDataProjectLoader().LoadLiveReadCache(fwDataPath);
+            var loader = new FwDataProjectLoader();
+            using var cache = ownCopy ? loader.LoadScratchCache(fwDataPath) : loader.LoadLiveReadCache(fwDataPath);
             pass = new LowercasePass(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -102,6 +111,10 @@ public sealed class LowercasePass
     /// </summary>
     public static LowercasePass ForProjectIfNeeded(string fwDataPath, IEnumerable<string> words) =>
         words.Any(MayChange) ? ForProject(fwDataPath) : None;
+
+    /// <summary>As <see cref="ForProjectIfNeeded"/>, for a copy Motif made.</summary>
+    public static LowercasePass ForOwnCopyIfNeeded(string fwDataPath, IEnumerable<string> words) =>
+        words.Any(MayChange) ? ForOwnCopy(fwDataPath) : None;
 
     private static bool MayChange(string word) => word.Any(ch => ch >= 0x80 || char.IsAsciiLetterUpper(ch));
 

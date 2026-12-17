@@ -214,7 +214,7 @@ public static class ProjectCreateCommand
     }
 
     // Contents go under the lease and the folder only if empty, so a create that raced in keeps its project.
-    private static void RemoveCreatedFolder(string projectFolder, ProjectApplyLease lease)
+    internal static void RemoveCreatedFolder(string projectFolder, ProjectApplyLease lease, Action? afterLeaseReleased = null)
     {
         try
         {
@@ -230,6 +230,7 @@ public static class ProjectCreateCommand
             // The refusal still names the folder, so a leftover one is visible rather than silent.
         }
         lease.Dispose();
+        afterLeaseReleased?.Invoke();
         try
         {
             foreach (var file in Directory.EnumerateFiles(projectFolder).Where(file => ProjectApplyLease.IsLeaseFile(Path.GetFileName(file))).ToArray())

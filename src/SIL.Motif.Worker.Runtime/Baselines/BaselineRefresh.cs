@@ -45,6 +45,7 @@ public sealed class BaselineRefresh
     private readonly string _root;
     private readonly TimeProvider _clock;
     private readonly ConditionalWeakTable<LcmCache, ProgressSidecarIdentity> _loadedSidecars = new();
+    private readonly ConditionalWeakTable<LcmCache, string> _copyDirectories = new();
 
     /// <summary>Creates a refresh that publishes into one runner-owned Baseline root.</summary>
     internal BaselineRefresh(BaselineRepository baselines, string root, TimeProvider? clock = null)
@@ -56,12 +57,40 @@ public sealed class BaselineRefresh
         _clock = clock ?? TimeProvider.System;
     }
 
+    // A copy, so an older-model project is captured without its file being rewritten.
     internal LcmCache LoadProject(ProjectLocator project)
     {
         var sidecars = ProgressSourceIdentity.CaptureSidecars(project.FullFwDataPath);
-        var cache = new FwDataProjectLoader().LoadCache(project.FullFwDataPath);
-        if (sidecars?.Current(project.FullFwDataPath) == true) _loadedSidecars.Add(cache, sidecars);
-        return cache;
+        var staging = Path.Combine(_root, "captures");
+        Directory.CreateDirectory(staging);
+        var copyDirectory = Path.Combine(staging, Guid.NewGuid().ToString("N"));
+        try
+        {
+            var copy = new SavedProjectFileCopier()
+                .CopyAsync(project.FullFwDataPath, copyDirectory, CancellationToken.None).GetAwaiter().GetResult();
+            var cache = new FwDataProjectLoader().LoadScratchCache(copy.FwDataPath);
+            _copyDirectories.Add(cache, copyDirectory);
+            if (sidecars?.Current(project.FullFwDataPath) == true) _loadedSidecars.Add(cache, sidecars);
+            return cache;
+        }
+        catch
+        {
+            DeleteQuietly(copyDirectory);
+            throw;
+        }
+    }
+
+    // Called after the cache from LoadProject is disposed, so the copy's files can go.
+    internal void Release(LcmCache cache)
+    {
+        if (_copyDirectories.TryGetValue(cache, out var directory)) DeleteQuietly(directory);
+    }
+
+    private static void DeleteQuietly(string directory)
+    {
+        try { Directory.Delete(directory, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>Captures the open project and publishes the result, returning what was published.</summary>

@@ -152,4 +152,45 @@ public sealed class ProjectCreateCommandTests : IDisposable
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
+
+    [Fact]
+    public void ACleanUpKeepsTheFolderAndFilesOfASecondCreateThatArrivesAfterTheLeaseIsReleased()
+    {
+        var folder = Path.Combine(_root, "Raced");
+        Directory.CreateDirectory(folder);
+        var fwData = Path.Combine(folder, "Raced.fwdata");
+        File.WriteAllText(Path.Combine(folder, "partial.tmp"), "first create's leftover");
+        var lease = ProjectApplyLease.TryAcquire(fwData)!;
+        var second = Path.Combine(folder, "Second.fwdata");
+
+        ProjectCreateCommand.RemoveCreatedFolder(folder, lease, () => File.WriteAllText(second, "second create's project"));
+
+        Assert.False(File.Exists(Path.Combine(folder, "partial.tmp")));
+        Assert.Equal("second create's project", File.ReadAllText(second));
+    }
+
+    [Fact]
+    public void ACleanUpOfAnEmptyFolderRemovesItAndTheLeaseFiles()
+    {
+        var folder = Path.Combine(_root, "Failed");
+        Directory.CreateDirectory(folder);
+        var lease = ProjectApplyLease.TryAcquire(Path.Combine(folder, "Failed.fwdata"))!;
+
+        ProjectCreateCommand.RemoveCreatedFolder(folder, lease);
+
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public async Task TwoCreatesOfOneNameAtOnceLeaveExactlyOneWorkingProject()
+    {
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
+            Task.Run(() => ProjectCreateCommand.Create(new ProjectCreateRequest(_root, "Twice", "swh")))));
+
+        Assert.Equal(1, outcomes.Count(outcome => outcome.Succeeded));
+        Assert.All(outcomes.Where(outcome => !outcome.Succeeded),
+            outcome => Assert.Contains(outcome.Refusal!.Code, new[] { "project-create.exists", "apply.in-progress" }));
+        using var cache = new FwDataProjectLoader().LoadScratchCache(Path.Combine(_root, "Twice", "Twice.fwdata"));
+        Assert.Equal("swh", cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.LanguageTag);
+    }
 }

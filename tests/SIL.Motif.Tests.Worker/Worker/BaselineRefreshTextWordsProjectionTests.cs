@@ -99,6 +99,26 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
         Assert.False(result.Value!.Freshness.JudgementsCurrent);
     }
 
+    [Fact]
+    public async Task RefreshOfAnOlderModelProjectPublishesABaselineAndLeavesTheProjectFileAlone()
+    {
+        var initial = _pristine.NewScratch();
+        SeededProject.SeedText(initial, _pristine.Seed);
+        new FwDataProjectLoader().SavePrivate(initial);
+        var (project, database) = Open(initial);
+        initial.Dispose();
+        using var owned = database;
+        var before = OlderModelProject.Downgrade(project.FullFwDataPath);
+        var refresh = new BaselineRefresh(new BaselineRepository(database), Path.Combine(_root, "managed-older"));
+
+        var result = await new BaselineRefreshBarrier(refresh.LoadProject, refresh.Release).RefreshAsync(project,
+            (cache, token) => refresh.RefreshAsync(cache, project, token), CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal(before, File.ReadAllBytes(project.FullFwDataPath));
+        Assert.Empty(Directory.GetDirectories(Path.Combine(_root, "managed-older", "captures")));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
