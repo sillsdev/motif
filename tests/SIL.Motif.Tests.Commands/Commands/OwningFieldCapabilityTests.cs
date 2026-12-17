@@ -347,7 +347,7 @@ public sealed class OwningFieldCapabilityTests(PristineProjectFixture pristine)
         _ => throw new InvalidOperationException($"Add an owning-field test fixture for {name}."),
     };
 
-    internal static ICmObject Attach(LcmCache cache, ICmObject owner, string field, string childClass) =>
+    private static ICmObject Attach(LcmCache cache, ICmObject owner, string field, string childClass) =>
         Attach(cache, owner, cache.MetaDataCacheAccessor.GetFieldId(owner.ClassName, field, true), childClass);
 
     private static ICmObject Attach(LcmCache cache, ICmObject owner, int flid, string childClass)

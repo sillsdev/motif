@@ -106,6 +106,15 @@ internal static class TestHygiene
     private const string FactoryGuidArg =
         @"(?:(?:[^(),;]|\([^()]*\))*,\s*)*(?:[\w.\[\]]*\.ToGuid\(\)|[\w.]*(?:Guid|guid|[a-z]Id|\.Id)\b|id\b|[\w.]*(?:Derived|Minted|Staged\w+)\((?:[^()]|\([^()]*\))*\))\s*[,)]";
 
+    private const string FactoryAcquisitionReason =
+        "a factory held in a variable, field, parameter or nullable, passed as an argument or method group, or acquired outside GetInstance<IxFactory>().Create(guid, ...) hides Create calls from this ban (#1808, #1810, #1817)";
+
+    private static readonly Regex FactoryGetInstanceAtEol = new(
+        @"GetInstance<" + LcmFactoryType + @">\(\)\s*$");
+
+    private static readonly Regex FactoryCreateChainStart = new(
+        @"^\s*[!?]?\.Create(?:Unowned)?\(");
+
     private const string SleepFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Store/|src/SIL.Motif.Host/LcmUtils/|src/SIL.Motif.Worker.Runtime/Jobs/|src/SIL.Motif.Worker.Runtime/Scheduling/";
 
@@ -158,8 +167,10 @@ internal static class TestHygiene
             "a list made without a guid gets a random one at Trial and another at Apply, so parity fails; pass the guid staged in the payload (CreateIdentity.StagedListGuid) (#1793)", "src/"),
         ("~(?:GetInstance<" + LcmFactoryType + ">\\(\\)\\s*|^\\s*)[!?]?\\.Create\\((?!" + FactoryGuidArg + ")",
             "a factory Create that is not given a guid makes the object with a random one at Trial and another at Apply, so parity fails; pass a guid staged in the payload, the entity id, or CreateIdentity.Derived (#1802, #1808, #1810)", "src/"),
-        ("~\\.GetService\\s*(?:<[^>]*>|\\([^)]*\\))|(?<!Normalizer2)\\.GetInstance\\s*\\([^)]*\\)|ServiceLocator\\s*[!?]?\\.\\w*Factory\\b|(?<!GetInstance<)\\b" + LcmFactoryType + "|GetInstance<" + LcmFactoryType + ">\\(\\)(?:\\s*[!?]?\\.Create(?:Unowned)?\\b(?!\\s*\\()|(?!\\s*(?:[!?]?\\.Create(?:Unowned)?\\(|//|$)))|(?:(?:\\b[a-z_]\\w*|\\))\\s*|^\\s*)[!?]?\\.Create(?:Unowned)?\\b(?!\\s*\\()",
-            "a factory held in a variable, field, parameter or nullable, passed as an argument or method group, or acquired outside GetInstance<IxFactory>().Create(guid, ...) hides Create calls from this ban (#1808, #1810)", "src/"),
+        ("~\\.GetService\\s*(?:<[^>]*>|\\([^)]*\\))|\\.GetRequiredService\\s*\\(|(?<!Normalizer2)\\.GetInstance\\s*\\([^)]*\\)|ServiceLocator\\s*[!?]?\\.\\w*Factory\\b|(?<!GetInstance<)\\b" + LcmFactoryType + "|GetInstance<" + LcmFactoryType + ">\\(\\)(?:\\s*[!?]?\\.Create(?:Unowned)?\\b(?!\\s*\\()|(?!\\s*(?:[!?]?\\.Create(?:Unowned)?\\(|//|$)))|(?:(?:\\b[a-z_]\\w*|\\))\\s*|^\\s*)[!?]?\\.Create(?:Unowned)?\\b(?!\\s*\\()",
+            FactoryAcquisitionReason, "src/"),
+        (".MakeNewObject(",
+            "a raw MakeNewObject call mints a random guid and bypasses GetInstance<IxFactory>().Create(guid, ...), breaking Trial-to-Apply parity (#1817)", "src/"),
         ("MotifSettings.Push(",
             "Push is the tests' scoped setter (internal to Contract, visible to the test projects); product code reads settings and an in-process caller layers an environment with AmbientEnvironment.Push", "src/"),
         ("Path.GetTempPath",
@@ -727,6 +738,20 @@ internal static class TestHygiene
                 {
                     if (at >= comment || InsideString(line, at)) continue;
                     yield return new(path, number, "banned-symbol", $"{token.TrimStart('~')} is banned: {reason}");
+                }
+            }
+
+            if (InScope(path, "src/"))
+            {
+                var comment = CommentStart(line);
+                if (FactoryGetInstanceAtEol.Match(line[..comment]) is { Success: true } eolFactory && !InsideString(line, eolFactory.Index))
+                {
+                    var next = index + 1;
+                    while (next < lines.Count && (lines[next].Trim().Length == 0 || lines[next].TrimStart().StartsWith("//", StringComparison.Ordinal)))
+                        next++;
+                    if (next >= lines.Count || !FactoryCreateChainStart.IsMatch(lines[next]))
+                        yield return new(path, number, "banned-symbol",
+                            $"GetInstance<IxFactory>() is banned: {FactoryAcquisitionReason}");
                 }
             }
 

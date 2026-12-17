@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
@@ -292,10 +293,9 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 expected = Array.Empty<object>(),
             })]);
 
-    private static Guid SeedScriptureSourceAndAnalysis(LcmCache cache, out Guid analysisGuid, bool withOtherApproval)
+    private static Guid SeedScriptureSourceAndAnalysis(LcmCache cache, bool withOtherApproval)
     {
         var sourceId = CanonicalId.Mint();
-        Guid analysis = Guid.Empty;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             OperationHandlerRegistry.Resolve(ScriptureSourceOperationKinds.Create, "seed").ApplyAndCaptureEffect(cache,
@@ -312,7 +312,7 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 .Create(TsStringUtils.MakeString("kala", cache.DefaultVernWs));
             var created = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
             word.AnalysesOC.Add(created);
-            analysis = created.Guid;
+            var analysis = created.Guid;
             if (withOtherApproval)
             {
                 OperationHandlerRegistry.Resolve(ScriptureApprovalOperationKinds.Approve, "seed").ApplyAndCaptureEffect(cache,
@@ -327,13 +327,12 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                     }), []);
             }
         });
-        analysisGuid = analysis;
         return sourceId.ToGuid();
     }
 
     private static Sample ScriptureApprovalSample(bool clear) => new(
         clear ? ScriptureApprovalOperationKinds.Clear : ScriptureApprovalOperationKinds.Approve,
-        cache => SeedScriptureSourceAndAnalysis(cache, out _, withOtherApproval: clear),
+        cache => SeedScriptureSourceAndAnalysis(cache, withOtherApproval: clear),
         (cache, sourceGuid) =>
         {
             var installation = Guid.NewGuid().ToString("D");
@@ -357,6 +356,34 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 word = "kala",
             })];
         });
+
+    private static Sample TextParagraphsSample(bool custom) => new(
+        TextParagraphsOperationKinds.Set,
+        cache => custom
+            ? InUnitOfWork(cache, () =>
+            {
+                var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+                metadata.AddCustomField("LexEntry", "ZedText", CellarPropertyType.OwningAtomic,
+                    metadata.GetClassId("StText"), string.Empty, 0, Guid.Empty);
+                return CreateEntry(cache, form: "kala").Guid;
+            })
+            : NoSeed(cache),
+        (cache, targetGuid) =>
+        [
+            Op(TextParagraphsOperationKinds.Set,
+                custom ? CanonicalId.FromGuid(targetGuid) : Id(cache.LangProject.LexDbOA),
+                after: new
+                {
+                    field = custom ? "custom:LexEntry.ZedText" : "LexDb.Introduction",
+                    order = new string?[] { null },
+                    removed = Array.Empty<string>(),
+                    changed = new[]
+                    {
+                        new { index = 0, key = (string?)null, runs = new[] { new { text = "hello", ws = AnalWs(cache) } } },
+                    },
+                    expected = new { },
+                }),
+        ]);
 
     private static Sample GuidePatternCreateSample() => new(
         GuidePatternOperationKinds.Create,
@@ -408,6 +435,8 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
         OperationRegistryBootstrap.Initialize();
         var samples = new Dictionary<string, Sample>(StringComparer.Ordinal);
 
+        void Add(string name, Sample sample) => samples.Add(name, sample);
+
         // Generic owning creates come from the generator's declared FieldWriteCapability metadata.
         foreach (var kind in OperationHandlerRegistry.RegisteredKinds.Order(StringComparer.Ordinal))
         {
@@ -416,13 +445,11 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
             if (write is null) continue;
             var children = write.ChildClasses.Order(StringComparer.Ordinal).ToArray();
             if (children.Length == 1)
-                samples[kind] = GeneratedOwningCreateSample(kind, write, children[0]);
+                Add(kind, GeneratedOwningCreateSample(kind, write, children[0]));
             else
                 foreach (var child in children)
-                    samples[$"{kind} ({child})"] = GeneratedOwningCreateSample(kind, write, child);
+                    Add($"{kind} ({child})", GeneratedOwningCreateSample(kind, write, child));
         }
-
-        void Add(string name, Sample sample) => samples[name] = sample;
 
         Add(GuideSourceOperationKinds.Create, new(GuideSourceOperationKinds.Create, NoSeed, (cache, _) =>
             [Listing(GuideSourceOperationKinds.Create, new()
@@ -519,18 +546,8 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
         Add(MoStemMsaMsFeaturesOperationKinds.CreateMsFeatures,
             SimpleOwnerCreateSample(MoStemMsaMsFeaturesOperationKinds.CreateMsFeatures, "MoStemMsa"));
         Add(EditTextNotesOperationKinds.Set, SegmentNotesSample());
-        Add(TextParagraphsOperationKinds.Set, new(TextParagraphsOperationKinds.Set, NoSeed, (cache, _) =>
-            [Op(TextParagraphsOperationKinds.Set, Id(cache.LangProject.LexDbOA), after: new
-            {
-                field = "LexDb.Introduction",
-                order = new string?[] { null },
-                removed = Array.Empty<string>(),
-                changed = new[]
-                {
-                    new { index = 0, key = (string?)null, runs = new[] { new { text = "hello", ws = AnalWs(cache) } } },
-                },
-                expected = new { },
-            })]));
+        Add(TextParagraphsOperationKinds.Set + " stock", TextParagraphsSample(custom: false));
+        Add(TextParagraphsOperationKinds.Set + " custom", TextParagraphsSample(custom: true));
         Add(ScriptureApprovalOperationKinds.Approve, ScriptureApprovalSample(clear: false));
         Add(ScriptureApprovalOperationKinds.Clear, ScriptureApprovalSample(clear: true));
         Add(WfiAnalysisAgentEvaluationOperationKinds.Add, new(WfiAnalysisAgentEvaluationOperationKinds.Add,
@@ -640,8 +657,8 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 });
 
             var differing = BaselineSemanticDigest.DifferingObjects(copies[0], copies[1], 20);
-            Assert.Equal(BaselineSemanticDigest.Compute(copies[0]), BaselineSemanticDigest.Compute(copies[1]));
             Assert.Empty(differing);
+            Assert.Equal(BaselineSemanticDigest.Compute(copies[0]), BaselineSemanticDigest.Compute(copies[1]));
         }
         finally
         {
