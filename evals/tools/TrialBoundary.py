@@ -57,7 +57,7 @@ def environment():
         "MOTIF_WORKER_ROOT": "/session/state/work",
         "MOTIF_RUNNER_NAMESPACE": "session-" + os.urandom(16).hex(),
         "MOTIF_WRITING_SYSTEM_REPOSITORY_PATH": "/session/state/writing-systems",
-        "MOTIF_TEST_SLDR_CACHE_PATH": "/session/state/sldr",
+        "MOTIF_USER_DATA_HOME": "/session/state/data",
         "MOTIF_DEVELOPER_COMMANDS": "1",
         "MOTIF_RUNNER_IDLE_SECONDS": "2", "MOTIF_PANGLOSS_EXE": "/opt/product/pangloss",
     }
@@ -523,7 +523,7 @@ def run(config):
         decoy.write_text(nonce)
         protected.append(str(decoy))
         session = Path(config["session"])
-        for directory in ("output", "state/home", "state/work", "state/writing-systems", "state/sldr"):
+        for directory in ("output", "state/home", "state/work", "state/writing-systems"):
             (session / directory).mkdir(parents=True, exist_ok=True)
         initial = hashes(session / "project")
         input_hashes = {source: hashes(source, allow_links=True) for source, _ in config["mounts"] if Path(source).is_dir()}

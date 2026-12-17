@@ -72,7 +72,7 @@ public static class BaselineCaptureCommand
     internal static CommandOutcome<BaselineCaptureResponse> CaptureWithin(MotifDatabase database, ProjectLocator project,
         BaselineCaptureRequest request, string managedRoot, TimeProvider timeProvider)
     {
-        var staging = Path.Combine(managedRoot, "captures");
+        var staging = MotifDataPaths.Captures(managedRoot);
         Directory.CreateDirectory(staging);
         var captureDirectory = Path.Combine(staging, Guid.NewGuid().ToString("N"));
         var bundlePath = captureDirectory + ".zip";
@@ -193,7 +193,7 @@ public static class BaselineCaptureCommand
             ? null
             : new KnownProjectRegistrationFailure(
                 "The capture succeeded and was published, but machine-store registration failed for '" +
-                Path.Combine(Path.GetFullPath(managedRoot), "motif.db") + "': " + failure.Message);
+                MotifDataPaths.MachineDatabase(Path.GetFullPath(managedRoot)) + "': " + failure.Message);
     }
 
     private static void DeleteDirectory(string path)

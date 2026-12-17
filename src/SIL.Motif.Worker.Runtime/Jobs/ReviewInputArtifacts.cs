@@ -85,7 +85,7 @@ public static class ReviewInputArtifacts
     /// <summary>The files a sweep removes: review inputs, ledgers and Before files no retained report or Trial Job still needs.</summary>
     internal static IReadOnlyList<string> Unretained(SqliteConnection connection, SqliteTransaction? transaction, string databasePath)
     {
-        var directory = Path.GetFullPath(databasePath) + ".review-inputs";
+        var directory = MotifDataPaths.ReviewInputs(databasePath);
         if (Directory.Exists(directory) && (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return [];
         var doomed = new List<string>();
         var retained = new HashSet<string>(StringComparer.Ordinal);
@@ -147,8 +147,8 @@ public static class ReviewInputArtifacts
                 }
             }
         }
-        doomed.AddRange(UnretainedSidecars(Path.GetFullPath(databasePath) + ".review-before", before));
-        doomed.AddRange(UnretainedSidecars(Path.GetFullPath(databasePath) + ".review-evidence", ledgers));
+        doomed.AddRange(UnretainedSidecars(MotifDataPaths.ReviewBefore(databasePath), before));
+        doomed.AddRange(UnretainedSidecars(MotifDataPaths.ReviewEvidence(databasePath), ledgers));
         if (!Directory.Exists(directory)) return doomed;
         foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
         {
@@ -181,7 +181,7 @@ public static class ReviewInputArtifacts
         ArgumentNullException.ThrowIfNull(artifact);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(artifact, MotifJson.CreateOptions());
         var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        var directory = Path.GetFullPath(database.FullPath) + ".review-inputs";
+        var directory = MotifDataPaths.ReviewInputs(database.FullPath);
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, digest + ".json");
         if (!File.Exists(path))
@@ -207,7 +207,7 @@ public static class ReviewInputArtifacts
         ArgumentNullException.ThrowIfNull(reference);
         if (reference.Sha256.Length != 64 || reference.Sha256.Any(c => !Uri.IsHexDigit(c)))
             throw new InvalidOperationException("The review input reference is invalid.");
-        var path = Path.Combine(Path.GetFullPath(database.FullPath) + ".review-inputs", reference.Sha256 + ".json");
+        var path = Path.Combine(MotifDataPaths.ReviewInputs(database.FullPath), reference.Sha256 + ".json");
         var bytes = File.ReadAllBytes(path);
         if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), reference.Sha256, StringComparison.Ordinal))
             throw new InvalidOperationException("The review input artifact no longer matches its digest.");

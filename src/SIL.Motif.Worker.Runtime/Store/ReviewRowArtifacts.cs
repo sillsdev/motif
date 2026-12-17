@@ -92,5 +92,5 @@ internal static class ReviewRowArtifacts
     }
 
     private static string DirectoryFor(MotifDatabase database, string reportId) => Path.Combine(
-        database.FullPath + ".review-readings", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(reportId))));
+        MotifDataPaths.ReviewReadings(database.FullPath), Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(reportId))));
 }

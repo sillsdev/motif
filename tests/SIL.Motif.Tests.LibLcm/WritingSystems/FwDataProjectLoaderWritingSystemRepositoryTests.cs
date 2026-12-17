@@ -66,7 +66,7 @@ public sealed class FwDataProjectLoaderWritingSystemRepositoryTests
         FwDataProjectLoader.Init();
 
         Assert.Equal(
-            Path.GetFullPath(Environment.GetEnvironmentVariable(MotifSettings.TestSldrCachePath)!),
+            Path.GetFullPath(MotifDataPaths.SldrCacheIn(Environment.GetEnvironmentVariable(MotifSettings.UserDataHome)!)),
             Sldr.SldrCachePath);
         Assert.Equal(Path.GetFullPath(ProcessWritingSystemRepository.SldrCachePath), Sldr.SldrCachePath);
     }

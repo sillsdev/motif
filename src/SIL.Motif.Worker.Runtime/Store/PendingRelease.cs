@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.Worker.Store;
 
 /// <summary>
@@ -14,7 +16,7 @@ public sealed record PendingReleaseWork(bool Rows, IReadOnlyList<string> Baselin
 /// <summary>Reads and writes the per-project pending-release markers under the worker root.</summary>
 public static class PendingRelease
 {
-    private const string FolderName = "pending-release";
+    private const string FolderName = MotifDataPaths.PendingReleaseFolder;
 
     private static string Folder(string root) => Path.Combine(Path.GetFullPath(root), FolderName);
 

@@ -49,9 +49,7 @@ public static class PanGlossInvocationStore
     public static string Directory()
     {
         if (Relocated.Value is { } relocated) return relocated;
-        var root = MotifSettings.Text(MotifSettings.WorkerRoot) is { Length: > 0 } worker
-            ? worker : Path.Combine(UserDataHome.Path, "SIL", "Motif");
-        return Path.Combine(Path.GetFullPath(root), "pangloss-invocations");
+        return MotifDataPaths.PanGlossInvocations(Path.GetFullPath(MotifDataPaths.ResolveWorkerRoot()));
     }
 
     /// <summary>Files every run made from this async flow under <paramref name="scope"/> until the returned handle is disposed.</summary>

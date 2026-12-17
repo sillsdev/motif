@@ -742,7 +742,7 @@ internal sealed record ParseIndexAt(RealizesParseIndex Index, bool Built, double
 internal static class RealizesParseIndexCache
 {
     /// <summary>Where the indexes are kept.</summary>
-    public static string DefaultRoot => Path.Combine(UserDataHome.Path, "SIL", "Motif", "cache", "realizes-parse-index");
+    public static string DefaultRoot => MotifDataPaths.RealizesParseIndexCache;
 
     /// <summary>The file name for one grammar digest, word list and parser identity.</summary>
     public static string KeyFor(string grammarDigest, IEnumerable<string> words, string parserIdentity)

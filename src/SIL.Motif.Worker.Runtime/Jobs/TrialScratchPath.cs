@@ -9,9 +9,7 @@ namespace SIL.Motif.Worker.Jobs;
 public static class TrialScratchPath
 {
     /// <summary>Returns the root directory that holds private Trial copies.</summary>
-    public static string Root => MotifSettings.Text(MotifSettings.TrialScratchRoot) is { Length: > 0 } relocated
-        ? relocated
-        : MachineScope.Scratch("SIL.Motif.Trial");
+    public static string Root => MotifDataPaths.TrialScratchRoot;
 
     /// <summary>Returns the per-job scratch directory under the system temporary folder.</summary>
     public static string ForJob(string jobId)

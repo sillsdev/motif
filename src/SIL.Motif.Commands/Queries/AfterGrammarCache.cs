@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Commands.Queries;
 
@@ -18,7 +19,7 @@ namespace SIL.Motif.Commands.Queries;
 internal sealed class AfterGrammarCache
 {
     /// <summary>Folder under the managed root that holds the entries.</summary>
-    internal const string FolderName = "after-grammars";
+    internal const string FolderName = MotifDataPaths.AfterGrammarsFolder;
 
     /// <summary>
     /// The default byte cap: a large grammar (sme, about 106 MB) fits nine times, so the entry cap is what binds there,
@@ -53,7 +54,7 @@ internal sealed class AfterGrammarCache
     {
         for (var directory = new DirectoryInfo(Path.GetFullPath(baselineRootDirectory)); directory is not null;
              directory = directory.Parent)
-            if (directory.Name == "baselines" && directory.Parent is { } managed)
+            if (directory.Name == MotifDataPaths.BaselinesFolder && directory.Parent is { } managed)
                 return new AfterGrammarCache(Path.Combine(managed.FullName, FolderName), maxBytes, maxEntries, clock);
         return null;
     }

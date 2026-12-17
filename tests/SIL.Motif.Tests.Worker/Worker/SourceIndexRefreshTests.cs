@@ -35,10 +35,7 @@ public sealed class SourceIndexRefreshTests : IDisposable
         File.WriteAllText(project.FullFwDataPath, "identity input");
         _database = MotifDatabase.OpenOwned(Path.Combine(_root, "project.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
-        _environment = AmbientEnvironment.Push(new Dictionary<string, string?>
-        {
-            [ScriptureLocalStore.PathEnvironmentVariable] = Path.Combine(_root, "scripture-local.json"),
-        });
+        _environment = MotifSettings.Push((MotifSettings.UserDataHome, _root));
         ScriptureLocalStore.ForInstallation().SetSourcePath(ProjectWorkspaceKey.Compute(project), _entry.Id, _source.Folder);
     }
 
@@ -759,10 +756,7 @@ public sealed class SourceIndexRunTests(PristineProjectFixture pristine) : IDisp
         Assert.Single(new JobRepository(database).ListActive());
     }
 
-    private IDisposable LocalEnvironment() => AmbientEnvironment.Push(new Dictionary<string, string?>
-    {
-        [ScriptureLocalStore.PathEnvironmentVariable] = Path.Combine(_root, "scripture-local.json"),
-    });
+    private IDisposable LocalEnvironment() => MotifSettings.Push((MotifSettings.UserDataHome, _root));
 
     private MotifDatabase CreateProject(params SeededSourceList.Item[] sources)
     {

@@ -1,5 +1,7 @@
 using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.Utils;
+using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
@@ -25,22 +27,19 @@ namespace SIL.Motif.Tests.TestFixtures;
 internal static class ProcessWritingSystemRepository
 {
     internal const string RepositoryPathVariable = "MOTIF_WRITING_SYSTEM_REPOSITORY_PATH";
-    internal const string DefaultProposalChecksPathVariable = "MOTIF_TEST_DEFAULT_PROPOSAL_CHECKS_PATH";
 
     /// <summary>The directory this process's repository lives in.</summary>
     internal static string BasePath { get; } = Path.Combine(
         Path.GetTempPath(), "SIL.Motif.Tests.WritingSystems", Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>The per-user data home this test process and its children inherit.</summary>
+    internal static string UserDataHome { get; } = Path.Combine(BasePath, "UserData");
 
-    internal static string DefaultProposalChecksPath { get; } =
-        Path.Combine(BasePath, "Preferences", "default-proposal-checks.json");
-
-    /// <summary>The repository LibLCM will hand the next cache it opens.</summary>
     /// <summary>
     /// This process's private, empty SLDR cache, so a writing system it creates is the same on every machine.
     /// Deleted with <see cref="BasePath"/>, beside the repository's own versioned directory.
     /// </summary>
-    internal static string SldrCachePath { get; } = Path.Combine(BasePath, "SldrCache");
+    internal static string SldrCachePath { get; } = MotifDataPaths.SldrCacheIn(UserDataHome);
 
     internal static object? Current => SingletonsContainer.Item(
         typeof(CoreGlobalWritingSystemRepository).FullName!);
@@ -78,6 +77,6 @@ internal static class ProcessWritingSystemRepository
     internal static void Install()
     {
         Environment.SetEnvironmentVariable(RepositoryPathVariable, BasePath);
-        Environment.SetEnvironmentVariable(DefaultProposalChecksPathVariable, DefaultProposalChecksPath);
+        Environment.SetEnvironmentVariable(MotifSettings.UserDataHome, UserDataHome);
     }
 }

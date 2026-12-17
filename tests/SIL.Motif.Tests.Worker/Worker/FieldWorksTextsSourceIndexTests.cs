@@ -334,10 +334,7 @@ public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture prist
     {
         _database?.Dispose();
         Directory.CreateDirectory(_root);
-        _environment ??= AmbientEnvironment.Push(new Dictionary<string, string?>
-        {
-            [ScriptureLocalStore.PathEnvironmentVariable] = Path.Combine(_root, "scripture-local.json"),
-        });
+        _environment ??= MotifSettings.Push((MotifSettings.UserDataHome, _root));
         var path = cache.ProjectId.Path;
         var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
         _database = MotifDatabase.OpenOwned(Path.Combine(_root, "project.motif.db"), project,

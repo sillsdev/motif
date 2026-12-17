@@ -11,7 +11,7 @@ namespace SIL.Motif.Host.Store;
 /// </remarks>
 public sealed class MachineDatabase : IDisposable
 {
-    private const string DatabaseName = "motif.db";
+    private const string DatabaseName = MotifDataPaths.MachineDatabaseFileName;
 
     private readonly MotifSqliteStore _store;
 

@@ -122,7 +122,7 @@ public sealed record RunnerOptions
     /// with <see cref="AmbientEnvironment"/> or else the process's own, and otherwise <c>~/.local/share</c>. A
     /// process whose <c>XDG_DATA_HOME</c> names an existing folder gets the root the platform lookup gave it.
     /// </remarks>
-    public static string DefaultRoot => Path.Combine(UserDataHome.Path, "SIL", "Motif");
+    public static string DefaultRoot => MotifDataPaths.DefaultWorkerRoot;
 
     private static string? Value(Setting setting)
     {

@@ -52,7 +52,7 @@ $controlEnvironment = @{
     MOTIF_WORKER_ROOT = Join-Path $controlRoot 'work'
     MOTIF_RUNNER_NAMESPACE = 'prepare-' + [Guid]::NewGuid().ToString('N')
     MOTIF_WRITING_SYSTEM_REPOSITORY_PATH = Join-Path $controlRoot 'writing-systems'
-    MOTIF_TEST_SLDR_CACHE_PATH = Join-Path $controlRoot 'sldr'
+    MOTIF_USER_DATA_HOME = Join-Path $controlRoot 'user-data'
     MOTIF_DEVELOPER_COMMANDS = '1'
 }
 foreach ($key in $controlEnvironment.Keys) { [Environment]::SetEnvironmentVariable($key, $controlEnvironment[$key]) }

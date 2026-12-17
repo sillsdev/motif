@@ -51,6 +51,9 @@ public static class MotifSettings
     public static readonly Setting WorkerRoot = Operator("MOTIF_WORKER_ROOT",
         "Moves everything the runner owns (jobs, invocation records, scratch); an operator running two installations sets it.");
 
+    public static readonly Setting UserDataHome = Operator("MOTIF_USER_DATA_HOME",
+        "Moves Motif's per-user data folder (preferences, local Scripture state, caches and the default worker root); the installed assistant package stays fixed.");
+
     public static readonly Setting RunnerStartLog = Operator("MOTIF_RUNNER_START_LOG",
         "The file a runner appends its start trace to; a launcher sets it, and an operator starting a runner by hand may too.");
 
@@ -110,15 +113,6 @@ public static class MotifSettings
 
     public static readonly Setting RunnerMaxJobs = Operator("MOTIF_RUNNER_MAX_JOBS",
         "How many jobs one runner works at once; raise it only on a machine with room, lower it to 1 to run one at a time.");
-
-    public static readonly Setting DefaultProposalChecksPath = Test("MOTIF_TEST_DEFAULT_PROPOSAL_CHECKS_PATH",
-        "A private file for the Default proposal checks, so a test never touches the real one.");
-
-    public static readonly Setting ScriptureLocalPath = Test("MOTIF_TEST_SCRIPTURE_LOCAL_PATH",
-        "A private file for the local Scripture store, so a test never touches the real one.");
-
-    public static readonly Setting TestSldrCachePath = Test("MOTIF_TEST_SLDR_CACHE_PATH",
-        "Points a process's SLDR cache at a private folder instead of the machine-wide one.");
 
     public static readonly Setting TestHoldApplyLeaseFor = Test("MOTIF_TEST_HOLD_APPLY_LEASE_FOR",
         "A project path whose Apply holds the lease forever, so a test can kill it.");

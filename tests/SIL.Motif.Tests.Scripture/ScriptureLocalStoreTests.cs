@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Scripture;
@@ -212,7 +213,13 @@ public sealed class ScriptureLocalStoreTests : IDisposable
     [Fact]
     public void TestProcessUsesItsOwnFileNotTheDevelopersReal()
     {
-        Assert.NotEqual(ScriptureLocalStore.DefaultPath, ScriptureLocalStore.ForInstallation().FilePath);
+        var configured = Environment.GetEnvironmentVariable(MotifSettings.UserDataHome);
+        Assert.False(string.IsNullOrWhiteSpace(configured));
+        var expected = MotifDataPaths.ScriptureLocalIn(Path.GetFullPath(configured!));
+        Assert.Equal(expected, ScriptureLocalStore.ForInstallation().FilePath);
+        Assert.Equal(expected, ScriptureLocalStore.DefaultPath);
+        using (MotifSettings.Push((MotifSettings.UserDataHome, null)))
+            Assert.NotEqual(expected, ScriptureLocalStore.DefaultPath);
     }
 
     [Fact]

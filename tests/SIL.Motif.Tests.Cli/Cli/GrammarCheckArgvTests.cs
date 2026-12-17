@@ -153,7 +153,8 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _managedRoot);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_managedRoot, "recording-parser"));
-        var preference = Path.Combine(_managedRoot, "preferences", "default-proposal-checks.json");
+        var userDataHome = Path.Combine(_managedRoot, "user-data");
+        var preference = MotifDataPaths.DefaultProposalChecksIn(userDataHome);
         if (saved is not null) new FileDefaultProposalChecksStore(preference).SetStoredAnalyses(saved switch
         {
             "all" => StoredAnalysisComparison.All,
@@ -163,7 +164,7 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         var arguments = new List<string> { "grammar", "check", "--project", project, "--limit", "200", "--json" };
         if (flag is not null) arguments.AddRange(["--stored-analyses", flag]);
 
-        var result = RunWith(parser, preference, arguments.ToArray());
+        var result = RunWith(parser, userDataHome, arguments.ToArray());
 
         Assert.True(result.ExitCode == 0, result.Error);
         Assert.Equal([expectedForPanGloss], FakeParser.StoredAnalysesRequested(parser));
@@ -215,13 +216,13 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
 
     private CliProcessResult Run(params string[] arguments) => RunWith(FakeParser.ExecutablePath, null, arguments);
 
-    private CliProcessResult RunWith(string parserPath, string? preferencePath, params string[] arguments)
+    private CliProcessResult RunWith(string parserPath, string? userDataHome, params string[] arguments)
     {
         var start = CliProcess.NewStart();
         start.Environment[MotifSettings.WorkerRoot] = _managedRoot;
         start.Environment[PanGlossExecutable.PathVariable] = parserPath;
-        if (preferencePath is not null)
-            start.Environment[FileDefaultProposalChecksStore.PathEnvironmentVariable] = preferencePath;
+        if (userDataHome is not null)
+            start.Environment[MotifSettings.UserDataHome] = userDataHome;
         var result = CliInProcess.Run(start, arguments);
         return new CliProcessResult(result.ExitCode, result.Output, result.Error);
     }

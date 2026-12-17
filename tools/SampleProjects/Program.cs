@@ -125,7 +125,7 @@ internal static class Program
         Environment.SetEnvironmentVariable(
             "MOTIF_WRITING_SYSTEM_REPOSITORY_PATH", Path.Combine(outputRoot, "writing-systems"));
         Environment.SetEnvironmentVariable("MOTIF_SLDR_ONLINE", null);
-        Environment.SetEnvironmentVariable("MOTIF_TEST_SLDR_CACHE_PATH", Path.Combine(outputRoot, "sldr-cache"));
+        Environment.SetEnvironmentVariable("MOTIF_USER_DATA_HOME", Path.Combine(outputRoot, "user-data"));
 
         var projectRoot = Path.Combine(outputRoot, "valid");
         Directory.CreateDirectory(projectRoot);
@@ -977,7 +977,7 @@ internal static class SampleBuilder
     private static void SetPrivateWritingSystemPaths(string outputRoot)
     {
         SetIfMissing("MOTIF_WRITING_SYSTEM_REPOSITORY_PATH", Path.Combine(outputRoot, ".writing-systems"));
-        SetIfMissing("MOTIF_TEST_SLDR_CACHE_PATH", Path.Combine(outputRoot, ".sldr-cache"));
+        SetIfMissing("MOTIF_USER_DATA_HOME", Path.Combine(outputRoot, ".user-data"));
     }
 
     private static void SetIfMissing(string name, string value)

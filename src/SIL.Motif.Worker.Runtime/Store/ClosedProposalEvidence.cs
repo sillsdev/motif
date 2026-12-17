@@ -246,8 +246,10 @@ internal static class ClosedProposalEvidence
     {
         var full = Path.GetFullPath(database.FullPath);
         long total = 0;
-        foreach (var directory in new[] { MotifDatabase.TrialExportDirectory(full), full + ".review-evidence",
-                     full + ".review-inputs", full + ".review-before" })
+        foreach (var directory in new[] { MotifDatabase.TrialExportDirectory(full),
+                     SIL.Motif.Host.MotifDataPaths.ReviewEvidence(full),
+                     SIL.Motif.Host.MotifDataPaths.ReviewInputs(full),
+                     SIL.Motif.Host.MotifDataPaths.ReviewBefore(full) })
         {
             try
             {

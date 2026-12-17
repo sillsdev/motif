@@ -58,10 +58,7 @@ public sealed class CebGrammarCoverageTests
         var root = Directory.CreateTempSubdirectory("motif-ceb-grammar-coverage-").FullName;
         try
         {
-            using var local = AmbientEnvironment.Push(new Dictionary<string, string?>
-            {
-                [ScriptureLocalStore.PathEnvironmentVariable] = Path.Combine(root, "scripture-local.json"),
-            });
+            using var local = MotifSettings.Push((MotifSettings.UserDataHome, root));
             var pairedCopy = Path.Combine(root, Path.GetFileName(settings.AssessmentStore));
             File.Copy(settings.AssessmentStore, pairedCopy);
             using var paired = MotifDatabase.OpenOwned(pairedCopy, project, MotifSchema.CurrentSchema, new Version(1, 0));
@@ -118,10 +115,7 @@ public sealed class CebGrammarCoverageTests
         var root = Directory.CreateTempSubdirectory("motif-ceb-fresh-coverage-").FullName;
         try
         {
-            using var local = AmbientEnvironment.Push(new Dictionary<string, string?>
-            {
-                [ScriptureLocalStore.PathEnvironmentVariable] = Path.Combine(root, "scripture-local.json"),
-            });
+            using var local = MotifSettings.Push((MotifSettings.UserDataHome, root));
             var sourceProject = Path.GetDirectoryName(settings.Fwdata)!;
             var path = Path.Combine(root, Path.GetFileName(settings.Fwdata));
             File.Copy(settings.Fwdata, path);

@@ -35,10 +35,7 @@ public sealed class FieldWorksTextsIndexScaleTests(ITestOutputHelper output)
         {
             CopyProject(source, project);
             var path = Directory.GetFiles(project, "*.fwdata").Single();
-            using var _ = AmbientEnvironment.Push(new Dictionary<string, string?>
-            {
-                [ScriptureLocalStore.PathEnvironmentVariable] = Path.Combine(root, "scripture-local.json"),
-            });
+            using var _ = MotifSettings.Push((MotifSettings.UserDataHome, root));
             using var cache = new FwDataProjectLoader().LoadScratchCache(path);
             using var database = MotifDatabase.OpenOwned(Path.Combine(root, "project.motif.db"),
                 new ProjectLocator(path, Path.GetFileNameWithoutExtension(path)), MotifSchema.CurrentSchema, new Version(1, 0));

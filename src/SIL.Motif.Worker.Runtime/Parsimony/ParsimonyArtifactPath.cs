@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Worker.Parsimony;
 
@@ -12,7 +13,7 @@ public static class ParsimonyArtifactPath
     /// <param name="projectKey">The exact project workspace key.</param>
     /// <returns>A deterministic project-specific Parsimony directory.</returns>
     public static string ProjectRoot(string workerRoot, string projectKey) =>
-        Path.Combine(workerRoot, "p", ProjectDirectoryName(projectKey));
+        Path.Combine(MotifDataPaths.Parsimony(workerRoot), ProjectDirectoryName(projectKey));
 
     /// <summary>Returns the exact worker-owned directory for one registered evidence bundle.</summary>
     /// <param name="workerRoot">The worker-owned root directory.</param>

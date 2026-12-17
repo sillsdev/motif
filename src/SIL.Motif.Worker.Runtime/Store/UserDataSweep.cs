@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Platform;
@@ -90,7 +91,8 @@ public sealed record UserDataSweepOptions
 /// </remarks>
 public sealed class UserDataSweep
 {
-    private static readonly string[] Families = ["assessment-runs", "assessment-sources", "baselines"];
+    private static readonly string[] Families =
+        [MotifDataPaths.AssessmentRunsFolder, MotifDataPaths.AssessmentSourcesFolder, MotifDataPaths.BaselinesFolder];
 
     // Every column that can name a run, source or Baseline; absent tables and columns in older stores are skipped.
     private static readonly (string Table, string Column)[] ReferenceColumns =
@@ -183,7 +185,7 @@ public sealed class UserDataSweep
     /// </summary>
     public static int ReleaseSources(string root, string? storePath, IReadOnlyCollection<string> sourceDigests,
         CancellationToken cancellationToken) =>
-        ReleaseNamed(root, "assessment-sources", storePath, sourceDigests, cancellationToken, out _);
+        ReleaseNamed(root, MotifDataPaths.AssessmentSourcesFolder, storePath, sourceDigests, cancellationToken, out _);
 
     /// <summary>
     /// Releases the published Baseline folders named by <paramref name="baselineDigests"/> (the sha256 of each bundle)
@@ -194,7 +196,7 @@ public sealed class UserDataSweep
     /// </summary>
     public static int ReleaseBaselines(string root, string? storePath, IReadOnlyCollection<string> baselineDigests,
         CancellationToken cancellationToken, out bool deferred) =>
-        ReleaseNamed(root, "baselines", storePath, baselineDigests, cancellationToken, out deferred);
+        ReleaseNamed(root, MotifDataPaths.BaselinesFolder, storePath, baselineDigests, cancellationToken, out deferred);
 
     private static int ReleaseNamed(string root, string family, string? storePath, IReadOnlyCollection<string> digests,
         CancellationToken cancellationToken, out bool deferred)
@@ -223,7 +225,7 @@ public sealed class UserDataSweep
     {
         deferred = false;
         // One lock guards every family: a reader publishes sources from a Baseline while it holds the shared lease.
-        var sources = Path.Combine(_root, "assessment-sources");
+        var sources = MotifDataPaths.AssessmentSources(_root);
         Directory.CreateDirectory(sources);
         using var lease = AssessmentRunLock.CreateSharedSourceLock(sources, exclusive: true);
         if (!lease.TryAcquire())
@@ -289,8 +291,8 @@ public sealed class UserDataSweep
                 if (TryRemove(path)) trash++;
             }
         }
-        var sources = Path.Combine(_root, "assessment-sources");
-        if (!Directory.Exists(sources) && !Directory.Exists(Path.Combine(_root, "assessment-runs")))
+        var sources = MotifDataPaths.AssessmentSources(_root);
+        if (!Directory.Exists(sources) && !Directory.Exists(MotifDataPaths.AssessmentRuns(_root)))
             return new OrphanSweepResult(trash, 0, 0, 0, failures);
         Directory.CreateDirectory(sources);
         using var lease = AssessmentRunLock.CreateSharedSourceLock(sources, exclusive: true);
@@ -309,7 +311,7 @@ public sealed class UserDataSweep
             else if (!name.Contains(".trash-", StringComparison.Ordinal) && !tokens.Contains(name) && TryRemove(path))
                 sourcesRemoved++;
         }
-        var runs = Path.Combine(_root, "assessment-runs");
+        var runs = MotifDataPaths.AssessmentRuns(_root);
         if (Directory.Exists(runs))
         {
             var now = _clock.GetUtcNow().UtcDateTime;
@@ -524,8 +526,9 @@ public sealed class UserDataSweep
             ? FindRetainers(entries.Where(entry => !removedSet.Contains(entry) && keptBy[entry] == "referenced"),
                 liveStores.Where(store => !store.Value).Select(store => store.Key).ToList())
             : null;
-        return new UserDataSweepResult(counts.GetValueOrDefault("assessment-runs"),
-            counts.GetValueOrDefault("assessment-sources"), counts.GetValueOrDefault("baselines"), forgotten,
+        return new UserDataSweepResult(counts.GetValueOrDefault(MotifDataPaths.AssessmentRunsFolder),
+            counts.GetValueOrDefault(MotifDataPaths.AssessmentSourcesFolder),
+            counts.GetValueOrDefault(MotifDataPaths.BaselinesFolder), forgotten,
             removedBytes, remaining, unreadable, failures, kept, groups, retained, [.. paths.Order(StringComparer.Ordinal)],
             missing);
 
@@ -536,13 +539,13 @@ public sealed class UserDataSweep
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                using var runLease = entry.Family == "assessment-runs" ? AssessmentRunLock.Create(entry.Path) : null;
+                using var runLease = entry.Family == MotifDataPaths.AssessmentRunsFolder ? AssessmentRunLock.Create(entry.Path) : null;
                 if (runLease is not null && !runLease.TryAcquire())
                 {
                     keptBy[entry] = "inUse";
                     return;
                 }
-                if (entry.Family is "assessment-sources" or "baselines")
+                if (entry.Family is MotifDataPaths.AssessmentSourcesFolder or MotifDataPaths.BaselinesFolder)
                 {
                     if (sourceTokens is null && sourceRefusal is null) RecheckSources();
                     if (sourceTokens is null)
@@ -586,7 +589,7 @@ public sealed class UserDataSweep
             sourceLease?.Dispose();
             sourceLease = null;
             // One lock guards every family, so a Baseline goes under the same lease as a source.
-            sourceLease = AssessmentRunLock.CreateSharedSourceLock(Path.Combine(_root, "assessment-sources"), exclusive: true);
+            sourceLease = AssessmentRunLock.CreateSharedSourceLock(MotifDataPaths.AssessmentSources(_root), exclusive: true);
             if (!sourceLease.TryAcquire())
             {
                 sourceRefusal = "inUse";
@@ -621,7 +624,7 @@ public sealed class UserDataSweep
         }
         foreach (var store in _alsoLive)
             if (TryFullPath(store, out var full) && File.Exists(full)) currentStores.Add(full);
-        var runRoot = Path.Combine(_root, "assessment-runs");
+        var runRoot = MotifDataPaths.AssessmentRuns(_root);
         if (Directory.Exists(runRoot))
             foreach (var owner in Directory.EnumerateFiles(runRoot, "*.owner"))
             {
@@ -660,7 +663,7 @@ public sealed class UserDataSweep
         return currentTokens;
     }
 
-    private string MissingMarker(string workspaceKey) => Path.Combine(_root, "missing-projects",
+    private string MissingMarker(string workspaceKey) => Path.Combine(MotifDataPaths.MissingProjects(_root),
         string.Concat(workspaceKey.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_')));
 
     private static bool TryFullPath(string path, out string full)
@@ -729,7 +732,7 @@ public sealed class UserDataSweep
         string? owner = null;
         var markerUnreadable = false;
         var marker = path + ".owner";
-        if (family == "assessment-runs" && File.Exists(marker))
+        if (family == MotifDataPaths.AssessmentRunsFolder && File.Exists(marker))
             try { owner = File.ReadAllText(marker).Trim(); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { markerUnreadable = true; }
         if (newest > now) newest = now;

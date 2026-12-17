@@ -61,7 +61,7 @@ public static class TrialReviewEvidence
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(observations, MotifJson.CreateOptions());
         var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
-        var directory = Path.GetFullPath(database.FullPath) + ".review-before";
+        var directory = SIL.Motif.Host.MotifDataPaths.ReviewBefore(database.FullPath);
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, digest + ".json");
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -81,7 +81,7 @@ public static class TrialReviewEvidence
     {
         if (digest.Length != 64 || digest.Any(character => !Uri.IsHexDigit(character)))
             throw new InvalidDataException("Invalid before evidence reference.");
-        var bytes = File.ReadAllBytes(Path.Combine(Path.GetFullPath(database.FullPath) + ".review-before", digest + ".json"));
+        var bytes = File.ReadAllBytes(Path.Combine(SIL.Motif.Host.MotifDataPaths.ReviewBefore(database.FullPath), digest + ".json"));
         if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) != digest)
             throw new InvalidDataException("Before evidence digest mismatch.");
         return JsonSerializer.Deserialize<TrialReviewObservation[]>(bytes, MotifJson.CreateOptions())
@@ -191,6 +191,6 @@ public static class TrialReviewEvidence
         if (string.IsNullOrWhiteSpace(jobId))
             throw new ArgumentException("Invalid job identity.", nameof(jobId));
         var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(jobId)));
-        return Path.Combine(Path.GetFullPath(database.FullPath) + ".review-evidence", key + ".json");
+        return Path.Combine(SIL.Motif.Host.MotifDataPaths.ReviewEvidence(database.FullPath), key + ".json");
     }
 }

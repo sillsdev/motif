@@ -222,7 +222,7 @@ public class FwDataProjectLoader
 
     private static void InitializeSldr()
     {
-        var cachePath = MotifSettings.Text(MotifSettings.TestSldrCachePath);
+        var cachePath = MotifDataPaths.TrySldrCache();
         if (string.IsNullOrWhiteSpace(cachePath))
         {
             Sldr.Initialize(offlineTestMode: SldrOfflineByDefault());
@@ -233,7 +233,7 @@ public class FwDataProjectLoader
         // The cache-path overload is internal to SIL.WritingSystems; the pinning test fails if it is renamed.
         var initialize = typeof(Sldr).GetMethod(nameof(Sldr.Initialize), BindingFlags.Static | BindingFlags.NonPublic,
             [typeof(bool), typeof(string)]) ?? throw new InvalidOperationException(
-            $"SIL.WritingSystems no longer offers Sldr.Initialize(bool, string), which '{MotifSettings.TestSldrCachePath}' needs.");
+            $"SIL.WritingSystems no longer offers Sldr.Initialize(bool, string), which '{nameof(MotifDataPaths)}.{nameof(MotifDataPaths.SldrCache)}' needs.");
         initialize.Invoke(null, [SldrOfflineByDefault(), Path.GetFullPath(cachePath)]);
     }
 

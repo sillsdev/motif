@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
@@ -12,7 +13,7 @@ namespace SIL.Motif.Worker.Assess;
 /// <remarks>The final directory is left absent so publication can refuse an invocation id that already exists.</remarks>
 public sealed class AssessmentRunStore : IAssessorCachePathResolver
 {
-    private const string RootSegment = "assessment-runs";
+    private const string RootSegment = MotifDataPaths.AssessmentRunsFolder;
     private readonly IWorkspaceOwnership _ownership;
     private readonly string? _projectStorePath;
 
@@ -33,7 +34,7 @@ public sealed class AssessmentRunStore : IAssessorCachePathResolver
     {
         get
         {
-            var path = Path.Combine(_ownership.WorkerRoot, "assessment-sources");
+            var path = MotifDataPaths.AssessmentSources(_ownership.WorkerRoot);
             RequireOwned(path);
             return path;
         }

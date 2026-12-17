@@ -1,4 +1,5 @@
 using System.Text;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Worker.PanGloss;
@@ -15,9 +16,9 @@ namespace SIL.Motif.Worker.PanGloss;
 /// </remarks>
 public sealed class PanGlossWorkspace : IDisposable
 {
-    private const string RootSegment = "pangloss";
-    private const string WorkSegment = "work";
-    private const string MarkersSegment = "markers";
+    private const string RootSegment = MotifDataPaths.PanGlossFolder;
+    private const string WorkSegment = MotifDataPaths.PanGlossWorkFolder;
+    private const string MarkersSegment = MotifDataPaths.PanGlossMarkersFolder;
     private const string MarkerExtension = ".marker";
     private const string MarkerValue = "SIL.Motif.PanGlossWorkspace.v1";
 
