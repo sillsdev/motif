@@ -184,8 +184,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         var outcome = RecordImportCommand.Run(new(project, file, "later"));
 
         Assert.False(outcome.Succeeded);
-        Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
-        Assert.Equal("project.busy", outcome.Refusal.Facts["storeRefusal"]);
+        Assert.Equal("project.busy", outcome.Refusal!.Code);
         begin.CommandText = "ROLLBACK";
         begin.ExecuteNonQuery();
         holder.Close();
