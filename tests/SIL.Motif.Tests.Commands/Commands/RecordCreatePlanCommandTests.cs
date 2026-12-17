@@ -184,7 +184,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
-        Assert.Equal(RefusalCodes.ProjectBusy, outcome.Refusal.Facts["storeRefusal"]);
+        Assert.Equal("project.operation-io", outcome.Refusal.Facts["storeRefusal"]);
         begin.CommandText = "ROLLBACK";
         begin.ExecuteNonQuery();
         Assert.Equal(0, DraftCount(project));
