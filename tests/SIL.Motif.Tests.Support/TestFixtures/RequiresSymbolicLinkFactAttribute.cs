@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.TestFixtures;
@@ -20,7 +21,7 @@ public static class SymbolicLinkCapability
 
     private static bool ProbeOnce()
     {
-        var root = Path.Combine(Path.GetTempPath(), "SIL.Motif.SymbolicLinkProbe", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("SIL.Motif.SymbolicLinkProbe", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {

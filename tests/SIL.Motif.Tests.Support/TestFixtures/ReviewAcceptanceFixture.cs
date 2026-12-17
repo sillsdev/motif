@@ -25,7 +25,7 @@ namespace SIL.Motif.Tests.TestFixtures;
 
 public sealed class ReviewAcceptanceFixture : IDisposable
 {
-    public string Root { get; } = Path.Combine(Path.GetTempPath(), "motif-acceptance-" + Guid.NewGuid().ToString("N"));
+    public string Root { get; } = MachineScope.UniqueScratch("motif-acceptance-");
     public string Project { get; }
     public string Proposal { get; } = CanonicalId.Mint("proposal/").Value;
     public string Report { get; }

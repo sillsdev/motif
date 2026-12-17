@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Mcp;
@@ -16,7 +17,7 @@ public sealed class QueryV2ParityTests : IDisposable
     private const string Document = "{\"version\":\"motif.query.v2\",\"from\":\"forms\",\"where\":{\"or\":[" +
         "{\"field\":\"kind\",\"op\":\"eq\",\"value\":\"variant\"},{\"field\":\"form\",\"op\":\"regex\",\"value\":\"sar.*\"}]},\"limit\":2}";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-query-v2", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-query-v2", Guid.NewGuid().ToString("N"));
     private readonly string _project;
 
     public QueryV2ParityTests()

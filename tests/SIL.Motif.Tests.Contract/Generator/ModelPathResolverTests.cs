@@ -1,5 +1,6 @@
 using SIL.Motif.Generator;
 using SIL.Motif.Generator.ModelSource;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -37,10 +38,10 @@ public class ModelPathResolverTests
     [Fact]
     public void Resolve_FallsBackToLibLcmCheckout_WhenPackageCacheMissingButCheckoutPresent()
     {
-        var fakePackagesRoot = Path.Combine(Path.GetTempPath(), "motif-tests", Guid.NewGuid().ToString("N"), "empty-packages");
+        var fakePackagesRoot = MachineScope.Scratch("motif-tests", Guid.NewGuid().ToString("N"), "empty-packages");
         Directory.CreateDirectory(fakePackagesRoot);
 
-        var fakeCheckoutRoot = Path.Combine(Path.GetTempPath(), "motif-tests", Guid.NewGuid().ToString("N"), "liblcm-checkout");
+        var fakeCheckoutRoot = MachineScope.Scratch("motif-tests", Guid.NewGuid().ToString("N"), "liblcm-checkout");
         var fakeModelDir = Path.Combine(fakeCheckoutRoot, "src", "SIL.LCModel");
         Directory.CreateDirectory(fakeModelDir);
         File.WriteAllText(Path.Combine(fakeModelDir, "MasterLCModel.xml"), "<EntireModel version=\"1\"/>");
@@ -62,7 +63,7 @@ public class ModelPathResolverTests
     [Fact]
     public void Resolve_ThrowsNamingBothAttemptedPaths_WhenNeitherExists()
     {
-        var fakePackagesRoot = Path.Combine(Path.GetTempPath(), "motif-tests", Guid.NewGuid().ToString("N"), "empty-packages");
+        var fakePackagesRoot = MachineScope.Scratch("motif-tests", Guid.NewGuid().ToString("N"), "empty-packages");
         Directory.CreateDirectory(fakePackagesRoot);
 
         try

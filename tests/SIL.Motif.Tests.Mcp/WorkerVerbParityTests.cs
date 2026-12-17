@@ -16,7 +16,7 @@ namespace SIL.Motif.Tests.Mcp;
 /// </summary>
 public sealed class WorkerVerbParityTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-worker-parity", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-worker-parity", Guid.NewGuid().ToString("N"));
     private readonly string _project;
 
     public WorkerVerbParityTests()

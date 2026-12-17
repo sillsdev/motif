@@ -3,6 +3,7 @@ using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Mcp;
 using SIL.Motif.Worker;
@@ -123,7 +124,7 @@ public sealed class ToolArgumentValidationTests
 
         public RegisteredProject()
         {
-            Directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "motif-mcp-arguments-" + Guid.NewGuid().ToString("N"));
+            Directory = MachineScope.UniqueScratch("motif-mcp-arguments-");
             System.IO.Directory.CreateDirectory(Directory);
             Path = System.IO.Path.Combine(Directory, "project.fwdata");
             File.WriteAllText(Path, "");

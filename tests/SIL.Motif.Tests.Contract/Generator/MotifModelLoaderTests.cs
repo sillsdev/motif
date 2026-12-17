@@ -1,4 +1,5 @@
 using SIL.Motif.Generator;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -39,7 +40,7 @@ public class MotifModelLoaderTests
             "\"ZzzSyntheticInjectedField\"\t\"basic\"\t\"Unicode\"\t\"\"\t\"no\"\t\"x\"\t\"system\"\t" +
             "\"semantic-operation\"\t\"unordered\"\t\"set|clear\"\t\"no\"\t\"\"\t\"synthetic\"";
 
-        var fixturePath = Path.Combine(Path.GetTempPath(), "motif-tests", Guid.NewGuid().ToString("N") + ".tsv");
+        var fixturePath = MachineScope.Scratch("motif-tests", Guid.NewGuid().ToString("N") + ".tsv");
         Directory.CreateDirectory(Path.GetDirectoryName(fixturePath)!);
         File.WriteAllText(fixturePath, realText.TrimEnd('\r', '\n') + "\r\n" + injectedRow + "\r\n");
 

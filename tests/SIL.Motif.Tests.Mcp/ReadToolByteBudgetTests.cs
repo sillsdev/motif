@@ -132,7 +132,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
     [Fact]
     public async Task EveryReadToolStaysWithinTheByteBudgetAndLimitBoundsIt()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-budget-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-budget-");
         Directory.CreateDirectory(root);
         try
         {

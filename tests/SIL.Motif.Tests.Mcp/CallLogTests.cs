@@ -12,7 +12,7 @@ namespace SIL.Motif.Tests.Mcp;
 [Trait("MotifTestLevel", "Unit")]
 public sealed class CallLogTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "motif-call-log-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = MachineScope.UniqueScratch("motif-call-log-");
 
     public void Dispose()
     {

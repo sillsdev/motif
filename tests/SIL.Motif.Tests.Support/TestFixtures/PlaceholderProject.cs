@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.Tests.TestFixtures;
 
 /// <summary>
@@ -9,7 +11,7 @@ internal static class PlaceholderProject
     /// <summary>Creates an empty <c>.fwdata</c> file under a fresh directory and returns its path.</summary>
     public static string Create(string rootDirectoryName)
     {
-        var root = Path.Combine(Path.GetTempPath(), rootDirectoryName, Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch(rootDirectoryName, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "Project.fwdata");
         File.WriteAllText(path, string.Empty);

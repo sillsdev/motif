@@ -7,6 +7,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Mcp;
@@ -20,8 +21,8 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class BaselineReadCacheTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
-    private readonly string _temporaryRoot = Path.Combine(
-        Path.GetTempPath(), "SIL.Motif.Tests.BaselineCache", Guid.NewGuid().ToString("N"));
+    private readonly string _temporaryRoot = MachineScope.Scratch(
+        "SIL.Motif.Tests.BaselineCache", Guid.NewGuid().ToString("N"));
     private readonly BaselineReadSession _readers;
 
     public BaselineReadCacheTests(PristineProjectFixture pristine)
@@ -182,8 +183,8 @@ public sealed class BaselineReadCacheTests : IDisposable
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class BaselineReadCacheSweepTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _temporaryRoot = Path.Combine(
-        Path.GetTempPath(), "SIL.Motif.Tests.BaselineSweep", Guid.NewGuid().ToString("N"));
+    private readonly string _temporaryRoot = MachineScope.Scratch(
+        "SIL.Motif.Tests.BaselineSweep", Guid.NewGuid().ToString("N"));
     private readonly Dictionary<(int ProcessId, long StartTicks), BaselineReadOwnerStatus> _owners = new();
     private readonly SteppedClock _clock = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 

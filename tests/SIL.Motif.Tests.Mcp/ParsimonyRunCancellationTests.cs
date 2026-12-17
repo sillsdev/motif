@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
@@ -19,7 +20,7 @@ namespace SIL.Motif.Tests.Mcp;
 [Trait("MotifTestLevel", "Unit")]
 public sealed class ParsimonyRunCancellationTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(ParsimonyRunCancellationTests),
+    private readonly string _root = MachineScope.Scratch(nameof(ParsimonyRunCancellationTests),
         Guid.NewGuid().ToString("N"));
 
     [Theory]

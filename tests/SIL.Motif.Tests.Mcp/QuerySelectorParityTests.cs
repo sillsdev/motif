@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Mcp;
@@ -18,7 +19,7 @@ public sealed class QuerySelectorParityTests
     [InlineData("form=word in phrase", "is", "word in phrase", "two")]
     public async Task CliAndMcpInterpretSelectorValuesIdentically(string selector, string op, string value, string expected)
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-query-parity", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-query-parity", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var project = Path.Combine(root, "project.fwdata");
         try

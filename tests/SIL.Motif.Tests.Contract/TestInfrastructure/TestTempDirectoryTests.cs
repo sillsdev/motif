@@ -57,7 +57,7 @@ public sealed class TestTempDirectoryTests
     [Fact]
     public void AGuardedFolderMadeWithoutTheHelperIsReportedAndNothingOutsideTheRunRootIsDeleted()
     {
-        var stray = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "motif-baseline-capture-argv-stray")).FullName;
+        var stray = Directory.CreateDirectory(Path.Combine(TestTempDirectory.RunRoot, "motif-baseline-capture-argv-stray")).FullName;
         try
         {
             Assert.Contains(TestTempDirectory.FindLeaks(), leak => leak.Contains(stray, StringComparison.Ordinal));

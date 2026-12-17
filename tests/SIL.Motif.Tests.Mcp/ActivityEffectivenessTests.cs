@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SIL.Motif.Host;
 using SIL.Motif.Mcp;
 using Xunit;
 
@@ -9,7 +10,7 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class ActivityEffectivenessTests
 {
     private static ServerContext Context(ActivityLog log) => new(
-        Path.Combine(Path.GetTempPath(), "no-such-motif-project.fwdata"), "1.0",
+        MachineScope.Scratch("no-such-motif-project.fwdata"), "1.0",
         new SIL.Motif.Commands.NoRunnerLauncher(new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)),
         log, ToolProfile.Builtin, TextWriter.Null);
 
@@ -99,7 +100,7 @@ public sealed class ActivityEffectivenessTests
     [Fact]
     public void TheCallLogLineCarriesComposersAndFollowedPrev()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "activity-new-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("activity-new-");
         try
         {
             var log = new ActivityLog(new SIL.Motif.Host.CallLog(directory));

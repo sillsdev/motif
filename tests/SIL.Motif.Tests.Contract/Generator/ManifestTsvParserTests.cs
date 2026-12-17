@@ -1,5 +1,6 @@
 using SIL.Motif.Generator;
 using SIL.Motif.Generator.Manifest;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -13,7 +14,7 @@ public class ManifestTsvParserTests
 {
     private static string WriteFixture(string content)
     {
-        var path = Path.Combine(Path.GetTempPath(), "motif-tests", Guid.NewGuid().ToString("N") + ".tsv");
+        var path = MachineScope.Scratch("motif-tests", Guid.NewGuid().ToString("N") + ".tsv");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content);
         return path;

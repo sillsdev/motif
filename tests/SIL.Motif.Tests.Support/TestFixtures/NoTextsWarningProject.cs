@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Host.LcmUtils;
@@ -39,7 +40,7 @@ public sealed class NoTextsWarningProject : IDisposable
         RealParserProject.PrepareForParsing(cache, "a", "b", "e", "f", "i", "l", "m", "n", "o", "r", "s", "t", "u", "v", "x");
         FwDataPath = cache.ProjectId.Path;
         Allomorphs = forms;
-        ManagedRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.NoTextsWarnings", Guid.NewGuid().ToString("N"));
+        ManagedRoot = MachineScope.Scratch("SIL.Motif.NoTextsWarnings", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(ManagedRoot);
     }
 

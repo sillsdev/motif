@@ -2,6 +2,7 @@ using SIL.Motif.Generator;
 using SIL.Motif.Generator.Checks;
 using SIL.Motif.Generator.Descriptions.Harvest;
 using SIL.Motif.Generator.Ordering;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -78,7 +79,7 @@ public class OrderingEvidenceTests
     [Fact]
     public void WriteThenRead_RoundTrips()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"motif-ordering-{Guid.NewGuid():N}.tsv");
+        var path = MachineScope.UniqueScratch("motif-ordering-", ".tsv");
         var rows = new[]
         {
             new OrderingEvidence(

@@ -1,4 +1,5 @@
 using SIL.Motif.Generator.Descriptions;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -12,7 +13,7 @@ public class KindDescriptionTsvWriterTests
     [Fact]
     public void WrittenRows_RoundTripThroughTheParser()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"kind-descriptions-{Guid.NewGuid():N}.tsv");
+        var path = MachineScope.UniqueScratch("kind-descriptions-", ".tsv");
         var rows = new[]
         {
             new KindDescription("LexSense", "Gloss", "Gloss", "Set the short meaning.", "sourced",
@@ -39,7 +40,7 @@ public class KindDescriptionTsvWriterTests
     [Fact]
     public void Write_UsesCrlfLineEndingsAndDoubleQuotesEveryField()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"kind-descriptions-{Guid.NewGuid():N}.tsv");
+        var path = MachineScope.UniqueScratch("kind-descriptions-", ".tsv");
         try
         {
             KindDescriptionTsvWriter.Write(path, [new KindDescription("A", "B", "C", "D", "unsourced")]);

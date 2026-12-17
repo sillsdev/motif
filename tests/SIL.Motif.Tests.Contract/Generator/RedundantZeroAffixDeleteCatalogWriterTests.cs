@@ -1,4 +1,5 @@
 using SIL.Motif.Generator.Emit;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -8,7 +9,7 @@ public sealed class RedundantZeroAffixDeleteCatalogWriterTests
     [Fact]
     public void WriterEmitsOnlyTheClosedZeroAffixDeleteKindAndIsIdempotent()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-zero-delete-emitter", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-zero-delete-emitter", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {

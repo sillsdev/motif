@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Mcp;
 using SIL.Motif.Tests.TestFixtures;
@@ -34,7 +35,7 @@ public sealed class ProposalDifferenceToolTests
     [Fact]
     public async Task TheProduceToolPassesTheSourceValidatedReferenceToTheCommand()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "motif-proposal-difference-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-proposal-difference-");
         Directory.CreateDirectory(directory);
         using var privateRoot = PrivateManagedRoot.Use(directory);
         var project = Path.Combine(directory, "project.fwdata");

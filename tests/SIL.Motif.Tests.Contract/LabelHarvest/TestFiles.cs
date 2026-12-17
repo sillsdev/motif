@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.Tests.LabelHarvest;
 
 /// <summary>
@@ -11,7 +13,7 @@ public sealed class TestFile : IDisposable
 
     public TestFile(string fileName, string contents)
     {
-        Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{Guid.NewGuid():N}-{fileName}");
+        Path = MachineScope.UniqueScratch("", $"-{fileName}");
         File.WriteAllText(Path, contents);
     }
 

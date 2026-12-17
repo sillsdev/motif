@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Spikes.LabelHarvest;
 using Xunit;
 
@@ -12,7 +13,7 @@ public class LabelTsvWriterTests
     [Fact]
     public void Write_produces_quoted_tab_separated_CRLF_rows_with_the_expected_header()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.tsv");
+        var path = MachineScope.UniqueScratch("", ".tsv");
         try
         {
             var rows = new[]
@@ -39,7 +40,7 @@ public class LabelTsvWriterTests
     public void Write_doubles_embedded_quotes()
     {
         // A real label (strings-en.xml ProdRestrict-Plural) carries a literal embedded quote to escape.
-        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.tsv");
+        var path = MachineScope.UniqueScratch("", ".tsv");
         try
         {
             var rows = new[]

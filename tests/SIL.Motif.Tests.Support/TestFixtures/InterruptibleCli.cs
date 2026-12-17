@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -58,7 +59,7 @@ public sealed class InterruptibleCli : IDisposable
     {
         ArgumentNullException.ThrowIfNull(start);
         start.Environment.Remove("ICU_DATA");
-        var temporaryRoot = Path.Combine(Path.GetTempPath(), "motif-interruptible-cli-" + Guid.NewGuid().ToString("N"));
+        var temporaryRoot = MachineScope.UniqueScratch("motif-interruptible-cli-");
         Directory.CreateDirectory(temporaryRoot);
         var outputPath = Path.Combine(temporaryRoot, "cli.stdout.txt");
         var errorPath = Path.Combine(temporaryRoot, "cli.stderr.txt");

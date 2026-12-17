@@ -3,6 +3,7 @@ using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -93,8 +94,8 @@ public sealed class CorpusRunLineTests
     [Fact]
     public void RelativePathsResolveAgainstTheProjectFolderAndAbsoluteOnesStay()
     {
-        var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "proj"));
-        var absolute = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "abs.tsv"));
+        var root = Path.GetFullPath(MachineScope.Scratch("proj"));
+        var absolute = Path.GetFullPath(MachineScope.Scratch("abs.tsv"));
         var request = CorpusRunLine.Resolve(Parse($"motif query words --in corpus:words.tsv,{absolute} --at file:g/g.fwdata --vs file:../old.fwdata"), root);
         Assert.Equal(Path.Combine(root, "words.tsv") + "\n" + absolute, request.CorpusPath);
         Assert.Equal("file:" + Path.Combine(root, "g", "g.fwdata"), request.At);
@@ -198,7 +199,7 @@ public sealed class CorpusRunLineTests
     public void PathsThatLeaveTheProjectFolderAreRefused(string flags, string flag)
     {
         var request = Parse("motif query words " + flags);
-        var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "proj"));
+        var root = Path.GetFullPath(MachineScope.Scratch("proj"));
         Assert.False(CorpusRunLine.TryResolve(request, root, out _, out var refusal));
         Assert.Equal(RefusalCodes.GuideQueryRunPathOutsideProject, refusal!.Code);
         Assert.Equal(flag, refusal.Facts["flag"]);
@@ -207,7 +208,7 @@ public sealed class CorpusRunLineTests
     [Fact]
     public void PathsInsideTheProjectFolderResolve()
     {
-        var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "proj"));
+        var root = Path.GetFullPath(MachineScope.Scratch("proj"));
         Assert.True(CorpusRunLine.TryResolve(Parse(Base.Replace("words.tsv", "sub/../words.tsv")), root, out var resolved, out _));
         Assert.Equal(Path.Combine(root, "words.tsv"), resolved!.CorpusPath);
     }
@@ -215,7 +216,7 @@ public sealed class CorpusRunLineTests
     [Fact]
     public void TheRefusalNamesThePathAndSaysOnlyProjectFilesAreRead()
     {
-        var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "proj"));
+        var root = Path.GetFullPath(MachineScope.Scratch("proj"));
         Assert.False(CorpusRunLine.TryResolve(Parse("motif query words --in corpus:/etc/passwd"), root, out _, out var refusal));
         Assert.Contains("/etc/passwd", refusal!.Message);
         Assert.Contains("only files inside the project folder", refusal.Message);
@@ -224,7 +225,7 @@ public sealed class CorpusRunLineTests
     [Fact]
     public void ABackslashRelativePathInsideTheFolderIsAccepted()
     {
-        var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "proj"));
+        var root = Path.GetFullPath(MachineScope.Scratch("proj"));
         Assert.True(CorpusRunLine.TryResolve(Parse(@"motif query words --in corpus:sub\words.tsv"), root, out _, out _));
     }
 
@@ -281,7 +282,7 @@ public sealed class CorpusRunLineTests
 
     private sealed class LinkTree : IDisposable
     {
-        private readonly string _parent = Path.Combine(Path.GetTempPath(), "motif487-" + Guid.NewGuid().ToString("N"));
+        private readonly string _parent = MachineScope.UniqueScratch("motif487-");
 
         public LinkTree()
         {

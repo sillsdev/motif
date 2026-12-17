@@ -311,7 +311,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             { ["project"] = project.FwDataPath, ["id"] = "GDR-LONG", ["format"] = "fw-md", ["out"] = Path.Combine(project.ManagedRoot, "long.md") });
         Assert.True(outside.IsError == true);
         Assert.Contains("read.out-outside-allowed-roots", string.Concat(outside.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(block => block.Text)));
-        var markdownFile = Path.Combine(Path.GetTempPath(), "motif-out", "guide-" + Guid.NewGuid().ToString("N") + ".md");
+        var markdownFile = MachineScope.Scratch("motif-out", "guide-" + Guid.NewGuid().ToString("N") + ".md");
         var written = await session.CallAsync("motif_guide_show", ("id", "GDR-LONG"), ("format", "fw-md"), ("out", markdownFile));
         Assert.Contains("guide edit GDR-LONG", written.GetProperty("result").GetString());
         Assert.Contains("title-long", File.ReadAllText(markdownFile));
@@ -1624,7 +1624,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     public async Task AReadOutOutsideTheAllowedRootsIsRefusedAndForceKeepsAForeignFile()
     {
         using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        var folder = Path.Combine(Path.GetTempPath(), "motif-out", "motif-mcp-out-" + Guid.NewGuid().ToString("N"));
+        var folder = MachineScope.Scratch("motif-out", "motif-mcp-out-" + Guid.NewGuid().ToString("N"));
         var outside = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "motif-mcp-out-" + Guid.NewGuid().ToString("N") + ".json");
         Directory.CreateDirectory(folder);
         try

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Mcp;
 using Xunit;
 
@@ -107,7 +108,7 @@ public sealed class RefusalMappingTests
     [Fact]
     public void ANoBaselineRefusalReadsTheSameForCliAndMcpAfterAKeptUpgrade()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "motif-918-" + Guid.NewGuid().ToString("N"));
+        var dir = MachineScope.UniqueScratch("motif-918-");
         Directory.CreateDirectory(dir);
         try
         {
@@ -171,7 +172,7 @@ public sealed class RefusalMappingTests
     [Fact]
     public async Task AnUnknownProjectIsRefusedBeforeOpeningIt()
     {
-        var context = new ServerContext(Path.Combine(Path.GetTempPath(), "no-such-motif-project.fwdata"), "1.0",
+        var context = new ServerContext(MachineScope.Scratch("no-such-motif-project.fwdata"), "1.0",
             new SIL.Motif.Commands.NoRunnerLauncher(new SIL.Motif.Commands.JobRunnerLaunchOptions("root", null)),
             new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));

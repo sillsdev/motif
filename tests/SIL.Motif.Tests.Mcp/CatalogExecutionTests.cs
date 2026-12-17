@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Mcp;
 using SIL.Motif.Worker;
@@ -145,7 +146,7 @@ public sealed class CatalogExecutionTests
     [Fact]
     public async Task CatalogJobResponsesUseProjectionJsonEnumAndNullConventions()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-catalog-json-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-catalog-json-");
         Directory.CreateDirectory(root);
         var projectPath = Path.Combine(root, "project.fwdata");
         File.WriteAllText(projectPath, "");
@@ -210,7 +211,7 @@ public sealed class CatalogExecutionTests
     [Fact]
     public async Task CoverageToolRefusesWithNoLiveParseAndRefusesAMalformedLedgerWithACoverageCode()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-catalog-coverage-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-catalog-coverage-");
         Directory.CreateDirectory(root);
         var project = Path.Combine(root, "project.fwdata");
         File.WriteAllText(project, "");

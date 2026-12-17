@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using SIL.LCModel;
@@ -59,7 +60,7 @@ internal sealed class PublishedBaselineTemplate<T> where T : class
     private (TextWordsProjection Projection, ProjectSummarySnapshot Summary) ReadEvidence()
     {
         // Keep transient project locks out of the shared copy source.
-        var copy = Path.Combine(Path.GetTempPath(), "baseline-evidence-" + Guid.NewGuid().ToString("N"));
+        var copy = MachineScope.UniqueScratch("baseline-evidence-");
         try
         {
             using var cache = new FwDataProjectLoader().LoadScratchCache(CopyTo(copy));

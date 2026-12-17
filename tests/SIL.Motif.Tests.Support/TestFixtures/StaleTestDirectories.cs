@@ -28,7 +28,7 @@ public static class StaleTestDirectories
     public static void SweepTemporaryRoots()
     {
         foreach (var root in TemporaryRoots)
-            Sweep(Path.Combine(Path.GetTempPath(), root), DateTime.UtcNow - StaleAfter);
+            Sweep(MachineScope.Scratch(root), DateTime.UtcNow - StaleAfter);
         Sweep(MachineScope.ScopesRoot, DateTime.UtcNow - StaleAfter);
     }
 
