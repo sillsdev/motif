@@ -43,6 +43,12 @@ public static class MachineScope
         public void Dispose() => CurrentDirectoryOverride.Value = previous;
     }
 
+    /// <summary>
+    /// The absolute path a user-given path names: a relative one resolves against <paramref name="baseDirectory"/>, else this flow's
+    /// <see cref="CurrentDirectory"/>, so a test's scoped working directory applies and the process one is never read behind its back.
+    /// </summary>
+    public static string FullPath(string path, string? baseDirectory = null) => Path.GetFullPath(path, baseDirectory ?? CurrentDirectory);
+
     /// <summary>A folder or file path under the temp root.</summary>
     public static string Scratch(params string[] segments) => Path.Combine([TempRoot, .. segments]);
 

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -104,7 +105,7 @@ internal static class McpInstallCommand
             servers ??= new JsonObject();
             servers["motif"] = entry.DeepClone();
             root[serversKey] = servers;
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            Directory.CreateDirectory(Path.GetDirectoryName(MachineScope.FullPath(path))!);
             var temporary = path + ".motif-" + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

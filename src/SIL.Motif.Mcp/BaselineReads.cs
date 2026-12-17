@@ -82,7 +82,7 @@ internal sealed class BaselineReadSession : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
         ArgumentNullException.ThrowIfNull(read);
 
-        var identity = new ReadIdentity(projectKey, baselineToken, Path.GetFullPath(fwDataPath));
+        var identity = new ReadIdentity(projectKey, baselineToken, MachineScope.FullPath(fwDataPath));
         lock (_gate)
         {
             if (_open is null || !SameIdentity(_open.Identity, identity))

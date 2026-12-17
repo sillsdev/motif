@@ -136,6 +136,17 @@ public sealed class TestHygieneTests
         Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 
     [Theory]
+    [InlineData("src/SIL.Motif.Cli/Sample.cs", "var full = Path.GetFullPath(path);", true)]
+    [InlineData("src/SIL.Motif.Mcp/Sample.cs", "var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;", true)]
+    [InlineData("src/SIL.Motif.Mcp/Sample.cs", "var full = System.IO.Path.GetFullPath(Path.Combine(root, name));", true)]
+    [InlineData("src/SIL.Motif.Mcp/Sample.cs", "var full = Path.GetFullPath(path, baseDirectory);", false)]
+    [InlineData("src/SIL.Motif.Cli/Sample.cs", "var full = MachineScope.FullPath(path);", false)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var full = Path.GetFullPath(path);", false)]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "var full = Path.GetFullPath(path);", false)]
+    public void ARawFullPathFailsWhereUserPathsEnterAndPassesElsewhere(string path, string line, bool refused) =>
+        Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "using var scope = MachineScope.UseCurrentDirectory(root);", true)]
     [InlineData("src/SIL.Motif.Host/MachineScope.cs", "internal static IDisposable UseCurrentDirectory(string directory)", false)]
     [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "using var scope = MachineScope.UseCurrentDirectory(root);", false)]

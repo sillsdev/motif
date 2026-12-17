@@ -381,6 +381,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             request.AddArguments(startInfo, scratch);
             var spec = new ProcessSpec(executable, [.. startInfo.ArgumentList])
             {
+                WorkingDirectory = MachineScope.CurrentDirectory,
                 Deadline = cap,
                 Started = processId =>
                 {

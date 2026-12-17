@@ -761,7 +761,7 @@ try
                 return Usage($"The --intents file '{batchFile}' does not exist.", asJson);
             result = RenderProposal(ProposalCommands.ComposeBatch(new ComposeBatchRequest(
                 batchProject, CliProductVersion(), batchDraft, File.ReadAllText(batchFile),
-                Path.GetDirectoryName(Path.GetFullPath(batchFile)), flags.ContainsKey("validate"), commandPolicy.AutonomousEnabled)));
+                Path.GetDirectoryName(MachineScope.FullPath(batchFile)), flags.ContainsKey("validate"), commandPolicy.AutonomousEnabled)));
             break;
 
         case "compose":
@@ -4571,7 +4571,7 @@ static Exception? RecordKnownProject(string fwDataPath, string root)
 {
     try
     {
-        var fullPath = Path.GetFullPath(fwDataPath);
+        var fullPath = MachineScope.FullPath(fwDataPath);
         if (!File.Exists(fullPath)) return null;
 
         var project = new ProjectLocator(fullPath, Path.GetFileNameWithoutExtension(fullPath));
