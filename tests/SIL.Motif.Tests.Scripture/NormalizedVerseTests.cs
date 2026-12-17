@@ -64,8 +64,9 @@ public sealed class NormalizedVerseTests
     public void NoVerseTextIsLostWhateverTheVersificationFileDoes(string table)
     {
         var result = Read(Unique(table), false, ("MAT", Book("MAT", Five)));
-        var kept = result.Segments.SelectMany(segment => segment.Text.Split(' ')).Concat(result.Unplaced.Select(text => text.Reference)).ToHashSet();
-        foreach (var word in new[] { "t1", "t2", "t3", "t4", "t5" }) Assert.Contains(word, kept);
+        for (var verse = 1; verse <= 5; verse++)
+            Assert.True(result.Segments.Any(segment => segment.Text.Split(' ').Contains($"t{verse}")) ||
+                result.Unplaced.Any(text => text.Reference == $"MAT 1:{verse}"), $"The text of verse {verse} is in no Segment and not reported.");
     }
 
     [Fact]
