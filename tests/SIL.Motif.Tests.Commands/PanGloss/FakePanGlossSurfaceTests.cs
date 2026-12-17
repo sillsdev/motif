@@ -339,17 +339,9 @@ public sealed class FakePanGlossSurfaceTests
             RedirectStandardOutput = true, RedirectStandardError = true,
         };
         start.ArgumentList.Add("--describe");
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        using var deadline = new CancellationTokenSource(Wait.Scaled(TimeSpan.FromMinutes(2)));
-        try { await process.WaitForExitAsync(deadline.Token); }
-        finally
-        {
-            if (!process.HasExited) process.Kill(entireProcessTree: true);
-        }
-        Assert.True(process.ExitCode == 0, $"--describe exited {process.ExitCode}: {await error}");
-        return JsonDocument.Parse(await output);
+        var run = await TestChildren.RunAsync(start, Wait.Scaled(TimeSpan.FromMinutes(2)));
+        Assert.True(run.ExitCode == 0, $"--describe exited {run.ExitCode}: {run.Error}");
+        return JsonDocument.Parse(run.Output);
     }
 
     private static async Task<PanGlossSurfaceCheck> CheckSurfaceAsync(string executable,
