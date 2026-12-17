@@ -63,7 +63,7 @@ public sealed class BaselineCaptureArgvTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
 
-        var result = Run($"baseline capture --project \"{fwDataPath}\" --no-background --json");
+        var result = Run($"baseline capture --project \"{fwDataPath}\" --no-background --json", allowRunner: true);
 
         Assert.True(result.ExitCode == 0, $"exit {result.ExitCode}: {result.Error}{result.Output}");
         Assert.Equal(string.Empty, result.Error);
@@ -174,7 +174,7 @@ public sealed class BaselineCaptureArgvTests : IDisposable
     private static FailureEnvelope Envelope(string stderr) =>
         ProjectionJson.Deserialize<FailureEnvelope>(stderr)!;
 
-    private CliProcessResult Run(string arguments)
+    private CliProcessResult Run(string arguments, bool allowRunner = false)
     {
         var start = CliProcess.NewStart();
         start.Arguments = arguments;
@@ -183,6 +183,8 @@ public sealed class BaselineCaptureArgvTests : IDisposable
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
+        // Suppress detached worker kicks so a background runner cannot recreate _workerRoot after Dispose.
+        if (!allowRunner) CliProcess.UnderFaultHost(start, "--no-runner");
         return TestChildren.Run(start, TestChildren.CliDeadline);
     }
 }
