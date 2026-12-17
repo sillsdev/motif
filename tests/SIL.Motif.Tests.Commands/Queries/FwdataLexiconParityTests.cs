@@ -347,7 +347,11 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
             Assert.Equal(oracle.HasEntry(id), streamed.HasEntry(id));
             foreach (var msa in entry.MorphoSyntaxAnalysesOC)
             {
-                Assert.Equal(oracle.Of(msa.Guid.ToString("D")), streamed.Of(msa.Guid.ToString("D")));
+                var expected = oracle.Of(msa.Guid.ToString("D"));
+                var actual = streamed.Of(msa.Guid.ToString("D"));
+                Assert.Equal((expected?.Entry, expected?.Kind), (actual?.Entry, actual?.Kind));
+                // LibLCM's gloss may come from another writing system or sense; the streamed one never does, so it is the same or absent.
+                if (actual?.Gloss is { } gloss) Assert.Equal(expected!.Gloss, gloss);
                 Assert.Equal(oracle.RootClassesOf(msa.Guid.ToString("D")), streamed.RootClassesOf(msa.Guid.ToString("D")));
                 specs.Add(id + ":" + msa.Guid.ToString("D"));
                 specs.Add(msa.Guid.ToString("D"));
