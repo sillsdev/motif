@@ -80,9 +80,6 @@ internal static partial class UnixNative
     [LibraryImport("libc", EntryPoint = "free")]
     internal static partial void Free(IntPtr pointer);
 
-    [LibraryImport("/usr/lib/libproc.dylib", EntryPoint = "proc_listpgrppids", SetLastError = true)]
-    internal static unsafe partial int ProcListGroup(int groupId, int* buffer, int size);
-
     [LibraryImport("/usr/lib/libproc.dylib", EntryPoint = "proc_pidpath", SetLastError = true)]
     internal static unsafe partial int ProcPidPath(int pid, byte* buffer, uint size);
 
