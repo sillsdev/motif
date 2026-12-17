@@ -1528,6 +1528,9 @@ internal static class AgentTools
         if ((file is null) == (dir is null))
             return ToolOutcome.Refused(new Refusal(RefusalCodes.RecordImportFileOrDir, FailureReason.InvalidArgument,
                 "Give --file or --dir, not both.", new Dictionary<string, string>()));
+        // One absolute path is checked and then read, so the check cannot approve a file the import never opens.
+        file = file is null ? null : MachineScope.FullPath(file);
+        dir = dir is null ? null : MachineScope.FullPath(dir);
         if (RecordImportCommand.RefuseOutsideAgentRoots(context.ProjectPath, (file ?? dir)!, MachineScope.CurrentDirectory) is { } refusal)
             return ToolOutcome.Refused(refusal);
         return ToolOutcome.From(RecordImportCommand.Run(new RecordImportRequest(

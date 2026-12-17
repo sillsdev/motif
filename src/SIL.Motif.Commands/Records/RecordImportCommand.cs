@@ -421,8 +421,8 @@ public static partial class RecordImportCommand
         List<string> roots;
         try
         {
-            real = OutFileGuard.RealPath(filePath);
-            roots = [OutFileGuard.RealPath(Path.GetDirectoryName(Path.GetFullPath(projectPath))!), .. OutFileGuard.AllowedRoots(projectPath),
+            real = OutFileGuard.RealPath(MachineScope.FullPath(filePath, workingDirectory));
+            roots = [OutFileGuard.RealPath(Path.GetDirectoryName(MachineScope.FullPath(projectPath, workingDirectory))!), .. OutFileGuard.AllowedRoots(projectPath),
                 OutFileGuard.RealPath(workingDirectory)];
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException

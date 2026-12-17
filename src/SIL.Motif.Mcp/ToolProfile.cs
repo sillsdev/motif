@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -40,7 +41,7 @@ public sealed record ToolProfile(
             throw new ProfileException($"Profile '{pathOrName}' was not found as a file or as a shipped profile.");
         try
         {
-            return Parse(File.ReadAllText(path), path, Path.GetDirectoryName(Path.GetFullPath(path))!);
+            return Parse(File.ReadAllText(path), path, Path.GetDirectoryName(MachineScope.FullPath(path))!);
         }
         catch (JsonException exception)
         {

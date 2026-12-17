@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ModelContextProtocol.Protocol;
@@ -42,7 +43,7 @@ internal static class OpenRequestsNotice
         {
             if (Text(args, "project") is { } project) return ProjectResolver.Resolve(project, RunnerOptions.ResolveRoot());
             if (Text(args, "path") is { } path && path.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase))
-                return Path.GetFullPath(path);
+                return MachineScope.FullPath(path);
         }
         catch (Exception exception) when (exception is ProfileException or ArgumentException or NotSupportedException or
             PathTooLongException) { return null; }

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Worker;
 using SIL.Motif.Host.Platform;
@@ -15,7 +16,7 @@ public static class ProjectResolver
     public static string Resolve(string pathOrName, string managedRoot)
     {
         string fullPath;
-        try { fullPath = Path.GetFullPath(pathOrName); }
+        try { fullPath = MachineScope.FullPath(pathOrName); }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
             throw new ProfileException("The project selector is not a valid name or path: " + exception.Message);

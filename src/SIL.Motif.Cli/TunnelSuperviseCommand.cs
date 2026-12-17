@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Processes;
 using System.Diagnostics;
@@ -27,14 +28,14 @@ internal static class TunnelSuperviseCommand
             if (HostPlatform.IsWindows) job = TunnelWindowsJob.Create(Process.GetCurrentProcess());
             else
             {
-                bundledDirectory = TunnelUnixGroup.CanonicalDirectory(Path.GetDirectoryName(Path.GetFullPath(args[5]))!);
+                bundledDirectory = TunnelUnixGroup.CanonicalDirectory(Path.GetDirectoryName(MachineScope.FullPath(args[5]))!);
                 TunnelUnixGroup.StartSession();
                 using var leader = Process.GetCurrentProcess();
                 leaderStart = TunnelProcessIdentity.Start(leader);
                 registry.RecordLeader(ownerPid, ownerStart, leader.Id, leaderStart, bundledDirectory);
             }
             if (!TunnelProcessRegistry.IsOwnerAlive(ownerPid, ownerStart)) return Fail("the owner stopped before the tunnel started");
-            var start = new ProcessStartInfo(args[5]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true };
+            var start = new ProcessStartInfo(args[5]) { WorkingDirectory = MachineScope.CurrentDirectory, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true };
             foreach (var argument in args[9..]) start.ArgumentList.Add(argument);
             start.Environment.Remove("ICU_DATA");
             child = Process.Start(start) ?? throw new InvalidOperationException();

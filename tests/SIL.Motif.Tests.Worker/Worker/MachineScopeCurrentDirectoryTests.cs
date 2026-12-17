@@ -32,3 +32,27 @@ public sealed class MachineScopeCurrentDirectoryTests
         Assert.Equal(processDirectory, MachineScope.CurrentDirectory);
     }
 }
+
+/// <summary>The one absolute-path helper resolves against the scoped working directory, never the process one.</summary>
+public sealed class MachineScopeFullPathTests
+{
+    [Fact]
+    public void ARelativePathResolvesAgainstTheScopedWorkingDirectoryAnAbsoluteOneIsKeptAndABaseWins()
+    {
+        var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "fullpath-scope"));
+        using (MachineScope.UseCurrentDirectory(root))
+        {
+            Assert.Equal(Path.Combine(root, "a", "b.txt"), MachineScope.FullPath(Path.Combine("a", "b.txt")));
+            Assert.Equal(Path.Combine(root, "x.txt"), MachineScope.FullPath(Path.Combine(root, "x.txt")));
+            Assert.Equal(Path.Combine(root, "other", "c.txt"), MachineScope.FullPath("c.txt", Path.Combine(root, "other")));
+        }
+        Assert.Equal(Path.Combine(Directory.GetCurrentDirectory(), "a.txt"), MachineScope.FullPath("a.txt"));
+    }
+
+    [Fact]
+    public void AFullyQualifiedPathNeverConsultsTheBase()
+    {
+        var absolute = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "fullpath-absolute", "x.txt"));
+        Assert.Equal(absolute, MachineScope.FullPath(absolute, "not-an-absolute-base"));
+    }
+}
