@@ -325,7 +325,7 @@ public sealed class KnownProjectsQueryTests : IDisposable
         try
         {
             await Wait.UntilAsync(() => File.Exists(readyFile) || process.HasExited, "hold.ps1 to hold its leases", TimeSpan.FromSeconds(30));
-            Assert.True(File.Exists(readyFile), "hold.ps1 exited before it held its leases. stderr: " + await process.Error);
+            if (!File.Exists(readyFile)) Assert.Fail("hold.ps1 exited before it held its leases. stderr: " + await process.Error);
             var clock = Stopwatch.StartNew();
             var projects = KnownProjectsQuery.List(_root);
             var elapsed = clock.Elapsed;
