@@ -188,7 +188,7 @@ public static class ProjectCopyCommand
             Undo();
             return Fail(CommandOutcome<ProjectCopiedResponse>.Refused(ProjectStoreCommand.WritingSystemRefusal(failure, source)));
         }
-        catch (InvalidDataException exception)
+        catch (SavedProjectChangedException exception)
         {
             Undo();
             return Fail(Refused("baseline.source-incomplete", FailureReason.InvalidArgument, exception.Message, ("projectPath", source)));

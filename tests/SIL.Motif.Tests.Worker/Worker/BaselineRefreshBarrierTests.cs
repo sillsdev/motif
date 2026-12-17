@@ -53,9 +53,9 @@ public sealed class BaselineRefreshBarrierTests
         Assert.Contains("ends before the closing element", result.Message, StringComparison.Ordinal);
         Assert.Throws<InvalidDataException>(() => new BaselineRefreshBarrier(_ => throw new InvalidDataException("x"))
             .RefreshAsync(Project, (_, _) => Task.CompletedTask, CancellationToken.None).GetAwaiter().GetResult());
-        var last = Program.RefreshFailureReason("{\"detail\":\"cut off\",\"outcome\":\"source-changed\"}");
+        var last = SIL.Motif.Worker.WorkerRuntime.RefreshFailureReason("{\"detail\":\"cut off\",\"outcome\":\"source-changed\"}");
         Assert.Contains("may be damaged", last, StringComparison.Ordinal);
-        Assert.DoesNotContain("may be damaged", Program.RefreshFailureReason("{\"detail\":\"busy\",\"outcome\":\"project-in-use\"}"));
+        Assert.DoesNotContain("may be damaged", SIL.Motif.Worker.WorkerRuntime.RefreshFailureReason("{\"detail\":\"busy\",\"outcome\":\"project-in-use\"}"));
     }
 
     [Fact]

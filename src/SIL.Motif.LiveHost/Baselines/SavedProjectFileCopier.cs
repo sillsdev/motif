@@ -17,7 +17,7 @@ public sealed record SavedProjectFilesCopy(
 
 /// <summary>The project file changed or was incomplete while it was copied.</summary>
 public sealed class SavedProjectChangedException(string message, Exception? inner = null)
-    : InvalidDataException(message, inner);
+    : IOException(message, inner);
 
 /// <summary>
 /// Copies a FieldWorks project's saved <c>.fwdata</c> and writing systems into an owned directory

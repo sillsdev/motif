@@ -86,7 +86,7 @@ public static class BaselineCaptureCommand
                     .CopyAsync(project.FullFwDataPath, captureDirectory, CancellationToken.None)
                     .GetAwaiter().GetResult();
             }
-            catch (InvalidDataException ex)
+            catch (SavedProjectChangedException ex)
             {
                 return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
                     "baseline.source-incomplete", FailureReason.InvalidArgument, ex.Message,
@@ -147,7 +147,7 @@ public static class BaselineCaptureCommand
                         textWordsProjection, CancellationToken.None, projectSummary, sourceIdentity)
                     .GetAwaiter().GetResult();
             }
-            catch (InvalidDataException ex)
+            catch (SavedProjectChangedException ex)
             {
                 return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
                     "baseline.owned-root-violation", FailureReason.StoreInconsistent, ex.Message,
