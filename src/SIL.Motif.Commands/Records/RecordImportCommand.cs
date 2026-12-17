@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
@@ -236,6 +237,9 @@ public static partial class RecordImportCommand
             return Refused(RefusalCodes.RecordImportGuidPendingUnchecked, FailureReason.Refused,
                 "Other Drafts and Proposals could not be read to see whether one already creates " + guid.ToString("D") + ", so nothing was staged. Try again.",
                 ("guid", CanonicalId.FromGuid(guid).Value), ("storeRefusal", scan.Refusal!.Code));
+        if (scan.Value!.Unreadable is { } unreadable)
+            return Refused(RefusalCodes.RecordImportGuidPendingUnchecked, FailureReason.Refused,
+                UncheckedDraftMessage(unreadable), ("guid", CanonicalId.FromGuid(guid).Value), ("draftProposal", unreadable));
         if (scan.Value!.Name is { } pending)
             return Refused(RefusalCodes.RecordImportGuidPending, FailureReason.Refused,
                 "Proposal " + pending + " already creates " + guid.ToString("D") + ". Apply or discard it first, or use another GUID.",
@@ -265,8 +269,11 @@ public static partial class RecordImportCommand
         {
             var repository = new SIL.Motif.Worker.Store.ProposalRepository(database);
             foreach (var record in repository.ListDrafts())
-                if (record.ProposalJson?.Contains(id, StringComparison.Ordinal) == true)
+            {
+                if (!ParsesAsJson(record.ProposalJson)) return CommandOutcome<PendingScan>.Success(new(null, record.ProposalId.Value));
+                if (record.ProposalJson!.Contains(id, StringComparison.Ordinal))
                     return CommandOutcome<PendingScan>.Success(new(record.DraftName ?? record.ProposalId.Value));
+            }
             foreach (var record in repository.List(new(null, false)).Where(record => record.DraftName is null))
                 if (record.ProposalJson?.Contains(id, StringComparison.Ordinal) == true)
                     return CommandOutcome<PendingScan>.Success(new(record.ProposalId.Value));
@@ -274,7 +281,25 @@ public static partial class RecordImportCommand
         });
     }
 
-    internal sealed record PendingScan(string? Name);
+    internal sealed record PendingScan(string? Name, string? Unreadable = null);
+
+    /// <summary>Whether a Draft's stored text reads as JSON; one that does not cannot be checked.</summary>
+    private static bool ParsesAsJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string UncheckedDraftMessage(string proposalId) =>
+        $"Draft {proposalId} could not be read to see whether it already creates this record, so nothing was staged. Repair or discard that Draft, then try again.";
 
     private static Refusal WholeFileRefusal(Planned found)
     {

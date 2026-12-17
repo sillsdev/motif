@@ -132,6 +132,22 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     /// <summary>Holds the file open with no sharing, so another read of it fails on both systems.</summary>
     private static FileStream LockFile(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.None);
 
+    [Fact]
+    public void ADraftThatDoesNotParseRefusesAFolderStageNamingTheDraft()
+    {
+        var seed = Seeded(1);
+        WriteFile(seed, seed.Entries[0], "create0.fw.md", asNew: true);
+        Assert.True(ProposalCommands.New(new(seed.Project, "0.1.0", "seed", null)).Succeeded);
+        var proposalId = RecordCreatePlanCommandTests.DamageSeedDraft(seed.Project);
+
+        var outcome = RecordImportCommand.Run(Dry(seed, "later"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
+        Assert.Contains(proposalId, outcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(proposalId, outcome.Refusal.Facts["draftProposal"]);
+    }
+
     [Theory]
     [InlineData("dropped-table")]
     [InlineData("not-a-database")]
