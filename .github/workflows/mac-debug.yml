@@ -1,12 +1,12 @@
 name: mac debug
 
-# A fast macOS loop: a push to mac-debug/** runs only the tests named in .github/mac-debug.txt on a
-# macOS runner, so a platform fix is checked in minutes instead of a full three-OS suite.
+# A fast macOS loop: manual dispatch runs only the tests named in .github/mac-debug.txt on macOS runners
+# (`gh workflow run mac-debug.yml --ref <branch>` or Actions tab). Permanent owner rule (2026-12-17): macOS
+# runners cost money and must never trigger automatically on push, pull_request, or merge_group.
 # .github/mac-debug.txt holds one "<test project name> | <dotnet test --filter expression>" per line;
 # an empty filter runs that whole project.
 on:
-  push:
-    branches: ['mac-debug/**']
+  workflow_dispatch:
 
 jobs:
   mac-debug:

@@ -117,16 +117,17 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          # Linux is not in this matrix: its own jobs (linux-build, linux-test, then the required aggregate below) run on every
-          # event. A merge group therefore has no other leg. Windows and macOS run on pull requests and nightly on main, where a red leg shows
-          # beside the change but does not block merging. Intel macOS (the slowest job) runs only on a manual dispatch.
+          # Linux is not in this matrix: its own jobs (linux-build, linux-test, then the required aggregate below) run on every event.
+          # Permanent owner rule (2026-12-17): macOS runners cost money and must ONLY run on the single nightly schedule (17 3 * * *)
+          # and manual workflow_dispatch, never on pull_request, merge_group, or push. Pull requests run Windows only; merge groups run Linux only.
           windows='{"os":"windows-latest","icu_rid":"win-x64"}'
           macos='{"os":"macos-15","icu_rid":"osx-arm64"}'
           intel='{"os":"macos-15-intel","icu_rid":"osx-x64"}'
           case "$EVENT" in
             merge_group) m="" ;;
             workflow_dispatch) m="$windows,$macos,$intel" ;;
-            *) m="$windows,$macos" ;;
+            schedule) m="$windows,$macos" ;;
+            *) m="$windows" ;;
           esac
           echo "matrix=[$m]" >> "$GITHUB_OUTPUT"
 
@@ -583,9 +584,9 @@ jobs:
         shell: pwsh
         run: ./tools/Assert-RequiredPanGloss.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards')
 
-  # Windows and macOS are not required checks (owner, 2026-11-30): they run on pull requests so their failures show where
-  # people look, and the queue runs only what gates. On a docs-only change each leg runs on ubuntu-latest, skips its build
-  # and test steps and reports success. The Linux gate is the linux-* jobs below.
+  # Windows and macOS are not required checks (owner, 2026-11-30); permanent owner rule (2026-12-17): macOS runners cost money
+  # and must ONLY run on the single nightly schedule (17 3 * * *) and manual workflow_dispatch, never on pull_request, merge_group,
+  # or push. Pull requests run Windows only; on a docs-only change each planned leg runs on ubuntu-latest and skips build/test.
   build-and-test:
     needs: [plan, changes]
     # Runs even if changes failed: an empty `changes` output means code (CODE is tested against 'false', never against
