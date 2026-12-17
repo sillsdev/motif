@@ -177,7 +177,7 @@ public sealed class AgentChangesArgvTests : IDisposable
                 StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value))
         {
             ExpectedContext = new ExpectedContext(baseline),
-        });
+        }, TestActors.Person);
         Assert.True(initial.Succeeded, initial.Refusal?.Message);
         var proposalRepository = new ProposalRepository(database);
         var draftBefore = proposalRepository.GetDraft(PendingChanges.DraftName);

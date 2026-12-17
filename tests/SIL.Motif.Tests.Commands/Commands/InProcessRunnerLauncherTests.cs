@@ -39,7 +39,7 @@ public sealed class InProcessRunnerLauncherTests(PristineProjectFixture pristine
         var initial = PendingChanges.Load(new PendingChangesRequest(path, version)).Value!;
         var pending = PendingChanges.Put(new PutPendingChangeRequest(path, version, initial.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "held-trial"))).Value!;
+                CanonicalId.FromGuid(wordformId).Value, "held-trial")), TestActors.Person).Value!;
         await using var runner = new InProcessRunnerLauncher(
             new JobRunnerLaunchOptions(root, parser) { Lease = TimeSpan.FromSeconds(3) });
         using var cancellation = new CancellationTokenSource();

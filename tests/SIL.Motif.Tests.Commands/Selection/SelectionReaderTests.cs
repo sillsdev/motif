@@ -930,7 +930,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                 StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value))
         {
             ExpectedContext = reader.Context.ExpectedWriteContext(),
-        });
+        }, TestActors.Person);
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
 
         var beforePresentationDetails = reader.Diagnostics;
@@ -998,7 +998,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                 StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value))
         {
             ExpectedContext = reader.Context.ExpectedWriteContext(),
-        });
+        }, TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         fits.Clear();
         var beforeMissingFit = ReadPendingFitRows(database);
@@ -1058,7 +1058,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                 StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value))
         {
             ExpectedContext = context,
-        });
+        }, TestActors.Person);
         Assert.True(put.Succeeded, put.Refusal?.Message);
         var fit = PendingChanges.Load(new PendingChangesRequest(projectPath, "1.0"));
         Assert.True(fit.Succeeded, fit.Refusal?.Message);
@@ -1126,7 +1126,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                 StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value))
         {
             ExpectedContext = reader.Context.ExpectedWriteContext(),
-        });
+        }, TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var fitRepository = new PendingChangeFitRepository(database);
         fitRepository.Clear();
@@ -1297,7 +1297,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                 StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value))
         {
             ExpectedContext = reader.Context.ExpectedWriteContext(),
-        });
+        }, TestActors.Person);
         Assert.True(put.Succeeded, put.Refusal?.Message);
         var newer = await reader.ReadPresentationAsync();
         Assert.True(newer.Succeeded, newer.Refusal?.Message);
@@ -1378,7 +1378,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                 StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value))
         {
             ExpectedContext = reader.Context.ExpectedWriteContext(),
-        });
+        }, TestActors.Person);
         Assert.True(put.Succeeded, put.Refusal?.Message);
 
         resumeFirstValidation.Set();
@@ -1441,7 +1441,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
         var put = PendingChanges.Put(new PutPendingChangeRequest(projectPath, "1.0", pending.Value!.Revision,
             new ChangeIntent("stale-context", "remove-analysis", "wordform", "word",
-                StoredAnalysisId: "analysis")) { ExpectedContext = stale });
+                StoredAnalysisId: "analysis")) { ExpectedContext = stale }, TestActors.Person);
         Assert.False(put.Succeeded);
         Assert.Equal("texts.evidence-changed", put.Refusal!.Code);
         var unchanged = PendingChanges.Load(new PendingChangesRequest(projectPath, "1.0"));
@@ -1714,7 +1714,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             Assert.True(pending.Succeeded, pending.Refusal?.Message);
             var put = PendingChanges.Put(new PutPendingChangeRequest(projectPath, "1.0", pending.Value!.Revision,
                 new ChangeIntent("stale-selection-context", "remove-analysis", "wordform", "word",
-                    StoredAnalysisId: "analysis")) { ExpectedContext = staleContext });
+                    StoredAnalysisId: "analysis")) { ExpectedContext = staleContext }, TestActors.Person);
             Assert.False(put.Succeeded);
             Assert.Equal("texts.evidence-changed", put.Refusal!.Code);
             var unchanged = PendingChanges.Load(new PendingChangesRequest(projectPath, "1.0"));
@@ -2260,7 +2260,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                 StoredAnalysisId: CanonicalId.FromGuid(other.ApprovedAnalysisId).Value))
         {
             ExpectedContext = reader.Context.ExpectedWriteContext(),
-        });
+        }, TestActors.Person);
         Assert.Equal(current, put.Succeeded);
         if (!current)
         {

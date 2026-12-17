@@ -46,7 +46,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
         var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
             initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "signal-word", OriginPage: "Texts")));
+                CanonicalId.FromGuid(wordformId).Value, "signal-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
         var parser = FakeParser.Copy(Path.Combine(root, "parser"));
         var killed = new { mode = "killed" };
@@ -89,7 +89,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
         var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
             initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "probe-word", OriginPage: "Texts")));
+                CanonicalId.FromGuid(wordformId).Value, "probe-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
         var parser = FakeParser.Copy(Path.Combine(root, "parser"));
         var failure = memory
@@ -133,7 +133,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
         var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
             initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "grammar-word", OriginPage: "Texts")));
+                CanonicalId.FromGuid(wordformId).Value, "grammar-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
         var parser = FakeParser.Copy(Path.Combine(root, "parser"));
         var failure = memory
@@ -188,7 +188,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
         var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
             initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "retention-word", OriginPage: "Texts")));
+                CanonicalId.FromGuid(wordformId).Value, "retention-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
         var project = new ProjectLocator(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, MotifProductVersion.Current)
@@ -246,7 +246,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
         var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
             initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "pending-trial-word", OriginPage: "Texts")));
+                CanonicalId.FromGuid(wordformId).Value, "pending-trial-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
 
         // The CLI's own wait outlasts the progress bound, so a slow Trial fails only if it stops progressing.

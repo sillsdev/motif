@@ -70,7 +70,7 @@ public sealed class PendingChangesProposalTargetTests
         var before = PendingChanges.Load(new PendingChangesRequest(_path, "1.0", proposalId));
 
         var put = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", before.Value!.Revision,
-            Spelling(first, "alpha-word"), proposalId));
+            Spelling(first, "alpha-word"), proposalId), TestActors.Person);
 
         Assert.True(put.Succeeded, put.Refusal?.Message);
         Assert.Single(put.Value!.Changes);
@@ -85,7 +85,7 @@ public sealed class PendingChangesProposalTargetTests
         var proposalId = NewProposal("proposal-b");
         var loaded = PendingChanges.Load(new PendingChangesRequest(_path, "1.0", proposalId));
         Assert.True(PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", loaded.Value!.Revision,
-            Spelling(first, "alpha-word"), proposalId)).Succeeded);
+            Spelling(first, "alpha-word"), proposalId), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_path, "1.0", "proposal-b", "Why").Succeeded);
         var finalize = ProposalCommands.Finalize(new FinalizeRequest(_path, "1.0", "proposal-b"));
         Assert.True(finalize.Succeeded, finalize.Refusal?.Message);
@@ -93,7 +93,7 @@ public sealed class PendingChangesProposalTargetTests
         Assert.Single(finalized.Value!.Changes);
 
         var put = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", finalized.Value.Revision,
-            Spelling(second, "beta-word"), proposalId));
+            Spelling(second, "beta-word"), proposalId), TestActors.Person);
 
         Assert.True(put.Succeeded, put.Refusal?.Message);
         Assert.Equal(2, put.Value!.Changes.Count);
@@ -106,7 +106,7 @@ public sealed class PendingChangesProposalTargetTests
     {
         CaptureTwoWords();
         var put = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", "none",
-            Spelling(Guid.NewGuid(), "x"), CanonicalId.Mint().Value));
+            Spelling(Guid.NewGuid(), "x"), CanonicalId.Mint().Value), TestActors.Person);
 
         Assert.Equal("proposal.not-found", put.Refusal?.Code);
     }
@@ -158,7 +158,7 @@ public sealed class PendingChangesProposalTargetTests
         var (first, _) = CaptureTwoWords();
         var (token, trial) = SeedTrialRoot();
 
-        var put = PendingChanges.Put(TrialWrite(first, trial, token, trial.ProposalId));
+        var put = PendingChanges.Put(TrialWrite(first, trial, token, trial.ProposalId), TestActors.Person);
 
         Assert.True(put.Succeeded, put.Refusal?.Message);
     }
@@ -170,7 +170,7 @@ public sealed class PendingChangesProposalTargetTests
         var (token, trial) = SeedTrialRoot();
         var other = NewProposal("proposal-other");
 
-        var put = PendingChanges.Put(TrialWrite(first, trial, token, other));
+        var put = PendingChanges.Put(TrialWrite(first, trial, token, other), TestActors.Person);
 
         Assert.Equal("texts.evidence-changed", put.Refusal?.Code);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(_path, "1.0", other)).Value!.Changes);
@@ -182,7 +182,7 @@ public sealed class PendingChangesProposalTargetTests
         var (first, _) = CaptureTwoWords();
         var (token, trial) = SeedTrialRoot();
 
-        var put = PendingChanges.Put(TrialWrite(first, trial, token, null));
+        var put = PendingChanges.Put(TrialWrite(first, trial, token, null), TestActors.Person);
 
         Assert.Equal("texts.evidence-changed", put.Refusal?.Code);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(_path, "1.0")).Value!.Changes);
@@ -195,14 +195,14 @@ public sealed class PendingChangesProposalTargetTests
         var proposalId = NewProposal("proposal-c");
         var loaded = PendingChanges.Load(new PendingChangesRequest(_path, "1.0", proposalId));
         Assert.True(PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", loaded.Value!.Revision,
-            Spelling(first, "alpha-word"), proposalId)).Succeeded);
+            Spelling(first, "alpha-word"), proposalId), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_path, "1.0", "proposal-c", "Why").Succeeded);
         Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_path, "1.0", "proposal-c")).Succeeded);
         var finalized = PendingChanges.Load(new PendingChangesRequest(_path, "1.0", proposalId));
         Assert.True(ProposalCommands.New(new NewDraftRequest(_path, "1.0", "review/" + proposalId, "Taken")).Succeeded);
 
         var put = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", finalized.Value!.Revision,
-            Spelling(second, "beta-word"), proposalId));
+            Spelling(second, "beta-word"), proposalId), TestActors.Person);
 
         Assert.Equal("change.revision-conflict", put.Refusal?.Code);
         using var database = ProjectMotifDatabase.Open(_path);
@@ -229,7 +229,7 @@ public sealed class PendingChangesProposalTargetTests
         var proposalId = NewProposal("proposal-d");
         var loaded = PendingChanges.Load(new PendingChangesRequest(_path, "1.0", proposalId));
         Assert.True(PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", loaded.Value!.Revision,
-            Spelling(first, "alpha-word"), proposalId)).Succeeded);
+            Spelling(first, "alpha-word"), proposalId), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_path, "1.0", "proposal-d", "Why").Succeeded);
         Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_path, "1.0", "proposal-d")).Succeeded);
         using (var database = ProjectMotifDatabase.Open(_path))
@@ -266,7 +266,7 @@ public sealed class PendingChangesProposalTargetTests
             Spelling(first, "alpha-word"))
         {
             ExpectedContext = new ExpectedContext(token) { SelectionEvidence = asCurrent },
-        });
+        }, TestActors.Person);
 
         Assert.Equal("texts.evidence-changed", put.Refusal?.Code);
     }
@@ -277,7 +277,7 @@ public sealed class PendingChangesProposalTargetTests
         var (first, _) = CaptureTwoWords();
         var (token, trial) = SeedTrialRoot();
         var put = PendingChanges.Put(TrialWrite(first, trial with { RootAssessmentId = "missing" }, token,
-            trial.ProposalId));
+            trial.ProposalId), TestActors.Person);
 
         Assert.Equal("texts.evidence-changed", put.Refusal?.Code);
     }

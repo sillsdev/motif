@@ -342,7 +342,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         var pending = PendingChanges.Put(new PutPendingChangeRequest(path, ProductVersion,
             PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value,
-                word, OriginPage: "Texts"))).Value!;
+                word, OriginPage: "Texts")), TestActors.Person).Value!;
         return Task.FromResult((path, pending));
     }
 

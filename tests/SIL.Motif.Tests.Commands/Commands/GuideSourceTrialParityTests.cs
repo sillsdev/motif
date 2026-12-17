@@ -32,7 +32,7 @@ public sealed class GuideSourceTrialParityTests(PristineProjectFixture pristine)
         Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-1", "A Second Grammar", At: "p. 2")));
         var put = PendingChanges.Put(new PutPendingChangeRequest(path, ProductVersion,
             PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!.Revision,
-            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value, word, OriginPage: "Texts")));
+            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value, word, OriginPage: "Texts")), TestActors.Person);
         Assert.True(put.Succeeded, put.Refusal?.Message);
 
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));

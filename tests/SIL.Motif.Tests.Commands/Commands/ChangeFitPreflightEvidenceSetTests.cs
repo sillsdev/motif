@@ -61,7 +61,7 @@ public sealed class ChangeFitPreflightEvidenceSetTests : IDisposable
         var loaded = PendingChanges.Load(new PendingChangesRequest(_path, "1.0", proposalId));
         var put = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", loaded.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordform).Value,
-                "only-in-copy"), proposalId));
+                "only-in-copy"), proposalId), TestActors.Person);
         Assert.True(put.Succeeded, put.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(_path);
         var json = new ProposalRepository(database).GetDraft("fit-proposal").ProposalJson!;

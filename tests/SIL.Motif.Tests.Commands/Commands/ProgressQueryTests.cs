@@ -163,7 +163,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         var staged = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", pending.Value!.Revision,
             new ChangeIntent("progress-approve", AnalysisChangeKinds.Approve,
                 CanonicalId.FromGuid(text.AnalysedWordformId).Value, SeededProject.AnalysedWordForm,
-                StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)));
+                StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(path, PendingChanges.DraftName, "Approve a reading", "The reading is supported.");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
@@ -305,7 +305,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         var staged = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", pending.Value!.Revision,
             new ChangeIntent("identity-approve", AnalysisChangeKinds.Approve,
                 CanonicalId.FromGuid(text.AnalysedWordformId).Value, SeededProject.AnalysedWordForm,
-                StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)));
+                StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(path, PendingChanges.DraftName, "Approve a reading", "The reading is supported.");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
@@ -405,7 +405,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         var staged = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", pending.Value!.Revision,
             new ChangeIntent("recovery-approve", AnalysisChangeKinds.Approve,
                 CanonicalId.FromGuid(text.AnalysedWordformId).Value, SeededProject.AnalysedWordForm,
-                StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)));
+                StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(path, PendingChanges.DraftName, "Approve a reading", "The reading is supported.");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));

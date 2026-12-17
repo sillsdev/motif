@@ -45,7 +45,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
 
         var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            initial.Revision, "assessment-accept", WordformId: scenario.WordformId));
+            initial.Revision, "assessment-accept", WordformId: scenario.WordformId), TestActors.Person);
 
         Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
         var change = Assert.Single(accepted.Value!.Changes);
@@ -54,13 +54,13 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(ChangeFitStatus.Fits, Assert.Single(accepted.Value.FitSummary).Status);
 
         var repeated = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            accepted.Value.Revision, "assessment-accept", WordformId: scenario.WordformId));
+            accepted.Value.Revision, "assessment-accept", WordformId: scenario.WordformId), TestActors.Person);
         Assert.True(repeated.Succeeded, repeated.Refusal?.Message);
         Assert.Equal(accepted.Value.Revision, repeated.Value!.Revision);
         Assert.Single(repeated.Value.Changes);
 
         var undone = PendingChanges.Remove(new RemovePendingChangeRequest(scenario.Path, ProductVersion,
-            repeated.Value.Revision, change.ChangeId));
+            repeated.Value.Revision, change.ChangeId), TestActors.Person);
         Assert.True(undone.Succeeded, undone.Refusal?.Message);
         Assert.Empty(undone.Value!.Changes);
     }
@@ -73,7 +73,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         RecordAssessment(scenario, [Word(scenario.Word, "analysed", [reading])]);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
         var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            initial.Revision, "assessment-accept", WordformId: scenario.WordformId));
+            initial.Revision, "assessment-accept", WordformId: scenario.WordformId), TestActors.Person);
         Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
         ApplyDraft(scenario.Path, PendingChanges.DraftName);
         Guid created;
@@ -92,7 +92,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
 
         var current = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
         var again = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            current.Revision, "assessment-again", WordformId: scenario.WordformId));
+            current.Revision, "assessment-again", WordformId: scenario.WordformId), TestActors.Person);
         Assert.True(again.Succeeded, again.Refusal?.Message);
 
         using var database = OpenDatabase(scenario.Path);
@@ -113,7 +113,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
             scenario.Word);
 
         var staged = PendingChanges.Put(new PutPendingChangeRequest(scenario.Path, ProductVersion,
-            initial.Revision, intent));
+            initial.Revision, intent), TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var reloaded = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion));
@@ -121,11 +121,11 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var recordedIntent = Assert.Single(reloaded.Value!.Changes).StagingIntent;
         Assert.Equal(intent, recordedIntent);
         var removed = PendingChanges.Remove(new RemovePendingChangeRequest(scenario.Path, ProductVersion,
-            reloaded.Value.Revision, intent.ChangeId));
+            reloaded.Value.Revision, intent.ChangeId), TestActors.Person);
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
 
         var redone = PendingChanges.Put(new PutPendingChangeRequest(scenario.Path, ProductVersion,
-            removed.Value!.Revision, recordedIntent!));
+            removed.Value!.Revision, recordedIntent!), TestActors.Person);
 
         Assert.True(redone.Succeeded, redone.Refusal?.Message);
         var restored = Assert.Single(redone.Value!.Changes);
@@ -148,7 +148,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
 
         var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            initial.Revision, "assessment-accept", WordformId: scenario.WordformId));
+            initial.Revision, "assessment-accept", WordformId: scenario.WordformId), TestActors.Person);
 
         Assert.False(accepted.Succeeded);
         Assert.Equal("change.assessment-incomplete", accepted.Refusal?.Code);
@@ -174,7 +174,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var request = new AcceptNewSetRequest(scenario.Path, ProductVersion, initial.Revision,
             "assessment-accept", TextId: useTextScope ? text.TextId : null, Selection: !useTextScope);
 
-        var accepted = PendingChanges.AcceptNewSet(request);
+        var accepted = PendingChanges.AcceptNewSet(request, TestActors.Person);
 
         Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
         Assert.Equal(2, accepted.Value!.Changes.Count);
@@ -183,7 +183,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         Assert.NotNull(groupId);
 
         var undone = PendingChanges.Remove(new RemovePendingChangeRequest(scenario.Path, ProductVersion,
-            accepted.Value.Revision, groupId!));
+            accepted.Value.Revision, groupId!), TestActors.Person);
 
         Assert.True(undone.Succeeded, undone.Refusal?.Message);
         Assert.Empty(undone.Value!.Changes);
@@ -198,7 +198,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
 
         var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            initial.Revision, "assessment-accept", Selection: true));
+            initial.Revision, "assessment-accept", Selection: true), TestActors.Person);
 
         Assert.False(accepted.Succeeded);
         Assert.Contains("isn't in the FieldWorks project", accepted.Refusal!.Message,
@@ -282,7 +282,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
         var staged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
             initial.Revision, CanonicalId.Mint().Value, scenario.WordformId, scenario.Word,
-            CanonicalId.FromGuid(analysisId).Value));
+            CanonicalId.FromGuid(analysisId).Value), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var stagedChange = Assert.Single(staged.Value!.Changes);
         Assert.Equal(ChangeFitStatus.Fits, Assert.Single(staged.Value.FitSummary).Status);
@@ -345,24 +345,24 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var duplicateIds = new[] { CanonicalId.FromGuid(analysisId).Value, CanonicalId.FromGuid(analysisId).Value };
 
         var selected = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
-            initial.Revision, AnalysisIds: duplicateIds));
+            initial.Revision, AnalysisIds: duplicateIds), TestActors.Person);
 
         Assert.True(selected.Succeeded, selected.Refusal?.Message);
         Assert.Single(selected.Value!.Changes);
         Assert.Single(selected.Value.FitSummary);
         var undone = PendingChanges.Remove(new RemovePendingChangeRequest(scenario.Path, ProductVersion,
-            selected.Value.Revision, selected.Value.Changes[0].ChangeId));
+            selected.Value.Revision, selected.Value.Changes[0].ChangeId), TestActors.Person);
         Assert.True(undone.Succeeded, undone.Refusal?.Message);
 
         var textRemoval = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
-            undone.Value!.Revision, TextId: textId));
+            undone.Value!.Revision, TextId: textId), TestActors.Person);
 
         Assert.True(textRemoval.Succeeded, textRemoval.Refusal?.Message);
         Assert.Single(textRemoval.Value!.Changes);
         Assert.Single(textRemoval.Value.FitSummary);
     }
 
-    private const string McpCaller = CallerIdentity.McpPrefix + "lane/agent/session";
+    private static readonly Actor McpActor = TestActors.McpAs("lane/agent/session");
 
     // The stagedByAgent stamp of every provenance entry that carries a change id, keyed by that id.
     private static Dictionary<string, bool?> Stamps(string path)
@@ -374,11 +374,19 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
                 entry => entry!["stagedByAgent"]?.GetValue<bool>());
     }
 
-    private static CommandOutcome<PendingChangesSnapshot> RemoveAs(string path, string changeId, string? caller)
+    private static Dictionary<string, (string? StagedBy, bool? StagedByAgent)> Authorship(string path)
     {
-        using var identity = caller is null ? null : TestActors.Enter(caller);
+        using var database = OpenDatabase(path);
+        var stored = JsonNode.Parse(new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalJson!)!;
+        return stored["composerProvenance"]!.AsArray().Where(entry => entry!["changeId"] is not null)
+            .ToDictionary(entry => entry!["changeId"]!.GetValue<string>(),
+                entry => (entry!["stagedBy"]?.GetValue<string>(), entry["stagedByAgent"]?.GetValue<bool>()));
+    }
+
+    private static CommandOutcome<PendingChangesSnapshot> RemoveAs(string path, string changeId, Actor actor)
+    {
         var revision = PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!.Revision;
-        return PendingChanges.Remove(new RemovePendingChangeRequest(path, ProductVersion, revision, changeId));
+        return PendingChanges.Remove(new RemovePendingChangeRequest(path, ProductVersion, revision, changeId), actor);
     }
 
     [Fact]
@@ -388,11 +396,11 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var revision = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!.Revision;
         var changeId = CanonicalId.Mint().Value;
         var staged = PendingChanges.Put(new PutPendingChangeRequest(scenario.Path, ProductVersion, revision,
-            new ChangeIntent(changeId, "incorrect-spelling", scenario.WordformId, scenario.Word)));
+            new ChangeIntent(changeId, "incorrect-spelling", scenario.WordformId, scenario.Word)), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
 
         Assert.False(Stamps(scenario.Path)[changeId]);
-        var refused = RemoveAs(scenario.Path, changeId, McpCaller);
+        var refused = RemoveAs(scenario.Path, changeId, McpActor);
         Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
         Assert.Equal(changeId, refused.Refusal!.Facts[RefusalFactNames.PersonChangeIds]);
         Assert.Contains("Ask the person to remove it.", refused.Refusal.Message);
@@ -420,15 +428,12 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         CaptureBaseline(scenario.Path);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
         var changeId = CanonicalId.Mint().Value;
-        using (var identity = TestActors.Enter(McpCaller))
-        {
-            var staged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
-                initial.Revision, changeId, scenario.WordformId, scenario.Word, CanonicalId.FromGuid(analysisId).Value));
-            Assert.True(staged.Succeeded, staged.Refusal?.Message);
-        }
+        var staged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
+            initial.Revision, changeId, scenario.WordformId, scenario.Word, CanonicalId.FromGuid(analysisId).Value), McpActor);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
 
         Assert.True(Stamps(scenario.Path)[changeId]);
-        var removed = RemoveAs(scenario.Path, changeId, McpCaller);
+        var removed = RemoveAs(scenario.Path, changeId, McpActor);
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.Empty(removed.Value!.Changes);
     }
@@ -454,10 +459,9 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         }
         CaptureBaseline(scenario.Path);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
-        using var identity = byAgent ? TestActors.Enter(McpCaller) : null;
 
         var staged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
-            initial.Revision, AnalysisIds: [CanonicalId.FromGuid(analysisId).Value]));
+            initial.Revision, AnalysisIds: [CanonicalId.FromGuid(analysisId).Value]), byAgent ? McpActor : TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var change = Assert.Single(staged.Value!.Changes);
@@ -477,12 +481,9 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
             Word(text.OtherWord, "analysed", [reading]),
         ]);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
-        using (var identity = TestActors.Enter(McpCaller))
-        {
-            var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-                initial.Revision, "assessment-accept", TextId: text.TextId));
-            Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
-        }
+        var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
+            initial.Revision, "assessment-accept", TextId: text.TextId), McpActor);
+        Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
         var changes = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!.Changes;
         Assert.Equal(2, changes.Count);
         var groupId = Assert.Single(changes.Select(change => change.GroupId).Distinct())!;
@@ -499,14 +500,89 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
             repository.SaveDraft(PendingChanges.DraftName, stored.ToJsonString());
         }
 
-        var refused = RemoveAs(scenario.Path, groupId, McpCaller);
+        var refused = RemoveAs(scenario.Path, groupId, McpActor);
 
         Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
         Assert.Equal(personsChange, refused.Refusal!.Facts[RefusalFactNames.PersonChangeIds]);
         Assert.Equal(2, PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!.Changes.Count);
-        var byPerson = RemoveAs(scenario.Path, groupId, null);
+        var byPerson = RemoveAs(scenario.Path, groupId, TestActors.Person);
         Assert.True(byPerson.Succeeded, byPerson.Refusal?.Message);
         Assert.Empty(byPerson.Value!.Changes);
+    }
+
+    [Fact]
+    public void ExplicitActorOverridesAmbientCallerIdentityAcrossPendingChangeOperations()
+    {
+        var scenario = NewScenario("explicit-actor-pending");
+        Guid analysisId = Guid.Empty;
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
+                    .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                wordform.AnalysesOC.Add(analysis);
+                analysisId = analysis.Guid;
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        CaptureBaseline(scenario.Path);
+        scenario = scenario with { BaselineToken = CurrentBaseline(scenario.Path).Baseline.Token };
+        var reading = Reading(scenario.FormId, scenario.MsaId);
+        RecordAssessment(scenario, [Word(scenario.Word, "analysed", [reading])]);
+
+        var explicitAgent = TestActors.McpAs("explicit-agent");
+        var explicitPerson = TestActors.PersonAs("explicit-person");
+        var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
+
+        // Explicit agent with default ambient person.
+        var agentSpellingRefused = PendingChanges.Put(new PutPendingChangeRequest(scenario.Path, ProductVersion,
+            initial.Revision, new ChangeIntent("agent-spelling", "incorrect-spelling", scenario.WordformId, scenario.Word)),
+            explicitAgent);
+        Assert.Equal(RefusalCodes.ComposeSpellingPersonOnly, agentSpellingRefused.Refusal?.Code);
+
+        var agentRemovalId = CanonicalId.Mint().Value;
+        var agentStaged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
+            initial.Revision, agentRemovalId, scenario.WordformId, scenario.Word, CanonicalId.FromGuid(analysisId).Value),
+            explicitAgent);
+        Assert.True(agentStaged.Succeeded, agentStaged.Refusal?.Message);
+        Assert.Equal((explicitAgent.Identity, true), Authorship(scenario.Path)[agentRemovalId]);
+
+        // Explicit person inside ambient agent scope.
+        var personSpellingId = CanonicalId.Mint().Value;
+        using (TestActors.Enter(McpActor.Identity))
+        {
+            var personStaged = PendingChanges.Put(new PutPendingChangeRequest(scenario.Path, ProductVersion,
+                agentStaged.Value!.Revision, new ChangeIntent(personSpellingId, "incorrect-spelling", scenario.WordformId, scenario.Word)),
+                explicitPerson);
+            Assert.True(personStaged.Succeeded, personStaged.Refusal?.Message);
+            Assert.Equal((explicitPerson.Identity, false), Authorship(scenario.Path)[personSpellingId]);
+
+            var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
+                personStaged.Value!.Revision, "assessment-accept", WordformId: scenario.WordformId), explicitPerson);
+            Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
+            var acceptedId = Assert.Single(accepted.Value!.Changes, change => change.Kind == "add-candidate").ChangeId;
+            Assert.Equal((explicitPerson.Identity, false), Authorship(scenario.Path)[acceptedId]);
+
+            // Bulk --all-agent-staged as explicit person keeps person changes.
+            var bulkByPerson = PendingChanges.Remove(new RemovePendingChangeRequest(scenario.Path, ProductVersion,
+                accepted.Value.Revision, AllAgentStaged: true), explicitPerson);
+            Assert.True(bulkByPerson.Succeeded, bulkByPerson.Refusal?.Message);
+            Assert.DoesNotContain(bulkByPerson.Value!.Changes, change => change.ChangeId == agentRemovalId);
+            Assert.Contains(bulkByPerson.Value.Changes, change => change.ChangeId == personSpellingId);
+        }
+
+        // Ambient is default/person, explicit Actor is agent.
+        var refusedPersonRemove = RemoveAs(scenario.Path, personSpellingId, explicitAgent);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refusedPersonRemove.Refusal?.Code);
+
+        // Ambient is agent, explicit Actor is person.
+        using (TestActors.Enter(McpActor.Identity))
+        {
+            var allowedPersonRemove = RemoveAs(scenario.Path, personSpellingId, explicitPerson);
+            Assert.True(allowedPersonRemove.Succeeded, allowedPersonRemove.Refusal?.Message);
+        }
     }
 
     private Scenario NewScenario(string word)

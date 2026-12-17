@@ -48,7 +48,7 @@ public static class PendingChangeFixture
         var put = PendingChanges.Put(new PutPendingChangeRequest(
             fwDataPath, version, loaded.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, word)));
+                CanonicalId.FromGuid(wordformId).Value, word)), TestActors.Person);
         if (!put.Succeeded)
             throw new InvalidOperationException(put.Refusal?.Message ?? "The spelling change could not be stored.");
 
