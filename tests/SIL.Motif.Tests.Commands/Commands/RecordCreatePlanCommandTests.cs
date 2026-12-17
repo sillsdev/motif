@@ -171,7 +171,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     public void WhenTheOtherDraftsCannotBeReadTheStageIsRefusedAsUncheckedNotSkipped()
     {
         var (project, file, _) = Fixture();
-        // A real exclusive lock on the store fails the draft scan as a project in use elsewhere does.
+        // The lock alone causes the refusal: the same stage with no lock succeeds in the next test.
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)));
         using var shortTimeout = TestPoints.ShortBusyTimeout.Set(databasePath);
         using var holder = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + databasePath + ";Pooling=False");
@@ -188,8 +188,18 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         begin.CommandText = "ROLLBACK";
         begin.ExecuteNonQuery();
         Assert.Equal(0, DraftCount(project));
-        // Only a busy store recovers once the lock is let go.
-        Assert.True(RecordImportCommand.Run(new(project, file, "later")).Succeeded);
+    }
+
+    [Fact]
+    public void TheSameStageWithTheShortBusyTimeoutAndNoLockIsStaged()
+    {
+        var (project, file, _) = Fixture();
+        var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)));
+        using var shortTimeout = TestPoints.ShortBusyTimeout.Set(databasePath);
+
+        var outcome = RecordImportCommand.Run(new(project, file, "later"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(1, DraftCount(project));
     }
 
