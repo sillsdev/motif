@@ -142,17 +142,22 @@ public sealed class ProposalRepositoryTests : IDisposable
             touch.CommandText = "UPDATE ProgressState SET PendingReceiptId = PendingReceiptId WHERE Id = 1;";
             touch.ExecuteNonQuery();
         }
-        IDisposable? scope = null;
-        var release = new Thread(() => { Thread.Sleep(1500); held.Commit(); });
-        release.Start();
-        try
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        var attempts = 0;
+        var retryingRepository = new ProposalRepository(database)
         {
-            scope = TestPoints.ShortBusyTimeout.Set(database.FullPath);
-            repository.RecordAppliedReceipt(ReceiptFor(id, digest));
-        }
-        finally { scope?.Dispose(); }
-        release.Join();
+            RetryTime = clock,
+            RetryPause = pause =>
+            {
+                clock.Advance(pause);
+                held.Commit();
+            },
+            AttemptStarted = attempt => attempts = attempt,
+        };
+        using (TestPoints.ShortBusyTimeout.Set(database.FullPath))
+            retryingRepository.RecordAppliedReceipt(ReceiptFor(id, digest));
 
+        Assert.True(attempts >= 2, $"expected a busy retry before commit, saw {attempts} attempt(s)");
         Assert.Equal("applied", repository.Get(id).Status);
     }
 

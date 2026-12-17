@@ -203,14 +203,26 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         var query = new GuideQueryDefinition("slow", "Slow", Run["run: ".Length..], [], null, new GuideBlockSpan(0, 0, 1, 1, 0, 0));
         var source = new GdrQueryBlockSource(gdr, null, query, []);
         var evidence = new Dictionary<string, GuideEvidenceResult>();
-        var release = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var finished = new ManualResetEventSlim();
         var table = new GuideEvidenceTable(["form", "tokens"], [["a", "1"]], "1 word type", true, null, 1, 1, 0);
 
         var checkedBlocks = GdrQueryBlockCheck.Check([source], "/nowhere/p.fwdata", true, TimeSpan.FromMilliseconds(200), null,
-            (_, _, _) => { release.Wait(); return new GuideEvidenceResult(GuideEvidenceStatus.Ready, table, "x", null, null, 1, new Dictionary<string, double>()); },
+            (_, _, _) =>
+            {
+                try
+                {
+                    release.Wait();
+                    return new GuideEvidenceResult(GuideEvidenceStatus.Ready, table, "x", null, null, 1, new Dictionary<string, double>());
+                }
+                finally
+                {
+                    finished.Set();
+                }
+            },
             evidence);
         release.Set();
-        Thread.Sleep(300);
+        Wait.Bound(finished, "the late query delegate finished");
 
         Assert.Equal(GdrQueryBlockStatus.Failed, Assert.Single(checkedBlocks.Runs).Status);
         Assert.Empty(evidence);

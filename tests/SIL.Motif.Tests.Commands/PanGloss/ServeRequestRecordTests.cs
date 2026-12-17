@@ -294,8 +294,8 @@ public sealed class ServeRequestRecordTests : IDisposable
                 Begin(second, new byte[8]);
                 PanGlossServeRequestWriter.Flush(TimeSpan.Zero);
             }
-            var wait = Stopwatch.StartNew();
-            while (PanGlossInvocationStore.Read("retry-1", 0, null) is null && wait.Elapsed < TimeSpan.FromSeconds(30)) Thread.Sleep(20);
+            Wait.Until(() => PanGlossInvocationStore.Read("retry-1", 0, null) is not null,
+                "the handed-back flush was retried");
         }
         Assert.True(PanGlossServeRequestWriter.Rearms > before);
         Assert.Equal(1, PanGlossInvocationStore.Read("retry-1", 0, null)!.Total);
