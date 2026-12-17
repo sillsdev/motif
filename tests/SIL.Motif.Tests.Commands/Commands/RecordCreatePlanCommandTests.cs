@@ -171,7 +171,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     public void WhenTheOtherDraftsCannotBeReadTheStageIsRefusedAsUncheckedNotSkipped()
     {
         var (project, file, _) = Fixture();
-        // A real exclusive lock on the store makes the draft scan fail the way a project in use elsewhere does.
+        // A real exclusive lock on the store fails the draft scan as a project in use elsewhere does.
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)));
         using var shortTimeout = TestPoints.ShortBusyTimeout.Set(databasePath);
         using var holder = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + databasePath + ";Pooling=False");
