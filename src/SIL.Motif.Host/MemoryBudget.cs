@@ -214,7 +214,7 @@ public static class MemoryBudget
         Volatile.Write(ref _pendingLowerSince, 0);
         var applierScope = ApplierHook.Set(applier);
         var warnScope = WarnHook.Set(warn);
-        return new Restore(() =>
+        return new ConfigureScope(() =>
         {
             warnScope.Dispose();
             applierScope.Dispose();
@@ -223,7 +223,7 @@ public static class MemoryBudget
         });
     }
 
-    private sealed class Restore(Action undo) : IDisposable
+    private sealed class ConfigureScope(Action undo) : IDisposable
     {
         public void Dispose() => undo();
     }
