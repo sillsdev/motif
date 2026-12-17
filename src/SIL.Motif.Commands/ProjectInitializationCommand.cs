@@ -72,6 +72,10 @@ public static class ProjectInitializationCommand
         {
             return CommandOutcome<ProjectInitializationResponse>.Refused(failure.ToRefusal());
         }
+        catch (ProjectModelOlderException exception)
+        {
+            return CommandOutcome<ProjectInitializationResponse>.Refused(ProjectLeaseRefusal.OlderModel(projectPath, exception));
+        }
         catch (LcmFileLockedException)
         {
             return ProjectLockedRefusal(projectPath);

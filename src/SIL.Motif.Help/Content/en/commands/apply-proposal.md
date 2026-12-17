@@ -4,7 +4,7 @@
 
 ## When to use it
 
-Use it after reviewing a Proposal and trying it. The Proposal's latest Trial must be current: neither the Proposal nor the project may have changed since. Close the project in FieldWorks first, and reload it afterwards.
+Use it after reviewing a Proposal and trying it. The Proposal's latest Trial must be current: neither the Proposal nor the project may have changed since. Close the project in FieldWorks first, and reload it afterwards. A project saved by an older FieldWorks is refused with `project.unloadable` and left untouched: open it once in FieldWorks, then apply again.
 
 ## Example
 

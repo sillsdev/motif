@@ -162,6 +162,10 @@
     "why": "FieldWorks has the project open, so Motif cannot change it. Ask the linguist to save and close it, then repeat this call.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "project.unloadable": {
+    "why": "Motif could not open the project to change it. If the message says an older FieldWorks saved it, open the project once in FieldWorks, which brings it up to date, then run the command again; Motif never upgrades a project itself.",
+    "source": "Hand-written from the Motif owner decision of 2026-12-16 (no silent upgrade)."
+  },
   "change.history-unwritable": {
     "why": "An agent's use of a person's grant must be recorded in the Proposal's history, and the record could not be written, so the removal was not made. Ask the person to remove the change, or to check the project store.",
     "source": "Hand-written from the Motif owner decision of 2026-12-08 (the record is the check on the grant)."

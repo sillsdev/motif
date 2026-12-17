@@ -2371,7 +2371,14 @@ public static partial class ProposalCommands
             var recordedSource = ProgressRepository.ReadSourceIdentity(database);
             var originalIdentity = ProgressSourceIdentity.Parse(recordedSource);
             var loadedSidecars = ProgressSourceIdentity.CaptureSidecars(project.FullFwDataPath);
-            cache = lease is null ? loader.LoadCache(project.FullFwDataPath) : loader.LoadCacheForWrite(project.FullFwDataPath, lease);
+            try
+            {
+                cache = lease is null ? loader.LoadCache(project.FullFwDataPath) : loader.LoadCacheForWrite(project.FullFwDataPath, lease);
+            }
+            catch (ProjectModelOlderException exception)
+            {
+                return CommandOutcome<ApplyProjection>.Refused(ProjectLeaseRefusal.OlderModel(project.FullFwDataPath, exception));
+            }
             try
             {
                 FwDataProjectLoader.RequireProjectPath(cache, project.FullFwDataPath);

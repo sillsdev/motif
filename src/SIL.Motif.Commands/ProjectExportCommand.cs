@@ -61,8 +61,8 @@ public static class ProjectExportCommand
                 }
                 catch (ProjectModelOlderException exception)
                 {
-                    return CommandOutcome<FieldWorksBackup.Created>.Refused(new Refusal(RefusalCodes.ProjectUnloadable,
-                        FailureReason.Refused, exception.Message, new Dictionary<string, string> { ["projectPath"] = source }));
+                    return CommandOutcome<FieldWorksBackup.Created>.Refused(
+                        ProjectLeaseRefusal.OlderModel(source, exception));
                 }
                 catch (Exception exception) when (exception is FwBackupException or InvalidDataException or IOException or
                 UnauthorizedAccessException)

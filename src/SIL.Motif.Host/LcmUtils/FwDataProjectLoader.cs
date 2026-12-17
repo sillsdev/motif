@@ -292,7 +292,7 @@ public class FwDataProjectLoader
         return OpenSerialized(fwDataFilePath, () =>
         {
             using (KeepWritingSystemsInProject ? SuppressGlobalWritingSystemPersistence() : null)
-                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Write, lease, !RefuseOlderModel);
+                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Write, lease, false);
         });
     }
 
@@ -316,12 +316,6 @@ public class FwDataProjectLoader
     /// shared one, so a leftover <c>ta-Latn.ldml</c> made the next project's add of <c>ta-Latn</c> refuse as already existing.
     /// </remarks>
     public bool KeepWritingSystemsInProject { get; init; }
-
-    /// <summary>
-    /// When set, a write open stops at a project saved by an older model instead of upgrading it, because an upgraded
-    /// project cannot be opened by an older FieldWorks. LoadCache and LoadLiveReadCache always refuse one, because opening migrates the file on disk.
-    /// </summary>
-    internal bool RefuseOlderModel { get; init; }
 
 
     private static LcmCache OpenSerialized(string fwDataFilePath, Func<LcmCache> open)
