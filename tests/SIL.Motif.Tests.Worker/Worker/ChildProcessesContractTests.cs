@@ -37,13 +37,20 @@ public sealed class ChildProcessesContractTests : IDisposable
             catch (ArgumentException) { return true; }
         }
         if (!UnixProcessIdentity.ProcessExists(processId)) return true;
-        // kill(0) succeeds for an unreaped zombie, which is gone here; ps shows it as Z on Linux and macOS.
-        var start = new ProcessStartInfo("ps", ["-o", "stat=", "-p", processId.ToString(CultureInfo.InvariantCulture)])
+        // A zombie is gone here (ps shows Z); our own pid is listed too, so an empty ps fails.
+        var own = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
+        var target = processId.ToString(CultureInfo.InvariantCulture);
+        var start = new ProcessStartInfo("ps", ["-o", "pid=,stat=", "-p", own + "," + target])
         {
             RedirectStandardOutput = true,
         };
-        var state = ToolProcess.Run(start).Output.Trim();
-        return state.Length == 0 || state.StartsWith('Z');
+        var table = ToolProcess.Run(start);
+        var states = table.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => line.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Where(parts => parts.Length == 2)
+            .ToDictionary(parts => parts[0], parts => parts[1]);
+        Assert.True(states.ContainsKey(own), $"ps did not list the test's own process, so its output cannot show a child gone (exit {table.ExitCode}): {table.Output}{table.Error}");
+        return !states.TryGetValue(target, out var state) || state.StartsWith('Z');
     }
 
     // A real parser process that holds for ten minutes unless something stops it.
