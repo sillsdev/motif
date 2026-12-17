@@ -117,6 +117,12 @@ public sealed class TestHygieneTests
     [InlineData("tools/Sample/sample.cs", "using var child = Process.Start(start);")]
     [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "using var child = new Process { StartInfo = start };")]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "var child = new Process();")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "Process child = new();")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "private readonly Process _child = new() { StartInfo = start };")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "Process? child = new();")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "var child = new System.Diagnostics.Process { StartInfo = start };")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "var child = new global::System.Diagnostics.Process();")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "using var child = global::System.Diagnostics.Process.Start(start);")]
     public void AnUnconfirmedProcessCallFailsInSrcTestsAndTools(string path, string line) =>
         Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 

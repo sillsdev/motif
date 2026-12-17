@@ -135,7 +135,7 @@ internal static class TestHygiene
             "a kill that nobody confirms leaves a group member running; use the Host.Processes module, which reports a stop only once the group is gone", ProcessScope),
         (".WaitForExit(",
             "a wait on the root alone ignores its group and has no bound the module can report; use ChildProcesses.RunAsync or ToolRun", ProcessScope),
-        ("~\\bnew\\s+Process\\s*[({]|\\bnew\\s+Process\\s*$",
+        ("~\\bnew\\s+(?:(?:global::)?System\\.Diagnostics\\.)?Process\\s*(?:[({]|$)|\\bProcess\\??\\s+\\w+\\s*=\\s*new\\s*\\(",
             "an instance started with .Start() is not contained, remembered or confirmed gone; use ChildProcesses, ToolRun or DetachedChild (a test uses TestChildren, CliProcess or ToolProcess)", ProcessScope),
         ("~(?<![A-Za-z])Process\\.Start\\(",
             "a child started here is not contained, remembered or confirmed gone; use ChildProcesses, ToolRun or DetachedChild (a test uses TestChildren, CliProcess or ToolProcess)", ProcessScope),
