@@ -100,6 +100,12 @@ internal static class TestHygiene
     private const string TimedFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Parsimony/|src/SIL.Motif.Worker.Runtime/Jobs/";
 
+    // LibLCM object factory interfaces; excludes writing-system and logging factories.
+    private const string LcmFactoryType = @"I(?!Lg|Logger|WritingSystem)\w+Factory\b";
+
+    private const string FactoryGuidArg =
+        @"(?:(?:[^(),;]|\([^()]*\))*,\s*)*(?:[\w.\[\]]*\.ToGuid\(\)|[\w.]*(?:Guid|guid|[a-z]Id|\.Id)\b|id\b|[\w.]*(?:Derived|Minted|Staged\w+)\((?:[^()]|\([^()]*\))*\))\s*[,)]";
+
     private const string SleepFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Store/|src/SIL.Motif.Host/LcmUtils/|src/SIL.Motif.Worker.Runtime/Jobs/|src/SIL.Motif.Worker.Runtime/Scheduling/";
 
@@ -144,15 +150,13 @@ internal static class TestHygiene
         ("Environment.SetEnvironmentVariable",
             "a process-wide write leaks into every parallel test; set a Motif setting for the test's own flow with MotifSettings.Push, and a child-process variable on the ProcessStartInfo or with TestProcessEnvironment.Set", "tests/"),
         ("Guid.NewGuid",
-            "an operation runs at Trial and again at Apply, so an object it makes takes its guid from the staged payload (CreateIdentity.StagedListGuid, StagedLineGuid) or one derived from the operation id, or the two runs differ and parity fails (#1793, #1802)", "src/SIL.Motif.Runner/Operations/"),
-        ("~\\.CreateUnowned\\((?![^,]*Guid\\b)",
-            "a list made without a guid gets a random one at Trial and another at Apply, so parity fails; pass the guid staged in the payload (CreateIdentity.StagedListGuid) (#1793)", "src/SIL.Motif.Runner/Operations/"),
-        ("~GetInstance<I\\w+Factory>\\(\\)\\s*\\.Create\\((?!(?:(?:[^(),;]|\\([^()]*\\))*,\\s*)*(?:[\\w.\\[\\]]*\\.ToGuid\\(\\)|[\\w.]*(?:Guid|guid|[a-z]Id|\\.Id)\\b|id\\b|[\\w.]*(?:Derived|Minted|Staged\\w+)\\((?:[^()]|\\([^()]*\\))*\\))\\s*[,)])",
-            "a factory Create that is not given a guid makes the object with a random one at Trial and another at Apply, so parity fails; pass a guid staged in the payload, the entity id, or CreateIdentity.Derived (#1802, #1808)", "src/SIL.Motif.Runner/Operations/"),
-        ("~^\\s*\\.Create\\((?!(?:(?:[^(),;]|\\([^()]*\\))*,\\s*)*(?:[\\w.\\[\\]]*\\.ToGuid\\(\\)|[\\w.]*(?:Guid|guid|[a-z]Id|\\.Id)\\b|id\\b|[\\w.]*(?:Derived|Minted|Staged\\w+)\\((?:[^()]|\\([^()]*\\))*\\))\\s*[,)])",
-            "a factory Create on a continued line that is not given a guid makes a random one at Trial and another at Apply; pass a guid (#1808)", "src/SIL.Motif.Runner/Operations/"),
-        ("~GetInstance<I\\w+Factory>\\(\\)\\s*;|\\bI(?!Lg)\\w+Factory\\s+\\w+\\s*[=;,)]",
-            "a factory held in a variable, field or parameter hides its Create calls from this ban; call GetInstance<IxFactory>().Create(guid, ...) inline (#1808)", "src/SIL.Motif.Runner/Operations/"),
+            "an operation runs at Trial and again at Apply, so an object it makes takes its guid from the staged payload (CreateIdentity.StagedListGuid, StagedLineGuid) or one derived from the operation id, or the two runs differ and parity fails (#1793, #1802)", "src/SIL.Motif.Runner/"),
+        ("~[!?]?\\.CreateUnowned\\((?![^,]*Guid\\b)",
+            "a list made without a guid gets a random one at Trial and another at Apply, so parity fails; pass the guid staged in the payload (CreateIdentity.StagedListGuid) (#1793)", "src/"),
+        ("~(?:GetInstance<" + LcmFactoryType + ">\\(\\)\\s*|^\\s*)[!?]?\\.Create\\((?!" + FactoryGuidArg + ")",
+            "a factory Create that is not given a guid makes the object with a random one at Trial and another at Apply, so parity fails; pass a guid staged in the payload, the entity id, or CreateIdentity.Derived (#1802, #1808, #1810)", "src/"),
+        ("~\\.GetService\\s*(?:<[^>]*>|\\([^)]*\\))|(?<!Normalizer2)\\.GetInstance\\s*\\([^)]*\\)|ServiceLocator\\s*[!?]?\\.\\w*Factory\\b|(?<!GetInstance<)\\b" + LcmFactoryType + "|GetInstance<" + LcmFactoryType + ">\\(\\)(?:\\s*[!?]?\\.Create(?:Unowned)?\\b(?!\\s*\\()|(?!\\s*(?:[!?]?\\.Create(?:Unowned)?\\(|//|$)))|(?:(?:\\b[a-z_]\\w*|\\))\\s*|^\\s*)[!?]?\\.Create(?:Unowned)?\\b(?!\\s*\\()",
+            "a factory held in a variable, field, parameter or nullable, passed as an argument or method group, or acquired outside GetInstance<IxFactory>().Create(guid, ...) hides Create calls from this ban (#1808, #1810)", "src/"),
         ("MotifSettings.Push(",
             "Push is the tests' scoped setter (internal to Contract, visible to the test projects); product code reads settings and an in-process caller layers an environment with AmbientEnvironment.Push", "src/"),
         ("Path.GetTempPath",
@@ -350,6 +354,28 @@ internal static class TestHygiene
             "tests the CLI's relative project path resolution, which uses the process cwd; moving it back is in a finally (to move onto a scoped cwd when relative paths resolve through MachineScope)"),
         new("src/SIL.Motif.Runner/Operations/LexEntryMergeIdRecorder.cs", ".Create(TsStringUtils.MakeString(MarkerForm",
             "a temporary marker wordform the merge reads back and deletes within one run, so no run keeps it"),
+        new("src/SIL.Motif.Runner/AppliedLog/ProjectAppliedLog.cs", "GetInstance<ICmResourceFactory>().Create();",
+            "the applied-change log is written only at Apply, never at Trial, and CmResource is outside the parity projection"),
+        new("src/SIL.Motif.Runner/Apply/ApplyNote.cs", "GetInstance<ICmPossibilityListFactory>().Create();",
+            "the Apply notebook note runs only at Apply, never at Trial"),
+        new("src/SIL.Motif.Runner/Apply/ApplyNote.cs", "GetInstance<ICmPossibilityFactory>().Create();",
+            "the Apply notebook note runs only at Apply, never at Trial"),
+        new("src/SIL.Motif.Runner/Composers/AuthorTextComposer.cs", "GetInstance<ITextFactory>().Create();",
+            "temporary parse-probe text in a disposable scratch cache during staging, discarded before Trial or Apply"),
+        new("src/SIL.Motif.Runner/Composers/AuthorTextComposer.cs", "GetInstance<IStTextFactory>().Create();",
+            "temporary parse-probe text in a disposable scratch cache during staging, discarded before Trial or Apply"),
+        new("src/SIL.Motif.Runner/Composers/AuthorTextComposer.cs", "GetInstance<IStTxtParaFactory>().Create();",
+            "temporary parse-probe paragraph in a disposable scratch cache during staging, discarded before Trial or Apply"),
+        new("src/SIL.Motif.Commands/ProjectCreateCommand.cs", "GetInstance<IPhPhonemeSetFactory>().Create();",
+            "one-time blank project creation, not a Trial/Apply operation"),
+        new("src/SIL.Motif.Commands/ProjectCreateCommand.cs", "GetInstance<IPhCodeFactory>().Create();",
+            "one-time blank project creation, not a Trial/Apply operation"),
+        new("src/SIL.Motif.LiveHost/Issues/MotifIssueSchema.cs", "GetInstance<IRnResearchNbkFactory>().Create();",
+            "one-time issue-tracking schema setup, excluded from BaselineSemanticDigest"),
+        new("src/SIL.Motif.LiveHost/Issues/MotifIssueSchema.cs", "GetInstance<ICmPossibilityListFactory>().Create();",
+            "one-time issue-tracking schema setup, excluded from BaselineSemanticDigest"),
+        new("src/SIL.Motif.RecordStore.Lcm/LcmGraphWriter.cs", "((IServiceProvider)cache.ServiceLocator).GetService(loadingType)!;",
+            "resolves LibLCM's internal LoadingServices for bulk record import, not an object factory"),
         new("src/SIL.Motif.Host/MachineScope.cs", "Path.GetTempPath()",
             "the module's own temp root, which every other temp path is built from"),
         new("src/SIL.Motif.Generator/Program.cs", "Path.GetTempPath()",
