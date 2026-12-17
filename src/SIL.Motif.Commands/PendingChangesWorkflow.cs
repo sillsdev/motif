@@ -178,7 +178,7 @@ public static class PendingChangesWorkflow
         // FieldWorks' lock is refused here, before any Draft is finalized, checked or dry-run.
         var released = ProjectStoreCommand.Run(target.ProjectPath, version, (database, project) =>
         {
-            using var cache = new FwDataProjectLoader().LoadScratchCache(project.FullFwDataPath);
+            using var cache = new FwDataProjectLoader().LoadLiveReadCache(project.FullFwDataPath);
             if (identity.DraftName is null &&
                 ProjectAppliedLog.TryFindByProposalId(cache, CanonicalId.Parse(identity.ProposalId).ToGuid(), out _))
                 return CommandOutcome<ApplyIdentity>.Success(identity with { AlreadyInAppliedLog = true });

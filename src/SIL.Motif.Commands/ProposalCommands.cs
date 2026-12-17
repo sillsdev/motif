@@ -1688,8 +1688,9 @@ public static partial class ProposalCommands
         ArgumentNullException.ThrowIfNull(request);
         if (ApplyAttributionCheck.Refusal(request.Attribution, request.Force) is { } refusal)
             return CommandOutcome<ApplyProjection>.Refused(refusal);
-        // A missing project is refused by the load itself, before anything could be saved.
-        if (!File.Exists(request.FwDataPath)) return ApplyWithinLease(request, lease: null);
+        // A missing project is refused here, so no Apply runs without a lease and a file that appears later is never half-applied.
+        if (ProjectStoreCommand.LocateProject(request.FwDataPath) is { Succeeded: false } missing)
+            return CommandOutcome<ApplyProjection>.Refused(missing.Refusal!);
         CommandOutcome<ApplyProjection> outcome;
         using (var lease = ProjectApplyLease.TryAcquire(request.FwDataPath))
         {
@@ -2207,7 +2208,7 @@ public static partial class ProposalCommands
         string? applyDigest = null;
         try
         {
-            using var applied = new FwDataProjectLoader().LoadScratchCache(savedFwDataPath);
+            using var applied = new FwDataProjectLoader().LoadLiveReadCache(savedFwDataPath);
             applyDigest = BaselineSemanticDigest.Compute(applied);
             if (invocation is null || string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
                 return new GrammarParityReport(null, applyDigest, false, "the Trial's after-evidence names no grammar file");

@@ -275,7 +275,7 @@ public class FwDataProjectLoader
         OpenSerialized(fwDataFilePath, () =>
         {
             using (KeepWritingSystemsInProject ? SuppressGlobalWritingSystemPersistence() : null)
-                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Read, null);
+                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Read, null, false);
         });
 
     /// <summary>
@@ -292,7 +292,7 @@ public class FwDataProjectLoader
         return OpenSerialized(fwDataFilePath, () =>
         {
             using (KeepWritingSystemsInProject ? SuppressGlobalWritingSystemPersistence() : null)
-                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Write, lease);
+                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Write, lease, !RefuseOlderModel);
         });
     }
 
@@ -316,6 +316,13 @@ public class FwDataProjectLoader
     /// shared one, so a leftover <c>ta-Latn.ldml</c> made the next project's add of <c>ta-Latn</c> refuse as already existing.
     /// </remarks>
     public bool KeepWritingSystemsInProject { get; init; }
+
+    /// <summary>
+    /// When set, a write open refuses a project saved by an older model instead of upgrading it, because an upgraded
+    /// project cannot be opened by an older FieldWorks. LoadCache and LoadLiveReadCache always refuse one, because opening migrates the file on disk.
+    /// </summary>
+    internal bool RefuseOlderModel { get; init; }
+
 
     private static LcmCache OpenSerialized(string fwDataFilePath, Func<LcmCache> open)
     {
@@ -343,7 +350,8 @@ public class FwDataProjectLoader
     }
 
     // Non-virtual, so LoadScratchCache bypasses the virtual LoadCache: overriding one never double-counts.
-    private static LcmCache LoadCacheCore(string fwDataFilePath, string? templatesFolder, OpenMode mode, ProjectApplyLease? lease)
+    private static LcmCache LoadCacheCore(string fwDataFilePath, string? templatesFolder, OpenMode mode, ProjectApplyLease? lease,
+        bool allowMigration)
     {
         Init();
 
@@ -366,10 +374,14 @@ public class FwDataProjectLoader
                     throw new KeyNotFoundException("The writing system qaa-x-test was not found in this manager.");
                 if (HoldsProjectFileForTest(fwDataFilePath))
                     throw new IOException("Injected sharing violation.", unchecked((int)0x80070020));
-                var cache = ExclusiveXmlCache.Open(Path.GetFullPath(fwDataFilePath), lcmDirectories, progress);
+                var cache = ExclusiveXmlCache.Open(Path.GetFullPath(fwDataFilePath), lcmDirectories, progress, allowMigration);
                 OpenedProjects.Add(cache, new OpenedProject(Path.GetFullPath(fwDataFilePath), mode, lease));
                 return cache;
             }, Thread.Sleep);
+        }
+        catch (LcmDataMigrationForbiddenException) when (!allowMigration)
+        {
+            throw new ProjectModelOlderException(fwDataFilePath);
         }
         catch (KeyNotFoundException failure) when (ProjectWritingSystemsUnavailableException.FromLoadFailure(
             failure, fwDataFilePath, SharedWritingSystemRepositoryPath()) is { } explained)
@@ -508,7 +520,22 @@ public class FwDataProjectLoader
         return OpenSerialized(fwDataFilePath, () =>
         {
             using (SuppressGlobalWritingSystemPersistence())
-                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Read, null);
+                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Read, null, true);
+        });
+    }
+
+    /// <summary>
+    /// Opens a live project to read, without persisting writing systems and without upgrading an older model, which would
+    /// rewrite the file. Use it, not <see cref="LoadScratchCache"/>, on a project Motif does not own a copy of.
+    /// </summary>
+    /// <exception cref="ProjectModelOlderException">The project was saved by an older model.</exception>
+    public virtual LcmCache LoadLiveReadCache(string fwDataFilePath, string? templatesFolder = null)
+    {
+        Init();
+        return OpenSerialized(fwDataFilePath, () =>
+        {
+            using (SuppressGlobalWritingSystemPersistence())
+                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Read, null, false);
         });
     }
 
@@ -672,6 +699,9 @@ public class FwDataProjectLoader
     internal static LcmCache AdoptPrivateProject(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
+        // A cache this loader opened under a lease is a live project's; it is never made private.
+        if (OpenedProjects.TryGetValue(cache, out var existing) && existing.Mode == OpenMode.Write)
+            throw new InvalidOperationException($"Refusing to treat the lease-opened '{existing.Path}' as a private project.");
         OpenedProjects.AddOrUpdate(cache, new OpenedProject(Path.GetFullPath(cache.ProjectId.Path), OpenMode.PrivateCopy, null));
         return cache;
     }
@@ -684,10 +714,20 @@ public class FwDataProjectLoader
     {
         if (!OpenedProjects.TryGetValue(cache, out var opened))
             throw new InvalidOperationException("Only a cache this loader opened can be a private copy.");
-        if (string.Equals(opened.Path, Path.GetFullPath(sourceFwDataPath), HostPaths.Comparison))
+        if (string.Equals(ResolvedPath(opened.Path), ResolvedPath(sourceFwDataPath), HostPaths.Comparison))
             throw new InvalidOperationException($"Refusing to treat '{opened.Path}' as a private copy of itself.");
         OpenedProjects.Remove(cache);
         OpenedProjects.Add(cache, opened with { Mode = OpenMode.PrivateCopy });
+    }
+
+    // A link to the live folder must not pass as a different path: the folder and then the file are resolved through links.
+    private static string ResolvedPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var folder = Path.GetDirectoryName(full)!;
+        var resolvedFolder = new DirectoryInfo(folder).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? folder;
+        var resolved = Path.Combine(resolvedFolder, Path.GetFileName(full));
+        return new FileInfo(resolved).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? resolved;
     }
 
     private static readonly ConditionalWeakTable<LcmCache, OpenedProject> OpenedProjects = new();

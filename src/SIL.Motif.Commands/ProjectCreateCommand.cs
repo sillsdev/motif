@@ -125,14 +125,12 @@ public static class ProjectCreateCommand
         catch (ProjectWritingSystemsUnavailableException)
         {
             // A setup problem still leaves nothing behind, so the same name can be created once it is fixed.
-            lease.Dispose();
-            RemoveCreatedFolder(projectFolder);
+            RemoveCreatedFolder(projectFolder, lease);
             throw;
         }
         catch (Exception exception)
         {
-            lease.Dispose();
-            RemoveCreatedFolder(projectFolder);
+            RemoveCreatedFolder(projectFolder, lease);
             return Refused("project-create.failed", FailureReason.Refused,
                 "LibLCM could not create the project, and Motif removed what it had written.",
                 ("projectFolder", projectFolder), ("exceptionDetail", exception.Message));
@@ -215,15 +213,33 @@ public static class ProjectCreateCommand
         return true;
     }
 
-    private static void RemoveCreatedFolder(string projectFolder)
+    // The contents go while the lease is held, so another create of this name cannot have its new project deleted; the folder
+    // itself goes only if nothing but the lease files were left, so a project that appeared in the gap is never removed.
+    private static void RemoveCreatedFolder(string projectFolder, ProjectApplyLease lease)
     {
         try
         {
-            if (Directory.Exists(projectFolder)) Directory.Delete(projectFolder, recursive: true);
+            if (Directory.Exists(projectFolder))
+                foreach (var entry in Directory.EnumerateFileSystemEntries(projectFolder).Where(entry => !ProjectApplyLease.IsLeaseFile(Path.GetFileName(entry))).ToArray())
+                {
+                    if (Directory.Exists(entry)) Directory.Delete(entry, recursive: true);
+                    else File.Delete(entry);
+                }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // The refusal still names the folder, so a leftover one is visible rather than silent.
+        }
+        lease.Dispose();
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(projectFolder).Where(file => ProjectApplyLease.IsLeaseFile(Path.GetFileName(file))).ToArray())
+                File.Delete(file);
+            Directory.Delete(projectFolder, recursive: false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Not empty (another create's files) or still held: leave it.
         }
     }
 

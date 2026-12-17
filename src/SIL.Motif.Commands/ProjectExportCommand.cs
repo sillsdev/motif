@@ -45,15 +45,24 @@ public static class ProjectExportCommand
         try
         {
             FieldWorksBackup.Created created;
-            // LibLCM's writer saves and writes into the project (ProjectBackupService.cs:54-103): no read-only open.
+            // LibLCM's writer saves and writes into the project (ProjectBackupService.cs:54-103): no read-only open, so it takes the lease.
             var opened = ProjectStoreCommand.RunOperation(source, () =>
             {
+                // Held from before the open, because the writer saves the project.
+                var (lease, leaseRefusal) = ProjectLeaseRefusal.Acquire(source);
+                if (lease is null) return CommandOutcome<FieldWorksBackup.Created>.Refused(leaseRefusal!);
+                using var _ = lease;
                 try
                 {
-                    return CommandOutcome<FieldWorksBackup.Created>.Success(FieldWorksBackup.Create(source,
+                    return CommandOutcome<FieldWorksBackup.Created>.Success(FieldWorksBackup.Create(source, lease,
                         new FieldWorksBackup.Extras(request.Comment, request.IncludeConfigurationSettings,
                             request.IncludeLinkedFiles, request.IncludeSupportingFiles, request.IncludeSpellCheckAdditions,
                             request.IncludeSendReceiveData), staging, "Motif " + MotifProductVersion.CurrentText));
+                }
+                catch (ProjectModelOlderException exception)
+                {
+                    return CommandOutcome<FieldWorksBackup.Created>.Refused(new Refusal(RefusalCodes.ProjectUnloadable,
+                        FailureReason.Refused, exception.Message, new Dictionary<string, string> { ["projectPath"] = source }));
                 }
                 catch (Exception exception) when (exception is FwBackupException or InvalidDataException or IOException or
                 UnauthorizedAccessException)

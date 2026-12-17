@@ -85,7 +85,7 @@ public sealed class LowercasePass
         LowercasePass pass;
         try
         {
-            using var cache = new FwDataProjectLoader().LoadScratchCache(fwDataPath);
+            using var cache = new FwDataProjectLoader().LoadLiveReadCache(fwDataPath);
             pass = new LowercasePass(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

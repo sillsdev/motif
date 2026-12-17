@@ -99,12 +99,14 @@ public static class FieldWorksBackup
     /// (<c>ProjectBackupService.cs:90-103</c>).
     /// </summary>
     /// <exception cref="FwBackupException">The writer could not finish the zip.</exception>
-    public static Created Create(string fwDataPath, Extras extras, string folder, string fwVersion)
+    /// <exception cref="ProjectModelOlderException">The project was saved by an older model.</exception>
+    internal static Created Create(string fwDataPath, ProjectApplyLease lease, Extras extras, string folder, string fwVersion)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         FwDataProjectLoader.Init();
-        using var cache = new FwDataProjectLoader().LoadCache(Path.GetFullPath(fwDataPath));
+        // LibLCM's writer saves the project, so it is opened for write under the caller's lease; an older model is refused, not upgraded.
+        using var cache = new FwDataProjectLoader { RefuseOlderModel = true }.LoadCacheForWrite(Path.GetFullPath(fwDataPath), lease);
         var settings = new BackupProjectSettings(cache, extras, folder, fwVersion);
         var service = new ProjectBackupService(cache, settings);
         var progress = new LcmThreadedProgress();
