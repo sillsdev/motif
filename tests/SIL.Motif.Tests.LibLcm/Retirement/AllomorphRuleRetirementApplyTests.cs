@@ -192,7 +192,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         Assert.Equal(beforeHash, SHA256.HashData(File.ReadAllBytes(projectPath)));
 
         // Apply through the one Apply path, as `motif apply --proposal <id>` does, from the Proposal's Trial.
-        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(projectPath, proposalId, null),
+        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(projectPath, proposalId, null, TestActors.Person),
             parserPath: parserPath);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.True(applied.Value!.Applied);

@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
@@ -133,12 +134,12 @@ public sealed class ProposalReviewTests : IDisposable
             CanonicalId.Parse(draft.ProposalId), JsonSerializer.Serialize(draft, DraftOptions),
             ProposalRoles.PendingChanges);
 
-        var review = ProposalReview.Read(fixture.Database, fixture.Project, null).Value!;
+        var review = ProposalReview.Read(fixture.Database, fixture.Project, null, TestActors.Person).Value!;
 
         Assert.Equal(draft.ProposalId, review.ProposalId);
         Assert.Single(review.Entries);
         Assert.True(review.IsDraft);
-        Assert.Empty(ProposalReview.Read(fixture.Database, fixture.Project, null).Value!.Entries.Skip(1));
+        Assert.Empty(ProposalReview.Read(fixture.Database, fixture.Project, null, TestActors.Person).Value!.Entries.Skip(1));
     }
 
     [Fact]
@@ -190,7 +191,7 @@ public sealed class ProposalReviewTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
 
-        var review = ProposalReview.Read(fixture.Database, fixture.Project, null).Value!;
+        var review = ProposalReview.Read(fixture.Database, fixture.Project, null, TestActors.Person).Value!;
 
         Assert.Empty(review.Entries);
         Assert.Equal("", review.ProposalId);
@@ -222,7 +223,7 @@ public sealed class ProposalReviewTests : IDisposable
         empty.ContractVersions.Clear();
         var id = Save(fixture, empty);
 
-        var outcome = ProposalReview.Read(fixture.Database, fixture.Project, id);
+        var outcome = ProposalReview.Read(fixture.Database, fixture.Project, id, TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Empty(outcome.Value!.Entries);
@@ -290,7 +291,7 @@ public sealed class ProposalReviewTests : IDisposable
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
 
-        var outcome = ProposalReview.Read(fixture.Database, fixture.Project, CanonicalId.Mint("proposal/").Value);
+        var outcome = ProposalReview.Read(fixture.Database, fixture.Project, CanonicalId.Mint("proposal/").Value, TestActors.Person);
 
         Assert.False(outcome.Succeeded);
     }
@@ -315,7 +316,7 @@ public sealed class ProposalReviewTests : IDisposable
 
     private static ProposalReviewResponse Read(TrialsTests.ProjectFixture fixture, string id)
     {
-        var outcome = ProposalReview.Read(fixture.Database, fixture.Project, id);
+        var outcome = ProposalReview.Read(fixture.Database, fixture.Project, id, TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }

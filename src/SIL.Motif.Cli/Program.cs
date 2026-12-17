@@ -204,7 +204,10 @@ var commandPolicy = CommandSurfacePolicy.FromEnvironment(
     environment.GetValueOrDefault(MotifSettings.DeveloperCommands),
     autonomousValue: environment.GetValueOrDefault(CommandSurfacePolicy.AutonomousEnvironmentVariable),
     autonomousFlag: autonomousFlag);
-using var autonomousScope = commandPolicy.AutonomousEnabled ? SIL.Motif.Host.CallerIdentity.EnterAutonomousCli() : null;
+var actor = commandPolicy.AutonomousEnabled
+    ? SIL.Motif.Contract.Requests.Actor.Agent(SIL.Motif.Host.CallerIdentity.CliIdentity)
+    : SIL.Motif.Contract.Requests.Actor.Person(SIL.Motif.Host.CallerIdentity.CliIdentity);
+using var actorScope = SIL.Motif.Host.CallerIdentity.Enter(actor);
 
 if (args.Length > 0 && args[0] == "help")
     return HelpCommand.Run(args[1..], commandPolicy, output, error);
@@ -309,7 +312,7 @@ try
     }
 
     if ((verb == "apply" || flags.ContainsKey("apply")) &&
-        ApplyAttributionCheck.Refusal(ApplyAttributionFromFlags(flags, environment), flags.ContainsKey("force"))
+        ApplyAttributionCheck.Refusal(actor, ApplyAttributionFromFlags(flags), flags.ContainsKey("force"))
             is { } attributionRefusal)
     {
         var refusal = ProposalCommandRenderer.Render(
@@ -488,15 +491,15 @@ try
     CommandResult StageSource<TStaged>(string projectPath, Func<CommandOutcome<TStaged>> stage) where TStaged : class
     {
         if (!flags.ContainsKey("apply")) return RenderCommand(stage());
-        var attribution = ApplyAttributionFromFlags(flags, environment);
-        if (ApplyAttributionCheck.Refusal(attribution) is { } refusal)
+        var attribution = ApplyAttributionFromFlags(flags);
+        if (ApplyAttributionCheck.Refusal(actor, attribution) is { } refusal)
             return RenderProposal(CommandOutcome<ApplyPendingResult>.Refused(refusal));
         // The stage and the apply are one unit: a refused apply takes back exactly what this call staged.
         var before = PendingChanges.MarkPending(projectPath);
         var staged = stage();
         if (!staged.Succeeded) return RenderCommand(staged);
         var after = PendingChanges.MarkPending(projectPath);
-        var request = new ApplyPendingRequest(projectPath, DraftId: null, Revision: null, Attribution: attribution);
+        var request = new ApplyPendingRequest(projectPath, DraftId: null, Revision: null, actor, Attribution: attribution);
         var applied = RunWithConsoleCancellation(cancellationToken => RenderProposal(
             RollBackStagingWhenRefused(WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(request, cancellationToken), projectPath),
                 projectPath, before, after, staged.Value),
@@ -1500,9 +1503,9 @@ try
             break;
 
         case "apply":
-            var applyAttribution = ApplyAttributionFromFlags(flags, environment);
+            var applyAttribution = ApplyAttributionFromFlags(flags);
             var applyNoBackground = flags.ContainsKey("no-background");
-            if (ApplyAttributionCheck.Refusal(applyAttribution, flags.ContainsKey("force")) is { } applyAttributionRefusal)
+            if (ApplyAttributionCheck.Refusal(actor, applyAttribution, flags.ContainsKey("force")) is { } applyAttributionRefusal)
             {
                 result = RenderProposal(CommandOutcome<ApplyPendingResult>.Refused(applyAttributionRefusal));
                 break;
@@ -1525,7 +1528,7 @@ try
                         "Usage: motif apply --all-pending --project <fwdata> [--revision <r>] " +
                         "[--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--no-background] [--effects] [--json]", asJson);
                 var pendingRequest = new ApplyPendingRequest(pendingApplyProject,
-                    DraftId: null, Revision: flags.GetValueOrDefault("revision"),
+                    DraftId: null, Revision: flags.GetValueOrDefault("revision"), Actor: actor,
                     Attribution: applyAttribution, NoBackground: applyNoBackground, LockWait: applyLockWait);
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                     WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(pendingRequest, cancellationToken),
@@ -1543,7 +1546,7 @@ try
                     string.IsNullOrWhiteSpace(flags["proposal"]))
                     return Usage(UsageLineFor("apply --proposal"), asJson);
                 var proposalRequest = new ApplyProposalRequest(proposalApplyProject, flags["proposal"],
-                    flags.GetValueOrDefault("revision"), applyAttribution, applyNoBackground,
+                    flags.GetValueOrDefault("revision"), actor, applyAttribution, applyNoBackground,
                     Force: flags.ContainsKey("force"), NoTrial: flags.ContainsKey("no-trial"), LockWait: applyLockWait);
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                     WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(proposalRequest, cancellationToken),
@@ -4549,15 +4552,8 @@ static string ReadBoundedUtf8File(string path, int maximumBytes)
     return new UTF8Encoding(false, true).GetString(buffer, 0, total);
 }
 
-// Autonomous is declared by --autonomous or MOTIF_AUTONOMOUS=1 (or true); with neither, the mode is person.
-static ApplyAttribution ApplyAttributionFromFlags(
-    Dictionary<string, string> flags, IReadOnlyDictionary<string, string?> environment)
-{
-    var autonomous = (flags.TryGetValue("autonomous", out var raw) && IsTruthyFlag(raw)) ||
-                     CommandSurfacePolicy.IsAutonomousValue(environment.GetValueOrDefault(ApplyModes.EnvironmentVariable));
-    return new ApplyAttribution(autonomous ? ApplyModes.Autonomous : ApplyModes.Person,
-        flags.GetValueOrDefault("message"), flags.TryGetValue("note", out var note) && IsTruthyFlag(note));
-}
+static ApplyAttribution ApplyAttributionFromFlags(Dictionary<string, string> flags) =>
+    new(flags.GetValueOrDefault("message"), flags.TryGetValue("note", out var note) && IsTruthyFlag(note));
 
 static bool IsTruthyFlag(string value) => !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
 

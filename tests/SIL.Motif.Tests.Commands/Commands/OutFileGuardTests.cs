@@ -26,7 +26,7 @@ public sealed class OutFileGuardTests : IDisposable
 
     public static TheoryData<string> Agents => new() { "mcp", "cli-autonomous" };
 
-    private static IDisposable Agent(string kind) => kind == "mcp" ? CallerIdentity.Enter("mcp:test") : CallerIdentity.EnterAutonomousCli();
+    private static IDisposable Agent(string kind) => kind == "mcp" ? TestActors.Enter("mcp:test") : TestActors.EnterAutonomousCli();
 
     private static CommandOutcome<SIL.Motif.Contract.Parsimony.ParsimonyMeasureCatalogResponse> Measures(string path, bool force = false) =>
         ParsimonyViewsCommand.Measures(new ListParsimonyMeasuresRequest("project.fwdata", "1.0.0", Out: path, Force: force));

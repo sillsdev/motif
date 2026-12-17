@@ -49,7 +49,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
                 break;
         }
 
-        var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId));
+        var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person));
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("proposal.invalid-status", outcome.Refusal?.Code);
@@ -78,7 +78,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
         Assert.True(ProposalCommands.Defer(new DeferRequest(projectPath, "1.0", proposalId)).Succeeded);
 
-        var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, Force: true));
+        var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(proposalId, outcome.Value!.ProposalId);
@@ -104,7 +104,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
                     CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending"));
                 return new FwDataProjectLoader();
             };
-            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, Force: true));
+            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, TestActors.Person, Force: true));
             Assert.True(reachedSave);
             Assert.NotNull(staged);
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
@@ -170,7 +170,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
                 Assert.True(new ProposalRepository(database).TrySaveDraft(PendingChanges.DraftName, emptyJson, stagedJson));
                 return new FwDataProjectLoader();
             };
-            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, Force: true));
+            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, TestActors.Person, Force: true));
             Assert.Equal(RefusalCodes.ApplyPendingChanges, applied.Refusal?.Code);
             AssertGlossOnDisk(path, pristine.Seed.FirstSenseId, NewLangProjFixture.AnalysisTag, SeededProject.FirstGloss);
         }
@@ -189,7 +189,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending")).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", PendingChanges.DraftName,
             target, NewLangProjFixture.AnalysisTag, "pending")).Succeeded);
-        var outcome = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, force));
+        var outcome = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, TestActors.Person, force));
         Assert.Equal(RefusalCodes.ApplyPendingChanges, outcome.Refusal?.Code);
         AssertGlossOnDisk(path, pristine.Seed.FirstSenseId, NewLangProjFixture.AnalysisTag, SeededProject.FirstGloss);
     }
@@ -203,7 +203,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         var proposalId = CreateMeasuredProposal(path, "empty-pending-target",
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, gloss);
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending")).Succeeded);
-        var outcome = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, Force: true));
+        var outcome = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, TestActors.Person, Force: true));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         AssertGlossOnDisk(path, pristine.Seed.FirstSenseId, NewLangProjFixture.AnalysisTag, gloss);
     }
@@ -223,7 +223,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         try
         {
             Assert.Throws<ObjectDisposedException>(() => ProposalCommands.Apply(new ApplyRequest(
-                projectPath, "1.0", proposalId, Force: true)));
+                projectPath, "1.0", proposalId, TestActors.Person, Force: true)));
         }
         finally { ProposalCommands.DisposedInApplyForTest.Value = null; }
     }
@@ -244,7 +244,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             await Task.Run(() => ProposalCommands.DisposedInApplyForTest.Value = Path.Combine(Path.GetTempPath(), "another-project.fwdata"));
 
             Assert.Throws<ObjectDisposedException>(() => ProposalCommands.Apply(new ApplyRequest(
-                projectPath, "1.0", proposalId, Force: true)));
+                projectPath, "1.0", proposalId, TestActors.Person, Force: true)));
         }
         finally { ProposalCommands.DisposedInApplyForTest.Value = null; }
     }
@@ -264,7 +264,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         using (MotifSettings.Push((MotifSettings.TestFailReceiptWriteFor, projectPath)))
         {
             var outcome = ProposalCommands.Apply(new ApplyRequest(
-                projectPath, "1.0", proposalId, Force: true));
+                projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 
             Assert.False(outcome.Succeeded);
             Assert.Equal("apply.reconciliation-needed", outcome.Refusal!.Code);
@@ -298,7 +298,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         {
             using var _hook1 = ApplySaveCheck.Pause.Set(TimeSpan.FromMilliseconds(10));
             ProposalCommands.ApplyLoaderOverride.Value = static () => new SaveThatDoesNotLand();
-            var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, Force: true));
+            var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 
             Assert.False(outcome.Succeeded);
             Assert.Equal("apply.not-saved", outcome.Refusal!.Code);
@@ -362,7 +362,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
         using (MotifSettings.Push((MotifSettings.TestBusyReceiptWriteFor, projectPath)))
         {
-            var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, Force: true));
+            var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 
             Assert.False(outcome.Succeeded);
             Assert.Equal("apply.reconciliation-needed", outcome.Refusal!.Code);
@@ -379,7 +379,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         Assert.True(ProjectReconciliationMarker.ClearableByCommand(projectPath, out _));
         Assert.Equal("proposed", StoredStatus(projectPath, proposalId));
 
-        var recovered = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, Force: true));
+        var recovered = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 
         Assert.True(recovered.Succeeded, recovered.Refusal?.Message);
         Assert.True(recovered.Value!.AlreadyApplied);
@@ -400,7 +400,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             projectPath = scratch.ProjectId.Path;
         var proposalId = CreateMeasuredProposal(projectPath, "unrecorded-no-marker",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
-        Assert.True(ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, Force: true)).Succeeded);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true)).Succeeded);
         using (var database = ProjectMotifDatabase.Open(projectPath))
         using (var connection = database.OpenConnection())
         {
@@ -413,7 +413,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         }
         Assert.False(ProjectReconciliationMarker.Exists(projectPath));
 
-        var recovered = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, Force: true));
+        var recovered = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 
         Assert.True(recovered.Succeeded, recovered.Refusal?.Message);
         Assert.True(recovered.Value!.AlreadyApplied);
@@ -432,7 +432,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             CanonicalId.FromGuid(seed.FirstSenseId).Value, SeededProject.FirstGloss + " not in log");
         ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.Save, proposalId);
 
-        var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, Force: true));
+        var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("apply.reconciliation-needed", outcome.Refusal!.Code);
@@ -451,7 +451,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.ReceiptRecording, first);
         ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.ReceiptRecording, second);
 
-        Assert.True(ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", first, Force: true)).Succeeded);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", first, TestActors.Person, Force: true)).Succeeded);
 
         Assert.Equal("applied", StoredStatus(projectPath, second));
         Assert.False(ProjectReconciliationMarker.Exists(projectPath));
@@ -469,7 +469,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.ReceiptRecording, first);
         ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.ReceiptRecording, second);
 
-        Assert.True(ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", first, Force: true)).Succeeded);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", first, TestActors.Person, Force: true)).Succeeded);
 
         Assert.Equal("proposed", StoredStatus(projectPath, second));
         Assert.True(ProjectReconciliationMarker.Exists(projectPath));
@@ -487,7 +487,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         if (oldTextOnlyMarker) ProjectReconciliationMarker.Mark(projectPath);
         else ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.Save, first);
 
-        var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", first, Force: true));
+        var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", first, TestActors.Person, Force: true));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("applied", StoredStatus(projectPath, first));
@@ -513,7 +513,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         Assert.Equal("applied", StoredStatus(projectPath, first));
         Assert.Equal("proposed", StoredStatus(projectPath, second));
         Assert.True(ProjectReconciliationMarker.Exists(projectPath));
-        var refused = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", second, Force: true));
+        var refused = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", second, TestActors.Person, Force: true));
         Assert.Equal("apply.applied-content-mismatch", refused.Refusal?.Code);
         Assert.Contains("Refresh", refused.Refusal!.Message, StringComparison.Ordinal);
     }
@@ -555,7 +555,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             trigger.ExecuteNonQuery();
         }
 
-        var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", first, Force: true));
+        var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", first, TestActors.Person, Force: true));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Contains("stays", outcome.Value!.ResultNote, StringComparison.Ordinal);
@@ -588,11 +588,11 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         string secondAnchor;
         using (var database = ProjectMotifDatabase.Open(projectPath))
             secondAnchor = new ProposalRepository(database).Get(CanonicalId.Parse(second)).AnchorJson!;
-        Assert.True(ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", first, Force: true)).Succeeded);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", first, TestActors.Person, Force: true)).Succeeded);
         // Applying the first drifts every other anchor; the second's footprint is untouched, so its anchor still holds.
         using (var database = ProjectMotifDatabase.Open(projectPath))
             new ProposalRepository(database).SetAnchor(CanonicalId.Parse(second), secondAnchor);
-        Assert.True(ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", second, Force: true)).Succeeded);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", second, TestActors.Person, Force: true)).Succeeded);
         var ids = new List<string> { first, second };
         using (var database = ProjectMotifDatabase.Open(projectPath))
         using (var connection = database.OpenConnection())
@@ -632,7 +632,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         using (MotifSettings.Push((MotifSettings.TestFailAfterReceiptFor, projectPath)))
         {
             var outcome = ProposalCommands.Apply(new ApplyRequest(
-                projectPath, "1.0", proposalId, Force: true));
+                projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             Assert.Equal(proposalId, outcome.Value!.ProposalId);
@@ -667,7 +667,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
         using (MotifSettings.Push((MotifSettings.TestFailCacheDisposeFor, projectPath)))
         {
-            var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, Force: true));
+            var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             Assert.Contains("could not close the project cleanly", outcome.Value!.ResultNote, StringComparison.Ordinal);

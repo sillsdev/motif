@@ -525,7 +525,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
         try
         {
-            Assert.True(PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner).Succeeded);
+            Assert.True(PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner).Succeeded);
         }
         finally { runner.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);

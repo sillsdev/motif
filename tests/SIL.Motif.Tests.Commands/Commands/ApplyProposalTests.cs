@@ -35,7 +35,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         try
         {
             applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-                new ApplyProposalRequest(path, pending.DraftId!, pending.Revision),
+                new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person),
                 parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
         }
         finally { ProposalCommands.DisposedInApplyForTest.Value = null; }
@@ -51,7 +51,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         var (path, pending) = await TriedPendingChange("finalize-then-apply");
 
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.True(applied.Value!.Applied);
@@ -68,7 +68,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
             PendingChanges.DraftName, pending.Revision)).Succeeded);
 
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, null), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+            new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.True(applied.Value!.Applied);
@@ -80,7 +80,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         const string word = "reuse-after-apply";
         var (path, pending) = await TriedPendingChange(word);
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         var evidence = applied.Value!.Receipt!.BeforeEvidence;
         Assert.True(evidence?.Bound, evidence?.Reason);
@@ -109,7 +109,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         const string word = "reuse-longer-list";
         var (path, pending) = await TriedPendingChange(word);
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.True(applied.Value!.Receipt!.Parity!.Equal);
         Assert.True(applied.Value.Receipt.BeforeEvidence?.Bound);
@@ -133,7 +133,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     {
         var (path, pending) = await TriedPendingChange("parity-equal");
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         var parity = applied.Value!.Receipt!.Parity;
         Assert.NotNull(parity);
@@ -208,7 +208,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         using (MotifSettings.Push((MotifSettings.TestFailBindFor, path)))
         {
             var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-                new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath))
+                new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath))
                 .WaitAsync(StepBound);
 
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
@@ -229,7 +229,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
 
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, null), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+            new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.Equal(pending.DraftId, applied.Value!.Receipt!.ProposalId);
@@ -248,7 +248,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         DraftRationale.Author(path, "assistant-draft", "A gloss", "Why the gloss is right.");
 
         var outcome = PendingChangesWorkflow.Apply(new ApplyRequest(path, ProductVersion,
-            created.Value!.ProposalId));
+            created.Value!.ProposalId, TestActors.Person));
 
         Assert.Equal("apply.dry-run-missing", outcome.Refusal?.Code);
         using var database = ProjectMotifDatabase.Open(path);
@@ -270,7 +270,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
             PendingChanges.DraftName, CanonicalId.Mint().Value, "en", "a gloss added after the Trial"));
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
-        var outcome = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, pending.DraftId!, null),
+        var outcome = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person),
             parserPath: FakeParser.ExecutablePath);
 
         Assert.Equal("apply.trial-stale", outcome.Refusal?.Code);
@@ -282,7 +282,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     {
         var (path, pending) = await NewPendingChange("no-trial");
 
-        var outcome = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, pending.DraftId!, null));
+        var outcome = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person));
 
         Assert.Equal("apply.trial-missing", outcome.Refusal?.Code);
         Assert.Equal(pending.DraftId, PendingChanges.Load(new PendingChangesRequest(path, ProductVersion))
@@ -299,7 +299,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         Assert.True(created.Succeeded, created.Refusal?.Message);
 
         var outcome = PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, created.Value!.ProposalId, "sha256:stale"));
+            new ApplyProposalRequest(path, created.Value!.ProposalId, "sha256:stale", TestActors.Person));
 
         Assert.Equal("apply.changes-changed", outcome.Refusal?.Code);
     }

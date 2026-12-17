@@ -84,7 +84,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         Assert.True(measured.Succeeded, "the opinion vocabulary Trial: " + measured.Refusal?.Message);
 
         var applied = await ApplyStepAsync("the opinion vocabulary Apply", new ApplyPendingRequest(path,
-            makeUnknown.Value.DraftId!, makeUnknown.Value.Revision), runner);
+            makeUnknown.Value.DraftId!, makeUnknown.Value.Revision, TestActors.Person), runner);
 
         Assert.True(applied.Succeeded, "the opinion vocabulary Apply: " + applied.Refusal?.Message);
         using var response = JsonDocument.Parse(ProjectionJson.Serialize(applied.Value!));
@@ -147,7 +147,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         }
         Assert.Equal(pending.Revision, LoadPending(path).Revision);
         var applied = await ApplyStepAsync("the first Apply", new ApplyPendingRequest(path, pending.DraftId!,
-            pending.Revision), runner);
+            pending.Revision, TestActors.Person), runner);
 
         Assert.True(applied.Succeeded, "the first Apply: " + applied.Refusal?.Message);
         Assert.True(applied.Value!.Applied);
@@ -168,10 +168,10 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var empty = LoadPending(path);
         var second = PutChange(path, empty.Revision, secondWordformId, "review-second");
         var stale = await ApplyStepAsync("the stale Apply", new ApplyPendingRequest(path, second.DraftId!,
-            "stale-revision"), runner);
+            "stale-revision", TestActors.Person), runner);
         Assert.Equal("apply.changes-changed", stale.Refusal?.Code);
         var withoutTrial = await ApplyStepAsync("the Apply without a Trial", new ApplyPendingRequest(path,
-            second.DraftId!, second.Revision), runner);
+            second.DraftId!, second.Revision, TestActors.Person), runner);
         ReportUnexpectedApplyRefusal("apply.not-ready", withoutTrial, path, runner);
         Assert.Equal("apply.not-ready", withoutTrial.Refusal?.Code);
         var reopened = LoadPending(path);
@@ -193,7 +193,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         Assert.Equal(JobStatus.Completed, JobCommands.Show(new ShowJobRequest(path,
             secondTrial.Value.JobId, ProductVersion)).Value!.Status);
         var secondApply = await ApplyStepAsync("the second Apply", new ApplyPendingRequest(path,
-            reopened.DraftId!, reopened.Revision), runner);
+            reopened.DraftId!, reopened.Revision, TestActors.Person), runner);
         Assert.True(secondApply.Succeeded, "the second Apply: " + secondApply.Refusal?.Message);
         var secondProposal = new ProposalRepository(database).Get(CanonicalId.Parse(reopened.DraftId!));
         Assert.Equal("Your changes", secondProposal.Label);
@@ -216,7 +216,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var pending = PutChange(path, LoadPending(path).Revision, wordformId, "unmeasured-word");
 
         var outcome = await ApplyStepAsync("the Apply without a Trial", new ApplyPendingRequest(path,
-            pending.DraftId!, pending.Revision), runner);
+            pending.DraftId!, pending.Revision, TestActors.Person), runner);
 
         Assert.Equal("apply.not-ready", outcome.Refusal?.Code);
         var reopened = LoadPending(path);
@@ -250,10 +250,10 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         PendingChangesWorkflow.BeforeFinalizeForTests.Value = () =>
         {
             PendingChangesWorkflow.BeforeFinalizeForTests.Value = null;
-            overlapping = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            overlapping = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 dryRunTimeout: StepBound, runnerLauncher: runner);
         };
-        var first = await ApplyStepAsync("the first Apply", new ApplyPendingRequest(path, null, null), runner);
+        var first = await ApplyStepAsync("the first Apply", new ApplyPendingRequest(path, null, null, TestActors.Person), runner);
 
         Assert.NotNull(overlapping);
         Assert.True(first.Succeeded, "the first Apply: " + first.Refusal?.Code + " " + first.Refusal?.Message);
@@ -308,7 +308,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
             using var lease = ProjectApplyLease.TryAcquire(path);
             return lease is not null;
         }, "The killed Apply releases its lease");
-        var next = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+        var next = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
             dryRunTimeout: TimeSpan.FromSeconds(5), runnerLauncher: IsolatedRunner.None(root));
         Assert.NotEqual("apply.in-progress", next.Refusal?.Code);
     }
@@ -344,7 +344,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
 
             var waited = Stopwatch.StartNew();
             var refused = PendingChangesWorkflow.Apply(
-                new ApplyPendingRequest(path, null, null, LockWait: TimeSpan.FromMilliseconds(400)),
+                new ApplyPendingRequest(path, null, null, TestActors.Person, LockWait: TimeSpan.FromMilliseconds(400)),
                 runnerLauncher: IsolatedRunner.None(root));
             Assert.True(waited.Elapsed >= TimeSpan.FromMilliseconds(350), "The second Apply waited for the holder.");
             Assert.Equal("apply.in-progress", refused.Refusal?.Code);
@@ -429,7 +429,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
 
         CommandOutcome<ApplyPendingResult> outcome;
         using (new FileStream(path + ".lock", FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-            outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 runnerLauncher: runner);
 
         Assert.Equal(FailureReason.Busy, outcome.Refusal?.Reason);
@@ -502,7 +502,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         CommandOutcome<ApplyPendingResult> outcome;
         using (MotifSettings.Push((MotifSettings.TestHoldProjectFileFor, path)))
         {
-            outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 runnerLauncher: runner);
         }
 
@@ -533,7 +533,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
 
         CommandOutcome<ApplyPendingResult> outcome;
         using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 runnerLauncher: runner);
 
         Assert.Equal(FailureReason.Busy, outcome.Refusal?.Reason);
@@ -558,7 +558,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
             PendingChanges.DraftName, CanonicalId.Mint().Value, "en", "a gloss without a change id"));
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
-        var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+        var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
             runnerLauncher: runner);
 
         Assert.False(outcome.Succeeded && !outcome.Value!.Applied,
@@ -573,7 +573,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var root = NewManagedRoot(path);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
 
-        var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null));
+        var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.False(outcome.Value!.Applied);
@@ -770,7 +770,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var pending = PutChange(path, LoadPending(path).Revision, wordformId, "timed-out-dry-run");
 
         var applying = Task.Run(() => PendingChangesWorkflow.Apply(new ApplyPendingRequest(path,
-            pending.DraftId!, pending.Revision), dryRunTimeout: TimeSpan.FromMilliseconds(1),
+            pending.DraftId!, pending.Revision, TestActors.Person), dryRunTimeout: TimeSpan.FromMilliseconds(1),
                 runnerLauncher: runner));
         var jobId = await WaitForLatestJobAsync(path, JobCommands.DryRunKind);
         var outcome = await applying.WaitAsync(TimeSpan.FromSeconds(10));
@@ -913,7 +913,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var pending = PutChange(path, LoadPending(path).Revision, wordformId, "cancelled-word");
         using var cancellation = new CancellationTokenSource();
         var applying = Task.Run(() => PendingChangesWorkflow.Apply(new ApplyPendingRequest(path,
-            pending.DraftId!, pending.Revision), cancellation.Token, runnerLauncher: runner));
+            pending.DraftId!, pending.Revision, TestActors.Person), cancellation.Token, runnerLauncher: runner));
         var jobId = await WaitForLatestJobAsync(path, JobCommands.DryRunKind);
         cancellation.Cancel();
         var outcome = await applying.WaitAsync(TimeSpan.FromSeconds(10));

@@ -80,7 +80,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, draft, null, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, draft, null, TestActors.Person, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
             Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
             Assert.True(applied.Value!.Applied, applied.Value.Summary);
         }
@@ -97,7 +97,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+            var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
             applied = outcome.Succeeded && outcome.Value!.Applied;
             return outcome.Refusal?.Message + " " + outcome.Value?.Summary;
         }
@@ -121,9 +121,9 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     private static CommandOutcome<GuidePatternAddResponse> Add(Seeded project, string section = "GDR-2", params string[] forms) =>
         GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, section, forms.Length > 0 ? forms : [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]]));
 
-    private static IDisposable Agent(string name = "agent-a") => CallerIdentity.Enter(CallerIdentity.McpPrefix + name);
+    private static IDisposable Agent(string name = "agent-a") => TestActors.Enter(CallerIdentity.McpPrefix + name);
 
-    private static IDisposable Person() => CallerIdentity.Enter(CallerIdentity.CliPrefix + "person");
+    private static IDisposable Person() => TestActors.Enter(CallerIdentity.CliPrefix + "person");
 
     [Fact]
     public void AStagedPatternIsAppliedAndReadBackWithItsFormsNarrowingAndTaggedStamps()
@@ -278,7 +278,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
 
         using (Agent("lane-a"))
         {
-            var refused = PendingChangesWorkflow.Apply(new ApplyRequest(project.Path, MotifProductVersion.CurrentText, draftId));
+            var refused = PendingChangesWorkflow.Apply(new ApplyRequest(project.Path, MotifProductVersion.CurrentText, draftId, TestActors.Ambient, Attribution: new ApplyAttribution("Retire the pattern")));
             Assert.Equal(RefusalCodes.GuidePatternApprovedPersonOnly, refused.Refusal?.Code);
         }
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
@@ -683,7 +683,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+            var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
             if (outcome.Succeeded && outcome.Value!.Applied) return null;
             return (outcome.Refusal?.Code ?? "", outcome.Refusal?.Message + " " + outcome.Value?.Summary);
         }
@@ -737,7 +737,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         pending = PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!;
 
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(project.Path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(bound);
+            new ApplyProposalRequest(project.Path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(bound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
         var parity = applied.Value!.Receipt!.Parity!;
@@ -846,7 +846,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Applied(project.Path);
         StageClaimEdit(project.Path);
 
-        using (CallerIdentity.Enter(CallerIdentity.CliPrefix + "lane worker"))
+        using (TestActors.Enter(CallerIdentity.CliPrefix + "lane worker"))
         {
             var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "still holds | really"));
             Assert.True(reaffirmed.Succeeded, reaffirmed.Refusal?.Code + ": " + reaffirmed.Refusal?.Message);

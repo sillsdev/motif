@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Requests;
@@ -99,7 +100,7 @@ public sealed class WordsPairsTests : IDisposable
     public void AnAgentsOutOutsideTheAllowedRootsIsRefusedAndNothingIsWritten()
     {
         var path = Path.Combine(_folder, "agent-pairs.jsonl");
-        using var agent = SIL.Motif.Host.CallerIdentity.Enter("mcp:test");
+        using var agent = TestActors.Enter("mcp:test");
 
         var outcome = SubjectQueryCommand.Run(Request(Words()) with { Out = path, Format = "jsonl" });
 

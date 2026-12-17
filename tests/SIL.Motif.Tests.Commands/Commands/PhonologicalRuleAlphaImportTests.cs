@@ -397,7 +397,7 @@ public sealed class PhonologicalRuleAlphaImportTests(PristineProjectFixture pris
         var dryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId, rebaseline: true);
         Assert.False(dryRun.Succeeded);
         Assert.Equal(RefusalCodes.RuleNotationContextInUse, dryRun.Refusal!.Code);
-        var applied = ProposalCommands.Apply(new(path, Version, finalized.Value.ProposalId, Force: true));
+        var applied = ProposalCommands.Apply(new(path, Version, finalized.Value.ProposalId, TestActors.Person, Force: true));
         Assert.False(applied.Succeeded);
         using var held = new FwDataProjectLoader().LoadCache(path);
         Assert.NotNull(held.ServiceLocator.GetObject(member));

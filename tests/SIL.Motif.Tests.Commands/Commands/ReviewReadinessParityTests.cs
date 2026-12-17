@@ -70,8 +70,8 @@ public sealed class ReviewReadinessParityTests : IDisposable
         var expected = ArrangeBefore(fresh, false);
         var actual = ArrangeBefore(reused, true);
 
-        var first = ProposalReview.Read(fresh.Database, fresh.Project, expected.Value).Value!.Readiness!;
-        var second = ProposalReview.Read(reused.Database, reused.Project, actual.Value).Value!.Readiness!;
+        var first = ProposalReview.Read(fresh.Database, fresh.Project, expected.Value, TestActors.Person).Value!.Readiness!;
+        var second = ProposalReview.Read(reused.Database, reused.Project, actual.Value, TestActors.Person).Value!.Readiness!;
         Assert.Equal(first.IsReady, second.IsReady);
         Assert.Equal(first.Reasons, second.Reasons);
         Assert.Contains(first.Reasons, reason => reason.Contains("regression", StringComparison.Ordinal));
@@ -93,7 +93,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", [candidate],
             baseline: token, baselineAssessmentIds: [parse]);
         Bind(fixture, proposal.Id);
-        var before = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value).Value!.Readiness!;
+        var before = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value, TestActors.Person).Value!.Readiness!;
         Assert.False(before.IsReady);
         for (var i = 0; i < 51; i++)
         {
@@ -105,7 +105,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             command.ExecuteNonQuery();
         }
         Assert.NotNull(new AssessmentRepository(fixture.Database).GetHeader(correctness));
-        var after = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value).Value!.Readiness!;
+        var after = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value, TestActors.Person).Value!.Readiness!;
         Assert.Equal(before.IsReady, after.IsReady);
         Assert.Equal(before.Reasons, after.Reasons);
         Assert.Contains(after.Reasons, reason => reason.Contains("regression", StringComparison.Ordinal));
@@ -233,7 +233,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         var measured = RecordRun(fixture, proposal, token, RegressionChecker.RequiredKind, null, after);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", [measured], baselineAssessmentIds: parseIds);
         Bind(fixture, proposal.Id);
-        return ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value).Value!.Readiness!;
+        return ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value, TestActors.Person).Value!.Readiness!;
     }
 
     [Fact]
@@ -335,7 +335,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var id = Arrange(fixture, "ready");
 
-        var review = ProposalReview.Read(fixture.Database, fixture.Project, id.Value).Value!;
+        var review = ProposalReview.Read(fixture.Database, fixture.Project, id.Value, TestActors.Person).Value!;
 
         Assert.True(review.Readiness!.IsReady);
         Assert.Equal(TrialFreshness.Unknown, review.Trial!.Freshness);
@@ -353,7 +353,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             "2026-09-24T13:00:00Z", semanticDigest: "sha256:" + new string('d', 64));
 
         Assert.NotEqual(sourceBaseline, currentBaseline);
-        var review = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value).Value!;
+        var review = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value, TestActors.Person).Value!;
 
         Assert.Equal(proposal.Digest, review.Trial!.IntentDigest);
         Assert.Equal(JobStatus.CompletedWithAssessmentFailure, review.Trial.Status);
@@ -371,7 +371,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var id = Arrange(fixture, scenario);
 
-        var review = ProposalReview.Read(fixture.Database, fixture.Project, id.Value).Value!;
+        var review = ProposalReview.Read(fixture.Database, fixture.Project, id.Value, TestActors.Person).Value!;
 
         Assert.False(review.Readiness!.IsReady);
         Assert.Equal(expectedFreshness, review.Trial!.Freshness);
@@ -414,7 +414,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var id = Arrange(fixture, scenario);
 
-        var reasons = ProposalReview.Read(fixture.Database, fixture.Project, id.Value).Value!.Readiness!.Reasons;
+        var reasons = ProposalReview.Read(fixture.Database, fixture.Project, id.Value, TestActors.Person).Value!.Readiness!.Reasons;
 
         Assert.Equal(expected, string.Join(" | ", reasons));
     }
@@ -431,8 +431,8 @@ public sealed class ReviewReadinessParityTests : IDisposable
         fixture.CreateJob(ProposalCommands.BuildProposalJson(tried), "2026-09-24T11:00:00Z", "trial", []);
         proposals.SaveDraft(PendingChanges.DraftName, JsonSerializer.Serialize(Draft(id, "after"), DraftOptions));
 
-        var readiness = ProposalReview.Read(fixture.Database, fixture.Project, id.Value).Value!.Readiness!;
-        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(fixture.Project.FullFwDataPath, id.Value, null));
+        var readiness = ProposalReview.Read(fixture.Database, fixture.Project, id.Value, TestActors.Person).Value!.Readiness!;
+        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(fixture.Project.FullFwDataPath, id.Value, null, TestActors.Person));
 
         Assert.False(readiness.IsReady);
         Assert.Equal(NoDryRunBound, string.Join(" | ", readiness.Reasons));
@@ -458,7 +458,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", [assessmentId], droppedGrammar: dropped);
         new ProposalRepository(fixture.Database).SetAnchor(proposal.Id, TrialAnchorJson(fixture, proposal.Id));
 
-        var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, proposal.Id.Value, lease: null);
+        var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, proposal.Id.Value, TestActors.Person, lease: null);
 
         // A ready Proposal can still be refused later for drift, which this fixture project cannot satisfy.
         if (refusal is null) Assert.DoesNotContain(outcome.Refusal?.Code, ReadinessRefusals);
@@ -482,8 +482,8 @@ public sealed class ReviewReadinessParityTests : IDisposable
             command.ExecuteNonQuery();
         }
 
-        var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, proposal.Id.Value, lease: null);
-        var review = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value).Value!;
+        var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, proposal.Id.Value, TestActors.Person, lease: null);
+        var review = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value, TestActors.Person).Value!;
         var standing = TrialStanding.Of(Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value));
 
         Assert.Equal("apply.not-ready", outcome.Refusal?.Code);
@@ -537,7 +537,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
     {
         try
         {
-            var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, id.Value, lease: null);
+            var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, id.Value, TestActors.Person, lease: null);
             return outcome.Refusal is null || !ReadinessRefusals.Contains(outcome.Refusal.Code);
         }
         catch (Exception)
@@ -547,7 +547,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
     }
 
     private static bool ReviewIsReady(TrialsTests.ProjectFixture fixture, CanonicalId id) =>
-        ProposalReview.Read(fixture.Database, fixture.Project, id.Value).Value!.Readiness?.IsReady == true;
+        ProposalReview.Read(fixture.Database, fixture.Project, id.Value, TestActors.Person).Value!.Readiness?.IsReady == true;
 
     private static BaselineToken CurrentToken(TrialsTests.ProjectFixture fixture) =>
         new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!.Token;

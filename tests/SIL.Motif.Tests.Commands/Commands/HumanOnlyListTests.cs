@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
@@ -47,10 +48,10 @@ public sealed class HumanOnlyListTests
         foreach (var command in humanOnly)
         {
             Assert.Null(ProposalCommands.AgentHumanOnlyRefusal(command));
-            using (CallerIdentity.EnterAutonomousCli())
+            using (TestActors.EnterAutonomousCli())
                 Assert.Equal(ApplyVerbs.Contains(command.Name) ? null : RefusalCodes.AgentHumanOnly,
                     ProposalCommands.AgentHumanOnlyRefusal(command)?.Code);
-            using (CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session"))
+            using (TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session"))
                 Assert.Equal(ApplyVerbs.Contains(command.Name) ? null : RefusalCodes.AgentHumanOnly,
                     ProposalCommands.AgentHumanOnlyRefusal(command)?.Code);
         }
@@ -61,7 +62,7 @@ public sealed class HumanOnlyListTests
     public void AVerbThatIsNotHumanOnlyIsNeverRefusedByIt()
     {
         var agentVerb = CommandCatalog.All.First(command => command.Agent != AgentClass.HumanOnly);
-        using (CallerIdentity.EnterAutonomousCli())
+        using (TestActors.EnterAutonomousCli())
             Assert.Null(ProposalCommands.AgentHumanOnlyRefusal(agentVerb));
     }
 

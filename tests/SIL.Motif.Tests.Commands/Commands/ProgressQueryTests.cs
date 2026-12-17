@@ -116,7 +116,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         var proposal = ApplyReconciliationTests.CreateMeasuredProposal(path, "progress-apply",
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, SeededProject.FirstGloss + " progress");
 
-        var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, TestActors.Person, Force: true));
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.Contains("The Baseline is now stale", applied.Value!.ResultNote, StringComparison.Ordinal);
@@ -176,7 +176,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         {
             TextWordsProjectionBuilder.BeforeOccurrenceRead.Value = () => occurrenceReads++;
             ProgressSourceIdentity.BeforeHash.Value = () => fingerprints++;
-            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", finalized.Value.ProposalId, Force: true));
+            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", finalized.Value.ProposalId, TestActors.Person, Force: true));
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
         }
         finally
@@ -211,7 +211,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         File.WriteAllBytes(path, updated);
         File.SetLastWriteTimeUtc(path, capturedTime);
         Assert.Equal(capturedTime, File.GetLastWriteTimeUtc(path));
-        var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         var result = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         Assert.True(result.Succeeded, result.Refusal?.Message);
@@ -238,7 +238,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         var stale = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         Assert.True(stale.Succeeded, stale.Refusal?.Message);
         Assert.False(stale.Value!.Freshness.JudgementsCurrent);
-        var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         var after = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         Assert.True(after.Succeeded, after.Refusal?.Message);
@@ -254,13 +254,13 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         try
         {
             ProposalCommands.BeforeProgressPublication.Value = () => ExcludeAFromExemplars(path, writingSystem);
-            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
+            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, TestActors.Person, Force: true));
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
         }
         finally { ProposalCommands.BeforeProgressPublication.Value = null; }
         var stale = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         Assert.True(!stale.Succeeded || !stale.Value!.Freshness.JudgementsCurrent);
-        var reapplied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
+        var reapplied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, TestActors.Person, Force: true));
         Assert.True(reapplied.Succeeded, reapplied.Refusal?.Message);
         var refreshed = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
@@ -374,7 +374,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         {
             using var _hook1 = ApplySaveCheck.Pause.Set(TimeSpan.FromMilliseconds(10));
             ProposalCommands.ApplyLoaderOverride.Value = static () => new SaveThatDoesNotLand();
-            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
+            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, TestActors.Person, Force: true));
             Assert.Equal("apply.not-saved", applied.Refusal?.Code);
         }
         finally
@@ -416,7 +416,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         try
         {
             ProposalCommands.BeforeProgressPublication.Value = () => throw new IOException("Publication interrupted.");
-            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
+            var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, TestActors.Person, Force: true));
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
             Assert.Equal("progress.index-not-ready", ProgressQuery.Query(
                 new ProgressRequest(path, new ProgressScope("texts"))).Refusal?.Code);
@@ -427,14 +427,14 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
             SeededProject.SeedText(cache, pristine.Seed);
             new FwDataProjectLoader().SavePrivate(cache);
         }
-        var retry = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
+        var retry = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, TestActors.Person, Force: true));
         Assert.True(retry.Succeeded, retry.Refusal?.Message);
         Assert.True(retry.Value!.AlreadyApplied);
         var recovered = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         Assert.True(recovered.Succeeded, recovered.Refusal?.Message);
         Assert.True(recovered.Value!.Freshness.JudgementsCurrent);
         Assert.Equal(2, recovered.Value.Totals!.Passages);
-        var again = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
+        var again = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, TestActors.Person, Force: true));
         Assert.True(again.Succeeded, again.Refusal?.Message);
         var final = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         Assert.Equal(recovered.Value!.Revision, final.Value!.Revision);

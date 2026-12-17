@@ -181,7 +181,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     public void AnAgentMayStageASourceAndALinkAndTheyAreRecordedAsAgentRows()
     {
         var path = Project();
-        using (CallerIdentity.Enter(CallerIdentity.McpPrefix + "agent-a"))
+        using (TestActors.Enter(CallerIdentity.McpPrefix + "agent-a"))
         {
             Staged(GuideSourceCommands.Add(Grammar(path)));
             Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro")));
@@ -277,7 +277,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         var kind = list.PossibilitiesOS.Single();
         var source = kind.SubPossibilitiesOS.Single();
         var before = source.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents.Text).ToArray();
-        using var identity = agent ? CallerIdentity.Enter(CallerIdentity.McpPrefix + "agent-a") : CallerIdentity.Enter(CallerIdentity.CliPrefix + "person");
+        using var identity = agent ? TestActors.Enter(CallerIdentity.McpPrefix + "agent-a") : TestActors.Enter(CallerIdentity.CliPrefix + "person");
 
         foreach (var target in new ICmObject[] { source, kind, list })
             foreach (var route in GenericRoutes())
@@ -476,7 +476,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
             Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
             Assert.True(applied.Value!.Applied, applied.Value.Summary);
         }

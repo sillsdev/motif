@@ -2,6 +2,7 @@ using SIL.Motif.Contract.Requests;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Worker.Store;
@@ -555,11 +556,12 @@ public sealed record ShowRecordGrouping(string Sort = "path", bool RefusedOnly =
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="ProposalId">The exact canonical Proposal identity.</param>
 /// <param name="Force">Whether to override the requested command constraint.</param>
-/// <param name="Attribution">The mode, message and note choice; <see langword="null"/> is a person with no message.</param>
+/// <param name="Actor">Who applies; an agent is held to the agent-only rules.</param>
+/// <param name="Attribution">The message and note choice; <see langword="null"/> is no message.</param>
 /// <param name="NoBackground">True applies in the foreground only: no Source index job is queued, so nothing commits after the command returns; the Source index reads as pending until a later default-mode command refreshes it.</param>
 /// <param name="LockWait">How long Apply waits for another Apply to release the project; <see langword="null"/> does not wait.</param>
 public sealed record ApplyRequest(
-    string FwDataPath, string ProductVersion, string ProposalId, bool Force = false,
+    string FwDataPath, string ProductVersion, string ProposalId, [property: JsonIgnore(Condition = JsonIgnoreCondition.Always)] Actor Actor, bool Force = false,
     ApplyAttribution? Attribution = null, bool NoBackground = false,
     TimeSpan? LockWait = null);
 

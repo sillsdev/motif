@@ -2192,7 +2192,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         DraftRationale.Author(project.FwDataPath, "by-composer", "By composer", "Two verbs made these.");
         var id = ProposalCommands.Finalize(new FinalizeRequest(project.FwDataPath, version, "by-composer")).Value!.ProposalId;
         Assert.True(DryRunJobRunner.Run(project.FwDataPath, version, id).Succeeded);
-        var applied = ProposalCommands.Apply(new ApplyRequest(project.FwDataPath, version, id, Force: true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(project.FwDataPath, version, id, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         var verb = applied.Value!.Effects.First(effect => effect.Composer is not null).Composer!;
         Assert.Contains(applied.Value.Effects, effect => effect.Composer != verb && effect.Composer is not null);
@@ -2395,6 +2395,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     private static JsonElement[] AssertDraftComposers(string projectPath, string draftName, string proposalId,
         string[] expectedComposers)
     {
+        using var person = TestActors.Enter("cli:test");
         var review = ProposalReview.Read(new ProposalReviewRequest(projectPath, proposalId));
         Assert.True(review.Succeeded, review.Refusal?.Message);
         Assert.True(review.Value!.IsDraft);

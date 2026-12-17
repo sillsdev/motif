@@ -56,8 +56,8 @@ public sealed class ApplyAdmissionReviewTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposalId = TriedProposal(fixture, []);
 
-        using var agent = CallerIdentity.EnterAutonomousCli();
-        var review = ProposalReview.Read(fixture.Database, fixture.Project, proposalId, FakeParser.ExecutablePath).Value!;
+        using var agent = TestActors.EnterAutonomousCli();
+        var review = ProposalReview.Read(fixture.Database, fixture.Project, proposalId, TestActors.Ambient, FakeParser.ExecutablePath).Value!;
 
         Assert.NotNull(review.Readiness);
         Assert.False(review.Readiness!.IsReady);
@@ -72,7 +72,7 @@ public sealed class ApplyAdmissionReviewTests : IDisposable
         var proposalId = TriedProposal(fixture, [Guid.NewGuid()]);
         File.WriteAllBytes(fixture.Project.FullFwDataPath, File.ReadAllBytes(fixture.Project.FullFwDataPath)[..4]);
 
-        var outcome = ProposalReview.Read(fixture.Database, fixture.Project, proposalId, FakeParser.ExecutablePath);
+        var outcome = ProposalReview.Read(fixture.Database, fixture.Project, proposalId, TestActors.Ambient, FakeParser.ExecutablePath);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         Assert.NotNull(outcome.Value!.SavedProjectNotice);

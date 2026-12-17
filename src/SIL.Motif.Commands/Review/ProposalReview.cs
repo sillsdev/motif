@@ -39,9 +39,10 @@ public static class ProposalReview
     public static CommandOutcome<ProposalReviewResponse> Read(ProposalReviewRequest request, string? parserPath)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var actor = SIL.Motif.Host.CallerIdentity.Current;
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
             request.ProposalId is null ? CommandOutcome<ProposalReviewResponse>.Success(Empty) : CommandOutcome<ProposalReviewResponse>.Refused(ProposalCommands.ProposalLoadRefusal(new KeyNotFoundException($"Proposal '{request.ProposalId}' was not found."))),
-            (database, project) => Read(database, project, request.ProposalId, parserPath));
+            (database, project) => Read(database, project, request.ProposalId, actor, parserPath));
     }
 
     /// <summary>Counts a Proposal's Draft entries using only its Motif store.</summary>
@@ -55,7 +56,7 @@ public static class ProposalReview
 
     /// <summary>Reads the list inside a store session the caller already holds.</summary>
     public static CommandOutcome<ProposalReviewResponse> Read(
-        MotifDatabase database, ProjectLocator project, string? proposalId, string? parserPath = null)
+        MotifDatabase database, ProjectLocator project, string? proposalId, Actor actor, string? parserPath = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(project);
@@ -77,7 +78,7 @@ public static class ProposalReview
 
         try
         {
-            return CommandOutcome<ProposalReviewResponse>.Success(Build(database, project, repository, record, parserPath));
+            return CommandOutcome<ProposalReviewResponse>.Success(Build(database, project, repository, record, actor, parserPath));
         }
         catch (Exception exception) when (exception is InvalidDataException or JsonException or
                                               NotSupportedException or ContractParseException)
@@ -168,7 +169,7 @@ public static class ProposalReview
     }
 
     private static ProposalReviewResponse Build(MotifDatabase database, ProjectLocator project,
-        ProposalRepository repository, ProposalRecord record, string? parserPath)
+        ProposalRepository repository, ProposalRecord record, Actor actor, string? parserPath)
     {
         var isDraft = record.DraftName is not null;
         var id = record.ProposalId.Value;
@@ -288,7 +289,7 @@ public static class ProposalReview
                 { Citations = citations });
         }
 
-        var readiness = ReadinessOf(database, project, record, stored ?? proposal, trialRead, parserPath, saved, ref savedProjectNotice);
+        var readiness = ReadinessOf(database, project, record, stored ?? proposal, trialRead, actor, parserPath, saved, ref savedProjectNotice);
         return new ProposalReviewResponse(id, intentDigest, revision, entries, trial, readiness, fits, entries.Count(entry => entry.LookedAt))
         {
             Label = label,
@@ -312,7 +313,7 @@ public static class ProposalReview
 
     // A Draft has no bound Dry Run yet; the Trial's is what Apply binds, so Review asks as though it were bound.
     private static ReadinessProjection? ReadinessOf(MotifDatabase database, ProjectLocator project,
-        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, Trials.TrialRead? trial, string? parserPath,
+        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, Trials.TrialRead? trial, Actor actor, string? parserPath,
         SavedProjectRead saved, ref string? notice)
     {
         if (trial is null) return null;
@@ -327,7 +328,7 @@ public static class ProposalReview
             };
         try
         {
-            return ApplyAuthorization.Evaluate(database, project, record, content, manifest, parserPath, trial,
+            return ApplyAuthorization.Evaluate(database, project, record, content, manifest, actor, parserPath, trial,
                 ApplyAdmissionPhase.Readiness, saved).ToProjection(false);
         }
         catch (ProjectSavingException)
@@ -335,7 +336,7 @@ public static class ProposalReview
             // A rule that cannot be evaluated never reads as ready.
             const string reason = "The saved project could not be read (FieldWorks may be saving it), so its Guide sections were not checked. Review again in a moment.";
             notice ??= reason;
-            var partial = ApplyAuthorization.Evaluate(database, project, record, content, manifest, parserPath, trial,
+            var partial = ApplyAuthorization.Evaluate(database, project, record, content, manifest, actor, parserPath, trial,
                 ApplyAdmissionPhase.Standing).ToProjection(false);
             return partial with { IsReady = false, Reasons = [.. partial.Reasons, reason] };
         }

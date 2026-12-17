@@ -111,7 +111,7 @@ public sealed class CompoundAndMsaRetargetDraftTests(PristineProjectFixture pris
     public void AnMcpCallerStagesTheVerbsToo()
     {
         var world = Project();
-        using var mcp = CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
+        using var mcp = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
         foreach (var (verb, intent) in Intents(world))
         {
             var result = Run("batch", world, verb, intent, autonomous: false);

@@ -453,7 +453,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
-        var applied = ProposalCommands.Apply(new ApplyRequest(path, Version, finalized.Value.ProposalId,
+        var applied = ProposalCommands.Apply(new ApplyRequest(path, Version, finalized.Value.ProposalId, TestActors.Person,
             Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         var ruleCreates = seedBatch.Value!.Intents.Select(result => Assert.Single(result.Operations,
@@ -711,7 +711,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
 
         var storedDryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId);
         Assert.True(storedDryRun.Succeeded, storedDryRun.Refusal?.Message);
-        var applied = ProposalCommands.Apply(new ApplyRequest(path, Version, finalized.Value.ProposalId, Force: true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(path, Version, finalized.Value.ProposalId, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.Equal(finalized.Value.ProposalId, applied.Value!.ProposalId);
         Assert.NotEmpty(applied.Value.Effects);

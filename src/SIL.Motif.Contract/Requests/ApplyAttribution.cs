@@ -9,17 +9,16 @@ public static class ApplyModes
     /// <summary>An agent applied it under its own authority and must say why.</summary>
     public const string Autonomous = "autonomous";
 
-    /// <summary>The environment variable that declares Autonomous mode when set to <c>1</c> or <c>true</c>.</summary>
-    public const string EnvironmentVariable = "MOTIF_AUTONOMOUS";
+    /// <summary>The mode a Receipt records for <paramref name="actor"/>.</summary>
+    public static string Of(Actor actor) => actor.IsAgent ? Autonomous : Person;
 
     /// <summary>Whether <paramref name="mode"/> is one of the two modes.</summary>
     public static bool IsKnown(string? mode) => mode is Person or Autonomous;
 }
 
-/// <summary>Who applied, what they said and the receipt Apply must honour.</summary>
-/// <param name="Mode"><see cref="ApplyModes.Person"/> or <see cref="ApplyModes.Autonomous"/>.</param>
+/// <summary>What the actor said and the receipt Apply must honour; who applied is the request's <see cref="Actor"/>.</summary>
 /// <param name="Message">
-/// The message the Receipt records. Required in Autonomous mode; in Person mode <see langword="null"/> means the
+/// The message the Receipt records. Required of an agent; for a person <see langword="null"/> means the
 /// Proposal's label.
 /// </param>
 /// <param name="WriteNote">Whether Apply also writes one Notebook record in the same unit of work.</param>
@@ -27,5 +26,4 @@ public static class ApplyModes
 /// A passing Trial receipt file Apply must be bound to, or <see langword="null"/> to require none. The receipt must
 /// name this Proposal's current revision and Baseline and the gate code that is running, or Apply stops.
 /// </param>
-public sealed record ApplyAttribution(
-    string Mode = ApplyModes.Person, string? Message = null, bool WriteNote = false, string? ReceiptPath = null);
+public sealed record ApplyAttribution(string? Message = null, bool WriteNote = false, string? ReceiptPath = null);

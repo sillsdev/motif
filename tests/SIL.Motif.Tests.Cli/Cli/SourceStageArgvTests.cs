@@ -168,7 +168,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         {
             var folder = Path.Combine(_root, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
-            using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+            using var caller = agent ? TestActors.EnterAutonomousCli() : null;
             var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             return PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
@@ -176,7 +176,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         }
         CommandOutcome<PendingChangesSnapshot> Remove(string changeId, bool agent)
         {
-            using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+            using var caller = agent ? TestActors.EnterAutonomousCli() : null;
             var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
             return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changeId));
         }
@@ -225,7 +225,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         {
             var folder = Path.Combine(_root, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
-            using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+            using var caller = agent ? TestActors.EnterAutonomousCli() : null;
             var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             return PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
@@ -233,7 +233,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         }
         CommandOutcome<PendingChangesSnapshot> Remove(bool agent, IReadOnlyList<string>? ids, bool all)
         {
-            using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+            using var caller = agent ? TestActors.EnterAutonomousCli() : null;
             var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
             return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision,
                 ChangeIds: ids, AllAgentStaged: all));
@@ -311,7 +311,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         {
             var folder = Path.Combine(_root, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
-            using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+            using var caller = agent ? TestActors.EnterAutonomousCli() : null;
             var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             ids[id] = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
@@ -333,7 +333,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
 
     private static CommandOutcome<PendingChangesSnapshot> RemoveAs(string path, string changeId, bool agent)
     {
-        using var caller = agent ? CallerIdentity.EnterAutonomousCli() : null;
+        using var caller = agent ? TestActors.EnterAutonomousCli() : null;
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
         return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changeId));
     }
@@ -431,7 +431,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
         using var _hook1 = PendingChanges.NoteWriteForTests.Set(() => new CommentWrite(CommentWriteOutcome.Closed));
         {
-            using var caller = CallerIdentity.EnterAutonomousCli();
+            using var caller = TestActors.EnterAutonomousCli();
             var refused = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, ids["UNKNOWN"]));
 
             Assert.Equal(RefusalCodes.ChangeHistoryUnwritable, refused.Refusal?.Code);
@@ -447,7 +447,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
         using var failedSave = PendingChanges.SaveResultForTests.Set(false);
         {
-            using var caller = CallerIdentity.EnterAutonomousCli();
+            using var caller = TestActors.EnterAutonomousCli();
             var request = new RemovePendingChangeRequest(path, "1.0", revision, ids["UNKNOWN"]);
 
             var conflict = PendingChanges.Remove(request);
@@ -533,7 +533,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var mcp = CallerIdentity.McpPrefix + "lane/agent/session";
         void AsMcp(Func<CommandOutcome<SourceStageResponse>> stage)
         {
-            using var caller = CallerIdentity.Enter(mcp);
+            using var caller = TestActors.Enter(mcp);
             var staged = stage();
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
         }
@@ -552,7 +552,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
             Assert.All(rows, entry => Assert.True(entry!["stagedByAgent"]!.GetValue<bool>()));
         }
         var changes = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes;
-        using var caller = CallerIdentity.Enter(mcp);
+        using var caller = TestActors.Enter(mcp);
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
         var removed = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changes[0].ChangeId));
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
@@ -566,7 +566,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         File.WriteAllText(folder, "alpha\n");
         Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", Kind: "word-list", Path: folder)).Succeeded);
         var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!;
-        using var caller = CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
+        using var caller = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
 
         var refused = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", pending.Revision,
             pending.Changes[0].ChangeId));

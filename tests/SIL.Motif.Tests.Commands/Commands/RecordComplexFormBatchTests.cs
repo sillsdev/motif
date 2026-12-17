@@ -80,7 +80,7 @@ public sealed class RecordComplexFormBatchTests(PristineProjectFixture pristine)
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(seed.Project, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
-        var applied = ProposalCommands.Apply(new(seed.Project, Version, finalized.Value.ProposalId, Force: true));
+        var applied = ProposalCommands.Apply(new(seed.Project, Version, finalized.Value.ProposalId, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
 
         using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);

@@ -607,7 +607,7 @@ public sealed class BacklogCommandsTests : IDisposable
         var project = NewProject();
         Add(project, "a person's item");
         BacklogItemView mine;
-        using (CallerIdentity.Enter(CallerIdentity.McpPrefix + "tam/agent/s42"))
+        using (TestActors.Enter(CallerIdentity.McpPrefix + "tam/agent/s42"))
         {
             mine = Add(project, "an agent's item");
             Assert.Equal("backlog.not-yours", Code(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", Title: "x"))));

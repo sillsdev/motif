@@ -382,7 +382,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var id = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "glosses")).Value!.ProposalId;
         Assert.Empty(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion)).Value!.Rows);
         Assert.True(RunDryRun(id).Succeeded);
-        var apply = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, Force: true));
+        var apply = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Person, Force: true));
         Assert.True(apply.Succeeded, apply.Refusal?.Message);
         var receiptCitation = Assert.Single(apply.Value!.Citations!);
         Assert.Equal((id, cited, "Steere 1870", "p. 142"),
@@ -413,7 +413,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         DraftRationale.Author(_fwDataPath, "glosses", "Two glosses", "One cited, one not.");
         var id = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "glosses")).Value!.ProposalId;
         Assert.True(RunDryRun(id).Succeeded);
-        Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, Force: true)).Succeeded);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Person, Force: true)).Succeeded);
 
         var firstPage = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Limit: 1,
             NextStep: next => "motif citations --cursor " + next)).Value!;
@@ -639,7 +639,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
         // --- apply: real commit + save ---
         var applyResult = ProposalCommands.Apply(
-            new ApplyRequest(_fwDataPath, ProductVersion, proposalId, Force: true));
+            new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person, Force: true));
         Assert.True(applyResult.Succeeded);
         Assert.False(applyResult.Value!.AlreadyApplied);
         Assert.Equal(proposalId, applyResult.Value.ProposalId);
@@ -669,7 +669,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
         // --- apply again: idempotent, no duplicate log entry, no re-mutation ---
         var secondApplyResult = ProposalCommands.Apply(
-            new ApplyRequest(_fwDataPath, ProductVersion, proposalId, Force: true));
+            new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person, Force: true));
         Assert.True(secondApplyResult.Succeeded);
         Assert.True(secondApplyResult.Value!.AlreadyApplied);
 
@@ -791,7 +791,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var id = FinalizeSetGloss("person-default", CanonicalId.FromGuid(_seed.FirstSenseId).Value, "person gloss");
         Assert.True(RunDryRun(id).Succeeded);
 
-        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, Force: true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Person, Force: true));
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.Equal(("person", "Prepare a dependent gloss"),
@@ -807,12 +807,12 @@ public sealed class ProposalWorkflowTests : IDisposable
         var id = FinalizeSetGloss("autonomous", CanonicalId.FromGuid(_seed.FirstSenseId).Value, "agent gloss");
         Assert.True(RunDryRun(id).Succeeded);
 
-        var noMessage = PendingChangesWorkflow.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, false,
-            new ApplyAttribution(ApplyModes.Autonomous)));
+        var noMessage = PendingChangesWorkflow.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Agent, false,
+            new ApplyAttribution()));
         Assert.Equal("apply.message-required", noMessage.Refusal!.Code);
 
-        var forced = PendingChangesWorkflow.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, true,
-            new ApplyAttribution(ApplyModes.Autonomous, "Glossed from the corpus")));
+        var forced = PendingChangesWorkflow.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Agent, true,
+            new ApplyAttribution("Glossed from the corpus")));
         Assert.Equal("apply.autonomous-force", forced.Refusal!.Code);
         AssertAppliedLogEntryCount(0);
     }
@@ -860,7 +860,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         {
             [MotifSettings.WorkerRoot] = _workerRoot,
         };
-        if (autonomousEnv is not null) environment[ApplyModes.EnvironmentVariable] = autonomousEnv;
+        if (autonomousEnv is not null) environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = autonomousEnv;
         var exitCode = global::SIL.Motif.Cli.Program.Run(arguments, output, error, environment,
             static (_, _) => { });
         return (exitCode, output.ToString(), error.ToString());
@@ -872,8 +872,8 @@ public sealed class ProposalWorkflowTests : IDisposable
         var target = CanonicalId.FromGuid(_seed.FirstSenseId).Value;
         var id = FinalizeSetGloss("note-one", target, "first noted gloss");
         Assert.True(RunDryRun(id).Succeeded);
-        var noted = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, true,
-            new ApplyAttribution(ApplyModes.Person, "kept it short", WriteNote: true)));
+        var noted = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Person, true,
+            new ApplyAttribution("kept it short", WriteNote: true)));
         Assert.True(noted.Succeeded, noted.Refusal?.Message);
 
         var note = Assert.Single(NotebookNotes());
@@ -1023,7 +1023,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.False(fit.StillFits);
         Assert.Contains("fingerprint", fit.Reason, StringComparison.OrdinalIgnoreCase);
         var apply = ProposalCommands.Apply(new ApplyRequest(
-            _fwDataPath, ProductVersion, created.Value.ProposalId, Force: true));
+            _fwDataPath, ProductVersion, created.Value.ProposalId, TestActors.Person, Force: true));
         Assert.Equal("apply.change-no-longer-fits", apply.Refusal?.Code);
         var bytes = File.ReadAllBytes(_fwDataPath);
         var cli = await CliInProcess.RunAsync(_workerRoot, null, developerCommands: false,
@@ -1097,7 +1097,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var jsonPreflight = JsonNode.Parse(RunPreflightCli(created.Value.ProposalId, true))!;
         Assert.False(jsonPreflight["changes"]![0]!["stillFits"]!.GetValue<bool>());
         var apply = ProposalCommands.Apply(new ApplyRequest(
-            _fwDataPath, ProductVersion, created.Value.ProposalId, Force: true));
+            _fwDataPath, ProductVersion, created.Value.ProposalId, TestActors.Person, Force: true));
         Assert.False(apply.Succeeded);
         Assert.Equal("apply.change-no-longer-fits", apply.Refusal!.Code);
     }
@@ -1113,7 +1113,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             FileAccess.ReadWrite, FileShare.None))
         {
             var refused = ProposalCommands.Apply(new ApplyRequest(
-                _fwDataPath, ProductVersion, proposalId, Force: true));
+                _fwDataPath, ProductVersion, proposalId, TestActors.Person, Force: true));
             Assert.False(refused.Succeeded);
             Assert.Equal("apply.project-in-use", refused.Refusal!.Code);
             Assert.Equal(FailureReason.Busy, refused.Refusal.Reason);
@@ -1121,7 +1121,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         }
 
         var retried = ProposalCommands.Apply(new ApplyRequest(
-            _fwDataPath, ProductVersion, proposalId, Force: true));
+            _fwDataPath, ProductVersion, proposalId, TestActors.Person, Force: true));
         Assert.True(retried.Succeeded);
         Assert.Equal("applied", GetRecord(proposalId).Status);
     }
@@ -1144,7 +1144,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         }
 
         var refused = ProposalCommands.Apply(new ApplyRequest(
-            _fwDataPath, ProductVersion, proposalId, Force: true));
+            _fwDataPath, ProductVersion, proposalId, TestActors.Person, Force: true));
 
         Assert.False(refused.Succeeded);
         Assert.Equal("apply.applied-content-mismatch", refused.Refusal!.Code);

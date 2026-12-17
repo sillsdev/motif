@@ -143,7 +143,7 @@ public sealed class TrialJobListingTests : IDisposable
         var floor = PeakKiloBytes();
 
         if (path == "review")
-            _ = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value,
+            _ = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value, TestActors.Person,
                 FakeParser.ExecutablePath);
         else
         {
@@ -152,7 +152,7 @@ public sealed class TrialJobListingTests : IDisposable
             var manifest = ProposalRecordMapping.ToManifest(record);
             manifest.Anchor = anchor;
             _ = ApplyAuthorization.Evaluate(fixture.Database, fixture.Project, record,
-                ProposalJsonParser.Parse(proposal.Json), manifest, FakeParser.ExecutablePath);
+                ProposalJsonParser.Parse(proposal.Json), manifest, TestActors.Person, FakeParser.ExecutablePath);
         }
 
         File.AppendAllText(Environment.GetEnvironmentVariable("MOTIF_TRIAL_MEMORY_OUT") ?? Path.Combine(_root, "peak.txt"),

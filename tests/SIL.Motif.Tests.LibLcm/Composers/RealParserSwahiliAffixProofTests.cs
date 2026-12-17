@@ -147,7 +147,7 @@ public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pris
         using (var dryRunReadback = new FwDataProjectLoader().LoadCache(projectPath))
             Assert.Equal(beforeDryRunDigest, BaselineSemanticDigest.Compute(dryRunReadback));
         var applied = ProposalCommands.Apply(new ApplyRequest(projectPath, productVersion,
-            proposalId, Force: true));
+            proposalId, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.NotEmpty(applied.Value!.Effects);
 

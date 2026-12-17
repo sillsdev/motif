@@ -24,7 +24,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         var intent = GetRecord(proposalId).IntentDigest!;
         RecordAssessment(proposalId, intent, "Correctness", ("alpha", true));
 
-        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.Equal("applied", GetRecord(proposalId).Status);
@@ -76,7 +76,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
     {
         var proposalId = FinalizeAndTrial("restore-point-kill", "kill gloss");
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
-        Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId)).Succeeded);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person)).Succeeded);
         var old = Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
         var project = new SIL.Motif.Contract.Projects.ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
         using (var database = ProjectMotifDatabase.Open(_fwDataPath))
@@ -99,7 +99,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
     {
         var proposalId = FinalizeAndTrial(draft, draft + " gloss");
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
-        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         return proposalId;
     }
@@ -116,7 +116,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         ApplyRestorePoint.FaultForTest.Value = step => { if (step == "stage") throw new IOException("disk full"); };
         try
         {
-            var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+            var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
 
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
             Assert.Contains("earlier one was removed", applied.Value!.ResultNote, StringComparison.Ordinal);
@@ -199,7 +199,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         ApplyRestorePoint.FaultForTest.Value = step => { if (step == "promote") throw new IOException("rename failed"); };
         try
         {
-            var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+            var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
 
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
             Assert.Contains("earlier restore point was removed", applied.Value!.ResultNote, StringComparison.Ordinal);
@@ -218,7 +218,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         ApplyRestorePoint.FaultForTest.Value = step => { if (step == "save") throw new IOException("save failed"); };
         try
         {
-            var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+            var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
 
             Assert.False(applied.Succeeded);
             Assert.Contains("is saved in", applied.Refusal!.Message, StringComparison.Ordinal);

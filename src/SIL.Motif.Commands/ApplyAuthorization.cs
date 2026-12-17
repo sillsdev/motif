@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Requests;
 using System.Linq;
 using System.Text.Json;
 using SIL.Motif.Commands.Store;
@@ -95,21 +96,21 @@ internal static class ApplyAuthorization
 
     /// <summary>Weighs the Proposal's evidence the way Apply does, without refusing or changing anything.</summary>
     public static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
-        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest,
+        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest, Actor actor,
         string? parserPath = null) =>
-        Evaluate(database, project, record, content, manifest, parserPath, null, ApplyAdmissionPhase.Standing);
+        Evaluate(database, project, record, content, manifest, actor, parserPath, null, ApplyAdmissionPhase.Standing);
 
     /// <summary>
-    /// <see cref="Evaluate(MotifDatabase, ProjectLocator, ProposalRecord, SIL.Motif.Contract.Model.Proposal, ManifestDocument, string?)"/>
+    /// <see cref="Evaluate(MotifDatabase, ProjectLocator, ProposalRecord, SIL.Motif.Contract.Model.Proposal, ManifestDocument, Actor, string?)"/>
     /// for a caller that already read the Proposal's gate Trial, so its Dry Run is not read and parsed again.
     /// </summary>
     internal static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
-        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest,
+        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest, Actor actor,
         string? parserPath, Trials.TrialRead? gateTrial, ApplyAdmissionPhase admission = ApplyAdmissionPhase.Standing,
         SavedProjectRead? saved = null)
     {
         var admitted = ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
-            () => content.Operations, SIL.Motif.Host.CallerIdentity.IsAgent, record.IsPendingChanges,
+            () => content.Operations, actor, record.IsPendingChanges,
             record.Status == ManifestStatus.Applied, Envelope: content, Saved: saved), admission);
         var pendingRefusal = admitted ?? PendingCorrectionsRefusal(content) ?? OrphanedAnswersRefusal(content);
         if (manifest.Anchor is null)

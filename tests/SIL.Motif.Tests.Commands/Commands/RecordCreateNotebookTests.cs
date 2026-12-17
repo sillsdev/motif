@@ -108,7 +108,7 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(project, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
-        var applied = ProposalCommands.Apply(new(project, Version, finalized.Value.ProposalId, Force: true));
+        var applied = ProposalCommands.Apply(new(project, Version, finalized.Value.ProposalId, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         return finalized.Value.ProposalId;
     }
