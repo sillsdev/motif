@@ -122,7 +122,7 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
 
             Assert.NotEqual(0, result.ExitCode);
             Assert.Contains($"Stem '{tokens.NounId}' form '{undeclaredForm}' uses undeclared character '{tokens.Phonemes[1]}'.",
-                result.StandardError);
+                result.Error);
         }
         finally
         {
@@ -156,7 +156,7 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
 
             Assert.NotEqual(0, result.ExitCode);
             Assert.Contains($"Stem '{tokens.NounId}' form '{decomposedBase}' uses undeclared character '{decomposedBase}'.",
-                result.StandardError);
+                result.Error);
         }
         finally
         {
@@ -519,8 +519,8 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
     {
         var result = await RunBuilderAsync(root,
             Path.Combine(SyntheticSampleInputs.SampleDirectory(RepositoryRoot(), "synthetic-turkic"), "sample.json"));
-        Assert.True(result.ExitCode == 0, result.StandardError);
-        return JsonDocument.Parse(result.StandardOutput);
+        Assert.True(result.ExitCode == 0, result.Error);
+        return JsonDocument.Parse(result.Output);
     }
 
     private static async Task<JsonDocument> BuildVariantAsync(
@@ -540,8 +540,8 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
             start.ArgumentList.Add(bugId);
         }
         var result = await RunAsync(start);
-        Assert.True(result.ExitCode == 0, result.StandardError);
-        return JsonDocument.Parse(result.StandardOutput);
+        Assert.True(result.ExitCode == 0, result.Error);
+        return JsonDocument.Parse(result.Output);
     }
 
     private static async Task<WorkSnapshot> AssessWorkAsync(string root, string projectPath, string textGuid)
@@ -559,8 +559,8 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
         var stopwatch = Stopwatch.StartNew();
         var assessment = await RunAsync(assess);
         stopwatch.Stop();
-        Assert.True(assessment.ExitCode == 0, assessment.StandardError);
-        using var response = JsonDocument.Parse(assessment.StandardOutput);
+        Assert.True(assessment.ExitCode == 0, assessment.Error);
+        using var response = JsonDocument.Parse(assessment.Output);
         var words = response.RootElement.GetProperty("words").EnumerateArray().ToArray();
         Assert.All(words, word => Assert.Equal("analysed", word.GetProperty("outcome").GetString()));
         var work = 0L;
@@ -616,11 +616,11 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
         var stopwatch = Stopwatch.StartNew();
         var assessment = await RunAsync(assess);
         stopwatch.Stop();
-        Assert.True(assessment.ExitCode == 0, assessment.StandardError);
+        Assert.True(assessment.ExitCode == 0, assessment.Error);
 
         using var invoker = traceWords is null ? null : new PanGlossInvoker();
         var tracer = invoker is null ? null : new PanGlossTracer(invoker);
-        using var response = JsonDocument.Parse(assessment.StandardOutput);
+        using var response = JsonDocument.Parse(assessment.Output);
         foreach (var word in response.RootElement.GetProperty("words").EnumerateArray())
         {
             var form = word.GetProperty("word").GetString()!;
@@ -715,7 +715,7 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
         }
     }
 
-    private static async Task<ProcessResult> RunBuilderAsync(string root, string specPath)
+    private static async Task<CliProcessResult> RunBuilderAsync(string root, string specPath)
     {
         var builder = Path.Combine(BuildOutput.ProductDirectory,
             HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
@@ -737,18 +737,13 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
     private static string RepositoryRoot() =>
         Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
 
-    private static async Task<ProcessResult> RunAsync(ProcessStartInfo start)
+    private static async Task<CliProcessResult> RunAsync(ProcessStartInfo start)
     {
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        return new ProcessResult(process.ExitCode, await output, await error);
+        return await TestChildren.RunAsync(start, TestChildren.CliDeadline);
     }
 
-    private sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
     private sealed record WorkSnapshot(long Work, long WallClockMs, double ParserElapsedMs);
     private sealed record AssessmentSnapshot(
         Dictionary<string, string> Outcomes, int Words, int Parsed, long? Work, long WallClockMs,

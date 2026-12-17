@@ -277,26 +277,14 @@ public sealed class ProcessWritingSystemRepositoryTests
                     start.ArgumentList.Add("build");
                     start.ArgumentList.Add(samplePath);
                     start.ArgumentList.Add(outputRoot);
-                    using var process = Process.Start(start)
-                        ?? throw new InvalidOperationException("Could not start the sample builder.");
-                    var output = process.StandardOutput.ReadToEndAsync();
-                    var error = process.StandardError.ReadToEndAsync();
-                    var exited = await WaitForChildExitAsync(process, ChildHangGuard);
-                    return (
-                        OutputRoot: outputRoot,
-                        TimedOut: !exited,
-                        ExitCode: process.HasExited ? process.ExitCode : (int?)null,
-                        Output: await CaptureChildTextAsync(output),
-                        Error: await CaptureChildTextAsync(error));
+                    var run = await TestChildren.RunAsync(start, Wait.Scaled(ChildHangGuard));
+                    return (OutputRoot: outputRoot, run.ExitCode, run.Output, run.Error);
                 }));
 
                 Assert.All(builds, build =>
                 {
-                    var outcome = build.TimedOut
-                        ? $"timed out after {ChildHangGuard}"
-                        : $"exited with code {build.ExitCode}";
-                    Assert.True(!build.TimedOut && build.ExitCode == 0,
-                        $"Sample builder {outcome}.\nstderr: {build.Error}\nstdout: {build.Output}");
+                    Assert.True(build.ExitCode == 0,
+                        $"Sample builder exited with code {build.ExitCode}.\nstderr: {build.Error}\nstdout: {build.Output}");
                 });
                 Assert.All(builds, build => Assert.True(File.Exists(Path.Combine(build.OutputRoot,
                     "MotifSyntheticTurkic", "WritingSystemStore", "en.ldml"))));
@@ -420,16 +408,9 @@ public sealed class ProcessWritingSystemRepositoryTests
             start.ArgumentList.Add("open");
             start.ArgumentList.Add(fwDataPath);
             start.ArgumentList.Add("--json");
-            using var process = Process.Start(start)!;
-            var outputTask = process.StandardOutput.ReadToEndAsync();
-            var errorTask = process.StandardError.ReadToEndAsync();
-            var exited = await WaitForChildExitAsync(process, ChildHangGuard);
-            var output = await CaptureChildTextAsync(outputTask);
-            var error = await CaptureChildTextAsync(errorTask);
-            Assert.True(exited,
-                $"motif open did not exit before {ChildHangGuard}.\nstderr: {error}\nstdout: {output}");
+            var run = await CliProcess.RunAsync(start, Wait.Scaled(ChildHangGuard));
 
-            Assert.True(process.ExitCode == 0, $"motif open failed: {error}\n{output}");
+            Assert.True(run.ExitCode == 0, $"motif open failed: {run.Error}\n{run.Output}");
             Assert.Equal(machineStoreBefore, SnapshotFiles(machineStore));
             Assert.Equal(processStoreBefore, SnapshotFiles(ProcessWritingSystemRepository.BasePath));
             Assert.Empty(SnapshotFiles(childStore));
@@ -455,36 +436,5 @@ public sealed class ProcessWritingSystemRepositoryTests
                 File.GetLastWriteTimeUtc(path).Ticks,
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)))))
             .ToArray();
-    }
-
-    private static async Task<bool> WaitForChildExitAsync(Process process, TimeSpan timeout)
-    {
-        try
-        {
-            await process.WaitForExitAsync().WaitAsync(Wait.Scaled(timeout));
-            return true;
-        }
-        catch (TimeoutException)
-        {
-            if (process.HasExited) return true;
-
-            process.Kill(entireProcessTree: true);
-            try
-            {
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
-            }
-            catch (TimeoutException)
-            {
-            }
-
-            return false;
-        }
-    }
-
-    private static async Task<string> CaptureChildTextAsync(Task<string> capture)
-    {
-        // A diagnostic read must not fail the test: the caller reports whatever text the child left.
-        var finished = await Task.WhenAny(capture, Task.Delay(Wait.Scaled(TimeSpan.FromSeconds(5))));
-        return finished == capture ? await capture : "<stream did not close before the diagnostic deadline>";
     }
 }

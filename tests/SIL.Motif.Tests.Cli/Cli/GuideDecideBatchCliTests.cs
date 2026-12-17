@@ -57,13 +57,11 @@ public sealed class GuideDecideBatchCliTests(PristineProjectFixture pristine) : 
     {
         var start = CliProcess.CreateStartInfo(_root, null, true, arguments);
         start.RedirectStandardInput = true;
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await process.StandardInput.WriteAsync(stdin ?? "");
-        process.StandardInput.Close();
-        await process.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(5)));
-        return (process.ExitCode, await output, await error);
+        using var child = TestChildren.Start(start, keepInput: true);
+        await using (var input = new StreamWriter(child.Input, new UTF8Encoding(false), leaveOpen: false))
+            await input.WriteAsync(stdin ?? "");
+        await Wait.Bound(child.Exited, "the guide decide child to exit", Wait.Scaled(TimeSpan.FromMinutes(5)));
+        return (child.ExitCode, await child.Output, await child.Error);
     }
 
     private static bool Staged(string path) => GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: PendingChanges.DraftName)).Succeeded;

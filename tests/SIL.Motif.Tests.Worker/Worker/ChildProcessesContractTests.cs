@@ -42,9 +42,7 @@ public sealed class ChildProcessesContractTests : IDisposable
         {
             RedirectStandardOutput = true,
         };
-        using var ps = Process.Start(start)!;
-        var state = ps.StandardOutput.ReadToEnd().Trim();
-        ps.WaitForExit();
+        var state = ToolProcess.Run(start).Output.Trim();
         return state.Length == 0 || state.StartsWith('Z');
     }
 

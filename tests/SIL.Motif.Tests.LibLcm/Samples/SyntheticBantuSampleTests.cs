@@ -202,8 +202,8 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
             start.ArgumentList.Add(bugId);
         }
         var result = await RunAsync(start);
-        Assert.True(result.ExitCode == 0, result.StandardError);
-        return JsonDocument.Parse(result.StandardOutput);
+        Assert.True(result.ExitCode == 0, result.Error);
+        return JsonDocument.Parse(result.Output);
     }
 
     private static async Task<AssessmentSnapshot> AssessTextsAsync(
@@ -243,11 +243,11 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
         var stopwatch = Stopwatch.StartNew();
         var assessment = await RunAsync(assess);
         stopwatch.Stop();
-        Assert.True(assessment.ExitCode == 0, assessment.StandardError);
+        Assert.True(assessment.ExitCode == 0, assessment.Error);
 
         using var invoker = traceWords is null ? null : new PanGlossInvoker();
         var tracer = invoker is null ? null : new PanGlossTracer(invoker);
-        using var response = JsonDocument.Parse(assessment.StandardOutput);
+        using var response = JsonDocument.Parse(assessment.Output);
         foreach (var word in response.RootElement.GetProperty("words").EnumerateArray())
         {
             var form = word.GetProperty("word").GetString()!;
@@ -369,15 +369,11 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
         }
     }
 
-    private static async Task<ProcessResult> RunAsync(ProcessStartInfo start)
+    private static async Task<CliProcessResult> RunAsync(ProcessStartInfo start)
     {
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        return new ProcessResult(process.ExitCode, await output, await error);
+        return await TestChildren.RunAsync(start, TestChildren.CliDeadline);
     }
 
     private static string NewRoot() => Path.Combine(
@@ -393,7 +389,6 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
         catch (UnauthorizedAccessException) { }
     }
 
-    private sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
     private sealed record AssessmentSnapshot(
         Dictionary<string, string> Outcomes, int Words, int Parsed, long? Work, long WallClockMs,
         string[]? TracedWords, string[]? SelectedWords, Dictionary<string, long> WordWork);

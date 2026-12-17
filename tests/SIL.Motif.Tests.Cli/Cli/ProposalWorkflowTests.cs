@@ -731,14 +731,11 @@ public sealed class ProposalWorkflowTests : IDisposable
         start.Environment[RunnerOptions.IdleVariable] = "1";
         start.Environment[MotifSettings.DeveloperCommands] = "1";
         start.Environment["MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR"] = _fwDataPath;
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        Assert.True(process.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(30)).TotalMilliseconds));
+        var run = CliProcess.Run(start);
 
-        Assert.Equal(4, process.ExitCode);
-        Assert.Empty(await output);
-        var errorText = await error;
+        Assert.Equal(4, run.ExitCode);
+        Assert.Empty(run.Output);
+        var errorText = run.Error;
         using var failure = JsonDocument.Parse(errorText);
         Assert.Equal("apply.reconciliation-needed", failure.RootElement.GetProperty("code").GetString());
         Assert.Equal("StoreInconsistent", failure.RootElement.GetProperty("reason").GetString());

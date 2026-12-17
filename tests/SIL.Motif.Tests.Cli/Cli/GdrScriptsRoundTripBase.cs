@@ -86,13 +86,9 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
     {
         var arguments = new List<string> { "guide", "show", "--project", path, id, "--format", "fw-md" };
         if (asOf is not null) arguments.AddRange(["--as-of", asOf]);
-        using var process = Process.Start(CliProcess.CreateStartInfo(_root, null, true, arguments.ToArray()))!;
-        using var bytes = new MemoryStream();
-        var copy = process.StandardOutput.BaseStream.CopyToAsync(bytes);
-        var stderr = process.StandardError.ReadToEndAsync();
-        await Task.WhenAll(copy, stderr, process.WaitForExitAsync()).WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(2)));
-        Assert.True(process.ExitCode == 0, await stderr);
-        return new UTF8Encoding(false, true).GetString(bytes.ToArray());
+        var run = await CliProcess.RunAsync(CliProcess.CreateStartInfo(_root, null, true, arguments.ToArray()), Wait.Scaled(TimeSpan.FromMinutes(2)));
+        Assert.True(run.ExitCode == 0, run.Error);
+        return run.Output;
     }
 
     protected async Task<GdrEditResponse> EditAsync(string path, string id, string markdown)
