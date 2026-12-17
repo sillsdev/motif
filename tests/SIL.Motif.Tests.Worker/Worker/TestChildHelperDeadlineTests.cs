@@ -33,6 +33,9 @@ public sealed class TestChildHelperDeadlineTests : IDisposable
         },
     };
 
+    // A blocking helper gets its own thread, so a busy pool cannot starve the stepped wake-up it waits for.
+    private static Task Blocking(Action call) => Task.Factory.StartNew(call, TaskCreationOptions.LongRunning);
+
     private static bool IsGone(int processId)
     {
         if (!UnixProcessIdentity.ProcessExists(processId)) return true;
@@ -71,9 +74,9 @@ public sealed class TestChildHelperDeadlineTests : IDisposable
 
     [RequiresUnixFact]
     public Task CliProcessRunFailsAtItsDeadlineAndLeavesNoGroupMember() =>
-        AssertFailsAtTheDeadlineAsync("CliProcess.Run", () => Task.Run(() => CliProcess.Run(HoldingTree(), Deadline)));
+        AssertFailsAtTheDeadlineAsync("CliProcess.Run", () => Blocking(() => CliProcess.Run(HoldingTree(), Deadline)));
 
     [RequiresUnixFact]
     public Task ToolProcessRunFailsAtItsDeadlineAndLeavesNoGroupMember() =>
-        AssertFailsAtTheDeadlineAsync("ToolProcess.Run", () => Task.Run(() => ToolProcess.Run(HoldingTree(), null, Deadline)));
+        AssertFailsAtTheDeadlineAsync("ToolProcess.Run", () => Blocking(() => ToolProcess.Run(HoldingTree(), null, Deadline)));
 }
