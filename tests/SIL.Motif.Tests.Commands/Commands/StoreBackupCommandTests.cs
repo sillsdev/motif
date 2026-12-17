@@ -267,6 +267,7 @@ public sealed class StoreBackupCommandTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(trial)!);
         File.WriteAllText(trial, "{}");
         File.SetUnixFileMode(trial, UnixFileMode.None);
+        try
         {
             if (CanRead(trial)) return; // a superuser reads anything, so no failure can be provoked
             Directory.CreateDirectory(Folder("empty-dest"));
