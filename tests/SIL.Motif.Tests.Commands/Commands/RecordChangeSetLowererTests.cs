@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
@@ -1055,10 +1056,33 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     {
         var lowering = Lower(PlanEdit(d => d.Data[Custom("ZedText")] = new RecordScalar("zznew")));
         var operation = Assert.Single(lowering.Operations);
-        Execute(operation);
         var flid = _cache.MetaDataCacheAccessor.GetFieldId("LexEntry", "ZedText", true);
+
+        using (var undo = new UndoableUnitOfWorkHelper(_cache.ActionHandlerAccessor, "test", "test"))
+        {
+            OperationHandlerRegistry.Resolve(operation.Kind, "test").ApplyAndCaptureEffect(_cache, operation, []);
+            undo.RollBack = false;
+        }
         var made = (IStText)_cache.ServiceLocator.GetObject(_cache.DomainDataByFlid.get_ObjectProp(_entry.Hvo, flid));
+        var createdGuid = made.Guid;
+        Assert.NotEqual(Guid.Empty, createdGuid);
+        Assert.Equal(_entry.Guid, made.Owner.Guid);
+        Assert.Equal(flid, made.OwningFlid);
         Assert.Equal("zznew", Assert.Single(made.ParagraphsOS.Cast<IStTxtPara>()).Contents.Text);
+
+        Assert.Equal(UndoResult.kuresSuccess, _cache.ActionHandlerAccessor.Undo());
+        Assert.Equal(0, _cache.DomainDataByFlid.get_ObjectProp(_entry.Hvo, flid));
+        Assert.Equal(UndoResult.kuresSuccess, _cache.ActionHandlerAccessor.Redo());
+        var redone = (IStText)_cache.ServiceLocator.GetObject(_cache.DomainDataByFlid.get_ObjectProp(_entry.Hvo, flid));
+        Assert.Equal(createdGuid, redone.Guid);
+
+        var loader = new FwDataProjectLoader();
+        loader.SavePrivate(_cache);
+        using var reloaded = loader.LoadScratchCache(_cache.ProjectId.Path);
+        var reloadedEntry = reloaded.ServiceLocator.GetObject(_entry.Guid);
+        var reloadedText = (IStText)reloaded.ServiceLocator.GetObject(reloaded.DomainDataByFlid.get_ObjectProp(reloadedEntry.Hvo, flid));
+        Assert.Equal(createdGuid, reloadedText.Guid);
+        Assert.Equal("zznew", Assert.Single(reloadedText.ParagraphsOS.Cast<IStTxtPara>()).Contents.Text);
     }
 
     [Fact]
