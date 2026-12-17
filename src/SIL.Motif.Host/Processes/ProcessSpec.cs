@@ -28,6 +28,9 @@ internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Argu
     /// <summary>False for a third-party tool: the run ends when its root exits, and a helper it leaves running is not waited for.</summary>
     internal bool WaitForGroup { get; init; } = true;
 
+    /// <summary>How both output streams are decoded; null leaves the platform default (the console code page on Windows).</summary>
+    internal System.Text.Encoding? StreamEncoding { get; init; }
+
     /// <summary>Called with the process id once the child exists and before anything waits on it.</summary>
     internal Action<int>? Started { get; init; }
 
@@ -49,6 +52,11 @@ internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Argu
         if (EnvironmentSet is not null)
             foreach (var (name, value) in EnvironmentSet) startInfo.Environment[name] = value;
         if (WorkingDirectory is not null) startInfo.WorkingDirectory = WorkingDirectory;
+        if (StreamEncoding is not null)
+        {
+            startInfo.StandardOutputEncoding = StreamEncoding;
+            startInfo.StandardErrorEncoding = StreamEncoding;
+        }
         foreach (var argument in Arguments) startInfo.ArgumentList.Add(argument);
         return startInfo;
     }

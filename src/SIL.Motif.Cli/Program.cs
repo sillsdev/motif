@@ -84,10 +84,8 @@ public static int Main(string[] args)
         return 0;
     }
 
-    var formatIndex = Array.LastIndexOf(args, "--format");
-    if (args.Length > 0 && args[0] == "guide" && formatIndex >= 0 && formatIndex + 1 < args.Length &&
-        args[formatIndex + 1] == "fw-md")
-        Console.OutputEncoding = new UTF8Encoding(false);
+    // Emit UTF-8 on stdout and stderr so Windows does not encode CLI output in the console code page.
+    Console.OutputEncoding = new UTF8Encoding(false);
 
     var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
     foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
