@@ -18,8 +18,7 @@ internal sealed class TestHook<T>
 
     private T? _everywhere;
 
-    /// <summary>Puts <paramref name="value"/> in force for every flow without its own.</summary>
-    /// <remarks>For a test assembly's initializer only (hygiene enforces it): in a test it would leak into every parallel test (#800).</remarks>
+    /// <summary>Puts a value in force for every flow; a test initializer only, since a test's would leak into the others.</summary>
     internal void SetEverywhere(T value) => _everywhere = value;
 
     /// <summary>Puts <paramref name="value"/> in force until the returned scope is disposed, which restores the previous value.</summary>
