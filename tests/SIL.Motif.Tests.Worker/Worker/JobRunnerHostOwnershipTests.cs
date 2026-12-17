@@ -359,23 +359,27 @@ public sealed class JobRunnerHostOwnershipTests
         var clock = new SteppedClock(DateTimeOffset.UtcNow);
         var warnings = new List<string>();
         var attempts = 0;
+        var probeObserved = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var retrying = WorkerRuntime.TryAcquireOwnershipWithRetryAsync(kicked, clock,
             wakeProjectPath: "unreadable.fwdata", extraWaitLimit: TimeSpan.FromSeconds(4),
             reportWarning: warnings.Add,
             queuedWorkProbe: _ =>
             {
-                attempts++;
+                Interlocked.Increment(ref attempts);
+                probeObserved.TrySetResult(clock.TimersCreated);
                 throw new MotifStoreLockException("persistent lock", new IOException("locked"));
             });
 
         await clock.WaitForTimersAsync(1);
-        clock.Advance(TimeSpan.FromSeconds(3));
-        await clock.WaitForTimersAsync(2);
+        // Stop at the exact 2 s retry window so the post-probe timer (at 2.05 s) stays armed for Advance(4 s).
+        clock.Advance(TimeSpan.FromSeconds(2));
+        var timersAtProbe = await Wait.Bound(probeObserved.Task, "the wake probe ran");
+        await clock.WaitForTimersAsync(timersAtProbe + 1);
         Assert.False(retrying.IsCompleted);
         clock.Advance(TimeSpan.FromSeconds(4));
 
         Assert.False(await Wait.Bound(retrying, "the probe gave up at the extra wait bound"));
-        Assert.True(attempts > 0);
+        Assert.True(Volatile.Read(ref attempts) > 0);
         Assert.Single(warnings);
         Assert.Contains("queued work", warnings[0], StringComparison.OrdinalIgnoreCase);
     }

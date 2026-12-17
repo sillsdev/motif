@@ -108,10 +108,13 @@ public sealed class BaselineBundleTests : IDisposable
     {
         var first = await new SavedProjectFileCopier().CopyAsync(
             _cache.ProjectId.Path, Path.Combine(_root, "determinism-first"), CancellationToken.None);
-        // A second copy is written later, so its own files carry a later mtime than the first copy's.
-        await Task.Delay(TimeSpan.FromSeconds(2.5));
         var second = await new SavedProjectFileCopier().CopyAsync(
             _cache.ProjectId.Path, Path.Combine(_root, "determinism-second"), CancellationToken.None);
+        // Give the second copy a later mtime so unstamped zip entries differ without sleeping.
+        var later = File.GetLastWriteTimeUtc(first.FwDataPath).AddSeconds(4);
+        File.SetLastWriteTimeUtc(second.FwDataPath, later);
+        foreach (var writingSystemPath in second.WritingSystemPaths)
+            File.SetLastWriteTimeUtc(writingSystemPath, later);
 
         using var firstBytes = new MemoryStream();
         using var secondBytes = new MemoryStream();

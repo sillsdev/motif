@@ -13,11 +13,12 @@ public sealed class RunnerStartLogTests
     public void ALogIsCappedInBytesAndOnlyTheNewestFewStartsAreKept()
     {
         using var root = TestTempDirectory.Create("runner-log-");
+        var baseTime = DateTime.UtcNow.AddMinutes(-1);
         for (var start = 0; start < 12; start++)
         {
             var path = RunnerStartLog.Allocate(root.FullName)!;
             File.WriteAllText(path, "x");
-            Thread.Sleep(5);
+            File.SetLastWriteTimeUtc(path, baseTime.AddSeconds(start));
         }
         Assert.True(Directory.GetFiles(Path.Combine(root.FullName, "runner-logs")).Length <= 8);
 

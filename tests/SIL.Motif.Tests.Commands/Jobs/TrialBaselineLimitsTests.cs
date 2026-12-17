@@ -228,40 +228,49 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     [Fact]
     public void ABeforeSideBlockedByAnotherWriterIsRetriedUntilTheLockIsReleased()
     {
-        TrialBaselines.BusyBackoffForTests.Value = Enumerable.Repeat(TimeSpan.FromMilliseconds(150), 40).ToArray();
+        TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
         var attempts = 0;
-        Thread? release = null;
         MotifDatabase? database = null;
+        Microsoft.Data.Sqlite.SqliteConnection? holder = null;
+        Microsoft.Data.Sqlite.SqliteTransaction? held = null;
 
-        var result = TrialWorkflow.Enqueue(WithReview(NewRequest("busy-then-free")), _ =>
+        try
         {
-            database ??= ProjectMotifDatabase.Open(_project.FwDataPath);
-            if (++attempts == 1)
+            var result = TrialWorkflow.Enqueue(WithReview(NewRequest("busy-then-free")), _ =>
             {
-                var holder = database.OpenConnection();
-                var held = holder.BeginTransaction();
-                release = new Thread(() =>
+                database ??= ProjectMotifDatabase.Open(_project.FwDataPath);
+                if (++attempts == 1)
                 {
-                    Thread.Sleep(2500);
-                    held.Rollback();
-                    held.Dispose();
-                    holder.Dispose();
-                });
-                release.Start();
-            }
-            using var connection = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
-            { DataSource = database.FullPath, Pooling = false, DefaultTimeout = 1 }.ToString());
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "BEGIN IMMEDIATE; ROLLBACK;";
-            command.ExecuteNonQuery();
-            return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], ""));
-        }, BaselineMode.BestEffort, _parser);
-        release!.Join();
-        database!.Dispose();
+                    holder = database.OpenConnection();
+                    held = holder.BeginTransaction();
+                }
+                else
+                {
+                    held?.Rollback();
+                    held?.Dispose();
+                    held = null;
+                    holder?.Dispose();
+                    holder = null;
+                }
+                using var connection = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+                { DataSource = database.FullPath, Pooling = false, DefaultTimeout = 1 }.ToString());
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "BEGIN IMMEDIATE; ROLLBACK;";
+                command.ExecuteNonQuery();
+                return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], ""));
+            }, BaselineMode.BestEffort, _parser);
 
-        Assert.True(attempts > 1, "the busy attempt was not retried: " + result.Refusal?.Message + result.Value?.BaselineWarning);
-        Assert.NotEqual(RefusalCodes.TrialBaselineUnavailable, result.Refusal?.Code);
+            Assert.True(attempts > 1, "the busy attempt was not retried: " + result.Refusal?.Message + result.Value?.BaselineWarning);
+            Assert.NotEqual(RefusalCodes.TrialBaselineUnavailable, result.Refusal?.Code);
+        }
+        finally
+        {
+            held?.Dispose();
+            holder?.Dispose();
+            database?.Dispose();
+            TrialBaselines.BusyBackoffForTests.Value = null;
+        }
     }
 
     [Fact]
