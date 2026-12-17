@@ -12,7 +12,7 @@ namespace SIL.Motif.Host;
 /// one lock compute the same name.
 /// </summary>
 /// <remarks>
-/// A name or temp path is built here and nowhere else; the test-hygiene rules ban a raw temp-path call outside this file.
+/// A name, temp path or working-directory read is made here and nowhere else; the test-hygiene rules ban a raw temp-path or current-directory call outside this file.
 /// </remarks>
 public static class MachineScope
 {
@@ -21,6 +21,27 @@ public static class MachineScope
 
     /// <summary>The folder temporary files go in for this process.</summary>
     public static string TempRoot => Path.GetTempPath();
+
+    private static readonly AsyncLocal<string?> CurrentDirectoryOverride = new();
+
+    /// <summary>
+    /// The working directory this flow resolves relative paths against: the one a test scoped with <see cref="UseCurrentDirectory"/>,
+    /// else the process's.
+    /// </summary>
+    public static string CurrentDirectory => CurrentDirectoryOverride.Value ?? Directory.GetCurrentDirectory();
+
+    /// <summary>Makes <see cref="CurrentDirectory"/> answer <paramref name="directory"/> for this async flow until the result is disposed, without moving the process.</summary>
+    internal static IDisposable UseCurrentDirectory(string directory)
+    {
+        var previous = CurrentDirectoryOverride.Value;
+        CurrentDirectoryOverride.Value = directory;
+        return new RestoreCurrentDirectory(previous);
+    }
+
+    private sealed class RestoreCurrentDirectory(string? previous) : IDisposable
+    {
+        public void Dispose() => CurrentDirectoryOverride.Value = previous;
+    }
 
     /// <summary>A folder or file path under the temp root.</summary>
     public static string Scratch(params string[] segments) => Path.Combine([TempRoot, .. segments]);

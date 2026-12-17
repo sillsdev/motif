@@ -239,7 +239,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
     {
         var script = new StringBuilder();
         script.Append("cd ").Append(ShellQuote(string.IsNullOrWhiteSpace(startInfo.WorkingDirectory)
-            ? Environment.CurrentDirectory : startInfo.WorkingDirectory)).Append(" || exit 125; ");
+            ? MachineScope.CurrentDirectory : startInfo.WorkingDirectory)).Append(" || exit 125; ");
         if (_cgroup is not null)
         {
             script.Append("printf '%s\\n' \"$$\" > ")
@@ -293,7 +293,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
         var path = Path.IsPathRooted(startInfo.FileName)
             ? startInfo.FileName
             : Path.Combine(string.IsNullOrWhiteSpace(startInfo.WorkingDirectory)
-                ? Environment.CurrentDirectory : startInfo.WorkingDirectory, startInfo.FileName);
+                ? MachineScope.CurrentDirectory : startInfo.WorkingDirectory, startInfo.FileName);
         if (!File.Exists(path) || Directory.Exists(path))
             throw new Win32Exception(2, $"Executable not found: '{startInfo.FileName}'.");
     }

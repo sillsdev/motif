@@ -51,7 +51,7 @@ internal sealed class PanGlossServeRequestRecord
     {
         if (detail is { Length: > 500 }) detail = detail[..500] + "...";
         PanGlossServeRequestWriter.Enqueue(_frame, new PanGlossInvocation(0, _label, "serve-request", _argv,
-            Directory.GetCurrentDirectory(), _input is null ? [] : [_input], _version, _startedUtc,
+            MachineScope.CurrentDirectory, _input is null ? [] : [_input], _version, _startedUtc,
             Math.Round(_clock.Elapsed.TotalSeconds, 6), null, status, stop, detail, null, _processId));
     }
 }
