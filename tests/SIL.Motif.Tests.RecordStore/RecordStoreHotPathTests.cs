@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.RecordStore;
 using Xunit;
@@ -8,7 +9,7 @@ namespace SIL.Motif.Tests.RecordStore;
 /// <summary>Pins the work the record store's hot and diagnostic paths do, so it does not grow with the project again.</summary>
 public sealed class RecordStoreHotPathTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-hot-path-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-hot-path-");
 
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
 

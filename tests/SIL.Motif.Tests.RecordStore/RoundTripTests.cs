@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -23,7 +24,7 @@ public sealed class RoundTripTests(ITestOutputHelper output) : IDisposable
     private const string CebuanoWrapper =
         "pwsh -NoProfile -File ./tools/Test-RecordStoreRoundTrip.ps1 -Configuration Release -CebuanoCopy <path>";
 
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-record-store-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-record-store-");
 
     [Fact]
     public async Task GeneratedProjectSurvivesStoreReopenAndLcmSerialization()

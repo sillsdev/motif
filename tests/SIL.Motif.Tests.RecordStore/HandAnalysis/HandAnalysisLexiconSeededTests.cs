@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Immutable;
 using System.Text.Json;
 using SIL.LCModel;
@@ -42,7 +43,7 @@ internal sealed class FixedVersionCollation(string version) : IFormCollation
 public sealed class HandAnalysisLexiconSeededTests : IDisposable
 {
     private static readonly ExternalBasis Basis = new("source", "parser", "settings");
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-hand-lexicon-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-hand-lexicon-");
     private string Database => Path.Combine(root, "records.sqlite");
     private const int Fillers = 40;
     private const string Soft = "­";

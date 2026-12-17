@@ -1,3 +1,5 @@
+using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -10,8 +12,18 @@ public sealed class TestTempDirectoryTests
     {
         Assert.Equal(Path.TrimEndingDirectorySeparator(TestTempDirectory.RunRoot),
             Path.TrimEndingDirectorySeparator(Path.GetTempPath()));
+        Assert.Equal(Path.TrimEndingDirectorySeparator(TestTempDirectory.RunRoot),
+            Path.TrimEndingDirectorySeparator(MachineScope.TempRoot));
+        Assert.Equal(TestTempDirectory.RunRoot, Environment.GetEnvironmentVariable(MotifSettings.TempRoot));
         Assert.StartsWith(TestTempDirectory.OriginalTempPath, TestTempDirectory.RunRoot, StringComparison.Ordinal);
         Assert.StartsWith("motif-tests-" + Environment.ProcessId + "-", Path.GetFileName(TestTempDirectory.RunRoot), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANestedTestHostDropsTheParentsMotifTempRoot()
+    {
+        var start = TestChildren.DotnetTestStartInfo("sample.csproj", "Sample");
+        Assert.False(start.Environment.ContainsKey(MotifSettings.TempRoot));
     }
 
     [Fact]

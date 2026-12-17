@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using Xunit;
@@ -37,6 +38,7 @@ internal sealed class LockHolderProcess : IDisposable
         if (releaseFile is not null) start.ArgumentList.Add(releaseFile);
         foreach (var name in new[] { "TMPDIR", "TMP", "TEMP" })
             start.Environment[name] = TestTempDirectory.OriginalTempPath;
+        start.Environment.Remove(MotifSettings.TempRoot);
         return new LockHolderProcess(TestChildren.StartResident(start), readyFile);
     }
 

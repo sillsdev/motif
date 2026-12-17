@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Text.Json;
 using SIL.LCModel;
@@ -27,7 +28,7 @@ public sealed class MeasurementTests(ITestOutputHelper output)
     {
         var source = Environment.GetEnvironmentVariable("MOTIF_RECORD_STORE_MEASURE")!;
         var kept = Environment.GetEnvironmentVariable("MOTIF_RECORD_STORE_MEASURE_DIR");
-        var root = kept ?? Path.Combine(Path.GetTempPath(), "motif-measure-" + Guid.NewGuid().ToString("N"));
+        var root = kept ?? MachineScope.UniqueScratch("motif-measure-");
         Directory.CreateDirectory(root);
         var database = Path.Combine(root, "measure.sqlite");
         var reps = int.TryParse(Environment.GetEnvironmentVariable("MOTIF_RECORD_STORE_MEASURE_REPS"), out var configured) ? configured : 4;

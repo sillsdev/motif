@@ -19,8 +19,18 @@ public static class MachineScope
     private const int MaximumLinkHops = 40;
     private const int MaximumRealPathDepth = 32;
 
-    /// <summary>The folder temporary files go in for this process.</summary>
-    public static string TempRoot => Path.GetTempPath();
+    /// <summary>
+    /// The folder temporary files go in for this flow: <see cref="MotifSettings.TempRoot"/> (including a flow-scoped
+    /// override from <see cref="UseTempRoot"/> or <c>MotifSettings.Push</c>), else the operating system's temporary folder.
+    /// </summary>
+    public static string TempRoot => MotifSettings.NonBlank(MotifSettings.TempRoot) ?? Path.GetTempPath();
+
+    /// <summary>Makes <see cref="TempRoot"/> answer <paramref name="directory"/> for this async flow until the result is disposed, without touching the process environment.</summary>
+    internal static IDisposable UseTempRoot(string directory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        return AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.TempRoot] = directory });
+    }
 
     private static readonly AsyncLocal<string?> CurrentDirectoryOverride = new();
 

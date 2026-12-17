@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -12,7 +13,7 @@ namespace SIL.Motif.Tests.RecordStore;
 public sealed class ParallelReadTests : IDisposable
 {
     private const int ListField = 1000;
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-parallel-read-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-parallel-read-");
 
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
 

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.ListCrdt;
@@ -10,7 +11,7 @@ namespace SIL.Motif.Tests.RecordStore;
 public sealed class ListCrdtStoreTests : IDisposable
 {
     private const int Field = 1000;
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-record-list-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-record-list-");
     private string Database
     {
         get { Directory.CreateDirectory(root); return Path.Combine(root, "records.sqlite"); }
