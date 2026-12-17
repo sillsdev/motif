@@ -67,7 +67,7 @@ public sealed class ConformanceProjectFixtureTests
     public void CopiedConformanceProjectLoadsWithThirteenLexicalEntries()
     {
         using var project = new ConformanceProject();
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath);
 
         Assert.Equal(13, cache.ServiceLocator.GetInstance<ILexEntryRepository>().Count);
     }

@@ -54,7 +54,7 @@ public sealed class InflectionAuthoringTests : IDisposable
             .AlternativesFields[SnapshotFields.FsFeatDefnName][Ws]);
         Assert.All(feature.ValuesOC, value => Assert.Equal(feature.Guid, value.Owner?.Guid));
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var stored = Assert.IsAssignableFrom<IFsClosedFeature>(reopened.ServiceLocator.GetInstance<ICmObjectRepository>()
             .GetObject(featureId.ToGuid()));
         Assert.Equal(["Plural", "Singular"], stored.ValuesOC.Select(value => value.Name.get_String(reopened.DefaultAnalWs).Text)
@@ -73,7 +73,7 @@ public sealed class InflectionAuthoringTests : IDisposable
         Assert.Equal(defaultId, category.DefaultInflectionClassRA?.Guid);
         Assert.Equal(parentId.ToGuid(), Objects.GetObject(childId.ToGuid()).Owner?.Guid);
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var classes = reopened.ServiceLocator.GetInstance<ICmObjectRepository>();
         Assert.Equal(parentId.ToGuid(), classes.GetObject(childId.ToGuid()).Owner?.Guid);
         Assert.Equal("Subclass", ((IMoInflClass)classes.GetObject(childId.ToGuid())).Name.get_String(reopened.DefaultAnalWs).Text);
@@ -96,7 +96,7 @@ public sealed class InflectionAuthoringTests : IDisposable
         Assert.Equal(feature.ToGuid(), spec.FeatureRA?.Guid);
         Assert.Equal(value.ToGuid(), spec.ValueRA?.Guid);
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var stored = (IMoStemName)reopened.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(id.ToGuid());
         Assert.Equal(_category.ToGuid(), stored.Owner?.Guid);
         Assert.Equal(value.ToGuid(), ((IFsClosedValue)Assert.Single(Assert.Single(stored.RegionsOC).FeatureSpecsOC)).ValueRA?.Guid);

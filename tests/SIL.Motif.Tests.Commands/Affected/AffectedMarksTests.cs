@@ -887,7 +887,7 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         var category = Id(pristine.Seed.PartOfSpeechId);
         var path = pristine.CopyProjectFile();
         string vernacular, analysis;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
             analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
@@ -913,8 +913,8 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         AffectedMarks marks = null!;
         for (var run = 0; run < 2; run++)
         {
-            using var baseline = new FwDataProjectLoader().LoadScratchCache(path);
-            using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "marks");
+            using var baseline = new FwDataProjectLoader().LoadScratchCopy(path);
+            using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "marks");
             ProposalDryRunner.Run(scratch, proposal);
             var after = scratch.PeekCache();
             var known = baseline.ServiceLocator.ObjectRepository.AllInstances().Select(obj => obj.Guid).ToHashSet();

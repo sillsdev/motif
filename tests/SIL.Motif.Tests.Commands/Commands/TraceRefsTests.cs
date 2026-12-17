@@ -52,7 +52,7 @@ public sealed class TraceRefsTests : IDisposable
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var baseline = captured.Value!;
         var original = File.ReadAllBytes(baseline.FwDataPath);
-        using var held = new FwDataProjectLoader().LoadScratchCache(baseline.FwDataPath);
+        using var held = new FwDataProjectLoader().LoadScratchCopy(baseline.FwDataPath);
         var heldPath = held.ProjectId.Path;
 
         var response = QueryCaptured(fwDataPath, phonRule, affixMsa);

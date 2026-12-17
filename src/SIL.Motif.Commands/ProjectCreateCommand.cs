@@ -119,7 +119,6 @@ public static class ProjectCreateCommand
                 cache.ServiceLocator.WritingSystemManager.Save();
                 loader.Save(cache, fwDataPath);
             }
-            lease.Dispose();
             return Verify(loader, fwDataPath, request.Name);
         }
         catch (ProjectWritingSystemsUnavailableException)
@@ -237,20 +236,14 @@ public static class ProjectCreateCommand
         }
     }
 
-    internal static void ReleaseAndRemoveIfEmpty(string projectFolder, ProjectApplyLease lease)
+    internal static void ReleaseAndRemoveIfEmpty(string projectFolder, ProjectApplyLease lease) =>
+        ReleaseAndRemoveIfEmpty(projectFolder, lease, beforeLockFilesDeleted: null, afterLockFilesDeleted: null);
+
+    internal static void ReleaseAndRemoveIfEmpty(string projectFolder, ProjectApplyLease lease,
+        Action? beforeLockFilesDeleted, Action? afterLockFilesDeleted = null)
     {
-        lease.Dispose();
-        try
-        {
-            var entries = Directory.EnumerateFileSystemEntries(projectFolder).ToArray();
-            if (entries.Any(entry => !ProjectApplyLease.IsLeaseFile(Path.GetFileName(entry)))) return;
-            foreach (var file in entries) File.Delete(file);
-            Directory.Delete(projectFolder, recursive: false);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Not empty (another create's files) or still held: leave it.
-        }
+        ArgumentNullException.ThrowIfNull(lease);
+        lease.ReleaseAndRemoveFolderIfEmpty(projectFolder, beforeLockFilesDeleted, afterLockFilesDeleted);
     }
 
     private static CommandOutcome<ProjectCreatedResponse> Refused(

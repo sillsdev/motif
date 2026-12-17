@@ -69,7 +69,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
         var path = pristine.CopyProjectFile();
         var store = Path.Combine(Path.GetDirectoryName(path)!, "WritingSystemStore");
         Proposal proposal;
-        using (var live = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var live = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             Vernacular(live).CharacterSets.Add(new CharacterSetDefinition("main") { Characters = { Open, Close } });
             new FwDataProjectLoader().SavePrivate(live);
@@ -227,7 +227,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
             candidatePath = scratch.PeekCache().ProjectId.Path;
         }
 
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(candidatePath);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(candidatePath);
 
         Assert.False(Vernacular(reopened).get_IsWordForming(Open[0]));
         var wordforms = reopened.ServiceLocator.GetInstance<IStTxtParaRepository>().AllInstances()

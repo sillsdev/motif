@@ -12,6 +12,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Config;
@@ -110,7 +111,8 @@ public static class PendingChanges
                     ("changeId", change.ChangeId));
 
             var draft = LoadDraft(current);
-            using var cache = LoadBaselineCache(baseline.FwDataPath);
+            using var baselineReader = LoadBaselineCache(baseline.FwDataPath);
+            var cache = baselineReader.Cache;
             var saved = ComposeAndSave(cache, database, repository, target, draft, change, baseline, project,
                 request.ExpectedRevision, request.ExpectedContext);
             if (!saved.Succeeded)
@@ -152,7 +154,8 @@ public static class PendingChanges
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             if (baseline is null)
                 return Refuse("change.baseline-missing", Queries.BaselineAdvice.Missing("The project has no Baseline yet, so analysis removals cannot be collected.", project.FullFwDataPath));
-            using var cache = LoadBaselineCache(baseline.FwDataPath);
+            using var baselineReader = LoadBaselineCache(baseline.FwDataPath);
+            var cache = baselineReader.Cache;
             var targets = new List<IWfiAnalysis>();
             if (request.TextId is { } textId)
             {
@@ -308,7 +311,8 @@ public static class PendingChanges
                 return Refuse("change.assessment-stale", StaleAssessmentMessage(request.AssessmentId, assessmentBaseline, baseline.Token),
                     ("assessmentId", request.AssessmentId));
 
-            using var cache = LoadBaselineCache(baseline.FwDataPath);
+            using var baselineReader = LoadBaselineCache(baseline.FwDataPath);
+            var cache = baselineReader.Cache;
             var wordforms = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
             var selected = new List<IWfiWordform>();
             if (request.WordformId is { } wordformId)
@@ -1545,11 +1549,13 @@ public static class PendingChanges
         long liveLastWriteTicks, Func<LcmCache, long, T> action) =>
         ProjectReadCache.ReadCurrent(project, baseline, liveLastWriteTicks, action);
 
-    private static LcmCache LoadBaselineCache(string path)
+    private static BaselineReadCache LoadBaselineCache(string path)
     {
+        if (File.Exists(path + ".lock"))
+            throw new ProjectBaselineBusyException();
         try
         {
-            return new FwDataProjectLoader().LoadScratchCache(path);
+            return BaselineReadCache.Open(path);
         }
         catch (LcmFileLockedException)
         {

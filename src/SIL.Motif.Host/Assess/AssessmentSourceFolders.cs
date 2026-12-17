@@ -1,3 +1,4 @@
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Output;
 
@@ -17,16 +18,21 @@ public static class AssessmentSourceFolders
     private const string Store = "WritingSystemStore";
 
     /// <summary>Copies a project's <c>.fwdata</c> and its sibling <c>WritingSystemStore/*.ldml</c> to a new <c>.fwdata</c> path.</summary>
-    public static void Copy(string sourceFwData, string destinationFwData)
+    public static PrivateProjectCopy Copy(string sourceFwData, string destinationFwData)
     {
         File.Copy(sourceFwData, destinationFwData);
         var from = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sourceFwData))!, Store);
-        if (!Directory.Exists(from)) return;
-        var files = Directory.EnumerateFiles(from, "*.ldml", SearchOption.TopDirectoryOnly).ToArray();
-        if (files.Length == 0) return;
-        var to = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destinationFwData))!, Store);
-        Directory.CreateDirectory(to);
-        foreach (var file in files) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        if (Directory.Exists(from))
+        {
+            var files = Directory.EnumerateFiles(from, "*.ldml", SearchOption.TopDirectoryOnly).ToArray();
+            if (files.Length > 0)
+            {
+                var to = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destinationFwData))!, Store);
+                Directory.CreateDirectory(to);
+                foreach (var file in files) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+            }
+        }
+        return new PrivateProjectCopy(destinationFwData);
     }
 
     /// <summary>

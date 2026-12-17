@@ -55,7 +55,7 @@ public sealed class PanGlossCandidateExportTests : IDisposable
             var exportedFwData = Path.Combine(destination, NewLangProjFixture.ProjectName + ".fwdata");
             Assert.True(File.Exists(exportedFwData));
 
-            using var reopened = new FwDataProjectLoader().LoadScratchCache(exportedFwData);
+            using var reopened = new FwDataProjectLoader().LoadScratchCopy(exportedFwData);
             var sense = reopened.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(seed.FirstSenseId);
             Assert.Equal(SeededProject.FirstGloss, sense.Gloss.get_String(reopened.DefaultAnalWs).Text);
         }
@@ -155,7 +155,7 @@ public sealed class PanGlossCandidateExportTests : IDisposable
             .ToDictionary(path => Path.GetFileName(path)!, File.ReadAllText);
 
         // The hazard itself: a candidate opened in place from inside the immutable published directory.
-        var candidate = new FwDataProjectLoader().LoadScratchCache(publishedFwData);
+        var candidate = new FwDataProjectLoader().LoadScratchCopy(publishedFwData);
         try
         {
             var writableRoot = Path.Combine(_root, "writable-refused");

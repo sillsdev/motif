@@ -62,7 +62,7 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
     {
         Directory.CreateDirectory(_root);
         var path = pristine.CopyProjectFile();
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             SeededProject.SeedText(cache, pristine.Seed);
             new FwDataProjectLoader().SavePrivate(cache);

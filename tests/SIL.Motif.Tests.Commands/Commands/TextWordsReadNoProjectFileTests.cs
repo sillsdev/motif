@@ -176,7 +176,7 @@ public sealed class TextWordsReadNoProjectFileTests : IDisposable
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var response = outcome.Value!;
-        using var baseline = new FwDataProjectLoader().LoadScratchCache(captured.Value!.FwDataPath);
+        using var baseline = new FwDataProjectLoader().LoadScratchCopy(captured.Value!.FwDataPath);
         var objects = baseline.ServiceLocator.ObjectRepository;
         var wordform = (IWfiWordform)objects.GetObject(scenario.WordformId);
         var analysis = (IWfiAnalysis)objects.GetObject(scenario.AnalysisId);

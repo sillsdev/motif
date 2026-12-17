@@ -262,7 +262,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         command.Parameters.AddWithValue("$proposal", added.Value.DraftId);
         Assert.Equal(1L, (long)command.ExecuteScalar()!);
 
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
             Assert.Contains("review-word", ApprovedMorphologyReader.ReadIncorrectSpellings(cache));
     }
 
@@ -549,7 +549,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
                 Occurrence: new OccurrenceAnchor(text.TextId, text.FirstParagraphId, text.FirstSegmentId, 0))));
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
-        using (var editCache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var editCache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             var editParagraph = editCache.ServiceLocator.GetInstance<IStTxtParaRepository>()
                 .GetObject(text.FirstParagraphId);
@@ -658,7 +658,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
                     failure.RootElement.GetProperty("message").GetString());
             }
 
-            using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+            using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
                 Assert.Contains("reconciliation-word", ApprovedMorphologyReader.ReadIncorrectSpellings(cache));
             using var store = ProjectMotifDatabase.Open(path);
             using var connection = store.OpenConnection();

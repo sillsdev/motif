@@ -166,7 +166,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
             Placement: new Placement(CanonicalId.FromGuid(_replacement.Guid), null)));
         var create = Assert.Single(author);
         var authorProposal = Proposal(author);
-        using var staged = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var staged = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var authorDryRun = ScratchDryRun.Of(staged, authorProposal);
         ProposalApplier.Apply(staged, authorProposal, authorDryRun.Anchor, "staging");
         var created = (IMoAffixAllomorph)staged.ServiceLocator.GetInstance<IMoFormRepository>()

@@ -62,7 +62,7 @@ public sealed class MoInflAffMsaInflFeatsOperationsTests : IDisposable
         Assert.Equal(create.EntityId.Value.ToGuid(), Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.Guid);
         Assert.Empty(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.FeatureSpecsOC);
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var reloaded = Get<IMoInflAffMsa>(reopened, msa);
         Assert.Equal(create.EntityId.Value.ToGuid(), reloaded.InflFeatsOA!.Guid);
         var snapshot = MoInflAffMsaInflFeatsSnapshotter.Snapshot(reopened, reloaded);

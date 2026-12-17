@@ -65,7 +65,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         Directory.CreateDirectory(_root);
         var path = pristine.CopyProjectFile();
         string ws;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
@@ -308,7 +308,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         const string draft = "second-word";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Adds another word")).Succeeded);
         string ws;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var input = JsonSerializer.Serialize(new
         {
@@ -372,7 +372,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         var proposal = ProjectStoreCommand.Run<Contract.Model.Proposal>(path, Version, (database, _) =>
             CommandOutcome<Contract.Model.Proposal>.Success(ProposalJsonParser.Parse(
                 JobCommands.CanonicalProposalJson(new ProposalRepository(database).Get(CanonicalId.Parse(proposalId)))))).Value!;
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "cancelled dry run");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "cancelled dry run");
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 

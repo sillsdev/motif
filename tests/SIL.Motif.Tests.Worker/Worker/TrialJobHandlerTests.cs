@@ -145,7 +145,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.True(job.Status == JobStatus.Completed, job.Status + ": " + job.ResultJson);
         var record = _assessments.Get(_assessments.ListByProposal(proposalId).First().AssessmentId);
         var invocation = Assert.IsType<BatchInvocationEvidence>(record.Invocation);
-        using (var candidate = new FwDataProjectLoader().LoadScratchCache(invocation.SourcePath))
+        using (var candidate = new FwDataProjectLoader().LoadScratchCopy(invocation.SourcePath))
             foreach (var target in targets)
                 Assert.False(candidate.ServiceLocator.GetInstance<IMoAdhocProhibRepository>().GetObject(target).Disabled);
         var candidateWords = record.Words!.ToDictionary(word => word.Word,
@@ -153,7 +153,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Empty(candidateWords["pabago"].Analyses);
         Assert.Single(candidateWords["bago"].Analyses);
         Assert.Equal("draft", _proposals.Get(proposalId).Status);
-        using (var applied = new FwDataProjectLoader().LoadScratchCache(source))
+        using (var applied = new FwDataProjectLoader().LoadScratchCopy(source))
         {
             var proposal = ProposalJsonParser.Parse(json);
             var dryRun = ScratchDryRun.Of(applied, proposal);
@@ -203,7 +203,7 @@ public sealed class TrialJobHandlerTests : IDisposable
     private (CanonicalId ProposalId, string Json, Guid[] Targets) PrepareDisabledProhibitions()
     {
         var source = Directory.GetFiles(_publishedRoot, "*.fwdata", SearchOption.AllDirectories).Single();
-        using var cache = new FwDataProjectLoader().LoadScratchCache(source);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(source);
         var (prefix, stem) = ProhibitionParserProject.Seed(cache);
         var allomorph = cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
         var morpheme = cache.ServiceLocator.GetInstance<IMoMorphAdhocProhibFactory>().Create();
@@ -1025,7 +1025,7 @@ public sealed class TrialJobHandlerTests : IDisposable
     [Fact]
     public void ReviewCasesWithDifferentWritingSystemInputsRunSeparateAssessments()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(_baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(_baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);
         var writingSystem = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
         var proposalId = CanonicalId.Mint("proposal/");
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "review partitions");
@@ -1478,7 +1478,7 @@ public sealed class TrialJobHandlerTests : IDisposable
     [Fact]
     public void ReviewKeepsAnEarlierPartitionWhenTheNextBatchRunsOutOfMemory()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(_baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(_baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);
         var writingSystem = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
         var proposalId = CanonicalId.Mint("proposal/");
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "interrupted review");
@@ -1913,7 +1913,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         string msa;
         string secondMsa;
         ReadingFeatureValue featureValue = null!;
-        using (var baseline = new FwDataProjectLoader().LoadScratchCache(source))
+        using (var baseline = new FwDataProjectLoader().LoadScratchCopy(source))
         {
             var services = baseline.ServiceLocator;
             var senses = services.GetInstance<ILexSenseRepository>();
@@ -3435,10 +3435,10 @@ public sealed class TrialJobHandlerTests : IDisposable
             base.Save(cache);
         }
 
-        public override LcmCache LoadScratchCache(string fwDataFilePath, string? templatesFolder = null)
+        public override LcmCache LoadScratchCache(PrivateProjectCopy copy, string? templatesFolder = null)
         {
             LoadScratchCacheCount++;
-            return base.LoadScratchCache(fwDataFilePath, templatesFolder);
+            return base.LoadScratchCache(copy, templatesFolder);
         }
     }
 

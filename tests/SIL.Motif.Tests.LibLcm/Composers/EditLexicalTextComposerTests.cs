@@ -53,7 +53,7 @@ public sealed class EditLexicalTextComposerTests(PristineProjectFixture pristine
             Apply(cache, operations);
             loader.Save(cache);
         }
-        using (var reopened = loader.LoadScratchCache(path))
+        using (var reopened = loader.LoadScratchCopy(path))
         {
             var accessor = Accessor(reopened, target, field);
             Assert.Equal("  full meaning and example\nsecond line  ", Text(reopened, accessor, ws));
@@ -64,7 +64,7 @@ public sealed class EditLexicalTextComposerTests(PristineProjectFixture pristine
             Apply(reopened, clear);
             loader.Save(reopened);
         }
-        using var cleared = loader.LoadScratchCache(path);
+        using var cleared = loader.LoadScratchCopy(path);
         Assert.Equal("", Text(cleared, Accessor(cleared, target, field), ws));
         Assert.Equal("keep this alternative", Text(cleared, Accessor(cleared, target, field), other));
     }

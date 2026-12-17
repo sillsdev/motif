@@ -186,7 +186,7 @@ public sealed class InflectionClassEditorDraftTests(PristineProjectFixture prist
         var reversed = new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires,
             proposal.Operations.Reverse().ToArray(), proposal.Extensions);
         using var scratch = DryRunScratch.Adopt(
-            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path), "inflection class editor preview");
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "inflection class editor preview");
         var dryRun = ProposalDryRunner.Run(scratch, reversed);
         var preview = EffectProjectionBuilder.Build(dryRun.ExpectedEffects, reversed);
         Assert.Contains(preview, effect => effect.OperationIds.Contains(defaultEdit.OperationId));

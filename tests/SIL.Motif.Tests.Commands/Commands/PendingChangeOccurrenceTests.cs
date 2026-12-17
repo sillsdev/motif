@@ -249,7 +249,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     {
         var project = CreateProject();
         var pending = Collect(project);
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(project.Path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.Path))
         {
             var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
                 .GetObject(project.Text.FirstParagraphId);
@@ -273,7 +273,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     {
         var project = CreateProject();
         var pending = Collect(project);
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(project.Path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.Path))
         {
             var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
                 .GetObject(project.Text.FirstParagraphId);
@@ -518,7 +518,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     private static void EditSentenceWord(string path, Guid paragraphId, Guid segmentId,
         int analysisIndex, string replacementForm, string contents)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(paragraphId);
         var segment = cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(segmentId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -536,7 +536,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
 
     private void SetParseCurrent(string path, Guid paragraphId, bool current)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(paragraphId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => paragraph.ParseIsCurrent = current);
         new FwDataProjectLoader().SavePrivate(cache);
@@ -545,7 +545,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
 
     private void SplitFirstSegment(string path, Guid paragraphId)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(paragraphId);
         var original = paragraph.SegmentsOS[0];
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -608,7 +608,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
 
     private static void InsertRepeatedWordBeforeAnchor(string path, Guid paragraphId, Guid segmentId)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(paragraphId);
         var segment = cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(segmentId);
         var same = segment.AnalysesRS[0];
@@ -625,7 +625,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
 
     private static void InsertPunctuationBeforeWords(string path, Guid paragraphId, Guid segmentId)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(paragraphId);
         var segment = cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(segmentId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -642,7 +642,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
 
     private static void ChangeTargetAnalysis(string path, Guid analysisId, Guid entryId)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(analysisId);
         var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

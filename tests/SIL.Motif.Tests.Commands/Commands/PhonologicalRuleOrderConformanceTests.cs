@@ -85,7 +85,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var reversed = new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires,
             proposal.Operations.Reverse().ToArray(), proposal.Extensions);
         using var dryRunScratch = DryRunScratch.Adopt(
-            new FwDataProjectLoader().LoadScratchCache(path), "labeled research-shaped rule order");
+            new FwDataProjectLoader().LoadScratchCopy(path), "labeled research-shaped rule order");
         var dryRun = ProposalDryRunner.Run(dryRunScratch, reversed);
         Assert.NotEmpty(dryRun.ExpectedEffects);
         Assert.Equal(ruleCreates.Select(operation => CanonicalId.Parse(operation.EntityId!).ToGuid()),
@@ -154,7 +154,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
         var reversed = new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires,
             proposal.Operations.Reverse().ToArray(), proposal.Extensions);
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path),
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path),
             "prefixed Draft rule anchor replay");
         _ = ProposalDryRunner.Run(scratch, reversed);
         Assert.Equal(allCreates.Select(operation => CanonicalId.Parse(operation.EntityId!).ToGuid()),
@@ -276,7 +276,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         Assert.Equal(before.Operations.Select(operation => operation.OperationId),
             after.Operations.Select(operation => operation.OperationId));
         Assert.Equal(before.ComposerProvenance.Count, after.ComposerProvenance.Count);
-        using var live = new FwDataProjectLoader().LoadScratchCache(path);
+        using var live = new FwDataProjectLoader().LoadScratchCopy(path);
         Assert.Empty(live.LangProject.PhonologicalDataOA.PhonRulesOS);
     }
 
@@ -313,7 +313,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         Assert.Equal(PhonologicalRuleVerb, crossFile.Refusal.Facts["verb"]);
         Assert.Equal(beforeCrossFileReference.Operations.Select(operation => operation.OperationId),
             ReadDraft(path).Operations.Select(operation => operation.OperationId));
-        using var live = new FwDataProjectLoader().LoadScratchCache(path);
+        using var live = new FwDataProjectLoader().LoadScratchCopy(path);
         Assert.Empty(live.LangProject.PhonologicalDataOA.PhonRulesOS);
     }
 
@@ -345,7 +345,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
         var reversed = new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires,
             proposal.Operations.Reverse().ToArray(), proposal.Extensions);
-        using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path),
+        using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path),
                    "interior labeled rule placement"))
         {
             _ = ProposalDryRunner.Run(scratch, reversed);
@@ -361,7 +361,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         Assert.Contains(ruleCreates[3].OperationId,
             removed.Value.ForcedDependents.Select(operation => operation.OperationId));
         using var afterRemoval = DryRunScratch.Adopt(
-            new FwDataProjectLoader().LoadScratchCache(path), "remaining labeled rules after removal");
+            new FwDataProjectLoader().LoadScratchCopy(path), "remaining labeled rules after removal");
         var retainedProposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(ReadDraft(path)));
         var retainedReversed = new Proposal(retainedProposal.ContractVersions, retainedProposal.ProposalId,
             retainedProposal.Requires, retainedProposal.Operations.Reverse().ToArray(), retainedProposal.Extensions);
@@ -459,7 +459,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var ruleCreates = seedBatch.Value!.Intents.Select(result => Assert.Single(result.Operations,
             operation => operation.Kind == CreateRuleKind)).ToArray();
         var ruleIds = ruleCreates.Select(operation => operation.EntityId!).ToArray();
-        using (var saved = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var saved = new FwDataProjectLoader().LoadScratchCopy(path))
             Assert.Equal(ruleIds.Select(id => CanonicalId.Parse(id).ToGuid()),
                 saved.LangProject.PhonologicalDataOA.PhonRulesOS.Select(rule => rule.Guid));
 
@@ -498,7 +498,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
                 () => live.LangProject.PhonologicalDataOA.PhonRulesOS.Remove(removedAnchor));
             new FwDataProjectLoader().Save(live);
         }
-        using (var reopened = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var reopened = new FwDataProjectLoader().LoadScratchCopy(path))
             Assert.Equal(new[] { CanonicalId.Parse(ruleIds[0]).ToGuid(), CanonicalId.Parse(ruleIds[2]).ToGuid() },
                 reopened.LangProject.PhonologicalDataOA.PhonRulesOS.Select(rule => rule.Guid));
         AssertLiveRuleCompositionRefusedWithoutChanges(path, liveDraft,
@@ -679,7 +679,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var comment = DraftRationale.Write(path, Version, DraftName,
             "Stage these six rules with their declared sequence.");
         Assert.True(comment.Succeeded, comment.Refusal?.Message);
-        using (var source = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var source = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             Assert.Empty(source.LangProject.PhonologicalDataOA.PhonemeSetsOS);
             Assert.Empty(source.LangProject.PhonologicalDataOA.PhonRulesOS);
@@ -701,7 +701,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var reversed = new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires,
             proposal.Operations.Reverse().ToArray(), proposal.Extensions);
         using (var dryRunScratch = DryRunScratch.Adopt(
-                   new FwDataProjectLoader().LoadScratchCache(path), "research-shaped rule order"))
+                   new FwDataProjectLoader().LoadScratchCopy(path), "research-shaped rule order"))
         {
             var dryRun = ProposalDryRunner.Run(dryRunScratch, reversed);
             Assert.NotEmpty(dryRun.ExpectedEffects);
@@ -716,7 +716,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         Assert.Equal(finalized.Value.ProposalId, applied.Value!.ProposalId);
         Assert.NotEmpty(applied.Value.Effects);
 
-        using var saved = new FwDataProjectLoader().LoadScratchCache(path);
+        using var saved = new FwDataProjectLoader().LoadScratchCopy(path);
         Assert.Equal(ruleCreates.Select(rule => CanonicalId.Parse(rule.EntityId).ToGuid()),
             saved.LangProject.PhonologicalDataOA.PhonRulesOS.Select(rule => rule.Guid));
     }
@@ -806,7 +806,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         AssertBatchRefusedAt(refused, 0, PhonologicalRuleVerb, "anchors are stale or are not adjacent");
         Assert.Equal(beforeDraft.Operations.Select(operation => operation.OperationId),
             ReadDraft(path).Operations.Select(operation => operation.OperationId));
-        using var live = new FwDataProjectLoader().LoadScratchCache(path);
+        using var live = new FwDataProjectLoader().LoadScratchCopy(path);
         Assert.Empty(live.LangProject.PhonologicalDataOA.PhonRulesOS);
     }
 

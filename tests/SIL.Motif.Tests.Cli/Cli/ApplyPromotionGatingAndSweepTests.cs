@@ -799,7 +799,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Equal(id, response.Receipt!.ProposalId);
         Assert.Equal(force, response.Receipt.Readiness!.Forced);
         Assert.Equal("applied", GetRecord(id).Status);
-        using var cache = new FwDataProjectLoader().LoadScratchCache(_fwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(_fwDataPath);
         Assert.Equal(gloss, cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(_seed.FirstSenseId)
             .Gloss.get_String(cache.WritingSystemFactory.GetWsFromStr(NewLangProjFixture.AnalysisTag)).Text);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);

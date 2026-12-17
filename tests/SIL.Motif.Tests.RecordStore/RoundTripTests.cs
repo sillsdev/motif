@@ -63,7 +63,7 @@ public sealed class RoundTripTests(ITestOutputHelper output) : IDisposable
     {
         var source = CopyProject(Environment.GetEnvironmentVariable("MOTIF_RECORD_STORE_INDONESIAN")!);
         var database = Path.Combine(root, "workers.sqlite");
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(source, Path.Combine(root, "templates")))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(source, Path.Combine(root, "templates")))
             await LcmRecordBridge.ImportAsync(cache, source, database);
         await using var sequential = new SIL.Motif.RecordStore.RecordStore(database) { Workers = 1 };
         var expected = await sequential.ReadAsync();
@@ -102,7 +102,7 @@ public sealed class RoundTripTests(ITestOutputHelper output) : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(database)!);
         var source = CopyProject(external, sourceWorkspace);
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(database)!, "import-root.txt"), Path.GetDirectoryName(source)!);
-        using var cache = loader.LoadScratchCache(source, templates);
+        using var cache = loader.LoadScratchCopy(source, templates);
         output.WriteLine($"Cebuano copy and LCM load={watch.Elapsed.TotalSeconds:F3} s");
         watch.Restart();
         await LcmRecordBridge.ImportAsync(cache, source, database);
@@ -123,7 +123,7 @@ public sealed class RoundTripTests(ITestOutputHelper output) : IDisposable
         int objects;
         NativeExpectations native;
         var watch = Stopwatch.StartNew();
-        using (var cache = loader.LoadScratchCache(source, templates))
+        using (var cache = loader.LoadScratchCopy(source, templates))
         {
             output.WriteLine($"Cebuano copied source LCM reload={watch.Elapsed.TotalSeconds:F3} s");
             watch.Restart();
@@ -144,7 +144,7 @@ public sealed class RoundTripTests(ITestOutputHelper output) : IDisposable
         output.WriteLine($"Cebuano store reopen and LCM export={watch.Elapsed.TotalSeconds:F3} s");
         watch.Restart();
         assets.AssertExported(destination);
-        using var reopened = loader.LoadScratchCache(exported, templates);
+        using var reopened = loader.LoadScratchCopy(exported, templates);
         var restored = new LcmGraphReader(reopened);
         Assert.Equal(CanonicalJson.Normalize(schema), CanonicalJson.Normalize(restored.Schema()));
         GraphComparison.AssertCanonical(canonical, restored.ReadRecords(), schema, sourceRoot, destination, importedRoot);
@@ -321,7 +321,7 @@ public sealed class RoundTripTests(ITestOutputHelper output) : IDisposable
         SourceAssets assets;
         NativeExpectations native;
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadScratchCache(source, Path.Combine(root, "templates")))
+        using (var cache = loader.LoadScratchCopy(source, Path.Combine(root, "templates")))
         {
             var graph = new LcmGraphReader(cache);
             before = graph.Read();
@@ -383,7 +383,7 @@ public sealed class RoundTripTests(ITestOutputHelper output) : IDisposable
         var destination = Path.Combine(root, "restored");
         var exported = await LcmRecordBridge.ExportAsync(database, destination);
         assets.AssertExported(destination);
-        using var reopened = loader.LoadScratchCache(exported, Path.Combine(root, "templates"));
+        using var reopened = loader.LoadScratchCopy(exported, Path.Combine(root, "templates"));
         var restored = new LcmGraphReader(reopened);
         var after = restored.Read();
         Assert.Equal(CanonicalJson.Normalize(schema), CanonicalJson.Normalize(restored.Schema()));

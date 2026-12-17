@@ -94,7 +94,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         Assert.Contains(SoundSystemSnapshots.Compare(before, after), effect => effect.Field == SnapshotFields.MoAffixProcessInput);
         Assert.Contains(SoundSystemSnapshots.Compare(before, after), effect => effect.Field == SnapshotFields.MoAffixProcessOutput);
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(after, SoundSystemSnapshots.Read(reopened)));
     }
 
@@ -150,7 +150,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         Assert.DoesNotContain(process.OutputOS.OfType<IMoCopyFromInput>(), copy => copy.ContentRA!.Guid == process.InputOS[0].Guid);
         var after = SoundSystemSnapshots.Read(_cache);
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(after, SoundSystemSnapshots.Read(reopened)));
     }
 
@@ -467,7 +467,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
                 current.Insert(0, alternate);
             });
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         Assert.Equal(switchDefault ? alternate.Id : original.Id,
             reopened.WritingSystemFactory.GetStrFromWs(reopened.DefaultVernWs));
         var inserted = (IPhPhoneme)reopened.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(_insert.Guid);

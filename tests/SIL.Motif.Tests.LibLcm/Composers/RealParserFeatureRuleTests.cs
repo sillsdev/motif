@@ -145,7 +145,7 @@ public sealed class RealParserFeatureRuleTests(PristineProjectFixture pristine, 
                     bothContexts ? context : [], context)));
             var loader = new FwDataProjectLoader();
             loader.Save(cache);
-            using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+            using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
             var rule = Assert.IsAssignableFrom<IPhRegularRule>(Assert.Single(reopened.LangProject.PhonologicalDataOA.PhonRulesOS));
             Assert.Single(rule.FeatureConstraints);
             Assert.NotNull(PhonologicalRuleReader.Read(rule));

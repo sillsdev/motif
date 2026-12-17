@@ -263,7 +263,7 @@ public sealed class PanGlossAssessor : IAssessor
                 if (collectCorrectness || rows.Any(row => row.Morphology!.Analyses.Count > 0))
                 {
                     using var sourceScratch = AssessmentSourceScratch.Create(evidence.SourcePath, evidence.SourceBytesSha256);
-                    using var cache = new FwDataProjectLoader().LoadScratchCache(sourceScratch.Path);
+                    using var cache = new FwDataProjectLoader().LoadScratchCache(sourceScratch.Copy);
                     var signatures = new ReadingSignatureReader(cache);
                     var expected = collectCorrectness
                         ? ApprovedMorphologyReader.Read(cache, ApprovedMorphologyReader.FormsOf(rows.Select(row => row.Word)))

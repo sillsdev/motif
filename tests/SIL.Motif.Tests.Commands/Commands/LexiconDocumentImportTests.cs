@@ -263,7 +263,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
     {
         var project = Seed(spanish: true);
         var known = Guid.NewGuid();
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(project.Path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.Path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -292,7 +292,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
     public void AStemThatDiffersFromAnExistingEntryOnlyInItsClassIsStagedAndListedAsANearMatch()
     {
         var project = Seed();
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(project.Path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.Path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 AddEntry(cache, project, "zzsame", "zzdefaultgloss", cache.DefaultAnalWs, likeTheDocument: false));
@@ -379,7 +379,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
 
         using (LexiconDocumentImport.BeforeStage.Set(() =>
         {
-            using var cache = new FwDataProjectLoader().LoadScratchCache(project.Path);
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(project.Path);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => AddEntry(cache, project, "zzrace", "zzracegloss", cache.DefaultAnalWs));
             new FwDataProjectLoader().SavePrivate(cache);
         }))

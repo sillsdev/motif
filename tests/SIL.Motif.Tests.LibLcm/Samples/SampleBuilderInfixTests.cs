@@ -27,7 +27,7 @@ public sealed class SampleBuilderInfixTests
             using var sample = JsonDocument.Parse(await File.ReadAllTextAsync(fixture.SamplePath));
             SampleJsonSchemaValidator.AssertValid(sample.RootElement, schema.RootElement);
             using var output = await BuildAsync(root, fixture.SamplePath);
-            using var cache = new FwDataProjectLoader().LoadScratchCache(
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(
                 output.RootElement.GetProperty("projectPath").GetString()!);
 
             var entry = cache.LangProject.LexDbOA.Entries.Single(candidate =>

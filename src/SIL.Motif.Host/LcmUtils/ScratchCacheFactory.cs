@@ -117,8 +117,14 @@ public class ScratchCacheFactory
     public virtual LcmCache CreateFromFileCopy(string sourceFwDataPath, string destinationRoot) =>
         CreateFromFileCopy(sourceFwDataPath, destinationRoot, coordinateProjectFile: false);
 
-    internal LcmCache CreateFromFileCopy(string sourceFwDataPath, string destinationRoot, bool coordinateProjectFile,
-        CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Copies the project's files to <paramref name="destinationRoot"/> without opening the copy.
+    /// </summary>
+    public PrivateProjectCopy CopyToDirectory(string sourceFwDataPath, string destinationRoot) =>
+        CopyToDirectory(sourceFwDataPath, destinationRoot, coordinateProjectFile: false);
+
+    internal PrivateProjectCopy CopyToDirectory(string sourceFwDataPath, string destinationRoot,
+        bool coordinateProjectFile, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(sourceFwDataPath)) throw new ArgumentException("Required.", nameof(sourceFwDataPath));
         if (string.IsNullOrWhiteSpace(destinationRoot)) throw new ArgumentException("Required.", nameof(destinationRoot));
@@ -135,10 +141,18 @@ public class ScratchCacheFactory
         var destFwData = System.IO.Path.Combine(destFolder, System.IO.Path.GetFileName(sourceFwDataPath));
         if (!System.IO.File.Exists(destFwData))
             throw new System.IO.FileNotFoundException($"Copy did not produce the expected project file.", destFwData);
+        return new PrivateProjectCopy(destFwData);
+    }
+
+    internal LcmCache CreateFromFileCopy(string sourceFwDataPath, string destinationRoot, bool coordinateProjectFile,
+        CancellationToken cancellationToken = default)
+    {
+        var privateCopy = CopyToDirectory(sourceFwDataPath, destinationRoot, coordinateProjectFile, cancellationToken);
+        var fullSource = System.IO.Path.GetFullPath(sourceFwDataPath);
 
         try
         {
-            var copy = _loader.LoadScratchCache(destFwData);
+            var copy = _loader.LoadScratchCache(privateCopy);
             FwDataProjectLoader.MarkPrivateCopy(copy, fullSource);
             return copy;
         }

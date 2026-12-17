@@ -83,7 +83,7 @@ public sealed class EditUnderlyingFormsComposerTests(PristineProjectFixture pris
         ApplyOps(cache, operations);
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reloaded = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reloaded = loader.LoadScratchCopy(cache.ProjectId.Path);
         var result = Get<IMoForm>(reloaded, Id(target));
         Assert.Equal("pātaʔ".Normalize(NormalizationForm.FormD), result.Form.get_String(reloaded.DefaultVernWs).Text);
         Assert.Equal("another spelling", result.Form.get_String(reloaded.WritingSystemFactory.GetWsFromStr(otherWs.Id)).Text);
@@ -175,7 +175,7 @@ public sealed class EditUnderlyingFormsComposerTests(PristineProjectFixture pris
         Assert.Throws<InvalidOperationException>(() => EditCitationFormComposer.Build(cache, intent with { NewForm = " " }));
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reloaded = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reloaded = loader.LoadScratchCopy(cache.ProjectId.Path);
         var result = Get<ILexEntry>(reloaded, Id(entry));
         Assert.Equal("páta".Normalize(NormalizationForm.FormD), result.CitationForm.get_String(reloaded.DefaultVernWs).Text);
         Assert.Equal("other headword", result.CitationForm.get_String(reloaded.WritingSystemFactory.GetWsFromStr(otherWs.Id)).Text);
@@ -216,7 +216,7 @@ public sealed class EditUnderlyingFormsComposerTests(PristineProjectFixture pris
         Assert.Empty(Build("", Vern(cache)));
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reloaded = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reloaded = loader.LoadScratchCopy(cache.ProjectId.Path);
         var result = citation ? Get<ILexEntry>(reloaded, Id(entry)).CitationForm : Get<IMoForm>(reloaded, Id(form)).Form;
         Assert.True(string.IsNullOrEmpty(result.get_String(reloaded.DefaultVernWs).Text));
         Assert.Equal("other", result.get_String(reloaded.WritingSystemFactory.GetWsFromStr(otherWs.Id)).Text);

@@ -82,7 +82,7 @@ public sealed class AuthorFeatureStructureEndToEndTests
         loader.Save(cache);
 
         // Re-open from disk: proves the Save above, not just the in-memory mutation, actually happened.
-        using var reloaded = new FwDataProjectLoader().LoadScratchCache(_fwDataPath);
+        using var reloaded = new FwDataProjectLoader().LoadScratchCopy(_fwDataPath);
         var msa = (IMoStemMsa)reloaded.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(msaId.ToGuid());
         Assert.NotNull(msa.MsFeaturesOA);
         Assert.Equal(newFeatStrucId.ToGuid(), msa.MsFeaturesOA.Guid);
@@ -98,7 +98,7 @@ public sealed class AuthorFeatureStructureEndToEndTests
 
     private void AssertFeatStrucIsAbsent(Guid featStrucGuid)
     {
-        using var stillOnDisk = new FwDataProjectLoader().LoadScratchCache(_fwDataPath);
+        using var stillOnDisk = new FwDataProjectLoader().LoadScratchCopy(_fwDataPath);
         Assert.False(
             stillOnDisk.ServiceLocator.GetInstance<ICmObjectRepository>().IsValidObjectId(featStrucGuid),
             "The dry run must not have mutated the saved project.");

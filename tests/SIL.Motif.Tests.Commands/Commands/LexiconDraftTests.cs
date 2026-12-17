@@ -71,7 +71,7 @@ public sealed class LexiconDraftTests(PristineProjectFixture pristine)
         })
             Assert.Contains(CanonicalId.Parse(predecessor), Assert.Single(proposal.Operations, op => op.Kind == kind)
                 .DependsOn.Select(dependency => dependency.OperationId));
-        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path), "inflection pieces");
+        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "inflection pieces");
         var effects = ProposalDryRunner.Run(scratch, proposal).ExpectedEffects;
         foreach (var field in new[] { "grammar/fsFeatureSystem/features", "grammar/moStemName/regions", "grammar/moStemMsa/inflectionClass" })
             Assert.Contains(effects, effect => effect.Field == field);
@@ -128,7 +128,7 @@ public sealed class LexiconDraftTests(PristineProjectFixture pristine)
             setCategory.DependsOn.Select(dependency => dependency.OperationId));
 
         using var scratch = DryRunScratch.Adopt(
-            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path), "new noun entry");
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "new noun entry");
         var effects = ProposalDryRunner.Run(scratch, proposal).ExpectedEffects;
         Assert.Contains(effects, effect => effect.Field == "lexical/lexDb/entries");
         Assert.Contains(effects, effect => effect.Field == "lexical/lexSense/definition");

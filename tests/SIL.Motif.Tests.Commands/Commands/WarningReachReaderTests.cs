@@ -22,7 +22,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
     public void AllomorphAndEntryKeepBaselineSpellingsForRefusedTypedWords()
     {
         using var project = new NoTextsWarningProject(pristine);
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath);
         var formId = project.Allomorphs.Single(item => item.Form == "fenêtre").AllomorphId;
         var form = cache.ServiceLocator.ObjectRepository.GetObject(formId);
         var entry = form.Owner;
@@ -48,7 +48,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
     [InlineData("feature-system", "membership", "msa")]
     public void ReverseRouteReachesOnlyItsReferencedOwner(string name, string path, string target)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var objects = Author(cache);
         var item = objects[name];
         var reach = WarningReachReader.Reach(Subject(item), () => cache)!;
@@ -83,7 +83,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
     public void NaturalClassNotationDoesNotEstablishExactIdentity(bool fallbackName)
     {
         var grammar = WarningGrammar.Author(pristine);
-        using var cache = new FwDataProjectLoader().LoadScratchCache(grammar.FwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(grammar.FwDataPath);
         var first = cache.ServiceLocator.GetInstance<IPhNaturalClassRepository>().GetObject(grammar.Vowels);
         IPhNaturalClass second = null!;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -119,7 +119,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
     [Fact]
     public void MatchingNormalizedKindCannotOverrideAConflictingSourceClass()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var msa = Author(cache)["msa"];
         var reach = WarningReachReader.Reach(Subject(msa) with { SourceClass = "LexSense" }, () => cache)!;
         Assert.Equal(WarningAttributionReason.WrongClass, reach.Reason);
@@ -129,7 +129,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
     [Fact]
     public void GenericGrammaticalInfoKindUsesItsExactGuid()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var msa = Author(cache)["msa"];
         var reach = WarningReachReader.Reach(Subject(msa) with
             { FieldWorksKind = "MoMorphSynAnalysis", SourceClass = msa.ClassName }, () => cache)!;
@@ -140,7 +140,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
     [Fact]
     public void EmptyProjectResourcesHaveNoWordAttribution()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         IPhPhonemeSet set = null!;
         IFsFeatureSystem system = null!;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -160,7 +160,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
     [InlineData(true)]
     public void NestedComplexAndSharedSpecificationsReachTheirLexicalOwners(bool shareContainer)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var objects = Author(cache);
         IFsComplexFeature complex = null!;
         IMoStemMsa other = null!;
@@ -210,7 +210,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
     [Fact]
     public void SharedSpecificationCyclesReachEachOwnerOnce()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var objects = Author(cache);
         var firstOwner = (IMoInflAffMsa)objects["msa"];
         var secondOwner = (IMoStemMsa)cache.ServiceLocator.GetInstance<ILexEntryRepository>()
@@ -240,7 +240,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
     [InlineData("MoInflAffixTemplate")]
     public void MissingAndWrongClassGuidsAreDistinctEvenOnDirectRoutes(string kind)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var missing = new GrammarWarningPart("missing", GrammarWarningPartRole.Object, "id", kind)
             { SubjectGuid = Guid.NewGuid().ToString("D"), Title = "u" };
         var wrong = missing with { SubjectGuid = pristine.Seed.FirstSenseId.ToString("D") };

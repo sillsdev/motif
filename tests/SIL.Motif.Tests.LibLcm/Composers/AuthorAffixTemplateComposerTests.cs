@@ -122,7 +122,7 @@ public sealed class AuthorAffixTemplateComposerTests : IDisposable
 
         var path = _cache.ProjectId.Path;
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(path);
         var reopenedTemplate = Assert.IsAssignableFrom<IMoInflAffixTemplate>(
             reopened.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(templateId.ToGuid()));
         Assert.Empty(SoundSystemSnapshots.Compare(

@@ -122,8 +122,9 @@ public sealed class ParsimonyJobHandler
         {
             _publisher.CreateWorkingDirectory(bundleId);
             Enter("copy");
-            var privateProjectPath = CopyBaseline(root, baseline.FwDataPath, Path.Combine(working, "source"),
+            var privateProject = CopyBaseline(root, baseline.FwDataPath, Path.Combine(working, "source"),
                 cancellationToken);
+            var privateProjectPath = privateProject.FwDataPath;
             var textWords = _baselines.GetCurrentTextWords(_projectKey,
                 current.Summary.Texts.Select(text => text.TextId).ToArray(), cancellationToken);
             if (textWords is null || textWords.Baseline.Token != baseline.Token)
@@ -163,7 +164,7 @@ public sealed class ParsimonyJobHandler
             // The lease keeps the PanGloss output in place until the bundle is staged, so it is staged from there.
             var factsPath = facts.Path;
             Enter("evidence");
-            using var cache = new FwDataProjectLoader().LoadScratchCache(privateProjectPath);
+            using var cache = new FwDataProjectLoader().LoadScratchCache(privateProject);
             var projection = EvidenceProjectionBuilder.Build(cache, textWords.Projection, scope,
                 cancellationToken);
             var parserDigest = parserIdentity is null ? "unavailable" : EvidenceBundlePipeline.RemoveDigestPrefix(parserIdentity);
@@ -237,7 +238,7 @@ public sealed class ParsimonyJobHandler
             assessmentIds,
         }, new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull }));
 
-    private static string CopyBaseline(string baselineRoot, string fwDataPath, string destination,
+    private static PrivateProjectCopy CopyBaseline(string baselineRoot, string fwDataPath, string destination,
         CancellationToken cancellationToken)
     {
         var source = Path.GetFullPath(fwDataPath);
@@ -246,7 +247,7 @@ public sealed class ParsimonyJobHandler
             !File.Exists(source))
             throw new InvalidDataException("The recorded Baseline project path is outside its bundle or missing.");
         CopyDirectory(baselineRoot, destination, cancellationToken);
-        return Path.Combine(destination, relative);
+        return new PrivateProjectCopy(Path.Combine(destination, relative));
     }
 
     private static void CopyDirectory(string source, string destination, CancellationToken cancellationToken)

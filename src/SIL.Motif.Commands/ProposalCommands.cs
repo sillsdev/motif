@@ -2220,7 +2220,7 @@ public static partial class ProposalCommands
                 return new GrammarParityReport(null, applyDigest, false,
                     "the evidence's source grammar file changed since it was parsed");
             using var isolated = AssessmentSourceScratch.Create(invocation.SourcePath, invocation.SourceBytesSha256);
-            using var source = new FwDataProjectLoader().LoadScratchCache(isolated.Path);
+            using var source = new FwDataProjectLoader().LoadScratchCache(isolated.Copy);
             var trialDigest = BaselineSemanticDigest.Compute(source);
             if (BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
                 return new GrammarParityReport(null, applyDigest, false,

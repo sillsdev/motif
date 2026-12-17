@@ -809,7 +809,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
 
     private static void ChangeGloss(string project, Guid entry, string gloss)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(project);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[0].Gloss
                 .set_String(cache.DefaultAnalWs, gloss));

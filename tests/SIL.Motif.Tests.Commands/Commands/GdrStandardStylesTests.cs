@@ -114,7 +114,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         var path = Project(styles: true);
         Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", WritingSystem: "en")).Succeeded);
         Applied(path);
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.StylesOC.Clear());
             new FwDataProjectLoader().SavePrivate(cache);
@@ -137,7 +137,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         var path = Project(styles: true);
         Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", WritingSystem: "en")).Succeeded);
         Applied(path);
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.StylesOC.Clear());
             new FwDataProjectLoader().SavePrivate(cache);
@@ -165,7 +165,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         Assert.Equal(["Normal", "Heading 3", "Code"], added.Value!.StylesCreated);
         Applied(path);
         Assert.Contains("Code", StyleNames(path));
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             var code = cache.LangProject.StylesOC.Single(style => style.Name == "Code");
             Assert.Equal(StyleType.kstCharacter, code.Type);
@@ -183,7 +183,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     public void ACodeSpanOnAProjectThatHasTheCodeStyleStagesNoStyleOperation()
     {
         var path = Project(styles: true);
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -205,7 +205,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     // FlexStyles.xml: a heading is based on and followed by Normal; Normal and a list follow themselves.
     private static void AssertFieldWorksDefaults(string path)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         IStStyle Style(string name) => cache.LangProject.StylesOC.Single(style => style.Name == name);
         var normal = Style("Normal");
         var heading = Style("Heading 3");
@@ -283,7 +283,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
 
     private static string[] StyleNames(string path)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         return cache.LangProject.StylesOC.Select(style => style.Name).ToArray();
     }
 

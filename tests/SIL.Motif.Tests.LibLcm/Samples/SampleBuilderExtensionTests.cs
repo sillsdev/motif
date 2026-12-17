@@ -28,7 +28,7 @@ public sealed class SampleBuilderExtensionTests
             SampleJsonSchemaValidator.AssertValid(sample.RootElement, schema.RootElement);
 
             using var output = await BuildAsync(root, fixture.SamplePath, fixture.BugsPath, []);
-            using var cache = new FwDataProjectLoader().LoadScratchCache(
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(
                 output.RootElement.GetProperty("projectPath").GetString()!);
 
             var stem = cache.LangProject.LexDbOA.Entries.Single(entry =>
@@ -76,7 +76,7 @@ public sealed class SampleBuilderExtensionTests
                 schema.RootElement.GetProperty("$defs").GetProperty("bugList"), schema.RootElement);
 
             using var output = await BuildAsync(root, fixture.SamplePath, fixture.BugsPath, [fixture.BugId]);
-            using var cache = new FwDataProjectLoader().LoadScratchCache(
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(
                 output.RootElement.GetProperty("projectPath").GetString()!);
 
             var noun = cache.LangProject.PartsOfSpeechOA.PossibilitiesOS
@@ -137,7 +137,7 @@ public sealed class SampleBuilderExtensionTests
                 schema.RootElement.GetProperty("$defs").GetProperty("bugList"), schema.RootElement);
 
             using var output = await BuildAsync(root, fixture.SamplePath, fixture.BugsPath, [tokens.BugId]);
-            using var cache = new FwDataProjectLoader().LoadScratchCache(
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(
                 output.RootElement.GetProperty("projectPath").GetString()!);
 
             var entry = cache.LangProject.LexDbOA.Entries.Single(candidate =>

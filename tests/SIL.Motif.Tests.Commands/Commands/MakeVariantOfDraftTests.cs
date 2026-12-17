@@ -44,7 +44,7 @@ public sealed class MakeVariantOfDraftTests(PristineProjectFixture pristine)
         var link = Assert.Single(proposal.Operations, operation => operation.Kind == VariantRefCreateOperationKinds.Create);
         Assert.Contains(link.DependsOn, dependency => dependency.OperationId == CanonicalId.Parse(main.OperationId));
         Assert.Contains(link.DependsOn, dependency => dependency.OperationId == CanonicalId.Parse(variant.OperationId));
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "both new");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "both new");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         Assert.Contains(dry.ExpectedEffects, effect => effect.Field == "lexical/lexEntry/entryRefs" &&
             effect.CanonicalId == CanonicalId.Parse(variant.EntityId!));

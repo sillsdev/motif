@@ -149,7 +149,7 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
 
         var reversed = new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires,
             proposal.Operations.Reverse().ToArray(), proposal.Extensions);
-        using (var reverseTarget = new FwDataProjectLoader().LoadScratchCache(projectPath))
+        using (var reverseTarget = new FwDataProjectLoader().LoadScratchCopy(projectPath))
         {
             var reverseDryRun = DryRun(reverseTarget, reversed);
             ProposalApplier.Apply(reverseTarget, reversed, reverseDryRun.Anchor, "numeral-reversed-array");
@@ -158,7 +158,7 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
 
         var dryRun = DryRunJobRunner.Run(projectPath, ProductVersion, proposalId.Value);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
-        using (var unchanged = new FwDataProjectLoader().LoadScratchCache(projectPath))
+        using (var unchanged = new FwDataProjectLoader().LoadScratchCopy(projectPath))
             Assert.Equal(beforeDigest, BaselineSemanticDigest.Compute(unchanged));
         var applied = ProposalCommands.Apply(new ApplyRequest(projectPath, ProductVersion, proposalId.Value, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);

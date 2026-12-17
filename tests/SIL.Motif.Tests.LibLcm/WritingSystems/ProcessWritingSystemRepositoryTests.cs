@@ -67,7 +67,7 @@ public sealed class ProcessWritingSystemRepositoryTests
 
         Parallel.ForEach(projects, new ParallelOptions { MaxDegreeOfParallelism = projects.Length }, project =>
         {
-            using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(project);
         });
 
         Assert.Same(installed, ProcessWritingSystemRepository.CurrentOutsideScratchLoads());

@@ -43,7 +43,7 @@ public sealed class MeasurementTests(ITestOutputHelper output)
             if (!File.Exists(database))
             {
                 var watch0 = Stopwatch.StartNew();
-                using var cache = new FwDataProjectLoader().LoadScratchCache(source, Path.Combine(root, "templates"));
+                using var cache = new FwDataProjectLoader().LoadScratchCopy(source, Path.Combine(root, "templates"));
                 await LcmRecordBridge.ImportAsync(cache, source, database);
                 Say($"MEASURE import={watch0.Elapsed.TotalMilliseconds:F0} ms");
             }

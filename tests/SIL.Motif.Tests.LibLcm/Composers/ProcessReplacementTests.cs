@@ -194,7 +194,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         var path = _cache.ProjectId.Path;
         new FwDataProjectLoader().SavePrivate(_cache);
         IReadOnlyList<OperationEnvelope> deletion;
-        using (var scratch = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var scratch = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             SoundSystemComposerTests.Execute(scratch, edits);
             deletion = DeleteAffixProcessComposer.Build(scratch, new(Id(entry), processId, Id(survivor)));
@@ -215,7 +215,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         Assert.Equal(survivor.Guid, first.FirstAllomorphRA.Guid);
         Assert.Equal(survivor.Guid, Assert.Single(second.RestOfAllosRS).Guid);
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(path);
         Assert.Equal(survivor.Guid, Get<ILexEntry>(reopened, Id(entry)).LexemeFormOA.Guid);
         Assert.Equal(survivor.Guid, Get<IMoAlloAdhocProhib>(reopened, firstId).FirstAllomorphRA.Guid);
         Assert.Equal(survivor.Guid, Assert.Single(Get<IMoAlloAdhocProhib>(reopened, secondId).RestOfAllosRS).Guid);

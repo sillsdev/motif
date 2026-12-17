@@ -51,7 +51,7 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
         Assert.Contains(morphemeCreate.DependsOn, dependency => dependency.OperationId == CanonicalId.Parse(two.MsaOperation));
         Assert.Contains(allomorphCreate.DependsOn, dependency => dependency.OperationId == CanonicalId.Parse(one.FormOperation));
         Assert.Contains(allomorphCreate.DependsOn, dependency => dependency.OperationId == CanonicalId.Parse(two.FormOperation));
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "both new");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "both new");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         var statements = dry.ExpectedEffects.Where(effect => effect.Field == SnapshotFields.MoMorphDataAdhocCoProhibitions)
             .Select(effect => effect.Preview!.Value.GetProperty("prohibits").GetString()).ToArray();

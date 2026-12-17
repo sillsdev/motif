@@ -77,7 +77,7 @@ public sealed class CreatedAffixRetargetDraftTests(PristineProjectFixture pristi
         Assert.True(authored.Succeeded, authored.Refusal?.Message);
         var create = Assert.Single(authored.Value!.Operations, item => item.Kind == LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms);
         var createdId = CanonicalId.Parse(create.EntityId!).ToGuid();
-        using var staged = new FwDataProjectLoader().LoadScratchCache(path);
+        using var staged = new FwDataProjectLoader().LoadScratchCopy(path);
         var stagedEntry = staged.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry.Guid);
         IMoAffixAllomorph created = null!;
         NonUndoableUnitOfWorkHelper.Do(staged.ActionHandlerAccessor, () =>
@@ -115,7 +115,7 @@ public sealed class CreatedAffixRetargetDraftTests(PristineProjectFixture pristi
             var adhoc = Assert.Single(proposal.Operations, op => op.Kind == AllomorphRetargetOperationKinds.RetargetAdhocReferences);
             Assert.Contains(adhoc.DependsOn, dependency => dependency.OperationId == createId);
         }
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "created affix retirement");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "created affix retirement");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
         Assert.Equal(createdId, bundle.MorphRA!.Guid);

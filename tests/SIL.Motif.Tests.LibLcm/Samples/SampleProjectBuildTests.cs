@@ -120,7 +120,7 @@ public sealed class SampleProjectBuildTests
                     operation => operation.Kind == PhPhonemeSetBoundaryMarkersOperationKinds.Create);
                 var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" },
                     CanonicalId.Mint(), null, ruleOperations);
-                using var dryScratch = DryRunScratch.Adopt(loader.LoadScratchCache(projectPath), "genesis rule preview");
+                using var dryScratch = DryRunScratch.Adopt(loader.LoadScratchCopy(projectPath), "genesis rule preview");
                 var dryRun = ProposalDryRunner.Run(dryScratch, proposal);
                 Assert.NotEmpty(dryRun.ExpectedEffects);
                 Assert.Equal(2, dryScratch.PeekCache().LangProject.PhonologicalDataOA.PhonemeSetsOS.Single()
@@ -237,7 +237,7 @@ public sealed class SampleProjectBuildTests
 
     private static void Reopen(string projectPath, string disclaimer)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(projectPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(projectPath);
         var description = cache.LangProject.Description.get_String(cache.DefaultAnalWs).Text;
         Assert.StartsWith(disclaimer, description, StringComparison.Ordinal);
     }

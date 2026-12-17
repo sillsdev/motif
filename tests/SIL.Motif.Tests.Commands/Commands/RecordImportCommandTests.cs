@@ -255,7 +255,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
     public void AFileMadeFromAnOlderStateOfTheRecordIsRefusedWholeWithItsCodeAndMakesNoDraft()
     {
         var (project, file, entry, _, _) = Fixture(1, EditGloss);
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(project))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(project))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[0].Gloss

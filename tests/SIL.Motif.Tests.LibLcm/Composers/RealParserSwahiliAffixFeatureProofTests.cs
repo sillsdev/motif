@@ -54,7 +54,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
 
         var evidence = EvidenceArchive.Create(output);
         var baselineEvidenceProject = evidence.CopySavedProject(projectPath, "baseline");
-        using (var baselineCopy = new FwDataProjectLoader().LoadScratchCache(baselineEvidenceProject))
+        using (var baselineCopy = new FwDataProjectLoader().LoadScratchCopy(baselineEvidenceProject))
             Assert.Equal(beforeDigest, BaselineSemanticDigest.Compute(baselineCopy));
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
@@ -156,7 +156,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
             nativeFeatureReadbacks = ReadNativeFeatureReadbacks(reopened, assignments);
         }
         var appliedEvidenceProject = evidence.CopySavedProject(projectPath, "applied");
-        using (var archivedProject = new FwDataProjectLoader().LoadScratchCache(appliedEvidenceProject))
+        using (var archivedProject = new FwDataProjectLoader().LoadScratchCopy(appliedEvidenceProject))
         {
             AssertApplied(archivedProject, fixture, assignments, ncFeature, [nc1, nc7, nc8]);
             var archivedNativeIds = ReadNativeAssignmentReadbacks(archivedProject, assignments);
@@ -328,7 +328,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
             new FwDataProjectLoader().SavePrivate(replay);
         }
 
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(replayPath);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(replayPath);
         AssertApplied(reopened, fixture, assignments, feature, values);
         return new ReplayResult(
             ExpectedEffectSetJsonWriter.WriteJson(dryRun.ExpectedEffects),
@@ -365,7 +365,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
                 new FwDataProjectLoader().SavePrivate(moved);
             }
 
-            using var reopened = new FwDataProjectLoader().LoadScratchCache(movedPath);
+            using var reopened = new FwDataProjectLoader().LoadScratchCopy(movedPath);
             AssertOwnerMoveApplied(reopened, fixture, assignments, feature, values);
         }
         finally
@@ -407,7 +407,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
                     ProjectAppliedLog.ReadAll(drifted).Select(entry => entry.ProposalId));
             }
 
-            using var original = new FwDataProjectLoader().LoadScratchCache(projectPath);
+            using var original = new FwDataProjectLoader().LoadScratchCopy(projectPath);
             Assert.Equal(originalDigest, BaselineSemanticDigest.Compute(original));
             Assert.DoesNotContain(proposal.ProposalId.ToGuid(),
                 ProjectAppliedLog.ReadAll(original).Select(entry => entry.ProposalId));

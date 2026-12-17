@@ -707,7 +707,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
 
     private static void AssertGlossOnDisk(string projectPath, Guid senseGuid, string writingSystem, string expected)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(projectPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(projectPath);
         var wsHandle = cache.WritingSystemFactory.GetWsFromStr(writingSystem);
         var sense = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(senseGuid);
         Assert.Equal(expected, sense.Gloss.get_String(wsHandle).Text);

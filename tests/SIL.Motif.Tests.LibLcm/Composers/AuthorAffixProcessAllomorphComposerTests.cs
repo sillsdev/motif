@@ -84,7 +84,7 @@ public sealed class AuthorAffixProcessAllomorphComposerTests : IDisposable
         var after = SoundSystemSnapshots.Read(_cache);
         Assert.Contains(SoundSystemSnapshots.Compare(before, after), effect => effect.CanonicalId == Id(alternate));
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(after, SoundSystemSnapshots.Read(reopened)));
     }
 

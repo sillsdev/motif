@@ -1,5 +1,6 @@
 using System.Threading;
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Contract.Settings;
@@ -839,12 +840,8 @@ internal sealed class MotifSqliteStore : IDisposable
         }
     }
 
-    private static bool IsOwnershipLockContention(IOException exception)
-    {
-        var errorCode = exception.HResult & 0xffff;
-        return exception.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021) ||
-            errorCode is 11 or 35;
-    }
+    internal static bool IsOwnershipLockContention(IOException exception) =>
+        ProjectFileHeldException.IsSharingViolation(exception);
 
     private static bool HasUserTables(SqliteConnection connection)
     {

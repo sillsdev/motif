@@ -62,7 +62,7 @@ internal sealed class PublishedBaselineTemplate<T> where T : class
         var copy = Path.Combine(Path.GetTempPath(), "baseline-evidence-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var cache = new FwDataProjectLoader().LoadScratchCache(CopyTo(copy));
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(CopyTo(copy));
             return (TextWordsProjectionBuilder.Build(cache, CancellationToken.None), ProjectSummaryReader.Read(cache));
         }
         finally

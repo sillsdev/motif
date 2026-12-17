@@ -33,9 +33,10 @@ internal static class OutputMeasurement
     {
         RuntimeHelpers.RunModuleConstructor(typeof(LexicalSenseOperationKinds).Module.ModuleHandle);
         var json = await File.ReadAllTextAsync(proposalPath);
-        var projectPath = CopyStartProject(startProjectDirectory, Path.Combine(outputRoot, "project"));
+        var projectCopy = CopyStartProject(startProjectDirectory, Path.Combine(outputRoot, "project"));
+        var projectPath = projectCopy.FwDataPath;
         var loader = new FwDataProjectLoader();
-        using var scratch = DryRunScratch.Adopt(FwDataProjectLoader.AdoptPrivateProject(loader.LoadScratchCache(projectPath)), "independent task input");
+        using var scratch = DryRunScratch.Adopt(FwDataProjectLoader.AdoptPrivateProject(loader.LoadScratchCache(projectCopy)), "independent task input");
         var lexiconBefore = ReadLexicon(scratch.PeekCache());
         Proposal? proposal = null;
         object? proposalFailure = null;
@@ -83,7 +84,7 @@ internal static class OutputMeasurement
     /// <summary>The word lists every task's graders read.</summary>
     internal static readonly IReadOnlyList<string> DefaultWordLists = ["heldout", "negative"];
 
-    private static string CopyStartProject(string source, string destination)
+    private static PrivateProjectCopy CopyStartProject(string source, string destination)
     {
         if (!Directory.Exists(source))
             throw new DirectoryNotFoundException($"The trial's start project is missing: {source}");
@@ -92,7 +93,7 @@ internal static class OutputMeasurement
         Directory.CreateDirectory(destination);
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
             File.Copy(file, Path.Combine(destination, Path.GetRelativePath(source, file)), overwrite: true);
-        return Directory.EnumerateFiles(destination, "*.fwdata", SearchOption.AllDirectories).Single();
+        return new PrivateProjectCopy(Directory.EnumerateFiles(destination, "*.fwdata", SearchOption.AllDirectories).Single());
     }
 
     private static bool IsAgentProposalFailure(Exception exception) => exception is

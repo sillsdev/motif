@@ -596,7 +596,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var word = SeededProject.AnalysedWordForm;
         var (parser, root, limits) = PartialFixture("partial-approval", word, "ba");
         AssessWords(seeded, parser, root, limits, word);
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(seeded.FwDataPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(seeded.FwDataPath))
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
                 .Single(item => item.Form.VernacularDefaultWritingSystem.Text == word);
@@ -1541,7 +1541,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     {
         using var seeded = NewSeededScratch();
         ApprovedMorphology disapprovedMorphology;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(seeded.FwDataPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(seeded.FwDataPath))
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
                 .Single(word => word.Form.VernacularDefaultWritingSystem.Text == SeededProject.AnalysedWordForm);
@@ -1606,7 +1606,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         using var seeded = NewSeededScratch();
         string firstMorph, firstMsa;
         IReadOnlyList<ApprovedMorphology> approvedExpectations;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(seeded.FwDataPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(seeded.FwDataPath))
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
                 .Single(w => w.Form.VernacularDefaultWritingSystem?.Text == SeededProject.AnalysedWordForm);
@@ -1662,7 +1662,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         string firstMorph, firstMsa, secondMorph, secondMsa;
         var expectedAnalysisId = string.Empty;
         IReadOnlyList<ApprovedMorphology> approvedExpectations;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(seeded.FwDataPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(seeded.FwDataPath))
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
                 .Single(w => w.Form.VernacularDefaultWritingSystem?.Text == SeededProject.AnalysedWordForm);
@@ -1732,7 +1732,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     {
         using var seeded = NewSeededScratch();
         var expectedAnalysisId = string.Empty;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(seeded.FwDataPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(seeded.FwDataPath))
         {
             var wordforms = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances();
             var wordform = wordforms.Single(item =>

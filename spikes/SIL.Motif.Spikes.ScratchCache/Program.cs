@@ -62,9 +62,10 @@ public static class Program
         // Work against our own copy throughout. The real project is never opened.
         var workingRoot = Path.Combine(tempRoot, "working");
         Directory.CreateDirectory(workingRoot);
-        var (workingFwData, copyToWorkingMs) = Timed(() => CopyProject(sourceFwData, workingRoot));
+        var (workingCopy, copyToWorkingMs) = Timed(() => factory.CopyToDirectory(sourceFwData, workingRoot));
+        var workingFwData = workingCopy.FwDataPath;
 
-        var (live, loadMs) = Timed(() => new FwDataProjectLoader().LoadScratchCache(workingFwData));
+        var (live, loadMs) = Timed(() => new FwDataProjectLoader().LoadScratchCache(workingCopy));
         try
         {
             var objectCount = live.ServiceLocator.GetInstance<ICmObjectRepository>().Count;
@@ -220,24 +221,6 @@ public static class Program
     {
         var mdc = (SIL.LCModel.Infrastructure.IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         return mdc.GetFieldIds().Count(mdc.IsCustom);
-    }
-
-    private static string CopyProject(string sourceFwData, string destRoot)
-    {
-        var sourceFolder = Path.GetDirectoryName(Path.GetFullPath(sourceFwData))!;
-        var projectName = Path.GetFileNameWithoutExtension(sourceFwData);
-        var destFolder = Path.Combine(destRoot, projectName);
-        CopyDirectory(sourceFolder, destFolder);
-        return Path.Combine(destFolder, Path.GetFileName(sourceFwData));
-    }
-
-    private static void CopyDirectory(string sourceDir, string destDir)
-    {
-        Directory.CreateDirectory(destDir);
-        foreach (var file in Directory.GetFiles(sourceDir))
-            File.Copy(file, Path.Combine(destDir, Path.GetFileName(file)), overwrite: true);
-        foreach (var sub in Directory.GetDirectories(sourceDir))
-            CopyDirectory(sub, Path.Combine(destDir, Path.GetFileName(sub)));
     }
 
     private static (T Value, double Ms) Timed<T>(Func<T> action)

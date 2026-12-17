@@ -91,7 +91,7 @@ public sealed class MoveSenseToEntryDraftTests(PristineProjectFixture pristine)
         Assert.Equal(2, moves.Length);
         Assert.All(moves, move => Assert.Equal(2, move.DependsOn.Count));
 
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "move senses");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "move senses");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
 

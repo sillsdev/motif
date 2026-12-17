@@ -432,6 +432,15 @@ public sealed class TestHygieneTests
     public void ARawDataPathLiteralFailsInSrcOutsideMotifDataPaths(string path, string line, bool refused) =>
         Assert.Equal(refused ? ["data-path-literal"] : [], RulesAt(path, line));
 
+    [Theory]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var copy = new PrivateProjectCopy(path);", true)]
+    [InlineData("src/SIL.Motif.Host/LcmUtils/ScratchCacheFactory.cs", "var copy = new PrivateProjectCopy(path);", false)]
+    [InlineData("src/SIL.Motif.LiveHost/Baselines/SavedProjectFileCopier.cs", "var copy = new PrivateProjectCopy(path);", false)]
+    [InlineData("src/SIL.Motif.Host/Baselines/BaselineScratchFactory.cs", "var copy = new PrivateProjectCopy(path);", false)]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "var copy = new PrivateProjectCopy(path);", false)]
+    public void AConstructedPrivateProjectCopyIsBannedOutsideCopierFiles(string path, string line, bool refused) =>
+        Assert.Equal(refused ? ["banned-symbol"] : [], RulesAt(path, line));
+
     [Fact]
     public void ASrcFileIsNotHeldToTheTestWaitRules() =>
         Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", "await task.WaitAsync(TimeSpan.FromSeconds(1));")], []));

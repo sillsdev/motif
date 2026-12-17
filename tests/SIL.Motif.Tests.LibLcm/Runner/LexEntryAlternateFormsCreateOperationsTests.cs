@@ -64,7 +64,7 @@ public sealed class LexEntryAlternateFormsCreateOperationsTests : IDisposable
         Assert.Equal(MoMorphTypeTags.kguidMorphPrefix, form.MorphTypeRA!.Guid);
         Assert.Equal(lexemeForm.ToGuid(), Get<ILexEntry>(_cache, entry).LexemeFormOA!.Guid);
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var reloaded = Assert.IsAssignableFrom<IMoAffixAllomorph>(
             Assert.Single(Get<ILexEntry>(reopened, entry).AlternateFormsOS));
         Assert.Equal(form.Guid, reloaded.Guid);

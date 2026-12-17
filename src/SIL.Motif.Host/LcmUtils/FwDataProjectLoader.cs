@@ -508,13 +508,14 @@ public class FwDataProjectLoader
     /// is a proposal being tried and discarded. See <see cref="DiscardingGlobalWritingSystemRepository"/>
     /// for the mechanism. <see cref="LoadCache"/> remains the method for a real, persisted project open.
     /// </remarks>
-    public virtual LcmCache LoadScratchCache(string fwDataFilePath, string? templatesFolder = null)
+    public virtual LcmCache LoadScratchCache(PrivateProjectCopy copy, string? templatesFolder = null)
     {
+        ArgumentNullException.ThrowIfNull(copy);
         Init();
-        return OpenSerialized(fwDataFilePath, () =>
+        return OpenSerialized(copy.FwDataPath, () =>
         {
             using (SuppressGlobalWritingSystemPersistence())
-                return LoadCacheCore(fwDataFilePath, templatesFolder, OpenMode.Read, null, true);
+                return LoadCacheCore(copy.FwDataPath, templatesFolder, OpenMode.Read, null, true);
         });
     }
 

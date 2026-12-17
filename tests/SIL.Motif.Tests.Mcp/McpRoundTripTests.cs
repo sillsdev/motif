@@ -419,7 +419,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var alternate = AddAlternateForms(project, pristine.Seed, count: 1)[0];
         string ws;
         string expected;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath))
         {
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
             var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(project.Seed.FirstEntryId);
@@ -457,7 +457,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var sense = CanonicalId.FromGuid(project.Seed.FirstSenseId).Value;
         var entry = CanonicalId.FromGuid(project.Seed.FirstEntryId).Value;
         string gloss;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath))
             gloss = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(project.Seed.FirstSenseId)
                 .Gloss.get_String(cache.DefaultAnalWs).Text ?? "";
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
@@ -1997,7 +1997,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     {
         using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         string phonemeId;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath))
         {
             var phoneme = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].PhonemesOC
                 .Single(item => item.CodesOS.Any(code => code.Representation.get_String(cache.DefaultVernWs)?.Text == "m"));
@@ -2023,7 +2023,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         string targetId;
         Guid sourceGuid;
         int phonemeCount;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath))
         {
             var set = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0];
             IPhPhoneme Find(string letter) => set.PhonemesOC.Single(item => item.CodesOS.Any(code =>
@@ -2052,7 +2052,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             ("draft", "merge"), ("source", targetId), ("target", targetId)));
         Assert.Contains("phoneme-merge-same", refused.Message, StringComparison.Ordinal);
 
-        using var unchanged = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath);
+        using var unchanged = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath);
         var phonemes = unchanged.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].PhonemesOC;
         Assert.Equal(phonemeCount, phonemes.Count);
         Assert.Contains(phonemes, item => item.Guid == sourceGuid);
@@ -2103,7 +2103,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         await Assert.ThrowsAnyAsync<Exception>(() => session.CallAsync("motif_change_affix_kind",
             ("draft", "kind"), ("msa", msaId), ("kind", "stem")));
 
-        using var unchanged = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath);
+        using var unchanged = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath);
         Assert.IsAssignableFrom<IMoInflAffMsa>(unchanged.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(msaGuid));
     }
 
@@ -2418,7 +2418,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         SavedDispositionPair savedDispositions)
     {
         Assert.Equal(expectedHash, HashProject(project.FwDataPath));
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath);
         var snapshot = HumanJudgmentReader.Read(cache);
         Assert.Equal(2, snapshot.Judgments.Count);
         Assert.Empty(snapshot.Unavailable);

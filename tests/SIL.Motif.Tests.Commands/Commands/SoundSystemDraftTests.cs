@@ -36,7 +36,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var added = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-add-phonological-feature-value",
             JsonSerializer.Serialize(new { feature = featureId, name = "plus", abbreviation = "+" })));
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path),
+        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path),
             "Extended feature read-back");
         ProposalDryRunner.Run(scratch, ReadDraftProposal(path, draft));
         var stored = scratch.PeekCache().ServiceLocator.GetInstance<IFsClosedFeatureRepository>()
@@ -131,9 +131,9 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.Contains(setString.DependsOn, d => d.OperationId.Value == createdClass.OperationId);
         var secondCode = proposal.Operations.Last(o => o.Kind.EndsWith("/createCodes", StringComparison.Ordinal));
         Assert.NotNull(secondCode.EntityId);
-        using var live = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path);
+        using var live = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path);
         Assert.Empty(live.LangProject.PhonologicalDataOA.PhonemeSetsOS);
-        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path), "Draft replay");
+        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "Draft replay");
         Assert.NotEmpty(ProposalDryRunner.Run(scratch, proposal).ExpectedEffects);
     }
 
@@ -213,7 +213,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         {
             var current = ReadDraftProposal(path, draft);
             ProposalOperationSlotValidator.Validate(current);
-            using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path),
+            using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path),
                 "Created natural-class edit read-back");
             Assert.NotEmpty(ProposalDryRunner.Run(scratch, current).ExpectedEffects);
             var edited = scratch.PeekCache().ServiceLocator.GetInstance<IPhNCSegmentsRepository>()
@@ -279,7 +279,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.All(final.Extensions!.Value.GetProperty("composers").EnumerateArray(), provenance =>
             Assert.All(provenance.GetProperty("operationIds").EnumerateArray(), id =>
                 Assert.Contains(final.Operations, operation => operation.OperationId.Value == id.GetString())));
-        using var saved = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path);
+        using var saved = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path);
         Assert.DoesNotContain(saved.LangProject.PhonologicalDataOA.NaturalClassesOS,
             naturalClass => naturalClass.Guid == CanonicalId.Parse(classCreate.EntityId!).ToGuid());
     }
@@ -394,7 +394,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.Equal("draft.invalid", dependent.Refusal?.Code);
         Assert.Contains("depends on an edit", dependent.Refusal!.Message);
         Assert.Equal(beforeDependentRefusal, JsonSerializer.Serialize(ReadDraftProposal(path, draft)));
-        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path),
+        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path),
             "Named relink replay");
         Assert.NotEmpty(ProposalDryRunner.Run(scratch, ReadDraftProposal(path, draft)).ExpectedEffects);
     }
@@ -571,9 +571,9 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             operation => operation.Kind == PhEnvironmentStringRepresentationOperationKinds.Set);
         Assert.Equal(classId.Value, environment.After!.Value.GetProperty("left")[0].GetProperty("naturalClass").GetString());
         Assert.Contains(proposal.Operations, operation => operation.Kind == PhSimpleContextNCFeatureStructureOperationKinds.SetFeatureStructure);
-        using var saved = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path);
+        using var saved = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path);
         Assert.Empty(saved.LangProject.PhonologicalDataOA.NaturalClassesOS);
-        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path),
+        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path),
             "Named Draft replay");
         Assert.NotEmpty(ProposalDryRunner.Run(scratch, proposal).ExpectedEffects);
     }
@@ -660,7 +660,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var reversed = new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires,
             proposal.Operations.Reverse().ToArray(), proposal.Extensions);
         using var scratch = DryRunScratch.Adopt(
-            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path), "reversed environment dependency");
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "reversed environment dependency");
         Assert.NotEmpty(ProposalDryRunner.Run(scratch, reversed).ExpectedEffects);
     }
 
@@ -822,7 +822,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var reversed = new Proposal(saved.Value.ContractVersions, saved.Value.ProposalId,
             saved.Value.Requires, saved.Value.Operations.Reverse().ToArray(), saved.Value.Extensions);
         using var scratch = DryRunScratch.Adopt(
-            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path), "reversed natural-class relink");
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "reversed natural-class relink");
         Assert.NotEmpty(ProposalDryRunner.Run(scratch, reversed).ExpectedEffects);
     }
 
@@ -953,7 +953,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             operation => operation.Kind == "grammar/moInflAffixTemplate/setFinal");
         Assert.Contains(templateCreate.OperationId, final.DependsOn.Select(dependency => dependency.OperationId));
 
-        using var live = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path);
+        using var live = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path);
         var category = live.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(
             CanonicalId.Parse(categoryId).ToGuid()) as IPartOfSpeech;
         Assert.NotNull(category);
@@ -962,7 +962,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             existing => existing.Guid == templateCreate.EntityId!.Value.ToGuid());
 
         using var scratch = DryRunScratch.Adopt(
-            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path), "Template authoring draft replay");
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "Template authoring draft replay");
         Assert.NotEmpty(ProposalDryRunner.Run(scratch, proposal).ExpectedEffects);
     }
 

@@ -884,7 +884,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
     private List<string> NotebookNotes()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(_fwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(_fwDataPath);
         return cache.LangProject.ResearchNotebookOA.RecordsOC
             .Where(r => r.TypeRA?.Name.AnalysisDefaultWritingSystem.Text == "Motif change")
             .Select(r => string.Join("\n", r.DescriptionOA.ParagraphsOS.Cast<IStTxtPara>().Select(p => p.Contents.Text)))
@@ -896,7 +896,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
     private void AssertGlossOnDisk(Guid senseGuid, string wsTag, string expectedGloss)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(_fwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(_fwDataPath);
         var wsHandle = cache.WritingSystemFactory.GetWsFromStr(wsTag);
         var senseRepo = cache.ServiceLocator.GetInstance<ILexSenseRepository>();
         Assert.Equal(expectedGloss, senseRepo.GetObject(senseGuid).Gloss.get_String(wsHandle).Text);
@@ -904,7 +904,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
     private void AssertAppliedLogEntryCount(int expectedCount)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(_fwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(_fwDataPath);
         Assert.Equal(expectedCount, ProjectAppliedLog.ReadAll(cache).Count);
     }
 
@@ -1200,7 +1200,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(captured.Succeeded);
         string formGuid;
         string msaGuid;
-        using (var cache = loader.LoadScratchCache(_fwDataPath))
+        using (var cache = loader.LoadScratchCopy(_fwDataPath))
         {
             var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
             formGuid = entry.LexemeFormOA!.Guid.ToString("D");

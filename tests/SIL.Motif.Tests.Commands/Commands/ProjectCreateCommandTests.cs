@@ -1,8 +1,10 @@
 using SIL.LCModel;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -38,7 +40,7 @@ public sealed class ProjectCreateCommandTests : IDisposable
         Assert.True(File.Exists(Path.Combine(store, "swh.ldml")));
         Assert.False(File.Exists(Path.Combine(store, "sw.ldml")));
 
-        using var cache = new FwDataProjectLoader().LoadScratchCache(created.FwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(created.FwDataPath);
         var vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
         Assert.Equal("swh", vernacular.LanguageTag);
         Assert.Equal("en", cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem.LanguageTag);
@@ -76,8 +78,8 @@ public sealed class ProjectCreateCommandTests : IDisposable
         public override LcmCache LoadCache(string fwDataFilePath, string? templatesFolder = null) =>
             throw SIL.Motif.Projection.ProjectWritingSystemsUnavailableException.MissingStore(fwDataFilePath);
 
-        public override LcmCache LoadScratchCache(string fwDataFilePath, string? templatesFolder = null) =>
-            throw SIL.Motif.Projection.ProjectWritingSystemsUnavailableException.MissingStore(fwDataFilePath);
+        public override LcmCache LoadScratchCache(PrivateProjectCopy copy, string? templatesFolder = null) =>
+            throw SIL.Motif.Projection.ProjectWritingSystemsUnavailableException.MissingStore(copy.FwDataPath);
     }
 
     [Fact]
@@ -194,7 +196,93 @@ public sealed class ProjectCreateCommandTests : IDisposable
         Assert.Equal(1, outcomes.Count(outcome => outcome.Succeeded));
         Assert.All(outcomes.Where(outcome => !outcome.Succeeded),
             outcome => Assert.Contains(outcome.Refusal!.Code, new[] { "project-create.exists", "apply.in-progress" }));
-        using var cache = new FwDataProjectLoader().LoadScratchCache(Path.Combine(_root, "Twice", "Twice.fwdata"));
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(Path.Combine(_root, "Twice", "Twice.fwdata"));
         Assert.Equal("swh", cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.LanguageTag);
+    }
+
+    [RequiresUnixFact]
+    public void ACleanUpHoldsTheLeaseUntilLockFilesAreRemovedSoAConcurrentAcquirerCannotLoseItsLock()
+    {
+        var folder = Path.Combine(_root, "LockHeldUnderDelete");
+        Directory.CreateDirectory(folder);
+        var fwData = Path.Combine(folder, "LockHeldUnderDelete.fwdata");
+        var lease = ProjectApplyLease.TryAcquire(fwData)!;
+        ProjectApplyLease? racedBeforeDelete = null;
+
+        ProjectCreateCommand.EmptyUnderLease(folder);
+        ProjectCreateCommand.ReleaseAndRemoveIfEmpty(folder, lease, beforeLockFilesDeleted: () =>
+        {
+            racedBeforeDelete = ProjectApplyLease.TryAcquire(fwData);
+        });
+
+        try
+        {
+            Assert.Null(racedBeforeDelete);
+            Assert.False(lease.IsHeld);
+            Assert.False(Directory.Exists(folder));
+        }
+        finally
+        {
+            racedBeforeDelete?.Dispose();
+        }
+    }
+
+    [RequiresUnixFact]
+    public void ACleanUpPreservesANewCreatorThatEntersAfterLockUnlinkBeforeFolderDelete()
+    {
+        var folder = Path.Combine(_root, "RacedAfterUnlink");
+        Directory.CreateDirectory(folder);
+        var fwData = Path.Combine(folder, "RacedAfterUnlink.fwdata");
+        var lease = ProjectApplyLease.TryAcquire(fwData)!;
+        ProjectApplyLease? concurrent = null;
+
+        ProjectCreateCommand.EmptyUnderLease(folder);
+        ProjectCreateCommand.ReleaseAndRemoveIfEmpty(folder, lease, beforeLockFilesDeleted: null, afterLockFilesDeleted: () =>
+        {
+            concurrent = ProjectApplyLease.TryAcquire(fwData);
+            File.WriteAllText(Path.Combine(folder, "Second.fwdata"), "second create");
+        });
+
+        try
+        {
+            Assert.NotNull(concurrent);
+            Assert.True(Directory.Exists(folder));
+            Assert.True(File.Exists(ProjectApplyLease.PathFor(fwData)));
+            Assert.True(File.Exists(Path.Combine(folder, "Second.fwdata")));
+            Assert.Null(ProjectApplyLease.TryAcquire(fwData));
+        }
+        finally
+        {
+            concurrent?.Dispose();
+        }
+    }
+
+    [Fact]
+    public void AVerificationFailureStillHoldsTheLeaseWhileVerificationAndCleanupRun()
+    {
+        var folder = Path.Combine(_root, "VerifyLease");
+        var fwData = Path.Combine(folder, "VerifyLease.fwdata");
+        var loader = new LeaseProbingLoader(fwData);
+
+        Assert.Throws<SIL.Motif.Projection.ProjectWritingSystemsUnavailableException>(() =>
+            ProjectCreateCommand.Create(new ProjectCreateRequest(_root, "VerifyLease", "swh"), loader));
+
+        Assert.True(loader.ProbedDuringVerify);
+        Assert.Null(loader.ConcurrentLeaseDuringVerify);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    private sealed class LeaseProbingLoader(string fwDataPath) : FwDataProjectLoader
+    {
+        public bool ProbedDuringVerify { get; private set; }
+        public ProjectApplyLease? ConcurrentLeaseDuringVerify { get; private set; }
+
+        public override LcmCache LoadCache(string fwDataFilePath, string? templatesFolder = null)
+        {
+            ProbedDuringVerify = true;
+            ConcurrentLeaseDuringVerify = ProjectApplyLease.TryAcquire(fwDataPath);
+            ConcurrentLeaseDuringVerify?.Dispose();
+            throw SIL.Motif.Projection.ProjectWritingSystemsUnavailableException.MissingStore(fwDataFilePath);
+        }
     }
 }

@@ -177,7 +177,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var reversed = new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires,
             proposal.Operations.Reverse().ToArray(), proposal.Extensions);
         using var scratch = DryRunScratch.Adopt(
-            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path), "reordered batch dependencies");
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "reordered batch dependencies");
         Assert.NotEmpty(ProposalDryRunner.Run(scratch, reversed).ExpectedEffects);
         var expectedPhonemes = proposal.Operations.Where(operation =>
             operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal))
@@ -329,7 +329,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var draft = ReadDraft(path, "named-values");
         var proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
         ProposalOperationSlotValidator.Validate(proposal);
-        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path),
+        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path),
             "Named value read-back");
         ProposalDryRunner.Run(scratch, proposal);
         var staged = scratch.PeekCache();

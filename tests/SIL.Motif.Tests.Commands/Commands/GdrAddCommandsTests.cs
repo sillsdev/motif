@@ -133,7 +133,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         Assert.Equal("GDR-3", first.Value!.Abbreviation);
         Applied(path);
 
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             var added = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
                 .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-3");
@@ -163,7 +163,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "first")).Succeeded);
         Applied(path);
 
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var lists = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>();
         var guide = lists.AllInstances().Single(list => list.Name.get_String(cache.DefaultAnalWs).Text == "Grammar Guide");
         ICmPossibilityList reference = null!;

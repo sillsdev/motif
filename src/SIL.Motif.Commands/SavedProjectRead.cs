@@ -41,7 +41,7 @@ internal sealed class SavedProjectRead(ProjectLocator project) : IDisposable
             }
             try
             {
-                _cache = new FwDataProjectLoader().LoadScratchCache(_copy.FwDataPath);
+                _cache = new FwDataProjectLoader().LoadScratchCache(_copy.Copy);
             }
             catch (SIL.Motif.Projection.ProjectWritingSystemsUnavailableException exception)
             {

@@ -62,7 +62,7 @@ public sealed class ProhibitionMsaCleanupTests(PristineProjectFixture pristine) 
         Assert.Equal(!delete, Exists(_cache, ruleId));
         if (bundle is not null) Assert.Null(bundle.MsaRA);
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         Assert.False(Exists(reopened, oldId));
         Assert.Equal(!delete, Exists(reopened, ruleId));
         if (bundleId is { } saved) Assert.Null(((IWfiMorphBundle)reopened.ServiceLocator.ObjectRepository.GetObject(saved.ToGuid())).MsaRA);
@@ -170,7 +170,7 @@ public sealed class ProhibitionMsaCleanupTests(PristineProjectFixture pristine) 
         var receipt = ProposalApplier.Apply(_cache, proposal, dry.Anchor, "cleanup-tests");
         Assert.Equal(dry.EffectDigest, receipt.EffectDigest);
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         Assert.False(Exists(reopened, componentId));
         Assert.Null(((IWfiMorphBundle)reopened.ServiceLocator.ObjectRepository.GetObject(bundleId.ToGuid())).MsaRA);
     }
