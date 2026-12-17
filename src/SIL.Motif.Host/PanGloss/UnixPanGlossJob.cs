@@ -164,7 +164,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
     public override void Terminate(PanGlossChildProcess process)
     {
         ArgumentNullException.ThrowIfNull(process);
-        UnixNative.Kill(process.Id, KillSignal);
+        TerminateAll();
     }
 
     internal override async Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken)
@@ -203,6 +203,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
         if (_leaveDescendants) _cgroup?.RemoveIfEmpty();
         else
         {
+            TerminateAll();
             _cgroup?.Dispose();
         }
     }
