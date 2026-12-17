@@ -359,7 +359,7 @@ internal static class TestHygiene
             "compares the claim timer to the same timer a moment later; there is no wall-clock budget in it"),
     ];
 
-    /// <summary>One entry per test or tool file that still starts, kills or waits on a child itself; the move onto the Host.Processes module deletes an entry with its calls, so nothing new can be added meanwhile.</summary>
+    /// <summary>A file that still starts, kills or waits on a child itself; moving it onto the module deletes its row, so none can be added.</summary>
     private static readonly (string File, string[] Tokens, string Reason)[] ProcessExemptions =
     [
         ("tests/FakePanGloss/Program.cs", [".Kill()"],

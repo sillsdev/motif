@@ -38,10 +38,7 @@ public static class TestChildren
         };
     }
 
-    /// <summary>
-    /// Starts a child that outlives the call; stop it with <see cref="TestChild.Stop"/> or by disposing it.
-    /// The child reads an empty standard input unless <paramref name="keepInput"/> is set, which leaves <see cref="TestChild.Input"/> open for the test to write.
-    /// </summary>
+    /// <summary>Starts a child that outlives the call; stop it with <see cref="TestChild.Stop"/> or by disposing it, and <paramref name="keepInput"/> leaves its input open.</summary>
     public static TestChild Start(ProcessStartInfo start, bool keepInput = false) => StartResident(start, keepInput);
 
     internal static TestChild StartResident(ProcessStartInfo start, bool keepInput = false)
