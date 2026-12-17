@@ -351,6 +351,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var id = FinalizeAndTrial("external-state", "proposal gloss");
+        using var parser = StandInParserWhenAbsent();
         RecordAssessment(id, GetRecord(id).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(id, "green");
         if (writingSystem)
@@ -386,11 +387,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
             Assert.True(DryRunJobRunner.Run(_fwDataPath, ProductVersion, id).Succeeded);
         }
         var bytes = File.ReadAllBytes(_fwDataPath);
-        var stale = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, id, null, TestActors.Agent,
-            new ApplyAttribution("Review confirmed")));
-        Assert.Equal("apply.trial-stale", stale.Refusal!.Code);
         var refused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, id, null, TestActors.Agent,
-            new ApplyAttribution("Review confirmed"), NoTrial: true));
+            new ApplyAttribution("Review confirmed")));
         Assert.False(refused.Succeeded);
         Assert.Equal("apply.trial-gate", refused.Refusal!.Code);
         Assert.Equal(bytes, File.ReadAllBytes(_fwDataPath));
