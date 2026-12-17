@@ -60,6 +60,7 @@ public sealed class ReadToolStorePreservationTests(PristineProjectFixture pristi
 
         var before = Snapshot(projectRoot);
         ToolOutcome? outcome = null;
+        using var agent = TestActors.Enter(TestActors.Mcp.Identity);
         var exception = await Record.ExceptionAsync(async () =>
             outcome = await tool.Run(context, new ToolArgs(arguments, tool.ArgumentNames), CancellationToken.None));
         var after = Snapshot(projectRoot);

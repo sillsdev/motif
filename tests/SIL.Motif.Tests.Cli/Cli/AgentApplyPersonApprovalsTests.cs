@@ -140,15 +140,15 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
     }
 
     [Fact]
-    public void AnMcpCallerAppliesAProposalWithNoPersonApproval()
+    public void AnMcpCallerIsPastTheApprovalCheckButHeldToTheGreenTrialGate()
     {
         var proposalId = ProposalWithoutApproval("no-approval-mcp");
 
         using var mcp = TestActors.Enter(McpCaller);
         var result = Apply(proposalId);
 
-        Assert.True(result.Succeeded, result.Refusal?.Code + ": " + result.Refusal?.Message);
-        Assert.Equal("applied", GetRecord(proposalId).Status);
+        Assert.Equal(RefusalCodes.ApplyTrialGate, result.Refusal?.Code);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
     }
 
     [Fact]

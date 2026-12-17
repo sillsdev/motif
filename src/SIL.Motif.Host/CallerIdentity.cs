@@ -28,6 +28,9 @@ public static class CallerIdentity
     /// <summary>The identity of the MCP caller whose tool call is running, or <see langword="null"/> at the CLI.</summary>
     public static string? McpCaller => Entered.Value is { IsAgent: true } actor && IsMcp(actor.Identity) ? actor.Identity : null;
 
+    /// <summary>The actor the entry point entered for this call; a call made outside any entry point has none, which is a defect.</summary>
+    public static Actor Current => Entered.Value ?? throw new InvalidOperationException("No actor was entered for this call.");
+
     /// <summary>Whether an agent is calling: over MCP, or at the CLI with --autonomous.</summary>
     public static bool IsAgent => Entered.Value?.IsAgent == true;
 

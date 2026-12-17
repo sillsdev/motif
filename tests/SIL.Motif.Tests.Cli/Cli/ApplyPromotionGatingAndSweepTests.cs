@@ -819,7 +819,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Theory]
     [InlineData("loss")]
     [InlineData("failed-latest")]
-    public void AnAutonomousSpellingApplyStillMeetsTheTrialGate(string scenario)
+    public void AnAgentApplyOfAMisspellingIsRefusedForThePersonsApprovalWhateverTheTrial(string scenario)
     {
         var wordformGuid = CreateWordform("motifmisspelt");
         WriteGateConfiguration();
@@ -837,7 +837,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
             Attribution: new ApplyAttribution("Mark the misspelling")));
 
         Assert.False(result.Succeeded);
-        Assert.Equal("apply.trial-gate", result.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson, result.Refusal!.Code);
         Assert.Equal(0, SpellingStatusOf(wordformGuid));
         Assert.Equal("proposed", GetRecord(proposalId).Status);
     }

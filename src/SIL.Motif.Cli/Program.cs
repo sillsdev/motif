@@ -2191,7 +2191,7 @@ try
                 flags.TryGetValue("project", out var proposalReviewProject))
             {
                 result = RenderCommand(ProposalReview.Read(new ProposalReviewRequest(
-                    proposalReviewProject, flags.GetValueOrDefault("proposal")), actor));
+                    proposalReviewProject, flags.GetValueOrDefault("proposal"))));
                 break;
             }
             if (positionals.Count == 1 && positionals[0] == "review")

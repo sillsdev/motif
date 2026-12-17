@@ -33,12 +33,13 @@ public static class ProposalReview
     private static readonly JsonSerializerOptions OperationJson = new(JsonSerializerDefaults.Web);
 
     /// <summary>Reads the list for the named Proposal, or for the pending Draft when no id is given.</summary>
-    public static CommandOutcome<ProposalReviewResponse> Read(ProposalReviewRequest request, Actor actor) => Read(request, actor, parserPath: null);
+    public static CommandOutcome<ProposalReviewResponse> Read(ProposalReviewRequest request) => Read(request, parserPath: null);
 
     /// <summary>Reads a Proposal's changes using the caller's selected parser for Trial freshness.</summary>
-    public static CommandOutcome<ProposalReviewResponse> Read(ProposalReviewRequest request, Actor actor, string? parserPath)
+    public static CommandOutcome<ProposalReviewResponse> Read(ProposalReviewRequest request, string? parserPath)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var actor = SIL.Motif.Host.CallerIdentity.Current;
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
             request.ProposalId is null ? CommandOutcome<ProposalReviewResponse>.Success(Empty) : CommandOutcome<ProposalReviewResponse>.Refused(ProposalCommands.ProposalLoadRefusal(new KeyNotFoundException($"Proposal '{request.ProposalId}' was not found."))),
             (database, project) => Read(database, project, request.ProposalId, actor, parserPath));
