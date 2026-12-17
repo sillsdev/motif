@@ -9,10 +9,10 @@ namespace SIL.Motif.Runner.Operations;
 internal static class CreateIdentity
 {
     /// <summary>The guid staged for a list this create makes, checked unused; a Draft staged without one is refused (#1793).</summary>
-    public static Guid StagedListGuid(LcmCache cache, System.Text.Json.JsonElement after, string kind)
+    public static Guid StagedListGuid(LcmCache cache, System.Text.Json.JsonElement after, string kind, string stageAgain)
     {
         if (!after.TryGetProperty("listEntity", out _))
-            throw new InvalidOperationException($"'{kind}': this change was staged before its new list had a fixed identity; stage it again.");
+            throw new InvalidOperationException($"'{kind}': this change was staged before its new list had a fixed identity. Remove it with 'remove-pending-change', then stage it again with '{stageAgain}'.");
         var id = ClosedPayloadParsing.GetRequiredCanonicalId(after, "listEntity", kind);
         RequireFresh(cache, id, kind, "CmPossibilityList");
         return id.ToGuid();

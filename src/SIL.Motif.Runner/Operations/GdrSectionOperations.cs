@@ -376,7 +376,7 @@ internal sealed class GdrSectionCreateHandler : IOperationHandler
         var analysis = cache.DefaultAnalWs;
         if (list is null)
         {
-            list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().CreateUnowned(CreateIdentity.StagedListGuid(cache, after, Kind), GdrSectionSupport.ListName, analysis);
+            list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().CreateUnowned(CreateIdentity.StagedListGuid(cache, after, Kind, "guide add"), GdrSectionSupport.ListName, analysis);
             GdrSectionSupport.ConfigureNewList(list);
         }
         ICmPossibility? parent = null;

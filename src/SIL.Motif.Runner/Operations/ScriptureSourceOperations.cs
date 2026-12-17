@@ -334,7 +334,7 @@ internal sealed class ScriptureSourceCreateHandler : IOperationHandler
         if (list is null)
         {
             list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>()
-                .CreateUnowned(CreateIdentity.StagedListGuid(cache, after, Kind), ScriptureSourceFields.ListName, ws);
+                .CreateUnowned(CreateIdentity.StagedListGuid(cache, after, Kind, "source add"), ScriptureSourceFields.ListName, ws);
             // Sorted, so people adding approvals sub-items at once are not a conflict in Send/Receive.
             ScriptureApprovalFields.RequireSorted(list);
         }
