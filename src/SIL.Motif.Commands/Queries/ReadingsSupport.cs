@@ -118,7 +118,7 @@ internal sealed class MorphCatalog
     public MorphLexicon? Of(string msa) => _byMsa.GetValueOrDefault(msa);
 
     /// <summary>Whether any analysis of the project carries this class token as its gloss or class.</summary>
-    public bool Names(MorphItem item) => _byMsa.Any(pair => item.Matcher()(new ReadingMorph("", pair.Key, "", 0, 0, Lexicon: pair.Value)));
+    public bool Names(MorphItem item) => _byMsa.Any(pair => item.Matcher()(new ReadingMorph("", pair.Key, "", null, ReadingMorph.NoPlace, Lexicon: pair.Value)));
 
     /// <summary>Whether the project has an entry with this id.</summary>
     public bool HasEntry(string entry) => _entries.Contains(entry);
@@ -299,25 +299,31 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
 
     private WordReading Reading(IndexedAnalysis analysis)
     {
-        var morphs = analysis.Morphs.Select(morph => ToMorph(morph, analysis.Problem is not null)).ToList();
+        var morphs = analysis.Morphs.Select(morph => ToMorph(morph, analysis.Problem)).ToList();
         var byMorphs = form == SignatureForm.Morphs && identity is not null;
         if (byMorphs)
             morphs = [.. morphs.Select(morph => morph with { Entry = identity!.EntryOf(morph.Form) ?? morph.EntryId })];
         return new WordReading(morphs, analysis.Signature,
             identity?.Identity(analysis.Morphs.Select(morph => (morph.Form, morph.Msa, morph.InflType)).ToList(), form),
-            byMorphs ? ShapeOf(morphs) : null);
+            byMorphs ? ShapeOf(morphs) : null, analysis.Problem is null && analysis.Unattributed is { } unowned
+                ? unowned.Select(run => new UnattributedSpan(run.Start, run.Start + run.Text.Length, run.Reason)).ToList() : null);
     }
 
     /// <summary>The shape of a reading under <c>--signature morphs</c>: each morph as entry (form when none), MSA, inflection type and surface text.</summary>
     internal static string ShapeOf(IEnumerable<ReadingMorph> morphs) =>
         string.Join("+", morphs.Select(morph => (morph.EntryId ?? morph.Form) + "/" + morph.Msa + "/" + morph.InflType + "/" + morph.Text));
 
-    private ReadingMorph ToMorph(IndexedMorph morph, bool untrusted)
+    // An untrusted reading places no morph, and each carries why.
+    private ReadingMorph ToMorph(IndexedMorph morph, string? problem)
     {
-        var runs = untrusted ? null : morph.Runs;
-        var placed = runs is { Count: > 0 };
-        return new ReadingMorph(morph.Form, morph.Msa, placed ? string.Concat(runs!.Select(run => run.Text)) : "",
-            placed ? runs![0].Start : -1, placed ? runs![^1].Start + runs[^1].Text.Length : -1, morph.InflType,
+        IReadOnlyList<MorphSpan>? spans = null;
+        string? reason = problem ?? morph.Reason ?? RealizesReasons.SpansNull;
+        if (problem is null && morph.Runs is { } runs)
+        {
+            spans = [.. runs.Select(run => new MorphSpan(run.Start, run.Start + run.Text.Length))];
+            reason = null;
+        }
+        return new ReadingMorph(morph.Form, morph.Msa, spans is null ? "" : string.Concat(morph.Runs!.Select(run => run.Text)), spans, reason, morph.InflType,
             morph.Entry, null, catalog?.Lexicon(morph.Msa), morph.Signature, morph.Slot);
     }
 

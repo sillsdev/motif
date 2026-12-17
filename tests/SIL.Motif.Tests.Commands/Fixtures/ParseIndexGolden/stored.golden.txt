@@ -1,12 +1,12 @@
-FileTag: v5
-Header: motif-realizes-parse-index/v5
+FileTag: v6
+Header: motif-realizes-parse-index/v6
 --- FromBatch(raw.jsonl)
-motif-realizes-parse-index/v5
+motif-realizes-parse-index/v6
 {"w":"tikas","s":0,"a":[{"u":"tikas","m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika"]]},{"f":"f-s","i":"m-s","t":"infl-s","l":"slot-1","r":[[4,"s"]]}]}]}
 {"w":"tik\u00E1s","s":0,"a":[{"u":"tika\u0301s","m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika\u0301"]]},{"f":"f-s","i":"m-s","r":[[5,"s"]]}]}]}
-{"w":"itkas","s":0,"a":[{"u":"tikas","p":"surface_differs_from_word","m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika"]]}]}]}
+{"w":"itkas","s":0,"a":[{"u":"tikas","p":"surface_differs_from_word","n":[[4,"s","no_morph_owner"]],"m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika"]]}]}]}
 {"w":"gap","s":0,"a":[{"u":"gap","p":"spans_do_not_tile_surface","m":[{"f":"f-stem","i":"m-stem","r":[[0,"ga"]]}]}]}
-{"w":"null","s":0,"a":[{"u":"nul","p":"surface_differs_from_word","m":[{"f":"f-stem","i":"m-stem","x":"rule_changed"},{"f":"f-s","i":"m-s","r":[[2,"l"]]}]}]}
+{"w":"null","s":0,"a":[{"u":"nul","p":"surface_differs_from_word","n":[[0,"nu","no_morph_owner"]],"m":[{"f":"f-stem","i":"m-stem","x":"rule_changed"},{"f":"f-s","i":"m-s","r":[[2,"l"]]}]}]}
 {"w":"nospans","s":0,"a":[{"u":"","m":[{"f":"f-stem","i":"m-stem","x":"morph_spans_null"}]},{"u":"","m":[{"f":"f-s","i":"m-s","x":"morph_spans_absent"}]}]}
 {"w":"slow","s":2,"a":[]}
 {"w":"big","s":1,"a":[{"u":"big","m":[{"f":"f-stem","i":"m-stem","r":[[0,"big"]]}]}]}
@@ -14,12 +14,12 @@ motif-realizes-parse-index/v5
 {"w":"hole","s":0,"a":[{"u":"hole","p":"spans_do_not_tile_surface","m":[{"f":"f-stem","i":"m-stem","t":"infl","r":[[0,"hol"]]}]}]}
 {"w":"late","s":4,"a":[]}
 --- after a retry merge (retry.jsonl)
-motif-realizes-parse-index/v5
+motif-realizes-parse-index/v6
 {"w":"tikas","s":0,"a":[{"u":"tikas","m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika"]]},{"f":"f-s","i":"m-s","t":"infl-s","l":"slot-1","r":[[4,"s"]]}]}]}
 {"w":"tik\u00E1s","s":0,"a":[{"u":"tika\u0301s","m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika\u0301"]]},{"f":"f-s","i":"m-s","r":[[5,"s"]]}]}]}
-{"w":"itkas","s":0,"a":[{"u":"tikas","p":"surface_differs_from_word","m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika"]]}]}]}
+{"w":"itkas","s":0,"a":[{"u":"tikas","p":"surface_differs_from_word","n":[[4,"s","no_morph_owner"]],"m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika"]]}]}]}
 {"w":"gap","s":0,"a":[{"u":"gap","p":"spans_do_not_tile_surface","m":[{"f":"f-stem","i":"m-stem","r":[[0,"ga"]]}]}]}
-{"w":"null","s":0,"a":[{"u":"nul","p":"surface_differs_from_word","m":[{"f":"f-stem","i":"m-stem","x":"rule_changed"},{"f":"f-s","i":"m-s","r":[[2,"l"]]}]}]}
+{"w":"null","s":0,"a":[{"u":"nul","p":"surface_differs_from_word","n":[[0,"nu","no_morph_owner"]],"m":[{"f":"f-stem","i":"m-stem","x":"rule_changed"},{"f":"f-s","i":"m-s","r":[[2,"l"]]}]}]}
 {"w":"nospans","s":0,"a":[{"u":"","m":[{"f":"f-stem","i":"m-stem","x":"morph_spans_null"}]},{"u":"","m":[{"f":"f-s","i":"m-s","x":"morph_spans_absent"}]}]}
 {"w":"slow","s":0,"a":[{"u":"slow","m":[{"f":"f-stem","i":"m-stem","t":"infl","r":[[0,"slow"]]}]}]}
 {"w":"big","s":1,"a":[{"u":"big","m":[{"f":"f-stem","i":"m-stem","r":[[0,"big"]]}]}]}

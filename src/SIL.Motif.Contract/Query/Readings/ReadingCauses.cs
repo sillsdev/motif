@@ -76,7 +76,7 @@ public static class ReadingCause
         var unknown = false;
         foreach (var (x, y) in a.Morphs.Zip(b.Morphs))
         {
-            if (x.Start < 0 || x.Start != y.Start || x.End != y.End || x.Text.Length == 0 || !string.Equals(x.Text, y.Text, StringComparison.Ordinal)) return null;
+            if (x.Extent is null || x.Extent != y.Extent || x.Text.Length == 0 || !string.Equals(x.Text, y.Text, StringComparison.Ordinal)) return null;
             if (x.Key == y.Key) continue;
             if (x.KindId is null || y.KindId is null) unknown = true;
             else if (x.KindId == MorphKinds.Stem && y.KindId == MorphKinds.Stem) stems++;
@@ -92,9 +92,15 @@ public static class ReadingCause
         var (left, right) = Middle(single, split);
         if (left.Count != 1 || right.Count < 2) return false;
         var one = left[0];
-        if (one.Start < 0 || right.Any(morph => morph.Start < 0)) return false;
-        if (one.Start != right.Min(morph => morph.Start) || one.End != right.Max(morph => morph.End)) return false;
+        if (!Covers(one, right)) return false;
         return one.KindId == MorphKinds.Stem;
+    }
+
+    /// <summary>Both sides are placed, and the one extent equals the several from first start to last end.</summary>
+    private static bool Covers(ReadingMorph one, IReadOnlyList<ReadingMorph> several)
+    {
+        if (one.Extent is not { } whole || several.Any(morph => morph.Extent is null)) return false;
+        return whole.Start == several.Min(morph => morph.Extent!.Value.Start) && whole.End == several.Max(morph => morph.Extent!.Value.End);
     }
 
     /// <summary>The derivational affixes of the two readings, by form and analysis, are not the same list; unplaced (null) affixes count.</summary>
@@ -107,8 +113,8 @@ public static class ReadingCause
     /// <summary>The same number of morphs, cut at different places.</summary>
     internal static bool IsBoundaryShift(WordReading a, WordReading b)
     {
-        if (a.Morphs.Count != b.Morphs.Count || a.Morphs.Any(morph => morph.Start < 0) || b.Morphs.Any(morph => morph.Start < 0)) return false;
-        return a.Morphs.Zip(b.Morphs).Any(pair => pair.First.Start != pair.Second.Start || pair.First.End != pair.Second.End);
+        if (a.Morphs.Count != b.Morphs.Count || a.Morphs.Any(morph => morph.Extent is null) || b.Morphs.Any(morph => morph.Extent is null)) return false;
+        return a.Morphs.Zip(b.Morphs).Any(pair => pair.First.Extent != pair.Second.Extent);
     }
 
     private static IEnumerable<(WordReading A, WordReading B)> Pairs(IReadOnlyList<WordReading> readings)
@@ -130,10 +136,10 @@ public static class ReadingCause
     internal static string Identity(ReadingMorph morph) =>
         morph.KindId is null or MorphKinds.Stem ? (morph.EntryId ?? morph.Form) + "/" + morph.Msa : morph.Msa;
 
-    private static bool SameIdentityAt(ReadingMorph x, ReadingMorph y) => x.Start == y.Start && x.End == y.End && Identity(x) == Identity(y);
+    private static bool SameIdentityAt(ReadingMorph x, ReadingMorph y) => x.Extent == y.Extent && Identity(x) == Identity(y);
 
     /// <summary>The same morph (form, analysis) at the same span.</summary>
-    private static bool SameAt(ReadingMorph x, ReadingMorph y) => x.Key == y.Key && x.Start == y.Start && x.End == y.End;
+    private static bool SameAt(ReadingMorph x, ReadingMorph y) => x.Key == y.Key && x.Extent == y.Extent;
 
     private static bool SameMorphs(WordReading a, WordReading b) =>
         a.Morphs.Count == b.Morphs.Count && a.Morphs.Zip(b.Morphs).All(pair => SameAt(pair.First, pair.Second));
@@ -156,8 +162,8 @@ public static class ReadingCause
         if (a.Morphs.Count != b.Morphs.Count || SameMorphs(a, b)) return false;
         foreach (var (x, y) in a.Morphs.Zip(b.Morphs))
         {
-            if (x.Key == y.Key) { if (x.Start != y.Start || x.End != y.End) return false; continue; }
-            if (x.Msa == y.Msa || x.Text.Length == 0 || x.Start < 0 || x.Start != y.Start || !string.Equals(x.Text, y.Text, StringComparison.Ordinal)) return false;
+            if (x.Key == y.Key) { if (x.Extent != y.Extent) return false; continue; }
+            if (x.Msa == y.Msa || x.Text.Length == 0 || x.Extent is null || x.Extent != y.Extent || !string.Equals(x.Text, y.Text, StringComparison.Ordinal)) return false;
             if (x.KindId != MorphKinds.Inflectional || y.KindId != MorphKinds.Inflectional) return false;
         }
         return true;
@@ -173,8 +179,7 @@ public static class ReadingCause
         var (left, right) = Middle(lexicalised, derived);
         if (left.Count != 1 || right.Count < 2) return false;
         var single = left[0];
-        if (single.Start < 0 || right.Any(morph => morph.Start < 0)) return false;
-        if (single.Start != right.Min(morph => morph.Start) || single.End != right.Max(morph => morph.End)) return false;
+        if (!Covers(single, right)) return false;
         var classified = single.KindId is not null && right.All(morph => morph.KindId is not null);
         if (!classified) return true;
         return single.KindId == MorphKinds.Stem && right.Count(morph => morph.KindId == MorphKinds.Stem) >= 1 &&

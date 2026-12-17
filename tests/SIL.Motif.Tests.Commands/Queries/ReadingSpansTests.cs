@@ -1,0 +1,163 @@
+using System.Text;
+using System.Text.Json;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Query.Readings;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands.Queries;
+
+/// <summary>What a reading says about where each morph sits in the word, from made-up parser output.</summary>
+public sealed class ReadingSpansTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("reading-spans").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, true);
+
+    // Runs are UTF-16 [start,end) over the surface; null runs mean unplaced, with a reason.
+    private sealed record Item(string Form, (int Start, int End)[]? Runs, string? Reason = null);
+
+    private WordReadings Read(string word, string surface, Item[] items, params (int Start, int End, string Reason)[] unowned)
+    {
+        string Run(int start, int end, string? reason = null)
+        {
+            var from = Encoding.UTF8.GetByteCount(surface[..start]);
+            var to = Encoding.UTF8.GetByteCount(surface[..end]);
+            var text = JsonSerializer.Serialize(surface[start..end]);
+            return $"{{\"segments\":[0,0],\"offsets\":[{from},{to}],\"text\":{text}" + (reason is null ? "" : $",\"reason\":\"{reason}\",\"rule\":null") + "}";
+        }
+
+        var morphs = string.Join(",", items.Select(item => $"{{\"form\":\"{item.Form}\",\"msa\":\"m-{item.Form}\"}}"));
+        var spans = string.Join(",", items.Select((item, at) => $"{{\"item\":{at},\"reason\":" + (item.Reason is null ? "null" : $"\"{item.Reason}\"") + ",\"rule\":null,\"spans\":"
+            + (item.Runs is null ? "null" : "[" + string.Join(",", item.Runs.Select(run => Run(run.Start, run.End))) + "]") + "}"));
+        var unattributed = string.Join(",", unowned.Select(run => Run(run.Start, run.End, run.Reason)));
+        var line = "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"word\":" + JsonSerializer.Serialize(word)
+            + ",\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[{\"morphs\":[" + morphs + "],\"morphSpans\":{\"surface\":" + JsonSerializer.Serialize(surface)
+            + $",\"segmentCount\":{surface.Length},\"morphemes\":[" + spans + "],\"unattributed\":[" + unattributed + "]}}]}";
+        var path = Path.Combine(_folder, Guid.NewGuid().ToString("N") + ".jsonl");
+        File.WriteAllText(path, line + "\n");
+        return new ParsedReadings(RealizesParseIndex.FromBatch(path, [word]), null).Get(word)!;
+    }
+
+    private static WordReading Only(WordReadings readings) => Assert.Single(readings.Readings);
+
+    [Fact]
+    public void AnOrdinaryMorphHasOneSpanAndItsText()
+    {
+        var reading = Only(Read("kata", "kata", [new("root", [(0, 2)]), new("sfx", [(2, 4)])]));
+        Assert.Equal([new MorphSpan(0, 2)], reading.Morphs[0].Spans);
+        Assert.Equal("ka", reading.Morphs[0].Text);
+        Assert.Equal([new MorphSpan(2, 4)], reading.Morphs[1].Spans);
+        Assert.Null(reading.Unattributed);
+    }
+
+    [Fact]
+    public void AZeroMorphHasAnEmptySpanListAndKeepsItsPlaceAndAllomorphId()
+    {
+        var reading = Only(Read("kata", "kata", [new("zero-prefix", []), new("root", [(0, 4)]), new("zero-suffix", [])]));
+        Assert.Equal(["zero-prefix", "root", "zero-suffix"], reading.Morphs.Select(morph => morph.Form));
+        Assert.Empty(reading.Morphs[0].Spans!);
+        Assert.Equal("", reading.Morphs[0].Text);
+        Assert.Null(reading.Morphs[0].SpanReason);
+        Assert.Empty(reading.Morphs[2].Spans!);
+    }
+
+    [Fact]
+    public void MorphsStayInMorphemeOrderWhetherTheirSpansAreEmptyNullOrPlaced()
+    {
+        var reading = Only(Read("kata", "kata", [new("a-deleted", []), new("b-lost", null, "span_lost_by_rule"), new("c-root", [(0, 4)]), new("d-zero", [])]));
+        Assert.Equal(["a-deleted", "b-lost", "c-root", "d-zero"], reading.Morphs.Select(morph => morph.Form));
+        Assert.Equal([false, true, false, false], reading.Morphs.Select(morph => morph.Spans is null));
+    }
+
+    [Fact]
+    public void AMorphTheParserCouldNotPlaceHasNoSpansAndPanGlossesReason()
+    {
+        var reading = Only(Read("kata", "kata", [new("root", [(0, 4)]), new("lost", null, "span_lost_by_rule")]));
+        Assert.Null(reading.Morphs[1].Spans);
+        Assert.Equal("span_lost_by_rule", reading.Morphs[1].SpanReason);
+    }
+
+    [Fact]
+    public void ALetterTwoMorphsFusedIntoGoesToNeitherButIsListedAsUnattributedWithTheReason()
+    {
+        // PanGloss nulls one morph, empties the other and lists the fused letters as unattributed.
+        var reading = Only(Read("tek", "tek", [new("stem", null, "span_lost_by_rule"), new("sfx", [])], (0, 3, "span_lost_by_rule")));
+        Assert.All(reading.Morphs, morph => Assert.Equal("", morph.Text));
+        Assert.Equal([new UnattributedSpan(0, 3, "span_lost_by_rule")], reading.Unattributed);
+    }
+
+    [Fact]
+    public void ASurfacePieceTwoMorphsClaimMakesTheReadingUntrustedAndNamedNotGivenToOne()
+    {
+        var reading = Only(Read("kata", "kata", [new("one", [(0, 3)]), new("two", [(2, 4)])]));
+        Assert.All(reading.Morphs, morph =>
+        {
+            Assert.Null(morph.Spans);
+            Assert.Equal(RealizesReasons.TilingBroken, morph.SpanReason);
+        });
+        Assert.Null(reading.Unattributed);
+    }
+
+    [Fact]
+    public void AnInfixHasSeveralSpansAndItsTextIsTheirSurfaceTextJoined()
+    {
+        var reading = Only(Read("kumata", "kumata", [new("root", [(0, 1), (3, 6)]), new("infix", [(1, 3)])]));
+        Assert.Equal([new MorphSpan(0, 1), new MorphSpan(3, 6)], reading.Morphs[0].Spans);
+        Assert.Equal("kata", reading.Morphs[0].Text);
+        Assert.Equal("um", reading.Morphs[1].Text);
+    }
+
+    [Fact]
+    public void ACircumfixHasTwoSpansAroundTheRoot()
+    {
+        var reading = Only(Read("kakatak", "kakatak", [new("circumfix", [(0, 2), (5, 7)]), new("root", [(2, 5)])]));
+        Assert.Equal([new MorphSpan(0, 2), new MorphSpan(5, 7)], reading.Morphs[0].Spans);
+        Assert.Equal("kaak", reading.Morphs[0].Text);
+    }
+
+    [Fact]
+    public void LettersNoMorphExplainsAreListedWithTheirReason()
+    {
+        var reading = Only(Read("kita", "kita", [new("root", [(0, 1)]), new("sfx", [(2, 4)])], (1, 2, "inserted_by_rule")));
+        Assert.Equal([new UnattributedSpan(1, 2, "inserted_by_rule")], reading.Unattributed);
+        Assert.Equal([new MorphSpan(0, 1)], reading.Morphs[0].Spans);
+    }
+
+    [Fact]
+    public void OffsetsCountUtf16UnitsOfTheNfdLowerCaseSurfaceWhereNfcAndNfdLengthsDiffer()
+    {
+        var nfc = "k\u00E1ta";
+        var nfd = nfc.Normalize(NormalizationForm.FormD);
+        Assert.NotEqual(nfc.Length, nfd.Length);
+        var reading = Only(Read(nfc, nfd, [new("first", [(0, 3)]), new("second", [(3, 5)])]));
+        Assert.Equal([new MorphSpan(3, 5)], reading.Morphs[1].Spans);
+        Assert.Equal("ta", reading.Morphs[1].Text);
+    }
+
+    [Fact]
+    public void AnAstralLetterCountsAsTwoUnitsAndNotItsFourBytes()
+    {
+        var astral = "\U00010450";
+        var surface = "k" + astral + "a";
+        var reading = Only(Read(surface, surface, [new("root", [(0, 3)]), new("sfx", [(3, 4)])]));
+        Assert.Equal([new MorphSpan(3, 4)], reading.Morphs[1].Spans);
+        Assert.Equal("a", reading.Morphs[1].Text);
+    }
+
+    [Fact]
+    public void ASplitVowelSignAfterNormalisationIsTwoUnitsAndSpansCanCutBetweenThem()
+    {
+        var nfd = "கொ".Normalize(NormalizationForm.FormD);
+        Assert.Equal(3, nfd.Length);
+        var reading = Only(Read(nfd, nfd, [new("root", [(0, 2)]), new("sfx", [(2, 3)])]));
+        Assert.Equal([new MorphSpan(2, 3)], reading.Morphs[1].Spans);
+    }
+
+    [Fact]
+    public void AReadingWhoseSurfaceIsNotTheWordIsUntrustedWithItsReason()
+    {
+        var reading = Only(Read("kata", "kota", [new("root", [(0, 4)])]));
+        Assert.Null(reading.Morphs[0].Spans);
+        Assert.Equal(RealizesReasons.SurfaceDiffers, reading.Morphs[0].SpanReason);
+    }
+}

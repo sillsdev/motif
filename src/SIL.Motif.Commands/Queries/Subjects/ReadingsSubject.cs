@@ -105,7 +105,7 @@ internal static class ReadingsSubject
     // Each Reading becomes a WordReading for the one matcher.
     private static IReadOnlyList<string> PatternsOf(SIL.Motif.Host.Gdr.GuidePatternMatcher matcher, IReadOnlyList<SIL.Motif.Contract.HandAnalysis.ReadingSignature> readings) =>
         [.. matcher.Cover([.. readings.Select(reading => new SIL.Motif.Contract.Query.Readings.WordReading([.. reading.Morphemes.Select((morph, at) =>
-            new SIL.Motif.Contract.Query.Readings.ReadingMorph(morph.AllomorphId ?? "", morph.MsaId ?? "", "", at, at + 1, morph.InflectionTypeId, morph.EntryId,
+            new SIL.Motif.Contract.Query.Readings.ReadingMorph(morph.AllomorphId ?? "", morph.MsaId ?? "", "", [new SIL.Motif.Contract.Query.Readings.MorphSpan(at, at + 1)], null, morph.InflectionTypeId, morph.EntryId,
                 (morph.IsStem ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : "affix")))]))])
             .Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)];
 
