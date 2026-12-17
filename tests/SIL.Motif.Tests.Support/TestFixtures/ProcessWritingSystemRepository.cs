@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.Utils;
 using SIL.Motif.Contract.Settings;
@@ -29,8 +30,8 @@ internal static class ProcessWritingSystemRepository
     internal const string RepositoryPathVariable = "MOTIF_WRITING_SYSTEM_REPOSITORY_PATH";
 
     /// <summary>The directory this process's repository lives in.</summary>
-    internal static string BasePath { get; } = Path.Combine(
-        Path.GetTempPath(), "SIL.Motif.Tests.WritingSystems", Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
+    internal static string BasePath { get; } = MachineScope.Scratch(
+        "SIL.Motif.Tests.WritingSystems", Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
 
     /// <summary>The per-user data home this test process and its children inherit.</summary>
     internal static string UserDataHome { get; } = Path.Combine(BasePath, "UserData");

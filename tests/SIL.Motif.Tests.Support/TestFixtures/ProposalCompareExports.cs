@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Immutable;
 using System.Text.Json;
 using SIL.Motif.Contract;
@@ -50,7 +51,7 @@ public static class ProposalCompareExports
     {
         var digest = BaselineDigest(fill);
         new SIL.Motif.Worker.Baselines.BaselineRepository(database).Record(ProjectWorkspaceKey.Compute(project),
-            new SIL.Motif.Worker.Baselines.BaselinePublication(Path.GetTempPath(), Path.Combine(Path.GetTempPath(), "baseline.zip"),
+            new SIL.Motif.Worker.Baselines.BaselinePublication(MachineScope.TempRoot, MachineScope.Scratch("baseline.zip"),
                 new SIL.Motif.Contract.Baselines.BaselineToken("project", digest, "test", "2026-01-01T00:00:00Z", digest)),
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, TestTextWords.Empty);
     }

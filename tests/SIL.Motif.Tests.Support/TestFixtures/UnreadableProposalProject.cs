@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -40,7 +41,7 @@ public sealed class UnreadableProposalProject : IDisposable
 
     public static UnreadableProposalProject Create()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "motif-unreadable-proposal-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-unreadable-proposal-");
         Directory.CreateDirectory(directory);
         var projectPath = Path.Combine(directory, "project.fwdata");
         File.WriteAllText(projectPath, "synthetic project marker");
