@@ -42,7 +42,7 @@ public static class ToolProcess
         ScrubRepositoryTargeting(start);
         if (environment is not null) foreach (var pair in environment) start.Environment[pair.Key] = pair.Value;
         // A tool is not a CLI, but it gets the same hang guard so a stuck git or python cannot hold a run for ever.
-        var run = TestChildren.Run(start, TestChildren.CliDeadline);
+        var run = TestChildren.Run(start, deadline ?? TestChildren.CliDeadline);
         return new ToolProcessResult(run.ExitCode, run.Output, run.Error);
     }
 }
