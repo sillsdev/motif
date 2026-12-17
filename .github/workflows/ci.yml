@@ -119,7 +119,8 @@ jobs:
         run: |
           # Linux is not in this matrix: its own jobs (linux-build, linux-test, then the required aggregate below) run on every event.
           # Permanent owner rule (2026-12-17): macOS runners cost money and must ONLY run on the single nightly schedule (17 3 * * *)
-          # and manual workflow_dispatch, never on pull_request, merge_group, or push. Pull requests run Windows only; merge groups run Linux only.
+          # and manual workflow_dispatch, never on pull_request, merge_group, or push. Windows also runs only on the nightly schedule
+          # and manual workflow_dispatch; pull_request and merge_group run Linux only.
           windows='{"os":"windows-latest","icu_rid":"win-x64"}'
           macos='{"os":"macos-15","icu_rid":"osx-arm64"}'
           intel='{"os":"macos-15-intel","icu_rid":"osx-x64"}'
@@ -127,7 +128,7 @@ jobs:
             merge_group) m="" ;;
             workflow_dispatch) m="$windows,$macos,$intel" ;;
             schedule) m="$windows,$macos" ;;
-            *) m="$windows" ;;
+            *) m="" ;;
           esac
           echo "matrix=[$m]" >> "$GITHUB_OUTPUT"
 
@@ -586,7 +587,8 @@ jobs:
 
   # Windows and macOS are not required checks (owner, 2026-11-30); permanent owner rule (2026-12-17): macOS runners cost money
   # and must ONLY run on the single nightly schedule (17 3 * * *) and manual workflow_dispatch, never on pull_request, merge_group,
-  # or push. Pull requests run Windows only; on a docs-only change each planned leg runs on ubuntu-latest and skips build/test.
+  # or push. Windows also runs only on the single nightly schedule and manual workflow_dispatch; pull_request and merge_group run
+  # Linux only. On a docs-only nightly or dispatched change each planned leg runs on ubuntu-latest and skips build/test.
   build-and-test:
     needs: [plan, changes]
     # Runs even if changes failed: an empty `changes` output means code (CODE is tested against 'false', never against
