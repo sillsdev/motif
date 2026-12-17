@@ -323,8 +323,8 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
         var progress = SourceProgressQuery.Query(world.Path, "WEB");
         Assert.True(progress.Succeeded, progress.Refusal?.Message);
         var group = Assert.Single(progress.Value!.UnplacedText);
-        Assert.Equal(("MAT", "verse-not-listed", 1, 18, (IReadOnlyList<string>)["MAT 1:99"]),
-            (group.Book, group.Reason, group.Verses, group.Characters, group.First));
+        Assert.Equal(("MAT", "verse-not-listed", 1, 18), (group.Book, group.Reason, group.Verses, group.Characters));
+        Assert.Equal(["MAT 1:99"], group.First);
         Assert.Equal(before.EligiblePlaces + 3, progress.Value.EligiblePlaces);
     }
 }
