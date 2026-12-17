@@ -130,9 +130,8 @@ public sealed class MachineStoreRebuildTests : IDisposable
             command.ExecuteNonQuery();
         }
         var before = File.ReadAllBytes(Db);
-        using var _hook1 = MotifSqliteStore.StepHook.Set(step => { if (step == "carried") throw new IOException("injected"); });
-        try { Assert.Throws<MotifStoreUpgradeFailedException>(() => MachineDatabase.Open(_root)); }
-        finally { MotifSqliteStore.StepHook = null; }
+        using (MotifSqliteStore.StepHook.Set(step => { if (step == "carried") throw new IOException("injected"); }))
+        { Assert.Throws<MotifStoreUpgradeFailedException>(() => MachineDatabase.Open(_root)); }
 
         Assert.Equal(before, File.ReadAllBytes(Db));
         Assert.False(File.Exists(Db + ".rebuilding"));
@@ -154,9 +153,8 @@ public sealed class MachineStoreRebuildTests : IDisposable
             command.CommandText = "INSERT INTO KnownProjects (WorkspaceKey, FullFwDataPath, LastSeenUtc) VALUES ('k', '/p/a.fwdata', '2026-01-01T00:00:00Z');";
             command.ExecuteNonQuery();
         }
-        using var _hook2 = MotifSqliteStore.StepHook.Set(step => { if (step == "old-removed") throw new InvalidOperationException("crash"); });
-        try { Assert.Throws<InvalidOperationException>(() => MachineDatabase.Open(_root)); }
-        finally { MotifSqliteStore.StepHook = null; }
+        using (MotifSqliteStore.StepHook.Set(step => { if (step == "old-removed") throw new InvalidOperationException("crash"); }))
+        { Assert.Throws<InvalidOperationException>(() => MachineDatabase.Open(_root)); }
         Assert.False(File.Exists(Db));
 
         using var machine = MachineDatabase.Open(_root);
