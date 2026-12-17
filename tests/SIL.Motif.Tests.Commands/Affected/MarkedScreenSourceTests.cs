@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands.Affected;
@@ -398,13 +399,10 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
     [Fact]
     public void TheScratchRootDefaultsUnderTheWorkerRoot()
     {
-        var worker = Environment.GetEnvironmentVariable("MOTIF_WORKER_ROOT");
-        try
+        using (MotifSettings.Push((MotifSettings.WorkerRoot, "/w/root")))
         {
-            Environment.SetEnvironmentVariable("MOTIF_WORKER_ROOT", "/w/root");
             Assert.Equal(Path.GetFullPath(Path.Combine("/w/root", "scratch", "affected-screen")), MarkedScreenSource.DefaultScratchRoot());
         }
-        finally { Environment.SetEnvironmentVariable("MOTIF_WORKER_ROOT", worker); }
     }
 
     private sealed class Throwing : IPanGlossInvoker

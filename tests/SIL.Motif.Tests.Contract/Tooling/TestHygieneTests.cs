@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using Xunit;
 
 namespace SIL.Motif.Tests.Contract.Tooling;
@@ -104,6 +105,28 @@ public sealed class TestHygieneTests
             TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", read)], []).Select(v => v.Rule).ToArray());
         Assert.Empty(TestHygiene.Check([new("tests/SIL.Motif.Tests.Sample/SampleTests.cs", read)], []));
     }
+
+    [Theory]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "using static System.Environment;")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "global using static System.Environment;")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "using Env = System.Environment;")]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "using static Environment;")]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "using E = global::System.Environment;")]
+    public void AnImportOrAliasOfEnvironmentFailsInSrcAndInTests(string path, string line) =>
+        Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "using var scope = MotifSettings.Push((MotifSettings.WorkerRoot, root));", true)]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "using var scope = MotifSettings.Push((MotifSettings.WorkerRoot, root));", false)]
+    public void PushIsBannedInSrcAndFreeInTests(string path, string line, bool refused) =>
+        Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "Environment.SetEnvironmentVariable(\"MOTIF_WORKER_ROOT\", root);", "banned-symbol")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "Environment.SetEnvironmentVariable(MotifSettings.WorkerRoot, null);", "banned-symbol")]
+    [InlineData("tests/SIL.Motif.Tests.Support/TestFixtures/TestProcessEnvironment.cs", "Environment.SetEnvironmentVariable(name, value);", "")]
+    public void ATestWritesNoEnvironmentVariableExceptThroughTheOneScopedHelper(string path, string line, string rule) =>
+        Assert.Equal(rule.Length == 0 ? [] : new[] { rule }, TestHygiene.Check([new(path, line)], TestHygiene.Allowlist.Where(a => a.File == path && line.Contains(a.Snippet, StringComparison.Ordinal)).ToArray()).Select(v => v.Rule).ToArray());
 
     [Theory]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "var done = process.WaitForExit(5000);")]

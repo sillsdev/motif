@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -204,10 +205,8 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     public async Task AFailedBeforeEvidenceBindingDoesNotFailTheApplyAndIsReported()
     {
         var (path, pending) = await TriedPendingChange("bind-failure");
-        var previous = Environment.GetEnvironmentVariable("MOTIF_TEST_FAIL_BIND_FOR");
-        try
+        using (MotifSettings.Push((MotifSettings.TestFailBindFor, path)))
         {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_BIND_FOR", path);
             var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
                 new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath))
                 .WaitAsync(StepBound);
@@ -216,10 +215,6 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
             var report = applied.Value!.Receipt!.BeforeEvidence;
             Assert.False(report!.Bound);
             Assert.Contains("Injected before-evidence binding failure.", report.Reason, StringComparison.Ordinal);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_BIND_FOR", previous);
         }
     }
 

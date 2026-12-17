@@ -403,14 +403,11 @@ public sealed class ProcessWritingSystemRepositoryTests
         var childStore = Path.Combine(
             Path.GetTempPath(), "SIL.Motif.Tests.WritingSystems",
             Environment.ProcessId + "-child-" + Guid.NewGuid().ToString("N"));
-        var previousRepositoryPath = Environment.GetEnvironmentVariable(
-            ProcessWritingSystemRepository.RepositoryPathVariable);
         var childWorkerRoot = Path.Combine(
             Path.GetTempPath(), "SIL.Motif.Tests.Cli", Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
 
         try
         {
-            Environment.SetEnvironmentVariable(ProcessWritingSystemRepository.RepositoryPathVariable, childStore);
             var fwDataPath = _pristine.CopyProjectFile();
             var start = CliProcess.NewStart();
             start.RedirectStandardOutput = true;
@@ -418,6 +415,7 @@ public sealed class ProcessWritingSystemRepositoryTests
             start.UseShellExecute = false;
             start.CreateNoWindow = true;
             start.Environment[MotifSettings.WorkerRoot] = childWorkerRoot;
+            start.Environment[ProcessWritingSystemRepository.RepositoryPathVariable] = childStore;
             CliProcess.UnderFaultHost(start, "--no-runner");
             start.ArgumentList.Add("open");
             start.ArgumentList.Add(fwDataPath);
@@ -438,8 +436,6 @@ public sealed class ProcessWritingSystemRepositoryTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable(
-                ProcessWritingSystemRepository.RepositoryPathVariable, previousRepositoryPath);
             try { Directory.Delete(childStore, recursive: true); }
             catch (DirectoryNotFoundException) { }
             try { Directory.Delete(childWorkerRoot, recursive: true); }

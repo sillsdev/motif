@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
@@ -499,17 +500,10 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var pending = PutChange(path, LoadPending(path).Revision, wordformId, "held-open");
 
         CommandOutcome<ApplyPendingResult> outcome;
-        const string variable = "MOTIF_TEST_HOLD_PROJECT_FILE_FOR";
-        var previous = Environment.GetEnvironmentVariable(variable);
-        try
+        using (MotifSettings.Push((MotifSettings.TestHoldProjectFileFor, path)))
         {
-            Environment.SetEnvironmentVariable(variable, path);
             outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
                 runnerLauncher: runner);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(variable, previous);
         }
 
         Assert.Equal(FailureReason.Busy, outcome.Refusal?.Reason);

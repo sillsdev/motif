@@ -468,17 +468,16 @@ public sealed class GrammarDataHygieneTests
         };
         // The guard reads the process environment on purpose: give it only the variables the test names.
         var scrubbed = ToolProcess.RepositoryTargeting;
-        var names = scrubbed.Concat(environment?.Keys ?? Enumerable.Empty<string>()).Distinct().ToArray();
-        var prior = names.ToDictionary(n => n, Environment.GetEnvironmentVariable);
+        var scopes = new List<IDisposable>();
         try
         {
-            foreach (var name in scrubbed) Environment.SetEnvironmentVariable(name, null);
-            if (environment is not null) foreach (var pair in environment) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+            foreach (var name in scrubbed) scopes.Add(TestProcessEnvironment.Set(name, null));
+            if (environment is not null) foreach (var pair in environment) scopes.Add(TestProcessEnvironment.Set(pair.Key, pair.Value));
             return GrammarDataHygiene.Run(args);
         }
         finally
         {
-            foreach (var pair in prior) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+            for (var i = scopes.Count - 1; i >= 0; i--) scopes[i].Dispose();
         }
     }
 
