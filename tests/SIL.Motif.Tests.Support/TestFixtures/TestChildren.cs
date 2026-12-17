@@ -109,6 +109,8 @@ public static class TestChildren
             EnvironmentSet = set,
             EnvironmentRemove = remove,
             WorkingDirectory = string.IsNullOrEmpty(start.WorkingDirectory) ? null : start.WorkingDirectory,
+            // Motif's CLI writes UTF-8, so a Windows reader must not use the console code page.
+            StreamEncoding = start.StandardOutputEncoding ?? new UTF8Encoding(false),
         };
     }
 
