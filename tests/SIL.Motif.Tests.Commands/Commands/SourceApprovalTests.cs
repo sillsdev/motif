@@ -309,7 +309,11 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
     public void VerseTextWithNoSegmentIsReportedByBookAndReasonAndItsWordsStayIndexed()
     {
         var world = World_();
-        var before = SourceProgressQuery.Query(world.Path, "WEB").Value!;
+        Capture(world.Path);
+        using (var database = ProjectMotifDatabase.Open(world.Path)) SIL.Motif.Worker.Sources.SourceIndexRefresh.Run(database);
+        var baseline = SourceProgressQuery.Query(world.Path, "WEB");
+        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+        var before = baseline.Value!;
         Assert.Empty(before.UnplacedText);
         var file = Path.Combine(world.Folder, "41MAT.SFM");
         File.WriteAllText(file, File.ReadAllText(file).Replace("\\c 2", "\\v 99 beyond the chapter\n\\c 2", StringComparison.Ordinal));
