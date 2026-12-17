@@ -12,12 +12,23 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="Msa">The analysis id.</param>
 /// <param name="Entry">The owning entry id.</param>
 /// <param name="Kind">The class of the analysis, one of <see cref="MorphKinds"/>.</param>
-/// <param name="Gloss">The gloss of the analysis's sense.</param>
+/// <param name="Headword">The owning entry's headword.</param>
+/// <param name="MorphType">The entry's morph type by its English name; null when it has none.</param>
+/// <param name="Senses">Every sense of the entry that uses the analysis, in FieldWorks order, each with its glosses by writing system.</param>
 /// <param name="RootClasses">For a stem analysis with a part of speech, the names and abbreviations of that category and of every category above it; else null.</param>
-/// <param name="Category">The part of speech the analysis names, as <c>From&gt;To</c> for a derivational one; null when it names none.</param>
+/// <param name="Category">The part of speech a stem or inflectional analysis names; null when it names none or is derivational.</param>
+/// <param name="FromCategory">For a derivational analysis, the part of speech it attaches to.</param>
+/// <param name="ToCategory">For a derivational analysis, the part of speech it makes.</param>
 /// <param name="InflectionClass">The inflection class the analysis names, as <c>From&gt;To</c> for a derivational one; null when it names none.</param>
-internal readonly record struct LexiconAnalysis(string Msa, string Entry, string Kind, string? Gloss, IReadOnlyList<string>? RootClasses = null,
-    string? Category = null, string? InflectionClass = null);
+internal readonly record struct LexiconAnalysis(string Msa, string Entry, string Kind, string Headword, string? MorphType, IReadOnlyList<LexiconSense> Senses,
+    IReadOnlyList<string>? RootClasses = null, string? Category = null, string? FromCategory = null, string? ToCategory = null, string? InflectionClass = null)
+{
+    /// <summary>The first sense's gloss in one writing system; null when there is no sense or it has no gloss there.</summary>
+    public string? FirstGlossIn(string? writingSystem) => writingSystem is not null && Senses.Count > 0 ? Senses[0].GlossIn(writingSystem) : null;
+
+    /// <summary>What a reading shows of this analysis.</summary>
+    public MorphLexicon ToMorphLexicon() => new(true, Entry, Headword, Kind, MorphType, Category, FromCategory, ToCategory, RootClasses, Senses);
+}
 
 /// <summary>One part of speech of the project: its name and abbreviation, each null when the project has none in an analysis language.</summary>
 internal readonly record struct LexiconCategory(string? Name, string? Abbreviation);
@@ -72,6 +83,9 @@ internal sealed class FwdataLexicon
     /// <summary>The id of every allomorph of the project, whether or not any parse carries it.</summary>
     public IReadOnlySet<string> Allomorphs { get; private init; } = new HashSet<string>();
 
+    /// <summary>The project's analysis writing systems, the current ones first; a gloss is read in each and never borrowed from another.</summary>
+    public IReadOnlyList<string> AnalysisWritingSystems { get; private init; } = [];
+
     /// <summary>The forms of the entries; null unless they were asked for.</summary>
     public LexiconForms? Forms { get; private init; }
 
@@ -117,6 +131,7 @@ internal sealed class FwdataLexicon
         var senses = new Dictionary<string, RawSense>(StringComparer.OrdinalIgnoreCase);
         var forms = new Dictionary<string, RawForm>(StringComparer.OrdinalIgnoreCase);
         var affixMarks = new Dictionary<string, (string Prefix, string Postfix)>(StringComparer.OrdinalIgnoreCase);
+        var morphTypeNames = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var allomorphs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var categories = new Dictionary<string, RawCategory>(StringComparer.OrdinalIgnoreCase);
         var stemCategory = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -149,10 +164,10 @@ internal sealed class FwdataLexicon
                     {
                         if (name == "MorphoSyntaxAnalyses") Objsurs(r, entry.Msas);
                         else if (name == "Senses") Objsurs(r, entry.Senses);
-                        else if (withForms && name == "CitationForm") Alternatives(r, entry.Citation);
-                        else if (withForms && name == "HomographNumber") { _ = int.TryParse(r.GetAttribute("val"), NumberStyles.Integer, CultureInfo.InvariantCulture, out entry.Homograph); r.Skip(); }
-                        else if (withForms && name == "LexemeForm") { var list = new List<string>(); Objsurs(r, list); entry.Lexeme = list.FirstOrDefault(); }
-                        else if (withForms && name == "AlternateForms") Objsurs(r, entry.Alternates);
+                        else if (name == "CitationForm") Alternatives(r, entry.Citation);
+                        else if (name == "HomographNumber") { _ = int.TryParse(r.GetAttribute("val"), NumberStyles.Integer, CultureInfo.InvariantCulture, out entry.Homograph); r.Skip(); }
+                        else if (name == "LexemeForm") { var list = new List<string>(); Objsurs(r, list); entry.Lexeme = list.FirstOrDefault(); }
+                        else if (name == "AlternateForms") Objsurs(r, entry.Alternates);
                         else r.Skip();
                     });
                     entries.Add(entry);
@@ -222,22 +237,25 @@ internal sealed class FwdataLexicon
                         else r.Skip();
                     });
                     break;
-                case "MoMorphType" when withForms:
+                case "MoMorphType":
                 {
                     string prefix = "", postfix = "";
+                    var typeName = new List<(string Ws, string Text)>();
                     Children(reader, (name, r) =>
                     {
                         if (name == "Prefix") prefix = Unicode(r);
                         else if (name == "Postfix") postfix = Unicode(r);
+                        else if (name == "Name") Alternatives(r, typeName);
                         else r.Skip();
                     });
                     affixMarks[guid] = (prefix, postfix);
+                    morphTypeNames[guid] = typeName.FirstOrDefault(alternative => alternative.Ws == "en" && alternative.Text.Length > 0).Text;
                     break;
                 }
                 default:
                     if (cls.StartsWith("Mo", StringComparison.Ordinal) && cls.EndsWith("Msa", StringComparison.Ordinal)) msaClass[guid] = cls;
                     if (cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess")) allomorphs.Add(guid);
-                    if (withForms && cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess"))
+                    if (cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess"))
                     {
                         var form = new RawForm();
                         Children(reader, (name, r) =>
@@ -254,31 +272,42 @@ internal sealed class FwdataLexicon
             }
         }
 
-        // LibLCM tries the current analysis languages, the other analysis languages, then English.
+        // Each gloss is read in one writing system alone, so none borrows another's.
+        var glossWss = analysisWss.Concat(allAnalysisWss.Where(ws => !analysisWss.Contains(ws))).Distinct().ToList();
+        if (glossWss.Count == 0) glossWss.Add("en");
         analysisWss.AddRange(allAnalysisWss.Where(ws => !analysisWss.Contains(ws)));
         if (!analysisWss.Contains("en")) analysisWss.Add("en");
         var rows = new List<LexiconAnalysis>();
+        var headwords = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
         {
-            var own = entry.Senses.Select(id => senses.GetValueOrDefault(id)).Where(sense => sense is not null).ToList();
+            var own = entry.Senses.Select(id => (Id: id, Sense: senses.GetValueOrDefault(id))).Where(pair => pair.Sense is not null).ToList();
+            var headword = headwords[entry.Guid] = HeadWordOf(entry, forms, affixMarks, vernacularWss);
+            var morphType = entry.Lexeme is { } lexemeId && forms.TryGetValue(lexemeId, out var lexemeForm) && lexemeForm.MorphType is { } typeId
+                ? morphTypeNames.GetValueOrDefault(typeId) : null;
             foreach (var msa in entry.Msas)
             {
-                var sense = own.FirstOrDefault(candidate => string.Equals(candidate!.Msa, msa, StringComparison.OrdinalIgnoreCase)) ?? own.FirstOrDefault();
-                rows.Add(new LexiconAnalysis(msa, entry.Guid, MorphCatalog.KindOf(msaClass.GetValueOrDefault(msa) ?? ""), sense is null ? null : GlossOf(sense.Gloss, analysisWss),
+                var usesMsa = own.Where(pair => string.Equals(pair.Sense!.Msa, msa, StringComparison.OrdinalIgnoreCase))
+                    .Select(pair => new LexiconSense(pair.Id, glossWss.Concat(pair.Sense!.Gloss.Select(alternative => alternative.Ws)).Distinct().ToDictionary(ws => ws, ws => GlossIn(pair.Sense!.Gloss, ws)))).ToList();
+                var ends = msaCategory.GetValueOrDefault(msa);
+                var derivational = msaClass.GetValueOrDefault(msa) == "MoDerivAffMsa";
+                rows.Add(new LexiconAnalysis(msa, entry.Guid, MorphCatalog.KindOf(msaClass.GetValueOrDefault(msa) ?? ""), headword, morphType, usesMsa,
                     stemCategory.TryGetValue(msa, out var category) ? ClassesOf(category, categories, analysisWss) : null,
-                    Described(msaCategory.GetValueOrDefault(msa), categories, analysisWss), Described(msaClasses.GetValueOrDefault(msa), inflClasses, analysisWss)));
+                    derivational ? null : Described((ends.From, null), categories, analysisWss),
+                    derivational ? Described((ends.From, null), categories, analysisWss) : null, derivational ? Described((ends.To, null), categories, analysisWss) : null,
+                    Described(msaClasses.GetValueOrDefault(msa), inflClasses, analysisWss)));
             }
         }
         var allCategories = categories.Values.Select(category => new LexiconCategory(GlossOf(category.Name, analysisWss), GlossOf(category.Abbreviation, analysisWss))).ToList();
-        var lexicon = new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories };
+        var lexicon = new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, AnalysisWritingSystems = glossWss };
         if (!withForms) return lexicon;
         var allomorphForms = forms.Select(pair => (pair.Key, Text: Best(pair.Value.Form, vernacularWss)))
             .Where(pair => pair.Text is not null).ToDictionary(pair => pair.Key, pair => pair.Text!.Normalize(NormalizationForm.FormD), StringComparer.OrdinalIgnoreCase);
-        var known = entries.Select(entry => new LexiconEntry(entry.Guid, HeadWordOf(entry, forms, affixMarks, vernacularWss),
+        var known = entries.Select(entry => new LexiconEntry(entry.Guid, headwords[entry.Guid],
             FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))],
             [.. entry.Senses.Select(id => (id, senses.GetValueOrDefault(id)?.Msa))],
             [.. (entry.Lexeme is null ? [] : new[] { entry.Lexeme }).Concat(entry.Alternates)])).ToList();
-        return new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)), AllomorphForms = allomorphForms };
+        return new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)), AllomorphForms = allomorphForms, AnalysisWritingSystems = glossWss };
     }
 
     // LibLCM hands back text in NFD, and the file holds NFC.
@@ -291,6 +320,13 @@ internal sealed class FwdataLexicon
             if (found.Text is not null) { text = found.Text; break; }
         }
         return string.IsNullOrWhiteSpace(text) || text == "***" ? null : text.Normalize(NormalizationForm.FormD);
+    }
+
+    // The gloss in one writing system only; blank and *** are none, and no other writing system stands in.
+    private static string? GlossIn(List<(string Ws, string Text)> alternatives, string ws)
+    {
+        var found = alternatives.FirstOrDefault(alternative => alternative.Ws == ws && alternative.Text.Length > 0);
+        return string.IsNullOrWhiteSpace(found.Text) || found.Text == "***" ? null : found.Text.Normalize(NormalizationForm.FormD);
     }
 
     // A category's names and abbreviations, then those of each owner above it.

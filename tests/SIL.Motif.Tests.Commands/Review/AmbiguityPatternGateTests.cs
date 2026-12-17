@@ -250,7 +250,7 @@ public sealed class AmbiguityPatternGateTests
         var matcher = GuidePatternMatcher.Of([pattern]);
         WordReading Read(ReadingSignature signature) => new([.. signature.Morphemes.Select(morpheme => new SIL.Motif.Contract.Query.Readings.ReadingMorph(
             morpheme.AllomorphId ?? "", morpheme.MsaId ?? "", "", 0, 0, Entry: morpheme.EntryId,
-            Kind: morpheme.IsStem ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : SIL.Motif.Contract.Query.Readings.MorphKinds.Inflectional))]);
+            Kind: (morpheme.IsStem ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : SIL.Motif.Contract.Query.Readings.MorphKinds.Inflectional)))]);
 
         Assert.Single(matcher.Cover([Read(Variant(10, 0)), Read(Variant(20, 0))]));
         Assert.Empty(matcher.Cover([Read(Variant(10, 0)), Read(Variant(10, 1)), Read(Variant(20, 0))]));

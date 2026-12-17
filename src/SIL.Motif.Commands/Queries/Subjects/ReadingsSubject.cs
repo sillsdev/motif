@@ -106,7 +106,7 @@ internal static class ReadingsSubject
     private static IReadOnlyList<string> PatternsOf(SIL.Motif.Host.Gdr.GuidePatternMatcher matcher, IReadOnlyList<SIL.Motif.Contract.HandAnalysis.ReadingSignature> readings) =>
         [.. matcher.Cover([.. readings.Select(reading => new SIL.Motif.Contract.Query.Readings.WordReading([.. reading.Morphemes.Select((morph, at) =>
             new SIL.Motif.Contract.Query.Readings.ReadingMorph(morph.AllomorphId ?? "", morph.MsaId ?? "", "", at, at + 1, morph.InflectionTypeId, morph.EntryId,
-                morph.IsStem ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : "affix"))]))])
+                (morph.IsStem ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : "affix")))]))])
             .Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)];
 
     private static CommandOutcome<JsonObject> Manifests(SubjectQueryRequest request, SubjectQuery query, SubjectOut output, QueryState source)

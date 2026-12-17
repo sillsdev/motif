@@ -450,7 +450,7 @@ public static class CorpusFormsQuery
 
     // Each reading as its morphs in surface order, ids in the 22-character form.
     private static IReadOnlyList<IReadOnlyList<ParseMorph>> ParsesOf(WordReadings word) =>
-        [.. word.Readings.Select(reading => (IReadOnlyList<ParseMorph>)[.. reading.Morphs.Select(morph => new ParseMorph(morph.Text, Canonical(morph.Entry), Canonical(morph.Msa)!, Canonical(morph.Form)!, Canonical(morph.Slot)))])];
+        [.. word.Readings.Select(reading => (IReadOnlyList<ParseMorph>)[.. reading.Morphs.Select(morph => new ParseMorph(morph.Text, Canonical(morph.EntryId), Canonical(morph.Msa)!, Canonical(morph.Form)!, Canonical(morph.Slot)))])];
 
     private static string? Canonical(string? id) => Guid.TryParse(id, out var guid) ? CanonicalId.FromGuid(guid).Value : id;
 

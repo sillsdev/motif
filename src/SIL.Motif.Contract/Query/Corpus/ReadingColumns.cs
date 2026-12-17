@@ -35,7 +35,7 @@ public static class ReadingColumns
 
     /// <summary>One morph of a sequence: its text, then <c>/</c> and its gloss when the project gives one; the head of its analysis id when no text was placed.</summary>
     public static string Label(ReadingMorph morph) =>
-        (morph.Text.Length > 0 ? morph.Text : morph.Msa.Length >= 8 ? morph.Msa[..8] : morph.Msa) + (morph.Gloss is { Length: > 0 } ? "/" + morph.Gloss : "");
+        (morph.Text.Length > 0 ? morph.Text : morph.Msa.Length >= 8 ? morph.Msa[..8] : morph.Msa) + (morph.Lexicon is { GlossLabel: { Length: > 0 } label } ? "/" + label : "");
 
     /// <summary>The values of <paramref name="column"/> for a word; empty when the word has none.</summary>
     public static IReadOnlyList<string> Values(WordReadings? word, string column, Func<WordReading, bool>? keepReading = null)

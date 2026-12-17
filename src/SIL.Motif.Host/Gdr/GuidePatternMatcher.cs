@@ -105,10 +105,10 @@ public sealed class GuidePatternMatcher
     // Null when two readings leave one alternative (they differ below identity): no pattern covers the word.
     private static List<List<ReadingMorph>>? Alternatives(IReadOnlyList<WordReading> readings)
     {
-        static string Identity(ReadingMorph morph) => morph.Kind is null or MorphKinds.Stem ? (morph.Entry ?? morph.Form) + "/" + morph.Msa : morph.Msa;
+        static string Identity(ReadingMorph morph) => morph.KindId is null or MorphKinds.Stem ? (morph.EntryId ?? morph.Form) + "/" + morph.Msa : morph.Msa;
         static List<(string Id, int Place)> Placed(WordReading reading)
         {
-            var stem = Math.Max(0, reading.Morphs.ToList().FindIndex(morph => morph.Kind == MorphKinds.Stem));
+            var stem = Math.Max(0, reading.Morphs.ToList().FindIndex(morph => morph.KindId == MorphKinds.Stem));
             return [.. reading.Morphs.Select((morph, at) => (Identity(morph), at - stem))];
         }
         var placed = readings.Select(Placed).ToList();

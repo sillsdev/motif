@@ -78,9 +78,9 @@ public static class ReadingCause
         {
             if (x.Start < 0 || x.Start != y.Start || x.End != y.End || x.Text.Length == 0 || !string.Equals(x.Text, y.Text, StringComparison.Ordinal)) return null;
             if (x.Key == y.Key) continue;
-            if (x.Kind is null || y.Kind is null) unknown = true;
-            else if (x.Kind == MorphKinds.Stem && y.Kind == MorphKinds.Stem) stems++;
-            else if (x.Kind != MorphKinds.Stem && y.Kind != MorphKinds.Stem) affixes++;
+            if (x.KindId is null || y.KindId is null) unknown = true;
+            else if (x.KindId == MorphKinds.Stem && y.KindId == MorphKinds.Stem) stems++;
+            else if (x.KindId != MorphKinds.Stem && y.KindId != MorphKinds.Stem) affixes++;
             else unknown = true;
         }
         return unknown || stems > 0 && affixes > 0 ? Mixed : stems > 0 ? Stems : Affixes;
@@ -94,7 +94,7 @@ public static class ReadingCause
         var one = left[0];
         if (one.Start < 0 || right.Any(morph => morph.Start < 0)) return false;
         if (one.Start != right.Min(morph => morph.Start) || one.End != right.Max(morph => morph.End)) return false;
-        return one.Kind == MorphKinds.Stem;
+        return one.KindId == MorphKinds.Stem;
     }
 
     /// <summary>The derivational affixes of the two readings, by form and analysis, are not the same list; unplaced (null) affixes count.</summary>
@@ -102,7 +102,7 @@ public static class ReadingCause
         !Derivational(a).SequenceEqual(Derivational(b), StringComparer.Ordinal);
 
     private static IEnumerable<string> Derivational(WordReading reading) =>
-        reading.Morphs.Where(morph => morph.Kind == MorphKinds.Derivational).Select(morph => morph.Form + "/" + morph.Msa).Order(StringComparer.Ordinal);
+        reading.Morphs.Where(morph => morph.KindId == MorphKinds.Derivational).Select(morph => morph.Form + "/" + morph.Msa).Order(StringComparer.Ordinal);
 
     /// <summary>The same number of morphs, cut at different places.</summary>
     internal static bool IsBoundaryShift(WordReading a, WordReading b)
@@ -128,7 +128,7 @@ public static class ReadingCause
 
     /// <summary>The identity a morph is compared by across readings: the analysis for an affix, the entry and analysis for a stem.</summary>
     internal static string Identity(ReadingMorph morph) =>
-        morph.Kind is null or MorphKinds.Stem ? (morph.Entry ?? morph.Form) + "/" + morph.Msa : morph.Msa;
+        morph.KindId is null or MorphKinds.Stem ? (morph.EntryId ?? morph.Form) + "/" + morph.Msa : morph.Msa;
 
     private static bool SameIdentityAt(ReadingMorph x, ReadingMorph y) => x.Start == y.Start && x.End == y.End && Identity(x) == Identity(y);
 
@@ -158,7 +158,7 @@ public static class ReadingCause
         {
             if (x.Key == y.Key) { if (x.Start != y.Start || x.End != y.End) return false; continue; }
             if (x.Msa == y.Msa || x.Text.Length == 0 || x.Start < 0 || x.Start != y.Start || !string.Equals(x.Text, y.Text, StringComparison.Ordinal)) return false;
-            if (x.Kind != MorphKinds.Inflectional || y.Kind != MorphKinds.Inflectional) return false;
+            if (x.KindId != MorphKinds.Inflectional || y.KindId != MorphKinds.Inflectional) return false;
         }
         return true;
     }
@@ -175,10 +175,10 @@ public static class ReadingCause
         var single = left[0];
         if (single.Start < 0 || right.Any(morph => morph.Start < 0)) return false;
         if (single.Start != right.Min(morph => morph.Start) || single.End != right.Max(morph => morph.End)) return false;
-        var classified = single.Kind is not null && right.All(morph => morph.Kind is not null);
+        var classified = single.KindId is not null && right.All(morph => morph.KindId is not null);
         if (!classified) return true;
-        return single.Kind == MorphKinds.Stem && right.Count(morph => morph.Kind == MorphKinds.Stem) >= 1 &&
-            right.All(morph => morph.Kind is MorphKinds.Stem or MorphKinds.Derivational) && right.Any(morph => morph.Kind == MorphKinds.Derivational);
+        return single.KindId == MorphKinds.Stem && right.Count(morph => morph.KindId == MorphKinds.Stem) >= 1 &&
+            right.All(morph => morph.KindId is MorphKinds.Stem or MorphKinds.Derivational) && right.Any(morph => morph.KindId == MorphKinds.Derivational);
     }
 
     private static (List<ReadingMorph> A, List<ReadingMorph> B) Middle(WordReading a, WordReading b)

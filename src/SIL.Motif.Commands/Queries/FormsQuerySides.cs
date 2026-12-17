@@ -151,7 +151,7 @@ internal static class FormsQuerySides
             : [.. word.Readings.Where(reading => !reading.Morphs.Any(morph => retire.Any(target => target.Matches(morph))))];
         var state = kept.Count == 0 && word.Readings.Count > 0 ? ReadingStates.None : word.State;
         var readings = kept.Select(reading => new QueryReading(BaselineSet.SignatureText(new WordReadings(word.State, [reading])),
-            [.. reading.Morphs.Select(morph => new QueryMorph(morph.Text, morph.Gloss ?? "", morph.Kind ?? "", morph.Entry ?? ""))])).ToList();
+            [.. reading.Morphs.Select(morph => new QueryMorph(morph.Text, morph.Lexicon?.Gloss ?? "", morph.KindId ?? "", morph.EntryId ?? ""))])).ToList();
         return new QueryWordParse(state, row.Tokens, BaselineSet.SignatureText(new WordReadings(state, kept)), readings);
     }
 

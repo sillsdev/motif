@@ -122,7 +122,7 @@ public static class BaselineSet
 
     // The entry when both morphs name one; with no entry known, the same form stands in for it.
     private static bool SameEntry((ReadingMorph First, ReadingMorph Second) pair) =>
-        pair.First.Entry is { } left && pair.Second.Entry is { } right ? left == right : pair.First.Form == pair.Second.Form;
+        pair.First.EntryId is { } left && pair.Second.EntryId is { } right ? left == right : pair.First.Form == pair.Second.Form;
 
     // The readings of one side with no copy on the other by morphology.
     private static List<WordReading> Unmatched(WordReadings side, WordReadings other)

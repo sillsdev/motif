@@ -71,10 +71,10 @@ internal static class WhyNotExpectation
 
     /// <summary>Maps every choice of every candidate to the entry and analysis guids the parser takes, or the refusal for the first that cannot be.</summary>
     internal static (IReadOnlyList<WhyNotCandidate>? Candidates, Refusal? Refusal) Resolve(
-        IReadOnlyList<ExpectedSequence> sequences, LexiconForms forms, IEnumerable<LexiconAnalysis> analyses)
+        IReadOnlyList<ExpectedSequence> sequences, LexiconForms forms, IEnumerable<LexiconAnalysis> analyses, string? glossWritingSystem)
     {
         var glosses = analyses.GroupBy(row => row.Msa, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First().Gloss, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(group => group.Key, group => group.First().FirstGlossIn(glossWritingSystem), StringComparer.OrdinalIgnoreCase);
         var resolved = new List<WhyNotCandidate>();
         foreach (var sequence in sequences)
         {

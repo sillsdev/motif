@@ -471,8 +471,67 @@ public sealed class MorphSeqQueryTests : IDisposable
         return path;
     }
 
+    // A project whose stem analysis has these senses, read as English then French.
+    private string ProjectWithSenses(string name, params (string Ws, string Text)[][] stemSenses)
+    {
+        var path = Path.Combine(_folder, name);
+        var senses = string.Concat(stemSenses.Select((gloss, at) =>
+            $"<rt class=\"LexSense\" guid=\"s{at}\"><MorphoSyntaxAnalysis><objsur guid=\"{Root}\" t=\"r\"/></MorphoSyntaxAnalysis><Gloss>" +
+            string.Concat(gloss.Select(alternative => $"<AUni ws=\"{alternative.Ws}\">{alternative.Text}</AUni>")) + "</Gloss></rt>"));
+        File.WriteAllText(path, "<languageproject version=\"7000072\"><rt class=\"LangProject\" guid=\"p\"><CurAnalysisWss><Uni>en fr</Uni></CurAnalysisWss></rt>" +
+            $"<rt class=\"LexEntry\" guid=\"{Entries[0]}\"><MorphoSyntaxAnalyses><objsur guid=\"{Root}\" t=\"o\"/></MorphoSyntaxAnalyses><Senses>" +
+            string.Concat(stemSenses.Select((_, at) => $"<objsur guid=\"s{at}\" t=\"o\"/>")) + "</Senses></rt>" +
+            $"<rt class=\"MoStemMsa\" guid=\"{Root}\"/>" + senses + "</languageproject>");
+        return path;
+    }
+
+    private string StemLabel(string project)
+    {
+        var outcome = RunReading(new CorpusFormsRequest(Corpus(), null, GrammarPath: project, ProjectPath: project) { WithMorphSeq = true });
+        return Assert.Single(Assert.Single(outcome.Value!.Rows, row => row.Form == "plain").MorphSeq!);
+    }
+
     private CommandOutcome<CorpusFormsResponse> RunReading(CorpusFormsRequest request) => CorpusQueryCommand.Forms(request with { Where = "readings > 0" }, null, default,
         new Recorded(Recording(false), false), Path.Combine(_folder, "cache-lexicon"), read: new CatalogRead());
+
+    [Fact]
+    public void AGlossInAnotherWritingSystemIsNeverBorrowed()
+    {
+        var project = ProjectWithSenses("fr-only.fwdata", [("fr", "livre")]);
+        var lexicon = Assert.IsType<MorphLexicon>(MorphCatalog.FromFwdata(project, withForms: false).Of(Root));
+        var sense = Assert.Single(lexicon.Senses!);
+        Assert.Null(sense.GlossIn("en"));
+        Assert.Equal("livre", sense.GlossIn("fr"));
+        Assert.Null(lexicon.Gloss);
+        Assert.DoesNotContain("/", StemLabel(project).Split(" + ")[0]);
+    }
+
+    [Fact]
+    public void EverySenseOfAnAnalysisIsListedInFieldWorksOrderAndTheLabelMarksTheOthers()
+    {
+        var project = ProjectWithSenses("two.fwdata", [("en", "first")], [("en", "second")]);
+        var lexicon = Assert.IsType<MorphLexicon>(MorphCatalog.FromFwdata(project, withForms: false).Of(Root));
+        Assert.Equal(["first", "second"], lexicon.Senses!.Select(sense => sense.GlossIn("en")));
+        Assert.StartsWith("plai/first(+1)", StemLabel(project));
+    }
+
+    [Fact]
+    public void AnAnalysisWithNoSenseHasAnEmptyListNotAGuessedGloss()
+    {
+        var project = ProjectWithSenses("none.fwdata");
+        var lexicon = Assert.IsType<MorphLexicon>(MorphCatalog.FromFwdata(project, withForms: false).Of(Root));
+        Assert.True(lexicon.Found);
+        Assert.Empty(lexicon.Senses!);
+        Assert.Equal("plai", StemLabel(project).Split(" + ")[0]);
+    }
+
+    [Fact]
+    public void AnAnalysisTheLexiconDoesNotHoldIsNotFoundNotUnloaded()
+    {
+        var catalog = MorphCatalog.FromFwdata(ProjectWithSenses("one.fwdata", [("en", "x")]), withForms: false);
+        Assert.False(catalog.Lexicon("not-an-analysis").Found);
+        Assert.Null(catalog.Of("not-an-analysis"));
+    }
 
     [Fact]
     public void AMorphSeqColumnAloneNamesTheGlossesOfTheLexiconAtTheGrammarsState()

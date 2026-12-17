@@ -12,7 +12,7 @@ public sealed class ReadingCausesTests
 
     // One morph: id suffix doubles as form and analysis id; spans are by text and start.
     private static ReadingMorph M(string id, string text, int start, string? kind = null, string? msa = null) =>
-        new("f" + id, msa ?? "m" + id, text, start, start < 0 ? -1 : start + text.Length, Kind: kind);
+        new("f" + id, msa ?? "m" + id, text, start, start < 0 ? -1 : start + text.Length, Kind: (kind));
 
     private static WordReading R(params ReadingMorph[] morphs) => new(morphs);
 
