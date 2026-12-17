@@ -38,13 +38,16 @@ public static class TestChildren
         };
     }
 
-    /// <summary>Starts a child that outlives the call; stop it with <see cref="TestChild.Stop"/> or by disposing it.</summary>
-    public static TestChild Start(ProcessStartInfo start) => StartResident(start);
+    /// <summary>
+    /// Starts a child that outlives the call; stop it with <see cref="TestChild.Stop"/> or by disposing it.
+    /// The child reads an empty standard input unless <paramref name="keepInput"/> is set, which leaves <see cref="TestChild.Input"/> open for the test to write.
+    /// </summary>
+    public static TestChild Start(ProcessStartInfo start, bool keepInput = false) => StartResident(start, keepInput);
 
-    internal static TestChild StartResident(ProcessStartInfo start)
+    internal static TestChild StartResident(ProcessStartInfo start, bool keepInput = false)
     {
         var job = PanGlossContainment.CreateJob(memoryLimitBytes: null);
-        try { return new TestChild(job, new ChildProcesses(job).Start(Describe(start))); }
+        try { return new TestChild(job, new ChildProcesses(job).Start(Describe(start)), keepInput); }
         catch
         {
             job.Dispose();
@@ -161,16 +164,24 @@ public sealed class TestChild : IDisposable
     private readonly ResidentChild _child;
     private readonly Task<string> _output;
     private readonly Task<string> _error;
+    private readonly bool _keepInput;
 
-    internal TestChild(PanGlossContainmentJob job, ResidentChild child)
+    internal TestChild(PanGlossContainmentJob job, ResidentChild child, bool keepInput)
     {
         _job = job;
         _child = child;
         // A tool or test host reads an empty standard input of its own, never the caller's.
-        child.Input.Dispose();
+        if (!keepInput) child.Input.Dispose();
+        _keepInput = keepInput;
         _output = new StreamReader(child.Output, Encoding.UTF8).ReadToEndAsync();
         _error = child.ReadStandardErrorAsync();
     }
+
+    /// <summary>The child's operating-system process id, for a test that checks which process another one handed work to.</summary>
+    public int Id => _child.Id;
+
+    /// <summary>The child's standard input, open only when the child was started with keepInput.</summary>
+    public Stream Input => _keepInput ? _child.Input : throw new InvalidOperationException("The child was started without keepInput, so its standard input is closed.");
 
     public bool HasExited => _child.HasExited;
 
