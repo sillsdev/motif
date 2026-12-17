@@ -329,7 +329,7 @@ public sealed class WordsParityTests
         var outcome = WordsSubject.Run(request, null, default, _ => throw new InvalidOperationException("the engine must not run"));
         Assert.False(outcome.Succeeded);
         Assert.Contains(named + " is retired", outcome.Refusal!.Message, StringComparison.Ordinal);
-        Assert.Contains("+parses", outcome.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("+parse", outcome.Refusal!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

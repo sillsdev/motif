@@ -35,13 +35,13 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
         : SIL.Motif.Contract.Ids.CanonicalId.TryParse(id, out var canonical) ? canonical.ToGuid().ToString("D") : id.ToLowerInvariant();
 
     /// <summary>Counts per allomorph id from each word's tokens and the morph lists of its readings; a word with no readings counts nowhere.</summary>
-    public static Dictionary<string, AllomorphCount> Count(IEnumerable<(long Tokens, IReadOnlyList<IReadOnlyList<ParseMorph>> Readings)> words)
+    public static Dictionary<string, AllomorphCount> Count(IEnumerable<(long Tokens, IReadOnlyList<SIL.Motif.Contract.Query.Readings.WordReading> Readings)> words)
     {
         var counts = new Dictionary<string, AllomorphCount>(StringComparer.Ordinal);
         foreach (var (tokens, readings) in words)
         {
             if (readings.Count == 0) continue;
-            var sets = readings.Select(reading => reading.Select(morph => Key(morph.Form)).ToHashSet(StringComparer.Ordinal)).ToList();
+            var sets = readings.Select(reading => reading.Morphs.Select(morph => Key(morph.Form)).ToHashSet(StringComparer.Ordinal)).ToList();
             foreach (var form in sets.SelectMany(set => set).Distinct(StringComparer.Ordinal))
             {
                 var only = sets.All(set => set.Contains(form));
@@ -80,18 +80,18 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
                 examplesHeader = read.Value.ExamplesHeader;
             }
             var request = new CorpusFormsRequest(corpusPath, Limit: int.MaxValue, ProjectPath: projectPath, Sum: "tokens", At: state)
-            { ReadParse = true, WithParses = true };
+            { ReadParse = true, WithParse = true };
             var outcome = engine is null ? CorpusQueryCommand.Forms(request, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null) : engine(request);
             if (!outcome.Succeeded) return CommandOutcome<AllomorphAttestation>.Refused(outcome.Refusal!);
             var response = outcome.Value!;
-            var counts = Count(response.Rows.Where(row => row.Parses is not null).Select(row => (row.Tokens, row.Parses!)));
-            var header = new JsonObject { ["in"] = label, ["at"] = state, ["words"] = response.Rows.Count, ["parsed"] = response.Rows.Count(row => row.Parses is not null) };
+            var counts = Count(response.Rows.Where(row => row.Parse is { State: not RowParse.Absent }).Select(row => (row.Tokens, row.Parse!.Readings)));
+            var header = new JsonObject { ["in"] = label, ["at"] = state, ["words"] = response.Rows.Count, ["parsed"] = response.Rows.Count(row => row.Parse is { State: not RowParse.Absent }) };
             if (textSet is not null) header["texts"] = textSet.Header();
             if (examplesHeader is not null) header["examples"] = examplesHeader;
             var limitations = new JsonArray();
             if (response.ReadingsInfo is { Complete: false } info)
                 limitations.Add(info.Note ?? "The parse is incomplete: some words were capped, timed out or got no answer, so counts may be low.");
-            if (response.Rows.Any(row => row.Parses is null))
+            if (response.Rows.Any(row => row.Parse is { State: RowParse.Absent }))
                 limitations.Add("Some words are not in the parse index, so they count nowhere.");
             if (limitations.Count > 0) header["limitations"] = limitations;
             return CommandOutcome<AllomorphAttestation>.Success(new AllomorphAttestation(counts, header));

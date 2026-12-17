@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Tests.TestFixtures;
@@ -15,10 +16,10 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
 {
     private readonly string _file = pristine.CopyProjectFile();
 
-    private static ParseMorph Morph(string form) => new(form, null, "m", form);
+    private static ReadingMorph Morph(string form) => new(form, "m", form, MorphPlace.NotRecorded);
 
-    private static IReadOnlyList<IReadOnlyList<ParseMorph>> Readings(params string[][] readings) =>
-        [.. readings.Select(reading => (IReadOnlyList<ParseMorph>)[.. reading.Select(Morph)])];
+    private static IReadOnlyList<WordReading> Readings(params string[][] readings) =>
+        [.. readings.Select(reading => new WordReading([.. reading.Select(Morph)]))];
 
     private string FirstFormId => CanonicalId.FromGuid(pristine.Seed.FirstLexemeFormId).Value;
 

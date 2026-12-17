@@ -58,7 +58,9 @@ public sealed class CorpusFormsSwitchTests
         var outcome = WordsSubject.Run(request, new SubjectOut(newPath, "jsonl", false), default, Engine(fixture));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var before = Lines(oldPath);
-        var after = Lines(newPath);
+        var written = Lines(newPath);
+        Assert.Equal("header", (string)written[0]["type"]!);
+        var after = written.Skip(1).Select(row => { Assert.Equal("row", (string)row["type"]!); row.Remove("type"); return row; }).ToList();
         Assert.Equal(before.Count, after.Count);
         for (var i = 0; i < before.Count; i++)
             Assert.Equal(Renamed(before[i]).ToJsonString(), after[i].ToJsonString());

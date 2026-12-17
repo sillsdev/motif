@@ -28,6 +28,42 @@ internal sealed class MorphCatalog
     /// <summary>The analysis writing system whose gloss a one-line view shows (the project's first); null when the project has none.</summary>
     public string? GlossWritingSystem { get; }
 
+    /// <summary>The project's analysis writing systems, the one a gloss is shown in by default first; empty for a catalog a test built.</summary>
+    public IReadOnlyList<string> AnalysisWritingSystems { get; private init; } = [];
+
+    /// <summary>The project's default vernacular writing system, which <see cref="ListedForm"/> reads; null when it has none or the catalog was built by a test.</summary>
+    public string? VernacularWritingSystem { get; private init; }
+
+    /// <summary>The lexicon file that was read; null for a catalog a test built.</summary>
+    public string? File { get; private init; }
+
+    /// <summary>True when the file is the grammar state the parses came from; false when it is the project named, which may have moved on since that state.</summary>
+    public bool FromParseState { get; private init; }
+
+    private IReadOnlyDictionary<string, string?> _listedForms = new Dictionary<string, string?>();
+
+    /// <summary>An allomorph's form exactly as the project writes it in its default vernacular writing system; null when it is blank or the lexicon has no such allomorph.</summary>
+    public string? ListedForm(string allomorph) => _listedForms.GetValueOrDefault(allomorph);
+
+    /// <summary>The same lexicon with the listed forms a test supplies, by allomorph id.</summary>
+    internal MorphCatalog WithListedForms(IReadOnlyDictionary<string, string?> listedForms)
+    {
+        var copy = GlossingIn(GlossWritingSystem ?? TestWritingSystem);
+        copy._listedForms = listedForms;
+        return copy;
+    }
+
+    /// <summary>The same lexicon with a one-line view that reads glosses in <paramref name="writingSystem"/>.</summary>
+    public MorphCatalog GlossingIn(string writingSystem)
+    {
+        var byMsa = _byMsa.ToDictionary(pair => pair.Key, pair => pair.Value with { GlossWritingSystem = writingSystem }, StringComparer.OrdinalIgnoreCase);
+        return new MorphCatalog(byMsa, _entries, writingSystem, Forms)
+        {
+            _allomorphs = _allomorphs, _categories = _categories, _listedForms = _listedForms, AnalysisWritingSystems = AnalysisWritingSystems,
+            VernacularWritingSystem = VernacularWritingSystem, File = File, FromParseState = FromParseState,
+        };
+    }
+
     /// <summary>Whether the project has an allomorph with this id, whether or not any parse carries it.</summary>
     public bool HasAllomorph(string id) => _allomorphs.Contains(id);
 
@@ -118,7 +154,7 @@ internal sealed class MorphCatalog
     public MorphLexicon? Of(string msa) => _byMsa.GetValueOrDefault(msa);
 
     /// <summary>Whether any analysis of the project carries this class token as its gloss or class.</summary>
-    public bool Names(MorphItem item) => _byMsa.Any(pair => item.Matcher()(new ReadingMorph("", pair.Key, "", null, ReadingMorph.NoPlace, Lexicon: pair.Value)));
+    public bool Names(MorphItem item) => _byMsa.Any(pair => item.Matcher()(new ReadingMorph("", pair.Key, "", MorphPlace.NotRecorded, Lexicon: pair.Value)));
 
     /// <summary>Whether the project has an entry with this id.</summary>
     public bool HasEntry(string entry) => _entries.Contains(entry);
@@ -159,11 +195,15 @@ internal sealed class MorphCatalog
     }
 
     /// <summary>Reads the catalog by streaming the project file, with no LibLCM load; <paramref name="withForms"/> also reads the forms of the entries.</summary>
-    internal static MorphCatalog FromFwdata(string path, bool withForms)
+    internal static MorphCatalog FromFwdata(string path, bool withForms, bool fromParseState = false)
     {
         var lexicon = FwdataLexicon.Read(path, withForms);
         var catalog = From(lexicon.Analyses, lexicon.AnalysisWritingSystems.FirstOrDefault());
-        return new MorphCatalog(catalog._byMsa, catalog._entries, catalog.GlossWritingSystem, lexicon.Forms) { _allomorphs = lexicon.Allomorphs, _categories = [.. lexicon.Categories] };
+        return new MorphCatalog(catalog._byMsa, catalog._entries, catalog.GlossWritingSystem, lexicon.Forms)
+        {
+            _allomorphs = lexicon.Allomorphs, _categories = [.. lexicon.Categories], _listedForms = lexicon.ListedForms, AnalysisWritingSystems = lexicon.AnalysisWritingSystems,
+            VernacularWritingSystem = lexicon.VernacularWritingSystem, File = path, FromParseState = fromParseState,
+        };
     }
 
     internal static string KindOf(string className) => className switch
@@ -179,8 +219,10 @@ internal sealed class MorphCatalog
     /// so morphs are named by the state that parsed them), else the project named.
     /// </summary>
     internal static string? LexiconPath(string? projectPath, string? grammarPath) =>
-        grammarPath is { } grammar && grammar.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase) ? grammar
+        IsParseState(grammarPath) ? grammarPath
         : !string.IsNullOrWhiteSpace(projectPath) ? projectPath : null;
+
+    private static bool IsParseState(string? grammarPath) => grammarPath?.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase) == true;
 
     /// <summary>
     /// Reads the catalog of the grammar's project file, else of the project named, by streaming the file.
@@ -193,7 +235,7 @@ internal sealed class MorphCatalog
         if (path is null) return null;
         try
         {
-            return FromFwdata(path, withForms);
+            return FromFwdata(path, withForms, IsParseState(grammarPath));
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or QueryRefusalException))
         {
@@ -323,8 +365,9 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             spans = [.. runs.Select(run => new MorphSpan(run.Start, run.Start + run.Text.Length))];
             reason = null;
         }
-        return new ReadingMorph(morph.Form, morph.Msa, spans is null ? "" : string.Concat(morph.Runs!.Select(run => run.Text)), spans, reason, morph.InflType,
-            morph.Entry, null, catalog?.Lexicon(morph.Msa), morph.Signature, morph.Slot);
+        return new ReadingMorph(morph.Form, morph.Msa, spans is null ? "" : string.Concat(morph.Runs!.Select(run => run.Text)),
+            spans is null ? new MorphPlace.Unplaced(reason!) : new MorphPlace.Placed(spans), morph.InflType,
+            morph.Entry, null, catalog?.Lexicon(morph.Msa), morph.Signature, morph.Slot, catalog?.ListedForm(morph.Form));
     }
 
     /// <summary>What the parse covers, and whether its counts can be trusted.</summary>
@@ -403,7 +446,7 @@ internal static class RootClassAmbiguity
 internal static class ReadingsIdRefusals
 {
     public static QueryRefusalException MorphsNeedProject(string? failure) => new(new Refusal(RefusalCodes.QueryReadingsNeedsProject, FailureReason.InvalidArgument,
-        "Morph glosses, entries and classes (cause, morph-seq, ambiguity, +parses) come only from the project's lexicon; PanGloss's batch gives ids, so an answer without it would have no glosses. " +
+        "Morph glosses, entries and classes (cause, morph-seq, ambiguity, +parse) come only from the project's lexicon; PanGloss's batch gives ids, so an answer without it would have no glosses. " +
         "Pass --project <fwdata> (or a .fwdata as --at file:<path>)." + (failure is null ? "" : " " + failure),
         new Dictionary<string, string>(StringComparer.Ordinal) { ["flag"] = "--project" }));
 

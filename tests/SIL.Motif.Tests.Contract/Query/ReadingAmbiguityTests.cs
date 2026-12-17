@@ -8,7 +8,7 @@ namespace SIL.Motif.Tests.Contract.Query;
 public sealed class ReadingAmbiguityTests
 {
     private static ReadingMorph M(string msa, string text, int start, string kind, string? gloss, string? entry = null, string? form = null) =>
-        new(form ?? "f" + msa, msa, text, [new MorphSpan(start, start + text.Length)], null, Entry: entry,
+        new(form ?? "f" + msa, msa, text, new MorphPlace.Placed([new MorphSpan(start, start + text.Length)]), Entry: entry,
             Lexicon: new MorphLexicon(true, Kind: kind, Senses: gloss is null ? [] : [new LexiconSense(msa + "-s", new Dictionary<string, string?> { ["en"] = gloss })], GlossWritingSystem: "en"));
 
     private static WordReading R(params ReadingMorph[] morphs) => new(morphs);

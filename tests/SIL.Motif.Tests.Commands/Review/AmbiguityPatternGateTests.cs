@@ -249,7 +249,7 @@ public sealed class AmbiguityPatternGateTests
         var pattern = Pattern(7, forms: [[10], [20]]);
         var matcher = GuidePatternMatcher.Of([pattern]);
         WordReading Read(ReadingSignature signature) => new([.. signature.Morphemes.Select(morpheme => new SIL.Motif.Contract.Query.Readings.ReadingMorph(
-            morpheme.AllomorphId ?? "", morpheme.MsaId ?? "", "", [new SIL.Motif.Contract.Query.Readings.MorphSpan(0, 0)], null, Entry: morpheme.EntryId,
+            morpheme.AllomorphId ?? "", morpheme.MsaId ?? "", "", SIL.Motif.Contract.Query.Readings.MorphPlace.NotRecorded, Entry: morpheme.EntryId,
             Kind: (morpheme.IsStem ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : SIL.Motif.Contract.Query.Readings.MorphKinds.Inflectional)))]);
 
         Assert.Single(matcher.Cover([Read(Variant(10, 0)), Read(Variant(20, 0))]));

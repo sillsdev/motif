@@ -68,6 +68,21 @@ public static class CorpusQueryCommand
             allowIndexBuild, null, read, structural, validateOnly: true);
     }
 
+    /// <summary>Picks the glossing writing systems for +parse: those named, else the first of the project.</summary>
+    internal static IReadOnlyList<string> ChooseGlossWritingSystems(IReadOnlyList<string>? named, MorphCatalog loaded)
+    {
+        var known = loaded.AnalysisWritingSystems.Count > 0 ? loaded.AnalysisWritingSystems : loaded.GlossWritingSystem is { } only ? [only] : [];
+        var example = ReadSubjects.Words.Example + " --project <fwdata> --at baseline --select form,+parse";
+        if (named is { Count: > 0 } && known.Count == 0)
+            throw new QueryRefusalException(SubjectEngine.RefusalFor(ReadSubjects.Words,
+                $"{named[0]} cannot be used: the project names no analysis writing system. Add one in FieldWorks, or drop @<ws> from +parse to read the senses without glosses.", "select", known, example));
+        IReadOnlyList<string> chosen = named is { Count: > 0 } ? named : [.. known.Take(1)];
+        if (chosen.FirstOrDefault(ws => !known.Contains(ws)) is { } missing)
+            throw new QueryRefusalException(SubjectEngine.RefusalFor(ReadSubjects.Words,
+                $"{missing} is not an analysis writing system of the project; +parse@<ws> names one of: {string.Join(", ", known)}.", "select", known, example + "@" + known[0]));
+        return chosen;
+    }
+
     private static CommandOutcome<CorpusFormsResponse> FormsAt(CorpusFormsRequest request, string? parserPath,
         CancellationToken cancellationToken,
         IRealizesIndexBuilder? indexBuilder, string? cacheRoot, Action<string>? notice, MorphCatalog? catalog,
@@ -306,13 +321,14 @@ public static class CorpusQueryCommand
         IReadingIdentity? targetIdentity = null;
         WordsExportBody? exportBody = null;
         ExportHeader? vsExport = null;
+        ParseInfo? parseInfo = null;
         SignatureForms.TryParse(request.Signature, out var signatureForm);
         if (usesReadings)
         {
             try
             {
                 var needsEntries = OnlyViaLowering.Find(where).Select(via => new ReadingTarget(via.Kind, via.Id)).Concat(retire).Where(target => target.Kind == "entry").ToList();
-                var namesMorphs = readingColumns.Count > 0 || request.WithParses;
+                var namesMorphs = readingColumns.Count > 0 || request.WithParse;
                 var needsClasses = namesMorphs || wantsDraft || approvedWords is not null || retire.Count > 0 || OnlyViaLowering.Find(where).Count > 0 || seqItems.Any(item => item.NeedsProject);
                 string? catalogFailure = null;
                 var loaded = catalog;
@@ -335,6 +351,13 @@ public static class CorpusQueryCommand
                     foreach (var item in seqItems.Where(item => item.Kind == MorphItem.RootClassKind))
                         if (loaded.AmbiguousCategories(item.Value) is { Count: > 0 } both) throw RootClassAmbiguity.Of(item, both);
                 if (namesMorphs && loaded is null) throw ReadingsIdRefusals.MorphsNeedProject(catalogFailure);
+                if (request.WithParse && loaded is not null)
+                {
+                    var chosen = ChooseGlossWritingSystems(request.GlossWritingSystems, loaded);
+                    // A one-line view such as morph-seq shows the first writing system asked for.
+                    if (chosen.Count > 0) loaded = loaded.GlossingIn(chosen[0]);
+                    parseInfo = new ParseInfo(chosen, loaded.VernacularWritingSystem, loaded.File, loaded.FromParseState);
+                }
                 if (needsEntries.Count > 0 && loaded is null) throw ReadingsRefusals.NeedsProject(needsEntries[0], catalogFailure);
                 var catalogUsed = loaded;
                 draftCatalog = loaded;
@@ -451,7 +474,7 @@ public static class CorpusQueryCommand
         {
             var lowered = OnlyViaLowering.Lower(realizes is null ? where : realizes.Lowered);
             if (seqPlan is not null) lowered = OnlyViaLowering.Lower(seqPlan.Lowered);
-            var selected = CorpusFormsQuery.Run(corpus, lowered, phon, readings, seqPlan?.Tests, twins, baseline, request.WithParses, request.WithCause, request.WithMorphSeq, request.WithAmbiguity);
+            var selected = CorpusFormsQuery.Run(corpus, lowered, phon, readings, seqPlan?.Tests, twins, baseline, request.WithParse, request.WithCause, request.WithMorphSeq, request.WithAmbiguity);
             // Rows are built as they are read, so these stay lazy and no list of every row exists.
             if (realizes is not null) selected = selected.Map(row => row with { Realizes = realizes.HitsFor(row.Form) });
             if (request.PatternOf is { } patternOf && readings is not null)
@@ -532,7 +555,7 @@ public static class CorpusQueryCommand
                 Pairing: pairingInfo,
                 Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, ResultPaging.Cursor(cut)) : null,
                 NextCursor: cutBy is { } next ? ResultPaging.Cursor(next) : null)
-                { RowsWritten = rowsWritten, ParseLimits = readings is null ? null : readLimits.Value, Export = exportBody, VsExport = vsExport });
+                { RowsWritten = rowsWritten, ParseLimits = readings is null ? null : readLimits.Value, Export = exportBody, VsExport = vsExport, ParseInfo = parseInfo });
         }
         catch (QueryRefusalException refused)
         {

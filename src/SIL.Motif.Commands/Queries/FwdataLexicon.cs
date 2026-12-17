@@ -86,6 +86,15 @@ internal sealed class FwdataLexicon
     /// <summary>The project's analysis writing systems, the current ones first; a gloss is read in each and never borrowed from another.</summary>
     public IReadOnlyList<string> AnalysisWritingSystems { get; private init; } = [];
 
+    /// <summary>The project's default vernacular writing system (the first current one); null when it has none.</summary>
+    public string? VernacularWritingSystem { get; private init; }
+
+    /// <summary>
+    /// Every allomorph of the project with its form exactly as the file holds it in <see cref="VernacularWritingSystem"/>: no other writing system stands in, nothing is normalized or
+    /// joined, and a blank form is null.
+    /// </summary>
+    public IReadOnlyDictionary<string, string?> ListedForms { get; private init; } = new Dictionary<string, string?>();
+
     /// <summary>The forms of the entries; null unless they were asked for.</summary>
     public LexiconForms? Forms { get; private init; }
 
@@ -299,7 +308,9 @@ internal sealed class FwdataLexicon
             }
         }
         var allCategories = categories.Values.Select(category => new LexiconCategory(GlossOf(category.Name, analysisWss), GlossOf(category.Abbreviation, analysisWss))).ToList();
-        var lexicon = new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, AnalysisWritingSystems = glossWss };
+        var defaultVernacular = vernacularWss.Count > 0 ? vernacularWss[0] : null;
+        var listedForms = forms.ToDictionary(pair => pair.Key, pair => ListedIn(pair.Value.Form, defaultVernacular), StringComparer.OrdinalIgnoreCase);
+        var lexicon = new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, AnalysisWritingSystems = glossWss, VernacularWritingSystem = defaultVernacular, ListedForms = listedForms };
         if (!withForms) return lexicon;
         var allomorphForms = forms.Select(pair => (pair.Key, Text: Best(pair.Value.Form, vernacularWss)))
             .Where(pair => pair.Text is not null).ToDictionary(pair => pair.Key, pair => pair.Text!.Normalize(NormalizationForm.FormD), StringComparer.OrdinalIgnoreCase);
@@ -307,7 +318,8 @@ internal sealed class FwdataLexicon
             FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))],
             [.. entry.Senses.Select(id => (id, senses.GetValueOrDefault(id)?.Msa))],
             [.. (entry.Lexeme is null ? [] : new[] { entry.Lexeme }).Concat(entry.Alternates)])).ToList();
-        return new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)), AllomorphForms = allomorphForms, AnalysisWritingSystems = glossWss };
+        return new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)), AllomorphForms = allomorphForms, AnalysisWritingSystems = glossWss,
+            VernacularWritingSystem = defaultVernacular, ListedForms = listedForms };
     }
 
     // LibLCM hands back text in NFD, and the file holds NFC.
@@ -320,6 +332,13 @@ internal sealed class FwdataLexicon
             if (found.Text is not null) { text = found.Text; break; }
         }
         return string.IsNullOrWhiteSpace(text) || text == "***" ? null : text.Normalize(NormalizationForm.FormD);
+    }
+
+    // The form in the default vernacular writing system only, as written; blank is none.
+    private static string? ListedIn(List<(string Ws, string Text)> alternatives, string? ws)
+    {
+        var found = ws is null ? default : alternatives.FirstOrDefault(alternative => alternative.Ws == ws);
+        return string.IsNullOrWhiteSpace(found.Text) ? null : found.Text;
     }
 
     // The gloss in one writing system only; blank and *** are none, and no other writing system stands in.

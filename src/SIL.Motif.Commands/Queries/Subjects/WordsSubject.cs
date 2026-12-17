@@ -202,8 +202,8 @@ internal static class WordsSubject
             return Refuse("words groups do not list examples; read the rows of a group with --where.", "examples", [], next + " --group parse.state");
         foreach (var (argument, text) in new[] { ("where", request.Where), ("select", request.Select), ("sort", request.Sort), ("group", request.Group), ("having", request.Having) })
             if (WordsAnswer.RetiredSignatures(text) is { } retired)
-                return Refuse($"{retired} is retired from words; +{WordsAnswer.ParsesPreset} lists each reading's morphs with form, msa, entry and form ids: read the readings at one state with --at, and a second state with a second read.", argument, [],
-                    "motif query words --in corpus:<words.tsv> --project <fwdata> --at baseline --select form,+" + WordsAnswer.ParsesPreset);
+                return Refuse($"{retired} is retired from words; +{WordsAnswer.ParsePreset} lists each reading's morphs with their spans, ids and lexicon: read the readings at one state with --at, and a second state with a second read.", argument, [],
+                    "motif query words --in corpus:<words.tsv> --project <fwdata> --at baseline --select form,+" + WordsAnswer.ParsePreset);
         var group = SubjectEngine.SplitList(request.Group);
         if (group.Count > 2 || group.Distinct(StringComparer.Ordinal).Count() != group.Count ||
             group.FirstOrDefault(column => !CorpusFormsQuery.IsGroupColumn(WordsAnswer.EngineColumn(column))) is { } unknown)
@@ -212,23 +212,23 @@ internal static class WordsSubject
                 : $"{group.First(column => !CorpusFormsQuery.IsGroupColumn(WordsAnswer.EngineColumn(column)))} is not a column words can group by.", "group",
                 [.. subject.Columns.Where(column => CorpusFormsQuery.IsGroupColumn(WordsAnswer.EngineColumn(column.Name)) || column.Name is "initial:n" or "final:n").Select(column => column.Name)],
                 next + " --group parse.state");
-        var chosenPresets = SplitPresets(request.Select, out var plainSelect, out var badPreset);
-        var withParses = chosenPresets.Remove(WordsAnswer.ParsesPreset);
+        var chosenPresets = SplitPresets(request.Select, out var plainSelect, out var badPreset, out var glossWritingSystems);
+        var withParse = chosenPresets.Remove(WordsAnswer.ParsePreset);
         var presets = chosenPresets.Count > 0;
         if (badPreset is not null)
-            return Refuse($"{badPreset} is not a preset of words; the presets are +{WordsAnswer.AnalysesPreset}, +{WordsAnswer.PositionsPreset} and +{WordsAnswer.ParsesPreset}.", "select",
-                ["+" + WordsAnswer.AnalysesPreset, "+" + WordsAnswer.PositionsPreset, "+" + WordsAnswer.ParsesPreset], next + " --select form,tokens,+" + WordsAnswer.AnalysesPreset);
-        if (withParses)
+            return Refuse($"{badPreset} is not a preset of words; the presets are +{WordsAnswer.AnalysesPreset}, +{WordsAnswer.PositionsPreset} and +{WordsAnswer.ParsePreset}.", "select",
+                ["+" + WordsAnswer.AnalysesPreset, "+" + WordsAnswer.PositionsPreset, "+" + WordsAnswer.ParsePreset], next + " --select form,tokens,+" + WordsAnswer.AnalysesPreset);
+        if (withParse)
         {
-            var parsesNext = next + " --project <fwdata> --at baseline --select form,+" + WordsAnswer.ParsesPreset;
+            var parsesNext = next + " --project <fwdata> --at baseline --select form,+" + WordsAnswer.ParsePreset;
             if (string.IsNullOrWhiteSpace(request.ProjectPath))
-                return Refuse($"+{WordsAnswer.ParsesPreset} names the entry of each morph from the project: give --project <fwdata>.", "project", [], parsesNext);
+                return Refuse($"+{WordsAnswer.ParsePreset} reads each morph's lexicon entry, senses and forms from the project: give --project <fwdata>.", "project", [], parsesNext);
             if (request.At is null)
-                return Refuse($"+{WordsAnswer.ParsesPreset} lists the readings of the grammar at a state: give --at (baseline, a Proposal id or trial:<jobId>).", "at", [], parsesNext);
+                return Refuse($"+{WordsAnswer.ParsePreset} lists the readings of the grammar at a state: give --at (baseline, a Proposal id or trial:<jobId>).", "at", [], parsesNext);
             if (group.Count > 0)
-                return Refuse($"+{WordsAnswer.ParsesPreset} is a column of rows; drop --group, or read the groups without it.", "select", [], parsesNext);
+                return Refuse($"+{WordsAnswer.ParsePreset} is a column of rows; drop --group, or read the groups without it.", "select", [], parsesNext);
             if (SubjectEngine.SplitList(plainSelect) is { Count: > 0 } chosenColumns && !chosenColumns.Contains("form"))
-                return Refuse($"+{WordsAnswer.ParsesPreset} lists the readings of each row's word: add form to --select.", "select", [], parsesNext);
+                return Refuse($"+{WordsAnswer.ParsePreset} lists the readings of each row's word: add form to --select.", "select", [], parsesNext);
         }
         if (presets)
         {
@@ -324,7 +324,7 @@ internal static class WordsSubject
                 guides = read.Value!;
                 if (GuideSubject.Unknown(guides.Index, request.Where, "guide") is { } noSection) return CommandOutcome<JsonObject>.Refused(noSection);
             }
-            var parseRead = request.At is not null && (withParses || wantsPattern || NamesParse(request));
+            var parseRead = request.At is not null && (withParse || wantsPattern || NamesParse(request));
             // A no-limit parse read parses in growing chunks and stops once the budget is full.
             var chunks = limit is null && output is null && !all && group.Count == 0 && parseRead ? new[] { 25, 50, 100, ResultPaging.MaxLimit } : [limit ?? ResultPaging.MaxLimit];
             CommandOutcome<JsonObject> Attempt(int rowsWanted)
@@ -334,7 +334,7 @@ internal static class WordsSubject
                     GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
                     Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
                 {
-                    ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, Signature = request.Signature, ReadParse = parseRead, WithParses = withParses, Dispositions = dispositions, Guides = guides?.ByWord,
+                    ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, GlossWritingSystems = glossWritingSystems, Signature = request.Signature, ReadParse = parseRead, WithParse = withParse, Dispositions = dispositions, Guides = guides?.ByWord,
                     PatternOf = wantsPattern ? readingsOf => [.. guides!.Patterns.Cover(readingsOf.Readings).Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)] : null,
                     WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
                     WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
@@ -345,9 +345,9 @@ internal static class WordsSubject
                     : engine(forms);
                 if (!outcome.Succeeded) return CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
                 var response = ProjectionJson.ToNode(outcome.Value!)!.AsObject();
-                if (withParses && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count)
+                if (withParse && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count && outcome.Value.ParseInfo is { } parseInfo)
                     for (var index = 0; index < engineRows.Count; index++)
-                        engineRows[index]!["parses"] = outcome.Value.Rows[index].Parses is { } parses ? JsonSerializer.SerializeToNode(parses, new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
+                        engineRows[index]![WordsAnswer.ParsePreset] = outcome.Value.Rows[index].Parse is { } parse ? ParseJson.Of(parse, parseInfo.GlossWritingSystems) : null;
                 if ((forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity) && response["rows"] is JsonArray readingRows && readingRows.Count == outcome.Value!.Rows.Count)
                     for (var index = 0; index < readingRows.Count; index++)
                     {
@@ -369,8 +369,9 @@ internal static class WordsSubject
                 if (request.Vs is not null) header["vs"] = request.Vs;
                 if (outcome.Value!.VsExport is { } vsExport) header["vsExport"] = JsonSerializer.SerializeToNode(vsExport, new JsonSerializerOptions(JsonSerializerDefaults.Web));
                 if (request.Signature is not null) header["signature"] = request.Signature;
+                if (withParse && outcome.Value!.ParseInfo is { } parseHeader) header["parseInfo"] = parseHeader.ToJson();
                 if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
-                var selected = (presets || withParses) && string.IsNullOrWhiteSpace(plainSelect) ? "form,tokens" : plainSelect;
+                var selected = (presets || withParse) && string.IsNullOrWhiteSpace(plainSelect) ? "form,tokens" : plainSelect;
                 var reshaped = WordsAnswer.Reshape(response, group, header);
                 if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables")))
                 {
@@ -380,7 +381,7 @@ internal static class WordsSubject
                         reshaped["warnings"] = new JsonArray(FormSegmentation.CodePointWarning(["the words"]));
                 }
                 if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped));
-                var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParses);
+                var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParse);
                 if (!arranged.Succeeded) return arranged;
                 var answer = arranged.Value!;
                 if (presets)
@@ -410,14 +411,18 @@ internal static class WordsSubject
         (answer["rows"] as JsonArray ?? []).OfType<JsonObject>().Where(row => row["changeKind"] is not null && row["form"] is not null)
             .Select(row => (row["form"]!.GetValue<string>(), row["tokens"]?.GetValue<long>() ?? 0, row["changeKind"]!.GetValue<string>()));
 
-    // The presets --select names, in order; plain is the rest of --select; bad is a + token that is no preset.
-    private static List<string> SplitPresets(string? select, out string? plain, out string? bad)
+    // Presets --select names; plain is the rest; bad is a + token that is none.
+    private static List<string> SplitPresets(string? select, out string? plain, out string? bad, out IReadOnlyList<string>? glossWritingSystems)
     {
         var tokens = SubjectEngine.SplitList(select);
         var presets = tokens.Where(token => token.StartsWith('+')).ToList();
-        bad = presets.FirstOrDefault(token => token[1..] is not (WordsAnswer.AnalysesPreset or WordsAnswer.PositionsPreset or WordsAnswer.ParsesPreset));
+        const string parseAt = "+" + WordsAnswer.ParsePreset + "@";
+        bad = presets.FirstOrDefault(token => token[1..] is not (WordsAnswer.AnalysesPreset or WordsAnswer.PositionsPreset or WordsAnswer.ParsePreset)
+            && !(token.StartsWith(parseAt, StringComparison.Ordinal) && token.Length > parseAt.Length));
+        var named = presets.Where(token => token.StartsWith(parseAt, StringComparison.Ordinal)).Select(token => token[parseAt.Length..]).Distinct(StringComparer.Ordinal).ToList();
+        glossWritingSystems = named.Count > 0 ? named : null;
         plain = tokens.Count == 0 ? null : string.Join(',', tokens.Where(token => !token.StartsWith('+')));
-        return [.. presets.Select(token => token[1..]).Distinct(StringComparer.Ordinal)];
+        return [.. presets.Select(token => token.StartsWith(parseAt, StringComparison.Ordinal) ? WordsAnswer.ParsePreset : token[1..]).Distinct(StringComparer.Ordinal)];
     }
 
     // A page lists this many positions per analysis, so one frequent word cannot fill 8 KB; --out lists all.
@@ -481,11 +486,23 @@ internal static class WordsSubject
             return CommandOutcome<JsonObject>.Success(answer);
         }
         var text = new StringBuilder();
+        if (output.Format == "jsonl")
+        {
+            // The first line says what the rows rest on: the answer's header fields, no rows.
+            var header = new JsonObject { ["type"] = "header" };
+            foreach (var pair in answer.Where(pair => pair.Key != "rows")) header[pair.Key] = pair.Value?.DeepClone();
+            text.Append(SubjectRunner.RawJson(header)).Append('\n');
+        }
         if (output.Format == "tsv") text.Append(string.Join('\t', columns)).Append('\n');
         foreach (var row in rows)
         {
-            if (output.Format == "jsonl") text.Append(SubjectRunner.RawJson(row)).Append('\n');
-            else text.Append(string.Join('\t', columns.Select(column => column == WordsAnswer.ParsesPreset && row[column] is { } parses ? SubjectRunner.RawJson(parses) : SubjectRunner.Cell(row[column], output.Format == "words" ? ',' : ';')))).Append('\n');
+            if (output.Format == "jsonl")
+            {
+                var typed = new JsonObject { ["type"] = "row" };
+                foreach (var pair in row) typed[pair.Key] = pair.Value?.DeepClone();
+                text.Append(SubjectRunner.RawJson(typed)).Append('\n');
+            }
+            else text.Append(string.Join('\t', columns.Select(column => column == WordsAnswer.ParsePreset && row[column] is { } parses ? SubjectRunner.RawJson(parses) : SubjectRunner.Cell(row[column], output.Format == "words" ? ',' : ';')))).Append('\n');
         }
         var bytes = new UTF8Encoding(false).GetBytes(text.ToString());
         if (!SubjectFiles.TryWrite(output.Path, output.Force, request.ProjectPath, bytes, out var error)) return Refuse(error, "out", [], ReadSubjects.Words.Example);

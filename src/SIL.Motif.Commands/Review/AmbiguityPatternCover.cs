@@ -102,9 +102,9 @@ internal static class AmbiguityPatternCover
     internal static IReadOnlyList<GdrPattern> Covering(GuidePatternMatcher patterns, IReadOnlyList<ReadingSignature> readings) =>
         [.. patterns.Cover([.. readings.Select(WordReadingOf)]).OrderBy(pattern => pattern.Id)];
 
-    // A Trial Reading as the read side's reading: identity only, so every morph sits at one span.
+    // A Trial Reading as the read side's reading: identity only, so no morph has a recorded place.
     internal static WordReading WordReadingOf(ReadingSignature reading) =>
-        new([.. reading.Morphemes.Select(morpheme => new ReadingMorph(morpheme.AllomorphId ?? "", morpheme.MsaId ?? "", "", [new MorphSpan(0, 0)], null,
+        new([.. reading.Morphemes.Select(morpheme => new ReadingMorph(morpheme.AllomorphId ?? "", morpheme.MsaId ?? "", "", MorphPlace.NotRecorded,
             Entry: morpheme.EntryId, Kind: (morpheme.IsStem ? MorphKinds.Stem : MorphKinds.Inflectional)))]);
 
     private static bool IsCandidate(ReadingDeltaForm form) =>
