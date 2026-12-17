@@ -18,7 +18,7 @@ public sealed class ConcurrentCacheStartupTests(PristineProjectFixture projects)
             var opens = paths.Select(path => Task.Factory.StartNew(() =>
             {
                 start.Wait();
-                using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+                using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
                 return cache.LanguageProject.Guid;
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
 

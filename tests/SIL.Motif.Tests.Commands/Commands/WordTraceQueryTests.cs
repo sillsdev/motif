@@ -329,7 +329,7 @@ public sealed class WordTraceQueryTests : IDisposable
         var captured = BaselineCaptureCommand.Capture(new(path), NewManagedRoot());
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var baseline = captured.Value!;
-        using (var live = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var live = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             NonUndoableUnitOfWorkHelper.Do(live.ActionHandlerAccessor, () =>
                 live.ServiceLocator.GetInstance<ILexEntryFactory>().Create(Guid.NewGuid(), live.LangProject.LexDbOA));

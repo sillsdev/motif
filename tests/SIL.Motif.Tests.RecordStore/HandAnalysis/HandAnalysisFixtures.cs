@@ -6,6 +6,7 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.RecordStore;
 using SIL.Motif.RecordStore.HandAnalysis;
 using SIL.Motif.RecordStore.Lcm;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.RecordStore.HandAnalyses;
@@ -52,7 +53,7 @@ public class ImportedProject : IAsyncLifetime
             File.Copy(file == source ? copySource : file, target);
         }
         Source = Path.Combine(root, "project", Path.GetFileName(original));
-        Cache = new FwDataProjectLoader().LoadScratchCache(Source, Path.Combine(root, "templates"));
+        Cache = new FwDataProjectLoader().LoadScratchCopy(Source, Path.Combine(root, "templates"));
         await LcmRecordBridge.ImportAsync(Cache, Source, Store);
     }
 

@@ -85,7 +85,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         Assert.Equal(0, result.Verification.LostApprovedReadings);
         Assert.Equal(0, result.Verification.NewlyAcceptedNegativeCases);
 
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadScratchCopy(result.AfterProjectPath);
         Assert.False(Resolve<IMoMorphAdhocProhib>(after, fixture.FirstProhibition).Disabled);
         Assert.True(Resolve<IMoMorphAdhocProhib>(after, duplicateId).Disabled);
     }
@@ -114,7 +114,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         Assert.All(result.Verification.Readings, reading =>
             Assert.Equal(RecipeVerificationReadingStatus.Preserved, reading.Status));
 
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadScratchCopy(result.AfterProjectPath);
         var template = Resolve<IMoInflAffixTemplate>(after, fixture.Template);
         Assert.Equal(new[] { fixture.FirstSlot, fixture.SecondSlot },
             template.SuffixSlotsRS.Select(slot => CanonicalId.FromGuid(slot.Guid).Value));
@@ -145,7 +145,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         Assert.Equal(RecipeVerificationStatus.Pass, result.Verification.Status);
         Assert.True(CanRecommendOptionality(result.Verification, target));
 
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadScratchCopy(result.AfterProjectPath);
         var requiredSlot = Resolve<IMoInflAffixSlot>(after, fixture.RequiredSlot);
         Assert.True(requiredSlot.Optional);
         output.WriteLine("exact Approved reading recovered; 0 Approved readings lost; 0 reviewed negatives newly accepted.");
@@ -172,7 +172,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
                 item.Status == RecipeVerificationReadingStatus.Preserved);
         Assert.Equal(0, result.Verification.LostApprovedReadings);
         Assert.Equal(0, result.Verification.NewlyAcceptedNegativeCases);
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadScratchCopy(result.AfterProjectPath);
         Assert.Equal(new[] { fixture.SecondSlot, fixture.FirstSlot },
             Resolve<IMoInflAffixTemplate>(after, fixture.Template).SuffixSlotsRS
                 .Select(slot => CanonicalId.FromGuid(slot.Guid).Value));
@@ -200,7 +200,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         Assert.Equal(0, result.Verification.LostApprovedReadings);
         Assert.Equal(0, result.Verification.NewlyAcceptedNegativeCases);
         AssertDoubleFillRejected(result.Verification);
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadScratchCopy(result.AfterProjectPath);
         var category = Resolve<IPartOfSpeech>(after, fixture.Category);
         Assert.Contains(category.AffixTemplatesOS, template =>
             template.SuffixSlotsRS.Select(slot => CanonicalId.FromGuid(slot.Guid).Value)
@@ -227,7 +227,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
             Assert.Single(result.Verification.Readings, item => item.ReadingId == fixture.ControlReading).Status);
         Assert.Equal(0, result.Verification.LostApprovedReadings);
         Assert.Equal(0, result.Verification.NewlyAcceptedNegativeCases);
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadScratchCopy(result.AfterProjectPath);
         var msa = Resolve<IMoInflAffMsa>(after, fixture.Msa);
         Assert.Equal(new[] { fixture.Slot }, msa.SlotsRC.Select(slot => CanonicalId.FromGuid(slot.Guid).Value));
         AssertDoubleFillRejected(result.Verification);
@@ -277,7 +277,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
             Assert.False(negative.NewlyAccepted);
         }
 
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadScratchCopy(result.AfterProjectPath);
         var reverseTemplate = Resolve<IMoInflAffixTemplate>(after, fixture.ReverseTemplate);
         Assert.Equal(new[] { fixture.FirstSlot, fixture.SecondSlot },
             reverseTemplate.SuffixSlotsRS.Select(slot => CanonicalId.FromGuid(slot.Guid).Value));
@@ -328,7 +328,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
             item => item.ReadingId == reading && item.Status == RecipeVerificationReadingStatus.Preserved));
         AssertSharedUsers(result.Composed.RelatedObjects, fixture);
 
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadScratchCopy(result.AfterProjectPath);
         var corrected = Resolve<IPhNCSegments>(after, fixture.SourceClass.Value);
         Assert.Equal(fixture.ProductiveMembers.OrderBy(item => item.Value, StringComparer.Ordinal),
             corrected.SegmentsRC.Select(item => CanonicalId.FromGuid(item.Guid))
@@ -390,7 +390,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         Assert.False(negative.AfterAccepted);
         AssertSharedUsers(result.Composed.RelatedObjects, fixture);
 
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadScratchCopy(result.AfterProjectPath);
         var retained = Resolve<IPhSimpleContextNC>(after, fixture.RetainedRuleContext.Value);
         Assert.Equal(fixture.SourceClass.ToGuid(), retained.FeatureStructureRA!.Guid);
         var environment = Resolve<IPhEnvironment>(after, fixture.SharedEnvironment.Value);

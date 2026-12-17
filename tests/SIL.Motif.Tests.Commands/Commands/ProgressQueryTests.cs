@@ -44,7 +44,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         var path = pristine.CopyProjectFile();
         Guid first;
         Guid second;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             first = SeededProject.SeedText(cache, pristine.Seed).TextId;
             second = SeededProject.SeedText(cache, pristine.Seed).TextId;
@@ -105,7 +105,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
     public void DurableApplyPublishesWithoutACurrentBaseline()
     {
         var path = pristine.CopyProjectFile();
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             SeededProject.SeedText(cache, pristine.Seed);
             new FwDataProjectLoader().SavePrivate(cache);
@@ -134,7 +134,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
     {
         var path = pristine.CopyProjectFile();
         SeededText text;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             text = SeededProject.SeedText(cache, pristine.Seed);
             var ws = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.First();
@@ -285,7 +285,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         var path = pristine.CopyProjectFile();
         SeededText text;
         string writingSystem;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             text = SeededProject.SeedText(cache, pristine.Seed);
             var ws = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.First();
@@ -391,7 +391,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
     {
         var path = pristine.CopyProjectFile();
         SeededText text;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             text = SeededProject.SeedText(cache, pristine.Seed);
             var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
@@ -422,7 +422,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
                 new ProgressRequest(path, new ProgressScope("texts"))).Refusal?.Code);
         }
         finally { ProposalCommands.BeforeProgressPublication.Value = null; }
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             SeededProject.SeedText(cache, pristine.Seed);
             new FwDataProjectLoader().SavePrivate(cache);

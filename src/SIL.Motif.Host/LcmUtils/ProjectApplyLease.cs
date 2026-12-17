@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.LcmUtils;
 
@@ -79,21 +80,124 @@ internal sealed class ProjectApplyLease : IDisposable
     // The lock file itself cannot be read while held, so the holder names itself in a file beside it.
     private void WriteHolder(string fwDataPath)
     {
+        var holderPath = PathFor(fwDataPath) + HolderSuffix;
+        var staging = holderPath + "." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".tmp";
         try
         {
             using var process = Process.GetCurrentProcess();
-            var holderPath = PathFor(fwDataPath) + HolderSuffix;
-            var staging = holderPath + "." + process.Id.ToString(CultureInfo.InvariantCulture) + ".tmp";
             File.WriteAllText(staging, process.Id.ToString(CultureInfo.InvariantCulture) + " " + process.ProcessName);
             File.Move(staging, holderPath, overwrite: true);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            try { if (File.Exists(staging)) File.Delete(staging); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     public static string? ReadHolder(string fwDataPath)
     {
-        try { return File.ReadAllText(PathFor(fwDataPath) + HolderSuffix).Trim(); }
+        var holderPath = PathFor(fwDataPath) + HolderSuffix;
+        try
+        {
+            // FileShare.Delete lets the holder replace or delete its record while a waiter reads it.
+            using var stream = new FileStream(holderPath, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            var text = reader.ReadToEnd().Trim();
+            if (text.Length == 0) return null;
+            var space = text.IndexOf(' ');
+            var pidText = space > 0 ? text[..space] : text;
+            if (!int.TryParse(pidText, NumberStyles.None, CultureInfo.InvariantCulture, out var pid) ||
+                !IsHolderProcessAlive(pid))
+                return null;
+            return text;
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static bool IsHolderProcessAlive(int pid)
+    {
+        if (pid <= 0) return false;
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException) { return false; }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Releases the lease and deletes <paramref name="projectFolder"/> only if no non-lease files remain.
+    /// On Unix, unlinks the lease files and empty directory while still holding the lock descriptor so a concurrent
+    /// acquirer never has its newly opened lock file unlinked; on Windows, where an exclusive open cannot be unlinked,
+    /// checks under the lease, disposes the handle, and deletes only if no other acquirer or file arrived.
+    /// </summary>
+    internal void ReleaseAndRemoveFolderIfEmpty(string projectFolder,
+        Action? beforeLockFilesDeleted = null, Action? afterLockFilesDeleted = null)
+    {
+        if (!IsHeld) return;
+
+        if (HostPlatform.IsWindows)
+        {
+            try
+            {
+                var underLease = Directory.EnumerateFileSystemEntries(projectFolder).ToArray();
+                if (underLease.Any(entry => !IsLeaseFile(Path.GetFileName(entry)))) return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return;
+            }
+            finally
+            {
+                Dispose();
+            }
+
+            try
+            {
+                beforeLockFilesDeleted?.Invoke();
+                var entries = Directory.EnumerateFileSystemEntries(projectFolder).ToArray();
+                if (entries.Any(entry => !IsLeaseFile(Path.GetFileName(entry)))) return;
+                foreach (var file in entries) File.Delete(file);
+                afterLockFilesDeleted?.Invoke();
+                Directory.Delete(projectFolder, recursive: false);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Not empty (another create's files) or still held: leave it.
+            }
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _released, 1) != 0) return;
+        try
+        {
+            beforeLockFilesDeleted?.Invoke();
+            var entries = Directory.EnumerateFileSystemEntries(projectFolder).ToArray();
+            if (entries.Any(entry => !IsLeaseFile(Path.GetFileName(entry))))
+            {
+                try { File.Delete(_holderPath); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+                return;
+            }
+            foreach (var file in entries) File.Delete(file);
+            afterLockFilesDeleted?.Invoke();
+            Directory.Delete(projectFolder, recursive: false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Not empty (another create's files arrived): leave it.
+        }
+        finally
+        {
+            _stream.Dispose();
+        }
     }
 
     public void Dispose()

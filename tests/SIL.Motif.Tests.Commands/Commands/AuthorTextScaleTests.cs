@@ -61,7 +61,7 @@ public sealed class AuthorTextScaleTests(PristineProjectFixture pristine, ITestO
             Log($"TEXT_SCALE inputBytes={System.Text.Encoding.UTF8.GetByteCount(input)} draftBytes={System.Text.Encoding.UTF8.GetByteCount(draftJson)} proposalBytes={System.Text.Encoding.UTF8.GetByteCount(proposalJson)}");
         }
         var proposal = ProposalJsonParser.Parse(proposalJson);
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var dryRun = Measure("DryRun", () =>
         {
             var root = Path.Combine(Path.GetTempPath(), "motif-text-authoring-scale-" + Guid.NewGuid().ToString("N"));

@@ -73,7 +73,7 @@ public sealed class BaselineRefresh
         {
             var copy = new SavedProjectFileCopier()
                 .CopyAsync(project.FullFwDataPath, copyDirectory, CancellationToken.None).GetAwaiter().GetResult();
-            var cache = new FwDataProjectLoader().LoadScratchCache(copy.FwDataPath);
+            var cache = new FwDataProjectLoader().LoadScratchCache(copy.Copy);
             _copies.Add(cache, new CopiedSource(copyDirectory, metadata, copy.SourceLastWriteUtc));
             if (sidecars?.Current(project.FullFwDataPath) == true) _loadedSidecars.Add(cache, sidecars);
             return cache;

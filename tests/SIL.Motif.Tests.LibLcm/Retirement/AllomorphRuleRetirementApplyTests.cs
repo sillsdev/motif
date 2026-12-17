@@ -47,7 +47,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         ReplaceListedAllomorphsWithRuleIntent retirement;
         OwnerFixture fixture;
         Guid[] retiredIds;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(projectPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(projectPath))
         {
             fixture = BuildOwnerFixture(cache, pristine.Seed);
             AddNotebookRecordType(cache);
@@ -176,7 +176,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         var anchor = BoundAnchor(projectPath, proposalId);
         foreach (var failingIndex in new[] { 1, stored.Operations.Count / 2, stored.Operations.Count })
         {
-            using var faulted = new FwDataProjectLoader().LoadScratchCache(projectPath);
+            using var faulted = new FwDataProjectLoader().LoadScratchCopy(projectPath);
             Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(faulted, stored, anchor,
                 string.Empty, "rollback", (index, _) =>
                 {
@@ -199,7 +199,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         Assert.NotEqual(beforeHash, SHA256.HashData(File.ReadAllBytes(projectPath)));
 
         // Read back from the saved .fwdata in a fresh cache.
-        using (var reopened = new FwDataProjectLoader().LoadScratchCache(projectPath))
+        using (var reopened = new FwDataProjectLoader().LoadScratchCopy(projectPath))
         {
             var ruleGuid = CanonicalId.Parse(retirement.Rule.Id).ToGuid();
             var rule = Assert.IsAssignableFrom<IPhRegularRule>(Assert.Single(

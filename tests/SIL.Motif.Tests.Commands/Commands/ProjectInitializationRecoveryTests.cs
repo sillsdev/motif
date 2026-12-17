@@ -52,7 +52,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("initialized", outcome.Value!.Status);
         Assert.Equal(before, ReadProjectIdentity(project));
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(project);
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         var field = Assert.Single(ReservedFields(cache));
         Assert.Equal("RnGenericRec", cache.MetaDataCacheAccessor.GetClassName(
@@ -72,7 +72,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("MotifJudgmentData, MotifJudgmentId, MotifIssueNumber, MotifIssueStatus, MotifIssueParent, MotifIssuePos, MotifIssueData", outcome.Value!.FieldName);
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(project);
         Assert.Equal(HumanJudgmentFieldState.Compatible, HumanJudgmentFieldDefinition.Inspect(cache).State);
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         var idField = Assert.Single(metadata.GetFieldIds(), flid => metadata.GetFieldName(flid) == "MotifJudgmentId");
@@ -116,7 +116,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         var outcome = Initialize(project);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(project);
         Assert.Equal(MotifIssueSchemaState.Compatible, MotifIssueSchema.Inspect(cache));
     }
 
@@ -135,7 +135,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("initialized", outcome.Value!.Status);
-        using var verified = new FwDataProjectLoader().LoadScratchCache(project);
+        using var verified = new FwDataProjectLoader().LoadScratchCopy(project);
         Assert.Equal(MotifIssueSchemaState.Compatible, MotifIssueSchema.Inspect(verified));
         Assert.Equal(HumanJudgmentFieldState.Compatible, HumanJudgmentFieldDefinition.Inspect(verified).State);
     }
@@ -276,7 +276,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         Assert.Equal("initialization.outcome-unknown", outcome.Refusal!.Code);
         Assert.True(outcome.Refusal.Facts!.TryGetValue("recoveryCopyPath", out var recoveryPath));
         Assert.Equal(original, File.ReadAllBytes(recoveryPath!));
-        using var recovery = new FwDataProjectLoader().LoadScratchCache(recoveryPath!);
+        using var recovery = new FwDataProjectLoader().LoadScratchCopy(recoveryPath!);
         Assert.Equal(identity, recovery.LangProject.Guid);
 
         var retry = Initialize(project);
@@ -600,7 +600,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
 
     private static Guid ReadProjectIdentity(string project)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(project);
         return cache.LangProject.Guid;
     }
 
@@ -657,7 +657,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
 
     private static int[] ReservedFields(string project)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(project);
         return ReservedFields(cache);
     }
 

@@ -52,7 +52,7 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
             new([Seg(cache, "t"), Seg(cache, "u")], [], [new(Boundary: "word")], [avoid], [need])));
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
         var rule = (IPhRegularRule)Get<IPhSegmentRule>(reopened, id);
         var rhs = rule.RightHandSidesOS.ToArray();
         Assert.Equal(2, rhs.Length);
@@ -263,7 +263,7 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
         ApplyOps(cache, EditPhonologicalRuleComposer.Build(cache, Edit(id, replacement, expected)).Reverse().ToArray());
         Assert.Equal(remaining != "none", Exists(cache, constraintId));
         new FwDataProjectLoader().SavePrivate(cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(cache.ProjectId.Path);
         Assert.Equal(remaining != "none", Exists(reopened, constraintId));
         if (remaining != "none") Assert.NotEmpty(Get<IPhFeatureConstraint>(reopened, constraintId).ReferringObjects);
     }
@@ -356,7 +356,7 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
             .RightHandSidesOS[1].StrucChangeOS.Single()).MinusConstrRS).Guid);
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
         var wire = Wire(reopened, id);
         var editWire = new JsonObject
         {

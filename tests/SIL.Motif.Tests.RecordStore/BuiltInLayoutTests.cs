@@ -103,7 +103,7 @@ public sealed class BuiltInLayoutTests : IDisposable
             f.GetProperty("identity").GetString()));
         var shifted = await Reimport(source, "shifted", offset: 1_000_000, tamper: null);
         var exported = await LcmRecordBridge.ExportAsync(shifted, Path.Combine(root, "restored"));
-        using var cache = new FwDataProjectLoader().LoadScratchCache(exported, Path.Combine(root, "templates"));
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(exported, Path.Combine(root, "templates"));
         var restored = new LcmGraphReader(cache);
         Assert.Equal(CanonicalJson.Normalize(schema), CanonicalJson.Normalize(restored.Schema()));
         var differences = GraphComparison.Differences(original, restored.Read(), schema);
@@ -144,7 +144,7 @@ public sealed class BuiltInLayoutTests : IDisposable
         }
 
         var exported = await LcmRecordBridge.ExportAsync(shifted, Path.Combine(root, "restored"));
-        using var cache = new FwDataProjectLoader().LoadScratchCache(exported, Path.Combine(root, "templates"));
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(exported, Path.Combine(root, "templates"));
         var restored = new LcmGraphReader(cache);
         var actual = restored.Read();
         var actualField = cache.MetaDataCacheAccessor.GetFieldId2(LexEntryTags.kClassId, name, true);
@@ -199,7 +199,7 @@ public sealed class BuiltInLayoutTests : IDisposable
             new FwDataProjectLoader().SavePrivate(seeded);
         }
         var path = NewLangProjFixture.FwDataPath(project);
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path, Path.Combine(root, "source-templates"));
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path, Path.Combine(root, "source-templates"));
         var graph = new LcmGraphReader(cache);
         var records = graph.Read();
         var schema = graph.Schema();

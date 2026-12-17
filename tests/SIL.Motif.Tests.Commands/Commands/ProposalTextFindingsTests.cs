@@ -522,7 +522,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var path = ProjectWithBaseline();
         var (name, id) = Draft(path, "baseline-moved");
         Assert.Empty(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, Clean)).Value!.Findings);
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_entry1);
             SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

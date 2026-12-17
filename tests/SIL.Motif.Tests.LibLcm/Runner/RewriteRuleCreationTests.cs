@@ -60,7 +60,7 @@ public sealed class RewriteRuleCreationTests(PristineProjectFixture pristine)
             effect.Field == SnapshotFields.PhRegularRuleRightHandSides);
 
         new FwDataProjectLoader().SavePrivate(cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(cache.ProjectId.Path);
         var reopenedData = reopened.LangProject.PhonologicalDataOA;
         Assert.Equal(new[] { existing.Guid, ids.Rule.ToGuid() }, reopenedData.PhonRulesOS.Select(item => item.Guid));
         var reopenedRule = Assert.IsAssignableFrom<IPhRegularRule>(reopened.ServiceLocator

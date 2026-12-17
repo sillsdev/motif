@@ -67,14 +67,14 @@ public sealed class MultipleOutcomeRuleAcceptanceTests(PristineProjectFixture pr
         var staged = ProposalCommands.DeserializeDraft(ReadDraft());
         var rule = staged.Operations.Single(o => o.Kind == PhPhonDataPhonRulesOperationKinds.Create).EntityId!;
         Assert.Equal(count, staged.Operations.Count(o => o.Kind == PhRegularRuleRightHandSidesOperationKinds.Create));
-        using (var authored = DryRunScratch.Adopt(loader.LoadScratchCache(path), "authored outcomes proof"))
+        using (var authored = DryRunScratch.Adopt(loader.LoadScratchCopy(path), "authored outcomes proof"))
         {
             var proposal = SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(staged));
             ProposalDryRunner.Run(authored, proposal);
             Assert.Equal(count, ((IPhRegularRule)Assert.Single(authored.PeekCache().LangProject.PhonologicalDataOA.PhonRulesOS)).RightHandSidesOS.Count);
         }
         Assert.Equal(hash, SHA256.HashData(File.ReadAllBytes(path)));
-        using (var baseline = loader.LoadScratchCache(path))
+        using (var baseline = loader.LoadScratchCopy(path))
         {
             Assert.Empty(baseline.LangProject.PhonologicalDataOA.PhonRulesOS);
             var proposal = SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(staged));
@@ -104,7 +104,7 @@ public sealed class MultipleOutcomeRuleAcceptanceTests(PristineProjectFixture pr
         Assert.False(edited.IsError == true, edited.StructuredContent?.ToString());
         staged = ProposalCommands.DeserializeDraft(ReadDraft("edit-outcomes"));
         Assert.Equal(count, staged.Operations.Count(o => o.Kind == PhonologicalRuleDeleteOperationKinds.DeleteRightHandSides));
-        using (var scratch = DryRunScratch.Adopt(loader.LoadScratchCache(path), "outcome sequence proof"))
+        using (var scratch = DryRunScratch.Adopt(loader.LoadScratchCopy(path), "outcome sequence proof"))
         {
             var proposal = SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(staged));
             ProposalDryRunner.Run(scratch, proposal);
@@ -118,7 +118,7 @@ public sealed class MultipleOutcomeRuleAcceptanceTests(PristineProjectFixture pr
         Assert.True(refused.IsError);
         Assert.Equal(beforeStale, ReadDraft("edit-outcomes"));
         Assert.Equal(hash, SHA256.HashData(File.ReadAllBytes(path)));
-        using var reopened = loader.LoadScratchCache(path);
+        using var reopened = loader.LoadScratchCopy(path);
         var saved = PhonologicalRuleReader.Read(Assert.Single(reopened.LangProject.PhonologicalDataOA.PhonRulesOS))!;
         Assert.Equal(phones["m"], saved.Outcomes[0].Output.Single().Phoneme!.Value.Value);
         Assert.Equal(phones["t"], saved.Outcomes[1].Output.Single().Phoneme!.Value.Value);

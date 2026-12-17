@@ -105,7 +105,7 @@ public sealed class CancellationArgvTests : IDisposable
 
     private static void AddWordform(string project, string word)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(project);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString(word, cache.DefaultVernWs)));

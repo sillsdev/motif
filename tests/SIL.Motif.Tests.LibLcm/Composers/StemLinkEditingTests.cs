@@ -153,7 +153,7 @@ public sealed class StemLinkEditingTests(PristineProjectFixture pristine)
         var digest = BaselineSemanticDigest.Compute(cache);
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
         Assert.Equal(cls.ToGuid(), Get<IMoStemMsa>(reopened, msa).InflectionClassRA.Guid);
         Assert.Equal(name.ToGuid(), Get<IMoStemAllomorph>(reopened, stem).StemNameRA.Guid);
         Assert.Equal(digest, BaselineSemanticDigest.Compute(reopened));

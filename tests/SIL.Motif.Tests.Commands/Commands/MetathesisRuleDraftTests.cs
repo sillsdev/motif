@@ -46,7 +46,7 @@ public sealed class MetathesisRuleDraftTests(PristineProjectFixture pristine)
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(
                 ProposalCommands.DeserializeDraft(new ProposalRepository(database).GetDraft(draft).ProposalJson!)))));
         Assert.True(loaded.Succeeded, loaded.Refusal?.Message);
-        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path),
+        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path),
             "Metathesis draft replay");
         var result = ProposalDryRunner.Run(scratch, loaded.Value!);
         Assert.Contains(result.ExpectedEffects, effect => effect.Field == SIL.Motif.Model.Snapshot.SnapshotFields.PhMetathesisRuleStrucChange);

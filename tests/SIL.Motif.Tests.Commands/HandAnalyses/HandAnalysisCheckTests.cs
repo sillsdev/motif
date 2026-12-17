@@ -19,7 +19,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
         var path = pristine.CopyProjectFile();
         HandAnalysisInput input;
         Guid msa;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             SeededProject.SeedText(cache, pristine.Seed);
             msa = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.FirstSenseId)
@@ -49,7 +49,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     public void NativePartialLinksArePreservedAndWrongOwnersOrClassesAreRefused()
     {
         var path = pristine.CopyProjectFile();
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var sense = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.FirstSenseId);
         var piece = HandAnalysisTestInput.Linked(pristine.Seed, sense.MorphoSyntaxAnalysisRA.Guid);
         var input = HandAnalysisTestInput.Create(cache.LangProject.Guid) with { Pieces = [piece] };
@@ -83,7 +83,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     public void MarkerDefaultsUseProjectValuesAndUnknownMarkersContinueAsStem()
     {
         var path = pristine.CopyProjectFile();
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var types = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>();
         var prefix = types.GetObject(MoMorphTypeTags.kguidMorphPrefix);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => prefix.Postfix = ">>");
@@ -115,7 +115,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     public void NfdWordformLookupKeepsCaseAndReturnsEveryAmbiguousIdentity()
     {
         var path = pristine.CopyProjectFile();
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         IWfiWordform first = null!;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -148,7 +148,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     public void AllomorphFamilyMismatchReportsTheExplicitMsaConsequenceWithoutCreatingRecords()
     {
         var path = pristine.CopyProjectFile();
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var input = HandAnalysisTestInput.Create(cache.LangProject.Guid);
         var creation = new HandAnalysisAllomorphCreation("newForm", pristine.Seed.FirstEntryId.ToString(),
             new Dictionary<string, string> { ["fr"] = "typed" }, MoMorphTypeTags.kguidMorphPrefix, "refuse");
@@ -169,7 +169,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     public void TextCheckUsesNativeSlotsAndRefusesChangedAssignmentOrPunctuation()
     {
         var path = pristine.CopyProjectFile();
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var text = SeededProject.SeedText(cache, pristine.Seed);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(text.FirstParagraphId);
         var input = HandAnalysisTestInput.Create(cache.LangProject.Guid) with
@@ -194,7 +194,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     public void CustomMarkerTiesUseListOrderAndFallbackPermitsAnExplicitCreation()
     {
         var path = pristine.CopyProjectFile();
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         IMoMorphType first = null!;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -232,7 +232,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     [InlineData(true)]
     public void StartingAnalysisAndGlossRemainIndependentOfTheFinalSelection(bool selectFinal)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var text = SeededProject.SeedText(cache, pristine.Seed);
         var original = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
         IWfiAnalysis final = null!;
@@ -279,7 +279,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     [InlineData(true, false)]
     public void CaseSelectionKeepsOriginalProvenanceAndNativeGuardsSeparate(bool targetExists, bool nativeAnchor)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var text = SeededProject.SeedText(cache, pristine.Seed);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(text.FirstParagraphId);
         var original = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(text.AnalysedWordformId);
@@ -333,7 +333,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     [InlineData(true, "other")]
     public void NativeBareUppercaseAttachmentAllowsLowercaseOpeningProvenance(bool explicitStart, string finalSelection)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var text = SeededProject.SeedText(cache, pristine.Seed);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(text.FirstParagraphId);
         var segment = cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(text.FirstSegmentId);
@@ -441,7 +441,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     [InlineData("empty-other", true)]
     public void NewSenseRequiresANonblankDefaultAnalysisGloss(string alternatives, bool accepted)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             cache.ServiceLocator.WritingSystemManager.GetOrSet("de", out var german);
@@ -475,7 +475,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     [Fact]
     public void AStemMsaInflectionClassRoundTripsAndAWrongPartOfSpeechClassIsRefusedNamingTheValidOnes()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         Guid noun = default, nounClass = default, verb = default, verbClass = default;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -525,7 +525,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     [Fact]
     public void AnInflectionClassCheckFollowsSubCategoriesAndBoundsItsNextStep()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         Guid parentClass = default, child = default, bare = default, crowded = default, stranger = default;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -573,7 +573,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     [Fact]
     public void AStemMsaExceptionFeaturesRoundTripAndAFeatureOutsideTheExceptionListIsRefused()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         Guid feature = default, other = default, category = default;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -611,7 +611,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     [Fact]
     public void ExceptionFeaturesAcceptNestedOnesBoundTheNextStepAndComposeWithAnInflectionClass()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         Guid nested = default, noun = default, nounClass = default, stranger = default;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -653,7 +653,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     [Fact]
     public void AProjectWithNoExceptionFeaturesNamesThatInTheNextStep()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         Guid pos = default;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -678,7 +678,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     [InlineData(true, true, true)]
     public void RequestedVariantLinksAreCheckedTogetherWithoutChangingNativeRecords(bool reverseOrder, bool senseComponent, bool cycle)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var source = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
         var middle = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId);
         ILexEntry last = null!;
@@ -731,7 +731,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
     [InlineData("local-entry", null)]
     public void VariantChecksRequireVariantReferencesTypesAndAnAcyclicGraph(string scenario, string? pointer)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var source = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
         var target = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId);
         ILexEntryRef reference = null!;

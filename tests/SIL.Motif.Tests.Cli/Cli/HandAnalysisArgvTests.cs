@@ -76,7 +76,7 @@ public sealed class HandAnalysisArgvTests(PristineProjectFixture pristine)
         {
             var project = pristine.CopyProjectFile();
             Guid projectId;
-            using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(project)) projectId = cache.LangProject.Guid;
+            using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(project)) projectId = cache.LangProject.Guid;
             var json = HandAnalysisJson.Serialize(HandAnalysisTestInput.Create(projectId));
             var input = Path.Combine(root, "hand input.json");
             File.WriteAllText(input, json);

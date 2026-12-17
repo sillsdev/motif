@@ -63,7 +63,7 @@ internal sealed class PublishedBaselineTemplate<T> where T : class
         var copy = MachineScope.UniqueScratch("baseline-evidence-");
         try
         {
-            using var cache = new FwDataProjectLoader().LoadScratchCache(CopyTo(copy));
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(CopyTo(copy));
             return (TextWordsProjectionBuilder.Build(cache, CancellationToken.None), ProjectSummaryReader.Read(cache));
         }
         finally

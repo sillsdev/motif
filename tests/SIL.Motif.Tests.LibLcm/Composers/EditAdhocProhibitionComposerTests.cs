@@ -66,7 +66,7 @@ public sealed class EditAdhocProhibitionComposerTests : IDisposable
             }
             ProposalApplier.Apply(_cache, proposal, anchor, "motif-tests");
             loader.Save(_cache);
-            using var candidate = loader.LoadScratchCache(candidatePath);
+            using var candidate = loader.LoadScratchCopy(candidatePath);
             Assert.Equal(allomorph.Disabled, candidate.ServiceLocator.GetInstance<IMoAlloAdhocProhibRepository>()
                 .GetObject(allomorph.Guid).Disabled);
             Assert.Equal(morpheme.Disabled, candidate.ServiceLocator.GetInstance<IMoMorphAdhocProhibRepository>()

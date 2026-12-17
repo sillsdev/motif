@@ -1,7 +1,11 @@
+using System.Diagnostics;
+using System.Reflection;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -38,7 +42,7 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
     {
         var path = pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadScratchCache(path);
+        using var cache = loader.LoadScratchCopy(path);
 
         Assert.Throws<InvalidOperationException>(() => loader.Save(cache));
     }
@@ -80,7 +84,7 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
         var path = pristine.CopyProjectFile();
         var before = OlderModelProject.Downgrade(path);
 
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
 
         Assert.NotEqual(before, File.ReadAllBytes(path));
     }
@@ -110,7 +114,7 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
         {
             "read" => loader.LoadCache(path),
             "live-read" => loader.LoadLiveReadCache(path),
-            "scratch" => loader.LoadScratchCache(path),
+            "scratch" => loader.LoadScratchCopy(path),
             _ => loader.LoadCacheForWrite(path, lease!),
         };
 
@@ -177,5 +181,73 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
         using var copy = new ScratchCacheFactory(new FwDataProjectLoader()).CreateFromFileCopy(path, root);
 
         Assert.DoesNotContain(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories), ProjectApplyLease.IsLeaseFile);
+    }
+
+    [Fact]
+    public void LoadScratchCacheRequiresPrivateProjectCopyAndHasNoRawStringOverload()
+    {
+        var scratchOverloads = typeof(FwDataProjectLoader)
+            .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Where(method => method.Name == nameof(FwDataProjectLoader.LoadScratchCache))
+            .ToArray();
+
+        Assert.NotEmpty(scratchOverloads);
+        Assert.All(scratchOverloads, method =>
+        {
+            var parameters = method.GetParameters();
+            Assert.NotEmpty(parameters);
+            Assert.Equal(typeof(PrivateProjectCopy), parameters[0].ParameterType);
+        });
+        Assert.Empty(typeof(PrivateProjectCopy).GetConstructors(BindingFlags.Public | BindingFlags.Instance));
+        Assert.DoesNotContain(typeof(PrivateProjectCopy).GetMethods(BindingFlags.Public | BindingFlags.Static),
+            method => method.Name is "op_Implicit" or "op_Explicit" &&
+                method.GetParameters().Any(parameter => parameter.ParameterType == typeof(string)));
+    }
+
+    [Fact]
+    public async Task ReadHolderIgnoresDeadProcessHolderAndDoesNotBlockRelease()
+    {
+        var root = MachineScope.UniqueScratch("lease-holder");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var fwData = Path.Combine(root, "Project.fwdata");
+            File.WriteAllText(fwData, "");
+            var deadPid = await ExitedPidAsync();
+            var holderPath = ProjectApplyLease.PathFor(fwData) + ".holder";
+            File.WriteAllText(holderPath, $"{deadPid} dead-process");
+
+            Assert.Null(ProjectApplyLease.ReadHolder(fwData));
+
+            var lease = ProjectApplyLease.TryAcquire(fwData)!;
+            Assert.StartsWith($"{Environment.ProcessId} ", ProjectApplyLease.ReadHolder(fwData), StringComparison.Ordinal);
+
+            using (var concurrentReader = new FileStream(holderPath, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete))
+            {
+                Assert.True(concurrentReader.CanRead);
+                lease.Dispose();
+            }
+
+            Assert.False(File.Exists(holderPath));
+            Assert.Null(ProjectApplyLease.ReadHolder(fwData));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static async Task<int> ExitedPidAsync()
+    {
+        var start = HostPlatform.IsWindows
+            ? new ProcessStartInfo("cmd.exe", "/c exit 0")
+            : new ProcessStartInfo("true");
+        start.UseShellExecute = false;
+        using var child = TestChildren.Start(start);
+        await child.WaitForExitAsync();
+        return child.Id;
     }
 }

@@ -27,7 +27,7 @@ public sealed class FeatureOwnerWarningTests(PristineProjectFixture pristine)
     public void AFeatureWithOnlyAnUnattributedOwnerKeepsItsReasonThroughTheWordJoinAndCli(
         string owner, bool withEvidence)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var (feature, _, _) = AuthorFeature(cache, owner, represented: false);
         var finding = Finding(feature, cache);
         if (withEvidence) finding = WithWords(finding, Word("tu"));
@@ -53,7 +53,7 @@ public sealed class FeatureOwnerWarningTests(PristineProjectFixture pristine)
     [InlineData("phoneme", true)]
     public void AFeatureWithALexicalRouteAlsoKeepsItsUnattributedOwnerLimit(string owner, bool withEvidence)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var (feature, value, _) = AuthorFeature(cache, owner, represented: false);
         var msa = (IMoStemMsa)cache.ServiceLocator.GetInstance<ILexEntryRepository>()
             .GetObject(pristine.Seed.FirstEntryId).MorphoSyntaxAnalysesOC.First();
@@ -83,7 +83,7 @@ public sealed class FeatureOwnerWarningTests(PristineProjectFixture pristine)
     [Fact]
     public void APhonologicalFeatureSystemRetainsItsPhonemesSpellingCandidatesOutsideIdentityCounts()
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(pristine.CopyProjectFile());
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(pristine.CopyProjectFile());
         var (feature, _, phoneme) = AuthorFeature(cache, "phoneme", represented: true);
         var direct = WithWords(Finding(feature, cache), Word("tu"));
         var system = WithWords(Finding(cache.LangProject.PhFeatureSystemOA, cache), Word("tu"));

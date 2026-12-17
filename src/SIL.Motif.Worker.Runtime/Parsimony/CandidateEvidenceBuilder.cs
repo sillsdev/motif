@@ -437,14 +437,15 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                 }
                 else
                 {
-                    var copiedSource = Path.Combine(copyRoot, "assessed-source.fwdata");
+                    var copiedPath = Path.Combine(copyRoot, "assessed-source.fwdata");
+                    PrivateProjectCopy copiedSource;
                     Directory.CreateDirectory(copyRoot);
                     using (AssessmentRunLock.AcquireForFile(assessmentSource.SourcePath, laneToken))
                     {
                         AssessmentSourceArtifactStore.Verify(assessmentSource.SourcePath,
                             assessmentSource.SourceBytesSha256);
-                        AssessmentSourceFolders.Copy(assessmentSource.SourcePath, copiedSource);
-                        AssessmentSourceArtifactStore.Verify(copiedSource, assessmentSource.SourceBytesSha256);
+                        copiedSource = AssessmentSourceFolders.Copy(assessmentSource.SourcePath, copiedPath);
+                        AssessmentSourceArtifactStore.Verify(copiedPath, assessmentSource.SourceBytesSha256);
                     }
                     using var assessedCandidate = _loader.LoadScratchCache(copiedSource);
                     var assessedWords = TextWordsProjectionBuilder.Build(assessedCandidate, laneToken);
@@ -454,7 +455,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                         throw new InvalidDataException(
                             "The retained Trial source does not reproduce the candidate state in the Dry Run.");
                     candidateJudgments = HumanJudgmentReader.Read(assessedCandidate);
-                    candidatePath = copiedSource;
+                    candidatePath = copiedPath;
                     candidateSourceSha256 = assessmentSource.SourceBytesSha256;
                 }
                 result = new CandidateProjectStates(baselinePath, candidatePath, dryRun,

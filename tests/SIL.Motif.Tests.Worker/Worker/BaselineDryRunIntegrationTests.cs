@@ -249,10 +249,10 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
             base.Save(cache);
         }
 
-        public override LcmCache LoadScratchCache(string fwDataFilePath, string? templatesFolder = null)
+        public override LcmCache LoadScratchCache(PrivateProjectCopy copy, string? templatesFolder = null)
         {
             LoadScratchCacheCount++;
-            return base.LoadScratchCache(fwDataFilePath, templatesFolder);
+            return base.LoadScratchCache(copy, templatesFolder);
         }
     }
 }

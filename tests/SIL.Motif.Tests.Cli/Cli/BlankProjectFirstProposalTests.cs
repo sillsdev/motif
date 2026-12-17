@@ -125,7 +125,7 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
                 Assert.All(receipts, receipt => Assert.Equal(proposalId, receipt.ProposalId?.Value));
             }
 
-            using var reopened = new FwDataProjectLoader().LoadScratchCache(projectPath);
+            using var reopened = new FwDataProjectLoader().LoadScratchCopy(projectPath);
             Assert.Empty(Assert.Single(reopened.LangProject.PhonologicalDataOA.PhonemeSetsOS).PhonemesOC);
         }
         finally

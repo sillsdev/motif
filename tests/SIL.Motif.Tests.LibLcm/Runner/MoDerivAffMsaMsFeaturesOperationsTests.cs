@@ -82,7 +82,7 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
 
         Assert.Equal(create.EntityId.Value.ToGuid(), Slot(Get<IMoDerivAffMsa>(_cache, msa), kind)!.Guid);
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var reloaded = Get<IMoDerivAffMsa>(reopened, msa);
         Assert.Equal(create.EntityId.Value.ToGuid(), Slot(reloaded, kind)!.Guid);
         var snapshot = MoDerivAffMsaMsFeaturesSnapshotter.Snapshot(reopened, reloaded);

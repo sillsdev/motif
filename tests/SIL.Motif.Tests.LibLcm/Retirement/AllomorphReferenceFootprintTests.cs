@@ -326,7 +326,7 @@ public sealed class AllomorphReferenceFootprintSampleSurveyTests(ITestOutputHelp
                 var sourceDigest = FileDigest(sourceProject);
                 var projectPath = Path.Combine(copied, sample.FileName);
                 File.Copy(sourceProject, projectPath);
-                using var cache = new FwDataProjectLoader().LoadScratchCache(projectPath);
+                using var cache = new FwDataProjectLoader().LoadScratchCopy(projectPath);
 
                 var candidates = SelectCandidates(cache, sample.Name);
                 Assert.InRange(candidates.Count, 2, 3);
@@ -380,7 +380,7 @@ public sealed class AllomorphReferenceFootprintSampleSurveyTests(ITestOutputHelp
 
         try
         {
-            using (var cache = new FwDataProjectLoader().LoadScratchCache(copiedSena))
+            using (var cache = new FwDataProjectLoader().LoadScratchCopy(copiedSena))
             {
                 var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
                 var forms = SenaStemForms.Select(id => Assert.IsAssignableFrom<IMoStemAllomorph>(repository.GetObject(id)))
@@ -413,7 +413,7 @@ public sealed class AllomorphReferenceFootprintSampleSurveyTests(ITestOutputHelp
                 output.WriteLine($"Sena recipe refusal\t{CanonicalId.FromGuid(stemSource.Guid)}\t{refusal.Message}");
             }
 
-            using (var cache = new FwDataProjectLoader().LoadScratchCache(copiedAweti))
+            using (var cache = new FwDataProjectLoader().LoadScratchCopy(copiedAweti))
             {
                 var pair = FindAwetiMToPStemPair(cache);
                 output.WriteLine($"Awetí\tm~p candidates={pair.CandidateCount}");

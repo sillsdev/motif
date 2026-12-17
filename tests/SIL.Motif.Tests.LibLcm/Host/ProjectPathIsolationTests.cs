@@ -80,7 +80,7 @@ public sealed class ProjectPathIsolationTests(PristineProjectFixture pristine, I
 
         Assert.Equal(liveBefore, File.ReadAllBytes(livePath));
         Assert.Equal(privateBefore, File.ReadAllBytes(privateProject.ProjectId.Path));
-        using var reopened = loader.LoadScratchCache(candidatePath);
+        using var reopened = loader.LoadScratchCopy(candidatePath);
         var text = reopened.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         Assert.Equal("alpha beta.", ((IStTxtPara)Assert.Single(text.ContentsOA.ParagraphsOS)).Contents.Text);
         Assert.Equal(2, reopened.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances().Count());

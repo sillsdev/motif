@@ -131,7 +131,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
         Assert.True(loaded.Succeeded, loaded.Refusal?.Message);
         var proposal = loaded.Value!;
 
-        using (var live = new FwDataProjectLoader().LoadScratchCache(projectPath))
+        using (var live = new FwDataProjectLoader().LoadScratchCopy(projectPath))
         {
             Assert.DoesNotContain(HumanJudgmentReader.Read(live).Judgments,
                 item => item.Judgment.Body is DispositionJudgment body && body.MeasureId == measureId);
@@ -147,7 +147,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
         }
 
         HumanJudgmentLineageProjection judgments;
-        using (var reopened = new FwDataProjectLoader().LoadScratchCache(projectPath))
+        using (var reopened = new FwDataProjectLoader().LoadScratchCopy(projectPath))
         {
             var snapshot = HumanJudgmentReader.Read(reopened);
             var saved = Assert.Single(snapshot.Judgments,

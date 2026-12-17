@@ -183,7 +183,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         var (project, file, entry) = Fixture();
         using var racing = RecordImportCommand.BeforeStage.Set(() =>
         {
-            using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(project);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[1].Gloss
                     .set_String(cache.DefaultAnalWs, "changedlater"));
@@ -281,7 +281,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         using var racing = RecordImportCommand.BeforeStage.Set(() =>
         {
             draftsWhileStaging = DraftCount(project);
-            using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(project);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[1].Gloss
                     .set_String(cache.DefaultAnalWs, "changedlater"));

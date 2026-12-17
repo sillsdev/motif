@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Contract.Settings;
@@ -27,4 +28,8 @@ public static class TrialScratchPath
         var projects = Directory.EnumerateFiles(scratchRoot, "*.fwdata", SearchOption.AllDirectories).ToArray();
         return projects.Length == 1 ? projects[0] : null;
     }
+
+    /// <summary>Finds the one private FieldWorks project copy saved in a Trial scratch directory for <paramref name="jobId"/>.</summary>
+    public static PrivateProjectCopy? ProjectCopyForJob(string jobId) =>
+        ProjectFile(ForJob(jobId)) is { } path ? new PrivateProjectCopy(path) : null;
 }

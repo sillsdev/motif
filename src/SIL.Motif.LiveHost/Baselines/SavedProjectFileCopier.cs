@@ -1,3 +1,4 @@
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Projection;
 using System;
 using System.Collections.Generic;
@@ -11,9 +12,13 @@ namespace SIL.Motif.LiveHost.Baselines;
 
 /// <summary>The saved files copied out of a held project, and the freshness evidence read while copying.</summary>
 public sealed record SavedProjectFilesCopy(
-    string FwDataPath,
+    PrivateProjectCopy Copy,
     IReadOnlyList<string> WritingSystemPaths,
-    DateTimeOffset SourceLastWriteUtc);
+    DateTimeOffset SourceLastWriteUtc)
+{
+    /// <summary>Full path to the copied <c>.fwdata</c> file.</summary>
+    public string FwDataPath => Copy.FwDataPath;
+}
 
 /// <summary>The project file changed or was incomplete while it was copied.</summary>
 public sealed class SavedProjectChangedException(string message, Exception? inner = null)
@@ -95,7 +100,7 @@ public sealed class SavedProjectFileCopier
                 null, cancellationToken).ConfigureAwait(false);
         }
 
-        return new SavedProjectFilesCopy(destinationFwDataPath, writingSystemPaths, sourceLastWriteUtc);
+        return new SavedProjectFilesCopy(new PrivateProjectCopy(destinationFwDataPath), writingSystemPaths, sourceLastWriteUtc);
     }
 
     private static async Task<DateTimeOffset> CopyFileAsync(

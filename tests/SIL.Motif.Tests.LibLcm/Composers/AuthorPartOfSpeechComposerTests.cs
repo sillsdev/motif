@@ -65,7 +65,7 @@ public sealed class AuthorPartOfSpeechComposerTests : IDisposable
         Assert.True(snapshot.AlternativesFields.ContainsKey(SnapshotFields.CmPossibilityName));
 
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var reopenedCategory = Assert.IsAssignableFrom<IPartOfSpeech>(
             Repository(reopened).GetObject(categoryId.ToGuid()));
         Assert.Equal(reopened.LangProject.PartsOfSpeechOA.Guid, reopenedCategory.Owner?.Guid);

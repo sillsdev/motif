@@ -7,6 +7,7 @@ using SIL.Motif.Host.Sources;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Scripture;
 using SIL.Motif.Tests.QueryScale;
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Sources;
@@ -36,7 +37,7 @@ public sealed class FieldWorksTextsIndexScaleTests(ITestOutputHelper output)
             CopyProject(source, project);
             var path = Directory.GetFiles(project, "*.fwdata").Single();
             using var _ = MotifSettings.Push((MotifSettings.UserDataHome, root));
-            using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
             using var database = MotifDatabase.OpenOwned(Path.Combine(root, "project.motif.db"),
                 new ProjectLocator(path, Path.GetFileNameWithoutExtension(path)), MotifSchema.CurrentSchema, new Version(1, 0));
             var identity = ProgressSourceIdentity.Capture(database.Project.FullFwDataPath)!;

@@ -644,7 +644,7 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
         {
             var path = Path.Combine(folder, role + "-" + Guid.NewGuid().ToString("N") + ".fwdata");
             File.Copy(saved, path);
-            return new FwDataProjectLoader().LoadScratchCache(path);
+            return new FwDataProjectLoader().LoadScratchCopy(path);
         }).ToArray();
         try
         {

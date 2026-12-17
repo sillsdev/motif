@@ -71,7 +71,7 @@ public sealed class SameProjectApplyConcurrencyTests(PristineProjectFixture pris
         Assert.InRange(appliedResponses, 1, 2);
         Assert.Equal(1L, ReceiptCount(path, added.Value.DraftId!));
 
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(path);
         var savedWordform = reopened.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(wordformId);
         Assert.Equal(2, savedWordform.SpellingStatus);
         var appliedLog = Assert.Single(ProjectAppliedLog.ReadAll(reopened));

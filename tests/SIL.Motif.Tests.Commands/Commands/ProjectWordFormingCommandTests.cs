@@ -107,7 +107,7 @@ public sealed class ProjectWordFormingCommandTests : IDisposable
 
     private static string[] Tokenise(string path, string text)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         return new WritingSystemWordTokeniser(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem)
             .Tokenise(text).ToArray();
     }

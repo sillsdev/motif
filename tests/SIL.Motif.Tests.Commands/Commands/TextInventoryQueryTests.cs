@@ -92,7 +92,7 @@ public sealed class TextInventoryQueryTests : IDisposable
         var choice = Assert.Single(outcome.Value!.Texts);
         Assert.Equal(seededText.TextId, choice.Id);
         Assert.Equal(SeededProject.TextTitle, choice.Title);
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(fwDataPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(fwDataPath))
         {
             var expected = TextOccurrenceReader.Read(cache, [seededText.TextId]);
             Assert.Equal(expected.OccurrencesByWord.Count, choice.WordCount);
@@ -172,7 +172,7 @@ public sealed class TextInventoryQueryTests : IDisposable
 
     private SeededText WriteTextOnto(string fwDataPath, bool clearName = false)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(fwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(fwDataPath);
         var seededText = SeededProject.SeedText(cache, _pristine.Seed);
         if (clearName)
         {

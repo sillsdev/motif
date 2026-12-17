@@ -125,10 +125,10 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
         }).Succeeded);
         var proposal = LoadProposal(path, draft);
 
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var repository = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
         var before = repository.AllInstances().Count();
-        using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "wordform"))
+        using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "wordform"))
         {
             var dry = ProposalDryRunner.Run(scratch, proposal);
             ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");

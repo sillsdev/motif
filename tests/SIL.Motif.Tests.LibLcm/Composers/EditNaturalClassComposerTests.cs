@@ -248,7 +248,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
 
         operations.AddRange(relinks);
         cache.Dispose();
-        using var dryScratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(baselinePath),
+        using var dryScratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(baselinePath),
             "natural-class relink copy");
         var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" },
             CanonicalId.Mint(), null, operations.ToArray());

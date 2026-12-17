@@ -232,7 +232,7 @@ public static class ChangeFitPreflight
             return Check(projectCache ?? throw new ArgumentNullException(nameof(projectCache)), proposal,
                 set.Baseline, requireSameBaseline);
         var scratch = set.Origin.JobId is { } jobId
-            ? TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(jobId)) : null;
+            ? TrialScratchPath.ProjectCopyForJob(jobId) : null;
         if (scratch is null)
         {
             var token = JsonSerializer.Serialize(set.Baseline, MotifJson.CreateOptions());

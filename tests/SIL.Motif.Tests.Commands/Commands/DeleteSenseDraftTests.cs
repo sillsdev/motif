@@ -104,7 +104,7 @@ public sealed class DeleteSenseDraftTests(PristineProjectFixture pristine)
         Assert.Single(proposal.Operations, op => op.Kind == LexSenseRemoveOperationKinds.Remove);
         Assert.Single(proposal.Operations, op => op.Kind == AlternateFormRemoveOperationKinds.Remove);
 
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "delete senses");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "delete senses");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
 

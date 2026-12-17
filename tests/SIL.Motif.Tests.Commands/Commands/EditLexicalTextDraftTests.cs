@@ -22,7 +22,7 @@ public sealed class EditLexicalTextDraftTests(PristineProjectFixture pristine)
         var path = pristine.CopyProjectFile();
         var target = CanonicalId.FromGuid(field == "note" ? pristine.Seed.FirstEntryId : pristine.Seed.FirstSenseId).Value;
         string expected;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
             expected = verb == "compose-edit-gloss" ? cache.ServiceLocator.GetInstance<SIL.LCModel.ILexSenseRepository>()
                 .GetObject(pristine.Seed.FirstSenseId).Gloss.get_String(cache.DefaultAnalWs).Text ?? "" : "";
         Assert.True(ProposalCommands.New(new(path, "0.1.0", "text", "Edit lexical text")).Succeeded);

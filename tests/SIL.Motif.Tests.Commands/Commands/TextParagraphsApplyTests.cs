@@ -593,7 +593,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
 
     private static void InFieldWorks(string path, string abbreviation, Action<LcmCache, IStText> change)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var record = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
             .Single(possibility => possibility.Abbreviation.AnalysisDefaultWritingSystem.Text == abbreviation);
         SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => change(cache, record.DiscussionOA));

@@ -20,3 +20,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("SIL.Motif.EvalSets")]
 [assembly: InternalsVisibleTo("SIL.Motif.Mcp")]
 [assembly: InternalsVisibleTo("SIL.Motif.RecordStore")]
+[assembly: InternalsVisibleTo("SIL.Motif.LiveHost")]

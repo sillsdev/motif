@@ -133,7 +133,7 @@ public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) 
         var draftId = CanonicalId.Mint("proposal/");
         string entryId;
         string retiredFormId;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(projectPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(projectPath))
         {
             var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>()
                 .GetObject(pristine.Seed.FirstEntryId);

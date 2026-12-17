@@ -102,7 +102,7 @@ public static class BaselineCaptureCommand
             IReadOnlyList<SIL.Motif.Scripture.SourceListEntry> sources = [];
             try
             {
-                using var cache = new FwDataProjectLoader().LoadScratchCache(copy.FwDataPath);
+                using var cache = new FwDataProjectLoader().LoadScratchCache(copy.Copy);
                 sources = SIL.Motif.Scripture.SourceList.Read(cache);
                 projectIdentity = cache.LangProject.Guid.ToString("D");
                 semanticDigest = BaselineSemanticDigest.Compute(cache, CancellationToken.None);

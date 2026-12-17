@@ -118,7 +118,7 @@ public sealed class ExampleDraftTests(PristineProjectFixture pristine)
         Assert.Single(proposal.Operations, op => op.Kind == LexExampleOperationKinds.Create);
         Assert.Single(proposal.Operations, op => op.Kind == LexExampleOperationKinds.Move);
 
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "examples");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "examples");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
 
@@ -183,7 +183,7 @@ public sealed class ExampleDraftTests(PristineProjectFixture pristine)
         Assert.True(stored.Succeeded, stored.Refusal?.Message);
         var proposal = stored.Value!;
 
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "fold");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "fold");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
 

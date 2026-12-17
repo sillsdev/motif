@@ -108,8 +108,8 @@ public sealed class BaselineScratchFactory
         LcmCache? cache = null;
         try
         {
-            var stagedFwDataPath = Stage(baselineDirectory, publishedFwDataPath, staging);
-            cache = _loader.LoadScratchCache(stagedFwDataPath);
+            var stagedCopy = Stage(baselineDirectory, publishedFwDataPath, staging);
+            cache = _loader.LoadScratchCache(stagedCopy);
             return DryRunScratch.Adopt(cache, $"published Baseline directory {baselineDirectory}",
                 () => DeleteStaging(staging));
         }
@@ -122,7 +122,7 @@ public sealed class BaselineScratchFactory
     }
 
     // Links the .fwdata (refusing if it cannot) and copies only the two folders LibLCM writes.
-    private string Stage(string baselineDirectory, string publishedFwDataPath, string staging)
+    private PrivateProjectCopy Stage(string baselineDirectory, string publishedFwDataPath, string staging)
     {
         Directory.CreateDirectory(staging);
         var staged = Path.Combine(staging, Path.GetFileName(publishedFwDataPath));
@@ -146,7 +146,7 @@ public sealed class BaselineScratchFactory
             var source = Path.Combine(baselineDirectory, folder);
             if (Directory.Exists(source)) CopyFolder(source, Path.Combine(staging, folder));
         }
-        return staged;
+        return new PrivateProjectCopy(staged);
     }
 
     private static void CopyFolder(string source, string destination)

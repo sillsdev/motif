@@ -83,7 +83,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
 
     private static (string Before, string After)[] DryRunPairs(World world, Proposal proposal)
     {
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(world.Path), "pairs");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(world.Path), "pairs");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         return [.. dry.ExpectedEffects.Select(effect => (string.Join("|", effect.Before.Values), string.Join("|", effect.After.Values)))
             .OrderBy(pair => pair.Item1, StringComparer.Ordinal)];
@@ -106,7 +106,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
 
         var intent = RewriteLexemeFormIntentParser.Parse(JsonSerializer.SerializeToElement(Strip(world)));
         var ids = world.Seeds.Select(seed => CanonicalId.FromGuid(seed.EntryId)).ToArray();
-        using var cache = new FwDataProjectLoader().LoadScratchCache(world.Path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(world.Path);
         var rewrites = LexemeFormPatternExpander.Expand(cache, intent.Pattern!, ids);
         Assert.Equal(3, rewrites.Count);
         Assert.All(rewrites, rewrite => Assert.EndsWith(Marked, rewrite.ExpectedForm, StringComparison.Ordinal));
@@ -131,10 +131,10 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
         Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Strip marks")).Succeeded);
         Assert.True(Compose(world, "d", Strip(world)).Succeeded);
         var proposal = Final(world, "d");
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(world.Path), "drift");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(world.Path), "drift");
         var dry = ProposalDryRunner.Run(scratch, proposal);
 
-        using var live = new FwDataProjectLoader().LoadScratchCache(world.Path);
+        using var live = new FwDataProjectLoader().LoadScratchCopy(world.Path);
         var entry = live.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(world.Seeds[0].EntryId);
         NonUndoableUnitOfWorkHelper.Do(live.ActionHandlerAccessor, () =>
             entry.LexemeFormOA.Form.set_String(live.DefaultVernWs, "changed behind the draft"));

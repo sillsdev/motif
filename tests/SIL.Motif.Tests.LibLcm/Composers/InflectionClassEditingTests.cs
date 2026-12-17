@@ -325,7 +325,7 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
         var digest = BaselineSemanticDigest.Compute(cache);
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
         Assert.Equal(cls.ToGuid(), Get<IPartOfSpeech>(reopened, category).DefaultInflectionClassRA.Guid);
         Assert.Equal(cls.ToGuid(), Assert.Single(Get<IMoAffixAllomorph>(reopened, form).InflectionClassesRC).Guid);
         Assert.Equal(digest, BaselineSemanticDigest.Compute(reopened));
@@ -381,7 +381,7 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
         var digest = BaselineSemanticDigest.Compute(cache);
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
         Assert.Null(Get<IPartOfSpeech>(reopened, category).DefaultInflectionClassRA);
         Assert.Empty(Get<IMoAffixAllomorph>(reopened, form).InflectionClassesRC);
         Assert.Equal(digest, BaselineSemanticDigest.Compute(reopened));

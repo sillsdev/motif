@@ -99,7 +99,7 @@ public sealed class ChangeFitPreflightEvidenceSetTests : IDisposable
         var fits = ChangeFitPreflight.Check(proposal, TrialSet(token), null);
 
         Assert.All(fits, fit => Assert.True(fit.StillFits, fit.Reason));
-        using var live = loader.LoadScratchCache(_path);
+        using var live = loader.LoadScratchCopy(_path);
         Assert.All(ChangeFitPreflight.Check(live, proposal, token, requireSameBaseline: false),
             fit => Assert.False(fit.StillFits));
     }

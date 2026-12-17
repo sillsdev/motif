@@ -142,7 +142,7 @@ internal sealed class ProcessReplacementProof(PristineProjectFixture pristine, I
         var edits = proposal.Operations.Where(operation => operation.Kind == AdhocReferenceOperationKinds.Edit).ToArray();
         Assert.All(edits, edit => Assert.Contains(deletion.DependsOn, dependency => dependency.OperationId == edit.OperationId));
         var shuffled = new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires, proposal.Operations.Reverse().ToArray());
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "process replacement");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "process replacement");
         var dryRun = ProposalDryRunner.Run(scratch, shuffled);
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.Preview?.GetRawText().Contains("deletedProcess") == true);
         Assert.Equal(2, dryRun.ExpectedEffects.Count(effect => effect.Preview?.GetRawText().Contains("retargetedProhibition") == true));
@@ -163,7 +163,7 @@ internal sealed class ProcessReplacementProof(PristineProjectFixture pristine, I
         names.Remove(processId);
         names[Id(plain)] = "NASAL";
         new FwDataProjectLoader().SavePrivate(cache);
-        using (var reopened = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var reopened = new FwDataProjectLoader().LoadScratchCopy(path))
             Assert.Equal(plain.Guid, ((ILexEntry)reopened.ServiceLocator.ObjectRepository.GetObject(entryId.ToGuid())).LexemeFormOA.Guid);
         if (parse) await CheckReadings(invoker, path, names);
     }

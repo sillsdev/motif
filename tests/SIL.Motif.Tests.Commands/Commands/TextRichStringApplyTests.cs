@@ -78,7 +78,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
     {
         var path = Project();
         string id;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
             id = CanonicalId.FromGuid(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS[0].Guid).Value;
         var edit = new TextRichStringPayload("CmPossibility.Name", "en", [new TextRun("other", "en")],
             new("", TextRunsDigest.Of([])));
@@ -156,7 +156,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var description = shown.DescriptionAlternatives.Single(item => item.WritingSystem == "en");
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             var record = SeededGdrs.Records(cache).PossibilitiesOS[0];
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => record.Name.set_String(cache.DefaultAnalWs, "outside"));
@@ -226,7 +226,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var edit = new TextRichStringPayload("CmPossibility.Name", "en", [new TextRun("mine", "en")], new(title.Text, title.Digest));
         Assert.True(ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null)).Succeeded);
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             var record = SeededGdrs.Records(cache).PossibilitiesOS[0];
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => record.Name.set_String(cache.DefaultAnalWs, "outside"));
@@ -262,7 +262,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         if (changedOutside)
         {
-            using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+            using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
             var record = SeededGdrs.Records(cache).PossibilitiesOS[0];
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => record.Name.set_String(cache.DefaultAnalWs, "outside"));
             new FwDataProjectLoader().SavePrivate(cache);
@@ -341,7 +341,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         Staged(path, id, new TextRichStringPayload("LexSense.Source", null, [new TextRun("src", "en", Props: Bold)], new("", TextRunsDigest.Of([]))));
         Applied(path);
 
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var source = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.FirstSenseId).Source;
         Assert.Equal("src", source.Text);
         Assert.Equal(1, source.get_Properties(0).GetIntPropValues((int)FwTextPropType.ktptBold, out _));
@@ -704,7 +704,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
 
     private void InFieldWorks(string path, Action<LcmCache, ILexSense> change)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var sense = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.FirstSenseId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => change(cache, sense));
         new FwDataProjectLoader().SavePrivate(cache);

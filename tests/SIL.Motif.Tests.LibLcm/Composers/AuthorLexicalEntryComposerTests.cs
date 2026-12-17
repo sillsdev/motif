@@ -60,7 +60,7 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
         AssertStemEntry(_cache, entryId, msaId, senseId, category.Guid, nounClass.Guid);
 
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         AssertStemEntry(reopened, entryId, msaId, senseId, category.Guid, nounClass.Guid);
         var sense = (ILexSense)Repository(reopened).GetObject(senseId.ToGuid());
         Assert.True(LexSenseAuthoringSnapshotter.Snapshot(reopened, sense).AlternativesFields

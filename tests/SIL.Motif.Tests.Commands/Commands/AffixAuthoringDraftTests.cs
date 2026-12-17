@@ -46,7 +46,7 @@ public sealed class AffixAuthoringDraftTests(PristineProjectFixture pristine)
         var createEntry = proposal.Operations.Single(operation => operation.Kind == LexDbEntriesOperationKinds.Create);
         var createAlternate = proposal.Operations.Single(operation => operation.Kind == LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms);
         Assert.Contains(createAlternate.DependsOn, dependency => dependency.OperationId == createEntry.OperationId);
-        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCache(path), "affix route");
+        using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "affix route");
         var dryRun = ProposalDryRunner.Run(scratch, proposal);
         Assert.NotEmpty(dryRun.ExpectedEffects);
         Assert.Equal(bytes, File.ReadAllBytes(path));

@@ -391,7 +391,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         Assert.True(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
             project.Path, "Default", [], [SeededProject.AnalysedWordForm])).Succeeded);
         RecordAssessment(project, [SeededProject.AnalysedWordForm]);
-        using var held = new FwDataProjectLoader().LoadScratchCache(project.Baseline.FwDataPath);
+        using var held = new FwDataProjectLoader().LoadScratchCopy(project.Baseline.FwDataPath);
         var heldPath = held.ProjectId.Path;
         var reading = Task.Run(() => WordContextQuery.Query(new WordContextRequest(
             project.Path, SeededProject.AnalysedWordForm)));
@@ -416,7 +416,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         FakeParser.BehaveBesideExecutable(parser,
             FakeParser.TraceBehavior(SeededProject.AnalysedWordForm, "held-baseline", "seeded rule"));
         var original = File.ReadAllBytes(project.Baseline.FwDataPath);
-        using var held = new FwDataProjectLoader().LoadScratchCache(project.Baseline.FwDataPath);
+        using var held = new FwDataProjectLoader().LoadScratchCopy(project.Baseline.FwDataPath);
         var heldPath = held.ProjectId.Path;
 
         var child = await CliProcess.RunAsync(Path.Combine(_root, "worker"), parser, true,

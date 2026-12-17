@@ -92,7 +92,7 @@ public sealed class MiniRowReadingTests : IDisposable
         string allomorphId;
         string grammaticalInfoId;
         IReadOnlyList<ApprovedMorphology> approved;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(seeded.FwDataPath))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(seeded.FwDataPath))
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
                 .Single(word => word.Form.VernacularDefaultWritingSystem?.Text == SeededProject.AnalysedWordForm);

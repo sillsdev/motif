@@ -120,7 +120,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
 
         var digest = BaselineSemanticDigest.Compute(_cache);
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var reloaded = Assert.IsAssignableFrom<IMoAffixAllomorph>(Assert.Single(Get<ILexEntry>(reopened, entry).AlternateFormsOS));
         Assert.Equal([class12.ToGuid()], reloaded.InflectionClassesRC.Select(item => item.Guid));
         Assert.Equal(digest, BaselineSemanticDigest.Compute(reopened));
@@ -830,7 +830,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
         Assert.Equal([firstId.ToGuid(), operations[0].EntityId!.Value.ToGuid()],
             Get<ILexEntry>(_cache, entry).AlternateFormsOS.Select(form => form.Guid));
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         Assert.Equal([firstId.ToGuid(), operations[0].EntityId!.Value.ToGuid()],
             Get<ILexEntry>(reopened, entry).AlternateFormsOS.Select(form => form.Guid));
         Assert.Equal(firstId.Value, operations[0].Placement!.After!.Value.Value);

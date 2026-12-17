@@ -444,7 +444,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     {
         var copy = Path.Combine(Path.GetDirectoryName(path)!, "scratch-" + Guid.NewGuid().ToString("N") + ".fwdata");
         File.Copy(BaselineFile(path), copy);
-        return new FwDataProjectLoader().LoadScratchCache(copy);
+        return new FwDataProjectLoader().LoadScratchCopy(copy);
     }
 
     private static string BaselineFile(string path)

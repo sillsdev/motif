@@ -79,7 +79,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
                 .Get(CanonicalId.Parse(finalized.Value!.ProposalId)).ProposalJson!)));
         Assert.True(loaded.Succeeded, loaded.Refusal?.Message);
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "ceb preview");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "ceb preview");
         var dryRun = ProposalDryRunner.Run(scratch, loaded.Value!);
         // A deletion adds 2 effects; a stem retarget adds its effect and a category-change warning.
         Assert.Equal(5 * 2 + 3 * 2, dryRun.ExpectedEffects.Count);
@@ -90,7 +90,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
     {
         var (path, seeds, withPos) = Open(variants: 1, stems: 1);
         string glossedSense, glossedEntry;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             var glossed = EmptySenseSeed.Add(cache, "glossed", gloss: "has content");
             new FwDataProjectLoader().SavePrivate(cache);
@@ -222,7 +222,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         var proposal = stored.Value!;
         var link = Assert.Single(proposal.Operations, operation => operation.Kind == VariantLinkOperationKinds.Set);
         Assert.Contains(link.DependsOn, dependency => dependency.OperationId == CanonicalId.Parse(created.OperationId));
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "created entry variant");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "created entry variant");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
         var referenceAfter = cache.ServiceLocator.GetInstance<ILexEntryRefRepository>().GetObject(referenceId);
@@ -257,7 +257,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         var proposal = stored.Value!;
         var operation = Assert.Single(proposal.Operations, op => op.Kind == MoStemMsaPartOfSpeechOperationKinds.SetPartOfSpeech);
         Assert.Contains(operation.DependsOn, dependency => dependency.OperationId == CanonicalId.Parse(created.OperationId));
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "created category");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "created category");
         var dry = ProposalDryRunner.Run(scratch, proposal);
         ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
         var msa = cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().GetObject(seed.MsaId);
@@ -311,7 +311,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         var link = Assert.Single(proposal.Operations, operation => operation.Kind == VariantLinkOperationKinds.Set);
         var deletion = Assert.Single(proposal.Operations, operation => operation.Kind == LexSenseDeleteOperationKinds.DeleteSense);
         Assert.Contains(deletion.DependsOn, dependency => dependency.OperationId == link.OperationId);
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "variant preview");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "variant preview");
         var dryRun = ProposalDryRunner.Run(scratch, proposal);
         Assert.Equal(4, dryRun.ExpectedEffects.Count);
         ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");

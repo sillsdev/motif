@@ -64,7 +64,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         Directory.CreateDirectory(_root);
         var path = pristine.CopyProjectFile();
         string ws;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
             if (seedLexicon)
@@ -377,7 +377,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
     private string ProposalThatWillBeRedrafted(string path)
     {
         string ws;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         const string draft = "prerequisite";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "A prerequisite")).Succeeded);

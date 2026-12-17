@@ -128,7 +128,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         Assert.Equal(3, dryRun.ExpectedEffects.Count);
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-only-tests");
         new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var structure = Get<IMoInflAffMsa>(reopened, msa).InflFeatsOA!;
         var spec = Assert.IsAssignableFrom<IFsClosedValue>(Assert.Single(structure.FeatureSpecsOC));
         Assert.Equal(create.EntityId.Value.ToGuid(), structure.Guid);

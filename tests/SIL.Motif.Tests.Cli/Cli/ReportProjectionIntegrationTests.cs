@@ -107,7 +107,7 @@ public sealed class ReportProjectionIntegrationTests
     private void SeedApprovedWordform(string form)
     {
         var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
-        using var cache = loader.LoadScratchCache(_fwDataPath);
+        using var cache = loader.LoadScratchCopy(_fwDataPath);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()

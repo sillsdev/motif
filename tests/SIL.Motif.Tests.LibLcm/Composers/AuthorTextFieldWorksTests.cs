@@ -35,7 +35,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
         var textId = operations.Last().EntityId!.Value.ToGuid();
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
         var text = reopened.ServiceLocator.GetInstance<ITextRepository>().GetObject(textId);
         var paragraphs = text.ContentsOA.ParagraphsOS.Cast<IStTxtPara>().ToArray();
         Assert.Equal(baselines, paragraphs.Select(p => p.Contents.Text));
@@ -176,7 +176,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
         var textId = operations.Last().EntityId!.Value.ToGuid();
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
         var text = reopened.ServiceLocator.GetInstance<ITextRepository>().GetObject(textId);
         var para = Assert.Single(text.ContentsOA.ParagraphsOS.OfType<IStTxtPara>());
         Assert.Equal(baseline, para.Contents.Text);
@@ -298,7 +298,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
         var before = TextOwningSnapshots.Summary(cache, text);
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
         var read = reopened.ServiceLocator.GetInstance<ITextRepository>().GetObject(textId);
         var paragraph = Assert.Single(read.ContentsOA.ParagraphsOS.OfType<IStTxtPara>());
         Assert.Equal("(nakapaluwas) ug? ug!", paragraph.Contents.Text);

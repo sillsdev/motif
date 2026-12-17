@@ -89,7 +89,7 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         Directory.CreateDirectory(_managedRoot);
         var clean = pristine.CopyProjectFile();
         var orphaned = pristine.CopyProjectFile();
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(orphaned))
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(orphaned))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {

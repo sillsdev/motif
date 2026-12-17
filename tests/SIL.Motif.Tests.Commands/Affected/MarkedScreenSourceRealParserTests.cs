@@ -19,7 +19,7 @@ public sealed class MarkedScreenSourceRealParserTests
     public void TheRealScreenAnswersMaybeAndNoOnAGuessingGrammar()
     {
         using var project = new ConformanceProject();
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project.FwDataPath);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath);
         var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(Guid.Parse("0562019d-9f0a-469c-a232-fea24ee87a24"));
         var marks = AffectedMarks.Compute([new OperationEnvelope(CanonicalId.Mint("op/"), "grammar/moForm/setForm",
             target: CanonicalId.FromGuid(entry.LexemeFormOA.Guid), after: JsonSerializer.SerializeToElement(new { ws = "x", text = "y" }))], cache, cache);
@@ -63,8 +63,8 @@ public sealed class MarkedScreenSourceRealParserTests
             var after = Path.Combine(afterCopy, Path.GetFileName(project.FwDataPath));
             File.WriteAllText(after, original);
             File.WriteAllText(baseline, WithEnvironments(original, used, unused));
-            using var before = new FwDataProjectLoader().LoadScratchCache(baseline);
-            using var afterCache = new FwDataProjectLoader().LoadScratchCache(after);
+            using var before = new FwDataProjectLoader().LoadScratchCopy(baseline);
+            using var afterCache = new FwDataProjectLoader().LoadScratchCopy(after);
             var allomorph = Guid.Parse("dad4fed7-93cb-46f8-b428-ef50ea86b4cf");
             OperationEnvelope Op(string kind, Guid target, object payload) => new(CanonicalId.Mint("op/"), kind,
                 target: CanonicalId.FromGuid(target), after: JsonSerializer.SerializeToElement(payload));
@@ -108,8 +108,8 @@ public sealed class MarkedScreenSourceRealParserTests
             var after = Path.Combine(afterCopy, Path.GetFileName(project.FwDataPath));
             File.WriteAllText(baseline, KeepEnvironmentsCompiled(WithEnvironments(original, all, [kept, removed]), all));
             File.WriteAllText(after, KeepEnvironmentsCompiled(WithEnvironments(original, all, [kept, added]), all));
-            using var before = new FwDataProjectLoader().LoadScratchCache(baseline);
-            using var afterCache = new FwDataProjectLoader().LoadScratchCache(after);
+            using var before = new FwDataProjectLoader().LoadScratchCopy(baseline);
+            using var afterCache = new FwDataProjectLoader().LoadScratchCopy(after);
             var allomorph = Guid.Parse("dad4fed7-93cb-46f8-b428-ef50ea86b4cf");
             OperationEnvelope Op(string kind, string environment) => new(CanonicalId.Mint("op/"), kind,
                 target: CanonicalId.FromGuid(allomorph), after: JsonSerializer.SerializeToElement(new { member = CanonicalId.FromGuid(Guid.Parse(environment)).Value }));
@@ -164,8 +164,8 @@ public sealed class MarkedScreenSourceRealParserTests
             var after = Path.Combine(afterCopy, Path.GetFileName(project.FwDataPath));
             File.WriteAllText(baseline, WithFeature(held: true));
             File.WriteAllText(after, WithFeature(held: false));
-            using var before = new FwDataProjectLoader().LoadScratchCache(baseline);
-            using var afterCache = new FwDataProjectLoader().LoadScratchCache(after);
+            using var before = new FwDataProjectLoader().LoadScratchCopy(baseline);
+            using var afterCache = new FwDataProjectLoader().LoadScratchCopy(after);
             var marks = AffectedMarks.Compute([new OperationEnvelope(CanonicalId.Mint("op/"), "grammar/moStemMsa/removeRefProdRestrict",
                 target: CanonicalId.FromGuid(Guid.Parse(msaId)), after: JsonSerializer.SerializeToElement(new { member = CanonicalId.FromGuid(Guid.Parse(feature)).Value }))],
                 before, afterCache);

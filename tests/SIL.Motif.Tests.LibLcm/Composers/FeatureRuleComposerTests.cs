@@ -53,7 +53,7 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
         SoundSystemComposerTests.Execute(cache, AuthorPhonologicalRuleComposer.Build(cache, intent));
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
         var data = reopened.LangProject.PhonologicalDataOA;
         var rule = Assert.IsAssignableFrom<IPhRegularRule>(Assert.Single(data.PhonRulesOS));
         var constraint = Assert.Single(data.FeatConstraintsOS);
@@ -203,7 +203,7 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
             ((IPhSimpleContextNC)authored.RightHandSidesOS[0].StrucChangeOS[0]).PlusConstrRS.Clear());
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
         var data = reopened.LangProject.PhonologicalDataOA;
         var rule = Assert.IsAssignableFrom<IPhRegularRule>(Assert.Single(data.PhonRulesOS));
         var constraint = Assert.Single(data.FeatConstraintsOS);
@@ -257,7 +257,7 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
             CanonicalId.FromGuid(replacement.Guid).Value), after.ToJsonString());
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
         Assert.Equal(after.ToJsonString(), PhonologicalRuleReader.ToJson(
             PhonologicalRuleReader.Read(Assert.Single(reopened.LangProject.PhonologicalDataOA.PhonRulesOS))!).ToJsonString());
     }

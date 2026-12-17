@@ -140,7 +140,7 @@ public sealed class BaselineScratchFactoryTests : IDisposable
     public void ReadingThePublishedBaselineInPlaceLeavesItsDirectoryUnchanged()
     {
         var before = ManifestOf(_publishedRoot);
-        using (new FwDataProjectLoader().LoadScratchCache(_publishedFwDataPath)) { }
+        using (new FwDataProjectLoader().LoadScratchCopy(_publishedFwDataPath)) { }
 
         Assert.Equal(before, ManifestOf(_publishedRoot));
     }

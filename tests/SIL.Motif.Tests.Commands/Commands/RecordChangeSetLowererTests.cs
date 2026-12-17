@@ -1078,7 +1078,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
 
         var loader = new FwDataProjectLoader();
         loader.SavePrivate(_cache);
-        using var reloaded = loader.LoadScratchCache(_cache.ProjectId.Path);
+        using var reloaded = loader.LoadScratchCopy(_cache.ProjectId.Path);
         var reloadedEntry = reloaded.ServiceLocator.GetObject(_entry.Guid);
         var reloadedText = (IStText)reloaded.ServiceLocator.GetObject(reloaded.DomainDataByFlid.get_ObjectProp(reloadedEntry.Hvo, flid));
         Assert.Equal(createdGuid, reloadedText.Guid);
