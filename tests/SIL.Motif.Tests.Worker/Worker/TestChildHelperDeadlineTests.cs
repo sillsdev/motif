@@ -10,8 +10,8 @@ namespace SIL.Motif.Tests.Worker;
 /// <summary>A child that never exits and holds its output open fails the helper's caller at the deadline, naming the command and what it wrote, and leaves no group member behind.</summary>
 public sealed class TestChildHelperDeadlineTests : IDisposable
 {
-    // Stepped time, so the deadline passes the instant the test says and no real wait is involved.
-    private static readonly TimeSpan Deadline = TimeSpan.FromMinutes(10);
+    // Stepped time, shorter than the helpers' default guard, so only an honoured deadline fires.
+    private static readonly TimeSpan Deadline = TimeSpan.FromMinutes(1);
     private readonly string _directory =
         Path.Combine(Path.GetTempPath(), "motif-helper-deadline-" + Guid.NewGuid().ToString("N"));
 
