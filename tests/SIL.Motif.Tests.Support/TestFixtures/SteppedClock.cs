@@ -85,6 +85,12 @@ public sealed class SteppedClock(DateTimeOffset now, TimeZoneInfo? localTimeZone
         return timer;
     }
 
+    /// <summary>How many timers this clock has created in all.</summary>
+    public int TimersCreated { get { lock (_gate) return _timersCreated; } }
+
+    /// <summary>How many created timers are still armed, that is, waiting for the clock to reach them.</summary>
+    public int PendingTimers { get { lock (_gate) return _timers.Count(timer => timer.DueAt is not null); } }
+
     /// <summary>Completes once this clock has created <paramref name="count"/> timers in all, so a test advances after the code under test is waiting.</summary>
     public Task WaitForTimersAsync(int count)
     {

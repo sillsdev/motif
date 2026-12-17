@@ -73,10 +73,12 @@ public sealed class RunnerSweepTests : IDisposable
         var started = new ConcurrentQueue<string>();
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var scratchRan = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var liveStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         Task Run(JobRecord job, CancellationToken _)
         {
             started.Enqueue(job.JobId);
+            if (job.JobId == "live-long") liveStarted.TrySetResult();
             if (job.JobId == "scratch-dry-run") scratchRan.TrySetResult();
             return job.JobId == "live-long" ? release.Task : Task.CompletedTask;
         }
@@ -91,6 +93,7 @@ public sealed class RunnerSweepTests : IDisposable
             Assert.Equal("live-long", first.JobId);
 
             // The live project's second job stays behind its own long job; the scratch copy's job does not.
+            await Wait.Bound(liveStarted.Task, "the live project's long job started");
             var second = await Wait.Bound(Sweep(), "the sweep returned");
             Assert.Equal("scratch-dry-run", second.JobId);
             await Wait.Bound(scratchRan.Task, "the scratch copy job ran");
@@ -206,7 +209,7 @@ public sealed class RunnerSweepTests : IDisposable
 
         try
         {
-            await Wait.Bound(started.Task, "the sweep started", TimeSpan.FromSeconds(5));
+            await Wait.Bound(started.Task, "the sweep started");
             clock.Advance(idleTimeout);
 
             var nextDelayRequested = clock.WaitForTimersAsync(2);
@@ -266,14 +269,14 @@ public sealed class RunnerSweepTests : IDisposable
         bool retiredMidScan;
         try
         {
-            await Wait.Bound(scanned.Task, "the scan began", TimeSpan.FromSeconds(5));
+            await Wait.Bound(scanned.Task, "the scan began");
             retiredMidScan = activity.TryRetire();
         }
         finally
         {
             release.TrySetResult();
         }
-        var outcome = await Wait.Bound(sweeping, "the sweep finished", TimeSpan.FromSeconds(5));
+        var outcome = await Wait.Bound(sweeping, "the sweep finished");
 
         // Retiring here would decline the claim after a successor gave up waiting for the mutex.
         Assert.False(retiredMidScan);
@@ -301,7 +304,7 @@ public sealed class RunnerSweepTests : IDisposable
         Task retiring;
         try
         {
-            await Wait.Bound(scanned.Task, "the scan began", TimeSpan.FromSeconds(5));
+            await Wait.Bound(scanned.Task, "the scan began");
             retiring = SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(clock),
                 idleTimeout, activity, shutdown.Token);
 
@@ -318,7 +321,7 @@ public sealed class RunnerSweepTests : IDisposable
         {
             release.TrySetResult();
         }
-        await Wait.Bound(sweeping, "the sweep finished", TimeSpan.FromSeconds(5));
+        await Wait.Bound(sweeping, "the sweep finished");
 
         // The first idle period after the scan only restarts the timer; the next one retires the runner.
         await Wait.UntilAsync(() => { clock.Advance(idleTimeout); return retiring.IsCompleted; },
@@ -334,7 +337,7 @@ public sealed class RunnerSweepTests : IDisposable
         using var shutdown = new CancellationTokenSource();
 
         await Wait.Bound(SIL.Motif.Worker.WorkerRuntime.RunUntilRetiredAsync(new WorkerLifetime(), TimeSpan.FromMinutes(10),
-            activity, shutdown.Token, retirementRequested: () => true), "the idle runner retired", TimeSpan.FromSeconds(5));
+            activity, shutdown.Token, retirementRequested: () => true), "the idle runner retired");
 
         Assert.False(activity.TryBeginSweep());
     }
@@ -360,7 +363,7 @@ public sealed class RunnerSweepTests : IDisposable
         }
         Assert.True(activity.TryBeginSweep());
         shutdown.Cancel();
-        await Wait.Bound(retiring, "the runner retired", TimeSpan.FromSeconds(5));
+        await Wait.Bound(retiring, "the runner retired");
     }
 
     [Fact]
@@ -619,7 +622,7 @@ public sealed class RunnerSweepTests : IDisposable
             });
         try
         {
-            await Wait.Bound(started.Task, "the sweep started", TimeSpan.FromSeconds(5));
+            await Wait.Bound(started.Task, "the sweep started");
 
             Assert.False(activity.TryRetire());
         }

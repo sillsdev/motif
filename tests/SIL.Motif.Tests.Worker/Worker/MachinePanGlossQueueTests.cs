@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Threading;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -39,7 +40,7 @@ public sealed class MachinePanGlossQueueTests
             var waitEvents = new ConcurrentQueue<bool>();
             var error = await Assert.ThrowsAsync<IOException>(() => Wait.Bound(queue.RunAsync("denied",
                 (_, _) => Task.FromResult(0), CancellationToken.None, waitEvents.Enqueue),
-                "the denied slot was refused", TimeSpan.FromSeconds(5)));
+                "the denied slot was refused"));
 
             Assert.Contains(path, error.Message);
             Assert.Contains("read/write permissions", error.Message);
@@ -92,7 +93,7 @@ public sealed class MachinePanGlossQueueTests
         {
             Assert.NotNull(job.Report);
             lock (gate) peak = Math.Max(peak, ++running);
-            try { await releaseAll.Task.WaitAsync(TimeSpan.FromSeconds(15), ct); }
+            try { await releaseAll.Task.WaitAsync(ct); }
             finally { lock (gate) running--; }
             return 0;
         }, CancellationToken.None);
@@ -102,9 +103,9 @@ public sealed class MachinePanGlossQueueTests
             Enqueue(userA, "a-1"), Enqueue(userA, "a-2"),
             Enqueue(userB, "b-1"), Enqueue(userB, "b-2"),
         };
-        await Wait.UntilAsync(() => Volatile.Read(ref peak) == 1, timeout: TimeSpan.FromSeconds(10));
+        await Wait.UntilAsync(() => Volatile.Read(ref peak) == 1);
         releaseAll.SetResult();
-        await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(20));
+        await Wait.Bound(Task.WhenAll(tasks), "all the runs (tasks) settled");
 
         Assert.Equal(1, peak);
         Assert.Equal(0, running);
@@ -121,15 +122,15 @@ public sealed class MachinePanGlossQueueTests
         var batch = batchUser.RunAsync("batch", async (_, ct) =>
         {
             batchRunning.SetResult();
-            await releaseBatch.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            await releaseBatch.Task.WaitAsync(ct);
             return 0;
         }, CancellationToken.None);
-        await batchRunning.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(batchRunning.Task, "the batch job got its slot and started");
 
         try
         {
             var small = await Wait.Bound(smallUser.RunAsync("small", (_, _) => Task.FromResult(7), CancellationToken.None,
-                jobClass: PanGlossJobClass.Small), "the small job ran beside the batch", TimeSpan.FromSeconds(5));
+                jobClass: PanGlossJobClass.Small), "the small job ran beside the batch");
 
             Assert.Equal(7, small);
             Assert.False(batch.IsCompleted);
@@ -137,13 +138,16 @@ public sealed class MachinePanGlossQueueTests
         finally
         {
             releaseBatch.TrySetResult();
-            await batch.WaitAsync(TimeSpan.FromSeconds(20));
+            await Wait.Bound(batch, "the batch run settled");
         }
     }
 
     [RequiresUnixFact]
     public async Task RunAsync_SmallJobsRunOneAtATimeAcrossQueuesAndNeverBehindALaterBatchQueuedInTheSameQueue()
     {
+        // Waiting jobs poll on the lane's clock, so each step is one more look that found no slot.
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
         var slotNames = UniqueSlotNames(2);
         using var queueA = new MachinePanGlossQueue(slotNames);
         using var queueB = new MachinePanGlossQueue(slotNames);
@@ -155,48 +159,74 @@ public sealed class MachinePanGlossQueueTests
         var batchRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        // The queue reports a failed slot acquisition through onAdmissionWait, so a test knows a job is parked.
+        var parked = new Dictionary<string, TaskCompletionSource>();
+        Action<bool> Parked(string id)
+        {
+            var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            parked[id] = signal;
+            return waiting => { if (waiting) signal.TrySetResult(); };
+        }
+
         Task<int> Small(MachinePanGlossQueue queue, string id, Func<Task>? hold) => queue.RunAsync(id, async (_, _) =>
         {
             lock (gate) peak = Math.Max(peak, ++running);
             try { if (hold is not null) await hold(); }
             finally { lock (gate) running--; }
             return 1;
-        }, CancellationToken.None, jobClass: PanGlossJobClass.Small);
+        }, CancellationToken.None, Parked(id), PanGlossJobClass.Small);
 
         // A batch holds every slot and a second batch waits behind it in the same queue.
         var batch = queueA.RunAsync("batch", async (_, ct) =>
         {
             batchRunning.SetResult();
-            await releaseBatch.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            await releaseBatch.Task.WaitAsync(ct);
             return 0;
         }, CancellationToken.None);
-        await batchRunning.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var laterBatch = queueA.RunAsync("later-batch", (_, _) => Task.FromResult(0), CancellationToken.None);
+        await Wait.Bound(batchRunning.Task, "the batch job got its slot and started");
+        var armedBeforeLaterBatch = lane.Clock.PendingTimers;
+        var laterBatch = queueA.RunAsync("later-batch", (_, _) => Task.FromResult(0), CancellationToken.None, Parked("later-batch"));
+        await Wait.Bound(parked["later-batch"].Task, "later-batch was told to wait for a slot");
+        await Wait.UntilAsync(() => lane.Clock.PendingTimers > armedBeforeLaterBatch, "later-batch armed a poll for its slot");
 
         var first = Small(queueB, "small-1", async () =>
         {
             firstRunning.SetResult();
-            await releaseFirst.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            await Wait.Bound(releaseFirst.Task, "the test released the first job");
         });
-        await firstRunning.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(firstRunning.Task, "the first small job got its slot and started");
+        var pollersBefore = lane.Clock.PendingTimers;
         var second = Small(queueA, "small-2", null);
         var third = Small(queueB, "small-3", null);
-        await Task.Delay(300);
-        Assert.False(second.IsCompleted);
-        Assert.False(third.IsCompleted);
-        Assert.False(laterBatch.IsCompleted);
+        foreach (var id in new[] { "small-2", "small-3" })
+            await Wait.Bound(parked[id].Task, $"{id} was told to wait for a slot");
+        await Wait.UntilAsync(() => lane.Clock.PendingTimers >= pollersBefore + 2,
+            "small-2 and small-3 each armed a poll for their slot");
+        for (var look = 0; look < 3; look++)
+        {
+            var created = lane.Clock.TimersCreated;
+            lane.Clock.Advance(TimeSpan.FromMilliseconds(10));
+            await Wait.UntilAsync(() => lane.Clock.TimersCreated >= created + 3 || second.IsCompleted || third.IsCompleted || laterBatch.IsCompleted,
+                "the three waiting jobs looked for their slot again, or one of them ran");
+        }
+        Assert.False(second.IsCompleted, "small-2 ran while small-1 held the small slot");
+        Assert.False(third.IsCompleted, "small-3 ran while small-1 held the small slot");
+        Assert.False(laterBatch.IsCompleted, "the later batch ran while the first batch held every slot");
 
         releaseFirst.SetResult();
-        await Task.WhenAll(first, second, third).WaitAsync(TimeSpan.FromSeconds(10));
+        await StepUntilAsync(lane, Task.WhenAll(first, second, third), "the three small runs settled in turn");
         Assert.False(laterBatch.IsCompleted);
         releaseBatch.SetResult();
-        await Task.WhenAll(batch, laterBatch).WaitAsync(TimeSpan.FromSeconds(20));
+        await StepUntilAsync(lane, Task.WhenAll(batch, laterBatch), "the batch and the later batch settled in turn");
         Assert.Equal(1, peak);
     }
 
     [RequiresUnixFact]
     public async Task RunAsync_RecordsTheSlotWaitAndTheOverlapOfEachSmallRunInTheAdmissionLog()
     {
+        // The queue measures the wait and the overlap on the timing lane's clock, so the test steps it.
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
         var slotNames = UniqueSlotNames(2);
         using var batchUser = new MachinePanGlossQueue(slotNames);
         using var smallUser = new MachinePanGlossQueue(slotNames);
@@ -205,30 +235,35 @@ public sealed class MachinePanGlossQueueTests
         var batch = batchUser.RunAsync("batch", async (_, ct) =>
         {
             batchRunning.SetResult();
-            await releaseBatch.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            await releaseBatch.Task.WaitAsync(ct);
             return 0;
         }, CancellationToken.None);
-        await batchRunning.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(batchRunning.Task, "the batch job got its slot and started");
 
         using var log = PanGlossSlotWait.Collect();
         var firstRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var first = smallUser.RunAsync("small-1", async (_, _) =>
         {
             firstRunning.SetResult();
-            await Task.Delay(600);
+            await Wait.Bound(releaseFirst.Task, "the test released the first small job");
             return 1;
         }, CancellationToken.None, jobClass: PanGlossJobClass.Small, words: 7);
-        await firstRunning.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(firstRunning.Task, "the first small job got its slot and started");
+        var secondWaiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var second = smallUser.RunAsync("small-2", (_, _) => Task.FromResult(2), CancellationToken.None,
-            jobClass: PanGlossJobClass.Small, words: 3);
-        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10));
+            waiting => { if (waiting) secondWaiting.TrySetResult(); }, PanGlossJobClass.Small, words: 3);
+        await Wait.Bound(secondWaiting.Task, "the second small job began waiting for the slot");
+        lane.Clock.Advance(TimeSpan.FromMilliseconds(300));
+        releaseFirst.SetResult();
+        await StepUntilAsync(lane, Task.WhenAll(first, second), "both small runs settled");
         releaseBatch.SetResult();
-        await batch.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(batch, "the batch run settled");
 
         var entries = log.Entries.Where(entry => entry.JobClass == PanGlossJobClass.Small).ToDictionary(e => e.JobId);
         Assert.Equal(7, entries["small-1"].Words);
-        Assert.True(entries["small-1"].Overlapped >= TimeSpan.FromMilliseconds(300), entries["small-1"].Overlapped.ToString());
-        Assert.True(entries["small-2"].Waited >= TimeSpan.FromMilliseconds(200), entries["small-2"].Waited.ToString());
+        Assert.True(entries["small-1"].Overlapped >= TimeSpan.FromMilliseconds(300), $"small-1 overlapped the batch run by {entries["small-1"].Overlapped}, expected at least 300 ms");
+        Assert.True(entries["small-2"].Waited >= TimeSpan.FromMilliseconds(200), $"small-2 waited {entries["small-2"].Waited} for its slot, expected at least 200 ms");
         Assert.Equal(3, entries["small-2"].Words);
     }
 
@@ -282,20 +317,20 @@ public sealed class MachinePanGlossQueueTests
             await release.Task;
             return 1;
         }, CancellationToken.None, jobClass: PanGlossJobClass.Small);
-        await holding.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(holding.Task, "the holding job got its slot");
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         queue.SlotWaitStarted = id => { if (id == "small-2") waiting.TrySetResult(); };
         using var cancel = new CancellationTokenSource();
         var second = queue.RunAsync("small-2", (_, _) => Task.FromResult(2), cancel.Token,
             jobClass: PanGlossJobClass.Small);
-        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(waiting.Task, "the second job started waiting for a slot");
 
         cancel.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second.WaitAsync(TimeSpan.FromSeconds(10)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Wait.Bound(second, "the second run settled"));
         release.SetResult();
-        await first.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Equal(3, await queue.RunAsync("small-3", (_, _) => Task.FromResult(3), CancellationToken.None,
-            jobClass: PanGlossJobClass.Small).WaitAsync(TimeSpan.FromSeconds(10)));
+        await Wait.Bound(first, "the first run settled");
+        Assert.Equal(3, await Wait.Bound(queue.RunAsync("small-3", (_, _) => Task.FromResult(3), CancellationToken.None,
+            jobClass: PanGlossJobClass.Small), "the third small run settled"));
     }
 
     [RequiresUnixFact]
@@ -304,12 +339,12 @@ public sealed class MachinePanGlossQueueTests
         var slotNames = UniqueSlotNames(2);
         using var queue = new MachinePanGlossQueue(slotNames);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => queue.RunAsync<int>("throws",
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Wait.Bound(queue.RunAsync<int>("throws",
             (_, _) => throw new InvalidOperationException("boom"), CancellationToken.None,
-            jobClass: PanGlossJobClass.Small).WaitAsync(TimeSpan.FromSeconds(10)));
+            jobClass: PanGlossJobClass.Small), "the throwing small run settled"));
 
-        Assert.Equal(5, await queue.RunAsync("after", (_, _) => Task.FromResult(5), CancellationToken.None,
-            jobClass: PanGlossJobClass.Small).WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(5, await Wait.Bound(queue.RunAsync("after", (_, _) => Task.FromResult(5), CancellationToken.None,
+            jobClass: PanGlossJobClass.Small), "the small run after the failure settled"));
     }
 
     [RequiresUnixFact]
@@ -328,15 +363,14 @@ public sealed class MachinePanGlossQueueTests
             queue.SlotWaitStarted = _ => waiting.TrySetResult();
             var small = queue.RunAsync("small", (_, _) => Task.FromResult(9), CancellationToken.None,
                 jobClass: PanGlossJobClass.Small);
-            await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(waiting.Task, "the second job started waiting for a slot");
             Assert.False(small.IsCompleted);
 
             // A batch is not held by the small lock.
-            Assert.Equal(4, await queue.RunAsync("batch", (_, _) => Task.FromResult(4), CancellationToken.None)
-                .WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Equal(4, await Wait.Bound(queue.RunAsync("batch", (_, _) => Task.FromResult(4), CancellationToken.None), "the batch run finished"));
 
             holder.Kill();
-            Assert.Equal(9, await small.WaitAsync(TimeSpan.FromSeconds(20)));
+            Assert.Equal(9, await Wait.Bound(small, "the small run settled"));
         }
         finally
         {
@@ -373,13 +407,13 @@ public sealed class MachinePanGlossQueueTests
         var pending = invoker.RunAsync(request, "wait-before-describe", CancellationToken.None);
         try
         {
-            await waitStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(waitStarted.Task, "the queued job began waiting for a slot");
             Assert.Equal([true], events.ToArray());
             Assert.Empty(FakeParser.Invocations(executable));
 
             firstSlot.Release();
             secondSlot.Release();
-            Assert.IsType<PanGlossOutcome.Completed>(await pending.WaitAsync(TimeSpan.FromSeconds(20)));
+            Assert.IsType<PanGlossOutcome.Completed>(await Wait.Bound(pending, "the queued run settled"));
 
             Assert.Equal([true, false], events.ToArray());
             Assert.Equal(["describe", "import"], FakeParser.Invocations(executable));
@@ -391,7 +425,7 @@ public sealed class MachinePanGlossQueueTests
             secondSlot.Release();
             if (!pending.IsCompleted)
             {
-                try { await pending.WaitAsync(TimeSpan.FromSeconds(20)); }
+                try { await Wait.Bound(pending, "the queued run settled"); }
                 catch (OperationCanceledException) { }
             }
             try { Directory.Delete(parserDirectory, recursive: true); }
@@ -427,11 +461,11 @@ public sealed class MachinePanGlossQueueTests
         var pending = invoker.RunAsync(request, "cancel-before-describe", cancellation.Token);
         try
         {
-            await waitStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(waitStarted.Task, "the queued job began waiting for a slot");
             Assert.Equal([true], events.ToArray());
             Assert.Empty(FakeParser.Invocations(executable));
             cancellation.Cancel();
-            Assert.IsType<PanGlossOutcome.Cancelled>(await pending.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.IsType<PanGlossOutcome.Cancelled>(await Wait.Bound(pending, "the queued run settled"));
 
             Assert.Equal([true, false], events.ToArray());
             Assert.Empty(FakeParser.Invocations(executable));
@@ -443,7 +477,7 @@ public sealed class MachinePanGlossQueueTests
             secondSlot.Release();
             if (!pending.IsCompleted)
             {
-                try { await pending.WaitAsync(TimeSpan.FromSeconds(20)); }
+                try { await Wait.Bound(pending, "the queued run settled"); }
                 catch (OperationCanceledException) { }
             }
             try { Directory.Delete(parserDirectory, recursive: true); }
@@ -474,17 +508,16 @@ public sealed class MachinePanGlossQueueTests
 
         try
         {
-            await waitStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(waitStarted.Task, "the queued job began waiting for a slot");
             Assert.Equal([true], events.ToArray());
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting)
-                .WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting), "the waiting run settled");
             Assert.Equal([true, false], events.ToArray());
 
             firstSlot.Release();
             secondSlot.Release();
-            Assert.Equal(19, await queue.RunAsync("next-caller", (_, _) => Task.FromResult(19),
-                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Equal(19, await Wait.Bound(queue.RunAsync("next-caller", (_, _) => Task.FromResult(19),
+                CancellationToken.None), "the next caller settled"));
         }
         finally
         {
@@ -493,7 +526,7 @@ public sealed class MachinePanGlossQueueTests
             secondSlot.Release();
             if (!waiting.IsCompleted)
             {
-                try { await waiting.WaitAsync(TimeSpan.FromSeconds(10)); }
+                try { await Wait.Bound(waiting, "the waiting run settled"); }
                 catch (OperationCanceledException) { }
             }
         }
@@ -518,17 +551,16 @@ public sealed class MachinePanGlossQueueTests
 
         try
         {
-            await waitStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(waitStarted.Task, "the queued job began waiting for a slot");
             Assert.Equal([true], events.ToArray());
             firstSlot.Release();
             secondSlot.Release();
 
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => failed)
-                .WaitAsync(TimeSpan.FromSeconds(10));
+            var error = await Wait.Bound(Assert.ThrowsAsync<InvalidOperationException>(() => failed), "the failing run settled");
             Assert.Equal("The admitted work failed.", error.Message);
             Assert.Equal([true, false], events.ToArray());
-            Assert.Equal(29, await queue.RunAsync("after-failure", (_, _) => Task.FromResult(29),
-                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Equal(29, await Wait.Bound(queue.RunAsync("after-failure", (_, _) => Task.FromResult(29),
+                CancellationToken.None), "the run after the failure settled"));
         }
         finally
         {
@@ -536,7 +568,7 @@ public sealed class MachinePanGlossQueueTests
             secondSlot.Release();
             if (!failed.IsCompleted)
             {
-                try { await failed.WaitAsync(TimeSpan.FromSeconds(10)); }
+                try { await Wait.Bound(failed, "the failing run settled"); }
                 catch (InvalidOperationException) { }
             }
         }
@@ -571,9 +603,8 @@ public sealed class MachinePanGlossQueueTests
 
         try
         {
-            await waitStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            var error = await Assert.ThrowsAsync<IOException>(() => failed)
-                .WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(waitStarted.Task, "the queued job began waiting for a slot");
+            var error = await Wait.Bound(Assert.ThrowsAsync<IOException>(() => failed), "the failing run settled");
             Assert.Same(intendedError, error);
             Assert.Equal([true, false], events.ToArray());
             Assert.Equal(0, Volatile.Read(ref admittedCount));
@@ -594,7 +625,7 @@ public sealed class MachinePanGlossQueueTests
                 Interlocked.Increment(ref workCount);
                 return Task.FromResult(32);
             }, CancellationToken.None);
-            Assert.Equal(32, await next.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Equal(32, await Wait.Bound(next, "the next run settled"));
             Assert.Equal(1, Volatile.Read(ref admittedCount));
             Assert.Equal(1, Volatile.Read(ref workCount));
         }
@@ -603,11 +634,11 @@ public sealed class MachinePanGlossQueueTests
             queue.SlotWaitStarted = null;
             cancellation.Cancel();
             secondSlot.Release();
-            try { await failed.WaitAsync(TimeSpan.FromSeconds(10)); }
+            try { await Wait.Bound(failed, "the failing run settled"); }
             catch (IOException) { }
             catch (OperationCanceledException) { }
             if (next is { IsCompleted: false })
-                await next.WaitAsync(TimeSpan.FromSeconds(10));
+                await Wait.Bound(next, "the next run settled");
         }
     }
 
@@ -618,8 +649,8 @@ public sealed class MachinePanGlossQueueTests
         using var queue = new MachinePanGlossQueue(slotNames);
         var events = new ConcurrentQueue<bool>();
 
-        var result = await queue.RunAsync("uncontended", (_, _) => Task.FromResult(7),
-            CancellationToken.None, events.Enqueue).WaitAsync(TimeSpan.FromSeconds(10));
+        var result = await Wait.Bound(queue.RunAsync("uncontended", (_, _) => Task.FromResult(7),
+            CancellationToken.None, events.Enqueue), "the uncontended run settled");
 
         Assert.Equal(7, result);
         Assert.Empty(events);
@@ -655,24 +686,24 @@ public sealed class MachinePanGlossQueueTests
                 await releaseJobs.Task.WaitAsync(cancellationToken);
                 return 1;
             }, CancellationToken.None);
-            await firstWaitingForSlot.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(firstWaitingForSlot.Task, "the first job began waiting for a slot");
             Assert.False(firstStarted.Task.IsCompleted);
 
             await File.WriteAllTextAsync(releaseFile, string.Empty);
-            await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(firstStarted.Task, "the first job started running");
 
             var second = queue.RunAsync("second", (_, _) =>
             {
                 secondStarted.SetResult();
                 return Task.FromResult(2);
             }, CancellationToken.None);
-            await secondWaitingForSlot.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(secondWaitingForSlot.Task, "the second job began waiting for a slot");
             Assert.False(secondStarted.Task.IsCompleted);
 
             releaseJobs.SetResult();
-            Assert.Equal(1, await first.WaitAsync(TimeSpan.FromSeconds(10)));
-            await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.Equal(2, await second.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Equal(1, await Wait.Bound(first, "the first run settled"));
+            await Wait.Bound(secondStarted.Task, "the second job started running");
+            Assert.Equal(2, await Wait.Bound(second, "the second run settled"));
             await holder.AssertExitedCleanlyAsync();
         }
         finally
@@ -749,7 +780,7 @@ public sealed class MachinePanGlossQueueTests
                 peakRunning = Math.Max(peakRunning, ++currentlyRunning);
                 oneJobStarted.TrySetResult();
             }
-            try { await releaseAll.Task.WaitAsync(TimeSpan.FromSeconds(15), ct); }
+            try { await releaseAll.Task.WaitAsync(ct); }
             finally { lock (gate) currentlyRunning--; }
             return 0;
         }, CancellationToken.None);
@@ -761,9 +792,9 @@ public sealed class MachinePanGlossQueueTests
             Enqueue(userB, "b-1"), Enqueue(userB, "b-2"),
         };
 
-        await Wait.Bound(oneJobStarted.Task, "one job started", TimeSpan.FromSeconds(5));
+        await Wait.Bound(oneJobStarted.Task, "one job started");
         releaseAll.SetResult();
-        await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(15));
+        await Wait.Bound(Task.WhenAll(tasks), "all the runs (tasks) settled");
 
         Assert.Equal(1, peakRunning);
         Assert.Equal(0, currentlyRunning);
@@ -782,26 +813,25 @@ public sealed class MachinePanGlossQueueTests
         var holderTask = queue.RunAsync("holder", async (_, ct) =>
         {
             holderStarted.SetResult();
-            await holderRelease.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            await holderRelease.Task.WaitAsync(ct);
             return 0;
         }, CancellationToken.None);
         // Events, not a clock: a holder that fails before it starts ends this wait with its own exception.
-        await await Task.WhenAny(holderStarted.Task, holderTask).WaitAsync(TimeSpan.FromSeconds(60));
+        await await Wait.Bound(Task.WhenAny(holderStarted.Task, holderTask), "the holder started or ended");
         Assert.True(holderStarted.Task.IsCompleted);
 
         using var waitingJobCancellation = new CancellationTokenSource();
         var waitingTask = queue.RunAsync("waiting", (_, _) => Task.FromResult(0), waitingJobCancellation.Token);
         waitingJobCancellation.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waitingTask)
-            .WaitAsync(TimeSpan.FromSeconds(60));
+        await Wait.Bound(Assert.ThrowsAnyAsync<OperationCanceledException>(() => waitingTask), "the waiting run was cancelled");
 
         holderRelease.SetResult();
-        Assert.Equal(0, await holderTask.WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.Equal(0, await Wait.Bound(holderTask, "the holder run settled"));
 
         // The cancelled waiter must not have leaked the slot it never held.
         var afterTask = queue.RunAsync("after", (_, _) => Task.FromResult(7), CancellationToken.None);
-        Assert.Equal(7, await afterTask.WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.Equal(7, await Wait.Bound(afterTask, "the run queued after the holder settled"));
     }
 
     [Fact]
@@ -812,13 +842,11 @@ public sealed class MachinePanGlossQueueTests
         queue.JobFactory = () => throw new InvalidOperationException("no job object");
 
         var failed = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => queue.RunAsync("broken", (_, _) => Task.FromResult(1), CancellationToken.None)
-                .WaitAsync(TimeSpan.FromSeconds(60)));
+            () => Wait.Bound(queue.RunAsync("broken", (_, _) => Task.FromResult(1), CancellationToken.None), "the broken run finished"));
         Assert.Equal("no job object", failed.Message);
 
         queue.JobFactory = null;
-        Assert.Equal(7, await queue.RunAsync("after", (_, _) => Task.FromResult(7), CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.Equal(7, await Wait.Bound(queue.RunAsync("after", (_, _) => Task.FromResult(7), CancellationToken.None), "the after run finished"));
     }
 
     [Fact]
@@ -827,7 +855,8 @@ public sealed class MachinePanGlossQueueTests
         using var queue = new MachinePanGlossQueue(UniqueSlotNames(1));
         using var cancel = new CancellationTokenSource();
         var exit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        queue.JobFactory = () => new InertContainment(exit.Task);
+        var waitingForExit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.JobFactory = () => new InertContainment(exit.Task, waitingForExit);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var child = new PanGlossChildProcess(new ExitingLaterChild(exit.Task));
 
@@ -836,18 +865,48 @@ public sealed class MachinePanGlossQueueTests
         {
             job.Remember(child);
             started.SetResult();
-            await Task.Delay(Timeout.Infinite, token);
+            await Wait.UntilCancelled(token);
             return 0;
         }, cancel.Token);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        await Wait.Bound(started.Task, "the job started");
         await cancel.CancelAsync();
 
-        await Task.Delay(Wait.Scaled(TimeSpan.FromMilliseconds(500)));
-        Assert.False(run.IsCompleted);
+        await Wait.Bound(waitingForExit.Task, "the queue began waiting for the parser process to exit under its confirm deadline");
+        Assert.False(run.IsCompleted, "the run settled while its parser process had not exited");
 
         exit.SetResult();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(60)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Wait.Bound(run, "the run settled"));
         Assert.True(child.HasExited);
+    }
+
+    [RequiresUnixFact]
+    public async Task RunAsync_ACancelledJobWhoseParserNeverExitsIsReportedUnconfirmedAndNotCancelled()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        using var queue = new MachinePanGlossQueue(UniqueSlotNames(1));
+        using var cancel = new CancellationTokenSource();
+        var neverExits = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waitingForExit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.JobFactory = () => new InertContainment(neverExits.Task, waitingForExit);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var child = new PanGlossChildProcess(new ExitingLaterChild(neverExits.Task));
+        var run = queue.RunAsync("cancelled-and-parked", async (job, token) =>
+        {
+            job.Remember(child);
+            started.SetResult();
+            await Wait.UntilCancelled(token);
+            return 0;
+        }, cancel.Token);
+        await Wait.Bound(started.Task, "the job started and remembered its parser process");
+        await cancel.CancelAsync();
+        await Wait.Bound(waitingForExit.Task, "the queue began waiting for the parser process to exit under its confirm deadline");
+
+        // Only the exit or the confirm budget may settle the run; the budget passes on the lane's clock.
+        lane.Clock.Advance(TimeSpan.FromSeconds(6));
+
+        await Assert.ThrowsAsync<ParserTerminationUnconfirmedException>(() =>
+            Wait.Bound(run, "the run settled once its confirm budget passed"));
     }
 
     [Fact]
@@ -863,7 +922,7 @@ public sealed class MachinePanGlossQueueTests
             return Task.FromResult(0);
         }, CancellationToken.None);
 
-        await Assert.ThrowsAsync<ParserTerminationUnconfirmedException>(() => run.WaitAsync(TimeSpan.FromSeconds(20)));
+        await Assert.ThrowsAsync<ParserTerminationUnconfirmedException>(() => Wait.Bound(run, "the run settled"));
     }
 
     private sealed class UnqueryableContainment() : PanGlossContainmentJob(new(null, null, false, "", "", "", []))
@@ -889,10 +948,19 @@ public sealed class MachinePanGlossQueueTests
         public void Dispose() { }
     }
 
-    private sealed class InertContainment(Task descendantsGone) : PanGlossContainmentJob(new(null, null, false, "", "", "", []))
+    // A waiting job takes a freed slot on its next poll, which comes when the lane's clock moves.
+    private static Task StepUntilAsync(SteppedLane lane, Task done, string why) =>
+        Wait.UntilAsync(() => { lane.Clock.Advance(TimeSpan.FromMilliseconds(10)); return done.IsCompleted; }, why);
+
+    private sealed class InertContainment(Task descendantsGone, TaskCompletionSource? waiting = null)
+        : PanGlossContainmentJob(new(null, null, false, "", "", "", []))
     {
-        internal override Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken) =>
-            descendantsGone.WaitAsync(cancellationToken);
+        internal override Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken)
+        {
+            // The probe passes a cancelled token; only the wait under the armed confirm deadline passes a live one.
+            if (!cancellationToken.IsCancellationRequested) waiting?.TrySetResult();
+            return descendantsGone.WaitAsync(cancellationToken);
+        }
 
         public override PanGlossChildProcess Start(ProcessStartInfo startInfo) => throw new NotSupportedException();
         public override void Terminate(PanGlossChildProcess process) { }
@@ -921,9 +989,20 @@ public sealed class MachinePanGlossQueueTests
         using var queue = new MachinePanGlossQueue(new[] { abandonedSlotName });
 
         var result = await Wait.Bound(queue.RunAsync("recovered", (_, _) => Task.FromResult(42), CancellationToken.None),
-            "the abandoned slot was recovered", TimeSpan.FromSeconds(5));
+            "the abandoned slot was recovered");
 
         Assert.Equal(42, result);
+    }
+
+    [RequiresWindowsFact]
+    public void WorkerMutexOwner_AcquiresAMutexItsOwnerAbandoned()
+    {
+        var name = UniqueSlotNames(1)[0];
+        AbandonMutex(name);
+
+        using var owner = new WorkerMutexOwner(name, machineWide: true);
+
+        Assert.True(owner.TryAcquire(), "a mutex abandoned by a dead owner was not acquired");
     }
 
     private static string[] UniqueSlotNames(int count)
@@ -944,7 +1023,7 @@ public sealed class MachinePanGlossQueueTests
         });
         thread.IsBackground = true;
         thread.Start();
-        Wait.Bound(acquired, "the victim thread acquired the mutex", TimeSpan.FromSeconds(5));
-        thread.Join(TimeSpan.FromSeconds(5));
+        Wait.Bound(acquired, "the victim thread acquired the mutex");
+        Assert.True(thread.Join(Wait.Scaled(TimeSpan.FromSeconds(30))), "the victim thread had not exited, so its mutex was still owned and not abandoned");
     }
 }
