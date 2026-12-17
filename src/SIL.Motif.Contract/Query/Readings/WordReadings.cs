@@ -78,21 +78,40 @@ public sealed record MorphLexicon(bool Found, string? Entry = null, string? Head
     public string GlossLabel => (Gloss ?? "") + (Senses is { Count: > 1 } senses ? $"(+{senses.Count - 1})" : "");
 }
 
+/// <summary>One run of a morph's surface text: half-open UTF-16 code-unit offsets into the row's NFD lower-case surface.</summary>
+public readonly record struct MorphSpan(int Start, int End);
+
+/// <summary>A run of the surface no morph owns, with the reason PanGloss gives (inserted_by_rule, no_morph_owner, ...).</summary>
+public readonly record struct UnattributedSpan(int Start, int End, string Reason);
+
 /// <summary>One morph of a reading: its form and analysis ids, the surface text it occupies and, when the lexicon was read, what it says.</summary>
 /// <param name="Form">The form (allomorph) id PanGloss reports.</param>
 /// <param name="Msa">The morphosyntactic analysis id.</param>
-/// <param name="Text">The surface text of the morph; empty when PanGloss placed no span.</param>
-/// <param name="Start">Where the text starts in the surface, or -1 when no span was placed.</param>
-/// <param name="End">Where the text ends (exclusive), or -1.</param>
+/// <param name="Text">The surface text of the morph, its spans joined; empty when it has none or the place is unknown.</param>
+/// <param name="Spans">Where the text sits, in order: one for an ordinary morph, several for an infix or circumfix, empty for a zero morph or one a rule deleted; null when the place is unknown, and <paramref name="SpanReason"/> then says why.</param>
+/// <param name="SpanReason">PanGloss's reason (or Motif's, for a reading whose spans cannot be trusted) that the place is unknown; null when <paramref name="Spans"/> is not.</param>
 /// <param name="InflType">PanGloss's inflection type, when it gives one.</param>
 /// <param name="Entry">An entry id the reading's own identity or an export names, <see cref="EntryId"/> prefers it to the lexicon's.</param>
 /// <param name="Kind">A kind the reading's identity names, set when no lexicon was read; <see cref="KindId"/> prefers it to the lexicon's.</param>
 /// <param name="Lexicon">What the project's lexicon says; null when the lexicon was not read.</param>
 /// <param name="Signature">PanGloss's own signature of the morph when its batch gives one; null today.</param>
 /// <param name="Slot">The template slot id the reading's derivation filled with this affix, from PanGloss's <c>--rules-fired</c>; null when it fills no slot or the parser did not say.</param>
-public sealed record ReadingMorph(string Form, string Msa, string Text, int Start, int End, string? InflType = null,
-    string? Entry = null, string? Kind = null, MorphLexicon? Lexicon = null, string? Signature = null, [property: JsonIgnore] string? Slot = null)
+public sealed record ReadingMorph(string Form, string Msa, string Text, [property: JsonIgnore] IReadOnlyList<MorphSpan>? Spans, [property: JsonIgnore] string? SpanReason,
+    string? InflType = null, string? Entry = null, string? Kind = null, MorphLexicon? Lexicon = null, string? Signature = null, [property: JsonIgnore] string? Slot = null)
 {
+    /// <summary>A morph whose place is not known and whose reason is not worth naming, for a reading rebuilt from an export or an identity.</summary>
+    public const string NoPlace = "place_not_recorded";
+
+    /// <summary>The first span's start to the last span's end, or null for a zero, deleted or unplaced morph; the stretch that readings compare by.</summary>
+    [JsonIgnore]
+    public MorphSpan? Extent => Spans is { Count: > 0 } spans ? new MorphSpan(spans[0].Start, spans[^1].End) : null;
+
+    /// <summary>The first span's start, or -1 when there is none; the output keeps this until the new format replaces it.</summary>
+    public int Start => Extent?.Start ?? -1;
+
+    /// <summary>The last span's end (exclusive), or -1 when there is none; the output keeps this until the new format replaces it.</summary>
+    public int End => Extent?.End ?? -1;
+
     /// <summary>The entry of the morph: the one the stored row, the reading's identity or an export names, else the lexicon's.</summary>
     [JsonIgnore]
     public string? EntryId => Entry ?? Lexicon?.Entry;
@@ -110,9 +129,10 @@ public sealed record ReadingMorph(string Form, string Msa, string Text, int Star
 /// <param name="Morphs">The ordered morphs.</param>
 /// <param name="Signature">PanGloss's own signature of the reading when its batch gives one; null today.</param>
 /// <param name="Identity">The reading's canonical identity digest read against its grammar's project, the one a Trial compares; it includes the MSA's feature values. Null when the reading was not read against a project.</param>
+/// <param name="Unattributed">The runs of the surface no morph owns, each with its reason; null when none, or when the spans of the reading cannot be trusted.</param>
 /// <param name="Shape">With <c>--signature morphs</c>, the reading's morphs as entry, MSA, inflection type and surface text, so two allomorphs of one entry that spell alike read the same; null with <c>--signature allomorphs</c>.</param>
 public sealed record WordReading(IReadOnlyList<ReadingMorph> Morphs, string? Signature = null, string? Identity = null,
-    [property: JsonIgnore] string? Shape = null);
+    [property: JsonIgnore] string? Shape = null, [property: JsonIgnore] IReadOnlyList<UnattributedSpan>? Unattributed = null);
 
 /// <summary>What a reading's signature identifies each morph by when <c>--vs</c> compares two grammars (<c>--signature</c>).</summary>
 public enum SignatureForm

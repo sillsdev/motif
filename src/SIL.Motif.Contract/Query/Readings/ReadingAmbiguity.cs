@@ -24,7 +24,7 @@ public static class ReadingAmbiguity
         public string Text => Morphs.Count == 0 ? Nothing : string.Join(MorphSeparator, Morphs.Select(Label));
 
         /// <summary>Identity and span, so the same morph at another span is another alternative.</summary>
-        internal string Key => Ids + "@" + string.Join(",", Morphs.Select(morph => morph.Start + "-" + morph.End));
+        internal string Key => Ids + "@" + string.Join(",", Morphs.Select(morph => morph.Spans is null ? "?" : string.Join("+", morph.Spans.Select(span => span.Start + "-" + span.End))));
 
         /// <summary>The identity of each morph in the order of <see cref="Text"/>: the analysis id of an affix, the entry id and analysis id of a stem.</summary>
         public string Ids => Morphs.Count == 0 ? Nothing : string.Join(MorphSeparator, Morphs.Select(ReadingCause.Identity));

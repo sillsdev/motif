@@ -39,6 +39,7 @@ internal enum IndexedStatus
 internal static class RealizesReasons
 {
     public const string SpansNull = "morph_spans_null";
+    public const string NoOwner = "no_morph_owner";
     public const string SpansAbsent = "morph_spans_absent";
     public const string MorphNotInSpans = "morph_not_in_spans";
     public const string SurfaceDiffers = "surface_differs_from_word";
@@ -82,10 +83,16 @@ internal sealed record IndexedMorph(string Form, string Msa, IReadOnlyList<Index
     string? Entry = null, string? Signature = null, string? Slot = null);
 
 /// <summary>
+/// <summary>A run of the surface no morph owns, as PanGloss lists it: its UTF-16 start in the analysis's surface, its text and the reason (inserted_by_rule, no_morph_owner, ...).</summary>
+internal readonly record struct IndexedUnattributed(int Start, string Text, string Reason);
+
+/// <summary>
 /// One reading of a word. <paramref name="Surface"/> is the NFD lower-case surface its spans index; <paramref name="Problem"/> is null when
 /// the morph and unattributed runs tile that surface and the surface is the word, else the typed reason the spans cannot be trusted.
 /// </summary>
-internal sealed record IndexedAnalysis(IReadOnlyList<IndexedMorph> Morphs, string Surface = "", string? Problem = null, string? Signature = null);
+/// <paramref name="Unattributed"/> are the runs no morph owns, null when there are none.
+internal sealed record IndexedAnalysis(IReadOnlyList<IndexedMorph> Morphs, string Surface = "", string? Problem = null, string? Signature = null,
+    IReadOnlyList<IndexedUnattributed>? Unattributed = null);
 
 /// <summary>One word's answer in the index.</summary>
 internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAnalysis> Analyses);
@@ -97,10 +104,10 @@ internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAn
 internal sealed class RealizesParseIndex
 {
     /// <summary>The format tag; a file with another header is not read, so an index of an older format is rebuilt, never misread.</summary>
-    internal const string Header = "motif-realizes-parse-index/v5";
+    internal const string Header = "motif-realizes-parse-index/v6";
 
     /// <summary>The cache file suffix for this format, so older formats are never opened under the same key.</summary>
-    internal const string FileTag = "v5";
+    internal const string FileTag = "v6";
 
     public RealizesParseIndex(IReadOnlyDictionary<string, IndexedWord> words) => Words = words;
 
@@ -191,9 +198,16 @@ internal sealed class RealizesParseIndex
             runsOf[item] = (runs, null);
         }
         var unattributedNull = false;
+        var unowned = new List<IndexedUnattributed>();
         if (spans.TryGetProperty("unattributed", out var unattributed) && unattributed.ValueKind == JsonValueKind.Array)
             foreach (var run in unattributed.EnumerateArray())
-                if (run.GetProperty("offsets").ValueKind == JsonValueKind.Array) Cover(run); else unattributedNull = true;
+                if (run.GetProperty("offsets").ValueKind == JsonValueKind.Array)
+                {
+                    Cover(run);
+                    var reason = run.TryGetProperty("reason", out var named) && named.ValueKind == JsonValueKind.String ? named.GetString()! : RealizesReasons.NoOwner;
+                    unowned.Add(new IndexedUnattributed(CharIndex(run.GetProperty("offsets")[0].GetInt32()), run.GetProperty("text").GetString() ?? "", reason));
+                }
+                else unattributedNull = true;
         var problem = Tiles(covered, bytes, surface, unattributedNull) ? null : RealizesReasons.TilingBroken;
         if (problem is null && !string.Equals(surface, word.Normalize(NormalizationForm.FormD).ToLowerInvariant(), StringComparison.Ordinal))
             problem = RealizesReasons.SurfaceDiffers;
@@ -201,7 +215,7 @@ internal sealed class RealizesParseIndex
         {
             var (runs, reason) = runsOf.GetValueOrDefault(at, (null, RealizesReasons.MorphNotInSpans));
             return new IndexedMorph(Text(morph, "form"), Text(morph, "msa"), runs, runs is null ? reason : null, Infl(morph), Slot: slots.GetValueOrDefault(Text(morph, "msa")));
-        })], surface, problem);
+        })], surface, problem, Unattributed: unowned.Count > 0 ? unowned : null);
     }
 
     // The slot each affix MSA filled, from rulesFired; two different slots for one MSA leave it out.
@@ -263,6 +277,19 @@ internal sealed class RealizesParseIndex
                     json.WriteStartObject();
                     json.WriteString("u", analysis.Surface);
                     if (analysis.Problem is not null) json.WriteString("p", analysis.Problem);
+                    if (analysis.Unattributed is { Count: > 0 } unowned)
+                    {
+                        json.WriteStartArray("n");
+                        foreach (var run in unowned)
+                        {
+                            json.WriteStartArray();
+                            json.WriteNumberValue(run.Start);
+                            json.WriteStringValue(run.Text);
+                            json.WriteStringValue(run.Reason);
+                            json.WriteEndArray();
+                        }
+                        json.WriteEndArray();
+                    }
                     json.WriteStartArray("m");
                     foreach (var morph in analysis.Morphs)
                     {
@@ -324,7 +351,10 @@ internal sealed class RealizesParseIndex
                             Slot: morph.TryGetProperty("l", out var slot) ? slot.GetString() : null));
                     }
                     analyses.Add(new IndexedAnalysis(morphs, analysis.GetProperty("u").GetString() ?? "",
-                        analysis.TryGetProperty("p", out var problem) ? problem.GetString() : null));
+                        analysis.TryGetProperty("p", out var problem) ? problem.GetString() : null,
+                        Unattributed: analysis.TryGetProperty("n", out var owned)
+                            ? [.. owned.EnumerateArray().Select(run => new IndexedUnattributed(run[0].GetInt32(), run[1].GetString() ?? "", run[2].GetString() ?? RealizesReasons.NoOwner))]
+                            : null));
                 }
                 var status = row.GetProperty("s").GetInt32();
                 if (!Enum.IsDefined((IndexedStatus)status)) return null;
