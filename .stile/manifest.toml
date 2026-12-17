@@ -8,6 +8,10 @@ debug = ["pwsh", "-NoProfile", "-File", "./build.ps1"]
 [build]
 outputs = [".tmp"]
 
+[worktree]
+# Workers' own test output; a finished worktree may be removed with it.
+clean = [".test-logs/**"]
+
 # The seed no-op check: a second build of a freshly restored seed must compile nothing. stile counts CoreCompile in this binlog.
 [build.incremental]
 command = ["pwsh", "-NoProfile", "-File", "./build.ps1", "-BinaryLog", "bin/.cache/noop-check.binlog"]
