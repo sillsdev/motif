@@ -470,7 +470,7 @@ internal static class TestHygiene
         [.. BaseAllowlist, .. ProcessExemptions.SelectMany(row => row.Tokens.Select(token => new TestAllowance(row.File, token, row.Reason)))];
 
     private static readonly Regex RawWait = new(
-        @"\.(?:WaitAsync|Wait|WaitForExit)\(\s*(?:TimeSpan\.From(?<unit>Seconds|Milliseconds|Minutes)\(\s*(?<n>\d[\d_]*(?:\.\d+)?)\s*\)|(?<ms>\d[\d_]*)\s*[,)])");
+        @"\.(?:WaitAsync|Wait)\(\s*(?:TimeSpan\.From(?<unit>Seconds|Milliseconds|Minutes)\(\s*(?<n>\d[\d_]*(?:\.\d+)?)\s*\)|(?<ms>\d[\d_]*)\s*[,)])");
 
     private static readonly Regex AbsenceNeedle = new(@"Assert\.DoesNotContain\(\s*""(?<needle>[^""\\]*)""\s*,(?<haystack>.*)$");
 

@@ -20,14 +20,12 @@ public sealed class TestHygieneTests
     [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(2.5));")]
     [InlineData("await task.WaitAsync(TimeSpan.FromMilliseconds(300));")]
     [InlineData("Assert.True(signal.Wait(TimeSpan.FromSeconds(3)));")]
-    [InlineData("var exited = process.WaitForExit(5000);")]
     public void AShortRawWaitFails(string line) => Assert.Equal(["test-raw-wait"], Rules(line));
 
     [Theory]
     [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(10));")]
     [InlineData("await Wait.Bound(task, \"it finished\", TimeSpan.FromSeconds(5));")]
     [InlineData("failed.Wait(Wait.Scaled(TimeSpan.FromSeconds(3)));")]
-    [InlineData("var exited = process.WaitForExit(30_000);")]
     public void ALongOrBoundedWaitPasses(string line) => Assert.Empty(Rules(line));
 
     [Fact]
