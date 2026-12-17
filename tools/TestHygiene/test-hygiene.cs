@@ -156,8 +156,7 @@ internal static class TestHygiene
             "a machine-wide lock is a MachineScope name held by a WorkerMutexOwner; a raw named wait handle can miss its peer", "src/"),
         ("using static System.Environment",
             "importing Environment's members would hide an environment read from the rule above; call Environment members by name", "src/"),
-        // Per line: a static property with set or init, and a static Action or Func field, in any access.
-        // Misses a property whose accessors sit on later lines, and a mutable static field of another type.
+        // Per line only: misses a property with accessors on later lines and mutable statics of other types.
         ("~\\bstatic\\s+(?!readonly\\b|class\\b|extern\\b)[^=;(){}]*\\{[^}]*\\b(?:set|init)\\s*;", MutableStaticReason, "src/"),
         ("~\\bstatic\\s+(?!readonly\\b)(?:Action|Func)(?:<[^;=]*>)?\\??\\s+\\w+\\s*(?:=[^;]*)?;", MutableStaticReason, "src/"),
         ("~\\b(?:DllImport|LibraryImport)(?:Attribute)?\\s*\\(", NativeImportReason, NativeImportScope),
