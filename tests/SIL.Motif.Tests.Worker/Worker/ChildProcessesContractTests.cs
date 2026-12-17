@@ -53,6 +53,20 @@ public sealed class ChildProcessesContractTests : IDisposable
         return !states.TryGetValue(target, out var state) || state.StartsWith('Z');
     }
 
+    [Fact]
+    public async Task ATestChildsNonAsciiOutputAndErrorAreReadAsUtf8()
+    {
+        const string script = "$b = [byte[]](0xE0,0xAE,0xAA,0xE0,0xAF,0x81); " +
+            "foreach ($s in @([Console]::OpenStandardOutput(), [Console]::OpenStandardError())) { $s.Write($b, 0, $b.Length); $s.Flush() }";
+        var start = new ProcessStartInfo("pwsh") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command", script }) start.ArgumentList.Add(argument);
+
+        var run = await TestChildren.RunAsync(start, Wait.Scaled(TimeSpan.FromMinutes(1)));
+
+        Assert.Equal("\u0BAA\u0BC1", run.Output);
+        Assert.Equal("\u0BAA\u0BC1", run.Error);
+    }
+
     // A real parser process that holds for ten minutes unless something stops it.
     private static ProcessSpec HeldRoot() => new(FakeParser.ExecutablePath, ["--allocate-memory", "1048576", "600000"]);
 
