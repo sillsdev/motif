@@ -21,7 +21,12 @@ public sealed class UnixParentWatchTests : IDisposable
 
     private static ProcessStartInfo Shell(string script)
     {
-        var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+        var start = new ProcessStartInfo("/bin/sh")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
         start.ArgumentList.Add("-c");
         start.ArgumentList.Add(script);
         return start;

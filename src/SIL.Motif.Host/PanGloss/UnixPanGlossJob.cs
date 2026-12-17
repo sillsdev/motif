@@ -61,8 +61,11 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
             throw new ArgumentException("Contained parser arguments must use ArgumentList.", nameof(startInfo));
         EnsureExecutablePathExists(startInfo);
 
-        var stdout = CreateCaptureStream(_captureDirectory);
-        var stderr = CreateCaptureStream(_captureDirectory);
+        var interactive = startInfo.RedirectStandardInput;
+        var redirectOutput = startInfo.RedirectStandardOutput;
+        var redirectError = startInfo.RedirectStandardError;
+        var stdout = !interactive && redirectOutput ? CreateCaptureStream(_captureDirectory) : null;
+        var stderr = redirectError ? CreateCaptureStream(_captureDirectory) : null;
         var processId = 0;
         System.IO.Pipes.AnonymousPipeServerStream? inputPipe = null, outputPipe = null, watchPipe = null;
         var actions = Marshal.AllocHGlobal(1024);
@@ -79,32 +82,41 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
         {
             UnixNative.CheckSpawn(UnixNative.SpawnFileActionsInit(actions), "initializing process file actions");
             actionsInitialized = true;
-            var interactive = startInfo.RedirectStandardInput;
             if (interactive)
             {
                 // A resident parser talks over pipes: requests on its standard input, replies on its standard output.
                 inputPipe = new System.IO.Pipes.AnonymousPipeServerStream(
                     System.IO.Pipes.PipeDirection.Out, HandleInheritability.None);
-                outputPipe = new System.IO.Pipes.AnonymousPipeServerStream(
-                    System.IO.Pipes.PipeDirection.In, HandleInheritability.None);
                 var readEnd = inputPipe.ClientSafePipeHandle.DangerousGetHandle().ToInt32();
-                var writeEnd = outputPipe.ClientSafePipeHandle.DangerousGetHandle().ToInt32();
                 UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddDup2(actions, readEnd, 0), "redirecting standard input");
-                UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddDup2(actions, writeEnd, 1), "redirecting standard output");
+                if (redirectOutput)
+                {
+                    outputPipe = new System.IO.Pipes.AnonymousPipeServerStream(
+                        System.IO.Pipes.PipeDirection.In, HandleInheritability.None);
+                    var writeEnd = outputPipe.ClientSafePipeHandle.DangerousGetHandle().ToInt32();
+                    UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddDup2(actions, writeEnd, 1), "redirecting standard output");
+                }
             }
-            else
+            else if (stdout is not null)
                 UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddDup2(actions,
                     stdout.SafeFileHandle.DangerousGetHandle().ToInt32(), 1), "redirecting standard output");
-            UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddDup2(actions,
-                stderr.SafeFileHandle.DangerousGetHandle().ToInt32(), 2), "redirecting standard error");
-            var stdoutHandle = stdout.SafeFileHandle.DangerousGetHandle().ToInt32();
-            var stderrHandle = stderr.SafeFileHandle.DangerousGetHandle().ToInt32();
-            if (stdoutHandle != 1 && stdoutHandle != 2)
-                UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddClose(actions, stdoutHandle),
-                    "closing the output capture handle");
-            if (stderrHandle != 1 && stderrHandle != 2)
-                UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddClose(actions, stderrHandle),
-                    "closing the error capture handle");
+            if (stderr is not null)
+                UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddDup2(actions,
+                    stderr.SafeFileHandle.DangerousGetHandle().ToInt32(), 2), "redirecting standard error");
+            if (stdout is not null)
+            {
+                var stdoutHandle = stdout.SafeFileHandle.DangerousGetHandle().ToInt32();
+                if (stdoutHandle != 1 && stdoutHandle != 2)
+                    UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddClose(actions, stdoutHandle),
+                        "closing the output capture handle");
+            }
+            if (stderr is not null)
+            {
+                var stderrHandle = stderr.SafeFileHandle.DangerousGetHandle().ToInt32();
+                if (stderrHandle != 1 && stderrHandle != 2)
+                    UnixNative.CheckSpawn(UnixNative.SpawnFileActionsAddClose(actions, stderrHandle),
+                        "closing the error capture handle");
+            }
 
             // Added last so no earlier dup or close disturbs it; the wrapper ends when this write end closes.
             watchPipe = new System.IO.Pipes.AnonymousPipeServerStream(
@@ -145,8 +157,8 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
             watchPipe?.Dispose();
             inputPipe?.Dispose();
             outputPipe?.Dispose();
-            stdout.Dispose();
-            stderr.Dispose();
+            stdout?.Dispose();
+            stderr?.Dispose();
             throw;
         }
         finally
@@ -361,8 +373,8 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
 
 internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
 {
-    private readonly FileStream _stdout;
-    private readonly FileStream _stderr;
+    private readonly FileStream? _stdout;
+    private readonly FileStream? _stderr;
     private readonly Action _kill;
     private readonly Task<int> _waitStatus;
     private readonly PanGlossMemoryWatchdog? _memoryWatchdog;
@@ -371,7 +383,7 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
     private readonly Action? _reaped;
     private bool _disposed;
 
-    internal UnixPanGlossChildProcess(int processId, FileStream stdout, FileStream stderr, Action kill,
+    internal UnixPanGlossChildProcess(int processId, FileStream? stdout, FileStream? stderr, Action kill,
         IProcessGroupMemory? groupMemory = null, ulong memoryLimitBytes = 0,
         Func<PanGlossMemoryKill?>? cgroupMemoryKill = null, Stream? parentWatch = null, Action? reaped = null)
     {
@@ -447,8 +459,8 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
         _parentWatch?.Dispose();
         InteractiveInput?.Dispose();
         InteractiveOutput?.Dispose();
-        _stdout.Dispose();
-        _stderr.Dispose();
+        _stdout?.Dispose();
+        _stderr?.Dispose();
     }
 
     private int WaitForExitStatus(int processId)
@@ -463,9 +475,10 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
         return status;
     }
 
-    private async Task<string> ReadAsync(FileStream stream)
+    private async Task<string> ReadAsync(FileStream? stream)
     {
         await _waitStatus.ConfigureAwait(false);
+        if (stream is null) return string.Empty;
         await stream.FlushAsync().ConfigureAwait(false);
         stream.Position = 0;
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true,

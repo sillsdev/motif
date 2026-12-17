@@ -23,7 +23,12 @@ public sealed class UnixPanGlossCaptureTests
         string? standardError = null;
         try
         {
-            var startInfo = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+            var startInfo = new ProcessStartInfo("/bin/sh")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
             startInfo.ArgumentList.Add("-c");
             startInfo.ArgumentList.Add($"printf '%s' {ShellQuote(outputToken)}; " +
                 $"printf '%s' {ShellQuote(errorToken)} >&2; : > {ShellQuote(ready)}; sleep 60");

@@ -531,6 +531,19 @@ public sealed class ChildProcessesContractTests : IDisposable
         Assert.False(scope.Unconfirmed);
     }
 
+    [Fact]
+    public async Task InheritOutputRunsAndStopsWithoutCapturingStreams()
+    {
+        using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
+        var spec = new ProcessSpec(FakeParser.ExecutablePath, ["0"]) { InheritOutput = true };
+
+        var outcome = await new ChildProcesses(job).RunAsync(spec, CancellationToken.None).WaitAsync(BoundedWait);
+
+        var exited = Assert.IsType<ProcessOutcome.Exited>(outcome);
+        Assert.Equal(string.Empty, exited.StandardOutput);
+        Assert.Equal(string.Empty, exited.StandardError);
+    }
+
     // A job whose group holds a survivor after the root exits, as a Windows job object does.
     private sealed class SurvivorJob(ScriptedChild child, bool survivorEndsOnTerminate)
         : PanGlossContainmentJob(new(null, null, false, "", "", "", []))

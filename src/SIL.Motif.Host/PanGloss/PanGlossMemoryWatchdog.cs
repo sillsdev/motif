@@ -215,7 +215,7 @@ internal sealed class LinuxProcessGroupMemory : IProcessGroupMemory
 
     internal static bool HasLiveMember(int processGroupId) => ScanProcessGroup(processGroupId, includeZombies: false).Length > 0;
 
-    private static int[] ScanProcessGroup(int processGroupId, bool includeZombies = true)
+    internal static int[] ScanProcessGroup(int processGroupId, bool includeZombies = true)
     {
         var processIds = new List<int>();
         foreach (var directory in Directory.EnumerateDirectories("/proc"))

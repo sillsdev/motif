@@ -1,3 +1,4 @@
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Platform;
 using static SIL.Motif.Host.PanGloss.UnixNative;
 using System.Diagnostics;
@@ -30,25 +31,23 @@ public static partial class TunnelUnixGroup
     }
 
     /// <summary>Stops a verified group, or only verified bundled executables when its leader cannot be identified.</summary>
-    public static bool Stop(int groupId, long leaderStart, bool supervisor = false, string bundledDirectory = "")
+    public static bool Stop(int groupId, long leaderStart, string bundledDirectory = "")
     {
         if (HostPlatform.IsWindows) throw new PlatformNotSupportedException();
-        if (groupId <= 1 || (!supervisor && groupId == GetProcessGroupId(0))) return false;
+        if (groupId <= 1 || groupId == GetProcessGroupId(0)) return false;
         if (!LeaderMatches(groupId, leaderStart)) return StopBundledMembers(groupId, bundledDirectory);
-        var exclude = supervisor ? Environment.ProcessId : 0;
-        if (!HasMembers(groupId, exclude)) return true;
+        if (!HasMembers(groupId)) return true;
         if (!LeaderMatches(groupId, leaderStart)) return StopBundledMembers(groupId, bundledDirectory);
         if (Kill(-groupId, 15) != 0 && Marshal.GetLastPInvokeError() != 3) return false;
         var deadline = Stopwatch.StartNew();
         while (deadline.Elapsed < TimeSpan.FromMilliseconds(500))
         {
             if (!LeaderMatches(groupId, leaderStart)) return StopBundledMembers(groupId, bundledDirectory);
-            if (!HasMembers(groupId, exclude)) return true;
+            if (!HasMembers(groupId)) return true;
             Thread.Sleep(25);
         }
         if (!LeaderMatches(groupId, leaderStart)) return StopBundledMembers(groupId, bundledDirectory);
         if (Kill(-groupId, 9) != 0 && Marshal.GetLastPInvokeError() != 3) return false;
-        if (supervisor) return false;
         deadline.Restart();
         while (deadline.Elapsed < TimeSpan.FromSeconds(5))
         {
@@ -142,18 +141,9 @@ public static partial class TunnelUnixGroup
         try
         {
             if (GetProcessGroupId(pid) != groupId) return false;
-            string? path;
-            if (HostPlatform.IsLinux)
-            {
-                var stat = File.ReadAllText($"/proc/{pid}/stat");
-                var end = stat.LastIndexOf(')');
-                if (end < 0) return false;
-                var fields = stat[(end + 2)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (fields.Length <= 2 || fields[0] == "Z" || !int.TryParse(fields[2], out var group) || group != groupId)
-                    return false;
-                path = File.ResolveLinkTarget($"/proc/{pid}/exe", true)?.FullName;
-            }
-            else path = MacProcessPath(pid);
+            var path = HostPlatform.IsLinux
+                ? File.ResolveLinkTarget($"/proc/{pid}/exe", true)?.FullName
+                : MacProcessPath(pid);
             var prefix = directory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             return path is not null && path.StartsWith(prefix, StringComparison.Ordinal);
         }
@@ -161,26 +151,11 @@ public static partial class TunnelUnixGroup
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    private static IEnumerable<int> GroupMembers(int groupId)
+    private static int[] GroupMembers(int groupId)
     {
-        if (HostPlatform.IsLinux)
-            return Directory.EnumerateDirectories("/proc").Select(Path.GetFileName)
-                .Select(name => int.TryParse(name, out var pid) ? pid : 0).Where(pid => pid > 0).ToArray();
-        return MacGroupMembers(groupId);
-    }
-
-    private static unsafe int[] MacGroupMembers(int groupId)
-    {
-        var size = 128;
-        while (true)
-        {
-            var members = new int[size];
-            int count;
-            fixed (int* buffer = members) count = ProcListGroup(groupId, buffer, members.Length * sizeof(int));
-            if (count < 0) throw new IOException("Could not inspect tunnel process group.");
-            if (count < members.Length) return members[..count];
-            size = checked(size * 2);
-        }
+        if (HostPlatform.IsLinux) return LinuxProcessGroupMemory.ScanProcessGroup(groupId, includeZombies: false);
+        if (HostPlatform.IsMacOS) return MacProcessGroupMemory.Instance.ListProcessIds(groupId);
+        throw new PlatformNotSupportedException();
     }
 
     private static unsafe string? MacProcessPath(int pid)
@@ -193,29 +168,11 @@ public static partial class TunnelUnixGroup
         return Encoding.UTF8.GetString(path, 0, length);
     }
 
-    /// <summary>Reports whether a group still has a running member, excluding an optional supervisor.</summary>
-    public static bool HasMembers(int groupId, int excludePid = 0)
+    /// <summary>Reports whether a group still has a running non-zombie member.</summary>
+    public static bool HasMembers(int groupId)
     {
         if (HostPlatform.IsWindows) throw new PlatformNotSupportedException();
-        if (HostPlatform.IsLinux)
-        {
-            foreach (var directory in Directory.EnumerateDirectories("/proc"))
-            {
-                if (!int.TryParse(Path.GetFileName(directory), out var pid) || pid == excludePid) continue;
-                try
-                {
-                    var stat = File.ReadAllText(Path.Combine(directory, "stat"));
-                    var end = stat.LastIndexOf(')');
-                    if (end < 0) continue;
-                    var fields = stat[(end + 2)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    if (fields.Length > 2 && fields[0] != "Z" && int.TryParse(fields[2], out var group) && group == groupId)
-                        return true;
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
-            return false;
-        }
+        if (HostPlatform.IsLinux) return LinuxProcessGroupMemory.HasLiveMember(groupId);
         var psId = 0;
         var outcome = ToolRun.Run(new ProcessSpec("/bin/ps", ["-A", "-o", "pid=,pgid=,stat="])
         {
@@ -228,15 +185,9 @@ public static partial class TunnelUnixGroup
         foreach (var line in exited.StandardOutput.Split('\n'))
         {
             var fields = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            if (fields.Length >= 3 && int.TryParse(fields[0], out var pid) && pid != excludePid && pid != psId &&
+            if (fields.Length >= 3 && int.TryParse(fields[0], out var pid) && pid != psId &&
                 int.TryParse(fields[1], out var group) && group == groupId && !fields[2].StartsWith('Z')) return true;
         }
         return false;
-    }
-
-    /// <summary>Reaps exited descendants after the managed tunnel process has been observed.</summary>
-    public static void Reap(int groupId)
-    {
-        while (WaitPid(-groupId, out _, 1) > 0) { }
     }
 }

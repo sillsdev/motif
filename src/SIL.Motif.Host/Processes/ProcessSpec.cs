@@ -34,6 +34,9 @@ internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Argu
     /// <summary>Called with the process id once the child exists and before anything waits on it.</summary>
     internal Action<int>? Started { get; init; }
 
+    /// <summary>Leaves standard output and error inherited by the child instead of capturing them.</summary>
+    internal bool InheritOutput { get; init; }
+
     /// <summary>The same command line as a start description, for the records that note what was run.</summary>
     internal ProcessStartInfo ToStartInfo() => Describe(redirectInput: false);
 
@@ -42,8 +45,8 @@ internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Argu
         var startInfo = new ProcessStartInfo(Executable)
         {
             RedirectStandardInput = redirectInput,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
+            RedirectStandardOutput = !InheritOutput,
+            RedirectStandardError = !InheritOutput,
             UseShellExecute = false,
             CreateNoWindow = true,
         };

@@ -1,72 +1,62 @@
-using SIL.Motif.Host;
-using SIL.Motif.Host.Platform;
-using SIL.Motif.Host.Processes;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assistants;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.Processes;
 
 namespace SIL.Motif.Cli;
 
 internal static class TunnelSuperviseCommand
 {
+    private static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(10);
+
     internal static async Task<int> RunAsync(string[] args)
     {
         if (args.Length < 9 || args[0] != "--owner-pid" || !int.TryParse(args[1], out var ownerPid) ||
             args[2] != "--owner-start" || !long.TryParse(args[3], out var ownerStart) ||
             args[4] != "--executable" || args[6] != "--state-dir" || args[8] != "--") return 1;
         if (!TunnelProcessRegistry.IsOwnerAlive(ownerPid, ownerStart)) return Fail("the owner is not running");
-        Microsoft.Win32.SafeHandles.SafeFileHandle? job = null;
-        Process? child = null;
         var registry = new TunnelProcessRegistry(args[7]);
-        long childStart = 0;
-        long leaderStart = 0;
         var bundledDirectory = string.Empty;
-        using var terminate = HostPlatform.IsWindows ? null :
-            PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => context.Cancel = true);
+        long childStart = 0;
+        var terminated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var terminate = HostPlatform.IsWindows ? null : PosixSignalRegistration.Create(PosixSignal.SIGTERM,
+            context => { context.Cancel = true; terminated.TrySetResult(); });
+        using var job = PanGlossContainment.CreateJob(memoryLimitBytes: null);
+        ResidentChild? child = null;
         try
         {
-            if (HostPlatform.IsWindows) job = TunnelWindowsJob.Create(Process.GetCurrentProcess());
-            else
+            if (!HostPlatform.IsWindows)
             {
                 bundledDirectory = TunnelUnixGroup.CanonicalDirectory(Path.GetDirectoryName(MachineScope.FullPath(args[5]))!);
                 TunnelUnixGroup.StartSession();
                 using var leader = Process.GetCurrentProcess();
-                leaderStart = TunnelProcessIdentity.Start(leader);
-                registry.RecordLeader(ownerPid, ownerStart, leader.Id, leaderStart, bundledDirectory);
+                registry.RecordLeader(ownerPid, ownerStart, leader.Id, TunnelProcessIdentity.Start(leader), bundledDirectory);
             }
             if (!TunnelProcessRegistry.IsOwnerAlive(ownerPid, ownerStart)) return Fail("the owner stopped before the tunnel started");
-            var start = new ProcessStartInfo(args[5]) { WorkingDirectory = MachineScope.CurrentDirectory, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true };
-            foreach (var argument in args[9..]) start.ArgumentList.Add(argument);
-            start.Environment.Remove("ICU_DATA");
-            child = Process.Start(start) ?? throw new InvalidOperationException();
-            child.StandardInput.Close();
-            if (!child.HasExited)
+            if (terminated.Task.IsCompleted) return 1;
+            var spec = new ProcessSpec(args[5], args[9..])
             {
-                try
-                {
-                    childStart = TunnelProcessIdentity.Start(child);
-                    registry.Record(ownerPid, ownerStart, child, HostPlatform.IsWindows ? 0 : Environment.ProcessId, leaderStart, bundledDirectory);
-                }
-                catch (IOException) when (child.HasExited) { }
-                catch (InvalidOperationException) when (child.HasExited) { }
-                catch (System.ComponentModel.Win32Exception) when (child.HasExited) { }
-            }
+                Environment = ProcessEnvironment.Inherit,
+                EnvironmentRemove = ["ICU_DATA"],
+                WorkingDirectory = MachineScope.CurrentDirectory,
+                InheritOutput = true,
+            };
+            child = new ChildProcesses(job).Start(spec);
+            child.Input.Dispose();
+            childStart = TryRecord(registry, ownerPid, ownerStart, child, bundledDirectory);
             using var stop = new CancellationTokenSource();
-            var exit = child.WaitForExitAsync();
-            var inputClosed = WaitForInputClosedAsync();
-            var ownerGone = WaitForOwnerAsync(ownerPid, ownerStart, stop.Token);
-            var completed = await Task.WhenAny(exit, inputClosed, ownerGone).ConfigureAwait(false);
+            var exit = child.Exited;
+            var completed = await Task.WhenAny(exit, WaitForInputClosedAsync(),
+                WaitForOwnerAsync(ownerPid, ownerStart, stop.Token), terminated.Task).ConfigureAwait(false);
             stop.Cancel();
-            if (HostPlatform.IsWindows)
-            {
-                if (completed != exit && !child.HasExited) child.Kill(entireProcessTree: true);
-            }
-            else TunnelUnixGroup.Stop(Environment.ProcessId, leaderStart, supervisor: true, bundledDirectory: bundledDirectory);
-            await child.WaitForExitAsync().ConfigureAwait(false);
-            return child.ExitCode;
+            if (completed != exit) await child.StopAsync(StopGrace).ConfigureAwait(false);
+            return child.HasExited ? child.ExitCode : 1;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
-            System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
+        catch (Exception error) when (error is ProcessStartFailedException or IOException or UnauthorizedAccessException or
+            InvalidOperationException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
         {
             return Fail(error.ToString());
         }
@@ -74,25 +64,46 @@ internal static class TunnelSuperviseCommand
         {
             if (child is not null)
             {
-                if (HostPlatform.IsWindows)
-                {
-                    if (!child.HasExited) { child.Kill(entireProcessTree: true); child.WaitForExit(); }
-                }
-                else if (leaderStart != 0)
-                {
-                    TunnelUnixGroup.Stop(Environment.ProcessId, leaderStart, supervisor: true, bundledDirectory: bundledDirectory);
-                    if (!child.HasExited) child.WaitForExit();
-                    if (HostPlatform.IsLinux) TunnelUnixGroup.Reap(Environment.ProcessId);
-                }
-                if (HostPlatform.IsWindows && childStart != 0)
+                if (!child.Exited.IsCompleted || !child.GroupConfirmedGone)
+                    await child.StopAsync(StopGrace).ConfigureAwait(false);
+                if (childStart != 0)
                 {
                     try { registry.Forget(ownerPid, ownerStart, child.Id, childStart); }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
                 }
                 child.Dispose();
             }
-            GC.KeepAlive(job);
         }
+    }
+
+    private static long TryRecord(TunnelProcessRegistry registry, int ownerPid, long ownerStart,
+        ResidentChild child, string bundledDirectory)
+    {
+        if (child.HasExited) return 0;
+        Process? process = null;
+        try
+        {
+            process = Process.GetProcessById(child.Id);
+            if (process.HasExited) return 0;
+            var childStart = TunnelProcessIdentity.Start(process);
+            registry.Record(ownerPid, ownerStart, process,
+                HostPlatform.IsWindows ? 0 : child.Id,
+                HostPlatform.IsWindows ? 0 : childStart, bundledDirectory);
+            return childStart;
+        }
+        catch (ArgumentException) { return 0; }
+        catch (Exception error) when (error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception
+            && (child.HasExited || process is null || HasExited(process)))
+        {
+            return 0;
+        }
+        finally { process?.Dispose(); }
+    }
+
+    private static bool HasExited(Process process)
+    {
+        try { return process.HasExited; }
+        catch (InvalidOperationException) { return true; }
     }
 
     private static int Fail(string reason)

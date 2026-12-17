@@ -97,13 +97,16 @@ public sealed class WindowsCpuJob : PanGlossContainmentJob
         ThrowIfDisposed();
         // A child that talks over pipes keeps its input; any other gets an input that is already at its end.
         var interactive = startInfo.RedirectStandardInput;
+        var redirectOutput = startInfo.RedirectStandardOutput;
+        var redirectError = startInfo.RedirectStandardError;
         startInfo.RedirectStandardInput = true;
         var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The parser process did not start.");
         try
         {
             AssignProcess(process);
             if (!interactive) process.StandardInput.Close();
-            return new PanGlossChildProcess(new WindowsPanGlossChildProcess(process, ReadMemoryKill, interactive));
+            return new PanGlossChildProcess(new WindowsPanGlossChildProcess(
+                process, ReadMemoryKill, interactive, redirectOutput, redirectError));
         }
         catch
         {
@@ -245,18 +248,19 @@ public sealed class WindowsCpuJob : PanGlossContainmentJob
 }
 
 [SupportedOSPlatform("windows")]
-internal sealed class WindowsPanGlossChildProcess(Process process, Func<int, PanGlossMemoryKill?> readMemoryKill, bool interactive)
+internal sealed class WindowsPanGlossChildProcess(Process process, Func<int, PanGlossMemoryKill?> readMemoryKill,
+    bool interactive, bool redirectOutput = true, bool redirectError = true)
     : IPanGlossChildProcess
 {
     public int Id => process.Id;
     public Stream? InteractiveInput => interactive ? process.StandardInput.BaseStream : null;
-    public Stream? InteractiveOutput => interactive ? process.StandardOutput.BaseStream : null;
+    public Stream? InteractiveOutput => interactive && redirectOutput ? process.StandardOutput.BaseStream : null;
     public int ExitCode => process.ExitCode;
     public PanGlossMemoryKill? MemoryKill => process.HasExited ? readMemoryKill(process.ExitCode) : null;
     public bool HasExited => process.HasExited;
     public Task WaitForExitAsync(CancellationToken cancellationToken) => process.WaitForExitAsync(cancellationToken);
-    public Task<string> ReadStandardOutputAsync() => ReadToEndOnOwnThread(process.StandardOutput);
-    public Task<string> ReadStandardErrorAsync() => ReadToEndOnOwnThread(process.StandardError);
+    public Task<string> ReadStandardOutputAsync() => redirectOutput ? ReadToEndOnOwnThread(process.StandardOutput) : Task.FromResult(string.Empty);
+    public Task<string> ReadStandardErrorAsync() => redirectError ? ReadToEndOnOwnThread(process.StandardError) : Task.FromResult(string.Empty);
 
     // The pipes are synchronous here, so ReadToEndAsync would hold a pool thread for the parser's whole run.
     private static Task<string> ReadToEndOnOwnThread(StreamReader reader) =>
