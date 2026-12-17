@@ -77,8 +77,8 @@ public sealed class ProjectWriterLeaseRefusalTests(PristineProjectFixture pristi
                 new ProjectInitializationRequest(project, ProjectInitializationCommand.ConfirmationPhrase),
                 Path.Combine(Path.GetDirectoryName(project)!, "..", "worker-" + Guid.NewGuid().ToString("N"))).Refusal,
             "word-forming" => ProjectWordFormingCommand.Add(new ProjectWordFormingRequest(project, "0123456789")).Refusal,
-            "apply-door" => PendingChangesWorkflow.Apply(new ApplyRequest(project, "1.0", proposalId, Force: true)).Refusal,
-            _ => ProposalCommands.Apply(new ApplyRequest(project, "1.0", proposalId, Force: true)).Refusal,
+            "apply-door" => PendingChangesWorkflow.Apply(new ApplyRequest(project, "1.0", proposalId, TestActors.Person, Force: true)).Refusal,
+            _ => ProposalCommands.Apply(new ApplyRequest(project, "1.0", proposalId, TestActors.Person, Force: true)).Refusal,
         };
 
         Assert.Equal(RefusalCodes.ProjectUnloadable, refusal?.Code);
