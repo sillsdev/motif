@@ -65,7 +65,7 @@ public sealed class BaselineCaptureCommandTests : IDisposable
         Assert.Equal(File.GetLastWriteTimeUtc(fwDataPath), response.SourceLastWriteUtc.UtcDateTime);
     }
 
-    [Fact]
+    [RequiresSymbolicLinkFact]
     public void ABaselineRootThatIsALinkIsRefusedAsAnOwnedRootViolation()
     {
         var fwDataPath = _pristine.CopyProjectFile();
