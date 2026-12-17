@@ -147,7 +147,7 @@ public static class BaselineCaptureCommand
                         textWordsProjection, CancellationToken.None, projectSummary, sourceIdentity)
                     .GetAwaiter().GetResult();
             }
-            catch (SavedProjectChangedException ex)
+            catch (InvalidDataException ex)
             {
                 return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
                     "baseline.owned-root-violation", FailureReason.StoreInconsistent, ex.Message,

@@ -65,6 +65,21 @@ public sealed class BaselineCaptureCommandTests : IDisposable
         Assert.Equal(File.GetLastWriteTimeUtc(fwDataPath), response.SourceLastWriteUtc.UtcDateTime);
     }
 
+    [Fact]
+    public void ABaselineRootThatIsALinkIsRefusedAsAnOwnedRootViolation()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var root = NewManagedRoot();
+        var elsewhere = Path.Combine(_managedRootsParent, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        Directory.CreateSymbolicLink(Path.Combine(root, "baselines"), elsewhere);
+
+        var outcome = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), root);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("baseline.owned-root-violation", outcome.Refusal!.Code);
+    }
+
     // The prebuild is queued right after Capture, with no not-before, once per Baseline, and only with a parser.
     [Fact]
     public void ACaptureQueuesTheBaselineBundlePrebuildOnceWithNoDelay()
