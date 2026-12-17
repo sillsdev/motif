@@ -70,7 +70,7 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
 
         var refused = Assert.Throws<ProjectModelOlderException>(() => liveRead ? loader.LoadLiveReadCache(path) : loader.LoadCache(path));
 
-        Assert.Contains("Open it once in FieldWorks", refused.Message);
+        Assert.Contains("Open this project once in FieldWorks first", refused.Message);
         Assert.Equal(before, File.ReadAllBytes(path));
     }
 
@@ -86,16 +86,14 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void ADefaultWriteOpenUpgradesAnOlderModelButAnExportOpenRefusesIt()
+    public void AWriteOpenOfAnOlderModelIsRefusedAndTheFileStaysByteIdentical()
     {
         var path = pristine.CopyProjectFile();
         var before = OlderModelProject.Downgrade(path);
         using var lease = ProjectApplyLease.TryAcquire(path)!;
 
-        Assert.Throws<ProjectModelOlderException>(() => new FwDataProjectLoader { RefuseOlderModel = true }.LoadCacheForWrite(path, lease));
+        Assert.Throws<ProjectModelOlderException>(() => new FwDataProjectLoader().LoadCacheForWrite(path, lease));
         Assert.Equal(before, File.ReadAllBytes(path));
-        using var upgraded = new FwDataProjectLoader().LoadCacheForWrite(path, lease);
-        Assert.NotEqual(before, File.ReadAllBytes(path));
     }
 
     [Theory]

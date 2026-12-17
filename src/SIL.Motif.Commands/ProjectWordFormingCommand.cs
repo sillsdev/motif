@@ -65,6 +65,10 @@ public static class ProjectWordFormingCommand
         {
             return CommandOutcome<ProjectWordFormingResponse>.Refused(failure.ToRefusal());
         }
+        catch (ProjectModelOlderException exception)
+        {
+            return CommandOutcome<ProjectWordFormingResponse>.Refused(ProjectLeaseRefusal.OlderModel(path, exception));
+        }
         catch (LcmFileLockedException)
         {
             return Refused(RefusalCodes.ProjectInUse, FailureReason.Busy,

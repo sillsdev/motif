@@ -38,4 +38,9 @@ internal static class ProjectLeaseRefusal
                 new Dictionary<string, string> { ["fwDataPath"] = projectPath, ["exceptionDetail"] = exception.Message }));
         }
     }
+
+    /// <summary>The one refusal for a live write that met a project saved by an older FieldWorks.</summary>
+    internal static Refusal OlderModel(string projectPath, ProjectModelOlderException exception) =>
+        new(RefusalCodes.ProjectUnloadable, FailureReason.Refused, exception.Message,
+            new Dictionary<string, string> { ["fwDataPath"] = projectPath });
 }

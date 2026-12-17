@@ -1,4 +1,8 @@
 using SIL.Motif.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Worker.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.LcmUtils;
@@ -48,8 +52,36 @@ public sealed class ProjectWriterLeaseRefusalTests(PristineProjectFixture pristi
         var refusal = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup, null)).Refusal;
 
         Assert.Equal(RefusalCodes.ProjectUnloadable, refusal?.Code);
-        Assert.Contains("Open it once in FieldWorks", refusal!.Message);
+        Assert.Contains("Open this project once in FieldWorks first", refusal!.Message);
         Assert.Equal(before, File.ReadAllBytes(project));
         Assert.False(File.Exists(backup));
+    }
+
+    public static TheoryData<string> OlderModelWriters => ["initialize", "word-forming", "apply"];
+
+    [Theory]
+    [MemberData(nameof(OlderModelWriters))]
+    public void AnOlderModelProjectIsRefusedByEveryLiveWriterAndTheFileIsUntouched(string writer)
+    {
+        string project;
+        using (var scratch = pristine.NewScratch()) project = scratch.ProjectId.Path;
+        var proposalId = writer == "apply"
+            ? ApplyReconciliationTests.CreateMeasuredProposal(project, "older-model",
+                CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, SeededProject.FirstGloss + " older")
+            : "";
+        var before = OlderModelProject.Downgrade(project);
+
+        var refusal = writer switch
+        {
+            "initialize" => ProjectInitializationCommand.Initialize(
+                new ProjectInitializationRequest(project, ProjectInitializationCommand.ConfirmationPhrase),
+                Path.Combine(Path.GetDirectoryName(project)!, "..", "worker-" + Guid.NewGuid().ToString("N"))).Refusal,
+            "word-forming" => ProjectWordFormingCommand.Add(new ProjectWordFormingRequest(project, "0123456789")).Refusal,
+            _ => ProposalCommands.Apply(new ApplyRequest(project, "1.0", proposalId, Force: true)).Refusal,
+        };
+
+        Assert.Equal(RefusalCodes.ProjectUnloadable, refusal?.Code);
+        Assert.Contains("Open this project once in FieldWorks first", refusal!.Message);
+        Assert.Equal(before, File.ReadAllBytes(project));
     }
 }
