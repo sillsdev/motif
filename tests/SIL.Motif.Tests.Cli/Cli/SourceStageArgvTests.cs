@@ -445,6 +445,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var (path, ids) = StageForUnknownAuthor([("UNKNOWN", true, true), ("KEEP", true, false)]);
         SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = true\n");
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
+        using var failedSave = PendingChanges.SaveResultForTests.Set(false);
         {
             using var caller = CallerIdentity.EnterAutonomousCli();
             var request = new RemovePendingChangeRequest(path, "1.0", revision, ids["UNKNOWN"]);
