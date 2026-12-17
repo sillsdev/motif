@@ -466,9 +466,9 @@ declared on the Source and never detected. Motif never carries its own table.
 bridge is a Segment with no text and no words, and its line in the eBible format is `<range>`. Word anchors stay
 under the first verse (D5). `NormalizedVerses.Read` returns each later verse as a Segment with empty text whose
 `MergedInto` names the Segment that holds the text, including when the later verse converts to another chapter
-(English GEN 31:54-55 puts GEN 31:55 on `GEN 32:1`); it is not left looking like a verse the text lacks (tested). The ranges and the joins are Machine's: `NormalizedVerses.Read` aligns the text with Machine's reference list and reads each row's text, its in-range and range-start flags; Motif writes no joining code and only names the Segment that holds the text.
+(English GEN 31:54-55 puts GEN 31:55 on `GEN 32:1`); it is not left looking like a verse the text lacks (tested). Machine reads the ranges (`IsInRange`, `IsRangeStart` on each verse row, used as given). Joining several source verses and naming the Segment that holds a range's text are Motif's, because Machine's own join across versifications (`NParallelTextCorpus`, `ExtractScripture`) gave duplicate rows for one verse, kept verse parts apart and lost text for the same inputs (tried 2026-12-17).
 
-**Two source verses, one normalized verse.** Machine joins their texts in source order with one space into the one
+**Two source verses, one normalized verse.** Their texts join in source order with one space into the one
 Segment (tested). Each word keeps its own anchor (D5), so the anchor is looked up, never renumbered.
 
 **One source verse, two normalized verses.** Never seen going from a text's numbering to `Original`: for every
