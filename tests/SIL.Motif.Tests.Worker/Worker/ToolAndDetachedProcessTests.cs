@@ -17,38 +17,26 @@ public sealed class ToolAndDetachedProcessTests
     [RequiresUnixFact]
     public void AnAllowlistedChildDoesNotSeeAVariableThisProcessHasButGetsOneItIsGiven()
     {
-        const string held = "MOTIF_TEST_HELD_BACK";
-        Environment.SetEnvironmentVariable(held, "secret");
-        try
+        const string held = "TOOLRUN_TEST_HELD_BACK";
+        using var process = TestProcessEnvironment.Set(held, "secret");
+        var spec = Echo($"${{{held}:-absent}}|${{TOOLRUN_TEST_GIVEN:-absent}}") with
         {
-            var spec = Echo($"${{{held}:-absent}}|${{MOTIF_TEST_GIVEN:-absent}}") with
-            {
-                EnvironmentSet = new Dictionary<string, string> { ["MOTIF_TEST_GIVEN"] = "given" },
-            };
-            var outcome = Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec));
-            Assert.Equal("absent|given", outcome.StandardOutput);
-        }
-        finally { Environment.SetEnvironmentVariable(held, null); }
+            EnvironmentSet = new Dictionary<string, string> { ["TOOLRUN_TEST_GIVEN"] = "given" },
+        };
+        var outcome = Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec));
+        Assert.Equal("absent|given", outcome.StandardOutput);
     }
 
     [RequiresUnixFact]
     public void AnInheritedEnvironmentKeepsEverythingExceptWhatIsRemoved()
     {
-        Environment.SetEnvironmentVariable("MOTIF_TEST_KEPT", "kept");
-        Environment.SetEnvironmentVariable("MOTIF_TEST_DROPPED", "dropped");
-        try
+        using var kept = TestProcessEnvironment.Set("TOOLRUN_TEST_KEPT", "kept");
+        using var dropped = TestProcessEnvironment.Set("TOOLRUN_TEST_DROPPED", "dropped");
+        var spec = Echo("${TOOLRUN_TEST_KEPT:-absent}|${TOOLRUN_TEST_DROPPED:-absent}") with
         {
-            var spec = Echo("${MOTIF_TEST_KEPT:-absent}|${MOTIF_TEST_DROPPED:-absent}") with
-            {
-                Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["MOTIF_TEST_DROPPED"],
-            };
-            Assert.Equal("kept|absent", Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec)).StandardOutput);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_KEPT", null);
-            Environment.SetEnvironmentVariable("MOTIF_TEST_DROPPED", null);
-        }
+            Environment = ProcessEnvironment.Inherit, EnvironmentRemove = ["TOOLRUN_TEST_DROPPED"],
+        };
+        Assert.Equal("kept|absent", Assert.IsType<ProcessOutcome.Exited>(ToolRun.Run(spec)).StandardOutput);
     }
 
     [RequiresUnixFact]

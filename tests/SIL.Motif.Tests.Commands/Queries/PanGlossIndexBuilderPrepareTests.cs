@@ -105,9 +105,8 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     {
         var exe = FakeParser();
         var plain = new PanGlossIndexBuilder(exe, Limits).Identity;
-        Environment.SetEnvironmentVariable("HC_RSL", "7");
-        try { Assert.NotEqual(plain, new PanGlossIndexBuilder(exe, Limits).Identity); }
-        finally { Environment.SetEnvironmentVariable("HC_RSL", null); }
+        using (TestProcessEnvironment.Set("HC_RSL", "7"))
+            Assert.NotEqual(plain, new PanGlossIndexBuilder(exe, Limits).Identity);
         Assert.Equal(plain, new PanGlossIndexBuilder(exe, Limits).Identity);
     }
 

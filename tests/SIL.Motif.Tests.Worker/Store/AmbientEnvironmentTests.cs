@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using SIL.Motif.Contract.Settings;
 
@@ -12,17 +13,13 @@ public sealed class AmbientEnvironmentTests
     [Fact]
     public void AnUnrelatedVariableStaysVisibleInsideAPush()
     {
-        Environment.SetEnvironmentVariable(Unrelated, "from-process");
-        try
+        using var process = TestProcessEnvironment.Set(Unrelated, "from-process");
+        using (AmbientEnvironment.Push(new Dictionary<string, string?> { [Pushed] = "p" }))
         {
-            using (AmbientEnvironment.Push(new Dictionary<string, string?> { [Pushed] = "p" }))
-            {
-                Assert.Equal("p", AmbientEnvironment.Get(Pushed));
-                Assert.Equal("from-process", AmbientEnvironment.Get(Unrelated));
-            }
-            Assert.Null(AmbientEnvironment.Get(Pushed));
+            Assert.Equal("p", AmbientEnvironment.Get(Pushed));
+            Assert.Equal("from-process", AmbientEnvironment.Get(Unrelated));
         }
-        finally { Environment.SetEnvironmentVariable(Unrelated, null); }
+        Assert.Null(AmbientEnvironment.Get(Pushed));
     }
 
     [Fact]
@@ -40,12 +37,8 @@ public sealed class AmbientEnvironmentTests
     [Fact]
     public void APushedNullHidesTheProcessValue()
     {
-        Environment.SetEnvironmentVariable(Unrelated, "from-process");
-        try
-        {
-            using var hidden = AmbientEnvironment.Push(new Dictionary<string, string?> { [Unrelated] = null });
-            Assert.Null(AmbientEnvironment.Get(Unrelated));
-        }
-        finally { Environment.SetEnvironmentVariable(Unrelated, null); }
+        using var process = TestProcessEnvironment.Set(Unrelated, "from-process");
+        using var hidden = AmbientEnvironment.Push(new Dictionary<string, string?> { [Unrelated] = null });
+        Assert.Null(AmbientEnvironment.Get(Unrelated));
     }
 }

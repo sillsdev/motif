@@ -260,10 +260,8 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         const string draftName = "receipt-boundary-demo";
         var proposalId = CreateMeasuredProposal(projectPath, draftName,
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
-        var previousFailurePath = Environment.GetEnvironmentVariable("MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR");
-        try
+        using (MotifSettings.Push((MotifSettings.TestFailReceiptWriteFor, projectPath)))
         {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR", projectPath);
             var outcome = ProposalCommands.Apply(new ApplyRequest(
                 projectPath, "1.0", proposalId, Force: true));
 
@@ -271,10 +269,6 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             Assert.Equal("apply.reconciliation-needed", outcome.Refusal!.Code);
             Assert.Equal(FailureReason.StoreInconsistent, outcome.Refusal.Reason);
             Assert.Equal(4, FailureEnvelope.ExitCodeFor(outcome.Refusal.Reason));
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR", previousFailurePath);
         }
 
         AssertGlossOnDisk(projectPath, seed.FirstSenseId, NewLangProjFixture.AnalysisTag, gloss);
@@ -365,10 +359,8 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
 
         var proposalId = CreateMeasuredProposal(projectPath, "busy-receipt-demo",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
-        var previous = Environment.GetEnvironmentVariable("MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR");
-        try
+        using (MotifSettings.Push((MotifSettings.TestBusyReceiptWriteFor, projectPath)))
         {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR", projectPath);
             var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, Force: true));
 
             Assert.False(outcome.Succeeded);
@@ -377,10 +369,6 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             Assert.Equal("5", outcome.Refusal.Facts["causeSqliteCode"]);
             Assert.Contains("SqliteException", outcome.Refusal.Facts["cause"], StringComparison.Ordinal);
             Assert.Contains("motif apply --proposal " + proposalId, outcome.Refusal.Message, StringComparison.Ordinal);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR", previous);
         }
         AssertGlossOnDisk(projectPath, seed.FirstSenseId, NewLangProjFixture.AnalysisTag, gloss);
         Assert.True(ProjectReconciliationMarker.Exists(projectPath));
@@ -640,10 +628,8 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
 
         var proposalId = CreateMeasuredProposal(projectPath, "post-receipt-demo",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
-        var previousFailurePath = Environment.GetEnvironmentVariable("MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR");
-        try
+        using (MotifSettings.Push((MotifSettings.TestFailAfterReceiptFor, projectPath)))
         {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR", projectPath);
             var outcome = ProposalCommands.Apply(new ApplyRequest(
                 projectPath, "1.0", proposalId, Force: true));
 
@@ -656,10 +642,6 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             var log = ProjectDiagnosticLog.PathFor(projectPath);
             Assert.Contains(log, outcome.Value.ResultNote, StringComparison.Ordinal);
             Assert.Contains("Injected post-receipt failure.", File.ReadAllText(log), StringComparison.Ordinal);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR", previousFailurePath);
         }
 
         AssertGlossOnDisk(projectPath, seed.FirstSenseId, NewLangProjFixture.AnalysisTag, gloss);
@@ -682,20 +664,14 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
 
         var proposalId = CreateMeasuredProposal(projectPath, "dispose-failure-demo",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
-        var previousFailurePath = Environment.GetEnvironmentVariable("MOTIF_TEST_FAIL_CACHE_DISPOSE_FOR");
-        try
+        using (MotifSettings.Push((MotifSettings.TestFailCacheDisposeFor, projectPath)))
         {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_CACHE_DISPOSE_FOR", projectPath);
             var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, Force: true));
 
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             Assert.Contains("could not close the project cleanly", outcome.Value!.ResultNote, StringComparison.Ordinal);
             Assert.Contains("Injected cache disposal failure.",
                 File.ReadAllText(ProjectDiagnosticLog.PathFor(projectPath)), StringComparison.Ordinal);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("MOTIF_TEST_FAIL_CACHE_DISPOSE_FOR", previousFailurePath);
         }
 
         AssertGlossOnDisk(projectPath, seed.FirstSenseId, NewLangProjFixture.AnalysisTag, gloss);

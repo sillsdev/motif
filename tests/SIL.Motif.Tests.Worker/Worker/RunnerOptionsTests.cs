@@ -17,11 +17,6 @@ public sealed class RunnerEnvironmentCollection
 [Collection(RunnerEnvironmentCollection.Name)]
 public sealed class RunnerOptionsTests : IDisposable
 {
-    private static readonly string[] RunnerVariables =
-    [
-        MotifSettings.WorkerRoot, RunnerOptions.NamespaceVariable, RunnerOptions.IdleVariable,
-    ];
-
     private readonly string _directory =
         Path.Combine(Path.GetTempPath(), "motif-runner-options-" + Guid.NewGuid().ToString("N"));
 
@@ -122,19 +117,11 @@ public sealed class RunnerOptionsTests : IDisposable
 
     private T WithConflictingEnvironment<T>(Func<T> read)
     {
-        var previous = RunnerVariables.ToDictionary(name => name, Environment.GetEnvironmentVariable);
-        try
-        {
-            Environment.SetEnvironmentVariable(MotifSettings.WorkerRoot, Path.Combine(_directory, "environment-root"));
-            Environment.SetEnvironmentVariable(RunnerOptions.NamespaceVariable, "environment-namespace");
-            Environment.SetEnvironmentVariable(RunnerOptions.IdleVariable, "7");
-            return read();
-        }
-        finally
-        {
-            foreach (var (name, value) in previous)
-                Environment.SetEnvironmentVariable(name, value);
-        }
+        using var environment = MotifSettings.Push(
+            (MotifSettings.WorkerRoot, Path.Combine(_directory, "environment-root")),
+            (MotifSettings.RunnerNamespace, "environment-namespace"),
+            (MotifSettings.RunnerIdleSeconds, "7"));
+        return read();
     }
 
     private string ExistingParser()

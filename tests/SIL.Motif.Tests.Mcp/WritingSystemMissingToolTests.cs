@@ -13,7 +13,6 @@ namespace SIL.Motif.Tests.Mcp;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristine)
 {
-    private const string SeamVariable = "MOTIF_TEST_FAIL_WRITING_SYSTEM_FOR";
 
     /// <summary>A path as it appears inside raw JSON text: Windows backslashes are escaped there.</summary>
     private static string JsonPath(string path) => JsonEncodedText.Encode(path).ToString();
@@ -31,13 +30,11 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
             TextWriter.Null);
 
         CallToolResult result;
-        Environment.SetEnvironmentVariable(SeamVariable, Path.GetFileName(path));
-        try
+        using (MotifSettings.Push((MotifSettings.TestFailWritingSystemFor, Path.GetFileName(path))))
         {
             result = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")),
                 "motif_capture_baseline", new Dictionary<string, JsonElement> { ["project"] = JsonSerializer.SerializeToElement(path) }, CancellationToken.None);
         }
-        finally { Environment.SetEnvironmentVariable(SeamVariable, null); }
 
         Assert.True(result.IsError);
         var structured = result.StructuredContent!.Value;
@@ -66,13 +63,11 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
         Assert.NotEqual(true, captured.IsError);
 
         CallToolResult result;
-        Environment.SetEnvironmentVariable(SeamVariable, Path.GetFileName(path));
-        try
+        using (MotifSettings.Push((MotifSettings.TestFailWritingSystemFor, Path.GetFileName(path))))
         {
             result = await MotifMcpServer.CallAsync(context, tools, "motif_query",
                 new Dictionary<string, JsonElement>(project) { ["from"] = JsonSerializer.SerializeToElement("objects"), ["where"] = JsonSerializer.SerializeToElement("class is phoneme") }, CancellationToken.None);
         }
-        finally { Environment.SetEnvironmentVariable(SeamVariable, null); }
 
         Assert.True(result.IsError);
         var structured = result.StructuredContent!.Value;
@@ -106,8 +101,7 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
         var proposalId = created.Value!.ProposalId;
 
         CallToolResult result;
-        Environment.SetEnvironmentVariable(SeamVariable, Path.GetFileName(path));
-        try
+        using (MotifSettings.Push((MotifSettings.TestFailWritingSystemFor, Path.GetFileName(path))))
         {
             result = await MotifMcpServer.CallAsync(context, tools, "motif_trial", new Dictionary<string, JsonElement>
             {
@@ -116,7 +110,6 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
                 ["wait_seconds"] = JsonSerializer.SerializeToElement(5),
             }, CancellationToken.None);
         }
-        finally { Environment.SetEnvironmentVariable(SeamVariable, null); }
 
         Assert.True(result.IsError, result.StructuredContent?.GetRawText());
         var structured = result.StructuredContent!.Value;

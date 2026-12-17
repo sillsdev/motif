@@ -371,12 +371,10 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task ChildEnvironmentKeepsDotnetRootSoAnApphostParserFindsItsRuntime()
     {
         var grammar = Project("dotnet-root-environment");
-        var previous = Environment.GetEnvironmentVariable("DOTNET_ROOT");
         // The running runtime's own root, so the fake apphost still starts with the variable set.
         var runtimeRoot = Path.GetFullPath(Path.Combine(
             System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
-        Environment.SetEnvironmentVariable("DOTNET_ROOT", previous ?? runtimeRoot);
-        try
+        using (TestProcessEnvironment.Set("DOTNET_ROOT", Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? runtimeRoot))
         {
             using var invoker = Invoker();
             var outcome = await invoker.RunAsync(
@@ -386,20 +384,14 @@ public sealed class PanGlossInvokerTests : IDisposable
             Assert.IsType<PanGlossOutcome.Completed>(outcome);
             Assert.Contains("DOTNET_ROOT", EnvironmentNames(grammar));
         }
-        finally
-        {
-            Environment.SetEnvironmentVariable("DOTNET_ROOT", previous);
-        }
     }
 
     [Fact]
     public async Task ChildEnvironmentDoesNotReceiveAnUnrelatedParentVariable()
     {
         var grammar = Project("minimal-environment");
-        var sentinel = "MOTIF_TEST_SENTINEL_" + Guid.NewGuid().ToString("N");
-        var previous = Environment.GetEnvironmentVariable(sentinel);
-        Environment.SetEnvironmentVariable(sentinel, "must-not-cross-process-boundary");
-        try
+        var sentinel = "PANGLOSS_TEST_SENTINEL_" + Guid.NewGuid().ToString("N");
+        using (TestProcessEnvironment.Set(sentinel, "must-not-cross-process-boundary"))
         {
             using var invoker = Invoker();
             var outcome = await invoker.RunAsync(
@@ -408,11 +400,6 @@ public sealed class PanGlossInvokerTests : IDisposable
 
             Assert.IsType<PanGlossOutcome.Completed>(outcome);
             Assert.DoesNotContain(sentinel, EnvironmentNames(grammar));
-        }
-        finally
-        {
-            // The real process variable is the boundary this test is proving.
-            Environment.SetEnvironmentVariable(sentinel, previous);
         }
     }
 
