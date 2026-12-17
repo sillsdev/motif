@@ -394,7 +394,8 @@ public static class SourceIndexRefresh
         var reuse = previous?.TokenizerVersion == ParatextPassages.TokenizerVersion &&
             previous.AnchorVersion == ParatextPassages.AnchorVersion && oldIdentity?.WritingSystem == writingSystem &&
             ProgressSourceIdentity.Parse(oldIdentity.ProjectIdentityJson)?.SidecarDigest == projectIdentity.SidecarDigest;
-        var chapters = ParatextPassages.Read(folder, cancellationToken);
+        var read = ParatextPassages.ReadReport(folder, cancellationToken);
+        var chapters = read.Passages;
         var passages = new List<SourcePassage>();
         var wordforms = new Dictionary<string, SourceWordform>(StringComparer.Ordinal);
         var places = new List<SourceWordPlace>();
@@ -435,7 +436,8 @@ public static class SourceIndexRefresh
                 places.Skip(start).Count(place => place.Surface.EnumerateRunes().Any(Rune.IsLetter))));
         }
         (places, var unreadable, var orphaned, var conflicts) = OverlayApprovals(cache, source.Id, chapters, places);
-        identity = identity with { UnreadableApprovals = unreadable, OrphanedApprovals = orphaned, ConflictedApprovals = conflicts };
+        identity = identity with { UnreadableApprovals = unreadable, OrphanedApprovals = orphaned, ConflictedApprovals = conflicts,
+            UnplacedText = [.. new SegmentTexts([], read.Unplaced).Groups()] };
         var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
             string.Join('\n', passages.Select(p => p.PassageId + ":" + p.ContentHash)))));
         var state = new SourceIndexState(source.Id, source.Kind.ToString(), Guid.NewGuid().ToString("N"), digest,

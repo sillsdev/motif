@@ -69,6 +69,14 @@ public static class NormalizedVerses
         return null;
     }
 
+    /// <summary>The report line for a verse row whose text reaches no Segment, or null when it reaches one or is not a verse's text.</summary>
+    public static UnplacedText? Unplaced(ScriptureRef reference, string text)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        if (text.Length == 0 || reference.Path.Count > 0) return null;
+        return Place(reference.VerseRef, out var reason) is null ? new(reference.ToString(), reason!, text.Length) : null;
+    }
+
     /// <summary>
     /// Places every verse row of a scripture corpus. Verse texts that share a Segment are joined with one space in source order;
     /// text that reaches no Segment is reported. No text is lost without a report.

@@ -1740,6 +1740,8 @@ public static class CommandTextRenderer
             lines.Add($"{conflict.Anchor}: approved with different analyses ({string.Join(", ", conflict.Analyses)}), so not counted. Approve it again to choose one.");
         if (response.OrphanedApprovals.Count > 0)
             lines.Add("Approvals for Passages the Source no longer has, so not counted: " + string.Join(", ", response.OrphanedApprovals));
+        foreach (var group in response.UnplacedText)
+            lines.Add($"{group.Book}: {group.Verses:N0} verses with text have no Segment ({group.Reason}); first {string.Join(", ", group.First)}");
         if (response.NextCursor is { } cursor) lines.Add("Next cursor: " + cursor);
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;
     }

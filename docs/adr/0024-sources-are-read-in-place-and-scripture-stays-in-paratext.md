@@ -433,7 +433,7 @@ normalized verse), and handles versification. Motif has no USFM or versification
 facts below were tested against the pinned SIL.Machine 3.9.7 (see "What was tested"). Examples use references
 only, never language data (ADR 0002).
 
-**What is not built yet.** Built: the ID function and the unplaced report (`NormalizedVerses`), not yet wired into the Source load. Not built:
+**What is not built yet.** Built: the ID function and the unplaced report (`NormalizedVerses`), wired into the Paratext Source index. Not built:
 the token-offset mapping, the retirement of the word-list splitter,
 translations, whole-Bible extracts and alignment. Translations and whole-Bible extracts are out of scope until
 the rig's tools are ready; no storage for a translation is added. A translation will be its own Source, linked to
@@ -466,7 +466,7 @@ declared on the Source and never detected. Motif never carries its own table.
 bridge is a Segment with no text and no words, and its line in the eBible format is `<range>`. Word anchors stay
 under the first verse (D5). `NormalizedVerses.Read` returns each later verse as a Segment with empty text whose
 `MergedInto` names the Segment that holds the text, including when the later verse converts to another chapter
-(English GEN 31:54-55 puts GEN 31:55 on `GEN 32:1`); it is not left looking like a verse the text lacks (tested). Machine reads the ranges (`IsInRange`, `IsRangeStart` on each verse row, used as given). Joining several source verses and naming the Segment that holds a range's text are Motif's, because Machine's own join across versifications (`NParallelTextCorpus`, `ExtractScripture`) gave duplicate rows for one verse, kept verse parts apart and lost text for the same inputs (tried 2026-12-17).
+(English GEN 31:54-55 puts GEN 31:55 on `GEN 32:1`); it is not left looking like a verse the text lacks (tested). Machine reads the ranges (`IsInRange`, `IsRangeStart` on each verse row, used as given). Pairing two Sources uses Machine's `AlignRows` with default options. Motif then does only what Machine does not: merge neighbouring rows that repeat a reference on one side (verse parts, one-to-many mappings), and report verses that only one Source has, because the default drops them silently. `NormalizedVerses.Read` stays for placing one Source's verses: it joins the source verses that convert to one Segment and names the holder of a range's text (`MergedInto`). The pairing is not built; it comes with alignment.
 
 **Two source verses, one normalized verse.** Their texts join in source order with one space into the one
 Segment (tested). Each word keeps its own anchor (D5), so the anchor is looked up, never renumbered.
@@ -492,7 +492,7 @@ dropped. Rule: the ID function (`NormalizedVerses.Read`) reports each source ver
 Segment, with a reason (`no-verse-number`, `book-not-listed`, `verse-not-listed`), as a structured report grouped
 by book and reason with a count and the first few references and the full list on request; nothing is dropped
 without a line in it. Text outside verses (headings, intro, notes) stays outside the Segment model and is not
-Evidence (D5). Not yet wired into the Source load: the Paratext reader still skips these verses.
+Evidence (D5). The Paratext Source index stores the report beside the identity it keeps for unreadable and orphaned approvals. A person reads it with `motif progress --source <id>` and an agent with `motif_progress` (scope kind `source`), as `unplacedText` groups of book, reason, verse count, characters and first references; the full list per verse is not returned yet. The index's word places and anchors are unchanged by it. The Corpus Source index, which reads USFM files itself, is not wired.
 
 Source verses whose `Original` verse is not in Machine's list, counted over every included verse of each versification
 at 3.9.7 (`AllIncludedVerses`, converted forward): English 400, Vulgate 762, Septuagint 16, Russian Orthodox 152,

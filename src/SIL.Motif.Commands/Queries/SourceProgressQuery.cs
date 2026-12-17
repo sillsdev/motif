@@ -100,6 +100,8 @@ public static class SourceProgressQuery
                         UnreadableApprovals = identity!.UnreadableApprovals ?? [],
                         OrphanedApprovals = identity.OrphanedApprovals ?? [],
                         ConflictedApprovals = identity.ConflictedApprovals ?? [],
+                        UnplacedText = [.. (identity.UnplacedText ?? []).Select(group =>
+                            new SourceUnplacedGroup(group.Book, group.Reason, group.Verses, group.Characters, group.First))],
                         Total = detail == "passages" ? totalPassages : null,
                     };
                 }

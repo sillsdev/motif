@@ -19,7 +19,8 @@ internal sealed record SourceFolderInputs(string Folder, SourceFileStamp[] Files
 internal sealed record SourceIndexIdentity(string Folder, string Context, string Versification, string SourceStatus,
     string WritingSystem, string ProjectIdentityJson, SourceFileStamp[] Files, string? Error = null,
     string[]? UnreadableApprovals = null, string[]? OrphanedApprovals = null,
-    SIL.Motif.Contract.Responses.SourceApprovalConflict[]? ConflictedApprovals = null)
+    SIL.Motif.Contract.Responses.SourceApprovalConflict[]? ConflictedApprovals = null,
+    SIL.Motif.Scripture.UnplacedGroup[]? UnplacedText = null)
 {
     internal static readonly AsyncLocal<Action<string>?> BeforeReadFile = new();
 

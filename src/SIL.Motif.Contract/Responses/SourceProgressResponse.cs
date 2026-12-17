@@ -15,6 +15,14 @@ public sealed record SourceProgressPassage(string Id, string Locator, int Eligib
 /// <param name="Analyses">The analyses it is approved with; none of them is counted until someone approves again.</param>
 public sealed record SourceApprovalConflict(string Anchor, IReadOnlyList<string> Analyses);
 
+/// <summary>Verse text of one book that reaches no normalized verse, so no Segment, for one reason.</summary>
+/// <param name="Book">The three-letter book id.</param>
+/// <param name="Reason"><c>no-verse-number</c>, <c>book-not-listed</c> or <c>verse-not-listed</c>.</param>
+/// <param name="Verses">How many verses with text.</param>
+/// <param name="Characters">The characters of that text.</param>
+/// <param name="First">The first few references, in the Source's own numbering.</param>
+public sealed record SourceUnplacedGroup(string Book, string Reason, int Verses, int Characters, IReadOnlyList<string> First);
+
 /// <summary>Eligible place totals from one published Source generation.</summary>
 /// <param name="Source">The Source id.</param>
 /// <param name="EvidenceRevision">The Source index generation the counts come from.</param>
@@ -43,4 +51,7 @@ public sealed record SourceProgressResponse(string Source, string EvidenceRevisi
 
     /// <summary>The Occurrences approved with more than one analysis; they are shown and not counted as approved.</summary>
     public IReadOnlyList<SourceApprovalConflict> ConflictedApprovals { get; init; } = [];
+
+    /// <summary>Verse text that reaches no Segment, by book and reason; the Source keeps it, and its word places are indexed as before.</summary>
+    public IReadOnlyList<SourceUnplacedGroup> UnplacedText { get; init; } = [];
 }

@@ -13,6 +13,9 @@ public sealed record ParatextPassage(string Locator, string Hash, IReadOnlyList<
 /// <summary>One verse row in the Source's own versification.</summary>
 public sealed record ParatextVerse(string Reference, string AnchorReference, string Text);
 
+/// <summary>A Paratext Source's Passages and the verse text that reaches no normalized verse.</summary>
+public sealed record ParatextRead(IReadOnlyList<ParatextPassage> Passages, IReadOnlyList<UnplacedText> Unplaced);
+
 /// <summary>A tokenizer word with its permanent, one-based verse anchor (ADR 0024).</summary>
 public sealed record ParatextWord(string Anchor, string Verse, string Surface);
 
@@ -20,7 +23,7 @@ public sealed record ParatextWord(string Anchor, string Verse, string Surface);
 public static class ParatextPassages
 {
     /// <summary>The tokeniser and profile-reuse policy version. A change rebuilds every stored Paratext index.</summary>
-    public const string TokenizerVersion = "fieldworks-word-forming-1.profile-2";
+    public const string TokenizerVersion = "fieldworks-word-forming-1.profile-3";
     public const string AnchorVersion = "scripture-1";
 
     /// <summary>
@@ -28,6 +31,14 @@ public static class ParatextPassages
     /// in <paramref name="books"/> are read when it is given.
     /// </summary>
     public static IReadOnlyList<ParatextPassage> Read(
+        string folder, CancellationToken cancellationToken = default, IReadOnlySet<string>? books = null) =>
+        ReadReport(folder, cancellationToken, books).Passages;
+
+    /// <summary>
+    /// <see cref="Read"/> plus every verse with text that reaches no Segment, in a book outside the canon too. The Passages and
+    /// their word anchors are the same as <see cref="Read"/> gives.
+    /// </summary>
+    public static ParatextRead ReadReport(
         string folder, CancellationToken cancellationToken = default, IReadOnlySet<string>? books = null)
     {
         if (!File.Exists(Path.Combine(folder, "Settings.xml")))
@@ -39,13 +50,18 @@ public static class ParatextPassages
             throw new InvalidDataException("Machine could not open the Paratext Source: " + exception.Message, exception);
         }
         var passages = new List<ParatextPassage>();
+        var unplaced = new List<UnplacedText>();
         foreach (var text in corpus.Texts)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!Canon.IsCanonical(Canon.BookIdToNumber(text.Id)) || books is not null && !books.Contains(text.Id)) continue;
-            passages.AddRange(ReadBook(text, cancellationToken));
+            if (books is not null && !books.Contains(text.Id)) continue;
+            if (Canon.IsCanonical(Canon.BookIdToNumber(text.Id))) passages.AddRange(ReadBook(text, cancellationToken, unplaced));
+            else
+                foreach (var row in text.GetRows())
+                    if (row.Ref is ScriptureRef reference && NormalizedVerses.Unplaced(reference, row.Text) is { } report)
+                        unplaced.Add(report);
         }
-        return passages;
+        return new(passages, unplaced);
     }
 
     /// <summary>Parses captured stylesheet bytes using Machine, which accepts a file path for custom stylesheets.</summary>
@@ -84,13 +100,14 @@ public static class ParatextPassages
         throw new InvalidDataException("The USFM book is missing its id marker.");
     }
 
-    private static IEnumerable<ParatextPassage> ReadBook(IText text, CancellationToken cancellationToken)
+    private static IEnumerable<ParatextPassage> ReadBook(IText text, CancellationToken cancellationToken, List<UnplacedText>? unplaced = null)
     {
         var chapters = new Dictionary<int, List<ParatextVerse>>();
         foreach (var row in text.GetRows())
         {
             cancellationToken.ThrowIfCancellationRequested();
             var reference = (ScriptureRef)row.Ref;
+            if (unplaced is not null && NormalizedVerses.Unplaced(reference, row.Text) is { } report) unplaced.Add(report);
             if (!reference.IsVerse || reference.ChapterNum < 1 || reference.VerseNum < 1) continue;
             var normalized = Regex.Replace(row.Text, @"\s+", " ").Trim();
             if (!chapters.TryGetValue(reference.ChapterNum, out var verses))
