@@ -544,6 +544,21 @@ public sealed class ChildProcessesContractTests : IDisposable
         Assert.Equal(string.Empty, exited.StandardError);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InheritOutputClearsStreamEncodingsUnderDefaultAllowlist(bool redirectInput)
+    {
+        var spec = new ProcessSpec(FakeParser.ExecutablePath, []) { InheritOutput = true };
+
+        var startInfo = spec.Describe(redirectInput);
+
+        Assert.False(startInfo.RedirectStandardOutput);
+        Assert.False(startInfo.RedirectStandardError);
+        Assert.Null(startInfo.StandardOutputEncoding);
+        Assert.Null(startInfo.StandardErrorEncoding);
+    }
+
     // A job whose group holds a survivor after the root exits, as a Windows job object does.
     private sealed class SurvivorJob(ScriptedChild child, bool survivorEndsOnTerminate)
         : PanGlossContainmentJob(new(null, null, false, "", "", "", []))

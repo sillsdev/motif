@@ -61,6 +61,12 @@ internal sealed record ProcessSpec(string Executable, IReadOnlyList<string> Argu
             startInfo.StandardErrorEncoding = StreamEncoding;
         }
         foreach (var argument in Arguments) startInfo.ArgumentList.Add(argument);
+        if (InheritOutput)
+        {
+            // Inherited streams cannot carry a non-null encoding; starting the process throws otherwise.
+            startInfo.StandardOutputEncoding = null;
+            startInfo.StandardErrorEncoding = null;
+        }
         return startInfo;
     }
 }
