@@ -1267,7 +1267,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var useLock = store + ".use.lock";
         var intercepted = false;
         var armed = false;
-        // Set before the session starts: the server runs on its own async flow, which copies the hooks in force when it begins.
+        // Set first: the server runs on its own async flow, which copies the hooks in force when it begins.
         using var _hook1 = CommentsNotice.BeforeReadForTests.Set(path =>
         {
             if (!armed || !SamePath(project.FwDataPath, path)) return;
@@ -1305,7 +1305,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
         var armed = false;
-        // Set before the session starts: the server runs on its own async flow, which copies the hooks in force when it begins.
+        // Set first: the server runs on its own async flow, which copies the hooks in force when it begins.
         using var _hook2 = CommentsNotice.BeforeReadForTests.Set(path =>
         {
             if (!armed || !SamePath(project.FwDataPath, path)) return;
