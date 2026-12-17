@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Mcp;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.SourceTool", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.SourceTool", Guid.NewGuid().ToString("N"));
 
     private static readonly SeededSourceList.Item[] Sources =
     [

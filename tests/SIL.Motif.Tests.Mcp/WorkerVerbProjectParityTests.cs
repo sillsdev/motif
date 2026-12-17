@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Host;
 using SIL.Motif.Mcp;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -10,7 +11,7 @@ namespace SIL.Motif.Tests.Mcp;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class WorkerVerbProjectParityTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-worker-project-parity", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-worker-project-parity", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {

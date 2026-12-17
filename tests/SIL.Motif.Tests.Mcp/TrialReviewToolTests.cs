@@ -10,6 +10,7 @@ using SIL.Motif.Worker.Projects;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Mcp;
 using Xunit;
 
@@ -61,7 +62,7 @@ public sealed class TrialReviewToolTests
     [InlineData("motif_dry_run", "project")]
     public async Task ResumedWaitRefusesMismatchedJobsAndReportsOnlyTheValidatedJobsCancellation(string tool, string mismatch)
     {
-        var root = Path.Combine(Path.GetTempPath(), nameof(TrialReviewToolTests), Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch(nameof(TrialReviewToolTests), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "project.fwdata");
         try

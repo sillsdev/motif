@@ -5,6 +5,7 @@ using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Mcp;
 using SIL.Motif.Tests.TestFixtures;
@@ -16,7 +17,7 @@ namespace SIL.Motif.Tests.Mcp;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class RecordExportToolTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "motif-export-mcp-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = MachineScope.UniqueScratch("motif-export-mcp-");
 
     public void Dispose()
     {
@@ -82,7 +83,7 @@ public sealed class RecordExportToolTests(PristineProjectFixture pristine) : IDi
             return (result.IsError == true, result.StructuredContent?.ToString() ?? "", result.StructuredContent);
         }
 
-        var motifOut = Path.Combine(Path.GetTempPath(), "motif-out", "export-tool-" + Guid.NewGuid().ToString("N"));
+        var motifOut = MachineScope.Scratch("motif-out", "export-tool-" + Guid.NewGuid().ToString("N"));
         var file = Path.Combine(motifOut, "exported.md");
         var exported = await Call("motif_record_export", ("out", file), ("record_id", entry.ToString("D")));
         Assert.False(exported.Error, exported.Text);
@@ -122,7 +123,7 @@ public sealed class RecordExportToolTests(PristineProjectFixture pristine) : IDi
         var profile = new ToolProfile("export-parity", null, null, "concise", [], AllTools: true);
         var projectFolder = Path.GetDirectoryName(path)!;
         var viaCli = Path.Combine(projectFolder, "cli.md");
-        var toolFolder = Path.Combine(Path.GetTempPath(), "motif-out", "export-parity-" + Guid.NewGuid().ToString("N"));
+        var toolFolder = MachineScope.Scratch("motif-out", "export-parity-" + Guid.NewGuid().ToString("N"));
         var viaTool = Path.Combine(toolFolder, "tool.md");
 
         var cli = CliInProcess.Run(RunnerOptions.ResolveRoot(), FakeParser.ExecutablePath, true,

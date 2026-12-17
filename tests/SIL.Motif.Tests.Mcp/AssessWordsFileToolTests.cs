@@ -7,6 +7,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Mcp;
 using SIL.Motif.Tests.TestFixtures;
@@ -44,7 +45,7 @@ public sealed class AssessWordsFileToolTests
     [Fact]
     public void TheSharedWordsFileReaderAcceptsA7206EntrySyntheticSelection()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "motif-words-file-capacity-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-words-file-capacity-");
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, "words.txt");
         var words = Enumerable.Range(0, 7206).Select(index => $"synthetic-{index:D4}").ToArray();
@@ -67,7 +68,7 @@ public sealed class AssessWordsFileToolTests
     [InlineData("motif_assess", null, "assess.words-file-unreadable")]
     public async Task AWordsFileThatCannotBeUsedIsRefusedWithARegisteredCode(string tool, string? inline, string code)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "motif-words-file-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-words-file-");
         Directory.CreateDirectory(directory);
         using var privateRoot = PrivateManagedRoot.Use(directory);
         var project = Path.Combine(directory, "project.fwdata");

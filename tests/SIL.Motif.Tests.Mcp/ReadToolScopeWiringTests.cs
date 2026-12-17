@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Mcp;
 using SIL.Motif.Worker;
 using Xunit;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Mcp;
 [Trait("MotifTestLevel", "Unit")]
 public sealed class ReadToolScopeWiringTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-read-tool-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-read-tool-");
 
     public void Dispose()
     {

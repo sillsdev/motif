@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Mcp;
 using SIL.Motif.Tests.TestFixtures;
@@ -22,7 +23,7 @@ public sealed class TrialReviewResourceTests
     [Fact]
     public void AdvertisedReportSectionCaseAndChildrenCanBeReadWithoutAParser()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-review-resources-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-review-resources-");
         Directory.CreateDirectory(root);
         try
         {

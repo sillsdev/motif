@@ -5,6 +5,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Mcp;
 using SIL.Motif.Tests.Scripture.Fixtures;
@@ -20,7 +21,7 @@ namespace SIL.Motif.Tests.Mcp;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class GroupCMcpSerializedOutputTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-group-c-mcp-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-group-c-mcp-");
     private static readonly IReadOnlyList<ExposedTool> Tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
 
     private (int Bytes, JsonNode Answer) Call(string project, string tool, JsonObject arguments, bool projectScoped = true)

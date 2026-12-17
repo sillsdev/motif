@@ -21,7 +21,7 @@ public sealed class McpOpenProjectTests
     [Fact]
     public async Task ExplicitOpenRegistersAnUnknownScratchProjectForProposalAuthoring()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-mcp-open-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-mcp-open-");
         var workerRoot = Path.Combine(root, "worker");
         var projectRoot = Path.Combine(root, "scratch-project");
         Directory.CreateDirectory(workerRoot);

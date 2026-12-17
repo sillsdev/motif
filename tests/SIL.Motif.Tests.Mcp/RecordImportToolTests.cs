@@ -6,6 +6,7 @@ using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Mcp;
 using SIL.Motif.Tests.TestFixtures;
@@ -19,7 +20,7 @@ namespace SIL.Motif.Tests.Mcp;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "motif-import-mcp-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = MachineScope.UniqueScratch("motif-import-mcp-");
 
     public void Dispose()
     {

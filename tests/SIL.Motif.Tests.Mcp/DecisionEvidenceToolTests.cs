@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Mcp;
 using SIL.Motif.Runner.Operations;
@@ -53,7 +54,7 @@ public sealed class DecisionEvidenceToolTests
     [Fact]
     public async Task APopulatedPagedReadMatchesTheCommandsJsonForListAndShow()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "motif-decision-evidence-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-decision-evidence-");
         Directory.CreateDirectory(directory);
         using var privateRoot = PrivateManagedRoot.Use(directory);
         var project = Path.Combine(directory, "project.fwdata");
@@ -91,7 +92,7 @@ public sealed class DecisionEvidenceToolTests
     [Fact]
     public async Task AnUnknownTierIsRefusedWithItsCode()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "motif-decision-evidence-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-decision-evidence-");
         Directory.CreateDirectory(directory);
         using var privateRoot = PrivateManagedRoot.Use(directory);
         var project = Path.Combine(directory, "project.fwdata");
@@ -121,7 +122,7 @@ public sealed class DecisionEvidenceToolTests
     [Fact]
     public async Task TheExportToolPagesThroughACursorAndMatchesTheCommandsJsonAndRefusesABadCursor()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "motif-decision-evidence-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-decision-evidence-");
         Directory.CreateDirectory(directory);
         using var privateRoot = PrivateManagedRoot.Use(directory);
         var project = Path.Combine(directory, "project.fwdata");
@@ -184,7 +185,7 @@ public sealed class DecisionEvidenceToolTests
     [Fact]
     public async Task AnOmittedExportLimitReturnsFiftyRowsAndACursor()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "motif-decision-evidence-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-decision-evidence-");
         Directory.CreateDirectory(directory);
         using var privateRoot = PrivateManagedRoot.Use(directory);
         var project = Path.Combine(directory, "project.fwdata");
@@ -215,7 +216,7 @@ public sealed class DecisionEvidenceToolTests
     [Fact]
     public async Task TheListToolDeclaresAndHonoursItsFullPageRange()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "motif-decision-evidence-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-decision-evidence-");
         Directory.CreateDirectory(directory);
         using var privateRoot = PrivateManagedRoot.Use(directory);
         var project = Path.Combine(directory, "project.fwdata");

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Mcp;
 using SIL.Motif.Tests.TestFixtures;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Mcp;
 
 public sealed class WordListFileToolRefusalTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-word-file-tools-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-word-file-tools-");
 
     public WordListFileToolRefusalTests() => Directory.CreateDirectory(_root);
     public void Dispose() => Directory.Delete(_root, recursive: true);
