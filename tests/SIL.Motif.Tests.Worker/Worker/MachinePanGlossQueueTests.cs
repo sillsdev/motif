@@ -206,11 +206,12 @@ public sealed class MachinePanGlossQueueTests
         {
             var created = lane.Clock.TimersCreated;
             lane.Clock.Advance(TimeSpan.FromMilliseconds(10));
-            await lane.Clock.WaitForTimersAsync(created + 3);
+            await Wait.UntilAsync(() => lane.Clock.TimersCreated >= created + 3 || second.IsCompleted || third.IsCompleted || laterBatch.IsCompleted,
+                "the three waiting jobs looked for their slot again, or one of them ran");
         }
-        Assert.False(second.IsCompleted);
-        Assert.False(third.IsCompleted);
-        Assert.False(laterBatch.IsCompleted);
+        Assert.False(second.IsCompleted, "small-2 ran while small-1 held the small slot");
+        Assert.False(third.IsCompleted, "small-3 ran while small-1 held the small slot");
+        Assert.False(laterBatch.IsCompleted, "the later batch ran while the first batch held every slot");
 
         releaseFirst.SetResult();
         await StepUntilAsync(lane, Task.WhenAll(first, second, third), "the three small runs settled in turn");
@@ -261,8 +262,8 @@ public sealed class MachinePanGlossQueueTests
 
         var entries = log.Entries.Where(entry => entry.JobClass == PanGlossJobClass.Small).ToDictionary(e => e.JobId);
         Assert.Equal(7, entries["small-1"].Words);
-        Assert.True(entries["small-1"].Overlapped >= TimeSpan.FromMilliseconds(300), entries["small-1"].Overlapped.ToString());
-        Assert.True(entries["small-2"].Waited >= TimeSpan.FromMilliseconds(200), entries["small-2"].Waited.ToString());
+        Assert.True(entries["small-1"].Overlapped >= TimeSpan.FromMilliseconds(300), $"small-1 overlapped the batch run by {entries["small-1"].Overlapped}, expected at least 300 ms");
+        Assert.True(entries["small-2"].Waited >= TimeSpan.FromMilliseconds(200), $"small-2 waited {entries["small-2"].Waited} for its slot, expected at least 200 ms");
         Assert.Equal(3, entries["small-2"].Words);
     }
 
