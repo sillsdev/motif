@@ -122,6 +122,17 @@ public sealed class TestHygieneTests
         Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 
     [Theory]
+    [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "var guid = Guid.NewGuid();", true)]
+    [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "list = factory.CreateUnowned(\"Guide Sources\", analysis);", true)]
+    [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "var line = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();", true)]
+    [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "list = factory.CreateUnowned(CreateIdentity.StagedListGuid(cache, after, Kind, \"x\"), name, ws);", false)]
+    [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "var line = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create(lineGuid);", false)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var id = Guid.NewGuid();", false)]
+    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "var list = factory.CreateUnowned(\"Guide Sources\", analysis);", false)]
+    public void AnOperationMakesNoObjectWithARandomGuid(string path, string line, bool refused) =>
+        Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
     [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "Environment.SetEnvironmentVariable(\"MOTIF_WORKER_ROOT\", root);", "banned-symbol")]
     [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "Environment.SetEnvironmentVariable(MotifSettings.WorkerRoot, null);", "banned-symbol")]
     [InlineData("tests/SIL.Motif.Tests.Support/TestFixtures/TestProcessEnvironment.cs", "Environment.SetEnvironmentVariable(name, value);", "")]
