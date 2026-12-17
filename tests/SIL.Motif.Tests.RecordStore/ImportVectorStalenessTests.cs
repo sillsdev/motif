@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Immutable;
 using System.Text.Json;
 using SIL.LCModel;
@@ -15,7 +16,7 @@ namespace SIL.Motif.Tests.RecordStore;
 public sealed class ImportVectorStalenessTests : IDisposable
 {
     private const int Field = 1000;
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-record-vector-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-record-vector-");
 
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
 

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Scripture;
 using Xunit;
@@ -6,7 +7,7 @@ namespace SIL.Motif.Tests.Scripture;
 
 public sealed class ScriptureLocalStoreTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.ScriptureLocal", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.ScriptureLocal", Guid.NewGuid().ToString("N"));
     private ScriptureLocalStore Store() => new(Path.Combine(_root, "Motif", "scripture-local.json"));
 
     public void Dispose()

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -9,7 +10,7 @@ namespace SIL.Motif.Tests.RecordStore;
 
 public sealed class RejectionTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-record-reject-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-record-reject-");
     private string PathFor(string name)
     {
         Directory.CreateDirectory(root);

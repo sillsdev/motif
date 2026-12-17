@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Immutable;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -9,7 +10,7 @@ namespace SIL.Motif.Tests.RecordStore;
 
 public sealed class ReviewRegressionTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-record-review-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-record-review-");
     private string Database { get { Directory.CreateDirectory(root); return Path.Combine(root, "records.sqlite"); } }
 
     [Fact]

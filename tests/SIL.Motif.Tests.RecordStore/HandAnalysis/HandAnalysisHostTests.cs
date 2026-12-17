@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -24,7 +25,7 @@ public sealed class HandAnalysisHostTests : IDisposable
     private const string ChildResult = "MOTIF_HOST_CHILD_RESULT";
     private static readonly int Homograph = LexEntryTags.kflidHomographNumber;
 
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-hand-host-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-hand-host-");
     private string Database => Path.Combine(root, "records.sqlite");
     private readonly ExternalBasis basis = new("source", "parser", "settings");
     private sealed class Crash : Exception;

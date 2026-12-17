@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.HandAnalysis;
 using System.Collections.Immutable;
@@ -21,7 +22,7 @@ namespace SIL.Motif.Tests.RecordStore.HandAnalyses;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class HandAnalysisSeededTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-hand-seeded-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-hand-seeded-");
     private string Database => Path.Combine(root, "records.sqlite");
 
     private sealed record Seed(SeededProject Project, SeededText Text);

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.RecordStore;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class NativeReviewRegressionTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-record-native-review-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-record-native-review-");
 
     [Theory]
     [InlineData(3)]

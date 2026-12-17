@@ -56,6 +56,7 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_RUNNER_START_LOG` | operators | The file a runner appends its start trace to; a launcher sets it, and an operator starting a runner by hand may too. |
 | `MOTIF_SESSION` | operators | Names the session a CLI call is logged under. |
 | `MOTIF_SLDR_ONLINE` | operators | Set to allow SLDR lookups over the network; by default a project open never goes online. |
+| `MOTIF_TEMP_ROOT` | operators | The folder Motif puts its temporary files in, overriding the operating system's temporary folder. |
 | `MOTIF_TRIAL_SCRATCH_ROOT` | operators | Relocates the private Trial copies, so two processes or installations never share a folder. |
 | `MOTIF_WARM_PARSER` | operators | Set to 0 to keep Try a Word on the cold parser path in a long-lived host. |
 | `MOTIF_WORKER_ROOT` | operators | Moves everything the runner owns (jobs, invocation records, scratch); an operator running two installations sets it. |

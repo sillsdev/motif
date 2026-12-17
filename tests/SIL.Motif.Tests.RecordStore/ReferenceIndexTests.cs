@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Immutable;
 using System.Text.Json;
 using SIL.Motif.RecordStore;
@@ -8,7 +9,7 @@ namespace SIL.Motif.Tests.RecordStore;
 
 public sealed class ReferenceIndexTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-record-references-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-record-references-");
     private string Database { get { Directory.CreateDirectory(root); return Path.Combine(root, "records.sqlite"); } }
 
     [Fact]

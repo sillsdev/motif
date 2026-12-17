@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
+using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
@@ -45,7 +46,8 @@ public sealed class TestTempDirectory : IDisposable
             process.StartTime.Ticks.ToString("x"));
         Directory.CreateDirectory(RunRoot);
         SweepDeadRoots(OriginalTempPath, RunRoot, StartTicksOfProcess, DateTime.UtcNow);
-        foreach (var variable in new[] { "TMPDIR", "TMP", "TEMP" })
+        // TMPDIR/TMP/TEMP stay until every test project stops calling Path.GetTempPath; the final slice drops them.
+        foreach (string variable in new string[] { "TMPDIR", "TMP", "TEMP", MotifSettings.TempRoot })
             Environment.SetEnvironmentVariable(variable, RunRoot);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteTree(RunRoot);
         System.Runtime.Loader.AssemblyLoadContext.Default.Unloading += _ => DeleteTree(RunRoot);

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Scripture;
 using SIL.Motif.Tests.Scripture.Fixtures;
 using SIL.Scripture;
@@ -56,7 +57,7 @@ public sealed class ParatextSourceReaderTests
     [Fact]
     public void AMissingFolderIsRefusedWithItsPath()
     {
-        var path = Path.Combine(Path.GetTempPath(), "motif-no-such-" + Guid.NewGuid().ToString("N"));
+        var path = MachineScope.UniqueScratch("motif-no-such-");
 
         var ex = Assert.Throws<DirectoryNotFoundException>(() => ParatextSourceReader.Open(path));
 

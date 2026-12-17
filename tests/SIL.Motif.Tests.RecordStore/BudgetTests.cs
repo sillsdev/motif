@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Harmony.Changes;
 using SIL.LCModel;
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.RecordStore;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class BudgetTests(ITestOutputHelper output) : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-record-budget-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-record-budget-");
 
     [Fact]
     public async Task SplitCreateOfAnOversizeRecordEqualsTheUnsplitApplicationOfItsChanges()

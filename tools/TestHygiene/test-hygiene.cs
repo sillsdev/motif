@@ -103,6 +103,9 @@ internal static class TestHygiene
     private const string SleepFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Store/|src/SIL.Motif.Host/LcmUtils/|src/SIL.Motif.Worker.Runtime/Jobs/|src/SIL.Motif.Worker.Runtime/Scheduling/";
 
+    private const string TempPathScope =
+        "src/|tests/SIL.Motif.Tests.Scripture/|tests/SIL.Motif.Tests.RecordStore/|tests/SIL.Motif.Tests.ListCrdt/|tests/SIL.Motif.Tests.ListCrdt.Loro/|tests/Shared/|tests/FaultHost/|tests/InvocationWriter/|tests/LockHolder/";
+
     private const string SetEverywhereToken = ".SetEverywhere(";
 
     private static bool MayInstallDefaults(string path) =>
@@ -156,7 +159,9 @@ internal static class TestHygiene
         ("MotifSettings.Push(",
             "Push is the tests' scoped setter (internal to Contract, visible to the test projects); product code reads settings and an in-process caller layers an environment with AmbientEnvironment.Push", "src/"),
         ("Path.GetTempPath",
-            "a temp path is built by MachineScope (TempRoot, Scratch, UniqueScratch), so one module owns where Motif writes temporary files", "src/"),
+            "a temp path is built by MachineScope (TempRoot, Scratch, UniqueScratch), so one module owns where Motif writes temporary files", TempPathScope),
+        ("UseTempRoot(",
+            "UseTempRoot is the tests' scoped temp root (internal to Host, visible to the test projects); product code reads MachineScope.TempRoot", "src/|!src/SIL.Motif.Host/MachineScope.cs"),
         ("~\\bPath\\.GetFullPath\\((?:[^(),]|\\([^()]*\\))*\\)",
             "a user-given path is made absolute with MachineScope.FullPath, which resolves a relative one against the flow's working directory; the rule covers the CLI and MCP projects, where a user's path enters", "src/SIL.Motif.Cli/|src/SIL.Motif.Mcp/"),
         ("Directory.GetCurrentDirectory",

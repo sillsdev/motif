@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.RecordStore;
 
 public sealed class PersistenceVersionTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-record-versions-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-record-versions-");
 
     [Theory]
     [InlineData("snapshot", "Unknown record codec version.")]

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Processes;
 
@@ -81,6 +82,7 @@ public static class TestChildren
         // The child redirects its own temporary directory, so it starts from the real one rather than this run's root.
         foreach (var name in new[] { "TMPDIR", "TMP", "TEMP" })
             start.Environment[name] = TestTempDirectory.OriginalTempPath;
+        start.Environment.Remove(MotifSettings.TempRoot);
         // The child names one test; a shard of the parent run would filter that class out.
         start.Environment.Remove(ShardedTestFramework.ShardVariable);
         start.Environment.Remove(TestClassSelection.Variable);

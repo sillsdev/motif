@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Harmony.Changes;
@@ -326,7 +327,7 @@ public sealed partial class DeletionSafetyTests
 /// <summary>Format 7 on generic stores built in the test: skewed GUIDs, tombstones and many random chunks.</summary>
 public sealed class DerivedTablesGenericTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-derived-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-derived-");
     private string Database => Path.Combine(root, "records.sqlite");
 
     private static GenericRecord Generic(Guid id, int n) => new()

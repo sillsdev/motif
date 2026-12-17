@@ -1,4 +1,5 @@
 using System.Text;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.Scripture.Fixtures;
 
@@ -18,7 +19,7 @@ internal sealed class TinyProject : IDisposable
 
     public static TinyProject Create(int versification = 4, bool addNonCanonBook = false)
     {
-        var folder = Path.Combine(Path.GetTempPath(), "motif-tiny-" + System.Guid.NewGuid().ToString("N"));
+        var folder = MachineScope.UniqueScratch("motif-tiny-");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "Settings.xml"), Settings(versification), new UTF8Encoding(false));
         WriteBook(folder, "01GEN", "GEN", 3);
@@ -32,7 +33,7 @@ internal sealed class TinyProject : IDisposable
     /// <summary>A project holding only the given books (file prefix, id, USFM), with an optional <c>custom.vrs</c>.</summary>
     public static TinyProject CreateWith(int versification, string? customVrs, params (string FilePrefix, string Usfm)[] books)
     {
-        var folder = Path.Combine(Path.GetTempPath(), "motif-tiny-" + System.Guid.NewGuid().ToString("N"));
+        var folder = MachineScope.UniqueScratch("motif-tiny-");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "Settings.xml"), Settings(versification), new UTF8Encoding(false));
         if (customVrs is not null) File.WriteAllText(Path.Combine(folder, "custom.vrs"), customVrs, new UTF8Encoding(false));

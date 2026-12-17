@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Collections.Immutable;
 using System.Text.Json;
@@ -10,7 +11,7 @@ namespace SIL.Motif.Tests.RecordStore;
 
 public sealed class StorageContractTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "motif-record-format-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = MachineScope.UniqueScratch("motif-record-format-");
     private string PathFor(string name) { Directory.CreateDirectory(root); return Path.Combine(root, name + ".sqlite"); }
 
     [Fact]
