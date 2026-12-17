@@ -46,10 +46,9 @@ internal sealed class LexExampleCreateHandler : IOperationHandler
         ExampleForms.Apply(cache, example.Example, payload.Text, Kind);
         if (payload.Reference is { } reference)
             example.Reference = ExampleForms.Reference(cache, reference);
-        var translations = cache.ServiceLocator.GetInstance<ICmTranslationFactory>();
         foreach (var translation in payload.Translations)
         {
-            var created = translations.Create(example, ExampleForms.TypeOf(cache, translation.Type, Kind), translation.Id.ToGuid());
+            var created = cache.ServiceLocator.GetInstance<ICmTranslationFactory>().Create(example, ExampleForms.TypeOf(cache, translation.Type, Kind), translation.Id.ToGuid());
             ExampleForms.Apply(cache, created.Translation, translation.Text, Kind);
         }
         touchedTargets.Add(senseId);

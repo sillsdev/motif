@@ -91,8 +91,8 @@ internal sealed class CreateTextHandler : IOperationHandler
             var offset = 0;
             for (var index = 0; index < paragraph.Segments.Count; index++)
             {
-                var segment = services.GetInstance<ISegmentFactory>().Create(created, offset, cache,
-                    paragraph.Segments[index].Id.ToGuid());
+                var segmentGuid = paragraph.Segments[index].Id.ToGuid();
+                var segment = services.GetInstance<ISegmentFactory>().Create(created, offset, cache, segmentGuid);
                 offset += string.Join(" ", forms[index]).Length + 1;
                 foreach (var word in paragraph.Segments[index].Words) segment.AnalysesRS.Add(wordforms[word]);
                 Annotate(cache, segment, paragraph.Segments[index], analysisWs);

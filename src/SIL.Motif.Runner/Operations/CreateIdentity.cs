@@ -8,6 +8,15 @@ namespace SIL.Motif.Runner.Operations;
 /// <summary>Identity checks shared by the hand-written owning creates.</summary>
 internal static class CreateIdentity
 {
+    /// <summary>A guid derived from the owning object's guid and a role, so Trial and Apply give a new owned object the same identity (#1808).</summary>
+    public static Guid Derived(Guid parent, string role)
+    {
+        var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{parent:D}/{role}")).AsSpan(0, 16).ToArray();
+        bytes[7] = (byte)((bytes[7] & 0x0F) | 0x80);
+        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+        return new Guid(bytes);
+    }
+
     /// <summary>The guid staged for the paragraph this operation adds, checked unused; a Draft staged without one is refused (#1802).</summary>
     public static Guid StagedLineGuid(LcmCache cache, System.Text.Json.JsonElement after, string kind, string stageAgain)
     {

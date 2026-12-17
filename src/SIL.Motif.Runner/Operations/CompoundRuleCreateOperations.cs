@@ -110,7 +110,6 @@ public static class CompoundRule
     /// <summary>Appends the rule, enabled, with its own member and result analyses, inside the caller's unit of work.</summary>
     public static void Create(LcmCache cache, IMoMorphData owner, Guid guid, CompoundRulePayload payload, Categories categories)
     {
-        var stems = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>();
         IMoBinaryCompoundRule rule;
         if (payload.Kind == CompoundRulePayload.Endocentric)
         {
@@ -118,7 +117,7 @@ public static class CompoundRule
             owner.CompoundRulesOS.Add(endo);
             endo.HeadLast = payload.HeadLast;
             // FieldWorks' parser loader dereferences the override MSA, so every endocentric rule owns one.
-            endo.OverridingMsaOA = stems.Create();
+            endo.OverridingMsaOA = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create(CreateIdentity.Derived(guid, "override"));
             endo.OverridingMsaOA.PartOfSpeechRA = categories.Result;
             endo.OverridingMsaOA.InflectionClassRA = categories.ResultClass;
             rule = endo;
@@ -127,14 +126,14 @@ public static class CompoundRule
         {
             var exo = cache.ServiceLocator.GetInstance<IMoExoCompoundFactory>().Create(guid);
             owner.CompoundRulesOS.Add(exo);
-            exo.ToMsaOA = stems.Create();
+            exo.ToMsaOA = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create(CreateIdentity.Derived(guid, "to"));
             exo.ToMsaOA.PartOfSpeechRA = categories.Result;
             exo.ToMsaOA.InflectionClassRA = categories.ResultClass;
             rule = exo;
         }
-        rule.LeftMsaOA = stems.Create();
+        rule.LeftMsaOA = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create(CreateIdentity.Derived(guid, "left"));
         rule.LeftMsaOA.PartOfSpeechRA = categories.Left;
-        rule.RightMsaOA = stems.Create();
+        rule.RightMsaOA = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create(CreateIdentity.Derived(guid, "right"));
         rule.RightMsaOA.PartOfSpeechRA = categories.Right;
         foreach (var feature in categories.LeftFeatures ?? []) rule.LeftMsaOA.ProdRestrictRC.Add(feature);
         foreach (var feature in categories.RightFeatures ?? []) rule.RightMsaOA.ProdRestrictRC.Add(feature);
