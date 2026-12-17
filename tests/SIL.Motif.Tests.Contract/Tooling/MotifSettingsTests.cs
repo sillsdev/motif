@@ -1,5 +1,6 @@
 using SIL.Motif.Generator;
 using SIL.Motif.Host;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using SIL.Motif.Contract.Settings;
 
@@ -22,6 +23,39 @@ public sealed class MotifSettingsTests
             Assert.Equal(setting.Kind == SettingKind.Test, setting.Name.StartsWith("MOTIF_TEST_", StringComparison.Ordinal));
         });
         Assert.Equal(MotifSettings.All.Count, MotifSettings.All.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public async Task ConcurrentFlowsPushingOneSettingEachSeeOnlyTheirOwnValueAndRestoreTheOuterOne()
+    {
+        var setting = MotifSettings.TestFailBindFor;
+        var bothPushed = new[] { new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var bothRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        async Task<(string? Seen, string? Nested, string? AfterNested, string? After)> Flow(int index, string value)
+        {
+            using var outer = MotifSettings.Push((setting, "outer-" + value));
+            string? seen, nested, afterNested;
+            using (MotifSettings.Push((setting, value)))
+            {
+                bothPushed[index].SetResult();
+                await Wait.Bound(Task.WhenAll(bothPushed[0].Task, bothPushed[1].Task), "both flows pushed");
+                await Task.Yield();
+                seen = MotifSettings.Text(setting);
+                using (MotifSettings.Push((setting, value + "-nested"))) nested = MotifSettings.Text(setting);
+                afterNested = MotifSettings.Text(setting);
+                if (index == 0) bothRead.SetResult(); else await Wait.Bound(bothRead.Task, "the other flow read");
+            }
+            return (seen, nested, afterNested, MotifSettings.Text(setting));
+        }
+
+        var first = Task.Run(() => Flow(0, "first"));
+        var second = Task.Run(() => Flow(1, "second"));
+        var results = await Wait.Bound(Task.WhenAll(first, second), "both flows finished");
+
+        Assert.Equal(("first", "first-nested", "first", "outer-first"), results[0]);
+        Assert.Equal(("second", "second-nested", "second", "outer-second"), results[1]);
+        Assert.Null(MotifSettings.Text(setting));
     }
 
     [Fact]

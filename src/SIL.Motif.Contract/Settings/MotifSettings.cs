@@ -31,7 +31,7 @@ public enum SettingKind
 /// <see cref="AmbientEnvironment"/> layers the same way.
 /// </summary>
 /// <remarks>
-/// A test sets a setting for its own async flow with <see cref="Push"/>, which an <c>AsyncLocal</c> scope restores on dispose,
+/// A test project sets a setting for its own async flow with <c>Push</c> (internal, visible to the test projects), which an <c>AsyncLocal</c> scope restores on dispose,
 /// so parallel tests never see each other's values. A child process does not see a pushed value: pass it in the child's environment.
 /// </remarks>
 public static class MotifSettings
@@ -154,7 +154,7 @@ public static class MotifSettings
     /// Sets settings for the calling async flow until the result is disposed (<c>null</c> hides one); the flow-scoped
     /// <see cref="AmbientEnvironment"/> layer underneath restores the previous layer, so nothing leaks to another flow or the process.
     /// </summary>
-    public static IDisposable Push(params (Setting Setting, string? Value)[] values) =>
+    internal static IDisposable Push(params (Setting Setting, string? Value)[] values) =>
         AmbientEnvironment.Push(values.ToDictionary(pair => pair.Setting.Name, pair => pair.Value));
 
     /// <summary>The system <c>XDG_DATA_HOME</c> in this flow's pushed environment, else the process's; the one variable not named MOTIF_*.</summary>
