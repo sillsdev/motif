@@ -732,6 +732,9 @@ public class FwDataProjectLoader
 
     private static readonly ConditionalWeakTable<LcmCache, OpenedProject> OpenedProjects = new();
 
+    internal static bool IsOpenedForWrite(LcmCache cache) =>
+        OpenedProjects.TryGetValue(cache, out var opened) && opened.Mode == OpenMode.Write;
+
     /// <summary>Saves only when the cache belongs to the exact project file requested by the caller.</summary>
     public void Save(LcmCache cache, string requestedFwDataPath)
     {
