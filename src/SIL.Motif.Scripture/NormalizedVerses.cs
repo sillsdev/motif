@@ -84,19 +84,20 @@ public static class NormalizedVerses
         var placed = new HashSet<string>(StringComparer.Ordinal);
         string? holder = null;
         var book = -1;
-        foreach (var row in ScriptureTextCorpus.CreateVersificationRefCorpus().AlignRows(corpus, allSourceRows: true))
+        var aligned = new NParallelTextCorpus([ScriptureTextCorpus.CreateVersificationRefCorpus(), corpus]) { AllRows = [true, false] };
+        foreach (var row in aligned.GetRows())
         {
-            if (row.Ref is not ScriptureRef reference || !reference.IsVerse) continue;
+            if (row.NRefs[0].FirstOrDefault() is not ScriptureRef reference || !reference.IsVerse) continue;
             if (reference.BookNum != book) { book = reference.BookNum; holder = null; }
-            var own = row.TargetRefs.Select(each => each.ToString()!).Distinct().ToList();
+            var own = row.NRefs[1].Select(each => each.ToString()!).Distinct().ToList();
             foreach (var each in own) placed.Add(each);
             var id = Id(reference.VerseRef);
-            if (row.TargetText.Length > 0)
+            if (row.Text(1).Length > 0)
             {
                 holder = id;
-                segments.Add(new(id, row.TargetText, own));
+                segments.Add(new(id, row.Text(1), own));
             }
-            else if (row.IsTargetInRange && !row.IsTargetRangeStart && holder is not null && own.Count > 0)
+            else if (row.IsInRange(1) && !row.IsRangeStart(1) && holder is not null && own.Count > 0)
                 segments.Add(new(id, "", own, holder));
             else holder = null;
         }

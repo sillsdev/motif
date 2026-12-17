@@ -436,7 +436,9 @@ only, never language data (ADR 0002).
 **What is not built yet.** Built: the ID function and the unplaced report (`NormalizedVerses`), not yet wired into the Source load. Not built:
 the token-offset mapping, the retirement of the word-list splitter,
 translations, whole-Bible extracts and alignment. Translations and whole-Bible extracts are out of scope until
-the rig's tools are ready; no storage for a translation is added.
+the rig's tools are ready; no storage for a translation is added. A translation will be its own Source, linked to
+the others by the Segment IDs they share (owner 2026-12-16); how homophones, frequency and alignment choose among
+segmentations needs more design.
 
 **Scripture ID.** A Segment is one normalized verse: `BOOK c:v` in Machine's `ScrVers.Original`, with Machine's
 three-letter book id, such as `MAT 1:2`. It has no part letter and no versification name. Machine's reference list
@@ -464,9 +466,9 @@ declared on the Source and never detected. Motif never carries its own table.
 bridge is a Segment with no text and no words, and its line in the eBible format is `<range>`. Word anchors stay
 under the first verse (D5). `NormalizedVerses.Read` returns each later verse as a Segment with empty text whose
 `MergedInto` names the Segment that holds the text, including when the later verse converts to another chapter
-(English GEN 31:54-55 puts GEN 31:55 on `GEN 32:1`); it is not left looking like a verse the text lacks (tested).
+(English GEN 31:54-55 puts GEN 31:55 on `GEN 32:1`); it is not left looking like a verse the text lacks (tested). The ranges and the joins are Machine's: `NormalizedVerses.Read` aligns the text with Machine's reference list and reads each row's text, its in-range and range-start flags; Motif writes no joining code and only names the Segment that holds the text.
 
-**Two source verses, one normalized verse.** Their texts join in source order with one space into the one
+**Two source verses, one normalized verse.** Machine joins their texts in source order with one space into the one
 Segment (tested). Each word keeps its own anchor (D5), so the anchor is looked up, never renumbered.
 
 **One source verse, two normalized verses.** Never seen going from a text's numbering to `Original`: for every
@@ -509,7 +511,7 @@ derived: convert the verse with the Source's versification as above. An anchor t
 Occurrence is `<segment GUID>#<occurrence index>`, as the Texts index builds it today. Its line number, the
 verse column of the index, is derived from paragraph order and is not an identity. A FieldWorks Text that holds
 scripture is still a FieldWorks Text with GUID Segments, and today it gets no normalized verse: Motif does not
-read scripture from FieldWorks (D1). Tying such a Text to verses is not built and is not ruled out. Scripture is
+read scripture from FieldWorks (D1). Scripture inside FieldWorks Texts is ruled out and not supported (owner 2026-12-16). Scripture is
 tied to a verse through its Paratext Source.
 
 **Plain-text and JSONL corpora.** A plain-text Segment is a line, identified by the Document (its relative path)

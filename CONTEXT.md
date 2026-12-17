@@ -314,6 +314,7 @@ One chapter of a scripture Source, which is that Source's Document; for any othe
 
 **Segment**:
 The unit of text a person reads, approves in and translates by, and the one place an Occurrence sits in. It is the same in every Source and has one ID, which is how a reading is tied to its verse and, later, a verse to its translation. In scripture it is one **normalized verse**: a verse named in Machine's `ScrVers.Original` numbering, whatever versification the Source's own text uses. The ID looks like `MAT 1:2`. A line number means something only with the reference list its file was written against (for the eBible format, its `vref.txt`); it is derived and never stored as an identity. A merged verse keeps the format's `<range>` mark on the lines it covers. In a FieldWorks Text it is the FieldWorks segment, identified by its GUID. In a plain-text or JSONL Document it is a line, identified by its Document's identity and the line number ([ADR 0024](docs/adr/0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md) D19). A Segment is neither a **Passage** (a chapter) nor a Document, and in phonology a *segment* is a sound, which this term does not name.
+Segment is the one word for a verse, a FieldWorks segment and a file line; screens and prompts say "verse" to a person. A translation is its own Source, linked to the original by the Segment IDs they share. Scripture inside FieldWorks Texts is not supported.
 _Avoid_: verse (for the ID), sentence, line (for the identity), utterance, row
 
 **Normalized verse**:
