@@ -953,7 +953,7 @@ public sealed class MachinePanGlossQueueTests
         public void Dispose() { }
     }
 
-    // Steps the lane so a waiting job looks for its slot again; stops early if the job ran, so the caller's assert names it.
+    // Steps the lane so a waiting job looks again for its slot, stopping early if it ran.
     private static async Task PollAgainAsync(SteppedLane lane, int looks, Func<bool> ran)
     {
         await Wait.UntilAsync(() => lane.Clock.PendingTimers >= 1 || ran(), "the waiting job armed a poll for its slot");

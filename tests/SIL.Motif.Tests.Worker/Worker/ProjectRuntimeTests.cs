@@ -11,8 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
 
-// The gate decides a request during the call: it queues behind a held lease or it completes, and no clock is involved.
-// So a not-completed check on an acquire right after it is the gate's answer, and the lease order is asserted as well.
+// The gate decides during the call, with no clock, so a not-completed check on an acquire is its answer.
 public sealed class ProjectRuntimeTests : IDisposable
 {
     // These waits are for the thread pool to hand out a thread, not for anything under test; be patient.
