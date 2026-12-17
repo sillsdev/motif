@@ -56,7 +56,7 @@ public sealed class WordsColumnsTests
         Assert.Contains("disposition", columns);
         Assert.Contains("final:n", columns);
         Assert.DoesNotContain("screen", columns);
-        Assert.Equal(["+analyses", "+positions", "+parses"], schema["presets"]!.AsArray().Select(preset => (string)preset!["name"]!));
+        Assert.Equal(["+analyses", "+positions", "+parse"], schema["presets"]!.AsArray().Select(preset => (string)preset!["name"]!));
     }
 
     [Fact]
@@ -204,50 +204,88 @@ public sealed class WordsColumnsTests
         Assert.Contains("--project", noProject.Message);
     }
 
-    // #949: one call lists each accepting reading with the entry, analysis and allomorph id of every morph.
     [Fact]
-    public void PlusParsesListsEachAcceptingReadingWithEntryMsaAndFormIds()
+    public void PlusParseGivesTheStateEveryReadingAndEachMorphsSpansIdsAndLexicon()
     {
         using var f = new CorpusParityFixture();
 
-        var answer = Ok(Run(f, Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: "form is tofauti", select: "form,+parses")));
+        var answer = Ok(Run(f, Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: "form is tofauti", select: "form,+parse")));
 
         var row = Assert.Single(answer["rows"]!.AsArray())!.AsObject();
-        Assert.Equal(["form", "parses"], row.Select(pair => pair.Key));
-        var readings = row["parses"]!.AsArray();
+        Assert.Equal(["form", "parse"], row.Select(pair => pair.Key));
+        var parse = row["parse"]!.AsObject();
+        Assert.Equal(["state", "complete", "surface", "readings"], parse.Select(pair => pair.Key));
+        Assert.Equal("parsed", (string)parse["state"]!);
+        Assert.True((bool)parse["complete"]!);
+        Assert.Equal("tofauti", (string)parse["surface"]!);
+        var readings = parse["readings"]!.AsArray();
         Assert.Equal(2, readings.Count);
-        var fused = readings.Single(reading => reading!.AsArray().Count == 1)!.AsArray().Single()!.AsObject();
+        var fused = readings.Single(reading => reading!["morphs"]!.AsArray().Count == 1)!["morphs"]!.AsArray().Single()!.AsObject();
         Assert.Equal(("tofauti", CanonicalId.FromGuid(Guid.Parse(CorpusParityFixture.Fused)).Value), ((string)fused["text"]!, (string)fused["msa"]!));
-        Assert.Equal(CanonicalId.FromGuid(Guid.Parse(CorpusParityFixture.Fused.Replace("a", "c"))).Value, (string)fused["form"]!);
-        Assert.True(CanonicalId.TryParse((string?)fused["entry"], out _));
-        var split = readings.Single(reading => reading!.AsArray().Count == 2)!.AsArray();
+        Assert.Equal(CanonicalId.FromGuid(Guid.Parse(CorpusParityFixture.Fused.Replace("a", "c"))).Value, (string)fused["allomorph"]!);
+        Assert.Equal(0, (int)fused["spans"]!.AsArray().Single()!["start"]!);
+        Assert.Equal(7, (int)fused["spans"]!.AsArray().Single()!["end"]!);
+        var lexicon = fused["lexicon"]!.AsObject();
+        Assert.Equal("found", (string)lexicon["status"]!);
+        Assert.True(CanonicalId.TryParse((string?)lexicon["entry"], out _));
+        Assert.True(lexicon.ContainsKey("listedForm"));
+        Assert.True(lexicon.ContainsKey("senses"));
+        var split = readings.Single(reading => reading!["morphs"]!.AsArray().Count == 2)!["morphs"]!.AsArray();
         Assert.Equal(["tofaut", "i"], split.Select(morph => (string)morph!["text"]!));
         Assert.Equal(new[] { CorpusParityFixture.Root, CorpusParityFixture.Deriv }.Select(id => CanonicalId.FromGuid(Guid.Parse(id)).Value), split.Select(morph => (string)morph!["msa"]!));
-        Assert.All(split, morph => Assert.False(string.IsNullOrEmpty((string?)morph!["entry"])));
-        // #949: the slot the derivation filled with the affix, in the same id form; a stem fills none.
+        Assert.All(split, morph => Assert.False(string.IsNullOrEmpty((string?)morph!["lexicon"]!["entry"])));
         Assert.Equal(CanonicalId.FromGuid(Guid.Parse(CorpusParityFixture.SlotId)).Value, (string)split[1]!["slot"]!);
-        Assert.Null((string?)split[0]!["slot"]);
-        Assert.Null((string?)fused["slot"]);
+        Assert.Null(split[0]!["slot"]);
+        Assert.Null(fused["slot"]);
+        Assert.False(row.ContainsKey("parses"));
     }
 
     [Fact]
-    public void PlusParsesGivesAWordWithNoReadingAnEmptyListAndNeedsFormProjectAndAt()
+    public void PlusParseHeaderStatesOffsetsWritingSystemsAndTheLexiconFileRead()
+    {
+        using var f = new CorpusParityFixture();
+
+        var answer = Ok(Run(f, Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: "form is tofauti", select: "form,+parse")));
+
+        var info = answer["parseInfo"]!.AsObject();
+        Assert.Equal("utf16", (string)info["offsets"]!);
+        Assert.Equal("NFD-lower", (string)info["surfaceForm"]!);
+        Assert.Single(info["glossWritingSystems"]!.AsArray());
+        Assert.Equal("project", (string)info["lexicon"]!["state"]!);
+        Assert.True(info["lexicon"]!.AsObject().ContainsKey("file"));
+    }
+
+    [Fact]
+    public void PlusParseAtAnUnknownWritingSystemIsRefusedWithTheProjectsOwn()
+    {
+        using var f = new CorpusParityFixture();
+
+        var refusal = Run(f, Request(f, "p.fwdata", "file:" + f.Grammar("now"), select: "form,+parse@zz")).Refusal!;
+
+        Assert.Contains("zz is not an analysis writing system", refusal.Message);
+        Assert.Contains("one of:", refusal.Message);
+    }
+
+    [Fact]
+    public void PlusParseGivesAWordWithNoReadingAnEmptyListAndNeedsFormProjectAndAt()
     {
         using var f = new CorpusParityFixture();
         var now = "file:" + f.Grammar("now");
 
-        var none = Ok(Run(f, Request(f, "p.fwdata", now, where: "form is nothing", select: "form,+parses")));
-        Assert.Empty(Assert.Single(none["rows"]!.AsArray())!["parses"]!.AsArray());
+        var none = Ok(Run(f, Request(f, "p.fwdata", now, where: "form is nothing", select: "form,+parse")));
+        var parse = Assert.Single(none["rows"]!.AsArray())!["parse"]!;
+        Assert.Empty(parse["readings"]!.AsArray());
+        Assert.Equal("none", (string)parse["state"]!);
 
-        Assert.Contains("--project", Run(f, Request(f, null, now, select: "form,+parses")).Refusal!.Message);
-        Assert.Contains("--at", Run(f, Request(f, "p.fwdata", select: "form,+parses")).Refusal!.Message);
-        Assert.Contains("form", Run(f, Request(f, "p.fwdata", now, select: "tokens,+parses")).Refusal!.Message);
+        Assert.Contains("--project", Run(f, Request(f, null, now, select: "form,+parse")).Refusal!.Message);
+        Assert.Contains("--at", Run(f, Request(f, "p.fwdata", select: "form,+parse")).Refusal!.Message);
+        Assert.Contains("form", Run(f, Request(f, "p.fwdata", now, select: "tokens,+parse")).Refusal!.Message);
     }
 
     private static string WriteParses(CorpusParityFixture f, string format, string where)
     {
-        var path = Path.Combine(f.Folder, "parses." + format);
-        var request = Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: where, select: "form,+parses");
+        var path = Path.Combine(f.Folder, "parse." + format);
+        var request = Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: where, select: "form,+parse");
         var outcome = WordsSubject.Run(request, new SubjectOut(path, format, true), default, forms => f.Forms(forms with
         {
             At = null, Vs = null, GrammarPath = QueryState.FilePathOf(forms.At), BaselineGrammarPath = QueryState.FilePathOf(forms.Vs),
@@ -257,39 +295,33 @@ public sealed class WordsColumnsTests
     }
 
     [Fact]
-    public void PlusParsesInTsvKeepsTheBoundariesBetweenReadingsAsJson()
+    public void PlusParseInTsvKeepsTheReadingsAsJson()
     {
         using var f = new CorpusParityFixture();
 
         var lines = WriteParses(f, "tsv", "form is tofauti").TrimEnd('\n').Split('\n');
 
-        Assert.Equal(["form\tparses", "tofauti"], [lines[0], lines[1].Split('\t')[0]]);
-        var readings = JsonNode.Parse(lines[1].Split('\t')[1])!.AsArray();
-        Assert.Equal([1, 2], readings.Select(reading => reading!.AsArray().Count).Order());
+        Assert.Equal(["form\tparse", "tofauti"], [lines[0], lines[1].Split('\t')[0]]);
+        var parse = JsonNode.Parse(lines[1].Split('\t')[1])!.AsObject();
+        Assert.Equal([1, 2], parse["readings"]!.AsArray().Select(reading => reading!["morphs"]!.AsArray().Count).Order());
     }
 
     [Fact]
-    public void PlusParsesInJsonlKeepsReadingsAndWritesNullForAWordNotInTheParseIndex()
+    public void JsonlStartsWithATypedHeaderThenTypedRowsAndAWordTheIndexCouldNotParseIsNotComplete()
     {
         using var f = new CorpusParityFixture();
 
         var lines = WriteParses(f, "jsonl", "form is missing or form is tofauti").TrimEnd('\n').Split('\n').Select(line => JsonNode.Parse(line)!.AsObject()).ToList();
 
-        Assert.Equal(2, lines.Count);
-        Assert.All(lines, line => Assert.True(line.ContainsKey("parses")));
-        Assert.Equal(2, lines.Single(line => (string?)line["form"] == "tofauti")["parses"]!.AsArray().Count);
-        Assert.Empty(lines.Single(line => (string?)line["form"] == "missing")["parses"]?.AsArray() ?? []);
-    }
-
-    [Fact]
-    public void PlusParsesNamesNullForAWordNotInTheParseIndexInTheAnswer()
-    {
-        using var f = new CorpusParityFixture();
-
-        var answer = Ok(Run(f, Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: "form is missing", select: "form,+parses")));
-
-        var row = Assert.Single(answer["rows"]!.AsArray())!.AsObject();
-        Assert.True(row.ContainsKey("parses"));
+        Assert.Equal(3, lines.Count);
+        Assert.Equal("header", (string)lines[0]["type"]!);
+        Assert.Equal("utf16", (string)lines[0]["parseInfo"]!["offsets"]!);
+        Assert.False(lines[0].ContainsKey("rows"));
+        Assert.All(lines.Skip(1), line => Assert.Equal("row", (string)line["type"]!));
+        Assert.Equal(2, lines.Single(line => (string?)line["form"] == "tofauti")["parse"]!["readings"]!.AsArray().Count);
+        var missing = lines.Single(line => (string?)line["form"] == "missing")["parse"]!;
+        Assert.Equal("failed", (string)missing["state"]!);
+        Assert.False((bool)missing["complete"]!);
     }
 
     [Fact]

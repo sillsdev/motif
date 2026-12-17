@@ -32,7 +32,8 @@ public sealed class SubjectOutLimitTests(PristineProjectFixture pristine) : IDis
     private string[] Lines(string path, string format)
     {
         var lines = File.ReadAllText(path).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        return format == "tsv" ? lines[1..] : lines;
+        var header = format == "tsv" || format == "jsonl" && lines.Length > 0 && (string?)JsonNode.Parse(lines[0])!["type"] == "header";
+        return header ? lines[1..] : lines;
     }
 
     [Theory]
@@ -124,5 +125,19 @@ public sealed class SubjectOutLimitTests(PristineProjectFixture pristine) : IDis
         Assert.True(CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, "tokens > 0", Out: every)).Succeeded);
         Assert.Equal(5, File.ReadAllLines(every).Length);
         Assert.True(rest.Succeeded);
+    }
+
+    [Fact]
+    public void AWordComesBackInTheFormItWasAskedInNotDecomposed()
+    {
+        var composed = "\u0b95\u0bca\U0001D11E".Normalize(NormalizationForm.FormC);
+        var corpus = Path.Combine(_folder, "nfc.tsv");
+        File.WriteAllText(corpus, composed + "\t3\n", new UTF8Encoding(false));
+
+        var answer = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", Where: "tokens > 0", In: "corpus:" + corpus, Select: "form"));
+
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        var form = (string)answer.Value!["rows"]!.AsArray().Single()!["form"]!;
+        Assert.Equal(composed, form);
     }
 }

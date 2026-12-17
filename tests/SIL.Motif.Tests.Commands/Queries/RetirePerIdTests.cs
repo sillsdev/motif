@@ -13,7 +13,7 @@ public sealed class RetirePerIdTests
         public WordReadings? Get(string word) => words.GetValueOrDefault(word);
     }
 
-    private static ReadingMorph Morph(string entry) => new(entry + "-form", entry + "-msa", entry, [new MorphSpan(0, 1)], null, Entry: entry);
+    private static ReadingMorph Morph(string entry) => new(entry + "-form", entry + "-msa", entry, new MorphPlace.Placed([new MorphSpan(0, 1)]), Entry: entry);
 
     private static WordReading Reading(params string[] entries) => new([.. entries.Select(Morph)]);
 

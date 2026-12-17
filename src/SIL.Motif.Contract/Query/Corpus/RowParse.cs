@@ -1,0 +1,118 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Query.Readings;
+
+namespace SIL.Motif.Contract.Query.Corpus;
+
+/// <summary>The parse of one word type as <c>+parse</c> shows it: the state, whether the readings can be all of them, the surface its spans index, and the readings.</summary>
+/// <param name="State">One of <see cref="ReadingStates"/>, or <see cref="Absent"/> when the index holds no answer for the word.</param>
+/// <param name="Surface">The word as PanGloss reads it, NFD and lower case; every span of every reading indexes it in UTF-16 code units.</param>
+/// <param name="Readings">The readings in PanGloss's order, none dropped or merged.</param>
+public sealed record RowParse(string State, string Surface, IReadOnlyList<WordReading> Readings)
+{
+    /// <summary>The state of a word the parse index holds no answer for.</summary>
+    public const string Absent = "absent";
+
+    /// <summary>False when the readings may be fewer than the grammar's: the parse was capped, timed out or failed, or there is no answer.</summary>
+    public bool Complete => State != Absent && !ReadingStates.MayBeIncomplete(State);
+
+    /// <summary>The surface of a word, as PanGloss reads it.</summary>
+    public static string SurfaceOf(string word) => word.Normalize(NormalizationForm.FormD).ToLowerInvariant();
+
+    /// <summary>The parse of a word: its readings, or the absent state when the index has none.</summary>
+    public static RowParse Of(string word, WordReadings? readings) =>
+        new(readings?.State ?? Absent, SurfaceOf(word), readings?.Readings ?? []);
+}
+
+/// <summary>What a <c>+parse</c> read says once, for the answer's header rather than every row.</summary>
+/// <param name="GlossWritingSystems">The analysis writing systems each sense's glosses are given in, in the order asked; the project's default when none was.</param>
+/// <param name="ListedFormWritingSystem">The vernacular writing system <c>lexicon.listedForm</c> is read in; null when the project names none.</param>
+/// <param name="LexiconFile">The lexicon file that was read.</param>
+/// <param name="LexiconFromParseState">True when that file is the grammar state the parses came from, false when it is the project, which may have moved on since.</param>
+public sealed record ParseInfo(IReadOnlyList<string> GlossWritingSystems, string? ListedFormWritingSystem, string? LexiconFile, bool LexiconFromParseState)
+{
+    /// <summary>The unit of every span: UTF-16 code units, the unit of a .NET string and a JavaScript one.</summary>
+    public const string Offsets = "utf16";
+
+    /// <summary>The form of the surface the spans index.</summary>
+    public const string SurfaceForm = "NFD-lower";
+
+    /// <summary><c>lexicon.state</c> when the lexicon is the grammar state's own file.</summary>
+    public const string ParseStateName = "parse-state";
+
+    /// <summary><c>lexicon.state</c> when the lexicon is the project, which may differ from the state the parses came from.</summary>
+    public const string ProjectName = "project";
+
+    /// <summary>The header block of an answer that carries <c>parse</c> objects.</summary>
+    public JsonObject ToJson() => new()
+    {
+        ["offsets"] = Offsets,
+        ["surfaceForm"] = SurfaceForm,
+        ["glossWritingSystems"] = new JsonArray([.. GlossWritingSystems.Select(ws => (JsonNode?)ws)]),
+        ["listedFormWritingSystem"] = ListedFormWritingSystem,
+        ["lexicon"] = new JsonObject { ["file"] = LexiconFile is null ? null : Path.GetFileName(LexiconFile), ["state"] = LexiconFromParseState ? ParseStateName : ProjectName },
+    };
+}
+
+/// <summary>Writes a row's <c>parse</c> object, the one JSON shape of a reading.</summary>
+public static class ParseJson
+{
+    /// <summary>The <c>parse</c> object of a row: <c>state</c>, <c>complete</c>, <c>surface</c> and <c>readings</c>, each reading's glosses in <paramref name="glossWritingSystems"/>.</summary>
+    public static JsonObject Of(RowParse parse, IReadOnlyList<string> glossWritingSystems) => new()
+    {
+        ["state"] = parse.State,
+        ["complete"] = parse.Complete,
+        ["surface"] = parse.Surface,
+        ["readings"] = new JsonArray([.. parse.Readings.Select(reading => (JsonNode?)Reading(reading, glossWritingSystems))]),
+    };
+
+    private static JsonObject Reading(WordReading reading, IReadOnlyList<string> glossWritingSystems)
+    {
+        var node = new JsonObject { ["morphs"] = new JsonArray([.. reading.Morphs.Select(morph => (JsonNode?)Morph(morph, glossWritingSystems))]) };
+        if (reading.Unattributed is { Count: > 0 } unowned)
+            node["unattributed"] = new JsonArray([.. unowned.Select(run => (JsonNode?)new JsonObject { ["start"] = run.Start, ["end"] = run.End, ["reason"] = run.Reason })]);
+        return node;
+    }
+
+    private static JsonObject Morph(ReadingMorph morph, IReadOnlyList<string> glossWritingSystems)
+    {
+        var node = new JsonObject { ["allomorph"] = Canonical(morph.Form), ["msa"] = Canonical(morph.Msa) };
+        if (morph.InflType is not null) node["inflType"] = morph.InflType;
+        if (morph.Slot is not null) node["slot"] = Canonical(morph.Slot);
+        switch (morph.Place)
+        {
+            case MorphPlace.Placed placed:
+                node["text"] = morph.Text;
+                node["spans"] = new JsonArray([.. placed.Spans.Select(span => (JsonNode?)new JsonObject { ["start"] = span.Start, ["end"] = span.End })]);
+                break;
+            case MorphPlace.Unplaced unplaced:
+                node["text"] = null;
+                node["spans"] = null;
+                node["spanReason"] = unplaced.Reason;
+                break;
+        }
+        if (morph.Lexicon is { } lexicon) node["lexicon"] = Lexicon(lexicon, morph.ListedForm, glossWritingSystems);
+        return node;
+    }
+
+    private static JsonObject Lexicon(MorphLexicon lexicon, string? listedForm, IReadOnlyList<string> glossWritingSystems)
+    {
+        if (!lexicon.Found) return new JsonObject { ["status"] = "not-found" };
+        var node = new JsonObject { ["status"] = "found", ["entry"] = Canonical(lexicon.Entry), ["headword"] = lexicon.Headword, ["kind"] = lexicon.Kind };
+        if (lexicon.MorphType is not null) node["morphType"] = lexicon.MorphType;
+        if (lexicon.Category is not null) node["category"] = lexicon.Category;
+        if (lexicon.FromCategory is not null) node["fromCategory"] = lexicon.FromCategory;
+        if (lexicon.ToCategory is not null) node["toCategory"] = lexicon.ToCategory;
+        node["listedForm"] = listedForm;
+        node["senses"] = new JsonArray([.. (lexicon.Senses ?? []).Select(sense =>
+        {
+            var glosses = new JsonObject();
+            foreach (var ws in glossWritingSystems) glosses[ws] = sense.GlossIn(ws);
+            return (JsonNode?)new JsonObject { ["id"] = Canonical(sense.Id), ["glosses"] = glosses };
+        })]);
+        return node;
+    }
+
+    private static string? Canonical(string? id) => Guid.TryParse(id, out var guid) ? CanonicalId.FromGuid(guid).Value : id;
+}

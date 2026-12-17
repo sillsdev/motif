@@ -457,7 +457,7 @@ public sealed class WordsExportCompareTests : IDisposable
     {
         var outcome = WordsSubject.Run(new SubjectQueryRequest(null, "words", null, argument == "where" ? text : null, argument == "select" ? text : null, In: "corpus:x.tsv"), null, default, Engine);
         var next = outcome.Refusal!.Facts["next"];
-        Assert.Equal("motif query words --in corpus:<words.tsv> --project <fwdata> --at baseline --select form,+parses", next);
+        Assert.Equal("motif query words --in corpus:<words.tsv> --project <fwdata> --at baseline --select form,+parse", next);
         Assert.Equal(argument, outcome.Refusal.Facts["argument"]);
     }
 

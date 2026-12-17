@@ -12,7 +12,7 @@ public sealed class ReadingCausesTests
 
     // One morph: id suffix doubles as form and analysis id; spans are by text and start.
     private static ReadingMorph M(string id, string text, int start, string? kind = null, string? msa = null) =>
-        new("f" + id, msa ?? "m" + id, text, start < 0 ? null : [new MorphSpan(start, start + text.Length)], start < 0 ? "test_unplaced" : null, Kind: kind);
+        new("f" + id, msa ?? "m" + id, text, start < 0 ? new MorphPlace.Unplaced("test_unplaced") : new MorphPlace.Placed([new MorphSpan(start, start + text.Length)]), Kind: kind);
 
     private static WordReading R(params ReadingMorph[] morphs) => new(morphs);
 
@@ -207,8 +207,8 @@ public sealed class ReadingCausesTests
     public void OnlyViaNeedsAReadingAndEveryReadingUsingTheMorpheme()
     {
         var entry = new ReadingTarget("entry", A);
-        var via = new ReadingMorph("f1", "m1", "a", [new MorphSpan(0, 1)], null, Entry: A);
-        var other = new ReadingMorph("f2", "m2", "a", [new MorphSpan(0, 1)], null, Entry: B);
+        var via = new ReadingMorph("f1", "m1", "a", new MorphPlace.Placed([new MorphSpan(0, 1)]), Entry: A);
+        var other = new ReadingMorph("f2", "m2", "a", new MorphPlace.Placed([new MorphSpan(0, 1)]), Entry: B);
         var all = ViaCount.Of(new WordReadings(ReadingStates.Parsed, [R(via), R(via, other)]), [entry]);
         Assert.True(all.OnlyVia);
         var some = ViaCount.Of(new WordReadings(ReadingStates.Parsed, [R(via), R(other)]), [entry]);

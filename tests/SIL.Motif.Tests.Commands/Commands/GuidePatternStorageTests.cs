@@ -1066,7 +1066,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Applied(project.Path);
         using var cache = new FwDataProjectLoader().LoadCache(project.Path);
         SIL.Motif.Contract.Query.Readings.WordReading Reading(params string[] msas) => new([.. msas.Select((msa, at) =>
-            new SIL.Motif.Contract.Query.Readings.ReadingMorph(msa, msa, "", [new SIL.Motif.Contract.Query.Readings.MorphSpan(at, at + 1)], null, null, null, (at == 0 ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : "affix")))]);
+            new SIL.Motif.Contract.Query.Readings.ReadingMorph(msa, msa, "", new SIL.Motif.Contract.Query.Readings.MorphPlace.Placed([new SIL.Motif.Contract.Query.Readings.MorphSpan(at, at + 1)]), null, null, (at == 0 ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : "affix")))]);
         // The stem analysis of the word is Msas[5]; the first form is Msas[0]+Msas[1] after it, the second Msas[2].
         var word = new[] { Reading(project.Msas[5], project.Msas[0], project.Msas[1]), Reading(project.Msas[5], project.Msas[2]) };
 

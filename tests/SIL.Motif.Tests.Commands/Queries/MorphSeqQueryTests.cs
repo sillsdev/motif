@@ -544,11 +544,11 @@ public sealed class MorphSeqQueryTests : IDisposable
     }
 
     [Fact]
-    public void AParsesColumnAloneNamesTheEntryOfEachMorph()
+    public void AParseColumnAloneNamesTheEntryOfEachMorph()
     {
-        var outcome = RunReading(new CorpusFormsRequest(Corpus(), null, GrammarPath: ProjectFile("state.fwdata", "state"), ProjectPath: ProjectFile("live.fwdata", "live")) { WithParses = true });
-        var morphs = Assert.Single(Assert.Single(outcome.Value!.Rows, row => row.Form == "plain").Parses!);
-        Assert.All(morphs, morph => Assert.NotNull(morph.Entry));
+        var outcome = RunReading(new CorpusFormsRequest(Corpus(), null, GrammarPath: ProjectFile("state.fwdata", "state"), ProjectPath: ProjectFile("live.fwdata", "live")) { WithParse = true });
+        var morphs = Assert.Single(Assert.Single(outcome.Value!.Rows, row => row.Form == "plain").Parse!.Readings).Morphs;
+        Assert.All(morphs, morph => Assert.NotNull(morph.Lexicon?.Entry));
     }
 
     [Theory]
@@ -556,7 +556,7 @@ public sealed class MorphSeqQueryTests : IDisposable
     [InlineData(true)]
     public void AMorphColumnWithoutAReadableLexiconIsRefusedNotAnsweredWithoutGlosses(bool parses)
     {
-        var request = new CorpusFormsRequest(Corpus(), null, GrammarPath: Path.Combine(_folder, "grammar.json"), ProjectPath: null) { WithMorphSeq = !parses, WithParses = parses };
+        var request = new CorpusFormsRequest(Corpus(), null, GrammarPath: Path.Combine(_folder, "grammar.json"), ProjectPath: null) { WithMorphSeq = !parses, WithParse = parses };
         File.WriteAllText(request.GrammarPath!, "grammar");
         Assert.Equal(RefusalCodes.QueryReadingsNeedsProject, RunReading(request).Refusal!.Code);
         var unreadable = request with { ProjectPath = Path.Combine(_folder, "missing.fwdata") };

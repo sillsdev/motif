@@ -217,6 +217,33 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ListedFormsAreTheFormsAsWrittenInTheDefaultVernacularAloneAndBlankIsNull()
+    {
+        var lexicon = FwdataLexicon.Read(Synthetic(), withForms: false);
+
+        Assert.NotNull(lexicon.VernacularWritingSystem);
+        Assert.Equal(lexicon.Allomorphs.Count, lexicon.ListedForms.Count);
+        Assert.Contains("-han", lexicon.ListedForms.Values);
+        Assert.Contains("-solo", lexicon.ListedForms.Values);
+        Assert.Contains("-ko", lexicon.ListedForms.Values);
+        Assert.DoesNotContain("segundo", lexicon.ListedForms.Values);
+        Assert.True(lexicon.ListedForms.Values.Count(form => form is null) >= 3);
+    }
+
+    [Fact]
+    public void TheCatalogNamesTheFileItReadAndWhetherItIsTheGrammarStatesOwn()
+    {
+        var path = Synthetic();
+
+        var own = MorphCatalog.Load(null, path, out _)!;
+        var project = MorphCatalog.Load(path, Path.Combine(Path.GetTempPath(), "state.json"), out _)!;
+
+        Assert.Equal((path, true), (own.File, own.FromParseState));
+        Assert.Equal((path, false), (project.File, project.FromParseState));
+        Assert.NotEmpty(own.AnalysisWritingSystems);
+    }
+
+    [Fact]
     public void AGlossStoredDecomposedReadsAsLibLcmReadsIt()
     {
         var copy = CopyOf(Synthetic());

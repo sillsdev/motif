@@ -45,7 +45,7 @@ All 29 flags of `query corpus forms`, by name.
 | `--project <fwdata>` | `--project <fwdata>` | |
 | `--thorough` | none | |
 | `--segment-test engine\|identity` | none | |
-| `--group-by <cols>` | `--group <cols>` | One or two columns. `change` is `change.kind`. `signature` is retired; group on `readings` or read `+parses`. `cause` is `--group cause,cause.detail`; `suffix:<pattern>` is not available on `words`. |
+| `--group-by <cols>` | `--group <cols>` | One or two columns. `change` is `change.kind`. `signature` is retired; group on `readings` or read `+parse`. `cause` is `--group cause,cause.detail`; `suffix:<pattern>` is not available on `words`. |
 | `--sum tokens` | dropped | `words` always answers `total` and `totals{types, tokens}`. |
 | `--sample <n>` | `--sample <n>` | |
 | `--seed <s>` | `--sample <n>:<s>` | Same words for the same seed. |
@@ -96,7 +96,7 @@ Each pair below is covered by a case in `WordsParityTests` (the `query words` an
 |---|---|
 | `matched` | `total` |
 | `where`, `schema` echoed | not echoed; `subject` and `in` are |
-| row `signature`; `--where`, `--group`, `--select` `signature`; `vs.signature` | retired: `+parses` lists each reading's morphs at one `--at` state, and the refusal says so |
+| row `signature`; `--where`, `--group`, `--select` `signature`; `vs.signature` | retired: `+parse` lists each reading's morphs at one `--at` state, and the refusal says so |
 | row `vs.change`; `--where`, `--group` `change` or `vs.change` | row key `changeKind`; `change.kind` in expressions |
 | `--where` `inCorpus` (`twin.inCorpus`) | `in-corpus` (`twin.in-corpus`); the JSON key stays `inCorpus` |
 | `baselineInfo` | `vsInfo` |
