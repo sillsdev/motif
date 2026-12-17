@@ -318,7 +318,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         var placed = runs is { Count: > 0 };
         return new ReadingMorph(morph.Form, morph.Msa, placed ? string.Concat(runs!.Select(run => run.Text)) : "",
             placed ? runs![0].Start : -1, placed ? runs![^1].Start + runs[^1].Text.Length : -1, morph.InflType,
-            morph.Entry, catalog?.Lexicon(morph.Msa), morph.Signature, morph.Slot);
+            morph.Entry, null, catalog?.Lexicon(morph.Msa), morph.Signature, morph.Slot);
     }
 
     /// <summary>What the parse covers, and whether its counts can be trusted.</summary>
