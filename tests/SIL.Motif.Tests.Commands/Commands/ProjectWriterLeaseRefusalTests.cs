@@ -57,7 +57,7 @@ public sealed class ProjectWriterLeaseRefusalTests(PristineProjectFixture pristi
         Assert.False(File.Exists(backup));
     }
 
-    public static TheoryData<string> OlderModelWriters => ["initialize", "word-forming", "apply"];
+    public static TheoryData<string> OlderModelWriters => ["initialize", "word-forming", "apply", "apply-door"];
 
     [Theory]
     [MemberData(nameof(OlderModelWriters))]
@@ -65,7 +65,7 @@ public sealed class ProjectWriterLeaseRefusalTests(PristineProjectFixture pristi
     {
         string project;
         using (var scratch = pristine.NewScratch()) project = scratch.ProjectId.Path;
-        var proposalId = writer == "apply"
+        var proposalId = writer.StartsWith("apply", StringComparison.Ordinal)
             ? ApplyReconciliationTests.CreateMeasuredProposal(project, "older-model",
                 CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, SeededProject.FirstGloss + " older")
             : "";
@@ -77,6 +77,7 @@ public sealed class ProjectWriterLeaseRefusalTests(PristineProjectFixture pristi
                 new ProjectInitializationRequest(project, ProjectInitializationCommand.ConfirmationPhrase),
                 Path.Combine(Path.GetDirectoryName(project)!, "..", "worker-" + Guid.NewGuid().ToString("N"))).Refusal,
             "word-forming" => ProjectWordFormingCommand.Add(new ProjectWordFormingRequest(project, "0123456789")).Refusal,
+            "apply-door" => PendingChangesWorkflow.Apply(new ApplyRequest(project, "1.0", proposalId, Force: true)).Refusal,
             _ => ProposalCommands.Apply(new ApplyRequest(project, "1.0", proposalId, Force: true)).Refusal,
         };
 

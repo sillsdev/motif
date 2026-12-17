@@ -382,6 +382,10 @@ public static class ProjectStoreCommand
             return CommandOutcome<T>.Refused(new Refusal("project.in-use", FailureReason.Busy,
                 ProjectInUseMessage(fwDataPath, "continue with this command"), Fact(fwDataPath)));
         }
+        catch (ProjectModelOlderException exception)
+        {
+            return CommandOutcome<T>.Refused(ProjectLeaseRefusal.OlderModel(fwDataPath, exception));
+        }
         catch (LcmInitializationException exception)
         {
             return CommandOutcome<T>.Refused(new Refusal("project.unloadable", FailureReason.Refused,
