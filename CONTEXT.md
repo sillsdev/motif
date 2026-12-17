@@ -430,7 +430,12 @@ _Avoid_: rejected, grade, verdict, no opinion, status
 
 **Attestation**:
 The Motif assistant's approving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent, a non-human FieldWorks agent kept apart from a person's Opinion as FieldWorks keeps the parser's apart. For a word FieldWorks does not hold, it is kept in the Motif store. It is never protected as approved: losing an attested reading is an Alert, not a regression, until a person Promotes it. "Attested" names only this tier; a person's Approved analysis is an **approved** word, never an attested one.
+It is about a reading, not a place: the machine's choice at one place is a **Pick**, never an Attestation.
 _Avoid_: Assistant Opinion, agent approval, AI opinion, draft opinion
+
+**Pick**:
+The machine's choice of one reading at one Occurrence, made when no person has approved a reading there and no Ambiguity Pattern covers the word. It lives in Motif's own data and can be recomputed, is shown and counted apart from a person's approval, and a person's choice always wins. A Pick marked weak (thin evidence) is reviewed first. It is not an Opinion, an Attestation or an Objection, and it never makes a doubled word accounted for. Decided, not built ([ADR 0048](docs/adr/0048-each-place-gets-one-reading-the-machine-picks-and-dont-care-is-an-explicit-pattern.md)).
+_Avoid_: guess (the FieldWorks word for an unapproved Occurrence's shown reading), Attestation, machine approval, auto-approval
 
 **Objection**:
 The Motif assistant's disapproving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent. It is the counterpart of an **Attestation**. It is never protected as a person's Disapproved: losing an objected reading is an Alert, not a regression, until a person Promotes it. While it stands, an Ambiguity Pattern cannot excuse the word, unless a person has Approved that reading: a person's Approved overrides an Objection for excusal. The Objection stays on record, and a person can still Promote it to Disapproved.
@@ -585,7 +590,8 @@ morpheme sequences a word's readings differ by once the shared morphs are stripp
 signal from a person or the assistant, not a claim about how the language works, and it never reaches the grammar or
 the parser. It is stored in the Grammar Guide with links to the exact analyses, is immutable, and is retired by a mark,
 never deleted by Motif
-([ADR 0044](docs/adr/0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md)).
+([ADR 0044](docs/adr/0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md)). It also says "we don't care which": counts and alignment treat its alternatives as one item, such as "you (singular or plural)", for one word or a class
+([ADR 0048](docs/adr/0048-each-place-gets-one-reading-the-machine-picks-and-dont-care-is-an-explicit-pattern.md)).
 _Avoid_: ambiguity rule, ambiguity class, homophony set
 
 **Doubled word**:
@@ -593,7 +599,7 @@ A word with two or more readings.
 _Avoid_: ambiguous word, homograph, duplicate
 
 **Accounted-for** / **Unaccounted** (doubled word):
-A doubled word is accounted for when all its readings are approved or attested, or when an applied Ambiguity Pattern covers its variation. A person's Disapproved Opinion on one of its readings stops a pattern excusing it, and so does an Objection on a reading no person has Approved. Any other doubled word is unaccounted.
+A doubled word is accounted for when all its readings are approved or attested, or when an applied Ambiguity Pattern covers its variation. A person's Disapproved Opinion on one of its readings stops a pattern excusing it, and so does an Objection on a reading no person has Approved. Any other doubled word is unaccounted. A **Pick** is none of these and never accounts for a doubled word, so a grammar fault such as a duplicate entry stays on the unaccounted list.
 _Avoid_: resolved, disputed, contested, explained
 
 **Pattern-only word**:
