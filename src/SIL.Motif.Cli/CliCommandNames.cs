@@ -22,7 +22,7 @@ internal static class CliCommandNames
         if (verb == "proposal" && positionals.Count >= 2 && positionals[0] == "label" && positionals[1] is "add" or "remove")
             return "proposal label " + positionals[1];
         if (verb == "proposal" && positionals.FirstOrDefault() is "link" or "unlink") return "proposal " + positionals[0];
-        if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note")
+        if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "report" or "rationale" or "note")
             return "proposal " + positionals[0];
         if (verb == "query" && SubjectQueryCli.Handles(positionals)) return "query subject";
         if (verb == "forms" && positionals.FirstOrDefault() == "transduce") return "forms transduce";
@@ -87,8 +87,6 @@ internal static class CliCommandNames
             return verb;
         }
 
-        if (verb == "report" && flags.ContainsKey("list-kinds"))
-            return "report --list-kinds";
         if (verb is "dry-run" or "trial" && flags.ContainsKey("wait"))
             return verb + " --wait";
         return verb;

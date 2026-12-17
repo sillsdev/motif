@@ -49,7 +49,7 @@ ObjectTiming, EngineSize, Completion and Difference are removed.
 
 An upgrade makes a fresh store and copies, by column name from one list of tables, everything a person or agent wrote:
 Proposals (with their Drafts, Comments, pictures and rationale revisions), Receipts, the Backlog, the Hypothesis ledger,
-word opinions, review marks, word type dispositions, Requests, named selections, phonology example sets, relocations,
+word opinions, word type dispositions, Requests, named selections, phonology example sets, relocations,
 the store id and the setup-skipped mark. Trials, Assessments, Baselines, jobs, caches and indexes are the CI runs: they
 are dropped and rebuilt when needed. A carried row whose Trial or Assessment is gone stays, and its reader reports "no
 Trial yet". A table is on the carried list or the recomputable list, and a test fails for a table on neither. A row that

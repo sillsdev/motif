@@ -375,14 +375,6 @@ public static class CliVerbCatalog
             "Configuration", "config", "config show",
             new[] { "Usage: motif config show --project <fwdata> [--json]" }),
 
-        new CliVerbDescriptor(
-            "Reports", "report", "report",
-            new[]
-            {
-                "Usage: motif report --project <fwdata> --assessment <assessmentId> --kind <kind> " +
-                "[--word <w>] [--text <t>] [--out <file> [--force]] [--json] OR motif report --list-kinds [--json]",
-            }),
-        new CliVerbDescriptor("Reports", "report", "report --list-kinds", NoUsage),
         new CliVerbDescriptor("Reports", "coverage", "coverage",
             new[] { "coverage --project <fwdata> --ledger <tsv> --sidecar <json> --frequency <file> [--frequency-format tsv|tsv-header|json] " +
                 "[--audit-dir <dir>] [--protected <file>] [--limit <1-200>] [--tokens] [--out <file> [--force]] [--json]" }),
@@ -620,6 +612,8 @@ public static class CliVerbCatalog
             new[] { "withdraw --proposal <id> --project <fwdata> [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal review",
             new[] { "proposal review --project <fwdata> [--proposal <id>] [--json]" }),
+        new CliVerbDescriptor("Commands", "proposal", "proposal report",
+            new[] { "proposal report <proposalId> --project <fwdata> [--format json|md] [--words <n>] [--parsimony] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal rationale",
             new[] { "proposal rationale <proposalId> --project <fwdata> (--text <markdown> | --file <path>) [--author <label>] [--person <name>] [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal comment add",
@@ -746,12 +740,6 @@ public static class CliVerbCatalog
             new[] { "proposal link <proposalId|draftName> --project <fwdata> (--resolves <BI-n> | --blocked-by <BI-n|ref> | --found-during <BI-n|proposal|ref> | --follow-up-of <BI-n> | --guide <section-id> | --needs-decision <role> --ask <question>) [--json]" }),
         new CliVerbDescriptor("Commands", "proposal", "proposal unlink",
             new[] { "proposal unlink <proposalId|draftName> --project <fwdata> (--resolves <BI-n> | --blocked-by <ref> | --found-during <ref> | --follow-up-of <BI-n> | --guide <section-id> | --needs-decision [<role>] [--answer <text>]) [--json]" }),
-        new CliVerbDescriptor("Commands", "proposal", "proposal looked-at",
-            new[]
-            {
-                "proposal looked-at --project <fwdata> --proposal <id> --entry <key> [--content-digest <digest> " +
-                "--evidence-digest <digest>] [--clear] [--json]",
-            }),
         new CliVerbDescriptor("Commands", "apply", "apply --proposal",
             new[] { "apply --proposal <id> --project <fwdata> [--revision <r>] [--force | --no-trial] [--receipt <file>] [--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--no-background] [--effects] [--json]" }),
     }.Concat(SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.Where(composer => composer.CliVerb).Select(composer =>

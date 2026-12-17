@@ -19,7 +19,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 93;
+    public const int CurrentSchema = 94;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -36,7 +36,7 @@ public static class MotifSchema
             command.Transaction = transaction;
             command.CommandText = IndexedCorpusDdl + SourceIndexDdl + MetadataDdl + CorpusDdl + GrammarCoverageDdl + ProposalWorkflowDdl + SelectionDdl + AssessmentDdl + JobDdl +
                 BaselineDdl + BaselineTextWordsDdl + BaselineTextReadIndexDdl + ProgressDdl + RetainedInvocationDdl + ParsimonyBundleDdl + ParsimonyBundleLifetimeDdl +
-                GrammarCheckDdl + PendingChangeFitDdl + ReviewMarkDdl +
+                GrammarCheckDdl + PendingChangeFitDdl +
                 ReadOccurrenceDdl + ParserRefusalDdl + ProposalDifferenceDdl + PhonologyExampleDdl +
                 PhonologyAssessmentDdl + BeforeAssessmentBindingDdl + ReviewReportDdl + RequestDdl + HypothesisDdl + QueryDdl + StoreRelocationDdl + WordTypeDispositionDdl + CorpusScreenSummaryDdl + BacklogDdl + StoreIdentityDdl;
             command.ExecuteNonQuery();
@@ -155,7 +155,7 @@ public static class MotifSchema
             "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures",
             "Receipts", "Reports", "Jobs", "JobPayloads", "Baselines", "RetainedInvocations",
             "RetainedInvocationMembers", "NamedSelections", "CorpusWordOpinions", "DefaultSelection", "ParsimonySelection",
-            "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits", "ReviewMarks",
+            "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits",
             "ReadOccurrences", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
             "ParsimonyFrozenViews", "ParsimonyReaderLeases", "ParsimonyBuildClaims", "CurrentParsimonyBundles",
             "ProposalDifferences", "ProposalDifferenceCases", "ProposalDifferenceOccurrences", "ProposalDifferenceBuckets",
@@ -714,9 +714,6 @@ public static class MotifSchema
         "PendingChangeFits" =>
         [C("DraftRevision", "TEXT", true, 1), C("ProjectLastWriteUtcTicks", "INTEGER", true, 2),
             C("BaselineIdentity", "TEXT", true, 3), C("FitSummaryJson", "TEXT", true)],
-        "ReviewMarks" =>
-        [C("ProposalId", "TEXT", true, 1), C("EntryKey", "TEXT", true, 2), C("ContentDigest", "TEXT", true),
-            C("EvidenceDigest", "TEXT", true), C("LookedAtUtc", "TEXT", true)],
         "ReadOccurrences" =>
         [C("TextId", "TEXT", true, 1), C("ParagraphId", "TEXT", true, 2),
             C("SegmentId", "TEXT", true, 3), C("WordIndex", "INTEGER", true, 4),
@@ -1865,17 +1862,6 @@ public static class MotifSchema
             Command TEXT NULL,
             RecordedUtc TEXT NOT NULL,
             PRIMARY KEY (HypothesisId, TestNumber)
-        );
-        """;
-
-    private const string ReviewMarkDdl = """
-        CREATE TABLE ReviewMarks (
-            ProposalId TEXT NOT NULL,
-            EntryKey TEXT NOT NULL,
-            ContentDigest TEXT NOT NULL,
-            EvidenceDigest TEXT NOT NULL,
-            LookedAtUtc TEXT NOT NULL,
-            PRIMARY KEY (ProposalId, EntryKey)
         );
         """;
 

@@ -128,13 +128,8 @@ public static class ProposalReview
         }
     }
 
-    /// <summary>The digest a looked-at mark is judged against: the Trial's content and Baseline, or none.</summary>
-    public static string EvidenceDigestOf(TrialRecord? trial) => trial is null ? ReviewMarks.NoEvidence
-        : IntentDigest.Sha256Of(System.Text.Encoding.UTF8.GetBytes(trial.IntentDigest + "|" +
-            JsonSerializer.Serialize(trial.Baseline, MotifJson.CreateOptions())));
-
     private static ProposalReviewResponse Empty { get; } =
-        new("", "", "none", [], null, null, [], 0);
+        new("", "", "none", [], null, null, []);
 
     private static DraftDocument ReadFinalizedDraft(ProposalRepository repository, ProposalRecord record)
     {
@@ -193,8 +188,6 @@ public static class ProposalReview
         var intentDigest = IntentDigest.Compute(proposal);
         var trialRead = Trials.LatestStratifiedReadFor(database, project, id, parserPath);
         var trial = trialRead?.Record;
-        var evidenceDigest = EvidenceDigestOf(trial);
-        var marks = ReviewMarks.Read(database, id);
 
         var isPending = record.IsPendingChanges && record.DraftName is not null;
         var snapshot = isPending ? PendingChanges.ReadSnapshot(database, project) : null;
@@ -269,18 +262,16 @@ public static class ProposalReview
                 .OfType<SIL.Motif.Contract.Model.OperationCitation>()
                 .Select(citation => new CitationView(citation.Source, citation.Locator))
                 .Distinct().ToArray();
-            var lookedAt = marks.TryGetValue(item.Key, out var mark) && mark.ContentDigest == digest &&
-                mark.EvidenceDigest == evidenceDigest;
             var ordinal = entries.Count;
             var depends = dependsOn[item.Key];
             if (item.Change is { } change)
                 entries.Add(new WordChangeEntry(item.Key, ordinal, item.Title, item.OperationIds, depends, digest,
-                    lookedAt, change, fits.FirstOrDefault(fit => fit.ChangeId == change.ChangeId),
+                    change, fits.FirstOrDefault(fit => fit.ChangeId == change.ChangeId),
                     PairedToday(change.Analyses.FirstOrDefault(analysis => analysis.Touched)?.Reading))
                 { Citations = citations });
             else
                 entries.Add(new GrammarChangeEntry(item.Key, ordinal, TitleWithHeadword(item, headwords), item.OperationIds, depends, digest,
-                    lookedAt, item.Composer!, ChangeVocabulary.Summary(operations),
+                    item.Composer!, ChangeVocabulary.Summary(operations),
                     trial?.DryRun?.Effects.Where(effect => effect.OperationIds.Any(itemMembers.Contains))
                         .ToArray() ?? [],
                     retirement is not null && item.Composer == "RetireAllomorph" ? retirement.AffectedReadings : [],
@@ -289,10 +280,9 @@ public static class ProposalReview
         }
 
         var readiness = ReadinessOf(database, project, record, stored ?? proposal, trialRead, parserPath, saved, ref savedProjectNotice);
-        return new ProposalReviewResponse(id, intentDigest, revision, entries, trial, readiness, fits, entries.Count(entry => entry.LookedAt))
+        return new ProposalReviewResponse(id, intentDigest, revision, entries, trial, readiness, fits)
         {
             Label = label,
-            EvidenceDigest = evidenceDigest,
             IsDraft = isDraft,
             DraftName = record.DraftName,
             IsPendingChanges = isPending,

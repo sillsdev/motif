@@ -70,7 +70,7 @@ public sealed class CommandTextRendererReviewFindingsTests
         var change = new PendingChange("change/one", "wordform/one", "word-text", "replace-analysis", null,
             "display-reading", ["op/word"]);
         var fit = new ChangeFit("change/one", "no-longer-fits", ["fit-reason"]);
-        var word = new WordChangeEntry("change/one", 0, "Word entry", ["op/word"], [], "digest/word", false,
+        var word = new WordChangeEntry("change/one", 0, "Word entry", ["op/word"], [], "digest/word",
             change, fit, new Paired<ParserReading?>(beforeReading, afterReading, true, true, true, null));
         var effect = new EffectView("object/one", "Abbreviation", [new EffectChange("en", "effect-before", "effect-after")]);
         var reading = new RetirementAffectedReading("case/one", "reading/one", "wordform/affected", "affected-word",
@@ -78,9 +78,9 @@ public sealed class CommandTextRendererReviewFindingsTests
             "attributed", "rule/one", "digest/attribution", "attribution-detail");
         var part = new RetirementReviewPart("part/one", "part-title", ["op/grammar"], [effect]);
         var grammar = new GrammarChangeEntry("grammar/one", 1, "Grammar entry", ["op/grammar"], [], "digest/grammar",
-            false, "compose-natural-class", "grammar-summary", [effect], [reading], [part]);
+            "compose-natural-class", "grammar-summary", [effect], [reading], [part]);
         var response = new ProposalReviewResponse("proposal/one", "intent/one", "revision/one", [word, grammar], null,
-            null, [fit], 0);
+            null, [fit]);
 
         var text = CommandTextRenderer.Render(CommandOutcome<ProposalReviewResponse>.Success(response), asJson: false).Output;
 

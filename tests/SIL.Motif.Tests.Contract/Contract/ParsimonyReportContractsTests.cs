@@ -139,20 +139,6 @@ public sealed class ParsimonyReportContractsTests
             actual.RetirementExpectationTranslation.DryRunFootprintDigest);
     }
 
-    [Fact]
-    public void ReportResponseRoundTripsWithoutAnAssessmentLink()
-    {
-        var expected = new ReportResponse(null, "parsimony", "advisory findings");
-
-        var json = JsonSerializer.Serialize(expected, MotifJson.CreateOptions());
-        var actual = JsonSerializer.Deserialize<ReportResponse>(json, MotifJson.CreateOptions());
-
-        Assert.NotNull(actual);
-        Assert.Null(actual.AssessmentId);
-        Assert.Equal(expected.Kind, actual.Kind);
-        Assert.Equal(expected.Text, actual.Text);
-    }
-
     private static FrozenExpectationSet Frozen(BaselineToken baseline, string digest) => new(
         baseline, digest, digest, "frozen-expectations/v1/test", [], [], []);
 }

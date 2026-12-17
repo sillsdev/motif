@@ -3,7 +3,7 @@
   "code": "proposal review",
   "slug": "proposal-review",
   "title": "Review a Proposal\u0027s changes",
-  "description": "Lists every change in one Proposal in the order to read them: grammar changes first, then word changes. Each entry says whether it has been looked at, and the list carries the Proposal\u0027s latest Trial.",
+  "description": "Lists every change in one Proposal in the order to read them: grammar changes first, then word changes. The list carries the Proposal\u0027s latest Trial.",
   "usage": [
     "Usage: motif proposal review --project \u003Cfwdata\u003E [--proposal \u003Cid\u003E] [--json]"
   ],

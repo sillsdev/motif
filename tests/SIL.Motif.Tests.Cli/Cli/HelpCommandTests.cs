@@ -442,7 +442,7 @@ public sealed class HelpCommandTests : HelpTestBase
     }
 
     [Fact]
-    public void ParsimonyHelpShowsTheBaselineReportPathAndAssessmentInputBoundary()
+    public void ParsimonyHelpShowsTheBaselineReportPath()
     {
         var parsimony = Run("help", "parsimony", "--full");
 
@@ -452,16 +452,6 @@ public sealed class HelpCommandTests : HelpTestBase
         Assert.Contains("motif parsimony --project \"<fwdata>\" --measure P-adhoc-duplicate " +
             "--evidence-scope project-approved --wait --json", parsimony.Output, StringComparison.Ordinal);
         Assert.Contains("motif parsimony show --project \"<fwdata>\" \"<reportId>\" --json", parsimony.Output,
-            StringComparison.Ordinal);
-
-        var report = Run("help", "report", "--full");
-        Assert.Equal(0, report.ExitCode);
-        Assert.Contains("Supplying that Assessment to", report.Output, StringComparison.Ordinal);
-        Assert.Contains("report --kind parsimony", report.Output, StringComparison.Ordinal);
-
-        var kinds = Run("help", "report", "--list-kinds", "--full");
-        Assert.Equal(0, kinds.ExitCode);
-        Assert.Contains("the Parsimony producer needs a frozen Baseline evidence bundle", kinds.Output,
             StringComparison.Ordinal);
     }
 

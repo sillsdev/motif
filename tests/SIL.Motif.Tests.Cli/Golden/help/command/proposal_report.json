@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "proposal report",
+  "slug": "proposal-report",
+  "title": "Report on a Proposal",
+  "description": "The one report on a Proposal: its grammar change, its latest Trial\u0027s words gained, lost and changed, parser work and open warnings, and with --parsimony the latest Parsimony Report. It reads stored evidence, starts no Trial and no parser, and says so when there is no Trial yet.",
+  "usage": [
+    "Usage: motif proposal report \u003CproposalId\u003E --project \u003Cfwdata\u003E [--format json|md] [--words \u003Cn\u003E] [--parsimony] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/proposal-report/"
+}

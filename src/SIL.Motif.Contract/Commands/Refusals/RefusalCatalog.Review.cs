@@ -10,7 +10,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ReviewNumbersUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.ReviewWrongAssessmentKind, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ReviewDetailUnavailable, FailureReason.Refused),
-        Spec(RefusalCodes.ReviewInvalidMark, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ReviewUnreadable, FailureReason.StoreInconsistent),
     ];
 }

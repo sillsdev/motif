@@ -65,7 +65,6 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
         Assert.Equal(3, Scalar(db, "SELECT (SELECT COUNT(*) FROM BacklogLabels) + (SELECT COUNT(*) FROM BacklogOwnerLabels) + (SELECT COUNT(*) FROM BacklogLinks);"));
         Assert.Equal(3, Scalar(db, "SELECT (SELECT COUNT(*) FROM Hypotheses) + (SELECT COUNT(*) FROM HypothesisProposals) + (SELECT COUNT(*) FROM HypothesisTests);"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM CorpusWordOpinions WHERE ReceiptId = 'r1' AND ProposalId = 'p-applied' AND Decision = 'approve';"));
-        Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM ReviewMarks;"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM WordTypeDispositions WHERE Form = 'Maria';"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM Requests WHERE RequestId = 'req-1';"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM StoreRelocations WHERE NewFwDataPath = '/new/p.fwdata';"));
@@ -168,6 +167,24 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
         using var db = Open(Store);
         Assert.Equal(0, Scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'AssessmentObjectTimings';"));
         Assert.Equal(0, Scalar(db, "SELECT COUNT(*) FROM pragma_table_info('AssessedWords') WHERE name IN ('ElapsedNs', 'Passes');"));
+    }
+
+    [Fact]
+    public void AnOlderStoreHoldingReviewMarksUpgradesKeepingItsProposalsAndReceipts()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+        {
+            Assert.Equal(1, Scalar(old, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'ReviewMarks';"));
+            Execute(old, "INSERT INTO ReviewMarks (ProposalId, EntryKey, ContentDigest, EvidenceDigest, LookedAtUtc) VALUES ('p-open', 'e1', 'c', 'v', '2020');");
+        }
+
+        OpenCurrent();
+
+        using var db = Open(Store);
+        Assert.Equal(0, Scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'ReviewMarks';"));
+        Assert.True(Scalar(db, "SELECT COUNT(*) FROM Proposals WHERE ProposalId = 'p-open';") == 1);
+        Assert.True(Scalar(db, "SELECT COUNT(*) FROM Receipts;") >= 1);
     }
 
     [Fact]

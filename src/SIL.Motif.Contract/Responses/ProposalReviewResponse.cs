@@ -13,7 +13,6 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="Trial">The Proposal's latest Trial, or <see langword="null"/> when none was run.</param>
 /// <param name="Readiness">Whether the Trial's Correctness evidence permits Apply, or null without a Trial.</param>
 /// <param name="Fits">How each word change fits the project now.</param>
-/// <param name="LookedAtCount">The number of entries still marked as looked at.</param>
 public sealed record ProposalReviewResponse(
     string ProposalId,
     string IntentDigest,
@@ -21,14 +20,10 @@ public sealed record ProposalReviewResponse(
     IReadOnlyList<ReviewEntry> Entries,
     TrialRecord? Trial,
     ReadinessProjection? Readiness,
-    IReadOnlyList<ChangeFit> Fits,
-    int LookedAtCount)
+    IReadOnlyList<ChangeFit> Fits)
 {
     /// <summary>The Proposal's own label, or null when it has none.</summary>
     public string? Label { get; init; }
-
-    /// <summary>The digest of the Trial evidence a looked-at mark is judged against, or "none".</summary>
-    public string EvidenceDigest { get; init; } = "none";
 
     /// <summary>Whether the Proposal is a Draft that is not yet finalized.</summary>
     public bool IsDraft { get; init; }
@@ -50,7 +45,6 @@ public sealed record ProposalReviewResponse(
 /// <param name="OperationIds">The Proposal operations this entry owns.</param>
 /// <param name="DependsOnEntries">The entry keys this entry needs to remain present.</param>
 /// <param name="ContentDigest">The RFC 8785 digest of this entry's operations.</param>
-/// <param name="LookedAt">Whether the entry is marked looked at against the current content and evidence.</param>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(WordChangeEntry), "word")]
 [JsonDerivedType(typeof(GrammarChangeEntry), "grammar")]
@@ -60,8 +54,7 @@ public abstract record ReviewEntry(
     string Title,
     IReadOnlyList<string> OperationIds,
     IReadOnlyList<string> DependsOnEntries,
-    string ContentDigest,
-    bool LookedAt)
+    string ContentDigest)
 {
     /// <summary>The distinct sources this entry's operations cite, in operation order; empty when none cite one.</summary>
     public IReadOnlyList<CitationView> Citations { get; init; } = [];
@@ -78,11 +71,10 @@ public sealed record WordChangeEntry(
     IReadOnlyList<string> OperationIds,
     IReadOnlyList<string> DependsOnEntries,
     string ContentDigest,
-    bool LookedAt,
     PendingChange Change,
     ChangeFit? Fit,
     Paired<ParserReading?> Reading)
-    : ReviewEntry(EntryKey, Ordinal, Title, OperationIds, DependsOnEntries, ContentDigest, LookedAt);
+    : ReviewEntry(EntryKey, Ordinal, Title, OperationIds, DependsOnEntries, ContentDigest);
 
 /// <summary>
 /// A change to the grammar or lexicon, one composer call or one unclaimed operation. It names the composer (or the
@@ -96,16 +88,9 @@ public sealed record GrammarChangeEntry(
     IReadOnlyList<string> OperationIds,
     IReadOnlyList<string> DependsOnEntries,
     string ContentDigest,
-    bool LookedAt,
     string Composer,
     string Summary,
     IReadOnlyList<EffectView> Effects,
     IReadOnlyList<RetirementAffectedReading> AffectedReadings,
     IReadOnlyList<RetirementReviewPart> Parts)
-    : ReviewEntry(EntryKey, Ordinal, Title, OperationIds, DependsOnEntries, ContentDigest, LookedAt);
-
-/// <summary>The outcome of marking one review entry looked at, or clearing the mark.</summary>
-/// <param name="ProposalId">The Proposal the entry belongs to.</param>
-/// <param name="EntryKey">The entry the mark names.</param>
-/// <param name="LookedAt">Whether the entry is now marked.</param>
-public sealed record ReviewMarkResponse(string ProposalId, string EntryKey, bool LookedAt);
+    : ReviewEntry(EntryKey, Ordinal, Title, OperationIds, DependsOnEntries, ContentDigest);

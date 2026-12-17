@@ -282,13 +282,7 @@ public sealed class ReleaseSurfaceTests : IDisposable
         {
             var result = Run(name + " --json", developerCommands: false);
 
-            if (name == "report --list-kinds")
-            {
-                Assert.True(result.ExitCode == 0, result.Error);
-                Assert.Empty(result.Error);
-                Assert.NotEmpty(ProjectionJson.Deserialize<ReportKindListResponse>(result.Output)!.Kinds);
-            }
-            else if (name == "jobs list")
+            if (name == "jobs list")
             {
                 Assert.True(result.ExitCode == 0, result.Error);
                 Assert.Empty(result.Error);

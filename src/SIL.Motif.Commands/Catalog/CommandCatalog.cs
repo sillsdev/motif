@@ -17,7 +17,7 @@ namespace SIL.Motif.Commands.Catalog;
 /// The sole enumeration of Motif's command handlers (ADR 0018 decision 2): one entry per public
 /// handler in <see cref="ProposalCommands"/>, <see cref="PendingChanges"/>,
 /// <see cref="CorpusCommands"/>, <see cref="ConfigCommands"/>,
-/// <see cref="ReportCommands"/>, <see cref="ReviewNumbersCommand"/>,
+/// <see cref="ReviewNumbersCommand"/>,
 /// <see cref="BaselineCaptureCommand"/>, <see cref="FindComposerCommand"/>,
 /// <see cref="Assess.AssessCommand"/>, <see cref="SelectionCommands"/>,
 /// <see cref="ProjectSetupCommands"/>, <see cref="Queries.TextInventoryQuery"/>, <see cref="OverviewCommand"/>,
@@ -30,7 +30,7 @@ namespace SIL.Motif.Commands.Catalog;
 /// The person-only project tag commands reach <see cref="ProjectTagCommands"/>.
 /// </summary>
 /// <remarks>
-/// The report list reaches <see cref="ReportCommands.ListKinds"/>, waited Dry Runs reach
+/// Waited Dry Runs reach
 /// <see cref="JobCommands.WaitForDryRun"/>, waited Trials reach <see cref="JobCommands.WaitForJob"/>,
 /// pending Trials reach <see cref="PendingChangesWorkflow.Measure"/>, every Apply verb reaches the one Apply path
 /// in <see cref="PendingChangesWorkflow"/>, and a saved trace reaches <see cref="Queries.WordTraceQuery.Load"/>.
@@ -172,9 +172,7 @@ public static class CommandCatalog
         // IdConvertCommand
         new CommandDescriptor("id convert", typeof(IdConvertRequest), typeof(IdConvertResponse), CommandSurface.Released, AgentClass.Read),
 
-        // ReportCommands — one verb, two handlers (see remarks)
-        new CommandDescriptor("report", typeof(ProduceReportRequest), typeof(ReportResponse), CommandSurface.Released, AgentClass.Read),
-        new CommandDescriptor("report --list-kinds", typeof(ListReportKindsRequest), typeof(ReportKindListResponse), CommandSurface.Released, AgentClass.Read),
+        // Parsimony
         new CommandDescriptor("parsimony", typeof(EnqueueParsimonyReportRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate),
         new CommandDescriptor("parsimony --wait", typeof(WaitForParsimonyReportRequest), typeof(ParsimonyReportResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
         new CommandDescriptor("parsimony --measure all --wait", typeof(WaitForParsimonyReportSetRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true },
@@ -339,6 +337,8 @@ public static class CommandCatalog
             CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("proposal review", typeof(ProposalReviewRequest), typeof(ProposalReviewResponse),
             CommandSurface.Released, AgentClass.Read),
+        new CommandDescriptor("proposal report", typeof(ProposalReportRequest), typeof(ProposalReportResponse),
+            CommandSurface.Released, AgentClass.Read),
         new CommandDescriptor("proposal rationale", typeof(SetRationaleRequest), typeof(ProposalTextChangedResponse),
             CommandSurface.Released, AgentClass.Draft),
         new CommandDescriptor("proposal comment add", typeof(AddCommentRequest), typeof(ProposalCommentChangedResponse),
@@ -352,8 +352,6 @@ public static class CommandCatalog
         new CommandDescriptor("proposal picture remove", typeof(RemovePictureRequest), typeof(ProposalPictureChangedResponse),
             CommandSurface.Developer, AgentClass.Draft),
         new CommandDescriptor("proposal picture show", typeof(ShowPicturesRequest), typeof(ProposalPicturesResponse),
-            CommandSurface.Developer, AgentClass.Draft),
-        new CommandDescriptor("proposal looked-at", typeof(ReviewMarkRequest), typeof(ReviewMarkResponse),
             CommandSurface.Developer, AgentClass.Draft),
         // Labels and links on Proposals themselves: the Backlog's shared tables (ADR 0043).
         new CommandDescriptor("proposal label add", typeof(AddProposalLabelRequest), typeof(ProposalMetaResponse),

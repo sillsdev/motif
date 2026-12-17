@@ -550,12 +550,6 @@ internal static class AssessmentRetention
                             exception);
                     }
                     break;
-                case CoverageReportProducer.KindName:
-                case CorrectnessReportProducer.KindName:
-                    if (assessmentId is null)
-                        throw new InvalidDataException(
-                            $"Report '{reportId}' has no direct Assessment citation for kind '{kind}'.");
-                    break;
                 case TrialExportArtifact.BindingKind:
                     break;
                 case null:

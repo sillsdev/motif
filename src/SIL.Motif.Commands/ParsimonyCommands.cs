@@ -821,7 +821,7 @@ public static class ParsimonyCommands
     }
 
     // Parses and checks one already-read row, so a caller that holds the row reads and parses it once.
-    private static CommandOutcome<ParsimonyReportResponse> ReadReport(ReportRecord report)
+    internal static CommandOutcome<ParsimonyReportResponse> ReadReport(ReportRecord report)
     {
         var reportId = report.ReportId;
         try

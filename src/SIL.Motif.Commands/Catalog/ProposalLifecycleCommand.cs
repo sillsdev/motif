@@ -68,7 +68,6 @@ public static class ProposalLifecycleCommand
                 return Refuse<ProposalDeletedResponse>("proposal.trial-running", id,
                     "This Proposal is being tried. Wait for the try to finish, then delete it.");
             foreach (var job in trials) jobs.DeleteArchived(connection, transaction, job.JobId);
-            Review.ReviewMarks.ClearAll(connection, transaction, id);
             ProposalDeletion.Delete(connection, transaction, record.ProposalId);
             transaction.Commit();
             TrialScratchRetention.DeleteJobs(trials.Select(job => job.JobId));

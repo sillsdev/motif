@@ -73,7 +73,6 @@ internal static class OlderStoreFixture
                 VALUES ('h1', 1, 'PASS', 3, 3, '[]', 2, '2020');
             INSERT INTO CorpusWordOpinions (FormKey, Signature, Agent, ProposalId, Form, Source, Decision, ReceiptId, RecordedUtc)
                 VALUES ('k', 'sig', 'person', 'p-applied', 'kitabu', 'answer', 'approve', 'r1', '2020');
-            INSERT INTO ReviewMarks (ProposalId, EntryKey, ContentDigest, EvidenceDigest, LookedAtUtc) VALUES ('p-open', 'e1', 'c', 'v', '2020');
             INSERT INTO WordTypeDispositions (FormKey, Form, Category, Evidence, RecordedBy, RecordedUtc)
                 VALUES ('k', 'Maria', 'name', 'a person', 'Ana', '2020');
             INSERT INTO Requests (RequestId, TargetKind, TargetId, TargetLabel, CreatedUtc) VALUES ('req-1', 'word', 'w', 'kitabu', '2020');

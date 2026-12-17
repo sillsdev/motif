@@ -94,13 +94,11 @@ public sealed class ProposalDeleteTests : IDisposable
         var exampleSet = new PhonologyExampleSetRepository(fixture.Database).Save("Retained examples",
             [new PhonologyExample("example-1", "underlying", ["surface"],
                 new PhonologyGenerationContext.HcXmlEntry("entry-1"))], null, proposal.Id.Value);
-        ReviewMarks.Put(fixture.Database, proposal.Id.Value, "entry-1", "content-digest", "evidence-digest");
         InsertReport(fixture.Database, proposal.Id.Value, "retained-assessment", "retained-report");
         var proposalBefore = new ProposalRepository(fixture.Database).Get(proposal.Id);
         var jobBefore = new JobRepository(fixture.Database).Get("retained-trial");
         var assessmentBefore = new AssessmentRepository(fixture.Database).Get("retained-assessment");
         var reportBefore = ReadReport(fixture.Database, "retained-report");
-        var reviewMarkBefore = ReviewMarks.Read(fixture.Database, proposal.Id.Value)["entry-1"];
 
         var deleted = ProposalLifecycleCommand.Delete(fixture.Database, fixture.Project, proposal.Id.Value);
 
@@ -112,7 +110,6 @@ public sealed class ProposalDeleteTests : IDisposable
         Assert.Equal(JsonSerializer.Serialize(assessmentBefore), JsonSerializer.Serialize(
             new AssessmentRepository(fixture.Database).Get("retained-assessment")));
         Assert.Equal(reportBefore, ReadReport(fixture.Database, "retained-report"));
-        Assert.Equal(reviewMarkBefore, ReviewMarks.Read(fixture.Database, proposal.Id.Value)["entry-1"]);
         Assert.Equal(exampleSet, new PhonologyExampleSetRepository(fixture.Database).Read(
             exampleSet.Revision.RevisionId, 20, null).ExampleSet);
     }
@@ -125,13 +122,11 @@ public sealed class ProposalDeleteTests : IDisposable
         fixture.RecordAssessment(proposal, "rollback-assessment", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "rollback-trial", ["rollback-assessment"]);
         new ProposalRepository(fixture.Database).SetStatus(proposal.Id, "rejected", null);
-        ReviewMarks.Put(fixture.Database, proposal.Id.Value, "entry-1", "content-digest", "evidence-digest");
         InsertReport(fixture.Database, proposal.Id.Value, "rollback-assessment", "rollback-report");
         var proposalBefore = new ProposalRepository(fixture.Database).Get(proposal.Id);
         var jobBefore = new JobRepository(fixture.Database).Get("rollback-trial");
         var assessmentBefore = new AssessmentRepository(fixture.Database).Get("rollback-assessment");
         var reportBefore = ReadReport(fixture.Database, "rollback-report");
-        var reviewMarkBefore = ReviewMarks.Read(fixture.Database, proposal.Id.Value)["entry-1"];
         Execute(fixture.Database, "CREATE TRIGGER FailFinalProposalDelete BEFORE DELETE ON Proposals " +
             "BEGIN SELECT RAISE(ABORT, 'injected final delete failure'); END;");
 
@@ -144,7 +139,6 @@ public sealed class ProposalDeleteTests : IDisposable
         Assert.Equal(JsonSerializer.Serialize(assessmentBefore), JsonSerializer.Serialize(
             new AssessmentRepository(fixture.Database).Get("rollback-assessment")));
         Assert.Equal(reportBefore, ReadReport(fixture.Database, "rollback-report"));
-        Assert.Equal(reviewMarkBefore, ReviewMarks.Read(fixture.Database, proposal.Id.Value)["entry-1"]);
     }
 
     private static void InsertReport(SIL.Motif.Host.Store.MotifDatabase database, string proposalId,
@@ -186,7 +180,6 @@ public sealed class ProposalDeleteTests : IDisposable
         fixture.RecordAssessment(proposal, "pinned-root", AssessmentKinds.Coverage);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["pinned-root"]);
         new ProposalRepository(fixture.Database).SetStatus(proposal.Id, "rejected", null);
-        SIL.Motif.Commands.Review.ReviewMarks.Put(fixture.Database, proposal.Id.Value, "entry", "content", "evidence");
         using (var connection = fixture.Database.OpenConnection())
         using (var pin = connection.CreateCommand())
         {
@@ -201,7 +194,6 @@ public sealed class ProposalDeleteTests : IDisposable
         Assert.NotNull(new ProposalRepository(fixture.Database).Get(proposal.Id));
         Assert.NotNull(new JobRepository(fixture.Database).Get("trial"));
         Assert.NotNull(new AssessmentRepository(fixture.Database).Get("pinned-root"));
-        Assert.Single(SIL.Motif.Commands.Review.ReviewMarks.Read(fixture.Database, proposal.Id.Value));
     }
 
     public void Dispose()

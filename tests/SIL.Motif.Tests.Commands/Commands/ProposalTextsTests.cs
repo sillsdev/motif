@@ -60,21 +60,6 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void TheRationaleIsNewUntilThePersonLooksAndNewAgainAfterARewrite()
-    {
-        var (path, id) = Finalized("newness");
-        Assert.True(Show(path, id).Rationale!.New);
-        Assert.True(Standing(path, id).RationaleNew);
-
-        Assert.True(ReviewMarks.Set(new ReviewMarkRequest(path, id, RationaleEntry, "", "", true)).Succeeded);
-        Assert.False(Show(path, id).Rationale!.New);
-        Assert.False(Standing(path, id).RationaleNew);
-
-        Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, "A different account.")).Succeeded);
-        Assert.True(Show(path, id).Rationale!.New);
-    }
-
-    [Fact]
     public void AReadyProposalsRationaleKeepsAMotifQueryBlockAsWrittenAndRefusesAPythonFence()
     {
         var (path, id) = Finalized("queries");
