@@ -471,7 +471,7 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
 
         // Only a successful replacement opens the barrier; this releases the parked Dry Run above.
         await Wait.Bound(lane.EnqueueAsync(ProjectWorkItem.Refresh(_ => Task.FromResult(context.Token)),
-            CancellationToken.None), "the successful refresh opened the barrier", TimeSpan.FromSeconds(5));
+            CancellationToken.None), "the successful refresh opened the barrier");
 
         await Wait.Bound(runTask, "the parked Dry Run finished");
 

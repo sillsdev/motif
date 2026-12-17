@@ -103,21 +103,26 @@ public sealed class ProjectRuntimeTests : IDisposable
     public async Task ExclusiveWorkWaitsAheadOfLaterSharedWork()
     {
         using var gate = new ProjectOperationGate();
-        using var first = await gate.AcquireOperationAsync(CancellationToken.None);
-        var order = new List<string>();
+        var first = gate.AcquireOperationAsync(CancellationToken.None);
+        var firstLease = await first;
         var exclusive = gate.AcquireExclusiveAsync(CancellationToken.None);
         var laterShared = gate.AcquireOperationAsync(CancellationToken.None);
-        _ = exclusive.ContinueWith(_ => { lock (order) order.Add("exclusive"); }, TaskContinuationOptions.ExecuteSynchronously);
-        _ = laterShared.ContinueWith(_ => { lock (order) order.Add("shared"); }, TaskContinuationOptions.ExecuteSynchronously);
-
-        Assert.False(exclusive.IsCompleted);
-        Assert.False(laterShared.IsCompleted);
-        first.Dispose();
-        using var exclusiveLease = await exclusive.WaitAsync(Patience);
-        Assert.False(laterShared.IsCompleted);
-        exclusiveLease.Dispose();
-        using var laterSharedLease = await laterShared.WaitAsync(Patience);
-        Assert.Equal(["exclusive", "shared"], order.ToArray());
+        try
+        {
+            Assert.False(exclusive.IsCompleted);
+            Assert.False(laterShared.IsCompleted);
+            firstLease.Dispose();
+            Assert.False(laterShared.IsCompleted);
+            using var exclusiveLease = await Wait.Bound(exclusive, "the exclusive waiter acquired the gate");
+            Assert.False(laterShared.IsCompleted);
+            exclusiveLease.Dispose();
+            using var laterSharedLease = await Wait.Bound(laterShared, "the later shared waiter acquired the gate");
+            Assert.NotNull(laterSharedLease);
+        }
+        finally
+        {
+            DisposeGranted(first, exclusive, laterShared);
+        }
     }
 
     [Fact]
@@ -165,14 +170,23 @@ public sealed class ProjectRuntimeTests : IDisposable
     public async Task TryAcquireOperationFailureDoesNotCorruptALaterBlockingAcquire()
     {
         using var gate = new ProjectOperationGate();
-        var exclusive = await gate.AcquireExclusiveAsync(CancellationToken.None);
-        Assert.False(gate.TryAcquireOperation(out _));
+        var exclusive = gate.AcquireExclusiveAsync(CancellationToken.None);
+        Task<IDisposable>? blockingShared = null;
+        try
+        {
+            var exclusiveLease = await exclusive;
+            Assert.False(gate.TryAcquireOperation(out _));
 
-        var blockingShared = gate.AcquireOperationAsync(CancellationToken.None);
-        Assert.False(blockingShared.IsCompleted);
-        exclusive.Dispose();
-        using var sharedLease = await blockingShared.WaitAsync(Patience);
-        Assert.NotNull(sharedLease);
+            blockingShared = gate.AcquireOperationAsync(CancellationToken.None);
+            Assert.False(blockingShared.IsCompleted);
+            exclusiveLease.Dispose();
+            using var sharedLease = await Wait.Bound(blockingShared, "the blocked shared waiter acquired the gate");
+            Assert.NotNull(sharedLease);
+        }
+        finally
+        {
+            DisposeGranted(exclusive, blockingShared);
+        }
     }
 
     [Fact]
@@ -181,7 +195,7 @@ public sealed class ProjectRuntimeTests : IDisposable
         var project = Project("C:/workspace/dispose-active.fwdata", "project");
         using var registry = Registry();
         var runtime = registry.GetOrOpen(project);
-        var lease = await runtime.AcquireOperationAsync(CancellationToken.None);
+        using var lease = await runtime.AcquireOperationAsync(CancellationToken.None);
         var disposing = Task.Run(runtime.Dispose);
 
         // Dispose stops admitting work first and then waits for the active lease.
@@ -393,6 +407,24 @@ public sealed class ProjectRuntimeTests : IDisposable
 
     private ProjectLocator Project(string path, string identity) =>
         new(Path.Combine(_root, Path.GetFileName(path)), identity);
+
+    // Releases granted leases, including promoted ones, so gate.Dispose cannot hang when an assertion fails.
+    private static void DisposeGranted(params Task<IDisposable>?[] leases)
+    {
+        var done = new bool[leases.Length];
+        bool released;
+        do
+        {
+            released = false;
+            for (var i = 0; i < leases.Length; i++)
+            {
+                if (done[i] || leases[i] is not { IsCompletedSuccessfully: true } completed) continue;
+                completed.Result.Dispose();
+                done[i] = true;
+                released = true;
+            }
+        } while (released);
+    }
 
     public void Dispose() => Directory.Delete(_root, true);
 }

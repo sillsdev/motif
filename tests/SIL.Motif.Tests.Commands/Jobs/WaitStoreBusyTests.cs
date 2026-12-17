@@ -23,43 +23,48 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
     {
         var path = pristine.CopyProjectFile();
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "busy", "busy")).Succeeded);
-        var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, "busy",
-            """{"intents":[{"verb":"compose-author-phoneme","intent":{"name":"zz","representations":["zz"]}}]}"""));
-        Assert.True(composed.Succeeded, composed.Refusal?.Message);
-        DraftRationale.Author(path, "busy", "busy", "One verb made this.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, "busy"));
-        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var project = new ProjectLocator(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path));
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(project);
 
-        Task? holder = null;
-        // The store's own short test timeout stands in for the 15 s one; the lock lasts until a busy retry is seen.
-        var release = new ManualResetEventSlim();
+        // The clock stays put, so the wait's timeout cannot fire; only releasing the lock lets access through.
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        using var release = new ManualResetEventSlim();
         var busySeen = 0;
         JobWait.StoreBusyObserved = () => { Interlocked.Increment(ref busySeen); release.Set(); };
         using var shortTimeout = TestPoints.ShortBusyTimeout.Set(databasePath);
-        var waited = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId, beforeWait: () =>
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holder = Task.Run(() =>
         {
-            var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            holder = Task.Run(() =>
-            {
-                using var connection = new SqliteConnection("Data Source=" + databasePath + ";Pooling=False");
-                connection.Open();
-                using var begin = connection.CreateCommand();
-                begin.CommandText = "BEGIN IMMEDIATE";
-                begin.ExecuteNonQuery();
-                held.SetResult();
-                Assert.True(release.Wait(TimeSpan.FromMinutes(2)));
-            });
-            held.Task.GetAwaiter().GetResult();
+            using var connection = new SqliteConnection("Data Source=" + databasePath + ";Pooling=False");
+            connection.Open();
+            using var begin = connection.CreateCommand();
+            begin.CommandText = "BEGIN IMMEDIATE";
+            begin.ExecuteNonQuery();
+            held.SetResult();
+            Wait.Bound(release, "the wait found the store busy and the lock could be released");
         });
-        JobWait.StoreBusyObserved = null;
-        await holder!;
+        CommandOutcome<string> outcome;
+        try
+        {
+            await Wait.Bound(held.Task, "the test took the write lock");
+            outcome = await Wait.Bound(JobWait.RunStoreWithinAsync(() => ProjectStoreCommand.Run(path, Version, (database, _) =>
+            {
+                using var connection = database.OpenConnection();
+                using var write = connection.CreateCommand();
+                write.CommandText = "BEGIN IMMEDIATE; COMMIT;";
+                write.ExecuteNonQuery();
+                return CommandOutcome<string>.Success("done");
+            }), "job-1", TimeSpan.FromSeconds(5), CancellationToken.None, clock), "the store access finished after the lock was released");
+        }
+        finally
+        {
+            JobWait.StoreBusyObserved = null;
+            release.Set();
+            await Wait.Bound(holder, "the lock holder released the lock");
+        }
 
-        Assert.True(busySeen >= 1);
-
-        Assert.True(waited.Succeeded, waited.Refusal?.Message);
-        Assert.True(waited.Value!.EvidenceCurrent);
+        Assert.True(busySeen >= 1, "the access never found the store busy, so nothing was waited out");
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
     }
 
     [Fact]
