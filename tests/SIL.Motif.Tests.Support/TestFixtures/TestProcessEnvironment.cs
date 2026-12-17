@@ -4,9 +4,8 @@ namespace SIL.Motif.Tests.TestFixtures;
 
 /// <summary>
 /// Sets one environment variable for the whole process until disposed, for a test of what a child process or the process
-/// environment itself carries. It refuses a Motif setting, which a test sets for its own flow with
-/// <see cref="MotifSettings.Push"/>, so a test that uses this one cannot leak a Motif setting into a parallel test.
-/// Pick a name no other test or product code reads (a unique suffix is enough).
+/// environment itself carries. A Motif setting throws here, so a test cannot leak one into a parallel test through it.
+/// Pick a name no other test or product code reads.
 /// </summary>
 public static class TestProcessEnvironment
 {
