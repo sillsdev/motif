@@ -1,5 +1,6 @@
 using SIL.Motif.Generator;
 using SIL.Motif.Generator.Emit;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -16,7 +17,7 @@ public class Slice3CatalogWriterTests
     public void WriteAll_RealModel_WritesOneHundredFortyTwoFiles_EachContainingItsOwnKindStrings()
     {
         var model = MotifModelLoader.Load();
-        var tempRoot = Path.Combine(Path.GetTempPath(), "motif-emit-slice3-tests", Guid.NewGuid().ToString("N"));
+        var tempRoot = MachineScope.Scratch("motif-emit-slice3-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempRoot);
 
         try
@@ -80,7 +81,7 @@ public class Slice3CatalogWriterTests
     public void WriteAll_RunTwiceAgainstTheSameModel_IsIdempotent()
     {
         var model = MotifModelLoader.Load();
-        var tempRoot = Path.Combine(Path.GetTempPath(), "motif-emit-slice3-tests", Guid.NewGuid().ToString("N"));
+        var tempRoot = MachineScope.Scratch("motif-emit-slice3-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempRoot);
 
         try

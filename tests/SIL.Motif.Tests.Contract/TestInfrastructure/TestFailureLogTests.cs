@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -5,7 +6,7 @@ namespace SIL.Motif.Tests.TestInfrastructure;
 
 public sealed class TestFailureLogTests : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "motif-failure-log-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = MachineScope.UniqueScratch("motif-failure-log-");
 
     public void Dispose()
     {

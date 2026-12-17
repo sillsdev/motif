@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -8,7 +9,7 @@ public sealed class FakeParserCopyTests
     [Fact]
     public void CopyingAgainIntoOneDirectoryLeavesARunningCopyAlone()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "motif-fake-copy-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-fake-copy-");
         try
         {
             var executable = FakeParser.Copy(directory);

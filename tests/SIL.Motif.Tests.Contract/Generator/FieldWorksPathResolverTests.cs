@@ -1,5 +1,6 @@
 using SIL.Motif.Generator;
 using SIL.Motif.Generator.Descriptions.Harvest;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -14,7 +15,7 @@ public class FieldWorksPathResolverTests
     [Fact]
     public void ResolveContextHelpPath_UsesExplicitOverride_WhenTheFileExists()
     {
-        var fakeCheckoutRoot = Path.Combine(Path.GetTempPath(), "motif-tests", Guid.NewGuid().ToString("N"), "fieldworks-checkout");
+        var fakeCheckoutRoot = MachineScope.Scratch("motif-tests", Guid.NewGuid().ToString("N"), "fieldworks-checkout");
         var configDir = Path.Combine(fakeCheckoutRoot, "DistFiles", "Language Explorer", "Configuration");
         Directory.CreateDirectory(configDir);
         File.WriteAllText(Path.Combine(configDir, "ContextHelp.xml"), "<strings/>");
@@ -36,7 +37,7 @@ public class FieldWorksPathResolverTests
     [Fact]
     public void ResolveContextHelpPath_ThrowsNamingTheEnvironmentVariable_WhenNothingIsFound()
     {
-        var emptyRoot = Path.Combine(Path.GetTempPath(), "motif-tests", Guid.NewGuid().ToString("N"), "not-a-fieldworks-checkout");
+        var emptyRoot = MachineScope.Scratch("motif-tests", Guid.NewGuid().ToString("N"), "not-a-fieldworks-checkout");
         Directory.CreateDirectory(emptyRoot);
 
         try
@@ -62,7 +63,7 @@ public class FieldWorksPathResolverTests
     [Fact]
     public void ResolveContextHelpPath_WalksUpToASiblingCheckout_WhenNoOverrideIsGiven()
     {
-        var reposRoot = Path.Combine(Path.GetTempPath(), "motif-tests", Guid.NewGuid().ToString("N"));
+        var reposRoot = MachineScope.Scratch("motif-tests", Guid.NewGuid().ToString("N"));
         var motifBinDir = Path.Combine(reposRoot, "motif", "bin", "Debug", "net10.0");
         var configDir = Path.Combine(reposRoot, "FieldWorks", "DistFiles", "Language Explorer", "Configuration");
         Directory.CreateDirectory(motifBinDir);

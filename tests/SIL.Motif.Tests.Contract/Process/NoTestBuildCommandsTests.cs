@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -93,7 +94,7 @@ public sealed class NoTestBuildCommandsTests
     [Fact]
     public void MissingPreparedArtifactGuidanceNamesPreparationStep()
     {
-        var missingPath = Path.Combine(Path.GetTempPath(), "motif-missing-prepared-" + Guid.NewGuid().ToString("N"));
+        var missingPath = MachineScope.UniqueScratch("motif-missing-prepared-");
         var directoryFailure = Assert.Throws<DirectoryNotFoundException>(() =>
             BuildOutput.RequirePreparedDirectory(missingPath, "Test directory"));
         var fileFailure = Assert.Throws<FileNotFoundException>(() =>

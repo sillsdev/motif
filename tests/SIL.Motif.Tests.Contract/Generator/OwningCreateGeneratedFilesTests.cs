@@ -1,5 +1,6 @@
 using SIL.Motif.Generator;
 using SIL.Motif.Generator.Emit;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -31,7 +32,7 @@ public sealed class OwningCreateGeneratedFilesTests
     [Fact]
     public void WriteAll_EmitsDisabledRegularRuleCreationAndClosedDirectionOperations()
     {
-        var temporary = Path.Combine(Path.GetTempPath(), "motif-rewrite-rule-emission-" + Guid.NewGuid().ToString("N"));
+        var temporary = MachineScope.UniqueScratch("motif-rewrite-rule-emission-");
         try
         {
             var written = OwningCreateCatalogWriter.WriteAll(MotifModelLoader.Load(), temporary);
@@ -68,7 +69,7 @@ public sealed class OwningCreateGeneratedFilesTests
     [Fact]
     public void WriteAll_EmitsTypedRewriteContextCreationOperations()
     {
-        var temporary = Path.Combine(Path.GetTempPath(), "motif-rewrite-context-emission-" + Guid.NewGuid().ToString("N"));
+        var temporary = MachineScope.UniqueScratch("motif-rewrite-context-emission-");
         try
         {
             var written = OwningCreateCatalogWriter.WriteAll(MotifModelLoader.Load(), temporary);
@@ -115,7 +116,7 @@ public sealed class OwningCreateGeneratedFilesTests
     [Fact]
     public void WriteAll_EmitsCategoryOwnedAffixSlotCreationAndNameSurface()
     {
-        var temporary = Path.Combine(Path.GetTempPath(), "motif-affix-slot-emission-" + Guid.NewGuid().ToString("N"));
+        var temporary = MachineScope.UniqueScratch("motif-affix-slot-emission-");
         try
         {
             var written = OwningCreateCatalogWriter.WriteAll(MotifModelLoader.Load(), temporary);
@@ -150,7 +151,7 @@ public sealed class OwningCreateGeneratedFilesTests
     [Fact]
     public void WriteAll_EmitsCategoryOwnedAffixTemplateCreationAndNameSurface()
     {
-        var temporary = Path.Combine(Path.GetTempPath(), "motif-affix-template-emission-" + Guid.NewGuid().ToString("N"));
+        var temporary = MachineScope.UniqueScratch("motif-affix-template-emission-");
         try
         {
             var written = OwningCreateCatalogWriter.WriteAll(MotifModelLoader.Load(), temporary);
@@ -186,7 +187,7 @@ public sealed class OwningCreateGeneratedFilesTests
     [Fact]
     public void WriteAll_EmitsMoveOnlyOperationForAlternateForms()
     {
-        var temporary = Path.Combine(Path.GetTempPath(), "motif-allomorph-order-emission-" + Guid.NewGuid().ToString("N"));
+        var temporary = MachineScope.UniqueScratch("motif-allomorph-order-emission-");
         try
         {
             var written = OwningCreateCatalogWriter.WriteAll(MotifModelLoader.Load(), temporary);
@@ -205,7 +206,7 @@ public sealed class OwningCreateGeneratedFilesTests
     [Fact]
     public void WriteAllEmitsClosedInflectionFeaturesClassesAndStemNames()
     {
-        var temporary = Path.Combine(Path.GetTempPath(), "motif-inflection-emission-" + Guid.NewGuid().ToString("N"));
+        var temporary = MachineScope.UniqueScratch("motif-inflection-emission-");
         try
         {
             var written = OwningCreateCatalogWriter.WriteAll(MotifModelLoader.Load(), temporary);
@@ -228,7 +229,7 @@ public sealed class OwningCreateGeneratedFilesTests
     public void EveryOwningCreateFileMatchesTheCheckedManifestAndGenerator()
     {
         var root = RepoPaths.FindRepoRoot();
-        var temporary = Path.Combine(Path.GetTempPath(), "motif-owning-drift-" + Guid.NewGuid().ToString("N"));
+        var temporary = MachineScope.UniqueScratch("motif-owning-drift-");
         try
         {
             var written = OwningCreateCatalogWriter.WriteAll(MotifModelLoader.Load(), temporary);

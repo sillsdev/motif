@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Config;
 using Xunit;
 
@@ -45,13 +46,13 @@ public sealed class ReviewWordSetConfigurationTests
     public void RelativePathsResolveBesideProject()
     {
         var set = new ReviewWordSetConfiguration("sample", "Sample", "reference", null, "review/words.jsonl");
-        var configurationPath = Path.Combine(Path.GetTempPath(), "project", "project.motif.toml");
-        Assert.Equal(Path.Combine(Path.GetTempPath(), "project", "review", "words.jsonl"), set.ResolveManifestPath(configurationPath));
+        var configurationPath = MachineScope.Scratch("project", "project.motif.toml");
+        Assert.Equal(MachineScope.Scratch("project", "review", "words.jsonl"), set.ResolveManifestPath(configurationPath));
     }
     [Fact]
     public void DuplicateCaseIdsAndNonpositiveWeightsAreRejected()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".jsonl");
+        var path = MachineScope.UniqueScratch("", ".jsonl");
         const string header = "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}\n";
         const string row = "{\"caseId\":\"case\",\"word\":\"abc\",\"writingSystemId\":\"en\",\"source\":{\"citation\":\"source\"},\"expectationRefs\":[],\"occurrenceId\":\"occ\",\"textId\":\"text\",\"position\":0,\"weight\":1}";
         try
@@ -67,7 +68,7 @@ public sealed class ReviewWordSetConfigurationTests
     [Fact]
     public void ManifestRetainsSourceAndExactCaseIdentity()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".jsonl");
+        var path = MachineScope.UniqueScratch("", ".jsonl");
         const string text = "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}\n" +
             "{\"caseId\":\"first\",\"word\":\"abc\",\"writingSystemId\":\"en\",\"source\":{\"citation\":\"source\"},\"expectationRefs\":[]}\n";
         try
@@ -89,7 +90,7 @@ public sealed class ReviewWordSetConfigurationTests
     [Fact]
     public void ChangedBytesDuringCaptureAreRejected()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".jsonl");
+        var path = MachineScope.UniqueScratch("", ".jsonl");
         try
         {
             File.WriteAllText(path, "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}\n");
@@ -105,7 +106,7 @@ public sealed class ReviewWordSetConfigurationTests
     [InlineData("paradigm-cells", "\"cellId\":\"cell\",\"lexemeId\":\"lexeme\",\"variantId\":\"variant\",\"features\":[{\"featureId\":\"feature\",\"valueId\":\"value\"}]")]
     public void RoleSpecificLedgersAreTyped(string role, string ledger)
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".jsonl");
+        var path = MachineScope.UniqueScratch("", ".jsonl");
         try
         {
             File.WriteAllText(path, "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}\n" +
@@ -129,7 +130,7 @@ public sealed class ReviewWordSetConfigurationTests
     [Fact]
     public void ExpectationReferencesAreNonblankUniqueIdentifiers()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".jsonl");
+        var path = MachineScope.UniqueScratch("", ".jsonl");
         const string prefix = "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}\n" +
             "{\"caseId\":\"case\",\"word\":\"abc\",\"writingSystemId\":\"en\",\"source\":{\"citation\":\"source\"},\"expectationRefs\":";
         try

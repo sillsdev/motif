@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Generator;
 using SIL.Motif.Generator.Descriptions.Harvest;
@@ -11,7 +12,7 @@ public sealed class CompiledHelpExtractorTests
     public void DecompileExplainsTheWindowsOnlyToolBeforeCheckingForAFile()
     {
         var exception = Assert.Throws<GeneratorException>(() =>
-            CompiledHelpExtractor.Decompile("missing.chm", Path.Combine(Path.GetTempPath(), "motif-help")));
+            CompiledHelpExtractor.Decompile("missing.chm", MachineScope.Scratch("motif-help")));
 
         Assert.Contains("Windows-only", exception.Message, StringComparison.Ordinal);
         Assert.Contains("extract the help file elsewhere", exception.Message, StringComparison.Ordinal);

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Generator;
 using SIL.Motif.Generator.Emit;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Contract;
@@ -66,7 +67,7 @@ public sealed class AffixProcessContractTests
     [Fact]
     public void GeneratorEmitsOnlyTheEditorsInputAndOutputFactories()
     {
-        var temporary = Path.Combine(Path.GetTempPath(), "motif-affix-emission-" + Guid.NewGuid().ToString("N"));
+        var temporary = MachineScope.UniqueScratch("motif-affix-emission-");
         try
         {
             var written = OwningCreateCatalogWriter.WriteAll(MotifModelLoader.Load(), temporary);

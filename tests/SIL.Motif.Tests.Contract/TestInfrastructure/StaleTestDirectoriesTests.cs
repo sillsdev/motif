@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -9,7 +10,7 @@ public sealed class StaleTestDirectoriesTests
     public void TemporaryRootSweepIncludesStoredSelectionDatabasesAndKeepsLiveAndNeighboringProjects()
     {
         var fixtureRootName = StoredSelectionFixture.TemporaryRootFolder;
-        var temporaryRoot = Path.Combine(Path.GetTempPath(), "motif-stale-fixture-root-" + Guid.NewGuid().ToString("N"));
+        var temporaryRoot = MachineScope.UniqueScratch("motif-stale-fixture-root-");
         var fixtureRoot = Path.Combine(temporaryRoot, fixtureRootName);
         var stale = Directory.CreateDirectory(Path.Combine(fixtureRoot, Guid.NewGuid().ToString("N"))).FullName;
         var live = Directory.CreateDirectory(Path.Combine(fixtureRoot, Guid.NewGuid().ToString("N"))).FullName;
@@ -40,7 +41,7 @@ public sealed class StaleTestDirectoriesTests
     [Fact]
     public void SweepDeletesOnlyDirectoriesOlderThanTheCutoff()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-stale-sweep-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-stale-sweep-");
         var stale = Directory.CreateDirectory(Path.Combine(root, "stale")).FullName;
         var live = Directory.CreateDirectory(Path.Combine(root, "live")).FullName;
         File.WriteAllText(Path.Combine(stale, "left.txt"), "left behind");
@@ -62,5 +63,5 @@ public sealed class StaleTestDirectoriesTests
     [Fact]
     public void SweepingARootThatDoesNotExistDeletesNothing() =>
         Assert.Equal(0, StaleTestDirectories.Sweep(
-            Path.Combine(Path.GetTempPath(), "motif-absent-" + Guid.NewGuid().ToString("N")), DateTime.UtcNow));
+            MachineScope.UniqueScratch("motif-absent-"), DateTime.UtcNow));
 }

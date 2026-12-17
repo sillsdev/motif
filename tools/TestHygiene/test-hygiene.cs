@@ -118,7 +118,7 @@ internal static class TestHygiene
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Store/|src/SIL.Motif.Host/LcmUtils/|src/SIL.Motif.Worker.Runtime/Jobs/|src/SIL.Motif.Worker.Runtime/Scheduling/";
 
     private const string TempPathScope =
-        "src/|tests/SIL.Motif.Tests.Scripture/|tests/SIL.Motif.Tests.RecordStore/|tests/SIL.Motif.Tests.Mcp/|tests/SIL.Motif.Tests.ListCrdt/|tests/SIL.Motif.Tests.ListCrdt.Loro/|tests/Shared/|tests/FaultHost/|tests/InvocationWriter/|tests/LockHolder/";
+        "src/|tests/SIL.Motif.Tests.Contract/|tests/SIL.Motif.Tests.Scripture/|tests/SIL.Motif.Tests.RecordStore/|tests/SIL.Motif.Tests.Mcp/|tests/SIL.Motif.Tests.ListCrdt/|tests/SIL.Motif.Tests.ListCrdt.Loro/|tests/Shared/|tests/FaultHost/|tests/InvocationWriter/|tests/LockHolder/";
 
     private const string SetEverywhereToken = ".SetEverywhere(";
 
@@ -385,6 +385,8 @@ internal static class TestHygiene
             "the module's own temp root, which every other temp path is built from"),
         new("src/SIL.Motif.Generator/Program.cs", "Path.GetTempPath()",
             "the generator is a build-time tool below Host, so it cannot reach MachineScope"),
+        new("tests/SIL.Motif.Tests.Contract/TestInfrastructure/TestTempDirectoryTests.cs", "Path.TrimEndingDirectorySeparator(Path.GetTempPath())",
+            "verifies TestTempDirectory redirected the process's own Path.GetTempPath() to RunRoot"),
         new("src/SIL.Motif.Host/PanGloss/WorkerMutexOwner.cs", "new Mutex(false, name)",
             "the Windows owner of a MachineScope lock name, where a named mutex is the machine-wide lock"),
         new("tests/SIL.Motif.Tests.Mcp/McpRoundTripTests.cs", "Command = BuildOutput.Cli,",

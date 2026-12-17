@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -25,7 +26,7 @@ public sealed class ToolProcessTests
     [Fact]
     public void GitActsOnItsOwnWorkingDirectoryNotOnARepositoryNamedByTheInheritedEnvironment()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-toolprocess-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-toolprocess-");
         var decoy = Path.Combine(root, "decoy");
         var own = Path.Combine(root, "own");
         Directory.CreateDirectory(decoy);
@@ -55,7 +56,7 @@ public sealed class ToolProcessTests
     [Fact]
     public void AnEnvironmentTheCallerPassesToRunIsAppliedAfterTheGitScrub()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-toolprocess-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-toolprocess-");
         Directory.CreateDirectory(root);
         try
         {
@@ -79,7 +80,7 @@ public sealed class ToolProcessTests
         var start = new ProcessStartInfo("pwsh");
         foreach (var argument in new[] { "-NoProfile", "-Command", "Get-ChildItem Env: | Where-Object Name -like 'GIT_*' | ForEach-Object Name" })
             start.ArgumentList.Add(argument);
-        foreach (var name in names) start.Environment[name] = Path.GetTempPath();
+        foreach (var name in names) start.Environment[name] = MachineScope.TempRoot;
 
         var result = ToolProcess.Run(start);
 

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Spikes.LabelHarvest;
 using Xunit;
 
@@ -21,7 +22,7 @@ public class PartIdFieldResolverTests
               </bin>
             </PartInventory>
             """;
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var dir = MachineScope.UniqueScratch("");
         Directory.CreateDirectory(dir);
         try
         {
@@ -50,7 +51,7 @@ public class PartIdFieldResolverTests
               </bin>
             </PartInventory>
             """;
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var dir = MachineScope.UniqueScratch("");
         Directory.CreateDirectory(dir);
         try
         {
