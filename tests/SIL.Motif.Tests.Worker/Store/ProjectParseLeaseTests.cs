@@ -99,27 +99,21 @@ public sealed class ProjectParseLeaseTests : IDisposable
     {
         using var database = Open();
         var lockPath = SIL.Motif.Host.PanGloss.UnixFileLock.GetLockPath(MachineScope.LockName(LockKind.ParseLease, database.OpenConnection().DataSource), true);
+        var readyFile = lockPath + ".ready";
         var start = new ProcessStartInfo("bash")
         {
             RedirectStandardOutput = true,
         };
         start.ArgumentList.Add("-c");
-        start.ArgumentList.Add("exec 9>\"$0\"; flock -n 9 || exit 3; echo held; exec sleep 600");
+        start.ArgumentList.Add("exec 9>\"$0\"; flock -n 9 || exit 3; : > \"$1\"; exec sleep 600");
         start.ArgumentList.Add(lockPath);
-        using var holder = Process.Start(start)!;
-        try
-        {
-            Assert.Equal("held", holder.StandardOutput.ReadLine());
-            Assert.Null(ProjectParseLease.TryAcquire(database));
-            holder.Kill();
-            holder.WaitForExit();
-            using var recovered = ProjectParseLease.TryAcquire(database);
-            Assert.NotNull(recovered);
-        }
-        finally
-        {
-            if (!holder.HasExited) holder.Kill();
-        }
+        start.ArgumentList.Add(readyFile);
+        using var holder = TestChildren.Start(start);
+        Assert.True(Wait.For(() => File.Exists(readyFile), Wait.Scaled(TimeSpan.FromSeconds(30))), "The holder never took the lease lock.");
+        Assert.Null(ProjectParseLease.TryAcquire(database));
+        holder.Stop();
+        using var recovered = ProjectParseLease.TryAcquire(database);
+        Assert.NotNull(recovered);
     }
 
     [Fact]

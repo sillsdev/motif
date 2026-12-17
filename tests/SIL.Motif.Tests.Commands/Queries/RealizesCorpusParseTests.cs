@@ -704,7 +704,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
         Assert.Equal(IndexedStatus.Failed, failed.Index.Words["itkas"].Status);
         Assert.False(File.Exists(path + ".retried"));
 
-        using var holderProcess = System.Diagnostics.Process.Start(HostPlatform.IsWindows ? "ping" : "sleep", HostPlatform.IsWindows ? "-n 60 127.0.0.1" : "60")!;
+        using var holderProcess = StartHolder();
         try
         {
             using var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -714,7 +714,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
             Assert.Equal(IndexedStatus.Failed, busy.Index.Words["itkas"].Status);
             Assert.Equal(2, scripted.Builds);
         }
-        finally { holderProcess.Kill(); holderProcess.WaitForExit(); }
+        finally { holderProcess.Stop(); }
     }
 
     [Fact]
@@ -800,10 +800,13 @@ public sealed class RealizesCorpusParseTests : IDisposable
 
     private static int DeadPid()
     {
-        using var finished = System.Diagnostics.Process.Start(HostPlatform.IsWindows ? "cmd" : "sh", HostPlatform.IsWindows ? "/c exit 0" : "-c true")!;
-        finished.WaitForExit();
+        using var finished = TestChildren.Start(new ProcessStartInfo(HostPlatform.IsWindows ? "cmd" : "sh", HostPlatform.IsWindows ? "/c exit 0" : "-c true") { UseShellExecute = false });
+        finished.Exited.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(30))).GetAwaiter().GetResult();
         return finished.Id;
     }
+
+    private static TestChild StartHolder() =>
+        TestChildren.Start(new ProcessStartInfo(HostPlatform.IsWindows ? "ping" : "sleep", HostPlatform.IsWindows ? "-n 60 127.0.0.1" : "60") { UseShellExecute = false });
 
     [Fact]
     public void AWaiterIsToldWhoHoldsTheBuildHowFarItIsAndWhereItStands()
@@ -813,7 +816,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
         var index = new RecordedIndex();
         string[] words = ["tikas", "itkas"];
         var path = Path.Combine(cache, KeyOf(Grammar, words, index));
-        using var holderProcess = System.Diagnostics.Process.Start(HostPlatform.IsWindows ? "ping" : "sleep", HostPlatform.IsWindows ? "-n 60 127.0.0.1" : "60")!;
+        using var holderProcess = StartHolder();
         try
         {
             using var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -843,7 +846,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
             });
             Assert.Equal(0, index.Builds);
         }
-        finally { holderProcess.Kill(); holderProcess.WaitForExit(); }
+        finally { holderProcess.Stop(); }
     }
 
     [Fact]
@@ -854,7 +857,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
         var index = new RecordedIndex();
         string[] words = ["tikas", "itkas"];
         var path = Path.Combine(cache, KeyOf(Grammar, words, index));
-        using var holderProcess = System.Diagnostics.Process.Start(HostPlatform.IsWindows ? "ping" : "sleep", HostPlatform.IsWindows ? "-n 60 127.0.0.1" : "60")!;
+        using var holderProcess = StartHolder();
         try
         {
             using var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -875,7 +878,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
             Assert.Contains("--no-wait", refusal.Message);
             Assert.Equal(0, index.Builds);
         }
-        finally { holderProcess.Kill(); holderProcess.WaitForExit(); }
+        finally { holderProcess.Stop(); }
     }
 
     [Fact]

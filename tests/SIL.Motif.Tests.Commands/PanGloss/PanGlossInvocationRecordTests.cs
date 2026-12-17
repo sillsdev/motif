@@ -200,17 +200,17 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
             start.ArgumentList.Add(directory);
             start.ArgumentList.Add("p" + index);
             start.ArgumentList.Add("20");
-            return System.Diagnostics.Process.Start(start)!;
+            return TestChildren.Start(start);
         }).ToList();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        foreach (var child in children)
+        try
         {
-            using (child)
+            foreach (var child in children)
             {
-                await child.WaitForExitAsync(timeout.Token);
-                Assert.True(child.ExitCode == 0, await child.StandardError.ReadToEndAsync());
+                await Wait.Bound(child.Exited, "an invocation writer to exit", Wait.Scaled(TimeSpan.FromMinutes(2)));
+                Assert.True(child.ExitCode == 0, await child.Error);
             }
         }
+        finally { foreach (var child in children) child.Dispose(); }
         var labels = new List<string>();
         for (var offset = 0; ; )
         {

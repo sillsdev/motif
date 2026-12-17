@@ -34,17 +34,12 @@ public sealed class CrashDialogsTests
             CreateNoWindow = true,
         };
         start.Environment.Remove("ICU_DATA");
-        using var child = Process.Start(start)!;
-        var standardErrorTask = child.StandardError.ReadToEndAsync();
+        // A child still open at the deadline is killed and reported as a TimeoutException: a dialog was holding it.
+        var run = await TestChildren.RunAsync(start, Wait.Scaled(TimeSpan.FromSeconds(30)));
 
-        var exited = child.WaitForExit(30_000);
-        if (!exited) child.Kill(entireProcessTree: true);
-
-        Assert.True(exited, "The crashed child never exited: a crash dialog was holding it open.");
         var expectedCrashCode = HostPlatform.IsWindows ? unchecked((int)0xE0434352) : 134;
-        var standardError = await standardErrorTask;
-        Assert.True(child.ExitCode == expectedCrashCode,
-            $"Expected exit code {expectedCrashCode}; got {child.ExitCode}.{Environment.NewLine}{standardError}");
+        Assert.True(run.ExitCode == expectedCrashCode,
+            $"Expected exit code {expectedCrashCode}; got {run.ExitCode}.{Environment.NewLine}{run.Error}");
     }
 }
 

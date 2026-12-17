@@ -254,15 +254,12 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
 
     private static string RunLsof(string arguments)
     {
-        using var lsof = Process.Start(new ProcessStartInfo("lsof", arguments)
+        return ToolProcess.Run(new ProcessStartInfo("lsof", arguments)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
-        })!;
-        var output = lsof.StandardOutput.ReadToEnd();
-        lsof.WaitForExit();
-        return output;
+        }).Output;
     }
 
     private static class FdLock

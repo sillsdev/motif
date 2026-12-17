@@ -16,7 +16,7 @@ public sealed class RunnerMachineDatabaseLossTests : IDisposable
 {
     private readonly string _root =
         Path.Combine(Path.GetTempPath(), "motif-runner-db-loss-" + Guid.NewGuid().ToString("N"));
-    private Process? _runner;
+    private TestChild? _runner;
 
     [Fact]
     public async Task ARunnerWhoseRootIsDeletedReportsItAndExitsWithTheEscapedFailureCode()
@@ -33,19 +33,18 @@ public sealed class RunnerMachineDatabaseLossTests : IDisposable
         start.ArgumentList.Add("120000");
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[RunnerOptions.NamespaceVariable] = "motif-db-loss-" + Guid.NewGuid().ToString("N");
-        _runner = Process.Start(start)!;
-        var error = _runner.StandardError.ReadToEndAsync();
-        Assert.False(string.IsNullOrWhiteSpace(_runner.StandardOutput.ReadLine()), "The runner never started.");
-        // The name is printed before the database opens; deleting any earlier would let the runner recreate it.
+        _runner = TestChildren.Start(start);
+        // Deleting before the database opens would let the runner recreate it.
         var database = Path.Combine(_root, "motif.db");
         Assert.True(Wait.For(() => File.Exists(database), TimeSpan.FromSeconds(20)),
             "The runner never opened its machine database.");
 
         DeleteWithRetry(_root);
 
-        Assert.True(_runner.WaitForExit(30_000), "The runner kept running after its machine database was deleted.");
+        await Wait.Bound(_runner.Exited, "the runner to exit after its machine database was deleted", Wait.Scaled(TimeSpan.FromSeconds(30)));
+        Assert.False(string.IsNullOrWhiteSpace(await _runner.Output), "The runner never started.");
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.StoreInconsistent), _runner.ExitCode);
-        Assert.Contains("machine database", await error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("machine database", await _runner.Error, StringComparison.OrdinalIgnoreCase);
     }
 
     // The runner holds its files only while a sweep touches them, so a deletion succeeds between sweeps.
@@ -66,8 +65,6 @@ public sealed class RunnerMachineDatabaseLossTests : IDisposable
 
     public void Dispose()
     {
-        try { if (_runner is { HasExited: false }) _runner.Kill(entireProcessTree: true); }
-        catch (InvalidOperationException) { }
         _runner?.Dispose();
         try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
