@@ -11,6 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
 
+// The gate decides during the call, with no clock, so a not-completed check on an acquire is its answer.
 public sealed class ProjectRuntimeTests : IDisposable
 {
     // These waits are for the thread pool to hand out a thread, not for anything under test; be patient.
@@ -102,17 +103,26 @@ public sealed class ProjectRuntimeTests : IDisposable
     public async Task ExclusiveWorkWaitsAheadOfLaterSharedWork()
     {
         using var gate = new ProjectOperationGate();
-        using var first = await gate.AcquireOperationAsync(CancellationToken.None);
+        var first = gate.AcquireOperationAsync(CancellationToken.None);
+        var firstLease = await first;
         var exclusive = gate.AcquireExclusiveAsync(CancellationToken.None);
         var laterShared = gate.AcquireOperationAsync(CancellationToken.None);
-
-        Assert.False(exclusive.IsCompleted);
-        Assert.False(laterShared.IsCompleted);
-        first.Dispose();
-        using var exclusiveLease = await exclusive.WaitAsync(Patience);
-        Assert.False(laterShared.IsCompleted);
-        exclusiveLease.Dispose();
-        using var laterSharedLease = await laterShared.WaitAsync(Patience);
+        try
+        {
+            Assert.False(exclusive.IsCompleted);
+            Assert.False(laterShared.IsCompleted);
+            firstLease.Dispose();
+            Assert.False(laterShared.IsCompleted);
+            using var exclusiveLease = await Wait.Bound(exclusive, "the exclusive waiter acquired the gate");
+            Assert.False(laterShared.IsCompleted);
+            exclusiveLease.Dispose();
+            using var laterSharedLease = await Wait.Bound(laterShared, "the later shared waiter acquired the gate");
+            Assert.NotNull(laterSharedLease);
+        }
+        finally
+        {
+            DisposeGranted(first, exclusive, laterShared);
+        }
     }
 
     [Fact]
@@ -160,13 +170,23 @@ public sealed class ProjectRuntimeTests : IDisposable
     public async Task TryAcquireOperationFailureDoesNotCorruptALaterBlockingAcquire()
     {
         using var gate = new ProjectOperationGate();
-        var exclusive = await gate.AcquireExclusiveAsync(CancellationToken.None);
-        Assert.False(gate.TryAcquireOperation(out _));
+        var exclusive = gate.AcquireExclusiveAsync(CancellationToken.None);
+        Task<IDisposable>? blockingShared = null;
+        try
+        {
+            var exclusiveLease = await exclusive;
+            Assert.False(gate.TryAcquireOperation(out _));
 
-        var blockingShared = gate.AcquireOperationAsync(CancellationToken.None);
-        Assert.False(blockingShared.IsCompleted);
-        exclusive.Dispose();
-        using var sharedLease = await blockingShared.WaitAsync(Patience);
+            blockingShared = gate.AcquireOperationAsync(CancellationToken.None);
+            Assert.False(blockingShared.IsCompleted);
+            exclusiveLease.Dispose();
+            using var sharedLease = await Wait.Bound(blockingShared, "the blocked shared waiter acquired the gate");
+            Assert.NotNull(sharedLease);
+        }
+        finally
+        {
+            DisposeGranted(exclusive, blockingShared);
+        }
     }
 
     [Fact]
@@ -175,12 +195,21 @@ public sealed class ProjectRuntimeTests : IDisposable
         var project = Project("C:/workspace/dispose-active.fwdata", "project");
         using var registry = Registry();
         var runtime = registry.GetOrOpen(project);
-        var lease = await runtime.AcquireOperationAsync(CancellationToken.None);
+        using var lease = await runtime.AcquireOperationAsync(CancellationToken.None);
         var disposing = Task.Run(runtime.Dispose);
-        await Task.Delay(50);
-        Assert.False(disposing.IsCompleted);
+
+        // Dispose stops admitting work first and then waits for the active lease.
+        await Wait.UntilAsync(() => runtime.Admission == ProjectRuntimeAdmission.Disposed, "dispose began and the runtime stopped admitting work");
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await runtime.AcquireOperationAsync(CancellationToken.None));
+        using (var connection = runtime.Database.OpenConnection())
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "select 1";
+            Assert.Equal(1L, command.ExecuteScalar());
+        }
         lease.Dispose();
-        await disposing.WaitAsync(Patience);
+
+        await Wait.Bound(disposing, "dispose finished once the lease was released");
         Assert.Equal(ProjectRuntimeAdmission.Disposed, runtime.Admission);
     }
 
@@ -243,7 +272,6 @@ public sealed class ProjectRuntimeTests : IDisposable
         Assert.False(registry.TryGet(probe.WorkspaceKey, out _));
 
         var escaping = Task.Run(() => registry.GetOrOpen(project));
-        Assert.False(escaping.IsCompleted);
         release.Set();
         var opened = await opening.WaitAsync(Patience);
         Exception? escapeFailure = null;
@@ -379,6 +407,24 @@ public sealed class ProjectRuntimeTests : IDisposable
 
     private ProjectLocator Project(string path, string identity) =>
         new(Path.Combine(_root, Path.GetFileName(path)), identity);
+
+    // Releases granted leases, including promoted ones, so gate.Dispose cannot hang when an assertion fails.
+    private static void DisposeGranted(params Task<IDisposable>?[] leases)
+    {
+        var done = new bool[leases.Length];
+        bool released;
+        do
+        {
+            released = false;
+            for (var i = 0; i < leases.Length; i++)
+            {
+                if (done[i] || leases[i] is not { IsCompletedSuccessfully: true } completed) continue;
+                completed.Result.Dispose();
+                done[i] = true;
+                released = true;
+            }
+        } while (released);
+    }
 
     public void Dispose() => Directory.Delete(_root, true);
 }
