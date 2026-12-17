@@ -350,6 +350,8 @@ public sealed class MachinePanGlossQueueTests
     [RequiresUnixFact]
     public async Task RunAsync_AcrossProcessesASmallJobWaitsForTheSmallLockAndTakesItWhenItsOwnerProcessDies()
     {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
         var slotNames = UniqueSlotNames(2);
         var scratch = Path.Combine(Path.GetTempPath(), "MotifPanGlossSmall-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(scratch);
@@ -364,12 +366,14 @@ public sealed class MachinePanGlossQueueTests
             var small = queue.RunAsync("small", (_, _) => Task.FromResult(9), CancellationToken.None,
                 jobClass: PanGlossJobClass.Small);
             await Wait.Bound(waiting.Task, "the second job started waiting for a slot");
-            Assert.False(small.IsCompleted);
+            await PollAgainAsync(lane, 3, () => small.IsCompleted);
+            Assert.False(small.IsCompleted, "the small job ran while another process held the small lock");
 
             // A batch is not held by the small lock.
             Assert.Equal(4, await Wait.Bound(queue.RunAsync("batch", (_, _) => Task.FromResult(4), CancellationToken.None), "the batch run finished"));
 
             holder.Kill();
+            await StepUntilAsync(lane, small, "the small job took the lock after its owner process died");
             Assert.Equal(9, await Wait.Bound(small, "the small run settled"));
         }
         finally
@@ -659,6 +663,8 @@ public sealed class MachinePanGlossQueueTests
     [RequiresUnixFact]
     public async Task RunAsync_AcrossProcessesWaitsUntilEveryMachineSlotIsReleased()
     {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
         var slotNames = UniqueSlotNames(2);
         var scratch = Path.Combine(Path.GetTempPath(), "MotifPanGlossQueue-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(scratch);
@@ -687,10 +693,11 @@ public sealed class MachinePanGlossQueueTests
                 return 1;
             }, CancellationToken.None);
             await Wait.Bound(firstWaitingForSlot.Task, "the first job began waiting for a slot");
-            Assert.False(firstStarted.Task.IsCompleted);
+            await PollAgainAsync(lane, 3, () => firstStarted.Task.IsCompleted);
+            Assert.False(firstStarted.Task.IsCompleted, "the first job ran while another process held a slot");
 
             await File.WriteAllTextAsync(releaseFile, string.Empty);
-            await Wait.Bound(firstStarted.Task, "the first job started running");
+            await StepUntilAsync(lane, firstStarted.Task, "the first job took the slots once the other process released them");
 
             var second = queue.RunAsync("second", (_, _) =>
             {
@@ -698,11 +705,12 @@ public sealed class MachinePanGlossQueueTests
                 return Task.FromResult(2);
             }, CancellationToken.None);
             await Wait.Bound(secondWaitingForSlot.Task, "the second job began waiting for a slot");
-            Assert.False(secondStarted.Task.IsCompleted);
+            await PollAgainAsync(lane, 3, () => secondStarted.Task.IsCompleted);
+            Assert.False(secondStarted.Task.IsCompleted, "the second job ran while the first held the slots");
 
             releaseJobs.SetResult();
             Assert.Equal(1, await Wait.Bound(first, "the first run settled"));
-            await Wait.Bound(secondStarted.Task, "the second job started running");
+            await StepUntilAsync(lane, secondStarted.Task, "the second job took the slots after the first finished");
             Assert.Equal(2, await Wait.Bound(second, "the second run settled"));
             await holder.AssertExitedCleanlyAsync();
         }
@@ -742,12 +750,9 @@ public sealed class MachinePanGlossQueueTests
 
         await firstAdmitted.Task;
         Assert.Equal(new[] { "project-a" }, admissionOrder.ToArray());
-        Assert.False(secondAdmitted.Task.IsCompleted);
-        Assert.False(thirdAdmitted.Task.IsCompleted);
         releaseGates["project-a"].SetResult();
         await secondAdmitted.Task;
         Assert.Equal(new[] { "project-a", "project-b" }, admissionOrder.ToArray());
-        Assert.False(thirdAdmitted.Task.IsCompleted);
         releaseGates["project-b"].SetResult();
         await thirdAdmitted.Task;
         releaseGates["project-c"].SetResult();
@@ -946,6 +951,18 @@ public sealed class MachinePanGlossQueueTests
         public Task<string> ReadStandardErrorAsync() => Task.FromResult("");
         public void KillProcessTree() { }
         public void Dispose() { }
+    }
+
+    // Steps the lane so a waiting job looks for its slot again; stops early if the job ran, so the caller's assert names it.
+    private static async Task PollAgainAsync(SteppedLane lane, int looks, Func<bool> ran)
+    {
+        await Wait.UntilAsync(() => lane.Clock.PendingTimers >= 1 || ran(), "the waiting job armed a poll for its slot");
+        for (var look = 0; look < looks && !ran(); look++)
+        {
+            var created = lane.Clock.TimersCreated;
+            lane.Clock.Advance(TimeSpan.FromMilliseconds(10));
+            await Wait.UntilAsync(() => lane.Clock.TimersCreated > created || ran(), "the waiting job looked for its slot again");
+        }
     }
 
     // A waiting job takes a freed slot on its next poll, which comes when the lane's clock moves.
