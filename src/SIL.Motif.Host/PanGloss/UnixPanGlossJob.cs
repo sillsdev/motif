@@ -254,7 +254,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
 
     // A group watcher, off the parser's stdio, reads the watch fd to EOF (parent gone or done) and ends the group.
     private static string ParentWatchScript(int fd, bool interactive) =>
-        $"{{ read -r _ <&{fd}; kill -9 -$$ 2>/dev/null; }} </dev/null >/dev/null 2>&1 & exec \"$0\" \"$@\" {fd}<&-{(interactive ? "" : " </dev/null")}";
+        $"{{ read -r _ <&{fd}; :; }} </dev/null >/dev/null 2>&1 & exec \"$0\" \"$@\" {fd}<&-{(interactive ? "" : " </dev/null")}";
 
     private static List<string> BuildEnvironment(ProcessStartInfo startInfo)
     {
