@@ -1688,7 +1688,7 @@ public static partial class ProposalCommands
         ArgumentNullException.ThrowIfNull(request);
         if (ApplyAttributionCheck.Refusal(request.Attribution, request.Force) is { } refusal)
             return CommandOutcome<ApplyProjection>.Refused(refusal);
-        // A missing project is refused here, so no Apply runs without a lease and a file that appears later is never half-applied.
+        // A missing project stops here, so no Apply runs without its lease.
         if (ProjectStoreCommand.LocateProject(request.FwDataPath) is { Succeeded: false } missing)
             return CommandOutcome<ApplyProjection>.Refused(missing.Refusal!);
         CommandOutcome<ApplyProjection> outcome;

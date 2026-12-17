@@ -318,7 +318,7 @@ public class FwDataProjectLoader
     public bool KeepWritingSystemsInProject { get; init; }
 
     /// <summary>
-    /// When set, a write open refuses a project saved by an older model instead of upgrading it, because an upgraded
+    /// When set, a write open stops at a project saved by an older model instead of upgrading it, because an upgraded
     /// project cannot be opened by an older FieldWorks. LoadCache and LoadLiveReadCache always refuse one, because opening migrates the file on disk.
     /// </summary>
     internal bool RefuseOlderModel { get; init; }
@@ -720,7 +720,7 @@ public class FwDataProjectLoader
         OpenedProjects.Add(cache, opened with { Mode = OpenMode.PrivateCopy });
     }
 
-    // A link to the live folder must not pass as a different path: the folder and then the file are resolved through links.
+    // Resolves links, so a link to the live folder does not pass as a different path.
     private static string ResolvedPath(string path)
     {
         var full = Path.GetFullPath(path);

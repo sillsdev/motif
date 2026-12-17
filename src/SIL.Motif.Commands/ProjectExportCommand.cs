@@ -45,7 +45,7 @@ public static class ProjectExportCommand
         try
         {
             FieldWorksBackup.Created created;
-            // LibLCM's writer saves and writes into the project (ProjectBackupService.cs:54-103): no read-only open, so it takes the lease.
+            // LibLCM's writer saves the project (ProjectBackupService.cs:54-103), so it opens under the lease.
             var opened = ProjectStoreCommand.RunOperation(source, () =>
             {
                 // Held from before the open, because the writer saves the project.

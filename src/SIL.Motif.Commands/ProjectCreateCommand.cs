@@ -213,8 +213,7 @@ public static class ProjectCreateCommand
         return true;
     }
 
-    // The contents go while the lease is held, so another create of this name cannot have its new project deleted; the folder
-    // itself goes only if nothing but the lease files were left, so a project that appeared in the gap is never removed.
+    // Contents go under the lease and the folder only if empty, so a create that raced in keeps its project.
     private static void RemoveCreatedFolder(string projectFolder, ProjectApplyLease lease)
     {
         try

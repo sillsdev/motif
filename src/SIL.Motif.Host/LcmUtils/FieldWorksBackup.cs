@@ -105,7 +105,7 @@ public static class FieldWorksBackup
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         FwDataProjectLoader.Init();
-        // LibLCM's writer saves the project, so it is opened for write under the caller's lease; an older model is refused, not upgraded.
+        // The writer saves the project, so it opens under the caller's lease and an older model is not upgraded.
         using var cache = new FwDataProjectLoader { RefuseOlderModel = true }.LoadCacheForWrite(Path.GetFullPath(fwDataPath), lease);
         var settings = new BackupProjectSettings(cache, extras, folder, fwVersion);
         var service = new ProjectBackupService(cache, settings);
