@@ -127,7 +127,7 @@ public sealed class TestHygieneTests
     [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "var here = Directory.GetCurrentDirectory();")]
     [InlineData("src/SIL.Motif.Host/MachineScope.cs", "Directory.GetCurrentDirectory()")]
     public void ACurrentDirectoryReadPassesInTestsAndInMachineScope(string path, string line) =>
-        Assert.Empty(TestHygiene.Check([new(path, line)], TestHygiene.Allowlist.Where(a => a.File == path).ToArray()));
+        Assert.Empty(TestHygiene.Check([new(path, line)], TestHygiene.Allowlist.Where(a => a.File == path && line.Contains(a.Snippet, StringComparison.Ordinal)).ToArray()));
 
     [Theory]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "var root = Path.GetTempPath();")]
