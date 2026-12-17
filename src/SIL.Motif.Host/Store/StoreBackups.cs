@@ -25,7 +25,7 @@ public sealed record StoreSafetyBackup(string Directory, string ReceiptPath);
 public static class StoreBackups
 {
     /// <summary>The suffix of the folder beside a project that holds its Apply restore point; a scratch copy skips it.</summary>
-    public const string RestorePointFolderSuffix = ".motif-restore";
+    public const string RestorePointFolderSuffix = MotifDataPaths.RestorePointSuffix;
 
     /// <summary>The reason a backup taken before a store upgrade is named for.</summary>
     public const string PreUpgrade = "pre-upgrade";
@@ -55,8 +55,7 @@ public static class StoreBackups
 
     /// <summary>The folder that holds a project's pre-upgrade and pre-restore backups.</summary>
     public static string BackupsRoot(string storePath, ProjectLocator project) =>
-        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(storePath))!,
-            Path.GetFileNameWithoutExtension(project.FullFwDataPath) + ".motif-backups");
+        MotifDataPaths.BackupsFor(storePath, project.FullFwDataPath);
 
     /// <summary>The timestamp every backup folder name carries.</summary>
     public static string Stamp(DateTimeOffset time) =>

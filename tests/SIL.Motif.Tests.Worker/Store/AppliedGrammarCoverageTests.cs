@@ -303,10 +303,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
 
             var store = new GrammarCoverageStore(project);
             using var database = Open(project);
-            using var local = AmbientEnvironment.Push(new Dictionary<string, string?>
-            {
-                [ScriptureLocalStore.PathEnvironmentVariable] = Path.Combine(root, "scripture-local.json"),
-            });
+            using var local = MotifSettings.Push((MotifSettings.UserDataHome, root));
             using var source = TinyProject.Create();
             foreach (var file in Directory.EnumerateFiles(source.Folder, "*.SFM")) File.Delete(file);
             File.WriteAllLines(Path.Combine(source.Folder, "41MAT.SFM"),

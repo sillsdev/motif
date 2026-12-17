@@ -26,7 +26,6 @@ public static class JobWordLists
     /// <summary>How long an unreferenced list file is kept, covering the moment between writing it and its job.</summary>
     public static readonly TimeSpan UnreferencedGrace = TimeSpan.FromHours(1);
 
-    private const string DirectorySuffix = ".job-inputs";
     private const string Suffix = ".words.json";
 
     /// <summary>Writes the list, or refreshes the existing identical file, and returns the reference to it.</summary>
@@ -109,5 +108,6 @@ public static class JobWordLists
     }
 
     // One folder per store, because several projects' stores may share a parent folder.
-    private static string DirectoryOf(MotifDatabase database) => Path.GetFullPath(database.FullPath) + DirectorySuffix;
+    private static string DirectoryOf(MotifDatabase database) =>
+        SIL.Motif.Host.MotifDataPaths.JobInputs(database.FullPath);
 }

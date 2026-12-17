@@ -39,7 +39,7 @@ $workRoot = Join-Path $stageRoot 'work'
 $packageRoot = Join-Path $stageRoot 'portable-worker-package'
 $previousIntermediateRoot = [Environment]::GetEnvironmentVariable('MOTIF_PACKAGE_INTERMEDIATE_ROOT', 'Process')
 $previousSldrOnline = [Environment]::GetEnvironmentVariable('MOTIF_SLDR_ONLINE', 'Process')
-$previousSldrCachePath = [Environment]::GetEnvironmentVariable('MOTIF_TEST_SLDR_CACHE_PATH', 'Process')
+$previousUserDataHome = [Environment]::GetEnvironmentVariable('MOTIF_USER_DATA_HOME', 'Process')
 $previousWritingSystemRepositoryPath = [Environment]::GetEnvironmentVariable(
     'MOTIF_WRITING_SYSTEM_REPOSITORY_PATH', 'Process')
 $targetIsWindows = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
@@ -264,7 +264,7 @@ try {
     [System.IO.Directory]::CreateDirectory($packageRoot) | Out-Null
     $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $publishBuildRoot 'obj'
     Remove-Item Env:MOTIF_SLDR_ONLINE -ErrorAction SilentlyContinue
-    $env:MOTIF_TEST_SLDR_CACHE_PATH = Join-Path $workRoot 'sldr-cache'
+    $env:MOTIF_USER_DATA_HOME = Join-Path $workRoot 'user-data'
     $env:MOTIF_WRITING_SYSTEM_REPOSITORY_PATH = Join-Path $workRoot 'writing-systems'
     $localPackageSource = ''
     if (-not [string]::IsNullOrWhiteSpace($env:LOCAL_NUGET_REPO) -and
@@ -371,11 +371,11 @@ finally {
         $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = $previousIntermediateRoot
     }
     if ($null -ne $previousSldrOnline) { $env:MOTIF_SLDR_ONLINE = $previousSldrOnline }
-    if ($null -eq $previousSldrCachePath) {
-        Remove-Item Env:MOTIF_TEST_SLDR_CACHE_PATH -ErrorAction SilentlyContinue
+    if ($null -eq $previousUserDataHome) {
+        Remove-Item Env:MOTIF_USER_DATA_HOME -ErrorAction SilentlyContinue
     }
     else {
-        $env:MOTIF_TEST_SLDR_CACHE_PATH = $previousSldrCachePath
+        $env:MOTIF_USER_DATA_HOME = $previousUserDataHome
     }
     if ($null -eq $previousWritingSystemRepositoryPath) {
         Remove-Item Env:MOTIF_WRITING_SYSTEM_REPOSITORY_PATH -ErrorAction SilentlyContinue

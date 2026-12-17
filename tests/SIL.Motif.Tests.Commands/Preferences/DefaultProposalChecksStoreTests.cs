@@ -1,4 +1,6 @@
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Preferences;
 using Xunit;
 
@@ -66,10 +68,10 @@ public sealed class DefaultProposalChecksStoreTests : IDisposable
     [Fact]
     public void EveryTestProcessReadsAPrivateFileRatherThanTheInstalledUsers()
     {
-        var configured = Environment.GetEnvironmentVariable(FileDefaultProposalChecksStore.PathEnvironmentVariable);
+        var configured = Environment.GetEnvironmentVariable(MotifSettings.UserDataHome);
 
         Assert.False(string.IsNullOrWhiteSpace(configured));
-        Assert.NotEqual(FileDefaultProposalChecksStore.DefaultPath, Path.GetFullPath(configured!));
+        Assert.Equal(MotifDataPaths.DefaultProposalChecksIn(Path.GetFullPath(configured!)), FileDefaultProposalChecksStore.DefaultPath);
         Assert.Equal(StoredAnalysisComparison.Budget, FileDefaultProposalChecksStore.ForInstallation().StoredAnalyses);
     }
 }

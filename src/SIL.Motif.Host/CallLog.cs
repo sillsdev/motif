@@ -110,7 +110,7 @@ public sealed class CallLog
             setting = setting["full:".Length..];
         }
         var directory = string.IsNullOrEmpty(setting) || string.Equals(setting, "full", StringComparison.OrdinalIgnoreCase)
-            ? Path.Combine(defaultRoot, "calls")
+            ? MotifDataPaths.Calls(defaultRoot)
             : setting;
         return new CallLog(directory, full, lane, agent, session, derivedSession: derivedSession);
     }

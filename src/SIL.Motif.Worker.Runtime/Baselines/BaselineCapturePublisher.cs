@@ -64,7 +64,7 @@ public sealed class BaselineCapturePublisher
 
         var transfer = Verified(bundlePath);
         var target = new BaselinePublicationTarget(
-            Path.Combine(_managedRoot, "baselines"), declaredToken.ProjectIdentity);
+            SIL.Motif.Host.MotifDataPaths.Baselines(_managedRoot), declaredToken.ProjectIdentity);
         var baselines = new BaselineRepository(_database);
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
         BaselinePublicationOutcome outcome;

@@ -253,7 +253,7 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
     protected sealed class TwoInstallations
     {
         private readonly World _world;
-        private readonly string _theirsLocal;
+        private readonly string _theirsHome;
 
         private readonly InstallationMachine? _theirMachine;
 
@@ -261,13 +261,14 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
         {
             _theirMachine = theirMachine;
             _world = world;
-            _theirsLocal = Path.Combine(Path.GetDirectoryName(world.Path)!, "theirs-local-" + Guid.NewGuid().ToString("N")[..8], "scripture-local.json");
-            Directory.CreateDirectory(Path.GetDirectoryName(_theirsLocal)!);
+            _theirsHome = Path.Combine(Path.GetDirectoryName(world.Path)!, "theirs-local-" + Guid.NewGuid().ToString("N")[..8]);
+            var theirsLocal = MotifDataPaths.ScriptureLocalIn(_theirsHome);
+            Directory.CreateDirectory(Path.GetDirectoryName(theirsLocal)!);
             // The other installation has the same Source folder but its own local file.
-            File.Copy(ScriptureLocalStore.ForInstallation().FilePath, _theirsLocal);
+            File.Copy(ScriptureLocalStore.ForInstallation().FilePath, theirsLocal);
             if (copiedId is { } copied)
-                File.WriteAllText(Path.Combine(Path.GetDirectoryName(_theirsLocal)!, "installation-id"), copied.ToString("D") + "\n");
-            if (copiedIdFile is not null) File.Copy(copiedIdFile, Path.Combine(Path.GetDirectoryName(_theirsLocal)!, "installation-id"));
+                File.WriteAllText(MotifDataPaths.InstallationIdBeside(theirsLocal), copied.ToString("D") + "\n");
+            if (copiedIdFile is not null) File.Copy(copiedIdFile, MotifDataPaths.InstallationIdBeside(theirsLocal));
         }
 
         public Guid TheirsId
@@ -283,7 +284,7 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
         public void AsTheirs(Action action)
         {
             using var machine = _theirMachine is null ? null : InstallationMachine.Use(_theirMachine);
-            using (AmbientEnvironment.Push(new Dictionary<string, string?> { [ScriptureLocalStore.PathEnvironmentVariable] = _theirsLocal }))
+            using (MotifSettings.Push((MotifSettings.UserDataHome, _theirsHome)))
                 action();
         }
 

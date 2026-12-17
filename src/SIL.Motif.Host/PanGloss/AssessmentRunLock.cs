@@ -16,19 +16,19 @@ public static class AssessmentRunLock
         var directory = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(path))!);
         DirectoryInfo? used = null;
         for (var current = directory; current.Parent is not null; current = current.Parent)
-            if (string.Equals(current.Parent.Name, "assessment-runs", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(current.Parent.Name, MotifDataPaths.AssessmentRunsFolder, StringComparison.OrdinalIgnoreCase))
             {
                 directory = current;
                 used = current;
                 break;
             }
-            else if (string.Equals(current.Parent.Name, "assessment-sources", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(current.Parent.Name, MotifDataPaths.AssessmentSourcesFolder, StringComparison.OrdinalIgnoreCase))
             {
                 directory = current.Parent;
                 used = current;
                 break;
             }
-        var owner = string.Equals(directory.Name, "assessment-sources", StringComparison.OrdinalIgnoreCase)
+        var owner = string.Equals(directory.Name, MotifDataPaths.AssessmentSourcesFolder, StringComparison.OrdinalIgnoreCase)
             ? CreateSharedSourceLock(directory.FullName, exclusive: false) : Create(directory.FullName);
         try
         {
@@ -57,7 +57,7 @@ public static class AssessmentRunLock
         for (var current = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(baselineFwDataPath))!);
              current.Parent is not null; current = current.Parent)
         {
-            if (!string.Equals(current.Parent.Name, "baselines", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!string.Equals(current.Parent.Name, MotifDataPaths.BaselinesFolder, StringComparison.OrdinalIgnoreCase)) continue;
             return AcquireForBaselineRoot(current.Parent.Parent?.FullName ?? current.Parent.FullName, cancellationToken);
         }
         return null;
@@ -69,7 +69,7 @@ public static class AssessmentRunLock
     /// </summary>
     public static WorkerMutexOwner AcquireForBaselineRoot(string managedRoot, CancellationToken cancellationToken = default)
     {
-        var owner = CreateSharedSourceLock(Path.Combine(managedRoot, "assessment-sources"), exclusive: false);
+        var owner = CreateSharedSourceLock(MotifDataPaths.AssessmentSources(managedRoot), exclusive: false);
         try
         {
             while (!owner.TryAcquire())

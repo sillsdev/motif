@@ -332,23 +332,13 @@ internal static class TestHygiene
             "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
         new("tests/Shared/ProcessWritingSystemRepositoryInitializer.cs", "Environment.SetEnvironmentVariable(MotifSettings.SldrOnline",
             "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
-        new("tests/Shared/ProcessWritingSystemRepositoryInitializer.cs", "Environment.SetEnvironmentVariable(MotifSettings.TestSldrCachePath",
-            "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
         new("tests/Shared/ProcessWritingSystemRepositoryInitializer.cs", "Environment.SetEnvironmentVariable(MotifSettings.MachineScope",
-            "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
-        new("tests/SIL.Motif.Tests.Cli/ProcessScriptureLocalPathInitializer.cs", "Environment.SetEnvironmentVariable(ScriptureLocalStore.PathEnvironmentVariable",
-            "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
-        new("tests/SIL.Motif.Tests.Commands/ProcessScriptureLocalPathInitializer.cs", "Environment.SetEnvironmentVariable(ScriptureLocalStore.PathEnvironmentVariable",
-            "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
-        new("tests/SIL.Motif.Tests.Mcp/ProcessScriptureLocalPathInitializer.cs", "Environment.SetEnvironmentVariable(ScriptureLocalStore.PathEnvironmentVariable",
-            "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
-        new("tests/SIL.Motif.Tests.Scripture/ProcessScriptureLocalPathInitializer.cs", "Environment.SetEnvironmentVariable(ScriptureLocalStore.PathEnvironmentVariable",
             "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
         new("tests/SIL.Motif.Tests.Cli/CliTestWorkerRoot.cs", "Environment.SetEnvironmentVariable(MotifSettings.WorkerRoot",
             "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/ProcessWritingSystemRepository.cs", "Environment.SetEnvironmentVariable(RepositoryPathVariable",
             "Install is called once from the ProcessWritingSystemRepositoryInitializer module initializer at test-host start, so child processes inherit it and no test writes it"),
-        new("tests/SIL.Motif.Tests.Support/TestFixtures/ProcessWritingSystemRepository.cs", "Environment.SetEnvironmentVariable(DefaultProposalChecksPathVariable",
+        new("tests/SIL.Motif.Tests.Support/TestFixtures/ProcessWritingSystemRepository.cs", "Environment.SetEnvironmentVariable(MotifSettings.UserDataHome",
             "Install is called once from the ProcessWritingSystemRepositoryInitializer module initializer at test-host start, so child processes inherit it and no test writes it"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/TestTempDirectory.cs", "Environment.SetEnvironmentVariable(variable, RunRoot)",
             "the per-run temp root is installed once from a module initializer; TMPDIR is not a Motif setting (slice 3 of #1622 moves it)"),
@@ -578,6 +568,12 @@ internal static class TestHygiene
 
     private const string FileIdentityModule = "src/SIL.Motif.Host/Platform/FileIdentity.cs";
 
+    private const string DataPathsScope =
+        "src/|!src/SIL.Motif.Host/MotifDataPaths.cs|!src/SIL.Motif.Host/Platform/InstallLayout.cs";
+
+    private static readonly Regex DataPathLiteral = new(
+        """(?:"(?:assessment-runs|assessment-sources|baselines|captures|after-grammars|affected-screen|pangloss-invocations|pending-release|missing-projects|motif\.db|tunnel-processes|default-proposal-checks\.json|scripture-local\.json|installation-id|realizes-parse-index|SIL\.Motif\.Trial|\.trial-exports|\.review-readings|\.review-inputs|\.review-before|\.review-evidence|\.job-inputs|\.motif-backups|\.motif-restore)"|"SIL"\s*,\s*"Motif")""");
+
     private static readonly Regex IdentityImport = new(
         @"EntryPoint\s*=\s*""(?:statx|l?f?stat(?:\$INODE64)?|SystemNative_[LF]?Stat|GetFileInformationByHandle(?:Ex)?|f?stat(?:at)?(?:64)?)""");
 
@@ -769,6 +765,15 @@ internal static class TestHygiene
                 (namedFlag.Success && namedFlag.Index < CommentStart(line) && !InsideString(line, namedFlag.Index)))
                 yield return new(path, number, "path-case-policy",
                     "a path's case rule is chosen per OS here; use HostPaths.Comparison, HostPaths.Comparer or HostPaths.Key, which fold case on Windows and macOS");
+
+            if (InScope(path, DataPathsScope))
+            {
+                var comment = CommentStart(line);
+                foreach (Match match in DataPathLiteral.Matches(line))
+                    if (match.Index < comment)
+                        yield return new(path, number, "data-path-literal",
+                            $"{match.Value} is a raw Motif data path literal; use MotifDataPaths so one module owns every folder and sidecar name");
+            }
 
             if (!path.StartsWith("tests/", StringComparison.Ordinal)) continue;
 

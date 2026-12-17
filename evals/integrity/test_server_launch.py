@@ -38,7 +38,7 @@ class ServerLaunchTests(unittest.TestCase):
             env = dict(os.environ)
             env.update({'MOTIF_WORKER_ROOT': str(root / 'work'), 'MOTIF_RUNNER_NAMESPACE': 'launch-' + root.name,
                         'MOTIF_WRITING_SYSTEM_REPOSITORY_PATH': str(root / 'writing-systems'),
-                        'MOTIF_TEST_SLDR_CACHE_PATH': str(root / 'sldr')})
+                        'MOTIF_USER_DATA_HOME': str(root / 'user-data')})
             prepared = subprocess.run([str(BUILDER), 'build-project', '--set', str(grammar_sets() / 'eval-t0-qaxu'),
                                        '--start', 'gold-grammar', '--out', str(root / 'seed')],
                                       env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=300)

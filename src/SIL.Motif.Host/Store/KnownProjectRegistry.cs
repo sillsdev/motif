@@ -138,7 +138,7 @@ public sealed class KnownProjectRegistry
     public static IReadOnlyList<KnownProjectRecord> ListExisting(string managedRoot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(managedRoot);
-        var path = Path.Combine(managedRoot, "motif.db");
+        var path = MotifDataPaths.MachineDatabase(managedRoot);
         if (!File.Exists(path)) return [];
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());

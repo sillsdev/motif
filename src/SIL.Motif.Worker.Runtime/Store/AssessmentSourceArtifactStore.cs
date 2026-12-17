@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 
 namespace SIL.Motif.Worker.Store;
@@ -10,7 +11,7 @@ internal static class AssessmentSourceArtifactStore
         ArgumentException.ThrowIfNullOrWhiteSpace(workerRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         var destination = AssessmentSourceFolders.Publish(
-            Path.Combine(Path.GetFullPath(workerRoot), "assessment-sources"), sourcePath);
+            MotifDataPaths.AssessmentSources(Path.GetFullPath(workerRoot)), sourcePath);
         Verify(destination, sourceIdentity);
         return destination;
     }

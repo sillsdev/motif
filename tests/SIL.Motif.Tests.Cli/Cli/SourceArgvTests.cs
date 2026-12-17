@@ -105,7 +105,7 @@ public sealed class SourceArgvTests(PristineProjectFixture pristine) : IDisposab
 
         var key = ProjectStoreCommand.Run<string>(path, MotifProductVersion.CurrentText,
             (_, project) => CommandOutcome<string>.Success(ProjectWorkspaceKey.Compute(project))).Value!;
-        new ScriptureLocalStore(ProcessScriptureLocalPathInitializer.Path).SetCurrent(key, "WEB", new ChapterRef("MAT", 5));
+        ScriptureLocalStore.ForInstallation().SetCurrent(key, "WEB", new ChapterRef("MAT", 5));
 
         var set = await CliProcess.RunWithoutRunnerAsync(_root, null, true, "current", "get", "--project", path, "--json");
         var current = Assert.Single(ProjectionJson.Deserialize<CurrentGetResponse>(set.Output)!.Current);
@@ -135,7 +135,7 @@ public sealed class SourceArgvTests(PristineProjectFixture pristine) : IDisposab
         using var tiny = TinyProject.Create();
         var key = ProjectStoreCommand.Run<string>(path, MotifProductVersion.CurrentText,
             (_, project) => CommandOutcome<string>.Success(ProjectWorkspaceKey.Compute(project))).Value!;
-        var store = new ScriptureLocalStore(ProcessScriptureLocalPathInitializer.Path);
+        var store = ScriptureLocalStore.ForInstallation();
 
         var folder = await CliProcess.RunWithoutRunnerAsync(_root, null, true, "source", "set-folder", "--project", path, "web", tiny.Folder, "--json");
         Assert.True(folder.ExitCode == 0, folder.Error);

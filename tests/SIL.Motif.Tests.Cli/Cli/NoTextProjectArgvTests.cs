@@ -48,7 +48,7 @@ public sealed class NoTextProjectArgvTests : IDisposable
         Assert.Equal("motifa", Assert.Single(selection.GetProperty("addedWords").EnumerateArray()).GetString());
     }
 
-    [RequiresNonWindowsFact]
+    [RequiresLinuxFact]
     public async Task BaselineCaptureWritesUnderXdgDataHomeWhenNoWorkerRootIsSet()
     {
         var dataHome = Path.Combine(_workerRoot, "xdg-data-home");
@@ -58,6 +58,7 @@ public sealed class NoTextProjectArgvTests : IDisposable
         var start = CliProcess.CreateStartInfo(
             _workerRoot, null, developerCommands: false, "baseline", "capture", "--project", project, "--json");
         start.Environment.Remove("MOTIF_WORKER_ROOT");
+        start.Environment.Remove("MOTIF_USER_DATA_HOME");
         start.Environment["XDG_DATA_HOME"] = dataHome;
         start.Environment["HOME"] = home;
         start.WorkingDirectory = home;

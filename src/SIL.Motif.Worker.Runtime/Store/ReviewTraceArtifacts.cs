@@ -80,13 +80,13 @@ public static class ReviewTraceArtifacts
     {
         var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(caseKey + "\n" + side)));
         var reportHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(report)));
-        return Path.Combine(database.FullPath + ".review-readings", reportHash, "case-" + key + ".trace");
+        return Path.Combine(SIL.Motif.Host.MotifDataPaths.ReviewReadings(database.FullPath), reportHash, "case-" + key + ".trace");
     }
 
     private static string PathFor(MotifDatabase database, string report, string traceId)
     {
         if (traceId.Length != 64 || traceId.Any(character => !Uri.IsHexDigit(character))) throw new ArgumentException("Invalid trace id.");
         var reportHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(report)));
-        return Path.Combine(database.FullPath + ".review-readings", reportHash, "trace-" + traceId + ".json");
+        return Path.Combine(SIL.Motif.Host.MotifDataPaths.ReviewReadings(database.FullPath), reportHash, "trace-" + traceId + ".json");
     }
 }

@@ -39,9 +39,6 @@ public sealed class MemoryDefaultProposalChecksStore : IDefaultProposalChecksSto
 /// <summary>Stores the Default proposal checks beside Motif's other per-user preferences.</summary>
 public sealed class FileDefaultProposalChecksStore : IDefaultProposalChecksStore
 {
-    /// <summary>The environment variable tests use to select a private preference file.</summary>
-    public static readonly string PathEnvironmentVariable = MotifSettings.DefaultProposalChecksPath.Name;
-
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         NewLine = "\n",
@@ -57,17 +54,8 @@ public sealed class FileDefaultProposalChecksStore : IDefaultProposalChecksStore
         _path = Path.GetFullPath(path);
     }
 
-    /// <summary>The per-user file, in the same directory used by the window's preferences.</summary>
-    public static string DefaultPath
-    {
-        get
-        {
-            var localData = UserDataHome.Path;
-            if (string.IsNullOrWhiteSpace(localData))
-                throw new InvalidOperationException("The per-user data directory is unavailable.");
-            return Path.Combine(localData, "Motif", "default-proposal-checks.json");
-        }
-    }
+    /// <summary>The per-user file, in Motif's per-user data directory.</summary>
+    public static string DefaultPath => MotifDataPaths.DefaultProposalChecks;
 
     /// <summary>
     /// The saved choice, or the default when the file is absent, unreadable, or names an unknown mode.
@@ -122,13 +110,8 @@ public sealed class FileDefaultProposalChecksStore : IDefaultProposalChecksStore
         }
     }
 
-    /// <summary>Creates a store using the installed user's preference path or the test override.</summary>
-    public static FileDefaultProposalChecksStore ForInstallation()
-    {
-        var configuredPath = MotifSettings.Text(MotifSettings.DefaultProposalChecksPath);
-        return new FileDefaultProposalChecksStore(
-            string.IsNullOrWhiteSpace(configuredPath) ? DefaultPath : configuredPath);
-    }
+    /// <summary>Creates a store using the installed user's preference path.</summary>
+    public static FileDefaultProposalChecksStore ForInstallation() => new(DefaultPath);
 
     private sealed record PreferenceDocument(
         [property: JsonPropertyName("storedAnalyses")] StoredAnalysisComparison StoredAnalyses);

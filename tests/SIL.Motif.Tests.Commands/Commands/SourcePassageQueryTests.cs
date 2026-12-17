@@ -410,10 +410,7 @@ public sealed class SourcePassageQueryTests(ITestOutputHelper output) : IDisposa
     private ProjectLocator Project(string name = "project")
     {
         Directory.CreateDirectory(_root);
-        _environment ??= AmbientEnvironment.Push(new Dictionary<string, string?>
-        {
-            [ScriptureLocalStore.PathEnvironmentVariable] = Path.Combine(_root, "local.json"),
-        });
+        _environment ??= MotifSettings.Push((MotifSettings.UserDataHome, _root));
         var path = Path.Combine(_root, name + ".fwdata");
         File.WriteAllText(path, "saved-file-placeholder");
         return new(path, name);

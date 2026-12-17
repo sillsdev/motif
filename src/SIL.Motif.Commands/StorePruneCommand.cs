@@ -153,7 +153,7 @@ public static class StorePruneCommand
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException or SqliteException)
             {
-                return CommandOutcome<StorePruneResponse>.Refused(NoStore("machine", Path.Combine(root, "motif.db"),
+                return CommandOutcome<StorePruneResponse>.Refused(NoStore("machine", MotifDataPaths.MachineDatabase(root),
                     exception is FileNotFoundException ? "is missing" : "cannot be read as it is (" + exception.Message + ")"));
             }
             using (machine)
@@ -182,7 +182,7 @@ public static class StorePruneCommand
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException or SqliteException)
         {
-            refusal = NoStore("machine", Path.Combine(root, "motif.db"),
+            refusal = NoStore("machine", MotifDataPaths.MachineDatabase(root),
                 exception is FileNotFoundException ? "is missing" : "cannot be read as it is (" + exception.Message + ")");
             return null;
         }

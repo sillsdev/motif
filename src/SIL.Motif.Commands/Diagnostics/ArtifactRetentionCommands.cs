@@ -41,7 +41,11 @@ public static class ArtifactRetentionCommands
     // A live store is open for writing; Windows denies a read that does not share that access.
     private static readonly FileShare StoreReadShare =
         HostPlatform.IsWindows ? FileShare.ReadWrite | FileShare.Delete : FileShare.Read;
-    private static readonly string[] Families = ["assessment-runs", "assessment-sources", "baselines", "after-grammars"];
+    private static readonly string[] Families =
+    [
+        MotifDataPaths.AssessmentRunsFolder, MotifDataPaths.AssessmentSourcesFolder,
+        MotifDataPaths.BaselinesFolder, MotifDataPaths.AfterGrammarsFolder,
+    ];
 
     /// <summary>Reads named database snapshots and the generated-artifact families without changing them.</summary>
     public static ArtifactInventoryResponse Inventory(ArtifactInventoryRequest request) =>
@@ -1678,7 +1682,7 @@ public static class ArtifactRetentionCommands
         {
             var results = new HashSet<string>(StringComparer.Ordinal);
             if (_pathRetainers.TryGetValue(path, out var direct)) results.UnionWith(direct);
-            if (family == "baselines")
+            if (family == MotifDataPaths.BaselinesFolder)
             {
                 foreach (var (baselinePath, retainers) in _baselinePathRetainers)
                     if (IsSameOrChild(path, baselinePath) || IsSameOrChild(baselinePath, path))
@@ -1697,7 +1701,7 @@ public static class ArtifactRetentionCommands
         public string ReasonForPath(string root, string path, string family, IReadOnlyList<string> ownerIds,
             bool domainComplete)
         {
-            if (family == "baselines")
+            if (family == MotifDataPaths.BaselinesFolder)
             {
                 foreach (var baselinePath in _baselinePathRetainers.Keys)
                     if (IsSameOrChild(path, baselinePath) || IsSameOrChild(baselinePath, path))
@@ -1705,7 +1709,7 @@ public static class ArtifactRetentionCommands
                             ? BestReason(baselineReasons) : "baseline-record";
                 return domainComplete ? "unknown-ownership" : "reference-domain-incomplete";
             }
-            if (family == "after-grammars") return "after-grammar-cache";
+            if (family == MotifDataPaths.AfterGrammarsFolder) return "after-grammar-cache";
             if (_pathReasons.TryGetValue(path, out var pathReasons))
                 return BestReason(pathReasons);
             foreach (var ownerId in ownerIds)
@@ -1747,7 +1751,7 @@ public static class ArtifactRetentionCommands
             var relative = Path.GetRelativePath(root, path);
             var segments = relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
                 StringSplitOptions.RemoveEmptyEntries);
-            return segments.Length > 1 && string.Equals(segments[0], "assessment-runs",
+            return segments.Length > 1 && string.Equals(segments[0], MotifDataPaths.AssessmentRunsFolder,
                 HostPaths.Comparison)
                 ? segments[1] : null;
         }

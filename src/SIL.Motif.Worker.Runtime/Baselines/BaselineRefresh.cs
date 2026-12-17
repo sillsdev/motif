@@ -66,7 +66,7 @@ public sealed class BaselineRefresh
     {
         var sidecars = ProgressSourceIdentity.CaptureSidecars(project.FullFwDataPath);
         var metadata = ProgressSourceIdentity.Metadata(project.FullFwDataPath);
-        var staging = Path.Combine(_root, "captures");
+        var staging = SIL.Motif.Host.MotifDataPaths.Captures(_root);
         Directory.CreateDirectory(staging);
         var copyDirectory = Path.Combine(staging, Guid.NewGuid().ToString("N"));
         try
@@ -114,7 +114,7 @@ public sealed class BaselineRefresh
         var sourceMetadata = observed?.Metadata ?? ProgressSourceIdentity.Metadata(project.FullFwDataPath);
         var summary = ProjectSummaryReader.Read(savedCache);
         var textWords = TextWordsProjectionBuilder.Build(savedCache, cancellationToken, includeCoverage: true);
-        var staging = Path.Combine(_root, "captures");
+        var staging = SIL.Motif.Host.MotifDataPaths.Captures(_root);
         Directory.CreateDirectory(staging);
         var bundlePath = Path.Combine(staging, Guid.NewGuid().ToString("N") + ".zip");
         try
@@ -132,7 +132,7 @@ public sealed class BaselineRefresh
             {
                 publication = await new BaselineBundleReceiver().PublishVerifiedAsync(
                     transfer, token,
-                    new BaselinePublicationTarget(Path.Combine(_root, "baselines"),
+                    new BaselinePublicationTarget(SIL.Motif.Host.MotifDataPaths.Baselines(_root),
                         ProjectIdentityOf(savedCache)),
                     cancellationToken).ConfigureAwait(false);
                 using var held = BaselineSupersede.HoldIfPresent(_root, publication.FwDataPath, cancellationToken);

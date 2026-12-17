@@ -10,7 +10,7 @@ public sealed class TunnelProcessRegistry(string directory)
     private readonly string _directory = Path.GetFullPath(directory);
 
     /// <summary>The per-user location used by the desktop app and its supervisor.</summary>
-    public static string DefaultDirectory => Path.Combine(UserDataHome.Path, "SIL", "Motif", "tunnel-processes");
+    public static string DefaultDirectory => MotifDataPaths.TunnelProcesses;
 
     /// <summary>Stops only recorded tunnels whose owner is gone and whose own identity still matches.</summary>
     public void Recover()

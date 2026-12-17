@@ -19,7 +19,6 @@ internal static class ProcessWritingSystemRepositoryInitializer
         ConfigureWorkerLocks();
         // A developer who opts into online lookups must not make the suite, or the runners it starts, use the network.
         Environment.SetEnvironmentVariable(MotifSettings.SldrOnline, null);
-        Environment.SetEnvironmentVariable(MotifSettings.TestSldrCachePath, ProcessWritingSystemRepository.SldrCachePath);
 #if MOTIF_TESTS_SUPPORT
         ProcessMemoryDiagnostics.WriteStartupCheckpoint("test host before bundled ICU initialization");
 #endif

@@ -209,8 +209,8 @@ public static partial class StoreBackupCommand
             catch (InvalidDataException) { }
         Step("checkpointed");
 
-        var backupsRoot = Path.Combine(Path.GetDirectoryName(storePath)!,
-            Path.GetFileNameWithoutExtension(project.FullFwDataPath) + ".motif-backups");
+        var backupsRoot = MotifDataPaths.Backups(Path.GetDirectoryName(storePath)!,
+            Path.GetFileNameWithoutExtension(project.FullFwDataPath));
         // A restore that died partway left a marker; the rerun fills that folder.
         var preRestore = Directory.Exists(backupsRoot)
             ? Directory.GetDirectories(backupsRoot, "pre-restore-*")
@@ -362,7 +362,7 @@ public static partial class StoreBackupCommand
     /// <summary>The store file, the folders Motif owns beside it, and the folder pre-restore copies go in.</summary>
     internal static IEnumerable<string> OwnedPaths(string storePath, string parent, string stem) =>
     [
-        storePath, MotifDatabase.TrialExportDirectory(storePath), Path.Combine(parent, stem + ".motif-backups"),
+        storePath, MotifDatabase.TrialExportDirectory(storePath), MotifDataPaths.Backups(parent, stem),
     ];
 
     /// <summary>Whether <paramref name="path"/> is <paramref name="root"/> or lies under it, by whole path segments.</summary>

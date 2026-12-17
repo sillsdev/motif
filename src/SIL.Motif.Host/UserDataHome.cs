@@ -4,9 +4,11 @@ using SIL.Motif.Host.Platform;
 namespace SIL.Motif.Host;
 
 /// <summary>
-/// The per-user data folder every Motif store lives under. Off Windows it follows an absolute
-/// <c>XDG_DATA_HOME</c>, from the environment a caller pushed with <see cref="AmbientEnvironment"/> or else the
-/// process's own, and otherwise <c>~/.local/share</c>; a relative value is ignored, as the XDG specification says.
+/// The per-user data folder every Motif store lives under. When <see cref="MotifSettings.UserDataHome"/> is set,
+/// that folder wins on every operating system. Otherwise, on Windows it is <see cref="Environment.SpecialFolder.LocalApplicationData"/>,
+/// and off Windows it follows an absolute <c>XDG_DATA_HOME</c> from the environment a caller pushed with
+/// <see cref="AmbientEnvironment"/> or the process's own, and otherwise <c>~/.local/share</c>; a relative value is
+/// ignored, as the XDG specification says.
 /// </summary>
 /// <remarks>
 /// The platform lookup returns an empty folder when <c>XDG_DATA_HOME</c> names a folder that does not exist yet,
@@ -20,6 +22,8 @@ public static class UserDataHome
     {
         get
         {
+            if (MotifSettings.NonBlank(MotifSettings.UserDataHome) is { } configured)
+                return System.IO.Path.GetFullPath(configured);
             if (HostPlatform.IsWindows)
                 return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var xdg = MotifSettings.XdgDataHome();

@@ -30,9 +30,6 @@ public sealed record ScriptureLocalState(
 /// </remarks>
 public sealed class ScriptureLocalStore
 {
-    /// <summary>The environment variable that names a different file; tests set it so they never touch the real one.</summary>
-    public static readonly string PathEnvironmentVariable = MotifSettings.ScriptureLocalPath.Name;
-
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, NewLine = "\n" };
     private static readonly object Gate = new();
     private readonly string _path;
@@ -44,23 +41,11 @@ public sealed class ScriptureLocalStore
         _path = Path.GetFullPath(path);
     }
 
-    /// <summary>The file for this user, or the one the test variable names.</summary>
-    public static ScriptureLocalStore ForInstallation()
-    {
-        var configured = MotifSettings.Text(MotifSettings.ScriptureLocalPath);
-        return new ScriptureLocalStore(string.IsNullOrWhiteSpace(configured) ? DefaultPath : configured);
-    }
+    /// <summary>The file for this user under the active per-user data folder.</summary>
+    public static ScriptureLocalStore ForInstallation() => new(DefaultPath);
 
     /// <summary>The per-user file's normal place.</summary>
-    public static string DefaultPath
-    {
-        get
-        {
-            var data = UserDataHome.Path;
-            if (string.IsNullOrWhiteSpace(data)) throw new InvalidOperationException("The per-user data directory is unavailable.");
-            return Path.Combine(data, "SIL", "Motif", "scripture-local.json");
-        }
-    }
+    public static string DefaultPath => MotifDataPaths.ScriptureLocal;
 
     /// <summary>The file this store reads and writes.</summary>
     public string FilePath => _path;
@@ -80,8 +65,7 @@ public sealed class ScriptureLocalStore
     /// </summary>
     public Guid InstallationId()
     {
-        var path = Path.Combine(Path.GetDirectoryName(_path) ?? throw new IOException("The local Scripture file has no parent directory."),
-            "installation-id");
+        var path = MotifDataPaths.InstallationIdBeside(_path);
         var computer = InstallationMachine.Current;
         var machine = computer.Fingerprint;
         for (var attempt = 0; attempt < 4; attempt++)

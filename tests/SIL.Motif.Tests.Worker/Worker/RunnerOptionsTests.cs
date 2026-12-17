@@ -63,7 +63,7 @@ public sealed class RunnerOptionsTests : IDisposable
         var dataHome = Path.Combine(_directory, "xdg-data-not-created-yet");
 
         using (AmbientEnvironment.Push(new Dictionary<string, string?>
-            { ["XDG_DATA_HOME"] = dataHome, [MotifSettings.WorkerRoot] = null }))
+            { ["XDG_DATA_HOME"] = dataHome, [MotifSettings.WorkerRoot] = null, [MotifSettings.UserDataHome] = null }))
             Assert.Equal(Path.Combine(dataHome, "SIL", "Motif"), RunnerOptions.ResolveRoot());
     }
 
@@ -72,7 +72,8 @@ public sealed class RunnerOptionsTests : IDisposable
     {
         var dataHome = Path.Combine(_directory, "xdg-data-not-created-yet");
 
-        using (AmbientEnvironment.Push(new Dictionary<string, string?> { ["XDG_DATA_HOME"] = dataHome }))
+        using (AmbientEnvironment.Push(new Dictionary<string, string?>
+            { ["XDG_DATA_HOME"] = dataHome, [MotifSettings.UserDataHome] = null }))
         {
             Assert.Equal(dataHome, UserDataHome.Path);
             Assert.StartsWith(dataHome, FileDefaultProposalChecksStore.DefaultPath, StringComparison.Ordinal);
@@ -85,7 +86,7 @@ public sealed class RunnerOptionsTests : IDisposable
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
         using (AmbientEnvironment.Push(new Dictionary<string, string?>
-            { ["XDG_DATA_HOME"] = "relative/data", [MotifSettings.WorkerRoot] = null }))
+            { ["XDG_DATA_HOME"] = "relative/data", [MotifSettings.WorkerRoot] = null, [MotifSettings.UserDataHome] = null }))
             Assert.Equal(Path.Combine(home, ".local", "share", "SIL", "Motif"), RunnerOptions.ResolveRoot());
     }
 

@@ -102,7 +102,7 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
                 start.Environment[MotifSettings.DeveloperCommands] = "1";
                 if (arguments[0] == "project") start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
                 start.Environment[PanGlossExecutable.PathVariable] = PanGlossExecutable.TryLocate()!;
-                start.Environment["XDG_DATA_HOME"] = Path.Combine(root, "xdg");
+                start.Environment[MotifSettings.UserDataHome] = Path.Combine(root, "user-data");
                 var result = await CliProcess.RunAsync(start);
                 output.WriteLine($"{string.Join(' ', arguments)} exit={result.ExitCode}\n{(arguments[0] == "dry-run" ? "" : result.Output)}\n{result.Error}");
                 return result;

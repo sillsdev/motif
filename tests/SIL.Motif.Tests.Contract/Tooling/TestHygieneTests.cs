@@ -409,6 +409,29 @@ public sealed class TestHygieneTests
         Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Platform/FileIdentity.cs", line)], []));
     }
 
+    [Theory]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "var p = Path.Combine(root, \"assessment-sources\");", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var p = Path.Combine(root, \"assessment-runs\");", true)]
+    [InlineData("src/SIL.Motif.Worker.Runtime/Sample.cs", "var p = Path.Combine(root, \"baselines\");", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var p = Path.Combine(root, \"captures\");", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var p = Path.Combine(root, \"after-grammars\");", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var p = Path.Combine(root, \"scratch\", \"affected-screen\");", true)]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "var p = Path.Combine(root, \"motif.db\");", true)]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "var p = Path.Combine(home, \"SIL\", \"Motif\");", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var p = stem + \".motif-restore\";", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var p = stem + \".motif-backups\";", true)]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "var p = store + \".trial-exports\";", true)]
+    [InlineData("src/SIL.Motif.Worker.Runtime/Sample.cs", "var p = store + \".review-readings\";", true)]
+    [InlineData("src/SIL.Motif.Worker.Runtime/Sample.cs", "var p = store + \".job-inputs\";", true)]
+    [InlineData("src/SIL.Motif.Host/MotifDataPaths.cs", "public const string BaselinesFolder = \"baselines\";", false)]
+    [InlineData("src/SIL.Motif.Host/MotifDataPaths.cs", "Path.Combine(userDataHome, \"SIL\", \"Motif\");", false)]
+    [InlineData("src/SIL.Motif.Host/Platform/InstallLayout.cs", "Path.Combine(home, \"SIL\", \"Motif\");", false)]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "// Path.Combine(root, \"assessment-sources\");", false)]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "var p = MotifDataPaths.Baselines(root); // \"baselines\"", false)]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "var p = Path.Combine(root, \"assessment-sources\");", false)]
+    public void ARawDataPathLiteralFailsInSrcOutsideMotifDataPaths(string path, string line, bool refused) =>
+        Assert.Equal(refused ? ["data-path-literal"] : [], RulesAt(path, line));
+
     [Fact]
     public void ASrcFileIsNotHeldToTheTestWaitRules() =>
         Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", "await task.WaitAsync(TimeSpan.FromSeconds(1));")], []));
