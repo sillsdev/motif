@@ -434,7 +434,7 @@ It is about a reading, not a place: the machine's choice at one place is a **Pic
 _Avoid_: Assistant Opinion, agent approval, AI opinion, draft opinion
 
 **Pick**:
-The machine's choice of one reading at one Occurrence, made when no person has approved a reading there and no Ambiguity Pattern covers the word. It lives in Motif's own data and can be recomputed, is shown and counted apart from a person's approval, and a person's choice always wins. A Pick marked weak (thin evidence) is reviewed first. It is not an Opinion, an Attestation or an Objection, and it never makes a doubled word accounted for. Decided, not built ([ADR 0048](docs/adr/0048-each-place-gets-one-reading-the-machine-picks-and-dont-care-is-an-explicit-pattern.md)).
+The machine's answer at one Occurrence: one reading, or "none of these fits" (a place with no reading, counted on its own and listed in the Guide as a likely missing meaning; a person's own answer wins), made when no person has approved a reading there and no Ambiguity Pattern covers the word. It lives in Motif's own data and can be recomputed, is shown and counted apart from a person's approval, and a person's choice always wins. A Pick marked weak (thin evidence) is reviewed first. It is not an Opinion, an Attestation or an Objection, and it never makes a doubled word accounted for. Decided, not built ([ADR 0048](docs/adr/0048-each-place-gets-one-reading-the-machine-picks-and-dont-care-is-an-explicit-pattern.md)).
 _Avoid_: guess (the FieldWorks word for an unapproved Occurrence's shown reading), Attestation, machine approval, auto-approval
 
 **Objection**:

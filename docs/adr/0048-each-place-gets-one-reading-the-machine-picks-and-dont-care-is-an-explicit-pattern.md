@@ -12,11 +12,11 @@ A doubled word has two or more readings (CONTEXT.md, Doubled word). Until now Mo
 
 ### D1. Each place gets one reading
 
-An Occurrence has one reading, and the same word may mean different things in different places: "bank" is a river edge in one verse and a lender in another. A reading is never split between places, and a count is never split between readings.
+An Occurrence has one reading, and the same word may mean different things in different places: "bank" is a river edge in one verse and a lender in another. A count is never split between readings.
 
 ### D2. The machine picks at every place; a pick is weak when the evidence is thin
 
-The machine decides every place. No set of undecided words waits for a person. When evidence is thin it still picks the best reading and marks the pick weak, and weak picks are reviewed first. A **Pick** is the machine's choice of one reading at one Occurrence (new term, CONTEXT.md).
+The machine decides every place. No set of undecided words waits for a person. When evidence is thin it still picks the best reading and marks the pick weak, and weak picks are reviewed first. That holds for thin evidence, not for evidence against every reading: then the machine answers "none of these fits" (D6). A **Pick** is the machine's answer at one Occurrence: one reading, or "none of these fits" (new term, CONTEXT.md).
 
 A Pick is not an Opinion, an Attestation or an Objection. An Attestation or Objection is about a reading (an analysis), cites the Grammar Guide, and lives where D16 of ADR 0024 puts it (FieldWorks for a word it holds, the Motif store otherwise). A Pick is about one place and lives in Motif's own data, which can be recomputed. A Pick is shown and counted apart from a person's approval, and a person's choice always wins.
 
@@ -33,9 +33,9 @@ If no pattern covers a word, we care, and every place gets its own label.
 1. A person's approval of one reading at that place (ADR 0024 D14).
 2. Otherwise an applied Ambiguity Pattern that covers the word: the place counts as the pattern's one item.
 3. Otherwise the word's only reading.
-4. Otherwise the machine's Pick.
+4. Otherwise the machine's Pick: one reading, or "none of these fits", which is a place with no reading.
 
-Frequencies count the picked reading, or the pattern's one item. A count is never shared between readings.
+Frequencies count the picked reading, or the pattern's one item. A "none of these fits" place is counted on its own, under no reading. A count is never shared between readings.
 
 ### D5. People review in the Grammar Guide, not place by place
 
@@ -43,7 +43,7 @@ A Guide section shows the rule, the counts, sample verses and the weak cases. A 
 
 ### D6. "None of these fits" is an answer
 
-A person can say that none of the readings fits a place. The Guide lists those as a likely missing meaning. It is a statement about the grammar, not a Pick and not an approval.
+A person or the machine can say that none of the readings fits a place. The place then has no reading. It is counted on its own, not under any reading, and the Guide lists it as a likely missing meaning. It is a statement about the grammar, not an approval. A person's "none of these fits" wins over the machine's, as a person's choice wins everywhere.
 
 ### D7. What is kept where
 
@@ -61,8 +61,9 @@ Also settled by the owner: a translation is its own Source, linked to the origin
 
 ## Not decided
 
-- The method for choosing a reading at a place (what evidence, how it is weighed, when a Pick is weak). The rig compares ways of choosing on about 200 hand-marked places before Motif builds any of this.
+- The method for choosing a reading at a place (what evidence, how it is weighed, when a Pick is weak). The rig compares ways of choosing on about 200 hand-marked places, sampled by word with at most three places for each, before Motif builds any of this.
 - Whether a doubled word that is a likely grammar fault shows a "likely cause" (D2); a proposal only.
+- Whether one group approval in the Guide may span several Sources (ADR 0024 D14 binds the counted-elsewhere action to one named Corpus or Text).
 - What a Pick costs to store for a large Source, and when it is recomputed.
 
 ## Consequences
