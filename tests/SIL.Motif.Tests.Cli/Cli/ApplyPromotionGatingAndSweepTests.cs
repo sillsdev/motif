@@ -195,12 +195,11 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, "green");
 
-        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
-            new ApplyAttribution("Review confirmed")));
+        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent,
+            Attribution: new ApplyAttribution("Review confirmed")));
 
         Assert.True(result.Succeeded, result.Refusal?.Code + ": " + result.Refusal?.Message);
-        Assert.True(result.Value!.Applied);
-        Assert.Equal("autonomous", result.Value.Receipt!.AppliedLogEntry.Mode);
+        Assert.Equal("autonomous", result.Value!.AppliedLogEntry.Mode);
         Assert.Equal("applied", GetRecord(proposalId).Status);
     }
 
