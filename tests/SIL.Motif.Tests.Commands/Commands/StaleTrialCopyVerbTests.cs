@@ -513,7 +513,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
             Respond = request =>
             {
                 var lexicon = FwdataLexicon.Read(((PanGlossRequest.RejectionTrace)request).GrammarPath, withForms: true);
-                chosen = lexicon.Analyses.Single(row => row.Gloss == gloss);
+                chosen = lexicon.Analyses.Single(row => row.FirstGlossIn(lexicon.AnalysisWritingSystems.FirstOrDefault()) == gloss);
                 return new PanGlossOutcome.Completed(AcceptedTrace(chosen.Entry, chosen.Msa, _lexemeOf[gloss]), string.Empty, TimeSpan.Zero);
             },
         };

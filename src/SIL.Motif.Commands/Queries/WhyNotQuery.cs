@@ -144,7 +144,7 @@ public static class WhyNotQuery
             return (null, new Refusal(RefusalCodes.ExplainMalformed, FailureReason.Refused,
                 $"The project's lexicon could not be read to find the morphemes named in --expect ({exception.Message})."));
         }
-        var (candidates, refusal) = WhyNotExpectation.Resolve(sequences, lexicon.Forms!, lexicon.Analyses);
+        var (candidates, refusal) = WhyNotExpectation.Resolve(sequences, lexicon.Forms!, lexicon.Analyses, lexicon.AnalysisWritingSystems.FirstOrDefault());
         if (refusal is not null) return (null, refusal);
         return WhyNotInput.Problem(candidates!) is { } problem
             ? (null, new Refusal(RefusalCodes.ExplainExpectInvalid, FailureReason.InvalidArgument, problem))

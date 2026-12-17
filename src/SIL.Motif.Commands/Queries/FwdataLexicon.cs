@@ -274,6 +274,7 @@ internal sealed class FwdataLexicon
 
         // Each gloss is read in one writing system alone, so none borrows another's.
         var glossWss = analysisWss.Concat(allAnalysisWss.Where(ws => !analysisWss.Contains(ws))).Distinct().ToList();
+        if (glossWss.Count == 0) glossWss.Add("en");
         analysisWss.AddRange(allAnalysisWss.Where(ws => !analysisWss.Contains(ws)));
         if (!analysisWss.Contains("en")) analysisWss.Add("en");
         var rows = new List<LexiconAnalysis>();
@@ -287,7 +288,7 @@ internal sealed class FwdataLexicon
             foreach (var msa in entry.Msas)
             {
                 var usesMsa = own.Where(pair => string.Equals(pair.Sense!.Msa, msa, StringComparison.OrdinalIgnoreCase))
-                    .Select(pair => new LexiconSense(pair.Id, glossWss.ToDictionary(ws => ws, ws => GlossIn(pair.Sense!.Gloss, ws)))).ToList();
+                    .Select(pair => new LexiconSense(pair.Id, glossWss.Concat(pair.Sense!.Gloss.Select(alternative => alternative.Ws)).Distinct().ToDictionary(ws => ws, ws => GlossIn(pair.Sense!.Gloss, ws)))).ToList();
                 var ends = msaCategory.GetValueOrDefault(msa);
                 var derivational = msaClass.GetValueOrDefault(msa) == "MoDerivAffMsa";
                 rows.Add(new LexiconAnalysis(msa, entry.Guid, MorphCatalog.KindOf(msaClass.GetValueOrDefault(msa) ?? ""), headword, morphType, usesMsa,

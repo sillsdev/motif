@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -32,16 +33,19 @@ public sealed class WhyNotExpectationTests
             new LexiconEntry(Ek2Entry, "-ek", ["-ek"], [(Ek2Msa, "MoInflAffMsa")], [], []),
         ], _ => true);
 
+    private static LexiconAnalysis Row(string msa, string entry, string kind, string gloss) =>
+        new(msa, entry, kind, entry, null, [new LexiconSense(msa + "-s", new Dictionary<string, string?> { ["en"] = gloss })]);
+
     private static IEnumerable<LexiconAnalysis> Analyses() =>
     [
-        new(KibMsa, KibEntry, "stem", "book"), new(AkMsaPl, AkEntry, "suffix", "PL"), new(AkMsaSg, AkEntry, "suffix", "SG"),
-        new(EkMsa, EkEntry, "suffix", "ERG"), new(Ek2Msa, Ek2Entry, "suffix", "ABS"),
+        Row(KibMsa, KibEntry, "stem", "book"), Row(AkMsaPl, AkEntry, "suffix", "PL"), Row(AkMsaSg, AkEntry, "suffix", "SG"),
+        Row(EkMsa, EkEntry, "suffix", "ERG"), Row(Ek2Msa, Ek2Entry, "suffix", "ABS"),
     ];
 
     private static (IReadOnlyList<WhyNotCandidate>? Candidates, Refusal? Refusal) Resolve(string spec)
     {
         Assert.True(WhyNotExpectation.TryParse(spec, out var sequence, out var error), error);
-        return WhyNotExpectation.Resolve([sequence!], Forms(), Analyses());
+        return WhyNotExpectation.Resolve([sequence!], Forms(), Analyses(), "en");
     }
 
     private static WhyNotChoice Only(string spec)

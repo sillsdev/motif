@@ -118,7 +118,7 @@ internal sealed class ExportReadings(WordsExportFile.Content export, SignatureFo
     {
         var byMorphs = form == SignatureForm.Morphs;
         var morphs = reading.Morphs.Select(morph => new ReadingMorph(morph.Form, morph.Msa, morph.Text, -1, -1, morph.InflType,
-            null, byMorphs ? morph.EntryByMorphs ?? morph.EntryId : morph.EntryId)).ToList();
+            byMorphs ? morph.EntryByMorphs ?? morph.Entry : morph.Entry)).ToList();
         return new WordReading(morphs, reading.Signature, byMorphs ? reading.IdentityByMorphs : reading.Identity, byMorphs ? ParsedReadings.ShapeOf(morphs) : null);
     })]);
 

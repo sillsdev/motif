@@ -270,7 +270,7 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
         {
             File.WriteAllText(copy, File.ReadAllText(path).Replace(">nominal<", ">nomi&#x1F;nal<", StringComparison.Ordinal));
             // LibLCM throws inside its own reader on this character, so only the streamed reader is checked.
-            Assert.Contains("nomi\u001Fnal", FwdataLexicon.Read(copy, false).Analyses.Select(row => row.Gloss ?? ""));
+            Assert.Contains("nomi\u001Fnal", FwdataLexicon.Read(copy, false).Analyses.Select(row => row.Senses.SelectMany(sense => sense.Glosses.Values).FirstOrDefault(gloss => gloss is not null) ?? ""));
         }
         finally { Directory.Delete(Path.GetDirectoryName(copy)!, recursive: true); }
     }
