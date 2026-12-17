@@ -1,5 +1,8 @@
+using System.Runtime.ExceptionServices;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
+using Xunit.Abstractions;
+using Xunit.Sdk;
 
 namespace SIL.Motif.Tests.TestInfrastructure;
 
@@ -77,5 +80,270 @@ public sealed class ShardedTestFrameworkTests
         Assert.True(selection.Includes("A.C.Outer+Inner"));
         Assert.False(selection.Includes("A.B.KeptToo"));
         Assert.False(selection.Includes("A.C.Outer"));
+    }
+}
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class ShardedTestFrameworkLeakCollection
+{
+    public const string Name = "ShardedTestFrameworkLeak";
+}
+
+[Collection(ShardedTestFrameworkLeakCollection.Name)]
+public sealed class ShardedTestFrameworkLeakTests
+{
+    private static readonly string[] IsolatedVariables =
+    [
+        ShardedTestFramework.ShardVariable,
+        ShardedTestFramework.WeightsVariable,
+        ShardedTestFramework.CoverageMapVariable,
+        TestFailureLog.PathVariable,
+        TestClassSelection.Variable,
+        "MOTIF_TEST_LEVELS",
+    ];
+
+    [Fact]
+    public void AnAsyncTestHoldingATempDirectoryAcrossAnAwaitDoesNotReportALeak()
+    {
+        using var gate = new AsyncProbeGate();
+        var sawFinishedBeforeRelease = false;
+        var sawCleanupFailureBeforeRelease = false;
+
+        var outcome = RunProbe(
+            typeof(AsyncTempProbe),
+            nameof(AsyncTempProbe.HoldsTempDirectoryAcrossAwait),
+            gate,
+            afterStart: (sink, startFailed) =>
+            {
+                if (!startFailed)
+                {
+                    Wait.Until(() => gate.Entered.IsSet || sink.Finished,
+                        "async probe to suspend or finish",
+                        detail: () => string.Join(" | ", sink.Events));
+                    sawFinishedBeforeRelease = sink.Finished;
+                    sawCleanupFailureBeforeRelease = sink.CleanupFailures.Count > 0;
+                }
+                gate.Release.TrySetResult();
+            });
+
+        Assert.True(outcome.Passed == 1 && outcome.Failed == 0,
+            $"Expected 1 passed / 0 failed, got {outcome.Passed}/{outcome.Failed}: {string.Join(" | ", outcome.Events)}");
+        Assert.False(sawFinishedBeforeRelease);
+        Assert.False(sawCleanupFailureBeforeRelease);
+        Assert.Empty(outcome.CleanupFailures);
+        Assert.True(gate.Disposed);
+        Assert.NotNull(gate.CreatedPath);
+        Assert.False(Directory.Exists(gate.CreatedPath));
+    }
+
+    [Fact]
+    public void AnUndisposedTempDirectoryEmitsAssemblyCleanupFailureBeforeFinished()
+    {
+        var gate = new LeakProbeGate();
+        RunOutcome outcome;
+        string leakedPath;
+        try
+        {
+            outcome = RunProbe(
+                typeof(LeakingTempProbe),
+                nameof(LeakingTempProbe.LeavesTempDirectoryUndisposed),
+                gate);
+            Assert.True(gate.Leaked is not null,
+                $"Probe did not record a leaked directory: {string.Join(" | ", outcome.Events)}");
+            leakedPath = gate.Leaked!.FullName;
+        }
+        finally
+        {
+            gate.Leaked?.Dispose();
+        }
+
+        Assert.Equal(1, outcome.Passed);
+        Assert.Equal(0, outcome.Failed);
+        var failure = Assert.Single(outcome.CleanupFailures);
+        var message = string.Join('\n', failure.Messages);
+        Assert.Contains("The test run left temporary directories behind; dispose each TestTempDirectory:", message, StringComparison.Ordinal);
+        Assert.Contains(leakedPath, message, StringComparison.Ordinal);
+        Assert.True(outcome.SawCleanupFailureBeforeFinished);
+    }
+
+    private static RunOutcome RunProbe(
+        Type probeType, string methodName, object argument, Action<RecordingSink, bool>? afterStart = null)
+    {
+        var scopes = IsolatedVariables.Select(name => TestProcessEnvironment.Set(name, null)).ToArray();
+        var savedDirectory = Environment.CurrentDirectory;
+        try
+        {
+
+            using var finished = new ManualResetEventSlim();
+            var sink = new RecordingSink(finished);
+            var assembly = typeof(ShardedTestFrameworkLeakTests).Assembly;
+            var testAssembly = new TestAssembly(Reflector.Wrap(assembly));
+            var collection = new TestCollection(testAssembly, collectionDefinition: null, displayName: "probe");
+            var testClass = new TestClass(collection, Reflector.Wrap(probeType));
+            var method = new TestMethod(testClass, Reflector.Wrap(probeType.GetMethod(methodName)!));
+            var testCase = new ProbeTestCase(sink, method, [argument]);
+
+            using var framework = new ShardedTestFramework(sink);
+            using var executor = framework.GetExecutor(assembly.GetName());
+            var options = new ExecutionOptions();
+            options.SetValue("xunit.execution.DisableParallelization", true);
+            options.SetValue("xunit.execution.SynchronousMessageReporting", true);
+
+            Exception? startException = null;
+            try
+            {
+                executor.RunTests([testCase], sink, options);
+            }
+            catch (Exception exception)
+            {
+                startException = exception;
+            }
+
+            afterStart?.Invoke(sink, startException is not null);
+            if (sink.Started) Wait.Bound(finished, "sharded framework executor to emit ITestAssemblyFinished");
+            if (startException is not null) ExceptionDispatchInfo.Capture(startException).Throw();
+            Wait.Bound(finished, "sharded framework executor to emit ITestAssemblyFinished");
+            return sink.ToOutcome();
+        }
+        finally
+        {
+            Environment.CurrentDirectory = savedDirectory;
+            for (var index = scopes.Length - 1; index >= 0; index--) scopes[index].Dispose();
+        }
+    }
+
+    private sealed class ProbeTestCase : XunitTestCase
+    {
+        [Obsolete("Required by IXunitSerializable.", error: false)]
+        public ProbeTestCase() { }
+
+        public ProbeTestCase(IMessageSink diagnosticMessageSink, ITestMethod testMethod, object[] testMethodArguments)
+            : base(diagnosticMessageSink, TestMethodDisplay.ClassAndMethod, TestMethodDisplayOptions.None,
+                testMethod, testMethodArguments)
+        {
+        }
+
+        protected override void Initialize()
+        {
+            Method = TestMethod.Method;
+            DisplayName = BaseDisplayName;
+            Traits = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private sealed class ExecutionOptions : ITestFrameworkExecutionOptions
+    {
+        private readonly Dictionary<string, object?> _values = new(StringComparer.Ordinal);
+
+        public TValue GetValue<TValue>(string name) =>
+            _values.TryGetValue(name, out var value) && value is TValue typed ? typed : default!;
+
+        public void SetValue<TValue>(string name, TValue value) => _values[name] = value;
+    }
+
+    private sealed record RunOutcome(
+        int Passed, int Failed, IReadOnlyList<ITestAssemblyCleanupFailure> CleanupFailures,
+        bool SawCleanupFailureBeforeFinished, IReadOnlyList<string> Events);
+
+    private sealed class RecordingSink(ManualResetEventSlim finished) : LongLivedMarshalByRefObject, IMessageSink
+    {
+        private readonly object _gate = new();
+        private readonly List<ITestAssemblyCleanupFailure> _cleanupFailures = [];
+        private readonly List<string> _events = [];
+        private int _passed;
+        private int _failed;
+        private bool _started;
+        private bool _sawCleanupFailureBeforeFinished;
+
+        public bool Started { get { lock (_gate) return _started; } }
+        public bool Finished => finished.IsSet;
+        public IReadOnlyList<string> Events { get { lock (_gate) return _events.ToArray(); } }
+
+        public IReadOnlyList<ITestAssemblyCleanupFailure> CleanupFailures
+        {
+            get { lock (_gate) return _cleanupFailures.ToArray(); }
+        }
+
+        public bool OnMessage(IMessageSinkMessage message)
+        {
+            lock (_gate)
+            {
+                _events.Add(message switch
+                {
+                    IFailureInformation failure => $"{message.GetType().Name}: {string.Join("; ", failure.Messages)}",
+                    IDiagnosticMessage diagnostic => $"Diagnostic: {diagnostic.Message}",
+                    ITestSkipped skipped => $"Skipped: {skipped.Reason}",
+                    _ => message.GetType().Name,
+                });
+                switch (message)
+                {
+                    case ITestAssemblyStarting:
+                        _started = true;
+                        break;
+                    case ITestPassed:
+                        _passed++;
+                        break;
+                    case ITestFailed:
+                        _failed++;
+                        break;
+                    case ITestAssemblyCleanupFailure failure:
+                        _cleanupFailures.Add(failure);
+                        if (!finished.IsSet) _sawCleanupFailureBeforeFinished = true;
+                        break;
+                    case ITestAssemblyFinished:
+                        finished.Set();
+                        break;
+                }
+            }
+            return true;
+        }
+
+        public RunOutcome ToOutcome()
+        {
+            lock (_gate)
+                return new RunOutcome(_passed, _failed, _cleanupFailures.ToArray(),
+                    _sawCleanupFailureBeforeFinished, _events.ToArray());
+        }
+    }
+
+    private sealed class AsyncProbeGate : IDisposable
+    {
+        public ManualResetEventSlim Entered { get; } = new();
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string? CreatedPath { get; set; }
+        public bool Disposed { get; set; }
+        public void Dispose() => Entered.Dispose();
+    }
+
+    private sealed class AsyncTempProbe : IDisposable
+    {
+        private TestTempDirectory? _temp;
+        private AsyncProbeGate? _gate;
+
+        public async Task HoldsTempDirectoryAcrossAwait(AsyncProbeGate gate)
+        {
+            _gate = gate;
+            _temp = TestTempDirectory.Create("source-approval-");
+            gate.CreatedPath = _temp.FullName;
+            gate.Entered.Set();
+            await gate.Release.Task;
+        }
+
+        public void Dispose()
+        {
+            _temp?.Dispose();
+            if (_gate is not null) _gate.Disposed = true;
+        }
+    }
+
+    private sealed class LeakProbeGate
+    {
+        public TestTempDirectory? Leaked { get; set; }
+    }
+
+    private sealed class LeakingTempProbe
+    {
+        public void LeavesTempDirectoryUndisposed(LeakProbeGate gate) =>
+            gate.Leaked = TestTempDirectory.Create("source-approval-");
     }
 }
