@@ -171,7 +171,8 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     public void WhenTheOtherDraftsCannotBeReadTheStageIsRefusedAsUncheckedNotSkipped()
     {
         var (project, file, _) = Fixture();
-        // The lock alone causes the refusal: the same stage with no lock succeeds in the next test.
+        // A real store first: an empty database file with no use lock is a different refusal, not a busy one.
+        Assert.True(ProposalCommands.New(new(project, "0.1.0", "seed", null)).Succeeded);
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)));
         using var shortTimeout = TestPoints.ShortBusyTimeout.Set(databasePath);
         using var holder = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + databasePath + ";Pooling=False");
@@ -184,23 +185,14 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
-        Assert.Equal("project.operation-io", outcome.Refusal.Facts["storeRefusal"]);
+        Assert.Equal("project.busy", outcome.Refusal.Facts["storeRefusal"]);
         begin.CommandText = "ROLLBACK";
         begin.ExecuteNonQuery();
-        Assert.Equal(0, DraftCount(project));
-    }
-
-    [Fact]
-    public void TheSameStageWithTheShortBusyTimeoutAndNoLockIsStaged()
-    {
-        var (project, file, _) = Fixture();
-        var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)));
-        using var shortTimeout = TestPoints.ShortBusyTimeout.Set(databasePath);
-
-        var outcome = RecordImportCommand.Run(new(project, file, "later"));
-
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        holder.Close();
         Assert.Equal(1, DraftCount(project));
+        var retried = RecordImportCommand.Run(new(project, file, "later"));
+        Assert.True(retried.Succeeded, retried.Refusal?.Code + " " + retried.Refusal?.Message);
+        Assert.Equal(2, DraftCount(project));
     }
 
     [Fact]
