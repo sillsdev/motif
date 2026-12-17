@@ -155,11 +155,9 @@ public sealed class PanGlossSlotHolderTests : IDisposable
             var waited = false;
             second.SlotWaitStarted = _ => waited = true;
 
-            await first.RunAsync("first", (_, _) => Task.FromResult(1), CancellationToken.None)
-                .WaitAsync(TimeSpan.FromSeconds(30));
+            await Wait.Bound(first.RunAsync("first", (_, _) => Task.FromResult(1), CancellationToken.None), "the first run finished");
             Assert.False(File.Exists(recordPath));
-            await second.RunAsync("second", (_, _) => Task.FromResult(2), CancellationToken.None)
-                .WaitAsync(TimeSpan.FromSeconds(30));
+            await Wait.Bound(second.RunAsync("second", (_, _) => Task.FromResult(2), CancellationToken.None), "the second run finished");
 
             Assert.False(waited);
             Assert.False(File.Exists(recordPath));
@@ -220,13 +218,13 @@ public sealed class PanGlossSlotHolderTests : IDisposable
                     return 1;
                 }, CancellationToken.None);
             }
-            await admitted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(admitted.Task, "the first job was admitted to its slot");
             Assert.True(File.Exists(recordPath));
 
             Task<int> blocked;
             using (PanGlossSlotWait.Begin("trial before-assess", "/work/tam/tam.fwdata", TimeSpan.FromMilliseconds(700)))
                 blocked = waiter.RunAsync("blocked", (_, _) => Task.FromResult(2), CancellationToken.None);
-            var busy = await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => blocked.WaitAsync(TimeSpan.FromSeconds(10)));
+            var busy = await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => Wait.Bound(blocked, "the blocked run settled"));
 
             Assert.Contains("grammar-health", busy.Message);
             Assert.Contains($"pid {Environment.ProcessId}", busy.Message);
@@ -234,7 +232,7 @@ public sealed class PanGlossSlotHolderTests : IDisposable
             Assert.Contains(notices, line => line.Contains("grammar-health") && line.Contains("/work/sme/sme.fwdata"));
 
             release.SetResult();
-            Assert.Equal(1, await held.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Equal(1, await Wait.Bound(held, "the held run settled"));
             Assert.False(File.Exists(recordPath));
         }
         finally
@@ -262,16 +260,16 @@ public sealed class PanGlossSlotHolderTests : IDisposable
                 await release.Task;
                 return 1;
             }, CancellationToken.None);
-            await admitted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(admitted.Task, "the first job was admitted to its slot");
 
             Task<int> blocked;
             using (PanGlossSlotWait.Begin("trial", "/work/tam/tam.fwdata", TimeSpan.Zero))
                 blocked = waiter.RunAsync("blocked", (_, _) => Task.FromResult(2), CancellationToken.None);
-            await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => blocked.WaitAsync(TimeSpan.FromSeconds(10)));
+            await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => Wait.Bound(blocked, "the blocked run settled"));
 
             Assert.Contains(notices, line => line.Contains("holder:"));
             release.SetResult();
-            await held.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(held, "the held run settled");
         }
         finally
         {
@@ -297,18 +295,18 @@ public sealed class PanGlossSlotHolderTests : IDisposable
                 await release.Task;
                 return 1;
             }, CancellationToken.None);
-            await admitted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(admitted.Task, "the first job was admitted to its slot");
 
             using var output = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect);
             Task<int> blocked;
             using (PanGlossSlotWait.Begin("trial", "/work/tam/tam.fwdata", TimeSpan.Zero))
                 blocked = waiter.RunAsync("blocked", (_, _) => Task.FromResult(2), CancellationToken.None);
-            await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => blocked.WaitAsync(TimeSpan.FromSeconds(10)));
+            await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => Wait.Bound(blocked, "the blocked run settled"));
 
             Assert.Contains(output.Notices, notice => notice.Kind == SIL.Motif.Host.Output.NoticeKinds.Wait &&
                 notice.Text.Contains("waiting for the machine's PanGloss parser slots"));
             release.SetResult();
-            await held.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(held, "the held run settled");
         }
         finally
         {
@@ -339,15 +337,15 @@ public sealed class PanGlossSlotHolderTests : IDisposable
                 await release.Task;
                 return 1;
             }, CancellationToken.None);
-            await admitted.Task.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1)));
+            await Wait.Bound(admitted.Task, "the first job was admitted to its slot");
 
             using var output = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect);
             var blocked = waiter.RunAsync("blocked", (_, _) => Task.FromResult(2), CancellationToken.None);
             // The holder lets go only once the waiter's notice is out, so no clock decides whether a wait happened.
-            await noticeOut.Task.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1)));
+            await Wait.Bound(noticeOut.Task, "the slot wait notice was printed");
             release.SetResult();
-            Assert.Equal(2, await blocked.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1))));
-            await held.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1)));
+            Assert.Equal(2, await Wait.Bound(blocked, "the blocked run settled"));
+            await Wait.Bound(held, "the held run settled");
 
             Assert.Contains(output.Notices, notice => notice.Kind == SIL.Motif.Host.Output.NoticeKinds.Wait &&
                 notice.Text.Contains("waiting for the machine's PanGloss parser slots"));

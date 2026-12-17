@@ -474,13 +474,13 @@ public sealed class TrialJobHandlerTests : IDisposable
             var processId = int.Parse(File.ReadAllText(processIdPath), System.Globalization.CultureInfo.InvariantCulture);
             Assert.False(pending.IsCompleted);
             lane.Advance(TimeSpan.FromSeconds(12));
-            var outcome = await pending.WaitAsync(TimeSpan.FromSeconds(60));
+            var outcome = await Wait.Bound(pending, "the queued run settled");
             Assert.Equal(JobStatus.StoppedByBudget, outcome!.Status);
             Assert.Contains("1 not done", outcome.ResultJson);
             try
             {
                 using var parser = Process.GetProcessById(processId);
-                await parser.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                await Wait.Bound(parser.WaitForExitAsync(), "the parser process exited");
                 Assert.True(parser.HasExited);
             }
             catch (ArgumentException) { }
@@ -765,7 +765,7 @@ public sealed class TrialJobHandlerTests : IDisposable
     {
         var dropped = RunTrialWithGrammarHealth(async (_, token) =>
         {
-            await Task.Delay(Timeout.Infinite, token);
+            await Wait.UntilCancelled(token);
             return null;
         }, TimeSpan.FromMilliseconds(200));
 
@@ -783,7 +783,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         {
             if (call == 1) return new GrammarCheckResponse([DroppedEnvironment(Guid.NewGuid())], HasBaseline: true);
             if (how == "throws") throw new IOException(new string('x', 3000));
-            if (how == "outlasts-the-bound") await Task.Delay(Timeout.Infinite, token);
+            if (how == "outlasts-the-bound") await Wait.UntilCancelled(token);
             return null;
         }, TimeSpan.FromMilliseconds(500));
 
@@ -1634,9 +1634,9 @@ public sealed class TrialJobHandlerTests : IDisposable
         try
         {
             pending = handler.RunAsync(claim, _project, cancellation.Token);
-            await grammarHealthStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            await Wait.Bound(grammarHealthStarted.Task, "the grammar health check started");
             Assert.Equal("trial-grammar-slot-wait",
-                await waitStarted.Task.WaitAsync(TimeSpan.FromSeconds(60)));
+                await Wait.Bound(waitStarted.Task, "the queued job began waiting for a slot"));
 
             var waiting = await WaitForStageProgressAsync(job.JobId, "waiting-for-parser-slot");
 
@@ -1654,7 +1654,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             secondSlot.Release();
             if (pending is not null)
             {
-                try { await pending.WaitAsync(TimeSpan.FromSeconds(60)); }
+                try { await Wait.Bound(pending, "the queued run settled"); }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
             }
         }
@@ -2405,8 +2405,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         var handler = BuildHandler(lanes, assessor, assessments: assessmentProxy);
         var running = Task.Run(() => handler.RunAsync(claim, _project, CancellationToken.None));
 
-        Assert.True(barrier.Entered.Wait(TimeSpan.FromSeconds(30)),
-            "the Trial did not reach the Assessment publication boundary.");
+        Wait.Bound(barrier.Entered, "the Trial did not reach the Assessment publication boundary.");
         AssessmentPublicationSnapshot before;
         AssessmentPublicationSnapshot afterRecovery;
         JobRecord cancelled;
@@ -2430,7 +2429,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             barrier.Release.Set();
         }
 
-        var outcome = await running.WaitAsync(TimeSpan.FromSeconds(30));
+        var outcome = await Wait.Bound(running, "the running Trial settled");
         var afterStaleTrial = ReadAssessmentPublicationSnapshot();
         _output.WriteLine("Publication snapshots before recovery: {0}; after recovery: {1}; after stale Trial: {2}; " +
             "outcome: {3}; artifact directory exists: {4}.", before, afterRecovery, afterStaleTrial,
@@ -2490,8 +2489,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         var handler = BuildHandler(lanes, assessor, assessments: assessmentProxy);
         var running = Task.Run(() => handler.RunAsync(claim, _project, cancellation.Token));
 
-        Assert.True(barrier.Entered.Wait(TimeSpan.FromSeconds(30)),
-            "the Trial did not return from its publication transaction.");
+        Wait.Bound(barrier.Entered, "the Trial did not return from its publication transaction.");
         var savedAtBoundary = jobs.Get(job.JobId)!;
         var dryRunJson = savedAtBoundary.DryRunJson;
         var resultJson = savedAtBoundary.ResultJson;
@@ -2512,7 +2510,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             barrier.Release.Set();
         }
 
-        var outcome = await running.WaitAsync(TimeSpan.FromSeconds(30));
+        var outcome = await Wait.Bound(running, "the running Trial settled");
         var final = jobs.Get(job.JobId)!;
         var afterLateCancellation = ReadAssessmentPublicationSnapshot();
         _output.WriteLine("Publication row at boundary: {0}/{1}; final: {2}/{3}; outcome null: {4}.",
@@ -2764,10 +2762,9 @@ public sealed class TrialJobHandlerTests : IDisposable
         var before = ReadAssessmentPublicationSnapshot();
         var running = Task.Run(() => handler.RunAsync(claim, _project, CancellationToken.None));
 
-        Assert.True(barrier.Entered.Wait(TimeSpan.FromSeconds(30)),
-            "the Trial did not reach the Assessment publication boundary.");
+        Wait.Bound(barrier.Entered, "the Trial did not reach the Assessment publication boundary.");
         barrier.Release.Set();
-        var outcome = await running.WaitAsync(TimeSpan.FromSeconds(30));
+        var outcome = await Wait.Bound(running, "the running Trial settled");
         var after = ReadAssessmentPublicationSnapshot();
 
         Assert.Null(outcome);
@@ -3298,8 +3295,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         private void Pause()
         {
             Entered.Set();
-            if (!Release.Wait(TimeSpan.FromSeconds(30)))
-                throw new TimeoutException("The Assessment publication barrier was not released.");
+            Wait.Bound(Release, "The Assessment publication barrier was not released.");
         }
     }
 

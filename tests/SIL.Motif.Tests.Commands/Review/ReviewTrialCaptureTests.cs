@@ -390,7 +390,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             Assert.Single(Directory.GetFiles(directory, "*.json"));
             using var started = new ManualResetEventSlim();
             var sweep = Task.Run(() => { started.Set(); ReviewInputArtifacts.Sweep(database); });
-            Wait.Bound(started, "the sweep thread started", TimeSpan.FromSeconds(5));
+            Wait.Bound(started, "the sweep thread started");
             Assert.NotSame(sweep, await Task.WhenAny(sweep, Task.Delay(100)));
             Assert.Single(Directory.GetFiles(directory, "*.json"));
             lease.Dispose();

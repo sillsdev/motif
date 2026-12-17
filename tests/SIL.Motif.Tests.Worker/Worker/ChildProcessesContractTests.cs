@@ -48,9 +48,6 @@ public sealed class ChildProcessesContractTests : IDisposable
         return state.Length == 0 || state.StartsWith('Z');
     }
 
-    // How long the gate is held to show nothing was reported; fixed so it stays inside the 5 s budget.
-    private static readonly TimeSpan GateHold = TimeSpan.FromMilliseconds(250);
-
     // A real parser process that holds for ten minutes unless something stops it.
     private static ProcessSpec HeldRoot() => new(FakeParser.ExecutablePath, ["--allocate-memory", "1048576", "600000"]);
 
@@ -82,16 +79,19 @@ public sealed class ChildProcessesContractTests : IDisposable
     [RequiresUnixFact]
     public async Task TimeoutIsReportedOnlyAfterTheGroupIsShownGoneAndTheGrandchildIsGoneAtOnce()
     {
-        var spec = StubbornTree(out var grandchildPath, deadline: TimeSpan.FromSeconds(3));
+        var spec = StubbornTree(out var grandchildPath, deadline: TimeSpan.FromHours(1));
         var rootId = 0;
         spec = spec with { Started = id => rootId = id };
         using var inner = PanGlossContainment.CreateJob(MemoryLimitBytes);
         var job = new GatedJob(inner);
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        job.Lane = lane;
 
         var run = new ChildProcesses(job).RunAsync(spec, CancellationToken.None);
         var grandchildId = await GrandchildAsync(grandchildPath);
-        await job.Blocked.WaitAsync(BoundedWait);
-        await Task.Delay(GateHold);
+        lane.Advance(TimeSpan.FromHours(1));
+        await Wait.Bound(job.Blocked, "the run asked whether the group was gone after the deadline");
+        lane.Advance(TimeSpan.FromSeconds(4));
         Assert.False(run.IsCompleted, "TimedOut was reported before the group was shown gone");
         job.Release();
         var outcome = await run.WaitAsync(BoundedWait);
@@ -269,18 +269,38 @@ public sealed class ChildProcessesContractTests : IDisposable
     {
         using var inner = PanGlossContainment.CreateJob(MemoryLimitBytes);
         var job = new GatedJob(inner);
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        job.Lane = lane;
         using var child = new ChildProcesses(job).Start(HeldRoot());
 
         var stop = child.StopAsync(TimeSpan.FromSeconds(30));
-        await job.Blocked.WaitAsync(BoundedWait);
-        await Task.Delay(GateHold);
+        await Wait.Bound(job.Blocked, "the stop asked whether the group was gone");
+        lane.Advance(TimeSpan.FromSeconds(4));
         Assert.False(stop.IsCompleted, "the stop was confirmed before the group was shown gone");
-        Assert.False(child.Exited.IsCompleted);
+        Assert.False(child.Exited.IsCompleted, "the child reported exited while its group was still held open");
         job.Release();
 
-        Assert.True(await stop.WaitAsync(BoundedWait));
-        await child.Exited.WaitAsync(BoundedWait);
+        Assert.True(await Wait.Bound(stop, "the stop finished after the group was released"), "the stop was not confirmed once the group was gone");
+        await Wait.Bound(child.Exited, "the child reported exited");
         Assert.True(IsGone(child.Id));
+    }
+
+    [Fact]
+    public async Task AResidentChildWhoseGroupIsHeldPastTheKillBudgetIsReportedUnconfirmed()
+    {
+        using var inner = PanGlossContainment.CreateJob(MemoryLimitBytes);
+        var job = new GatedJob(inner);
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        job.Lane = lane;
+        using var child = new ChildProcesses(job).Start(HeldRoot());
+
+        var stop = child.StopAsync(TimeSpan.FromSeconds(30));
+        await Wait.Bound(job.Blocked, "the stop asked whether the group was gone");
+        lane.Advance(TimeSpan.FromSeconds(6));
+
+        Assert.False(await Wait.Bound(stop, "the stop gave up on the group after the kill budget"), "a group still held after the kill budget was reported stopped");
+        Assert.False(child.GroupConfirmedGone, "the group was reported confirmed gone though it was never shown gone");
+        job.Release();
     }
 
     [RequiresLinuxFact]
@@ -399,7 +419,7 @@ public sealed class ChildProcessesContractTests : IDisposable
         var run = new ChildProcesses(job).RunAsync(new ProcessSpec("stepped", []), cancel.Token);
         await cancel.CancelAsync();
         // The kill-confirm wait is armed on the lane only when the runner grants itself its own budget.
-        await Wait.UntilAsync(() => lane.ArmedTimers > 0 || run.IsCompleted, timeout: TimeSpan.FromSeconds(5));
+        await Wait.UntilAsync(() => lane.ArmedTimers > 0 || run.IsCompleted);
         if (!run.IsCompleted) child.Exit();
         var outcome = await run.WaitAsync(BoundedWait);
 

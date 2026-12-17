@@ -269,7 +269,9 @@ public sealed class MachinePanGlossQueue : IDisposable
         var transferred = false;
         var waitReported = false;
         var reporter = new SlotWaitReporter(NoticeDelay, NoticeRepeat);
-        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var clock = TimingLanes.Current.Clock;
+        var waitStart = clock.GetTimestamp();
+        TimeSpan Waited() => clock.GetElapsedTime(waitStart);
         var nextHolderCheck = TimeSpan.Zero;
         try
         {
@@ -299,7 +301,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     if (waitReported)
                     {
                         waitReported = false;
-                        lease.Waited = waited.Elapsed;
+                        lease.Waited = Waited();
                         NotifyAdmissionWait(onAdmissionWait, waiting: false);
                     }
                     return lease;
@@ -312,17 +314,17 @@ public sealed class MachinePanGlossQueue : IDisposable
                     SlotWaitStarted?.Invoke(jobId);
                 }
                 // The notice goes first: a wait whose deadline passed before its first look still names the holder.
-                if (waited.Elapsed >= nextHolderCheck && waited.Elapsed >= NoticeDelay)
+                if (Waited() >= nextHolderCheck && Waited() >= NoticeDelay)
                 {
-                    nextHolderCheck = waited.Elapsed + TimeSpan.FromMilliseconds(500);
+                    nextHolderCheck = Waited() + TimeSpan.FromMilliseconds(500);
                     var holder = PanGlossSlotHolder.Read(_holderPath);
-                    if (reporter.Observe(waited.Elapsed, holder, DateTime.UtcNow) is { } notice)
+                    if (reporter.Observe(Waited(), holder, DateTime.UtcNow) is { } notice)
                         NotifyNotice(notice, output);
                 }
                 if (scope?.DeadlineTimestamp is { } deadline && System.Diagnostics.Stopwatch.GetTimestamp() >= deadline)
                     throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
-                        waited.Elapsed, PanGlossSlotHolder.Read(_holderPath), DateTime.UtcNow));
-                await Task.Delay(SlotPollInterval, cancellationToken).ConfigureAwait(false);
+                        Waited(), PanGlossSlotHolder.Read(_holderPath), DateTime.UtcNow));
+                await Task.Delay(SlotPollInterval, clock, cancellationToken).ConfigureAwait(false);
             }
         }
         finally
@@ -404,12 +406,14 @@ public sealed class MachinePanGlossQueue : IDisposable
         private readonly string _holderPath;
         private readonly CancellationTokenSource _stop = new();
         private readonly Task _loop;
-        private long _last = System.Diagnostics.Stopwatch.GetTimestamp();
+        private readonly TimeProvider _clock = TimingLanes.Current.Clock;
+        private long _last;
         private TimeSpan _overlapped;
 
         internal OverlapSampler(string holderPath)
         {
             _holderPath = holderPath;
+            _last = _clock.GetTimestamp();
             // The watch samples once more when stopped, so the tail of the run is counted.
             _loop = TimingLanes.Current.Watch("overlap", Interval, () => { Sample(); return true; }, _stop.Token,
                 tickFirst: false, last: Sample);
@@ -425,9 +429,9 @@ public sealed class MachinePanGlossQueue : IDisposable
 
         private void Sample()
         {
-            var now = System.Diagnostics.Stopwatch.GetTimestamp();
+            var now = _clock.GetTimestamp();
             if (PanGlossSlotHolder.Read(_holderPath) is not null)
-                _overlapped += System.Diagnostics.Stopwatch.GetElapsedTime(_last, now);
+                _overlapped += _clock.GetElapsedTime(_last, now);
             _last = now;
         }
     }

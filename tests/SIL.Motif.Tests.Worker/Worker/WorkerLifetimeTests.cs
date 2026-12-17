@@ -22,7 +22,7 @@ public sealed class WorkerLifetimeTests
 
         await clock.WaitForTimersAsync(1);
         clock.Advance(TimeSpan.FromMilliseconds(100));
-        await Wait.Bound(running, "the idle lifetime ended", TimeSpan.FromSeconds(5));
+        await Wait.Bound(running, "the idle lifetime ended");
         Assert.True(running.IsCompletedSuccessfully);
     }
 
@@ -45,7 +45,7 @@ public sealed class WorkerLifetimeTests
         await clock.WaitForTimersAsync(3);
         clock.Advance(TimeSpan.FromMilliseconds(100));
 
-        await Wait.Bound(running, "the idle lifetime ended", TimeSpan.FromSeconds(5));
+        await Wait.Bound(running, "the idle lifetime ended");
         Assert.True(running.IsCompletedSuccessfully);
     }
 }

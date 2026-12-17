@@ -447,7 +447,7 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
 
         // Drain deterministically instead of leaving the parked task to a bare using-dispose race.
         lanes.Dispose();
-        await Wait.Bound(runTask, "the parked Dry Run finished", TimeSpan.FromSeconds(5));
+        await Wait.Bound(runTask, "the parked Dry Run finished");
     }
 
     [Fact]
@@ -474,7 +474,7 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
         await Wait.Bound(lane.EnqueueAsync(ProjectWorkItem.Refresh(_ => Task.FromResult(context.Token)),
             CancellationToken.None), "the successful refresh opened the barrier", TimeSpan.FromSeconds(5));
 
-        await Wait.Bound(runTask, "the parked Dry Run finished", TimeSpan.FromSeconds(5));
+        await Wait.Bound(runTask, "the parked Dry Run finished");
 
         var completed = context.Jobs.Get(job.JobId)!;
         Assert.Equal(JobStatus.CompletedDryRunOnly, completed.Status);
