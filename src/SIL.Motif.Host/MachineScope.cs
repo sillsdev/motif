@@ -45,9 +45,10 @@ public static class MachineScope
 
     /// <summary>
     /// The absolute path a user-given path names: a relative one resolves against <paramref name="baseDirectory"/>, else this flow's
-    /// <see cref="CurrentDirectory"/>, so a test's scoped working directory applies and the process one is never read behind its back.
+    /// <see cref="CurrentDirectory"/>, so a test's scoped working directory applies and the process one is never read behind its back. A fully qualified path never consults the base, so a deleted working directory cannot fail it.
     /// </summary>
-    public static string FullPath(string path, string? baseDirectory = null) => Path.GetFullPath(path, baseDirectory ?? CurrentDirectory);
+    public static string FullPath(string path, string? baseDirectory = null) =>
+        Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : Path.GetFullPath(path, baseDirectory ?? CurrentDirectory);
 
     /// <summary>A folder or file path under the temp root.</summary>
     public static string Scratch(params string[] segments) => Path.Combine([TempRoot, .. segments]);

@@ -48,4 +48,11 @@ public sealed class MachineScopeFullPathTests
         }
         Assert.Equal(Path.Combine(Directory.GetCurrentDirectory(), "a.txt"), MachineScope.FullPath("a.txt"));
     }
+
+    [Fact]
+    public void AFullyQualifiedPathNeverConsultsTheBase()
+    {
+        var absolute = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "fullpath-absolute", "x.txt"));
+        Assert.Equal(absolute, MachineScope.FullPath(absolute, "not-an-absolute-base"));
+    }
 }
