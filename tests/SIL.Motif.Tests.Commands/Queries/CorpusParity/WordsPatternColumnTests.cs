@@ -112,7 +112,7 @@ public sealed class WordsPatternColumnTests
     }
 
     private static SIL.Motif.Contract.Query.Readings.WordReading Reading(params (string Msa, bool Stem, int Start, int End)[] morphs) =>
-        new([.. morphs.Select(morph => new SIL.Motif.Contract.Query.Readings.ReadingMorph(morph.Msa, morph.Msa, "", morph.Start, morph.End, null, morph.Stem ? "e-" + morph.Msa : null,
+        new([.. morphs.Select(morph => new SIL.Motif.Contract.Query.Readings.ReadingMorph(morph.Msa, morph.Msa, "", [new SIL.Motif.Contract.Query.Readings.MorphSpan(morph.Start, morph.End)], null, null, morph.Stem ? "e-" + morph.Msa : null,
             (morph.Stem ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : "affix")))]);
 
     [Fact]

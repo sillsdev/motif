@@ -82,15 +82,14 @@ internal readonly record struct IndexedRun(int Start, string Text);
 internal sealed record IndexedMorph(string Form, string Msa, IReadOnlyList<IndexedRun>? Runs = null, string? Reason = null, string? InflType = null,
     string? Entry = null, string? Signature = null, string? Slot = null);
 
-/// <summary>
 /// <summary>A run of the surface no morph owns, as PanGloss lists it: its UTF-16 start in the analysis's surface, its text and the reason (inserted_by_rule, no_morph_owner, ...).</summary>
 internal readonly record struct IndexedUnattributed(int Start, string Text, string Reason);
 
 /// <summary>
 /// One reading of a word. <paramref name="Surface"/> is the NFD lower-case surface its spans index; <paramref name="Problem"/> is null when
 /// the morph and unattributed runs tile that surface and the surface is the word, else the typed reason the spans cannot be trusted.
-/// </summary>
 /// <paramref name="Unattributed"/> are the runs no morph owns, null when there are none.
+/// </summary>
 internal sealed record IndexedAnalysis(IReadOnlyList<IndexedMorph> Morphs, string Surface = "", string? Problem = null, string? Signature = null,
     IReadOnlyList<IndexedUnattributed>? Unattributed = null);
 
