@@ -1,4 +1,5 @@
 using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -48,8 +49,76 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
         var loader = new FwDataProjectLoader();
         using var lease = ProjectApplyLease.TryAcquire(path)!;
         using var cache = loader.LoadCacheForWrite(path, lease);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            cache.LangProject.Name.set_String(cache.DefaultAnalWs, "Edited under the lease"));
 
         loader.Save(cache, path);
+
+        Assert.Contains("Edited under the lease", File.ReadAllText(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AReadOpenOfAnOlderModelIsRefusedByNameAndLeavesTheFileByteIdentical(bool liveRead)
+    {
+        var path = pristine.CopyProjectFile();
+        var before = OlderModelProject.Downgrade(path);
+        var loader = new FwDataProjectLoader();
+
+        var refused = Assert.Throws<ProjectModelOlderException>(() => liveRead ? loader.LoadLiveReadCache(path) : loader.LoadCache(path));
+
+        Assert.Contains("Open it once in FieldWorks", refused.Message);
+        Assert.Equal(before, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void AScratchOpenOfACopyStillUpgradesAnOlderModel()
+    {
+        var path = pristine.CopyProjectFile();
+        var before = OlderModelProject.Downgrade(path);
+
+        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+
+        Assert.NotEqual(before, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void ADefaultWriteOpenUpgradesAnOlderModelButAnExportOpenRefusesIt()
+    {
+        var path = pristine.CopyProjectFile();
+        var before = OlderModelProject.Downgrade(path);
+        using var lease = ProjectApplyLease.TryAcquire(path)!;
+
+        Assert.Throws<ProjectModelOlderException>(() => new FwDataProjectLoader { RefuseOlderModel = true }.LoadCacheForWrite(path, lease));
+        Assert.Equal(before, File.ReadAllBytes(path));
+        using var upgraded = new FwDataProjectLoader().LoadCacheForWrite(path, lease);
+        Assert.NotEqual(before, File.ReadAllBytes(path));
+    }
+
+    [Theory]
+    [InlineData("read")]
+    [InlineData("live-read")]
+    [InlineData("scratch")]
+    [InlineData("write")]
+    public void EveryOpenStopsLibLcmsOwnSaveTimer(string how)
+    {
+        var path = pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = how switch
+        {
+            "read" => loader.LoadCache(path),
+            "live-read" => loader.LoadLiveReadCache(path),
+            "scratch" => loader.LoadScratchCache(path),
+            _ => loader.LoadCacheForWrite(path, lease),
+        };
+
+        var manager = cache.ServiceLocator.GetInstance<IUndoStackManager>();
+        var timer = (System.Timers.Timer)manager.GetType()
+            .GetField("m_saveTimer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(manager)!;
+        Assert.False(timer.Enabled);
     }
 
     [Fact]
