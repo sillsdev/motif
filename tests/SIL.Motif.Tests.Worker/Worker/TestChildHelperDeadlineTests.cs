@@ -59,6 +59,8 @@ public sealed class TestChildHelperDeadlineTests : IDisposable
         using var installed = TimingLanes.Use(lane);
         var run = Task.Run(() => TimeoutMessageAsync(call));
         await Wait.UntilAsync(() => File.Exists(ReadyPath), helper + "'s child to start and write its output");
+        // The helper arms its deadline timer after the child starts, so stepping earlier would pass it by.
+        await lane.Clock.WaitForTimersAsync(1);
         lane.Advance(Deadline);
         var message = await Wait.Bound(run, helper + " to fail at its stepped deadline");
 
