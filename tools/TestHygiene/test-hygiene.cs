@@ -157,7 +157,7 @@ internal static class TestHygiene
         ("using static System.Environment",
             "importing Environment's members would hide an environment read from the rule above; call Environment members by name", "src/"),
         ("~\\b(?:internal|public)\\s+static\\s+(?!readonly\\b)[^=;(){}]*\\{\\s*get;\\s*set;\\s*\\}", MutableStaticReason, "src/"),
-        ("~\\b(?:internal|public)\\s+static\\s+(?:Action|Func)<[^;=]*>\\?\\s+\\w+\\s*;", MutableStaticReason, "src/"),
+        ("~\\b(?:internal|public)\\s+static\\s+(?:Action|Func)(?:<[^;=]*>)?\\?\\s+\\w+\\s*;", MutableStaticReason, "src/"),
         ("~\\b(?:DllImport|LibraryImport)(?:Attribute)?\\s*\\(", NativeImportReason, NativeImportScope),
         ("OperatingSystem.Is", OsCheckReason, OsCheckScope),
         ("RuntimeInformation.IsOSPlatform", OsCheckReason, OsCheckScope),

@@ -124,6 +124,9 @@ internal sealed class MotifSqliteStoreDescriptor
 /// </remarks>
 internal sealed class MotifSqliteStore : IDisposable
 {
+    /// <summary>Where an upgrade or reset is, for tests that stop it between steps as a crash would.</summary>
+    internal static readonly TestHook<Action<string>> StepHook = new();
+
     private static readonly TimeSpan DefaultOwnershipPatience = TimeSpan.FromSeconds(30);
     private readonly string _path;
     private readonly string _name;
@@ -434,10 +437,6 @@ internal sealed class MotifSqliteStore : IDisposable
         catch (SqliteException) { }
         return counts;
     }
-
-    /// <summary>Where an upgrade or reset is, for tests that stop it between steps as a crash would.</summary>
-    [ThreadStatic]
-    internal static readonly TestHook<Action<string>> StepHook = new();
 
     private static void Step(string name) => StepHook.Value?.Invoke(name);
 
