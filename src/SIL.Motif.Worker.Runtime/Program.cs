@@ -1010,7 +1010,7 @@ internal static class WorkerRuntime
             }
         }
 
-        var reason = FailureDetailOf(latest.ResultJson) ?? "the Baseline refresh did not succeed.";
+        var reason = RefreshFailureReason(latest.ResultJson);
         var detail = JsonSerializer.Serialize(new
         {
             detail = "The Baseline this job needs could not be produced after repeated attempts: " + reason
@@ -1018,6 +1018,15 @@ internal static class WorkerRuntime
         foreach (var job in parked)
             runtime.Jobs.Transition(job.JobId, JobStatus.Failed, job.Version, JobFailureCategory.Infrastructure,
                 detail);
+    }
+
+    // Retries that keep seeing a changed or incomplete file end saying the file may be damaged.
+    internal static string RefreshFailureReason(string? resultJson)
+    {
+        var reason = FailureDetailOf(resultJson) ?? "the Baseline refresh did not succeed.";
+        return resultJson?.Contains("\"source-changed\"", StringComparison.Ordinal) == true
+            ? reason + " The project file may be damaged; open it in FieldWorks and save it again."
+            : reason;
     }
 
     // Only the user-facing detail; the exception type and stack stay in the job's own ResultJson.

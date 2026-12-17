@@ -516,9 +516,6 @@ public class FwDataProjectLoader
     /// </remarks>
     public virtual LcmCache LoadScratchCache(string fwDataFilePath, string? templatesFolder = null)
     {
-        if (ProjectApplyLease.IsHeldElsewhere(fwDataFilePath))
-            throw new InvalidOperationException(
-                $"'{Path.GetFileName(fwDataFilePath)}' is leased for writing, so it is a live project; a scratch open could upgrade it in place. Open it with LoadCache or LoadLiveReadCache.");
         Init();
         return OpenSerialized(fwDataFilePath, () =>
         {

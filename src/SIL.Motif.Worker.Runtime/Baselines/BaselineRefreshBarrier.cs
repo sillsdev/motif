@@ -1,4 +1,5 @@
 using System;
+using SIL.Motif.LiveHost.Baselines;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,6 +16,9 @@ public enum BaselineRefreshOutcome
 
     /// <summary>Something else holds the project. Retryable once it lets go.</summary>
     ProjectInUse,
+
+    /// <summary>The project file changed or was incomplete while copied. Retryable; damaged if it persists.</summary>
+    SourceChanged,
 
     /// <summary>The project was reachable and the capture itself failed.</summary>
     CaptureFailed,
@@ -65,11 +69,11 @@ public sealed class BaselineRefreshBarrier
         {
             cache = _open(project);
         }
-        catch (InvalidDataException)
+        catch (SavedProjectChangedException exception)
         {
-            return new BaselineRefreshResult(BaselineRefreshOutcome.ProjectInUse,
-                "The project was being saved while it was copied, so its Baseline cannot be refreshed now. " +
-                "It will be tried again.");
+            return new BaselineRefreshResult(BaselineRefreshOutcome.SourceChanged,
+                "The project file changed or was incomplete while it was copied, so its Baseline cannot be " +
+                "refreshed now. It will be tried again. " + exception.Message);
         }
         catch (LcmFileLockedException)
         {

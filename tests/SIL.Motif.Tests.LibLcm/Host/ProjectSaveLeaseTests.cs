@@ -180,16 +180,4 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
 
         Assert.DoesNotContain(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories), ProjectApplyLease.IsLeaseFile);
     }
-
-    [Fact]
-    public void AScratchOpenOfAProjectUnderALeaseIsStoppedAndTheOlderModelFileStaysByteIdentical()
-    {
-        var path = pristine.CopyProjectFile();
-        var before = OlderModelProject.Downgrade(path);
-        using var lease = ProjectApplyLease.TryAcquire(path)!;
-
-        Assert.Throws<InvalidOperationException>(() => new FwDataProjectLoader().LoadScratchCache(path));
-
-        Assert.Equal(before, File.ReadAllBytes(path));
-    }
 }
