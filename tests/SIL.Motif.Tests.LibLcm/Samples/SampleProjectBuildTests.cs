@@ -230,12 +230,9 @@ public sealed class SampleProjectBuildTests
         start.ArgumentList.Add(bugsPath);
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        Assert.True(process.ExitCode == 0, await error);
-        return JsonDocument.Parse(await output);
+        var run = await TestChildren.RunAsync(start, TestChildren.CliDeadline);
+        Assert.True(run.ExitCode == 0, run.Error);
+        return JsonDocument.Parse(run.Output);
     }
 
     private static void Reopen(string projectPath, string disclaimer)

@@ -23,22 +23,17 @@ public static class PythonExecutable
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(candidate, "--version")
+            var start = new ProcessStartInfo(candidate, "--version")
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true,
-            });
+            };
             // A cold interpreter can start slowly on a busy runner; one that never answers counts as absent.
-            if (!process!.WaitForExit(30000))
-            {
-                try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                return false;
-            }
-            return process.ExitCode == 0;
+            return ToolProcess.Run(start, null, TimeSpan.FromSeconds(30)).ExitCode == 0;
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException)
+        catch (Exception exception) when (exception is InvalidOperationException or TimeoutException or IOException)
         {
             return false;
         }
