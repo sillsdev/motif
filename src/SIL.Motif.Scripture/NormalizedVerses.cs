@@ -81,27 +81,31 @@ public static class NormalizedVerses
         var unplaced = new List<UnplacedText>();
         var holder = -1;
         foreach (var text in corpus.Texts)
-        foreach (var row in text.GetRows())
         {
-            if (row.Ref is not ScriptureRef reference || reference.Path.Count > 0) continue;
-            var own = reference.ToString();
-            if (row.Text.Length == 0)
+            holder = -1;
+            foreach (var row in text.GetRows())
             {
-                if (row.IsInRange && !row.IsRangeStart && holder >= 0 && Place(reference.VerseRef, out _) is { } later
-                    && List.Value.Index[later] != holder)
-                    merged.Add((List.Value.Index[later], own, holder));
-                continue;
+                if (row.Ref is not ScriptureRef reference || reference.Path.Count > 0) continue;
+                var own = reference.ToString();
+                if (row.Text.Length == 0)
+                {
+                    if (!row.IsInRange || row.IsRangeStart) holder = -1;
+                    if (row.IsInRange && !row.IsRangeStart && holder >= 0 && Place(reference.VerseRef, out _) is { } later
+                        && List.Value.Index[later] != holder)
+                        merged.Add((List.Value.Index[later], own, holder));
+                    continue;
+                }
+                if (Place(reference.VerseRef, out var reason) is not { } id)
+                {
+                    unplaced.Add(new(own, reason!, row.Text.Length));
+                    holder = -1;
+                    continue;
+                }
+                var position = List.Value.Index[id];
+                holder = position;
+                if (!texts.TryGetValue(position, out var rows)) texts[position] = rows = [];
+                rows.Add((own, row.Text));
             }
-            if (Place(reference.VerseRef, out var reason) is not { } id)
-            {
-                unplaced.Add(new(own, reason!, row.Text.Length));
-                holder = -1;
-                continue;
-            }
-            var position = List.Value.Index[id];
-            holder = position;
-            if (!texts.TryGetValue(position, out var rows)) texts[position] = rows = [];
-            rows.Add((own, row.Text));
         }
         var segments = texts.Select(pair => (Position: pair.Key, Segment: new ScriptureSegment(List.Value.Ids[pair.Key],
                 string.Join(' ', pair.Value.Select(row => row.Text)), [.. pair.Value.Select(row => row.Own).Distinct()])))

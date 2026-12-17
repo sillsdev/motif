@@ -120,6 +120,23 @@ public sealed class NormalizedVerseTests
     }
 
     [Fact]
+    public void AnEmptyBridgeAfterAVerseWithTextIsNotMergedIntoThatVerse()
+    {
+        var result = Read(ScrVers.English, false, ("MAT", Book("MAT", "\\v 1 t1\n\\v 2-3\n\\v 4 t4\n")));
+        Assert.Equal(["MAT 1:1", "MAT 1:4"], result.Segments.Select(segment => segment.Id));
+        Assert.All(result.Segments, segment => Assert.Null(segment.MergedInto));
+    }
+
+    [Fact]
+    public void AnEmptyBridgeAtTheStartOfABookIsNotMergedIntoTheLastVerseOfTheBookBefore()
+    {
+        var result = Read(ScrVers.English, false, ("MAT", Book("MAT", "\\v 1 t1\n")),
+            ("MRK", Book("MRK", "\\v 1-2\n\\v 3 t3\n")));
+        Assert.Equal(["MAT 1:1", "MRK 1:3"], result.Segments.Select(segment => segment.Id));
+        Assert.All(result.Segments, segment => Assert.Null(segment.MergedInto));
+    }
+
+    [Fact]
     public void ABridgeWhoseLaterVerseConvertsToTheNextChapterNamesTheSegmentHoldingItsText()
     {
         var result = Read(ScrVers.English, false, ("GEN", "\\id GEN\n\\c 31\n\\p\n\\v 54-55 t\n\\c 32\n\\p\n\\v 2 u\n"));
