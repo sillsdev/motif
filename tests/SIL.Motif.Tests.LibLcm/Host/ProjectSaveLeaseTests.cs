@@ -1,4 +1,5 @@
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
@@ -50,7 +51,8 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
         using var lease = ProjectApplyLease.TryAcquire(path)!;
         using var cache = loader.LoadCacheForWrite(path, lease);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            cache.LangProject.Name.set_String(cache.DefaultAnalWs, "Edited under the lease"));
+            cache.LangProject.Description.set_String(cache.DefaultAnalWs,
+                TsStringUtils.MakeString("Edited under the lease", cache.DefaultAnalWs)));
 
         loader.Save(cache, path);
 
