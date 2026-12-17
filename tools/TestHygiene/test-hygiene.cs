@@ -159,6 +159,8 @@ internal static class TestHygiene
             "the working directory is read through MachineScope.CurrentDirectory, so one module owns it and a test scopes its own", "src/"),
         ("Directory.SetCurrentDirectory",
             "moving the process's working directory changes every parallel test and flow; src never moves it, and a test scopes its own with MachineScope.UseCurrentDirectory", "src/|tests/"),
+        ("UseCurrentDirectory(",
+            "UseCurrentDirectory is the tests' scoped working directory (internal to Host, visible to the test projects); product code reads MachineScope.CurrentDirectory", "src/|!src/SIL.Motif.Host/MachineScope.cs"),
         ("AdoptPrivateProject(",
             "it marks any cache saveable without a lease, so it is for tests and the sample tools only; product code opens through LoadCacheForWrite with a lease taken first", "src/|!src/SIL.Motif.Host/LcmUtils/FwDataProjectLoader.cs"),
         ("MarkPrivateCopy(",
