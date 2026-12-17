@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands.Affected;

@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;

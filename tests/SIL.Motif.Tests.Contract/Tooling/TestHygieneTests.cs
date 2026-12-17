@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using Xunit;
 
 namespace SIL.Motif.Tests.Contract.Tooling;
