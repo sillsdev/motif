@@ -59,7 +59,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
     }
 
     private CommandOutcome<ApplyPendingResult> Apply(string proposalId) =>
-        PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient, NoTrial: true));
+        PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient, new ApplyAttribution("Apply"), NoTrial: true));
 
     private static void AssertRefusedForThePerson(CommandOutcome<ApplyPendingResult> result, string proposalId)
     {
@@ -94,6 +94,30 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
 
         AssertRefusedForThePerson(result, proposalId);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public void TheActorOnTheRequestAloneMakesAnApplyAnAgents()
+    {
+        var proposalId = ProposalWithPersonApproval("person-approval-actor-only");
+
+        Assert.False(CallerIdentity.IsAgent);
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Apply the approvals"), NoTrial: true));
+
+        AssertRefusedForThePerson(result, proposalId);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public void AnAgentActorOnTheRequestIsHeldToTheMessageRuleWhateverTheAmbientCaller()
+    {
+        var proposalId = ProposalWithPersonApproval("person-approval-actor-message");
+
+        using var person = TestActors.Enter("cli:person");
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent, NoTrial: true));
+
+        Assert.Equal(RefusalCodes.ApplyMessageRequired, result.Refusal!.Code);
     }
 
     [Theory]
@@ -170,7 +194,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
         var proposalId = ProposalWithPersonApproval("person-approval-trial-first");
 
         using var mcp = TestActors.Enter(McpCaller);
-        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient));
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient, new ApplyAttribution("Apply")));
 
         AssertRefusedForThePerson(result, proposalId);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
@@ -199,7 +223,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
         StagePendingChanges(withPersonApproval: true);
 
         using var mcp = TestActors.Enter(McpCaller);
-        var result = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null, TestActors.Ambient));
+        var result = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null, TestActors.Ambient, new ApplyAttribution("Apply")));
 
         Assert.False(result.Succeeded);
         Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson, result.Refusal!.Code);
@@ -271,7 +295,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
     {
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
-        return ProposalCommands.BuildApplyProjection(database, project, proposalId, TestActors.Ambient, lease: null);
+        return ProposalCommands.BuildApplyProjection(database, project, proposalId, TestActors.Ambient, lease: null, attribution: new ApplyAttribution("Apply"));
     }
 
     // The operations alone decide these, so only the rules that read no project can answer.
