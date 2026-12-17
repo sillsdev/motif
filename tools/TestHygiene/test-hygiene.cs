@@ -107,6 +107,11 @@ internal static class TestHygiene
     /// One row per banned token (a leading <c>~</c> makes it a regex): what it is, why not (naming what to use instead), and the folder prefix it is banned under
     /// (empty for everywhere; several are separated by <c>|</c>, and a prefix marked <c>!</c> is carved out of the others). Add a row to ban another.
     /// </summary>
+    private const string SetEverywhereToken = ".SetEverywhere(";
+
+    private static bool MayInstallDefaults(string path) =>
+        path.StartsWith("tests/", StringComparison.Ordinal) && path.EndsWith("TestInitializer.cs", StringComparison.Ordinal);
+
     internal static readonly (string Token, string Reason, string Scope)[] BannedSymbols =
     [
         ("SqliteConnection.ClearAllPools",
@@ -159,6 +164,7 @@ internal static class TestHygiene
         // Per line only: misses a property with accessors on later lines and mutable statics of other types.
         ("~\\bstatic\\s+(?!readonly\\b|class\\b|extern\\b)[^=;(){}]*\\{[^}]*\\b(?:set|init)\\s*;", MutableStaticReason, "src/"),
         ("~\\bstatic\\s+(?!readonly\\b)(?:Action|Func)(?:<[^;=]*>)?\\??\\s+\\w+\\s*(?:=[^;]*)?;", MutableStaticReason, "src/"),
+        (SetEverywhereToken, "a hook set for every flow is the leak TestHook exists to prevent (#800); only a test assembly's *TestInitializer.cs may install a whole-run default", ""),
         ("~\\b(?:DllImport|LibraryImport)(?:Attribute)?\\s*\\(", NativeImportReason, NativeImportScope),
         ("OperatingSystem.Is", OsCheckReason, OsCheckScope),
         ("RuntimeInformation.IsOSPlatform", OsCheckReason, OsCheckScope),
@@ -663,6 +669,7 @@ internal static class TestHygiene
 
             foreach (var (token, reason, scope) in BannedSymbols)
             {
+                if (token == SetEverywhereToken && MayInstallDefaults(path)) continue;
                 if (!InScope(path, scope) || (isTool && !scope.StartsWith(PlatformRoots, StringComparison.Ordinal))) continue;
                 var comment = CommentStart(line);
                 var hits = token.StartsWith('~')

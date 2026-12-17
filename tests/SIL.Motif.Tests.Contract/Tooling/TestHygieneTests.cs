@@ -133,6 +133,13 @@ public sealed class TestHygieneTests
         Assert.Equal(["banned-symbol"], TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", line)], []).Select(v => v.Rule).ToArray());
 
     [Theory]
+    [InlineData("tests/SIL.Motif.Tests.Commands/ReadingIdentityTestInitializer.cs", false)]
+    [InlineData("tests/SIL.Motif.Tests.Commands/Queries/SomeTests.cs", true)]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", true)]
+    public void SetEverywhereIsAllowedOnlyInATestInitializer(string path, bool refused) =>
+        Assert.Equal(refused ? new[] { "banned-symbol" } : Array.Empty<string>(), TestHygiene.Check([new(path, "Open.SetEverywhere(path => stub);")], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
     [InlineData("internal static readonly TestHook<Action<string>> StepHook = new();")]
     [InlineData("internal static IReadOnlyList<string> Known { get; } = [];")]
     [InlineData("internal static Action? Run(Action work) => work;")]
