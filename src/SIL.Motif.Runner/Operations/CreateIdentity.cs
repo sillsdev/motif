@@ -8,6 +8,16 @@ namespace SIL.Motif.Runner.Operations;
 /// <summary>Identity checks shared by the hand-written owning creates.</summary>
 internal static class CreateIdentity
 {
+    /// <summary>The guid staged for the paragraph this operation adds, checked unused; a Draft staged without one is refused (#1802).</summary>
+    public static Guid StagedLineGuid(LcmCache cache, System.Text.Json.JsonElement after, string kind, string stageAgain)
+    {
+        if (!after.TryGetProperty("lineEntity", out _))
+            throw new InvalidOperationException($"'{kind}': this change was staged before its new paragraph had a fixed identity. Remove it with 'remove-pending-change', then stage it again with '{stageAgain}'.");
+        var id = ClosedPayloadParsing.GetRequiredCanonicalId(after, "lineEntity", kind);
+        RequireFresh(cache, id, kind, "StTxtPara");
+        return id.ToGuid();
+    }
+
     /// <summary>The guid staged for a list this create makes, checked unused; a Draft staged without one is refused (#1793).</summary>
     public static Guid StagedListGuid(LcmCache cache, System.Text.Json.JsonElement after, string kind, string stageAgain)
     {

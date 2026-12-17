@@ -163,7 +163,7 @@ public static partial class ProposalCommands
                         return (JsonSerializer.SerializeToElement(new { target = staged.Pattern }), new[]
                         {
                             new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Retire, target: CanonicalId.FromGuid(item.Guid),
-                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture) })),
+                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture), lineEntity = CanonicalId.Mint().Value })),
                         });
                     }),
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
@@ -227,7 +227,7 @@ public static partial class ProposalCommands
                         return (JsonSerializer.SerializeToElement(new { target = staged.Pattern }), new[]
                         {
                             new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Approve, target: CanonicalId.FromGuid(item.Guid),
-                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture) })),
+                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture), lineEntity = CanonicalId.Mint().Value })),
                         });
                     }),
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
@@ -310,7 +310,7 @@ public static partial class ProposalCommands
                                 listed.Add(new GuideReaffirmedPattern(CanonicalId.FromGuid(pattern.Id).Value, CanonicalId.FromGuid(pattern.Section).Value,
                                     GdrSectionSupport.NumberOf(cache, owner), why));
                             operations.Add(new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Reaffirm, target: CanonicalId.FromGuid(pattern.Id),
-                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at, reason, stamp = claim, morphemes })));
+                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at, reason, stamp = claim, morphemes, lineEntity = CanonicalId.Mint().Value })));
                         }
                         staged = new StagedGuideReaffirm(listed, targets.Count, "", 0);
                         return (JsonSerializer.SerializeToElement(new { patterns = targets.Count }), operations.ToArray());

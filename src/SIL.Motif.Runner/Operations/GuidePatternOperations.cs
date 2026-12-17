@@ -192,7 +192,7 @@ internal sealed class GuidePatternRetireHandler : IOperationHandler
         var closing = paragraphs.OfType<IStTxtPara>().LastOrDefault(paragraph => (paragraph.Contents?.Text ?? "").Trim() == GuidePatternBlock.ClosingFence) ??
             throw new InvalidOperationException($"'{Kind}': the pattern '{id.Value}' has no closing fence to retire before.");
         var ws = closing.Contents.get_WritingSystem(0);
-        var line = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+        var line = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create(CreateIdentity.StagedLineGuid(cache, operation.After!.Value, Kind, "guide pattern retire"));
         paragraphs.Insert(paragraphs.IndexOf(closing), line);
         line.StyleRules = closing.StyleRules;
         line.Contents = TsStringUtils.MakeString(retirement.Line(), ws);
@@ -211,7 +211,7 @@ internal sealed class GuidePatternRetireHandler : IOperationHandler
     {
         var after = operation.After ?? throw new InvalidOperationException($"'{Kind}' requires after.");
         ClosedPayloadParsing.RequireObject(after, Kind);
-        ClosedPayloadParsing.RejectUnknownProperties(after, ["by", "at"], Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["by", "at", "lineEntity"], Kind);
         var by = ClosedPayloadParsing.GetRequiredString(after, "by", Kind);
         var at = ClosedPayloadParsing.GetRequiredString(after, "at", Kind);
         if (!DateTimeOffset.TryParseExact(at, GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture,
@@ -256,7 +256,7 @@ internal sealed class GuidePatternReaffirmHandler : IOperationHandler
         Replace(paragraphs, "stamp: ", "stamp: " + payload.Stamp, id);
         Replace(paragraphs, "morphemes: ", "morphemes: " + payload.Morphemes, id);
         var ws = closing.Contents.get_WritingSystem(0);
-        var line = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+        var line = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create(CreateIdentity.StagedLineGuid(cache, operation.After!.Value, Kind, "guide reaffirm"));
         item.DiscussionOA.ParagraphsOS.Insert(item.DiscussionOA.ParagraphsOS.IndexOf(closing), line);
         line.StyleRules = closing.StyleRules;
         line.Contents = TsStringUtils.MakeString(payload.Reaffirmation.Line(), ws);
@@ -285,7 +285,7 @@ internal sealed class GuidePatternReaffirmHandler : IOperationHandler
     {
         var after = operation.After ?? throw new InvalidOperationException($"'{Kind}' requires after.");
         ClosedPayloadParsing.RequireObject(after, Kind);
-        ClosedPayloadParsing.RejectUnknownProperties(after, ["by", "at", "reason", "stamp", "morphemes"], Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["by", "at", "reason", "stamp", "morphemes", "lineEntity"], Kind);
         var by = ClosedPayloadParsing.GetRequiredString(after, "by", Kind);
         var at = ClosedPayloadParsing.GetRequiredString(after, "at", Kind);
         var reason = ClosedPayloadParsing.GetRequiredString(after, "reason", Kind).Trim();
@@ -340,7 +340,7 @@ internal sealed class GuidePatternApproveHandler : IOperationHandler
         versionLine.Contents = TsStringUtils.MakeString("version: " + GuidePatternBlock.ApprovedVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
             versionLine.Contents.get_WritingSystem(0));
         var ws = closing.Contents.get_WritingSystem(0);
-        var line = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+        var line = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create(CreateIdentity.StagedLineGuid(cache, operation.After!.Value, Kind, "guide pattern approve"));
         item.DiscussionOA.ParagraphsOS.Insert(item.DiscussionOA.ParagraphsOS.IndexOf(closing), line);
         line.StyleRules = closing.StyleRules;
         line.Contents = TsStringUtils.MakeString(approval.Line(), ws);
@@ -359,7 +359,7 @@ internal sealed class GuidePatternApproveHandler : IOperationHandler
     {
         var after = operation.After ?? throw new InvalidOperationException($"'{Kind}' requires after.");
         ClosedPayloadParsing.RequireObject(after, Kind);
-        ClosedPayloadParsing.RejectUnknownProperties(after, ["by", "at"], Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["by", "at", "lineEntity"], Kind);
         var by = ClosedPayloadParsing.GetRequiredString(after, "by", Kind);
         var at = ClosedPayloadParsing.GetRequiredString(after, "at", Kind);
         if (!DateTimeOffset.TryParseExact(at, GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture,
