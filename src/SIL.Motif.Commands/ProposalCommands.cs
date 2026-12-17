@@ -1686,7 +1686,7 @@ public static partial class ProposalCommands
     public static CommandOutcome<ApplyProjection> Apply(ApplyRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (ApplyAttributionCheck.Refusal(request.Attribution, request.Force) is { } refusal)
+        if (ApplyAttributionCheck.Refusal(request.Actor, request.Attribution, request.Force) is { } refusal)
             return CommandOutcome<ApplyProjection>.Refused(refusal);
         // A missing project stops here, so no Apply runs without its lease.
         if (ProjectStoreCommand.LocateProject(request.FwDataPath) is { Succeeded: false } missing)
@@ -1730,7 +1730,7 @@ public static partial class ProposalCommands
 
     internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request, ProjectApplyLease? lease) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
-            BuildApplyProjection(database, project, request.ProposalId, lease, request.Force, request.Attribution,
+            BuildApplyProjection(database, project, request.ProposalId, request.Actor, lease, request.Force, request.Attribution,
                 request.NoBackground));
 
     /// <summary>Lets a test give the calling flow its own loader to control the save; other flows are unaffected.</summary>
@@ -2264,15 +2264,15 @@ public static partial class ProposalCommands
             : [];
 
     internal static CommandOutcome<ApplyProjection> BuildApplyProjection(
-        MotifDatabase database, ProjectLocator project, string proposalId, ProjectApplyLease? lease, bool force = false,
-        ApplyAttribution? attribution = null, bool noBackground = false)
+        MotifDatabase database, ProjectLocator project, string proposalId, Actor actor, ProjectApplyLease? lease,
+        bool force = false, ApplyAttribution? attribution = null, bool noBackground = false)
     {
         LcmCache? cache = null;
         var receiptRecorded = false;
         ApplyRestorePoint.Staged? restorePoint = null;
         Exception? restorePointFailure = null;
         attribution ??= new ApplyAttribution();
-        if (ApplyAttributionCheck.Refusal(attribution, force) is { } attributionRefusal)
+        if (ApplyAttributionCheck.Refusal(actor, attribution, force) is { } attributionRefusal)
             return CommandOutcome<ApplyProjection>.Refused(attributionRefusal);
         try
         {
@@ -2319,7 +2319,7 @@ public static partial class ProposalCommands
 
             SIL.Motif.Model.Receipts.TrialGateWaiver? gateWaiver = null;
             if (ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
-                    () => envelope.Operations, IsAgentCall, record.IsPendingChanges, record.Status == ManifestStatus.Applied,
+                    () => envelope.Operations, actor, record.IsPendingChanges, record.Status == ManifestStatus.Applied,
                     record, envelope, attribution), ApplyAdmissionPhase.All) is { } admissionRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(admissionRefusal);
 
@@ -2339,7 +2339,7 @@ public static partial class ProposalCommands
             var assessments = new AssessmentRepository(database);
 
             // Checked before loading the project, same as the anchor check above.
-            var authorization = ApplyAuthorization.Evaluate(database, project, record, envelope, manifest);
+            var authorization = ApplyAuthorization.Evaluate(database, project, record, envelope, manifest, actor);
             if (authorization.PendingRefusal is { } authorizationRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(authorizationRefusal);
             var candidate = authorization.Candidate;
@@ -2397,7 +2397,7 @@ public static partial class ProposalCommands
                     return WithWarning(recordedFromLog, ClearMarkerIfNothingOutstanding(repository, project, cache));
                 }
                 // Apply releases a Proposal's Trial evidence, so a repeat of its Apply has no gate Trial to read.
-                if (attribution.Mode == ApplyModes.Autonomous && record.Status != ManifestStatus.Applied &&
+                if (actor.IsAgent && record.Status != ManifestStatus.Applied &&
                     AutonomousTrialGate.Check(database, project, record, out gateWaiver, cache) is { } liveGateRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(liveGateRefusal);
                 if (attribution.ReceiptPath is not null &&
@@ -2442,7 +2442,7 @@ public static partial class ProposalCommands
                     ? new ApplyNote(manifest.Label ?? "Motif change", record.Rationale)
                     : null;
                 if (ApplyAdmission.Check(new ApplyAdmissionContext(database, project, canonicalId,
-                        () => envelope.Operations, IsAgentCall), ApplyAdmissionPhase.Standing) is { } beforeMutationRefusal)
+                        () => envelope.Operations, actor), ApplyAdmissionPhase.Standing) is { } beforeMutationRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(beforeMutationRefusal);
                 if (record.Status != ManifestStatus.Applied)
                 {
@@ -2457,7 +2457,7 @@ public static partial class ProposalCommands
                 }
                 var patternsBefore = ApplyStaleLinks.Snapshot(cache);
                 var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
-                    attribution.Mode, note, authorization.BoundDryRun?.ExpectedEffects,
+                    ApplyModes.Of(actor), note, authorization.BoundDryRun?.ExpectedEffects,
                     checkAfterState: after => ApplyStaleLinks.Verify(id, patternsBefore, after));
                 if (receipt.AlreadyApplied) { restorePoint?.Discard(); restorePoint = null; }
 

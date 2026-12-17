@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Store;
@@ -49,7 +50,7 @@ public sealed class ApplyPendingChangesAuthorizationTests : IDisposable
         draft.Operations.Add(Operation("one", "approval"));
         draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(new { changeId = "approval", word = "cat" }));
         Save(fixture, draft);
-        using var caller = SIL.Motif.Host.CallerIdentity.EnterAutonomousCli();
+        using var caller = TestActors.EnterAutonomousCli();
         var refusal = Pending(fixture, target)!;
         Assert.Equal("You have 1 change not applied yet (word 'cat'). 'remove-pending-change --all-agent-staged' removes only changes an agent staged; a person must remove or apply any change a person staged.", refusal.Message);
     }
@@ -73,7 +74,7 @@ public sealed class ApplyPendingChangesAuthorizationTests : IDisposable
 
     private static Refusal? Pending(TrialsTests.ProjectFixture fixture, CanonicalId proposalId) =>
         ApplyAdmission.Check(new ApplyAdmissionContext(fixture.Database, fixture.Project, proposalId, () => [],
-            SIL.Motif.Host.CallerIdentity.IsAgent), ApplyAdmissionPhase.Standing);
+            TestActors.Ambient), ApplyAdmissionPhase.Standing);
 
     private static DraftOperation Operation(string id, string changeId) => new()
     {

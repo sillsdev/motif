@@ -191,7 +191,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var _ = CallerIdentity.Enter("mcp:test");
+            using var _ = TestActors.Enter("mcp:test");
             Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
             var files = Directory.GetFiles(root, "*.md").Order().ToList();
             Assert.True(files.Count >= 3);
@@ -217,7 +217,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var _ = CallerIdentity.Enter("mcp:test");
+            using var _ = TestActors.Enter("mcp:test");
             Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
             var files = Directory.GetFiles(root, "*.md");
             Assert.True(files.Length >= 12);
@@ -241,7 +241,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var _ = CallerIdentity.Enter("mcp:test");
+            using var _ = TestActors.Enter("mcp:test");
             Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
             var files = Directory.GetFiles(root, "*.md").Order().ToList();
             var ledger = Path.Combine(root, ".motif-out-receipts.json");
@@ -280,7 +280,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     [Fact]
     public void AMoveThatThrowsAfterAnotherFileWasReplacedPutsEveryOriginalBackAndRethrows()
     {
-        using var _ = CallerIdentity.Enter("mcp:test");
+        using var _ = TestActors.Enter("mcp:test");
         var (project, root, files, before) = ExportedAgentFolder();
         try
         {
@@ -296,7 +296,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     [Fact]
     public void ARestoreThatFailsNamesWhatIsLeftWhereAndStillRestoresTheRest()
     {
-        using var _ = CallerIdentity.Enter("mcp:test");
+        using var _ = TestActors.Enter("mcp:test");
         var (project, root, files, before) = ExportedAgentFolder();
         try
         {
@@ -326,7 +326,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var _ = CallerIdentity.Enter("mcp:test");
+            using var _ = TestActors.Enter("mcp:test");
             var files = new[] { Path.Combine(root, "a.md"), Path.Combine(root, "b.md") };
             var calls = 0;
             var (refusal, _) = RecordExportCommand.WriteAll(files.Select(file => (file, "new")).ToList(), false, project,
@@ -341,7 +341,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     [Fact]
     public void ALeftoverSetAsideOriginalRefusesTheNextExportAndNothingIsDeleted()
     {
-        using var _ = CallerIdentity.Enter("mcp:test");
+        using var _ = TestActors.Enter("mcp:test");
         var (project, root, files, before) = ExportedAgentFolder();
         try
         {
@@ -365,7 +365,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     {
         var (project, entry) = Fixture();
         var outside = Path.Combine(_folder, "elsewhere");
-        using var _ = CallerIdentity.Enter("mcp:test");
+        using var _ = TestActors.Enter("mcp:test");
 
         var one = RecordExportCommand.Run(new(project, Path.Combine(outside, "one", "entry.md"), entry.ToString("D")));
         var all = RecordExportCommand.Run(new(project, Path.Combine(outside, "all"), All: true));
@@ -386,7 +386,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var _ = CallerIdentity.Enter("mcp:test");
+            using var _ = TestActors.Enter("mcp:test");
             var id = entry.ToString("D");
             var single = Path.Combine(root, "entry.md");
 

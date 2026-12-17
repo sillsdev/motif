@@ -53,7 +53,7 @@ public sealed class WritingSystemAddOnlyApplyTests(PristineProjectFixture pristi
         var path = Project();
         var proposalId = FinalizedAndDryRun(path, AddLatin());
 
-        var applied = ProposalCommands.Apply(new(path, Version, proposalId));
+        var applied = ProposalCommands.Apply(new(path, Version, proposalId, TestActors.Person));
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
     }
@@ -64,7 +64,7 @@ public sealed class WritingSystemAddOnlyApplyTests(PristineProjectFixture pristi
         var path = Project();
         var proposalId = FinalizedAndDryRun(path, AddLatin(), SetDefault());
 
-        var applied = ProposalCommands.Apply(new(path, Version, proposalId));
+        var applied = ProposalCommands.Apply(new(path, Version, proposalId, TestActors.Person));
 
         Assert.False(applied.Succeeded);
         Assert.Equal("apply.not-ready", applied.Refusal!.Code);

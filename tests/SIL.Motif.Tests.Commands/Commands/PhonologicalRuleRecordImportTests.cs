@@ -156,7 +156,7 @@ public sealed class PhonologicalRuleRecordImportTests(PristineProjectFixture pri
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId, rebaseline: true);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
-        var applied = ProposalCommands.Apply(new(path, Version, finalized.Value.ProposalId, Force: true));
+        var applied = ProposalCommands.Apply(new(path, Version, finalized.Value.ProposalId, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
     }
 

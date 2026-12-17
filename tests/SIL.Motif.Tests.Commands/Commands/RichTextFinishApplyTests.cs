@@ -206,7 +206,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
         var finalized = ProposalCommands.Finalize(new(path, "0.1.0", "readback"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.True(DryRunJobRunner.Run(path, "0.1.0", finalized.Value!.ProposalId).Succeeded);
-        var applied = ProposalCommands.Apply(new(path, "0.1.0", finalized.Value.ProposalId, Force: true));
+        var applied = ProposalCommands.Apply(new(path, "0.1.0", finalized.Value.ProposalId, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
 
         using var reloaded = new FwDataProjectLoader().LoadCache(path);
@@ -240,7 +240,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
             Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
             Assert.True(applied.Value!.Applied, applied.Value.Summary);

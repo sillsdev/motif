@@ -280,7 +280,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(Root(path)));
         try
         {
-            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
             if (applied.Succeeded && applied.Value!.Applied)
             {

@@ -91,7 +91,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
                 "pending-approval", StoredAnalysisId: CanonicalId.FromGuid(analysisId).Value)));
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var id = draft.Value!.ProposalId;
-        var engine = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, id, null));
+        var engine = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, id, null, TestActors.Person));
         var cli = await CliProcess.RunAsync(CliProcess.Start(IsolatedRunner.Options(root),
             "apply", "--proposal", id, "--project", path, "--json"));
         Assert.Equal(RefusalCodes.ApplyPendingChanges, engine.Refusal?.Code);

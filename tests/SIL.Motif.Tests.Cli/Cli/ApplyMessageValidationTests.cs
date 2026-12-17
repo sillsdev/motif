@@ -30,7 +30,7 @@ public sealed class ApplyMessageValidationTests(PristineProjectFixture pristine)
         var filesBefore = Directory.GetFiles(directory).Order(StringComparer.Ordinal).ToArray();
         var projectHashBefore = SHA256.HashData(File.ReadAllBytes(projectPath));
 
-        var result = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", "proposal/not-read",
+        var result = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", "proposal/not-read", TestActors.Person,
             Attribution: new ApplyAttribution(Message: new string('x', 129))));
 
         Assert.False(result.Succeeded);

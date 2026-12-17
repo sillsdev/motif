@@ -160,7 +160,7 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
         using (var unchanged = new FwDataProjectLoader().LoadScratchCache(projectPath))
             Assert.Equal(beforeDigest, BaselineSemanticDigest.Compute(unchanged));
-        var applied = ProposalCommands.Apply(new ApplyRequest(projectPath, ProductVersion, proposalId.Value, Force: true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(projectPath, ProductVersion, proposalId.Value, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.NotEmpty(applied.Value!.Effects);
 

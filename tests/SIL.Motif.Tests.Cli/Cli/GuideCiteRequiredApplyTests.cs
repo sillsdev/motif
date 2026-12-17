@@ -44,7 +44,7 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
     // An agent stages a cited gloss into the Draft, then the Draft is changed to hold the defect.
     private void StageAsAgent(string draftName, Defect defect)
     {
-        using (CallerIdentity.Enter(McpCaller))
+        using (TestActors.Enter(McpCaller))
         using (GuideCitation.Enter(["GDR-1"]))
         {
             var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName,
@@ -102,8 +102,8 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
     {
         var proposalId = FinalizedProposal(defect);
 
-        using var mcp = CallerIdentity.Enter(McpCaller);
-        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, NoTrial: true));
+        using var mcp = TestActors.Enter(McpCaller);
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient, NoTrial: true));
 
         AssertRefused(CodeFor(defect)!, result);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
@@ -116,8 +116,8 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
     {
         var proposalId = FinalizedProposal(defect);
 
-        using var mcp = CallerIdentity.Enter(McpCaller);
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+        using var mcp = TestActors.Enter(McpCaller);
+        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Ambient));
 
         Assert.Equal(CodeFor(defect), result.Refusal?.Code);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
@@ -133,8 +133,8 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
         StageAsAgent(draftName, defect);
         if (defect == Defect.SectionDeleted) DeleteSection("GDR-1");
 
-        using var mcp = CallerIdentity.Enter(McpCaller);
-        var result = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null, NoBackground: true));
+        using var mcp = TestActors.Enter(McpCaller);
+        var result = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null, TestActors.Ambient, NoBackground: true));
 
         AssertRefused(CodeFor(defect)!, result);
     }
@@ -144,7 +144,7 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
     {
         var proposalId = FinalizedProposal(Defect.Uncited);
 
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Ambient));
 
         Assert.NotEqual(RefusalCodes.ApplyAgentChangesUncited, result.Refusal?.Code);
     }
@@ -154,9 +154,9 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
     {
         var proposalId = FinalizedProposal(Defect.None);
 
-        using var mcp = CallerIdentity.Enter(McpCaller);
-        var cli = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, NoTrial: true));
-        var worker = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+        using var mcp = TestActors.Enter(McpCaller);
+        var cli = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient, NoTrial: true));
+        var worker = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Ambient));
 
         Assert.True(cli.Succeeded, cli.Refusal?.Code + ": " + cli.Refusal?.Message);
         Assert.NotEqual(RefusalCodes.ApplyGuideSectionMissing, worker.Refusal?.Code);

@@ -53,10 +53,10 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var project = new SIL.Motif.Contract.Projects.ProjectLocator(path, "cite");
         using var database = ProjectMotifDatabase.Open(path);
         return ApplyAdmission.Check(new ApplyAdmissionContext(database, project, CanonicalId.Parse(proposalId),
-            () => operations, CallerIdentity.IsAgent), ApplyAdmissionPhase.Readiness);
+            () => operations, TestActors.Ambient), ApplyAdmissionPhase.Readiness);
     }
 
-    private static IDisposable Agent() => CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
+    private static IDisposable Agent() => TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
 
     private static DraftDocument Read(string path, string draft)
     {

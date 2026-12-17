@@ -355,7 +355,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var outside = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "motif-copy-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var agent = SIL.Motif.Host.CallerIdentity.Enter("mcp:test");
+            using var agent = TestActors.Enter("mcp:test");
 
             var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(outside, "stolen.fwdata")), _managedRoot);
 

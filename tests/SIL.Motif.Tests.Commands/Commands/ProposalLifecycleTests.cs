@@ -277,7 +277,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, PendingChanges.DraftName,
             CanonicalId.Mint().Value, "en", "a gloss")).Succeeded);
 
-        var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null));
+        var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person));
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.False(applied.Value!.Applied);
@@ -326,7 +326,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id)).Succeeded);
         Assert.True(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id)).Succeeded);
 
-        var applied = ProposalCommands.Apply(new ApplyRequest(path, Version, id));
+        var applied = ProposalCommands.Apply(new ApplyRequest(path, Version, id, TestActors.Person));
 
         Assert.Equal("proposal.has-draft", applied.Refusal?.Code);
         Assert.Equal(SIL.Motif.Contract.Responses.FailureReason.Refused, applied.Refusal?.Reason);

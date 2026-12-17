@@ -56,7 +56,7 @@ public sealed class EmptyDraftLeftoverGroupTests(PristineProjectFixture pristine
         using var database = ProjectMotifDatabase.Open(path);
 
         var refusal = ApplyAdmission.Check(new ApplyAdmissionContext(database, new ProjectLocator(path, "project"),
-            CanonicalId.Mint("proposal/"), () => [], Agent: false), ApplyAdmissionPhase.Standing);
+            CanonicalId.Mint("proposal/"), () => [], TestActors.Person), ApplyAdmissionPhase.Standing);
 
         Assert.Null(refusal);
     }

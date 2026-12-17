@@ -90,7 +90,7 @@ public sealed class BulkProposalBenchmark(PristineProjectFixture pristine, ITest
         }
         clock.Restart();
 
-        var applied = ProposalCommands.Apply(new ApplyRequest(path, version, proposalId, Force: true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(path, version, proposalId, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Lap("apply");
     }

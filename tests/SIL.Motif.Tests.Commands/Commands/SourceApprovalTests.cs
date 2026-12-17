@@ -53,7 +53,7 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
             Assert.All(changeIds, id => Assert.False(stamps[id]));
         }
 
-        using var caller = CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
+        using var caller = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
         var removed = PendingChanges.Remove(new RemovePendingChangeRequest(world.Path, MotifProductVersion.CurrentText,
             pending.Revision, changeIds[0]));
         Assert.Equal(RefusalCodes.AgentHumanOnly, removed.Refusal?.Code);

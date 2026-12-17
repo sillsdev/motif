@@ -279,7 +279,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
             var bound = JobCommands.WaitForDryRun(new WaitForDryRunRequest(path, version, proposalId,
                 queued.Value!.JobId, TimeSpan.FromMinutes(2)));
             Assert.True(bound.Succeeded, bound.Refusal?.Message);
-            var applied = PendingChangesWorkflow.Apply(new ApplyRequest(path, version, proposalId));
+            var applied = PendingChangesWorkflow.Apply(new ApplyRequest(path, version, proposalId, TestActors.Person));
             if (changedOutside)
             {
                 Assert.False(applied.Succeeded);
@@ -324,7 +324,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         }
         Assert.Equal(1, ReceiptCount());
 
-        var retry = PendingChangesWorkflow.Apply(new ApplyRequest(path, MotifProductVersion.CurrentText, id, true));
+        var retry = PendingChangesWorkflow.Apply(new ApplyRequest(path, MotifProductVersion.CurrentText, id, TestActors.Person, true));
 
         Assert.True(retry.Succeeded, retry.Refusal?.Code + ": " + retry.Refusal?.Message);
         Assert.True(retry.Value!.Receipt!.AlreadyApplied);
@@ -753,7 +753,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            return PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            return PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
         }
         finally

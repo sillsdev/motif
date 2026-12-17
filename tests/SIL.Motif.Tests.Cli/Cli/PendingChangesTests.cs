@@ -437,7 +437,7 @@ public sealed class PendingChangesTests
         }
         StoredTrialJob.Record(_path, proposalId, assessmentId);
 
-        var applied = ProposalCommands.Apply(new ApplyRequest(_path, "1.0", proposalId));
+        var applied = ProposalCommands.Apply(new ApplyRequest(_path, "1.0", proposalId, TestActors.Person));
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(_path, "1.0")).Value!.Changes);
@@ -609,7 +609,7 @@ public sealed class PendingChangesTests
         ));
         }
 
-        var applied = ProposalCommands.Apply(new ApplyRequest(_path, "1.0", proposalId));
+        var applied = ProposalCommands.Apply(new ApplyRequest(_path, "1.0", proposalId, TestActors.Person));
 
         Assert.Equal("apply.not-ready", applied.Refusal?.Code);
         Assert.Contains("changed-word", applied.Refusal!.Message, StringComparison.Ordinal);

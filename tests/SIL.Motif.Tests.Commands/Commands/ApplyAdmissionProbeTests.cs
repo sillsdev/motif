@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Store;
@@ -28,14 +29,14 @@ public sealed class ApplyAdmissionProbeTests : IDisposable
         var content = new Proposal(new Dictionary<string, string>(), saved.Id, null, [approval]);
         var manifest = new ManifestDocument { ProposalId = saved.Id.Value };
 
-        using var agent = SIL.Motif.Host.CallerIdentity.EnterAutonomousCli();
-        var decision = ApplyAuthorization.Evaluate(fixture.Database, fixture.Project, record, content, manifest, null, null,
+        using var agent = TestActors.EnterAutonomousCli();
+        var decision = ApplyAuthorization.Evaluate(fixture.Database, fixture.Project, record, content, manifest, TestActors.Agent, null, null,
             ApplyAdmissionPhase.Readiness);
 
         Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson, decision.PendingRefusal?.Code);
         Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson,
             ApplyAdmission.Check(new ApplyAdmissionContext(fixture.Database, fixture.Project, saved.Id,
-                () => content.Operations, true), ApplyAdmissionPhase.Readiness)!.Code);
+                () => content.Operations, TestActors.Agent), ApplyAdmissionPhase.Readiness)!.Code);
     }
 
     public void Dispose()

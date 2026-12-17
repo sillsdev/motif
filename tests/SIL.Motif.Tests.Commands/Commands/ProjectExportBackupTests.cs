@@ -134,7 +134,7 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
         var project = NewProject();
         var path = Path.Combine(NewOutFolder(), "x.fwbackup");
 
-        using var agent = CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
+        using var agent = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
         var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, path));
 
         Assert.False(result.Succeeded);

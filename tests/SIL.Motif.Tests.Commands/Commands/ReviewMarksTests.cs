@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Responses;
@@ -20,7 +21,7 @@ public sealed class ReviewMarksTests : IDisposable
         var (id, entry) = OneEntry(fixture);
         ReviewMarks.Put(fixture.Database, id, entry.EntryKey, entry.ContentDigest, ReviewMarks.NoEvidence);
 
-        var review = ProposalReview.Read(fixture.Database, fixture.Project, id).Value!;
+        var review = ProposalReview.Read(fixture.Database, fixture.Project, id, TestActors.Person).Value!;
 
         Assert.True(review.Entries.Single().LookedAt);
         Assert.Equal(1, review.LookedAtCount);
@@ -33,7 +34,7 @@ public sealed class ReviewMarksTests : IDisposable
         var (id, entry) = OneEntry(fixture);
         ReviewMarks.Put(fixture.Database, id, entry.EntryKey, "sha256:other", ReviewMarks.NoEvidence);
 
-        Assert.False(ProposalReview.Read(fixture.Database, fixture.Project, id).Value!.Entries.Single().LookedAt);
+        Assert.False(ProposalReview.Read(fixture.Database, fixture.Project, id, TestActors.Person).Value!.Entries.Single().LookedAt);
     }
 
     [Fact]
@@ -43,7 +44,7 @@ public sealed class ReviewMarksTests : IDisposable
         var (id, entry) = OneEntry(fixture);
         ReviewMarks.Put(fixture.Database, id, entry.EntryKey, entry.ContentDigest, "sha256:an-earlier-trial");
 
-        Assert.False(ProposalReview.Read(fixture.Database, fixture.Project, id).Value!.Entries.Single().LookedAt);
+        Assert.False(ProposalReview.Read(fixture.Database, fixture.Project, id, TestActors.Person).Value!.Entries.Single().LookedAt);
     }
 
     [Fact]
@@ -80,7 +81,7 @@ public sealed class ReviewMarksTests : IDisposable
         var id = ProposalReviewTests.Save(fixture,
             ProposalReviewTests.Draft([operation], ProposalReviewTests.Provenance("AddPhoneme", operation)));
 
-        var review = ProposalReview.Read(fixture.Database, fixture.Project, id).Value!;
+        var review = ProposalReview.Read(fixture.Database, fixture.Project, id, TestActors.Person).Value!;
 
         Assert.Contains("could not be read", review.SavedProjectNotice);
     }
@@ -90,7 +91,7 @@ public sealed class ReviewMarksTests : IDisposable
         var operation = ProposalReviewTests.Op("lexical/lexSense/setGloss");
         var id = ProposalReviewTests.Save(fixture,
             ProposalReviewTests.Draft([operation], ProposalReviewTests.Provenance("AddPhoneme", operation)));
-        return (id, ProposalReview.Read(fixture.Database, fixture.Project, id).Value!.Entries.Single());
+        return (id, ProposalReview.Read(fixture.Database, fixture.Project, id, TestActors.Person).Value!.Entries.Single());
     }
 
     public void Dispose()

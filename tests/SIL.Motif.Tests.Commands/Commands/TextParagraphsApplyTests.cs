@@ -45,8 +45,8 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
         var runs = shown.Discussion[0].Runs.Select(Carried).ToArray();
         runs[0] = runs[0] with { Text = "edited" };
         StagedFirst(path, shown, runs);
-        var core = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, Force: true));
-        var workflow = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, proposalId, null));
+        var core = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, TestActors.Person, Force: true));
+        var workflow = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, proposalId, null, TestActors.Person));
         var cli = await CliProcess.RunAsync(CliProcess.Start(IsolatedRunner.Options(RootFor(path)),
             "apply", "--proposal", proposalId, "--project", path, "--json"));
         var refusal = Assert.IsType<Refusal>(core.Refusal);
@@ -636,7 +636,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            return PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            return PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
         }
         finally

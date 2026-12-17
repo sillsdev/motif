@@ -188,7 +188,7 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         var person = Draft(project, "person");
         Define(project, "area:noun");
         AddItem(project, "a person's item");
-        using (CallerIdentity.Enter(CallerIdentity.McpPrefix + "tam/agent/s1"))
+        using (TestActors.Enter(CallerIdentity.McpPrefix + "tam/agent/s1"))
         {
             Assert.Equal("proposal.not-yours", Code(Label(project, person, "area:noun")));
             Assert.Equal("proposal.not-yours", Code(Link(project, person, guide: "GDR-1")));

@@ -54,7 +54,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
             await runner.WhenIdleAsync();
             var bound = JobCommands.WaitForDryRun(new WaitForDryRunRequest(path, version, proposalId, queued.Value!.JobId, TimeSpan.FromMinutes(2)));
             Assert.True(bound.Succeeded, bound.Refusal?.Message);
-            var applied = PendingChangesWorkflow.Apply(new ApplyRequest(path, version, proposalId));
+            var applied = PendingChangesWorkflow.Apply(new ApplyRequest(path, version, proposalId, TestActors.Person));
             Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
         }
         finally
@@ -269,7 +269,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
             Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
             Assert.True(applied.Value!.Applied, applied.Value.Summary);

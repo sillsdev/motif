@@ -47,7 +47,7 @@ public static class PendingChangesWorkflow
         TimeSpan? dryRunTimeout = null, IJobRunnerLauncher? runnerLauncher = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (ApplyAttributionCheck.Refusal(request.Attribution) is { } attributionRefusal)
+        if (ApplyAttributionCheck.Refusal(request.Actor, request.Attribution) is { } attributionRefusal)
             return CommandOutcome<ApplyPendingResult>.Refused(attributionRefusal);
         if (ProjectReconciliationMarker.Exists(request.ProjectPath))
         {
@@ -63,7 +63,7 @@ public static class PendingChangesWorkflow
         if (request.DraftId is { } expectedDraft && expectedDraft != current.DraftId)
             return RefuseApply("apply.changes-changed", ChangesChanged(isPending: true));
         return ApplyOne(new ApplyTarget(request.ProjectPath, current.DraftId, request.Revision, Force: false,
-            DryRunSource.Fresh, request.Attribution, request.NoBackground, LockWait: request.LockWait),
+            DryRunSource.Fresh, request.Actor, request.Attribution, request.NoBackground, LockWait: request.LockWait),
             cancellationToken, dryRunTimeout, runnerLauncher);
     }
 
@@ -88,7 +88,7 @@ public static class PendingChangesWorkflow
             [PanGlossExecutable.PathVariable] = parserPath,
         });
         return ApplyOne(new ApplyTarget(request.ProjectPath, request.ProposalId, request.ExpectedRevision,
-            request.Force, request.Force || request.NoTrial ? DryRunSource.Bound : DryRunSource.Trial, request.Attribution, request.NoBackground,
+            request.Force, request.Force || request.NoTrial ? DryRunSource.Bound : DryRunSource.Trial, request.Actor, request.Attribution, request.NoBackground,
             request.LockWait),
             cancellationToken, null, null);
     }
@@ -102,7 +102,7 @@ public static class PendingChangesWorkflow
     {
         ArgumentNullException.ThrowIfNull(request);
         return ApplyOne(new ApplyTarget(request.FwDataPath, request.ProposalId, null, request.Force,
-            DryRunSource.Bound, request.Attribution, request.NoBackground,
+            DryRunSource.Bound, request.Actor, request.Attribution, request.NoBackground,
             request.LockWait), CancellationToken.None, null, null);
     }
 
@@ -110,7 +110,7 @@ public static class PendingChangesWorkflow
     internal static readonly AsyncLocal<Action?> BeforeFinalizeForTests = new();
 
     private sealed record ApplyTarget(string ProjectPath, string ProposalId, string? ExpectedRevision, bool Force,
-        DryRunSource DryRun, ApplyAttribution? Attribution, bool NoBackground = false,
+        DryRunSource DryRun, Actor Actor, ApplyAttribution? Attribution, bool NoBackground = false,
         TimeSpan? LockWait = null);
 
     // Where the Dry Run Apply binds comes from; it is the only thing the front doors choose.
@@ -131,7 +131,7 @@ public static class PendingChangesWorkflow
         CancellationToken cancellationToken, TimeSpan? dryRunTimeout, IJobRunnerLauncher? runnerLauncher)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (ApplyAttributionCheck.Refusal(target.Attribution, target.Force) is { } attributionRefusal)
+        if (ApplyAttributionCheck.Refusal(target.Actor, target.Attribution, target.Force) is { } attributionRefusal)
             return CommandOutcome<ApplyPendingResult>.Refused(attributionRefusal);
         // Let the project loader report a missing project without leaving a sidecar lease behind.
         if (!File.Exists(target.ProjectPath))
@@ -191,7 +191,7 @@ public static class PendingChangesWorkflow
         if (released.Value!.AlreadyInAppliedLog)
         {
             var retry = ApplyLeased(new ApplyRequest(target.ProjectPath, version,
-                identity.ProposalId, target.Force, target.Attribution, target.NoBackground), lease);
+                identity.ProposalId, target.Actor, target.Force, target.Attribution, target.NoBackground), lease);
             return retry.Succeeded
                 ? CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(retry.Value!, identity.Summary!))
                 : CommandOutcome<ApplyPendingResult>.Refused(retry.Refusal!);
@@ -235,7 +235,7 @@ public static class PendingChangesWorkflow
         };
         if (unbound is not null) return ReopenAfterRefusal(target.ProjectPath, identity, unbound);
 
-        var applied = ApplyLeased(new ApplyRequest(target.ProjectPath, version, proposalId, target.Force,
+        var applied = ApplyLeased(new ApplyRequest(target.ProjectPath, version, proposalId, target.Actor, target.Force,
             target.Attribution, target.NoBackground), lease);
         if (applied.Succeeded)
             return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(applied.Value!,
@@ -272,9 +272,8 @@ public static class PendingChangesWorkflow
         {
             return CommandOutcome<ApplyIdentity>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
         }
-        var isAgent = SIL.Motif.Host.CallerIdentity.IsAgent;
         IReadOnlyList<OperationEnvelope> operations = [];
-        var admission = new ApplyAdmissionContext(database, project, record.ProposalId, () => operations, isAgent,
+        var admission = new ApplyAdmissionContext(database, project, record.ProposalId, () => operations, target.Actor,
             record.DraftName is not null && record.IsPendingChanges, record.Status == ManifestStatus.Applied);
         if (ApplyAdmission.Check(admission, ApplyAdmissionPhase.Standing) is { } pendingRefusal)
             return CommandOutcome<ApplyIdentity>.Refused(pendingRefusal);

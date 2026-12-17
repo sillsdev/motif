@@ -77,7 +77,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     {
         var world = World_();
 
-        using var mcp = CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
+        using var mcp = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
         var result = Run("batch", world, verb, verb == OccurrenceVerb ? Occurrence(world) : StoredAnalysis(world), autonomous: false);
 
         Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, result.Refusal?.Code);
@@ -108,7 +108,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
             SIL.Motif.Runner.Operations.WfiAnalysisOperationKinds.AddRefEvaluations, target: world.LampA,
             after: JsonSerializer.SerializeToElement(new { }));
         var step = new ProposalCommands.ComposeStep(null, "guide-route", (_, _) => (JsonSerializer.SerializeToElement(new { }), [approval]));
-        using var caller = overMcp ? CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session") : null;
+        using var caller = overMcp ? TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session") : null;
 
         var result = ProjectStoreCommand.Run(world.Path, Version, (database, project) =>
         {
@@ -130,10 +130,10 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         var autonomous = ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world), Autonomous: true));
         Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, autonomous.Refusal?.Code);
 
-        using (CallerIdentity.EnterAutonomousCli())
+        using (TestActors.EnterAutonomousCli())
             Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
                 ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world))).Refusal?.Code);
-        using (CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session"))
+        using (TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session"))
             Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
                 ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world))).Refusal?.Code);
         Assert.True(ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world))).Succeeded);
@@ -159,7 +159,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         Assert.NotEqual(text, edited);
         File.WriteAllText(single, edited);
 
-        using var caller = who == "mcp" ? CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session") : null;
+        using var caller = who == "mcp" ? TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session") : null;
         using var guide = GuideCitation.Enter(["GDR-1"]);
         var imported = SIL.Motif.Commands.Records.RecordImportCommand.Run(
             new RecordImportRequest(world.Path, single, DraftName: who + "-draft", Autonomous: who == "autonomous"));
@@ -209,7 +209,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     {
         var world = World_();
 
-        using var mcp = CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
+        using var mcp = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
         var result = Run("batch", world, DecisionVerb, Misspelled(world), autonomous: false);
 
         Assert.Equal(RefusalCodes.ComposeSpellingPersonOnly, result.Refusal?.Code);
@@ -262,7 +262,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var id = finalized.Value!.ProposalId;
 
-        using (CallerIdentity.EnterAutonomousCli())
+        using (TestActors.EnterAutonomousCli())
         {
             Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
                 ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "agent-dup")).Refusal?.Code);

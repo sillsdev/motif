@@ -37,7 +37,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
     private static string Apply(string path, string id)
     {
         Assert.True(DryRunJobRunner.Run(path, Version, id).Succeeded);
-        var applied = ProposalCommands.Apply(new ApplyRequest(path, Version, id, Force: true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(path, Version, id, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         return applied.Value!.EffectDigest;
     }

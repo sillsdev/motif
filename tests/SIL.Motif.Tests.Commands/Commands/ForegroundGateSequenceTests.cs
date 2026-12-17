@@ -87,7 +87,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         await Settled("trial");
 
         var applied = PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, proposalId, null, NoBackground: true), parserPath: parser);
+            new ApplyProposalRequest(path, proposalId, null, TestActors.Person, NoBackground: true), parserPath: parser);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         await Settled("apply");
         Assert.Equal("ready", SourceIndexStatuses(path).Distinct().Single());
@@ -180,7 +180,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         try
         {
             var applied = PendingChangesWorkflow.Apply(
-                new ApplyProposalRequest(path, proposalId, null, NoBackground: true), parserPath: parser);
+                new ApplyProposalRequest(path, proposalId, null, TestActors.Person, NoBackground: true), parserPath: parser);
 
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
             Assert.Contains("Source index", applied.Value!.Receipt!.ResultNote);

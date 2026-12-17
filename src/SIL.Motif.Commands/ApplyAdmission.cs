@@ -39,7 +39,7 @@ internal enum ApplyAdmissionPhase
 /// <param name="Project">The project the Proposal is applied to.</param>
 /// <param name="ProposalId">The Proposal asked about.</param>
 /// <param name="Operations">The operations as the door sees them: a Draft's composed content or a finalized envelope.</param>
-/// <param name="Agent">Whether an agent is the actor; a person is never refused the agent-only rules.</param>
+/// <param name="Actor">Who applies; a person is never refused the agent-only rules.</param>
 /// <param name="IsPendingChanges">Whether the Proposal is the FieldWorks save boundary's pending changes, which names the command a person runs.</param>
 /// <param name="Applied">Whether the store already records the Proposal as applied, so its content rules no longer judge it.</param>
 /// <param name="Record">The stored Proposal, where the door has read it.</param>
@@ -47,7 +47,7 @@ internal enum ApplyAdmissionPhase
 /// <param name="Attribution">Who applies and how; the Attributed rules refuse to run without it.</param>
 /// <param name="Saved">The saved project a door already holds open, so the rules do not load it again.</param>
 internal sealed record ApplyAdmissionContext(MotifDatabase Database, ProjectLocator Project, CanonicalId ProposalId,
-    Func<IReadOnlyList<OperationEnvelope>> Operations, bool Agent, bool IsPendingChanges = false, bool Applied = false,
+    Func<IReadOnlyList<OperationEnvelope>> Operations, Actor Actor, bool IsPendingChanges = false, bool Applied = false,
     ProposalRecord? Record = null, Proposal? Envelope = null, ApplyAttribution? Attribution = null,
     SavedProjectRead? Saved = null)
 {
@@ -111,8 +111,8 @@ internal static class ApplyAdmission
 
     private static Refusal? AutonomousTrialGreen(ApplyAdmissionContext context)
     {
-        var (attribution, record) = Attributed(context);
-        return attribution.Mode == ApplyModes.Autonomous
+        var (_, record) = Attributed(context);
+        return context.Actor.IsAgent
             ? AutonomousTrialGate.Check(context.Database, context.Project, record, out _) : null;
     }
 
@@ -159,7 +159,7 @@ internal static class ApplyAdmission
         var noun = names.Count == 1 ? "change" : "changes";
         var pronoun = names.Count == 1 ? "it" : "them";
         return new Refusal(RefusalCodes.ApplyPendingChanges, FailureReason.Refused,
-            $"You have {names.Count} {noun} not applied yet ({listed}). " + (SIL.Motif.Host.CallerIdentity.IsAgent
+            $"You have {names.Count} {noun} not applied yet ({listed}). " + (context.Actor.IsAgent
                 ? $"'remove-pending-change --all-agent-staged' removes only changes an agent staged; a person must remove or apply any change a person staged."
                 : $"Apply {pronoun} with 'apply --all-pending', or remove {pronoun} with 'remove-pending-change --change-id'."));
     }
@@ -167,7 +167,7 @@ internal static class ApplyAdmission
     // An agent's Apply is refused a Proposal that holds approvals a person staged and has not applied.
     private static Refusal? PersonApprovals(ApplyAdmissionContext context)
     {
-        if (!context.Agent) return null;
+        if (!context.Actor.IsAgent) return null;
         var kinds = context.Operations().Where(ProposalCommands.IsApprovalOperation).Select(operation => operation.Kind)
             .Distinct(StringComparer.Ordinal).ToArray();
         if (kinds.Length == 0) return null;
@@ -182,7 +182,7 @@ internal static class ApplyAdmission
     // An agent may not apply a grammar change it staged citing no Guide section.
     private static Refusal? Uncited(ApplyAdmissionContext context)
     {
-        if (!context.Agent) return null;
+        if (!context.Actor.IsAgent) return null;
         var operations = context.Operations();
         var uncited = operations.Where(operation =>
             OperationGuideRefs.FromProvenance(operation.Provenance) is { By: OperationGuideRefs.Agent, Sections.Count: 0 }).ToArray();
@@ -199,7 +199,7 @@ internal static class ApplyAdmission
     // The approval may have come after the retirement was staged, so an agent never applies it.
     private static Refusal? RetireApproved(ApplyAdmissionContext context)
     {
-        if (!context.Agent) return null;
+        if (!context.Actor.IsAgent) return null;
         var operations = context.Operations();
         var retired = operations.Where(operation => operation.Kind == GuidePatternOperationKinds.Retire && operation.Target is not null)
             .Select(operation => operation.Target!.Value.ToGuid()).Distinct().ToArray();

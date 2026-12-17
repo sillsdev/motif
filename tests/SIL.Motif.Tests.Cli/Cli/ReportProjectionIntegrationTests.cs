@@ -169,7 +169,7 @@ public sealed class ReportProjectionIntegrationTests
 
         // Apply mutates once, so its effect and Receipt are checked against project state.
         var applyJson = ProposalCommands.Apply(
-            new ApplyRequest(_fwDataPath, ProductVersion, proposalId, Force: true));
+            new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person, Force: true));
         Assert.True(applyJson.Succeeded);
         var appliedChange = Assert.Single(Assert.Single(applyJson.Value!.Effects).Changes);
         Assert.Equal(originalGloss, appliedChange.Before);

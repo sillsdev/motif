@@ -153,7 +153,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            return PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            return PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
         }
         finally

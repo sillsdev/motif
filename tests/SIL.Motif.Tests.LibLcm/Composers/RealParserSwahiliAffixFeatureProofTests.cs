@@ -142,7 +142,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
 
         AssertApplyRefusesOccupiedFeatureStructureDrift(projectPath, proposal, fixture.FixedKa.Msa, beforeDigest);
 
-        var applied = ProposalCommands.Apply(new ApplyRequest(projectPath, ProductVersion, proposalId.Value,
+        var applied = ProposalCommands.Apply(new ApplyRequest(projectPath, ProductVersion, proposalId.Value, TestActors.Person,
             Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.NotEmpty(applied.Value!.Effects);

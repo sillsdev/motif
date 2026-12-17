@@ -107,7 +107,7 @@ public sealed class DerivationalFromStemNameDraftTests(PristineProjectFixture pr
     public void AnMcpCallerStagesTheSetThroughABatch()
     {
         var world = Project();
-        using var mcp = CallerIdentity.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
+        using var mcp = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
         var result = Run("batch", world, new { msa = world.Msa, fromStemName = world.StemName }, autonomous: false);
         Assert.True(result.Succeeded, $"{result.Refusal?.Code} {result.Refusal?.Message}");
     }

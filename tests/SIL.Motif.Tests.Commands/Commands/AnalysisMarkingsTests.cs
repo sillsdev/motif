@@ -376,7 +376,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
 
     private static CommandOutcome<PendingChangesSnapshot> RemoveAs(string path, string changeId, string? caller)
     {
-        using var identity = caller is null ? null : CallerIdentity.Enter(caller);
+        using var identity = caller is null ? null : TestActors.Enter(caller);
         var revision = PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!.Revision;
         return PendingChanges.Remove(new RemovePendingChangeRequest(path, ProductVersion, revision, changeId));
     }
@@ -420,7 +420,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         CaptureBaseline(scenario.Path);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
         var changeId = CanonicalId.Mint().Value;
-        using (var identity = CallerIdentity.Enter(McpCaller))
+        using (var identity = TestActors.Enter(McpCaller))
         {
             var staged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
                 initial.Revision, changeId, scenario.WordformId, scenario.Word, CanonicalId.FromGuid(analysisId).Value));
@@ -454,7 +454,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         }
         CaptureBaseline(scenario.Path);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
-        using var identity = byAgent ? CallerIdentity.Enter(McpCaller) : null;
+        using var identity = byAgent ? TestActors.Enter(McpCaller) : null;
 
         var staged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
             initial.Revision, AnalysisIds: [CanonicalId.FromGuid(analysisId).Value]));
@@ -477,7 +477,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
             Word(text.OtherWord, "analysed", [reading]),
         ]);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
-        using (var identity = CallerIdentity.Enter(McpCaller))
+        using (var identity = TestActors.Enter(McpCaller))
         {
             var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
                 initial.Revision, "assessment-accept", TextId: text.TextId));

@@ -78,7 +78,7 @@ public sealed class MultiMemberOutputWarningTests(PristineProjectFixture pristin
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
-        Assert.True(ProposalCommands.Apply(new(path, Version, finalized.Value.ProposalId, Force: true)).Succeeded);
+        Assert.True(ProposalCommands.Apply(new(path, Version, finalized.Value.ProposalId, TestActors.Person, Force: true)).Succeeded);
 
         Assert.True(ProposalCommands.New(new(path, Version, "edit", "Edit")).Succeeded);
         var edited = ProposalCommands.ComposeIntent(new(path, Version, "edit", "compose-edit-phonological-rule",

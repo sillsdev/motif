@@ -390,7 +390,7 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
         CommandOutcome<ApplyPendingResult> applied;
         try
         {
-            applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null),
+            applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
         }
         finally

@@ -796,7 +796,7 @@ public sealed class CommandsRefusalsTests : IDisposable
         ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion, draftName, proposalId));
 
     private CommandOutcome<ApplyProjection> Apply(string proposalId) =>
-        ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId));
+        ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
 
     // --- Helpers ---
 
