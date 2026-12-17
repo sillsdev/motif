@@ -159,10 +159,6 @@ internal static class TestHygiene
         ("Task.Run(", TimerReason, SleepFolders),
     ];
 
-    /// <summary>
-    /// The named exceptions: a file, a fragment of the offending source line, and why the line is sound.
-    /// Each entry must still match a violation, or the run fails.
-    /// </summary>
     private static readonly TestAllowance[] BaseAllowlist =
     [
         new("src/SIL.Motif.Host/LcmUtils/ProjectStartupGate.cs", "Thread.Sleep(remaining",
@@ -359,7 +355,7 @@ internal static class TestHygiene
             "compares the claim timer to the same timer a moment later; there is no wall-clock budget in it"),
     ];
 
-    /// <summary>A file that still starts, kills or waits on a child itself; moving it onto the module deletes its row, so none can be added.</summary>
+    /// <summary>A file that still calls a child process itself; moving it to the module deletes its row.</summary>
     private static readonly (string File, string[] Tokens, string Reason)[] ProcessExemptions =
     [
         ("tests/FakePanGloss/Program.cs", [".Kill()"],
@@ -466,6 +462,10 @@ internal static class TestHygiene
             "a standalone tool outside the Motif assemblies, so it cannot reach the module"),
     ];
 
+    /// <summary>
+    /// The named exceptions: a file, a fragment of the offending source line, and why the line is sound.
+    /// Each entry must still match a violation, or the run fails.
+    /// </summary>
     internal static readonly TestAllowance[] Allowlist =
         [.. BaseAllowlist, .. ProcessExemptions.SelectMany(row => row.Tokens.Select(token => new TestAllowance(row.File, token, row.Reason)))];
 
