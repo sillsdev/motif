@@ -78,8 +78,8 @@ public static class MemoryBudget
     private static readonly AsyncLocal<Flow?> CurrentFlow = new();
     private static readonly object FirstOpenGate = new();
     private static string _processCommand = "motif";
-    private static Func<long, bool> _applier = ApplyToRuntime;
-    private static Action<string> _warn = text => InvocationOutput.Notice(NoticeKinds.Warning, text);
+    private static readonly TestHook<Func<long, bool>> ApplierHook = new();
+    private static readonly TestHook<Action<string>> WarnHook = new();
     private static int _observing;
 
     /// <summary>One command, tool call or job, with the out-of-memory failure last thrown inside it.</summary>
@@ -103,7 +103,7 @@ public static class MemoryBudget
             return exception.Message;
         }
         _ledger = new MemoryBudgetLedger(setting ?? MemoryBudgetLedger.DefaultBudgetBytes);
-        _applier(_ledger.LimitBytes);
+        Apply(_ledger.LimitBytes);
         // Said only when an operator asked for a budget, so the default never adds a notice to every command.
         if (setting is not null)
         {
@@ -136,7 +136,7 @@ public static class MemoryBudget
     /// <summary>Raises the warning found at start-up, once, inside the invocation that is open now, so a <c>--json</c> call carries it in its envelope instead of ahead of it.</summary>
     public static void ReportStartup()
     {
-        if (Interlocked.Exchange(ref _startupNotice, null) is { } text) _warn(text);
+        if (Interlocked.Exchange(ref _startupNotice, null) is { } text) Warn(text);
     }
 
     /// <summary>The budget now, in bytes.</summary>
@@ -178,7 +178,7 @@ public static class MemoryBudget
             if (!ledger.IsFirstOpen(key)) return open();
             RetryPendingLower();
             var before = GC.GetTotalMemory(true);
-            _applier(ledger.LimitBytes + AllowanceForFirstOpen());
+            Apply(ledger.LimitBytes + AllowanceForFirstOpen());
             T opened;
             try { opened = open(); }
             catch { Lower(ledger.LimitBytes); throw; }
@@ -206,13 +206,34 @@ public static class MemoryBudget
         return _ledger.Refusal(flow?.Command ?? _processCommand, flow?.Operation ?? "running", GC.GetTotalMemory(false));
     }
 
-    /// <summary>Points the budget at a ledger and a limit setter, so a test can control the order and the outcome of limit changes.</summary>
-    internal static void ConfigureForTest(MemoryBudgetLedger ledger, Func<long, bool> applier, Action<string> warn)
+    /// <summary>Points the budget at a ledger and a limit setter for the returned scope, so a test controls the order and outcome of limit changes.</summary>
+    internal static IDisposable ConfigureForTest(MemoryBudgetLedger ledger, Func<long, bool> applier, Action<string> warn)
     {
+        var previous = _ledger;
         _ledger = ledger;
-        _applier = applier;
-        _warn = warn;
         Volatile.Write(ref _pendingLowerSince, 0);
+        var applierScope = ApplierHook.Set(applier);
+        var warnScope = WarnHook.Set(warn);
+        return new Restore(() =>
+        {
+            warnScope.Dispose();
+            applierScope.Dispose();
+            _ledger = previous;
+            Volatile.Write(ref _pendingLowerSince, 0);
+        });
+    }
+
+    private sealed class Restore(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    private static bool Apply(long bytes) => (ApplierHook.Value ?? ApplyToRuntime)(bytes);
+
+    private static void Warn(string text)
+    {
+        if (WarnHook.Value is { } warn) warn(text);
+        else InvocationOutput.Notice(NoticeKinds.Warning, text);
     }
 
     /// <summary>Holds the process to a small limit for scale checks.</summary>
@@ -233,9 +254,9 @@ public static class MemoryBudget
     /// <summary>Lowers the limit to the budget; if that fails it stays pending and is reported.</summary>
     private static void Lower(long target)
     {
-        if (_applier(target)) { Volatile.Write(ref _pendingLowerSince, 0); return; }
+        if (Apply(target)) { Volatile.Write(ref _pendingLowerSince, 0); return; }
         if (Interlocked.Exchange(ref _pendingLowerSince, Environment.TickCount64 | 1) == 0)
-            _warn($"The memory budget could not be lowered to {target >> 20} MB after a project opened, because {GC.GetTotalMemory(false) >> 20} MB of managed memory is still in use; " +
+            Warn($"The memory budget could not be lowered to {target >> 20} MB after a project opened, because {GC.GetTotalMemory(false) >> 20} MB of managed memory is still in use; " +
                   "it is tried again at the next command and the next first project open, and until then the limit stays above the budget.");
     }
 
@@ -243,7 +264,7 @@ public static class MemoryBudget
     private static void RetryPendingLower()
     {
         if (!LowerPending) return;
-        if (_applier(_ledger.LimitBytes)) Volatile.Write(ref _pendingLowerSince, 0);
+        if (Apply(_ledger.LimitBytes)) Volatile.Write(ref _pendingLowerSince, 0);
     }
 
     private static bool ApplyToRuntime(long bytes)

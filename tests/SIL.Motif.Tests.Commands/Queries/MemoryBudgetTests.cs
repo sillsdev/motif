@@ -56,19 +56,20 @@ public sealed class MemoryBudgetTests(ITestOutputHelper output)
         Assert.Contains("reading the Trial review", text);
     }
 
-    private static (MemoryBudgetLedger Ledger, List<long> Applied, List<string> Warnings) Configure(Func<long, bool>? applier = null)
+    private static (MemoryBudgetLedger Ledger, List<long> Applied, List<string> Warnings, IDisposable Scope) Configure(Func<long, bool>? applier = null)
     {
         var ledger = new MemoryBudgetLedger(1L << 30);
         var applied = new List<long>();
         var warnings = new List<string>();
-        MemoryBudget.ConfigureForTest(ledger, bytes => { lock (applied) applied.Add(bytes); return applier?.Invoke(bytes) ?? true; }, warnings.Add);
-        return (ledger, applied, warnings);
+        var scope = MemoryBudget.ConfigureForTest(ledger, bytes => { lock (applied) applied.Add(bytes); return applier?.Invoke(bytes) ?? true; }, warnings.Add);
+        return (ledger, applied, warnings, scope);
     }
 
     [Fact]
     public void TwoFirstOpensRunOneAtATimeSoNeitherLowersTheLimitUnderTheOther()
     {
-        var (ledger, applied, _) = Configure();
+        var (ledger, applied, _, scope) = Configure();
+        using var _scope = scope;
         using var insideA = new ManualResetEventSlim();
         using var releaseA = new ManualResetEventSlim();
         var bRan = false;
@@ -92,7 +93,8 @@ public sealed class MemoryBudgetTests(ITestOutputHelper output)
     [Fact]
     public void AFirstOpenThatThrowsLeavesTheProjectUncountedAndTheLimitLowered()
     {
-        var (ledger, applied, _) = Configure();
+        var (ledger, applied, _, scope) = Configure();
+        using var _scope = scope;
         Assert.Throws<InvalidOperationException>(() => MemoryBudget.Open<int>("/projects/refused.fwdata", () => throw new InvalidOperationException("no")));
         Assert.Equal(ledger.BaseBytes, applied[^1]);
         Assert.True(ledger.IsFirstOpen(MemoryBudget.Key("/projects/refused.fwdata")));
@@ -103,7 +105,8 @@ public sealed class MemoryBudgetTests(ITestOutputHelper output)
     {
         var refuse = true;
         var calls = 0;
-        var (ledger, applied, warnings) = Configure(_ => !(refuse && ++calls > 1));
+        var (ledger, applied, warnings, scope) = Configure(_ => !(refuse && ++calls > 1));
+        using var _scope = scope;
         MemoryBudget.Open("/projects/big.fwdata", () => 1);
 
         Assert.True(MemoryBudget.LowerPending);
