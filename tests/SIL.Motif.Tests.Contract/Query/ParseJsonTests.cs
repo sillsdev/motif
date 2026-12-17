@@ -90,8 +90,8 @@ public sealed class ParseJsonTests
     {
         var reading = new WordReading([Morph("a", "a", At((0, 1)), MorphLexicon.NotFound), Morph("b", "b", At((1, 2)), Found()), Morph("c", "c", At((2, 3)))]);
 
+        Assert.Equal("not-found", (string)Morphs(reading, 0)["lexicon"]!["status"]!);
         Assert.Equal(["status", "listedForm"], Morphs(reading, 0)["lexicon"]!.AsObject().Select(pair => pair.Key));
-        Assert.Single(Morphs(reading, 0)["lexicon"]!.AsObject());
         Assert.Equal("found", (string)Morphs(reading, 1)["lexicon"]!["status"]!);
         Assert.Empty(Morphs(reading, 1)["lexicon"]!["senses"]!.AsArray());
         Assert.False(Morphs(reading, 2).ContainsKey("lexicon"));
