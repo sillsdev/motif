@@ -126,12 +126,12 @@ public sealed class ReadingSpansTests : IDisposable
     [Fact]
     public void OffsetsCountUtf16UnitsOfTheNfdLowerCaseSurfaceWhereNfcAndNfdLengthsDiffer()
     {
-        var nfc = "tiká";
+        var nfc = "k\u00E1ta";
         var nfd = nfc.Normalize(NormalizationForm.FormD);
         Assert.NotEqual(nfc.Length, nfd.Length);
-        var reading = Only(Read(nfc, nfd, [new("root", [(0, 3)]), new("sfx", [(3, 5)])]));
+        var reading = Only(Read(nfc, nfd, [new("first", [(0, 3)]), new("second", [(3, 5)])]));
         Assert.Equal([new MorphSpan(3, 5)], reading.Morphs[1].Spans);
-        Assert.Equal("á", reading.Morphs[1].Text);
+        Assert.Equal("ta", reading.Morphs[1].Text);
     }
 
     [Fact]
