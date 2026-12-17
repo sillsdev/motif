@@ -871,7 +871,8 @@ public sealed class MachinePanGlossQueueTests
         await Wait.Bound(started.Task, "the job started");
         await cancel.CancelAsync();
 
-        await Wait.Bound(waitingForExit.Task, "the queue began waiting for the parser process to exit");
+        await Wait.Bound(waitingForExit.Task, "the queue began waiting for the parser process to exit under its confirm deadline");
+        Assert.False(run.IsCompleted, "the run settled while its parser process had not exited");
 
         exit.SetResult();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Wait.Bound(run, "the run settled"));
@@ -899,7 +900,7 @@ public sealed class MachinePanGlossQueueTests
         }, cancel.Token);
         await Wait.Bound(started.Task, "the job started and remembered its parser process");
         await cancel.CancelAsync();
-        await Wait.Bound(waitingForExit.Task, "the queue began waiting for the parser process to exit");
+        await Wait.Bound(waitingForExit.Task, "the queue began waiting for the parser process to exit under its confirm deadline");
 
         // Only the exit or the confirm budget may settle the run; the budget passes on the lane's clock.
         lane.Clock.Advance(TimeSpan.FromSeconds(6));
@@ -956,7 +957,8 @@ public sealed class MachinePanGlossQueueTests
     {
         internal override Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken)
         {
-            waiting?.TrySetResult();
+            // The probe passes a cancelled token; only the wait under the armed confirm deadline passes a live one.
+            if (!cancellationToken.IsCancellationRequested) waiting?.TrySetResult();
             return descendantsGone.WaitAsync(cancellationToken);
         }
 

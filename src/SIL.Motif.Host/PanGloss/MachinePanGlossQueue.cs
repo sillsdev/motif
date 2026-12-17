@@ -321,6 +321,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     if (reporter.Observe(Waited(), holder, DateTime.UtcNow) is { } notice)
                         NotifyNotice(notice, output);
                 }
+                // The scope's deadline is a Stopwatch timestamp made where no lane is known, so it stays on the real clock.
                 if (scope?.DeadlineTimestamp is { } deadline && System.Diagnostics.Stopwatch.GetTimestamp() >= deadline)
                     throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
                         Waited(), PanGlossSlotHolder.Read(_holderPath), DateTime.UtcNow));
