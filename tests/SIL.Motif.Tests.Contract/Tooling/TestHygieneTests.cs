@@ -20,14 +20,12 @@ public sealed class TestHygieneTests
     [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(2.5));")]
     [InlineData("await task.WaitAsync(TimeSpan.FromMilliseconds(300));")]
     [InlineData("Assert.True(signal.Wait(TimeSpan.FromSeconds(3)));")]
-    [InlineData("var exited = process.WaitForExit(5000);")]
     public void AShortRawWaitFails(string line) => Assert.Equal(["test-raw-wait"], Rules(line));
 
     [Theory]
     [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(10));")]
     [InlineData("await Wait.Bound(task, \"it finished\", TimeSpan.FromSeconds(5));")]
     [InlineData("failed.Wait(Wait.Scaled(TimeSpan.FromSeconds(3)));")]
-    [InlineData("var exited = process.WaitForExit(30_000);")]
     public void ALongOrBoundedWaitPasses(string line) => Assert.Empty(Rules(line));
 
     [Fact]
@@ -108,16 +106,23 @@ public sealed class TestHygieneTests
     }
 
     [Theory]
-    [InlineData("var done = process.WaitForExit(5000);")]
-    [InlineData("process.Kill(entireProcessTree: true);")]
-    [InlineData("process.Kill();")]
-    [InlineData("using var child = Process.Start(start);")]
-    public void AnUnconfirmedProcessCallFailsInSrc(string line) =>
-        Assert.Equal(["banned-symbol"], TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", line)], []).Select(v => v.Rule).ToArray());
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "var done = process.WaitForExit(5000);")]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "process.Kill(entireProcessTree: true);")]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "process.Kill();")]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "using var child = Process.Start(start);")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "var done = process.WaitForExit(5000);")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "process.Kill(entireProcessTree: true);")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "process.Kill();")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "using var child = System.Diagnostics.Process.Start(start);")]
+    [InlineData("tools/Sample/sample.cs", "using var child = Process.Start(start);")]
+    public void AnUnconfirmedProcessCallFailsInSrcTestsAndTools(string path, string line) =>
+        Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 
-    [Fact]
-    public void AnUnconfirmedProcessCallIsNotYetBannedInTests() =>
-        Assert.Empty(TestHygiene.Check([new("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "process.Kill(entireProcessTree: true);")], []));
+    [Theory]
+    [InlineData("var child = CliProcess.Start(options, \"apply\");")]
+    [InlineData("using var holder = LockHolderProcess.Start(slot, ready);")]
+    public void AStartOnATestFixtureIsNotAProcessStart(string line) =>
+        Assert.Empty(TestHygiene.Check([new("tests/SIL.Motif.Tests.Sample/SampleTests.cs", line)], []));
 
     [Theory]
     [InlineData("src/SIL.Motif.Host/Processes/Sample.cs", "linked.CancelAfter(bound);")]

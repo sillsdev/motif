@@ -90,6 +90,8 @@ internal static class TestHygiene
     private const string CliStartReason =
         "a test starts the CLI through CliProcess so it gets a worker root, and with it PanGloss slots, of its own; naming the executable lets a bare start share them with every parallel test";
 
+    private const string ProcessScope = "src/|tests/|tools/";
+
     private const string CliStartScope = "tests/|!tests/SIL.Motif.Tests.Support/TestFixtures/CliProcess.cs";
 
     private const string TimedFolders =
@@ -120,13 +122,13 @@ internal static class TestHygiene
         ("Console.SetError", "swapping the process console races every parallel test; collect with InvocationOutput.Begin(null, NoticeMode.Collect)", ""),
         ("Console.SetIn", "swapping the process console races every parallel test; supply input with InvocationOutput.Begin(..., standardInput)", ""),
         (".Kill(entireProcessTree",
-            "a kill that nobody confirms leaves a group member running; use the Host.Processes module, which reports a stop only once the group is gone", "src/"),
+            "a kill that nobody confirms leaves a group member running; use the Host.Processes module, which reports a stop only once the group is gone", ProcessScope),
         (".Kill()",
-            "a kill that nobody confirms leaves a group member running; use the Host.Processes module, which reports a stop only once the group is gone", "src/"),
+            "a kill that nobody confirms leaves a group member running; use the Host.Processes module, which reports a stop only once the group is gone", ProcessScope),
         (".WaitForExit(",
-            "a wait on the root alone ignores its group and has no bound the module can report; use ChildProcesses.RunAsync or ToolRun", "src/"),
-        ("Process.Start(",
-            "a child started here is not contained, remembered or confirmed gone; use ChildProcesses, ToolRun or DetachedChild", "src/"),
+            "a wait on the root alone ignores its group and has no bound the module can report; use ChildProcesses.RunAsync or ToolRun", ProcessScope),
+        ("~(?<![A-Za-z])Process\\.Start\\(",
+            "a child started here is not contained, remembered or confirmed gone; use ChildProcesses, ToolRun or DetachedChild (a test uses TestChildren, CliProcess or ToolProcess)", ProcessScope),
         ("Environment.GetEnvironmentVariable",
             "a MOTIF_* variable is read through MotifSettings.Text(MotifSettings.<Setting>), so one registry names it and an in-process caller's AmbientEnvironment layers apply", "src/"),
         ("Path.GetTempPath",
@@ -157,11 +159,7 @@ internal static class TestHygiene
         ("Task.Run(", TimerReason, SleepFolders),
     ];
 
-    /// <summary>
-    /// The named exceptions: a file, a fragment of the offending source line, and why the line is sound.
-    /// Each entry must still match a violation, or the run fails.
-    /// </summary>
-    internal static readonly TestAllowance[] Allowlist =
+    private static readonly TestAllowance[] BaseAllowlist =
     [
         new("src/SIL.Motif.Host/LcmUtils/ProjectStartupGate.cs", "Thread.Sleep(remaining",
             "a bounded poll of a lock that has no wake-up signal; the lock is thread-affine and the caller already blocks"),
@@ -357,8 +355,122 @@ internal static class TestHygiene
             "compares the claim timer to the same timer a moment later; there is no wall-clock budget in it"),
     ];
 
+    /// <summary>A file that still calls a child process itself; moving it to the module deletes its row.</summary>
+    private static readonly (string File, string[] Tokens, string Reason)[] ProcessExemptions =
+    [
+        ("tests/FakePanGloss/Program.cs", [".Kill()"],
+            "a stand-in program that ends its own process"),
+        ("tests/SIL.Motif.Tests.Cli/Cli/CommandsRefusalsTests.cs", ["Process.Start(", ".WaitForExit("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Cli/Cli/GdrScriptsRoundTripBase.cs", ["Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Cli/Cli/GuideDecideBatchCliTests.cs", ["Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Cli/Cli/KnownProjectRegistrationTests.cs", ["Process.Start(", ".WaitForExit("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Cli/Cli/ParsimonySampleSurveySystemTests.cs", ["Process.Start(", ".Kill(entireProcessTree"],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Cli/Cli/PendingApplyArgvTests.cs", ["Process.Start(", ".Kill(entireProcessTree"],
+            "a CLI started beside another with no stop on failure, which moves onto TestChildren (slice 4)"),
+        ("tests/SIL.Motif.Tests.Cli/Cli/PhonologyVerbArgvTests.cs", ["Process.Start(", ".WaitForExit("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Cli/Cli/ProposalWorkflowTests.cs", ["Process.Start(", ".WaitForExit("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Cli/Cli/TrialReviewArgvTests.cs", ["Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Cli/Cli/TrialUpdateGateArgvTests.cs", ["Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Cli/Cli/WarningsArgvTests.cs", ["Process.Start(", ".WaitForExit("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Cli/Integration/PortableWorkerPackageTests.cs", ["Process.Start(", ".Kill()", ".Kill(entireProcessTree"],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Cli/Integration/RunnerKickRaceTests.cs", [".Kill(entireProcessTree", "Process.Start("],
+            "a CLI started beside another with no stop on failure, which moves onto TestChildren (slice 4)"),
+        ("tests/SIL.Motif.Tests.Cli/Integration/RunnerSpineTests.cs", [".WaitForExit(", ".Kill(entireProcessTree", "Process.Start("],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Cli/Integration/TrialReviewReportAcceptanceTests.cs", ["Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Commands/Commands/KnownProjectsQueryTests.cs", ["Process.Start(", ".Kill(entireProcessTree"],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Commands/Commands/OutFileGuardTests.cs", [".WaitForExit(", "Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Commands/Commands/PendingChangesWorkflowTests.cs", ["Process.Start(", ".Kill(entireProcessTree"],
+            "a CLI started beside another with no stop on failure, which moves onto TestChildren (slice 4)"),
+        ("tests/SIL.Motif.Tests.Commands/Commands/ProcessRunnerLauncherTests.cs", [".Kill()", "Process.Start(", ".WaitForExit("],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Commands/PanGloss/FakePanGlossSurfaceTests.cs", ["Process.Start(", ".Kill(entireProcessTree"],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Commands/PanGloss/PanGlossInvocationRecordTests.cs", ["Process.Start("],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Commands/Queries/RealizesCorpusParseTests.cs", ["Process.Start(", ".Kill()", ".WaitForExit("],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.LibLcm/Installation/InstalledWorkerLocatorTests.cs", [".Kill(entireProcessTree", ".WaitForExit(", "Process.Start("],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.LibLcm/Installation/MotifUpdateGateTests.cs", [".Kill()"],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.LibLcm/Samples/SampleBuilderExtensionTests.cs", ["Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.LibLcm/Samples/SampleBuilderInfixTests.cs", ["Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.LibLcm/Samples/SampleProjectBuildTests.cs", ["Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.LibLcm/Samples/SampleProjectCheckTests.cs", ["Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.LibLcm/Samples/SampleProjectSpikeTests.cs", ["Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.LibLcm/Samples/SyntheticBantuSampleTests.cs", ["Process.Start("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.LibLcm/Tooling/GrammarDataHygieneTests.cs", ["Process.Start(", ".Kill(entireProcessTree"],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.LibLcm/WritingSystems/ProcessWritingSystemRepositoryTests.cs", ["Process.Start(", ".Kill(entireProcessTree"],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Mcp/McpJobExecutionTests.cs", ["Process.Start(", ".Kill(entireProcessTree"],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.RecordStore/HandAnalysis/HandAnalysisHostTests.cs", [".Kill()"],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Support/TestFixtures/CliProcess.cs", ["Process.Start("],
+            "the CLI start fixture, which moves onto TestChildren"),
+        ("tests/SIL.Motif.Tests.Support/TestFixtures/InterruptibleCli.cs", ["Process.Start(", ".Kill(entireProcessTree"],
+            "an interruptible start, which moves onto the module with Interrupt"),
+        ("tests/SIL.Motif.Tests.Support/TestFixtures/RequiresPythonFactAttribute.cs", ["Process.Start(", ".WaitForExit(", ".Kill(entireProcessTree"],
+            "the Python probe, which moves onto ToolProcess"),
+        ("tests/SIL.Motif.Tests.Support/TestFixtures/Wait.cs", [".WaitForExit("],
+            "a bounded wait on a Process that the test-side move replaces"),
+        ("tests/SIL.Motif.Tests.Worker/Store/ProjectParseLeaseTests.cs", ["Process.Start(", ".Kill()", ".WaitForExit("],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/ChildProcessesContractTests.cs", ["Process.Start(", ".WaitForExit("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/CrashDialogsTests.cs", ["Process.Start(", ".WaitForExit(", ".Kill(entireProcessTree"],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/JobRunnerHostOwnershipTests.cs", [".Kill()"],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/MachinePanGlossQueueTests.cs", [".Kill()"],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/RunnerMachineDatabaseLossTests.cs", ["Process.Start(", ".WaitForExit(", ".Kill(entireProcessTree"],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/StoreHolderTests.cs", ["Process.Start(", ".WaitForExit("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/ToolAndDetachedProcessTests.cs", [".Kill()", "Process.Start(", ".WaitForExit("],
+            "a child run to its end with raw streams, which moves onto TestChildren or ToolProcess (slice 2)"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/UnixWorkerMutexTests.cs", [".Kill()"],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/WindowsCpuJobTests.cs", ["Process.Start(", ".WaitForExit(", ".Kill(entireProcessTree"],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/WorkerStartupTests.cs", ["Process.Start("],
+            "a resident or held child, which moves onto TestChildren (slice 3)"),
+        ("tools/GrammarDataHygiene/grammar-data-hygiene.cs", ["Process.Start(", ".WaitForExit("],
+            "a standalone tool outside the Motif assemblies, so it cannot reach the module"),
+    ];
+
+    /// <summary>
+    /// The named exceptions: a file, a fragment of the offending source line, and why the line is sound.
+    /// Each entry must still match a violation, or the run fails.
+    /// </summary>
+    internal static readonly TestAllowance[] Allowlist =
+        [.. BaseAllowlist, .. ProcessExemptions.SelectMany(row => row.Tokens.Select(token => new TestAllowance(row.File, token, row.Reason)))];
+
     private static readonly Regex RawWait = new(
-        @"\.(?:WaitAsync|Wait|WaitForExit)\(\s*(?:TimeSpan\.From(?<unit>Seconds|Milliseconds|Minutes)\(\s*(?<n>\d[\d_]*(?:\.\d+)?)\s*\)|(?<ms>\d[\d_]*)\s*[,)])");
+        @"\.(?:WaitAsync|Wait)\(\s*(?:TimeSpan\.From(?<unit>Seconds|Milliseconds|Minutes)\(\s*(?<n>\d[\d_]*(?:\.\d+)?)\s*\)|(?<ms>\d[\d_]*)\s*[,)])");
 
     private static readonly Regex AbsenceNeedle = new(@"Assert\.DoesNotContain\(\s*""(?<needle>[^""\\]*)""\s*,(?<haystack>.*)$");
 
