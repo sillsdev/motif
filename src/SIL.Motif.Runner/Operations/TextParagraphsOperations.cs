@@ -110,14 +110,14 @@ public static class TextParagraphFields
     }
 
     /// <summary>A new, empty text owned by the field; a custom field's takes a fresh identity, as FieldWorks' own StTextSlice.cs:217 makes it.</summary>
-    internal static IStText Create(ICmObject owner, string field, Guid minted)
+    internal static IStText Create(ICmObject owner, string field, Guid mintedGuid)
     {
         if (IsCustom(field))
         {
             var data = CustomText(owner, field, out var flid);
             return (IStText)owner.Cache.ServiceLocator.GetObject(data.MakeNewObject(StTextTags.kClassId, owner.Hvo, flid, -2));
         }
-        var text = owner.Cache.ServiceLocator.GetInstance<IStTextFactory>().Create(minted);
+        var text = owner.Cache.ServiceLocator.GetInstance<IStTextFactory>().Create(mintedGuid);
         Accessor(owner, field).Set(owner, text);
         return text;
     }
