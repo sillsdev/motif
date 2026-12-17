@@ -18,7 +18,7 @@ Applying `guide source link` appends one paragraph to the section's Discussion, 
 
 ### D3. One operation writes a source; only it may change one
 
-`guide/source/create` makes the list and the kind item when the project lacks them (every object gets a random guid, as FieldWorks gives a new list and item; an existing kind item of that name is used instead) and the source with its block. Every other operation that resolves a target in the list, or the list itself, is refused with "is a Guide source": name and abbreviation writes, text and custom-field writes, unused-object deletes and the list's own creates. A citation is an ordinary Discussion edit and is not guarded, because it links to a source that exists and fabricates none. Each route has a test.
+`guide/source/create` makes the list and the kind item when the project lacks them (every object gets a random guid, as FieldWorks gives a new list and item; the list's guid is chosen when the change is staged and kept in its payload as `listEntity`, so Trial and Apply make the same list, and a Draft staged without one is refused with a message to stage it again; an existing kind item of that name is used instead) and the source with its block. Every other operation that resolves a target in the list, or the list itself, is refused with "is a Guide source": name and abbreviation writes, text and custom-field writes, unused-object deletes and the list's own creates. A citation is an ordinary Discussion edit and is not guarded, because it links to a source that exists and fabricates none. Each route has a test.
 
 ### D4. The index is derived, per Baseline
 

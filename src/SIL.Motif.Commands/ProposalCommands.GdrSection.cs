@@ -73,6 +73,7 @@ public static partial class ProposalCommands
                         var payload = new Dictionary<string, string> { ["id"] = number, ["title"] = title.Trim(), ["ws"] = ws };
                         if (parentGuid is not null) payload["parent"] = parentGuid;
                         if (afterGuid is not null) payload["after"] = afterGuid;
+                        payload["listEntity"] = CanonicalId.Mint().Value;
                         var languageProject = CanonicalId.FromGuid(cache.LangProject.Guid);
                         entity = CanonicalId.Mint();
                         var input = JsonSerializer.SerializeToElement(new { target = entity.Value, number, title = title.Trim(), ws });

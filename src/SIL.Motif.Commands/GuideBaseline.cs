@@ -38,7 +38,7 @@ internal static class GuideBaseline
     }
 
     /// <summary>Runs <paramref name="read"/> on the Baseline copy.</summary>
-    internal static T? ReadBaseline<T>(string projectPath, Func<LcmCache, string, T> read, out Refusal? refused, bool absentWhenNoBaseline = false)
+    internal static T? ReadBaseline<T>(string projectPath, Func<LcmCache, string, T> read, out Refusal? refused, bool absentWhenNoBaseline = false, Action<bool>? onStale = null)
     {
         Refusal? problem = null;
         var value = default(T);
@@ -48,6 +48,8 @@ internal static class GuideBaseline
                 var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
                 if (baseline is null)
                 {
+                    // An Apply retires the current Baseline; the latest captured one is then older than the project.
+                    if (new BaselineRepository(database).GetLatestCaptured(ProjectWorkspaceKey.Compute(project)) is not null) onStale?.Invoke(true);
                     if (!absentWhenNoBaseline)
                         problem = new Refusal(RefusalCodes.GdrNoBaseline, FailureReason.NotFound,
                             Queries.BaselineAdvice.Missing("This project has no Baseline yet.", projectPath));
@@ -59,6 +61,7 @@ internal static class GuideBaseline
                         "The exact Baseline file is unavailable. Capture a new Baseline to read its Grammar Guide.");
                     return CommandOutcome<string>.Success("");
                 }
+                onStale?.Invoke(Queries.GdrQuery.IsStale(project, baseline));
                 using var reader = BaselineReadCache.Open(baseline.FwDataPath);
                 try { value = read(reader.Cache, Path.GetFileNameWithoutExtension(projectPath)); }
                 catch (GdrRefusalException exception) { problem = exception.Refusal; }

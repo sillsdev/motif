@@ -353,7 +353,7 @@ internal sealed class GdrSectionCreateHandler : IOperationHandler
         var entityId = operation.EntityId ?? throw new InvalidOperationException($"'{Kind}' requires entityId.");
         var after = operation.After ?? throw new InvalidOperationException($"'{Kind}' requires after.");
         ClosedPayloadParsing.RequireObject(after, Kind);
-        ClosedPayloadParsing.RejectUnknownProperties(after, ["id", "title", "ws", "parent", "after"], Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["id", "title", "ws", "parent", "after", "listEntity"], Kind);
         var number = ClosedPayloadParsing.GetRequiredString(after, "id", Kind).Normalize(NormalizationForm.FormD);
         var title = ClosedPayloadParsing.GetRequiredString(after, "title", Kind).Normalize(NormalizationForm.FormD);
         var wsTag = ClosedPayloadParsing.GetRequiredString(after, "ws", Kind);
@@ -376,7 +376,7 @@ internal sealed class GdrSectionCreateHandler : IOperationHandler
         var analysis = cache.DefaultAnalWs;
         if (list is null)
         {
-            list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().CreateUnowned(GdrSectionSupport.ListName, analysis);
+            list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().CreateUnowned(CreateIdentity.StagedListGuid(cache, after, Kind), GdrSectionSupport.ListName, analysis);
             GdrSectionSupport.ConfigureNewList(list);
         }
         ICmPossibility? parent = null;

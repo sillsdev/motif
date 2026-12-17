@@ -99,6 +99,7 @@ public static class GuideSourceCommands
             return Refuse<GuideSourceListResponse>(RefusalCodes.GuideSourceKindUnknown, FailureReason.InvalidArgument,
                 $"'{request.Kind}' is not a kind of source. Use one of: {string.Join(", ", GuideSourceKind.All.Select(k => k.Id))}.");
         Refusal? problem = null;
+        var baselineStale = false;
         var read = GuideBaseline.ReadBaseline(request.ProjectPath, (cache, _) =>
         {
             var listWarnings = GdrReader.ListWarnings(cache);
@@ -149,11 +150,16 @@ public static class GuideSourceCommands
                 return new GuideSourceListResponse(true, page, views.Count, rows, ResultPaging.NextCursor(offset, page.Length, views.Count)) { Warnings = listWarnings };
             }
             return request.Limit is null ? ReadBudget.Fit(limit, Cut) : Cut(limit);
-        }, out var refused, absentWhenNoBaseline: true);
+        }, out var refused, absentWhenNoBaseline: true, onStale: value => baselineStale = value);
         if (refused is not null) return CommandOutcome<GuideSourceListResponse>.Refused(refused);
         if (problem is not null) return CommandOutcome<GuideSourceListResponse>.Refused(problem);
-        return CommandOutcome<GuideSourceListResponse>.Success(read ?? new GuideSourceListResponse(false, [], 0, limit));
+        read ??= new GuideSourceListResponse(false, [], 0, limit);
+        if (baselineStale) read = read with { Warnings = [StaleBaselineWarning, .. read.Warnings] };
+        return CommandOutcome<GuideSourceListResponse>.Success(read);
     }
+
+    internal static readonly string StaleBaselineWarning = "This list reads the Baseline, which is older than the project's last Apply or save, so it may miss sources added since. Run: " +
+        Queries.BaselineAdvice.CaptureCommand;
 
     private static CommandOutcome<T>? NeedsBaseline<T>(string projectPath, string what) where T : class
     {

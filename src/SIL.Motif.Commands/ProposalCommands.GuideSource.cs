@@ -58,7 +58,7 @@ public static partial class ProposalCommands
                         id = entity.Value;
                         var payload = new
                         {
-                            kind = kind.Id, kindEntity = CanonicalId.Mint().Value, title,
+                            kind = kind.Id, kindEntity = CanonicalId.Mint().Value, listEntity = CanonicalId.Mint().Value, title,
                             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs), lines = block.Lines(),
                         };
                         return (JsonSerializer.SerializeToElement(new { target = entity.Value, kind = kind.Id, title }), new[]
