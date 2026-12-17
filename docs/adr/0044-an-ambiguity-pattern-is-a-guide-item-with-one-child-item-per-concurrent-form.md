@@ -4,6 +4,8 @@
 
 A doubled word is accepted mainly through an approved ambiguity pattern: the difference between its readings once the shared morphs are stripped, such as `X + -ttt.1SG.POSS | X + -tt.GEN + -t.PL`, matched by morpheme identity so a new word that reduces to the pattern is covered. This ADR fixes where a pattern is kept and what may write it. Matching a word to a pattern (it needs the signature of #1453), the gate, coverage, staleness, Apply refusal and person approval are later slices.
 
+Amended by [ADR 0048](0048-each-place-gets-one-reading-the-machine-picks-and-dont-care-is-an-explicit-pattern.md): a pattern also says that counts and alignment treat its forms as one item. Nothing else here changes.
+
 ## Context
 
 FieldWorks has no native class for an ambiguity pattern. A possibility item cannot reference an analysis; `MoMorphAdhocProhib` has the shape but means exclusion, and the HermitCrab loader compiles it to exclude rules; a lexical reference expects entries and senses and lives in the lexicon. The survey is in #1455. FieldWorks is the source of truth for linguistic data (ADR 0003, ADR 0005), so the pattern is kept in the project, not in Motif's store.
