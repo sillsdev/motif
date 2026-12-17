@@ -164,10 +164,7 @@ public sealed class ToolAndDetachedProcessTests
 
     private static string RunPs(string arguments)
     {
-        using var ps = Process.Start(new ProcessStartInfo("ps", arguments) { RedirectStandardOutput = true })!;
-        var output = ps.StandardOutput.ReadToEnd().Trim();
-        ps.WaitForExit();
-        return output;
+        return ToolProcess.Run(new ProcessStartInfo("ps", arguments)).Output.Trim();
     }
 
     [RequiresNonWindowsFact]

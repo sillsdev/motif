@@ -32,13 +32,17 @@ public static class ToolProcess
     public static ToolProcessResult Run(ProcessStartInfo start) => Run(start, null);
 
     /// <summary>As <see cref="Run(ProcessStartInfo)"/>, then applies <paramref name="environment"/> (a null value removes the variable).</summary>
-    public static ToolProcessResult Run(ProcessStartInfo start, IReadOnlyDictionary<string, string?>? environment)
+    public static ToolProcessResult Run(ProcessStartInfo start, IReadOnlyDictionary<string, string?>? environment) =>
+        Run(start, environment, null);
+
+    /// <summary>As <see cref="Run(ProcessStartInfo, IReadOnlyDictionary{string, string?})"/>, killing the tool with its group after <paramref name="deadline"/> (null for the scaled hang guard).</summary>
+    public static ToolProcessResult Run(ProcessStartInfo start, IReadOnlyDictionary<string, string?>? environment, TimeSpan? deadline)
     {
         ArgumentNullException.ThrowIfNull(start);
         ScrubRepositoryTargeting(start);
         if (environment is not null) foreach (var pair in environment) start.Environment[pair.Key] = pair.Value;
         // A tool is not a CLI, but it gets the same hang guard so a stuck git or python cannot hold a run for ever.
-        var run = TestChildren.Run(start, TestChildren.CliDeadline);
+        var run = TestChildren.Run(start, deadline ?? TestChildren.CliDeadline);
         return new ToolProcessResult(run.ExitCode, run.Output, run.Error);
     }
 }

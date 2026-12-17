@@ -67,8 +67,8 @@ public sealed class SampleBuilderInfixTests
             var result = await RunAsync(assess);
 
             Assert.True(result.ExitCode == 0,
-                $"Motif Assess exited {result.ExitCode}.\n{result.StandardOutput}\n{result.StandardError}");
-            using var assessment = JsonDocument.Parse(result.StandardOutput);
+                $"Motif Assess exited {result.ExitCode}.\n{result.Output}\n{result.Error}");
+            using var assessment = JsonDocument.Parse(result.Output);
             var word = Assert.Single(assessment.RootElement.GetProperty("words").EnumerateArray());
             Assert.Equal(tokens.InfixResult, word.GetProperty("word").GetString());
             Assert.Equal("analysed", word.GetProperty("outcome").GetString());
@@ -110,22 +110,14 @@ public sealed class SampleBuilderInfixTests
         return ParseProcessResult(await RunAsync(start));
     }
 
-    private static JsonDocument ParseProcessResult(ProcessResult result)
+    private static JsonDocument ParseProcessResult(CliProcessResult result)
     {
-        Assert.True(result.ExitCode == 0, result.StandardError);
-        return JsonDocument.Parse(result.StandardOutput);
+        Assert.True(result.ExitCode == 0, result.Error);
+        return JsonDocument.Parse(result.Output);
     }
 
-    private static async Task<ProcessResult> RunAsync(ProcessStartInfo start)
-    {
-        start.UseShellExecute = false;
-        start.CreateNoWindow = true;
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        return new ProcessResult(process.ExitCode, await output, await error);
-    }
+    private static Task<CliProcessResult> RunAsync(ProcessStartInfo start) =>
+        TestChildren.RunAsync(start, TestChildren.CliDeadline);
 
     private static string NewRoot() => Path.Combine(BuildOutput.ProductDirectory,
         "SampleBuilderInfix", Guid.NewGuid().ToString("N"));
@@ -139,7 +131,6 @@ public sealed class SampleBuilderInfixTests
         catch (UnauthorizedAccessException) { }
     }
 
-    private sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
     private sealed record WrittenFixture(string SamplePath, RuntimeSampleTokens Tokens);
 }
 

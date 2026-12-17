@@ -244,7 +244,7 @@ public sealed class OutFileGuardTests : IDisposable
         Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("one"), false, null));
         var linked = Path.Combine(_root, "linked.json");
         if (HostPlatform.IsWindows) return;
-        using (var link = System.Diagnostics.Process.Start("ln", [own, linked])!) { link.WaitForExit(); if (link.ExitCode != 0) return; }
+        if (ToolProcess.Run(new ProcessStartInfo("ln", [own, linked])).ExitCode != 0) return;
         Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("two"), true, null));
         Assert.Equal("two", File.ReadAllText(own));
         Assert.Equal("one", File.ReadAllText(linked));

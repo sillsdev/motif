@@ -821,14 +821,8 @@ public sealed class CommandsRefusalsTests : IDisposable
         start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
 
-        using var process = Process.Start(start)!;
-        // Both pipes drain concurrently: a sequential read deadlocks past the pipe buffer.
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        var output = outputTask.GetAwaiter().GetResult();
-        var error = errorTask.GetAwaiter().GetResult();
-        process.WaitForExit();
-        return (process.ExitCode, output, error);
+        var run = CliProcess.Run(start);
+        return (run.ExitCode, run.Output, run.Error);
     }
 
     /// <summary>Deletes a committed revision while its own pointer survives.</summary>

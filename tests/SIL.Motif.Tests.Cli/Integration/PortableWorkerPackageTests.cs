@@ -87,7 +87,7 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
         }
     }
 
-    private static async Task<CliResult> RunCliAsync(string executable, string project, string root,
+    private static async Task<CliProcessResult> RunCliAsync(string executable, string project, string root,
         string ownerNamespace)
     {
         var start = new ProcessStartInfo(executable)
@@ -106,23 +106,7 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
         start.Environment[RunnerOptions.NamespaceVariable] = ownerNamespace;
         start.Environment[RunnerOptions.IdleVariable] = "1";
 
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("The packaged CLI did not start.");
-        var standardOutput = process.StandardOutput.ReadToEndAsync();
-        var standardError = process.StandardError.ReadToEndAsync();
-        try
-        {
-            await process.WaitForExitAsync().WaitAsync(CliBound);
-        }
-        catch (TimeoutException)
-        {
-            var cleanup = await StopProcessAndDrainAsync(process, standardOutput, standardError);
-            throw new Xunit.Sdk.XunitException(
-                "The packaged CLI exceeded " + CliBound + "." + Environment.NewLine +
-                cleanup.StandardOutput + Environment.NewLine + cleanup.StandardError +
-                (cleanup.Exited ? "" : Environment.NewLine + "The CLI process did not exit after termination."));
-        }
-
-        return new CliResult(process.ExitCode, await standardOutput, await standardError);
+        return await TestChildren.RunAsync(start, CliBound);
     }
 
     private static async Task WaitForWorkerExitAsync(string executable, string ownerNamespace)
@@ -227,55 +211,6 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
         catch (InvalidOperationException)
         {
             return false;
-        }
-    }
-
-    private static async Task<ProcessCleanup> StopProcessAndDrainAsync(Process process,
-        Task<string> standardOutput, Task<string> standardError)
-    {
-        var exitedTask = WaitForProcessExitAsync(process);
-        var outputTask = DrainPipeAsync(standardOutput, "stdout");
-        var errorTask = DrainPipeAsync(standardError, "stderr");
-        try
-        {
-            if (!process.HasExited) process.Kill(entireProcessTree: true);
-        }
-        catch (InvalidOperationException)
-        {
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-        }
-        await Task.WhenAll(exitedTask, outputTask, errorTask);
-        return new ProcessCleanup(exitedTask.Result, outputTask.Result, errorTask.Result);
-    }
-
-    private static async Task<bool> WaitForProcessExitAsync(Process process)
-    {
-        try
-        {
-            await process.WaitForExitAsync().WaitAsync(ProcessCleanupBound);
-            return true;
-        }
-        catch (TimeoutException)
-        {
-            return false;
-        }
-        catch (InvalidOperationException)
-        {
-            return true;
-        }
-    }
-
-    private static async Task<string> DrainPipeAsync(Task<string> read, string name)
-    {
-        try
-        {
-            return await read.WaitAsync(ProcessCleanupBound);
-        }
-        catch (TimeoutException)
-        {
-            return "(" + name + " did not close within " + ProcessCleanupBound + ")";
         }
     }
 
@@ -392,7 +327,5 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
         if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
     }
 
-    private sealed record CliResult(int ExitCode, string Output, string Error);
-    private sealed record ProcessCleanup(bool Exited, string StandardOutput, string StandardError);
     private sealed record IcuPayload(string NativeOutputDirectory, string[] Libraries);
 }
