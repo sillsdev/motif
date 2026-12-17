@@ -168,7 +168,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     }
 
     [Fact]
-    public void WhenTheOtherDraftsCannotBeReadTheStageIsRefusedAsUncheckedNotSkipped()
+    public void WhenTheStoreIsBusyTheStageIsRefusedAsBusyAndStagesOnceItIsFree()
     {
         var (project, file, _) = Fixture();
         // A real store first: an empty database file with no use lock is a different refusal, not a busy one.
@@ -192,6 +192,34 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         var retried = RecordImportCommand.Run(new(project, file, "later"));
         Assert.True(retried.Succeeded, retried.Refusal?.Code + " " + retried.Refusal?.Message);
         Assert.Equal(2, DraftCount(project));
+    }
+
+    /// <summary>Damages a real store the way a partial restore or a stray write would: a dropped table, or a file that is no database.</summary>
+    internal static void DamageStore(string project, string kind)
+    {
+        var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)));
+        if (kind == "not-a-database") { File.WriteAllBytes(databasePath, new byte[200]); return; }
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + databasePath + ";Pooling=False");
+        connection.Open();
+        using var drop = connection.CreateCommand();
+        drop.CommandText = "DROP TABLE ProposalRevisions";
+        drop.ExecuteNonQuery();
+    }
+
+    [Theory]
+    [InlineData("dropped-table")]
+    [InlineData("not-a-database")]
+    public void WhenTheStoreCannotBeReadTheStageIsRefusedAsUncheckedNotSkipped(string damage)
+    {
+        var (project, file, _) = Fixture();
+        Assert.True(ProposalCommands.New(new(project, "0.1.0", "seed", null)).Succeeded);
+        DamageStore(project, damage);
+
+        var outcome = RecordImportCommand.Run(new(project, file, "later"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
+        Assert.Equal("store.inconsistent", outcome.Refusal.Facts["storeRefusal"]);
     }
 
     [Fact]

@@ -132,6 +132,23 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     /// <summary>Holds the file open with no sharing, so another read of it fails on both systems.</summary>
     private static FileStream LockFile(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.None);
 
+    [Theory]
+    [InlineData("dropped-table")]
+    [InlineData("not-a-database")]
+    public void WhenTheStoreCannotBeReadAFolderStageIsRefusedAsUncheckedNotSkipped(string damage)
+    {
+        var seed = Seeded(1);
+        WriteFile(seed, seed.Entries[0], "create0.fw.md", asNew: true);
+        Assert.True(ProposalCommands.New(new(seed.Project, "0.1.0", "seed", null)).Succeeded);
+        RecordCreatePlanCommandTests.DamageStore(seed.Project, damage);
+
+        var outcome = RecordImportCommand.Run(Dry(seed, "later"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
+        Assert.Equal("store.inconsistent", outcome.Refusal.Facts["storeRefusal"]);
+    }
+
     [Fact]
     public void AFolderOfMixedFilesGivesOneRowEachAndStagesNothingInADryRun()
     {
