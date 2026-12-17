@@ -29,6 +29,15 @@ public sealed class CiMacOsScheduleTests
     private static readonly Regex MacOsTokenPattern =
         new(@"\b(?:macos|intel)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    private static readonly Regex WindowsTokenPattern =
+        new(@"\bwindows\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex PlanMacOsVarDefPattern =
+        new(@"^\s*(?:macos|intel)\s*=\s*(?:'[^'\r\n]*'|""[^""\r\n]*"")\s*$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex PlanWindowsVarDefPattern =
+        new(@"^\s*windows\s*=\s*(?:'[^'\r\n]*'|""[^""\r\n]*"")\s*$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     private static readonly Regex FixedIntegerPattern =
         new(@"^\d+$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
@@ -78,7 +87,7 @@ public sealed class CiMacOsScheduleTests
     public void ValidatorRejectsPullRequestOrDefaultMatrixContainingMacOsInCiPlan()
     {
         var badCi = ValidCiYaml().Replace(
-            "*) m=\"$windows\" ;;",
+            "*) m=\"\" ;;",
             "*) m=\"$windows,$macos\" ;;",
             StringComparison.Ordinal);
 
@@ -86,12 +95,69 @@ public sealed class CiMacOsScheduleTests
         Assert.Contains(violations, v => v.Contains("plan", StringComparison.Ordinal) && v.Contains("*)", StringComparison.Ordinal));
 
         var badPrCi = ValidCiYaml().Replace(
-            "*) m=\"$windows\" ;;",
-            "pull_request) m=\"$windows,$macos\" ;;\n            *) m=\"$windows\" ;;",
+            "*) m=\"\" ;;",
+            "pull_request) m=\"$windows,$macos\" ;;\n            *) m=\"\" ;;",
             StringComparison.Ordinal);
 
         var prViolations = ValidateWorkflows([("ci.yml", badPrCi), ("mac-debug.yml", ValidMacDebugYaml())]);
         Assert.Contains(prViolations, v => v.Contains("pull_request", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidatorRejectsPullRequestOrMergeGroupMatrixContainingWindowsInCiPlan()
+    {
+        var badDefaultCi = ValidCiYaml().Replace(
+            "*) m=\"\" ;;",
+            "*) m=\"$windows\" ;;",
+            StringComparison.Ordinal);
+
+        var defaultViolations = ValidateWorkflows([("ci.yml", badDefaultCi), ("mac-debug.yml", ValidMacDebugYaml())]);
+        Assert.Contains(defaultViolations, v => v.Contains("plan", StringComparison.Ordinal) && v.Contains("windows", StringComparison.OrdinalIgnoreCase));
+
+        var badPrCi = ValidCiYaml().Replace(
+            "*) m=\"\" ;;",
+            "pull_request) m=\"$windows\" ;;\n            *) m=\"\" ;;",
+            StringComparison.Ordinal);
+
+        var prViolations = ValidateWorkflows([("ci.yml", badPrCi), ("mac-debug.yml", ValidMacDebugYaml())]);
+        Assert.Contains(prViolations, v => v.Contains("pull_request", StringComparison.Ordinal) && v.Contains("windows", StringComparison.OrdinalIgnoreCase));
+
+        var badQueueCi = ValidCiYaml().Replace(
+            "merge_group) m=\"\" ;;",
+            "merge_group) m=\"$windows\" ;;",
+            StringComparison.Ordinal);
+
+        var queueViolations = ValidateWorkflows([("ci.yml", badQueueCi), ("mac-debug.yml", ValidMacDebugYaml())]);
+        Assert.Contains(queueViolations, v => v.Contains("merge_group", StringComparison.Ordinal) && v.Contains("windows", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ValidatorRejectsMacOsRunnerOutsideCiPlanVariableDefinitions()
+    {
+        var extraJobCi = ValidCiYaml() + """
+
+              extra-mac:
+                runs-on: macos-15
+            """;
+
+        var extraJobViolations = ValidateWorkflows([("ci.yml", extraJobCi), ("mac-debug.yml", ValidMacDebugYaml())]);
+        Assert.Contains(extraJobViolations, v => v.Contains("ci.yml", StringComparison.Ordinal) && v.Contains("variable definitions", StringComparison.Ordinal));
+
+        var directRunsOnCi = ValidCiYaml().Replace(
+            "runs-on: ${{ needs.changes.outputs.code == 'false' && 'ubuntu-latest' || matrix.os }}",
+            "runs-on: macos-15",
+            StringComparison.Ordinal);
+
+        var directViolations = ValidateWorkflows([("ci.yml", directRunsOnCi), ("mac-debug.yml", ValidMacDebugYaml())]);
+        Assert.Contains(directViolations, v => v.Contains("ci.yml", StringComparison.Ordinal) && v.Contains("variable definitions", StringComparison.Ordinal));
+
+        var outsideCaseCi = ValidCiYaml().Replace(
+            "echo \"matrix=[$m]\" >> \"$GITHUB_OUTPUT\"",
+            "echo \"matrix=[$m,$macos]\" >> \"$GITHUB_OUTPUT\"",
+            StringComparison.Ordinal);
+
+        var outsideCaseViolations = ValidateWorkflows([("ci.yml", outsideCaseCi), ("mac-debug.yml", ValidMacDebugYaml())]);
+        Assert.Contains(outsideCaseViolations, v => v.Contains("ci.yml", StringComparison.Ordinal) && v.Contains("jobs.plan", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -126,6 +192,40 @@ public sealed class CiMacOsScheduleTests
             "on:\n  push:\n    branches: ['mac-debug/**']",
             StringComparison.Ordinal);
         var macDebugViolations = ValidateWorkflows([("ci.yml", ValidCiYaml()), ("mac-debug.yml", pushMacDebug)]);
+        Assert.Contains(macDebugViolations, v => v.Contains("mac-debug.yml", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidatorRejectsMultilineFlowListPushTriggerInCiAndMacDebug()
+    {
+        var flowCi = """
+            name: CI
+            on:
+              [push, pull_request]
+            jobs:
+              plan:
+                steps:
+                  - run: |
+                      windows='{"os":"windows-latest","icu_rid":"win-x64"}'
+                      macos='{"os":"macos-15","icu_rid":"osx-arm64"}'
+                      intel='{"os":"macos-15-intel","icu_rid":"osx-x64"}'
+                      case "$EVENT" in
+                        merge_group) m="" ;;
+                        workflow_dispatch) m="$windows,$macos,$intel" ;;
+                        schedule) m="$windows,$macos" ;;
+                        *) m="" ;;
+                      esac
+                      echo "matrix=[$m]" >> "$GITHUB_OUTPUT"
+            """;
+
+        var ciViolations = ValidateWorkflows([("ci.yml", flowCi), ("mac-debug.yml", ValidMacDebugYaml())]);
+        Assert.Contains(ciViolations, v => v.Contains("ci.yml", StringComparison.Ordinal) && v.Contains("push", StringComparison.Ordinal));
+
+        var flowMacDebug = ValidMacDebugYaml().Replace(
+            "on:\n  workflow_dispatch:",
+            "on:\n  [push, workflow_dispatch]",
+            StringComparison.Ordinal);
+        var macDebugViolations = ValidateWorkflows([("ci.yml", ValidCiYaml()), ("mac-debug.yml", flowMacDebug)]);
         Assert.Contains(macDebugViolations, v => v.Contains("mac-debug.yml", StringComparison.Ordinal));
     }
 
@@ -205,6 +305,19 @@ public sealed class CiMacOsScheduleTests
             }
         }
 
+        var lines = strippedYaml.Split('\n');
+        var planRange = FindJobsPlanLineRange(lines);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var inPlan = planRange is not null && i >= planRange.Value.Start && i < planRange.Value.End;
+            var isPlanVarDef = inPlan && PlanMacOsVarDefPattern.IsMatch(lines[i]);
+            if (!isPlanVarDef && MacOsRunnerPattern.IsMatch(lines[i]))
+            {
+                violations.Add(
+                    $"ci.yml: line {i + 1} references a macOS runner outside 'jobs.plan' variable definitions.");
+            }
+        }
+
         var jobsBlock = ExtractTopLevelSection(strippedYaml, "jobs");
         var planBlock = jobsBlock is null ? null : ExtractChildSection(jobsBlock, "plan");
         if (planBlock is null)
@@ -218,6 +331,26 @@ public sealed class CiMacOsScheduleTests
         {
             violations.Add("ci.yml: 'jobs.plan' must contain a 'case ... in ... esac' event dispatch.");
             return;
+        }
+
+        var planWithoutCase = string.Concat(
+            planBlock.AsSpan(0, caseMatch.Index),
+            planBlock.AsSpan(caseMatch.Index + caseMatch.Length));
+        foreach (var planLine in planWithoutCase.Split('\n'))
+        {
+            if (!PlanMacOsVarDefPattern.IsMatch(planLine) && MacOsTokenPattern.IsMatch(planLine))
+            {
+                violations.Add(
+                    "ci.yml: 'jobs.plan' must not reference macos or intel outside variable definitions and allowed 'case' arms.");
+                break;
+            }
+
+            if (!PlanWindowsVarDefPattern.IsMatch(planLine) && WindowsTokenPattern.IsMatch(planLine))
+            {
+                violations.Add(
+                    "ci.yml: 'jobs.plan' must not reference windows outside variable definitions and allowed 'case' arms.");
+                break;
+            }
         }
 
         var arms = CaseArmPattern.Matches(caseMatch.Groups[1].Value);
@@ -243,10 +376,16 @@ public sealed class CiMacOsScheduleTests
                 violations.Add(
                     $"ci.yml: 'jobs.plan' arm '{rawPattern})' must not include macos or intel runners.");
             }
+
+            if (!allowed && WindowsTokenPattern.IsMatch(body))
+            {
+                violations.Add(
+                    $"ci.yml: 'jobs.plan' arm '{rawPattern})' must not include windows runners.");
+            }
         }
 
         if (!hasDefaultArm)
-            violations.Add("ci.yml: 'jobs.plan' case block must keep an explicit '*)' default arm without macOS.");
+            violations.Add("ci.yml: 'jobs.plan' case block must keep an explicit '*)' default arm without macOS or Windows.");
     }
 
     private static void ValidateMacDebugWorkflow(string strippedYaml, List<string> violations)
@@ -287,7 +426,7 @@ public sealed class CiMacOsScheduleTests
                 }
                 else if (ch == '"' && !inSingle)
                 {
-                    if (inDouble && ch == '"' && IsEscaped(line, i))
+                    if (inDouble && IsEscaped(line, i))
                         continue;
                     inDouble = !inDouble;
                 }
@@ -390,9 +529,80 @@ public sealed class CiMacOsScheduleTests
         return null;
     }
 
+    private static (int Start, int End)? FindJobsPlanLineRange(string[] lines)
+    {
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var match = TopLevelKeyPattern.Match(lines[i]);
+            if (!match.Success || !string.Equals(match.Groups[1].Value, "jobs", StringComparison.Ordinal))
+                continue;
+
+            var jobsEnd = lines.Length;
+            for (var j = i + 1; j < lines.Length; j++)
+            {
+                if (!string.IsNullOrWhiteSpace(lines[j]) && !char.IsWhiteSpace(lines[j][0]))
+                {
+                    jobsEnd = j;
+                    break;
+                }
+            }
+
+            int? childIndent = null;
+            for (var j = i + 1; j < jobsEnd; j++)
+            {
+                var line = lines[j];
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                var indent = CountLeadingSpaces(line);
+                childIndent ??= indent;
+                if (indent != childIndent.Value)
+                    continue;
+
+                if (!line.TrimStart().StartsWith("plan:", StringComparison.Ordinal))
+                    continue;
+
+                var planEnd = jobsEnd;
+                for (var k = j + 1; k < jobsEnd; k++)
+                {
+                    if (!string.IsNullOrWhiteSpace(lines[k]) && CountLeadingSpaces(lines[k]) <= indent)
+                    {
+                        planEnd = k;
+                        break;
+                    }
+                }
+
+                return (j, planEnd);
+            }
+
+            return null;
+        }
+
+        return null;
+    }
+
     private static HashSet<string> ParseTriggerNames(string onBlock)
     {
         var triggers = new HashSet<string>(StringComparer.Ordinal);
+        var trimmedBlock = onBlock.Trim();
+        if (trimmedBlock.Length == 0)
+            return triggers;
+
+        // Handles inline and multiline flow lists such as `on: [push, pull_request]`.
+        if (trimmedBlock.StartsWith('['))
+        {
+            var closeIndex = trimmedBlock.IndexOf(']');
+            var flowContent = closeIndex >= 0 ? trimmedBlock[1..closeIndex] : trimmedBlock[1..];
+            foreach (var item in flowContent.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                var unquoted = item.Trim('\'', '"', ' ', '\t', '\r', '\n');
+                if (unquoted.Length > 0)
+                    triggers.Add(unquoted);
+            }
+
+            return triggers;
+        }
+
         var lines = onBlock.Split('\n');
         int? keyIndent = null;
 
@@ -403,12 +613,9 @@ public sealed class CiMacOsScheduleTests
 
             var indent = CountLeadingSpaces(raw);
             var trimmed = raw.Trim();
-            if (keyIndent is null && indent == 0)
+            if (keyIndent is null && indent == 0 && !trimmed.Contains(':', StringComparison.Ordinal))
             {
-                // Handles compact forms like `on: push` or `on: [push, pull_request]`.
-                var compact = trimmed.Trim('[', ']');
-                foreach (var item in compact.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-                    triggers.Add(item);
+                triggers.Add(trimmed.Trim('\'', '"'));
                 return triggers;
             }
 
@@ -478,12 +685,19 @@ public sealed class CiMacOsScheduleTests
           plan:
             steps:
               - run: |
+                  windows='{"os":"windows-latest","icu_rid":"win-x64"}'
+                  macos='{"os":"macos-15","icu_rid":"osx-arm64"}'
+                  intel='{"os":"macos-15-intel","icu_rid":"osx-x64"}'
                   case "$EVENT" in
                     merge_group) m="" ;;
                     workflow_dispatch) m="$windows,$macos,$intel" ;;
                     schedule) m="$windows,$macos" ;;
-                    *) m="$windows" ;;
+                    *) m="" ;;
                   esac
+                  echo "matrix=[$m]" >> "$GITHUB_OUTPUT"
+          build-and-test:
+            needs: [plan]
+            runs-on: ${{ needs.changes.outputs.code == 'false' && 'ubuntu-latest' || matrix.os }}
         """;
 
     private static string ValidMacDebugYaml() => """

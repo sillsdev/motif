@@ -105,7 +105,7 @@ narrow its tests. Do not claim a full .NET run for Markdown-only work.
 
 ## Landing through the merge queue
 
-`main` takes squash merges through the GitHub merge queue (ruleset `main-protect`). Enqueue a pull request
+`main` takes squash merges through the GitHub merge queue (ruleset `main-protect`). `main-protect` uses `grouping_strategy: HEADGREEN` and `min_entries_to_merge: 3` (5-minute wait, `max_entries_to_merge: 5`, updated 2026-12-17). Enqueue a pull request
 only after its own checks are green, and read the failure before acting on any red run.
 
 Standing orders from the owner (2026-11-26). The landing lead acts on these without asking:
@@ -114,9 +114,8 @@ Standing orders from the owner (2026-11-26). The landing lead acts on these with
   is `git ls-remote origin 'refs/heads/gh-readonly-queue/*'`). Dequeue and requeue an entry that is
   UNMERGEABLE or was dropped. Rebase your own pull-request branches and push with `--force-with-lease`;
   never force-push another team's branch, tell its owner instead.
-- **A Windows-only or macOS-only failure does not stop merging.** Windows runs on every pull request
-  (as a skipped placeholder that reports success when the change is docs-only) while macOS runs only once nightly (`schedule`) and on manual `workflow_dispatch`, never in the merge queue or on pull requests; only the Linux job, `build-and-test (ubuntu-22.04, linux-x64)`,
-  is required (owner, 2026-11-30; macOS restricted 2026-12-17). That name is an aggregate job: `linux-build` compiles once, `linux-test` runs the test runs in up to six shards, and the aggregate is green only if both are and the shards between them ran every planned test run exactly once (`tools/Assert-ShardResults.ps1`). A red Windows or nightly macOS job is
+- **A Windows-only or macOS-only failure does not stop merging.** Windows and macOS both run only nightly (`schedule`) and on manual `workflow_dispatch` (Intel macOS on manual dispatch only), never on `pull_request` or `merge_group`; only the Linux job, `build-and-test (ubuntu-22.04, linux-x64)`,
+  is required (owner, 2026-11-30; macOS and Windows restricted 2026-12-17). That name is an aggregate job: `linux-build` compiles once, `linux-test` runs the test runs in up to six shards, and the aggregate is green only if both are and the shards between them ran every planned test run exactly once (`tools/Assert-ShardResults.ps1`). A red nightly or dispatched Windows or macOS job is
   still read, and a failing test on main files or updates an issue. Fix it separately, in its own issue and pull request, but don't hold the queue for it. A known flake
   on any platform, in a test outside the diff, is requeued and fixed the same way.
 - **A failure in a file the pull request touches is that pull request's to fix.** Don't requeue it.
@@ -163,5 +162,5 @@ build-order, and ticket-shape assumptions, and adds Motif's authority, vocabular
 constraints. The source root instructions are context, not binding on Motif. The source checkout and
 SHA are provenance, not a live dependency.
 
-- **Windows runs on pull requests, macOS runs only nightly and on manual dispatch, and the merge queue runs Linux only** (owner, 2026-11-30; macOS restricted 2026-12-17). A red Windows job on a pull request is read but does not block the queue. `ci` has no run on the push to main: the queue's run tested that exact commit. A change that touches only prose reports every check without building. `package` runs its release checks on a pull request only when a packaging-relevant path changed.
-- **Quarantine a flake when it's filed** (owner, 2026-11-26): tag it `[Trait("Quarantine", "#NNN")]`; it runs in the non-failing quarantined step of Windows pull-request and nightly/dispatched `build-and-test` jobs and in the `linux-quarantined` job (not in the queue; the nightly runs them too) until its fix PR removes the trait. Never quarantine a test the PR's own diff touches.
+- **Pull requests and the merge queue run Linux only, while Windows and macOS run only nightly (`schedule`) and on manual `workflow_dispatch`** (Intel macOS on manual dispatch only; owner, 2026-11-30; macOS and Windows restricted 2026-12-17). `ci` has no run on the push to main: the queue's run tested that exact commit. A change that touches only prose reports every check without building. `package` runs its release checks on a pull request only when a packaging-relevant path changed.
+- **Quarantine a flake when it's filed** (owner, 2026-11-26): tag it `[Trait("Quarantine", "#NNN")]`; it runs in the non-failing quarantined step of nightly/dispatched `build-and-test` jobs and in the `linux-quarantined` job (not in the queue; the nightly runs them too) until its fix PR removes the trait. Never quarantine a test the PR's own diff touches.
