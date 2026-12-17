@@ -103,15 +103,15 @@ internal static class TestHygiene
     private const string SleepFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Store/|src/SIL.Motif.Host/LcmUtils/|src/SIL.Motif.Worker.Runtime/Jobs/|src/SIL.Motif.Worker.Runtime/Scheduling/";
 
-    /// <summary>
-    /// One row per banned token (a leading <c>~</c> makes it a regex): what it is, why not (naming what to use instead), and the folder prefix it is banned under
-    /// (empty for everywhere; several are separated by <c>|</c>, and a prefix marked <c>!</c> is carved out of the others). Add a row to ban another.
-    /// </summary>
     private const string SetEverywhereToken = ".SetEverywhere(";
 
     private static bool MayInstallDefaults(string path) =>
         path.StartsWith("tests/", StringComparison.Ordinal) && path.EndsWith("TestInitializer.cs", StringComparison.Ordinal);
 
+    /// <summary>
+    /// One row per banned token (a leading <c>~</c> makes it a regex): what it is, why not (naming what to use instead), and the folder prefix it is banned under
+    /// (empty for everywhere; several are separated by <c>|</c>, and a prefix marked <c>!</c> is carved out of the others). Add a row to ban another.
+    /// </summary>
     internal static readonly (string Token, string Reason, string Scope)[] BannedSymbols =
     [
         ("SqliteConnection.ClearAllPools",
