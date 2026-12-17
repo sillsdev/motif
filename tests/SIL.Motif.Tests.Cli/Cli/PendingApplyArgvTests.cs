@@ -88,7 +88,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
         var staged = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", pending.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "approve", CanonicalId.FromGuid(wordformId).Value,
-                "pending-approval", StoredAnalysisId: CanonicalId.FromGuid(analysisId).Value)));
+                "pending-approval", StoredAnalysisId: CanonicalId.FromGuid(analysisId).Value)), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var id = draft.Value!.ProposalId;
         var engine = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, id, null, TestActors.Person));
@@ -228,7 +228,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var initial = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", initial.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")));
+                CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(
             path, added.Value!.DraftId!, added.Value.Revision, ["review-word"]),
@@ -276,7 +276,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0",
             PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")));
+                CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(
             path, added.Value!.DraftId!, added.Value.Revision, ["review-word"]),
@@ -384,7 +384,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0",
             PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")));
+                CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         new FieldWorksSimulator(path).AddWordform("outside-word");
 
@@ -480,7 +480,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var initial = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", initial.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "busy-apply-word", OriginPage: "Texts")));
+                CanonicalId.FromGuid(wordformId).Value, "busy-apply-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(
             path, added.Value!.DraftId!, added.Value.Revision, ["busy-apply-word"]),
@@ -546,7 +546,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             new ChangeIntent("uncertain-apply-change", AnalysisChangeKinds.Reject,
                 CanonicalId.FromGuid(text.AnalysedWordformId).Value, SeededProject.AnalysedWordForm,
                 StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value,
-                Occurrence: new OccurrenceAnchor(text.TextId, text.FirstParagraphId, text.FirstSegmentId, 0))));
+                Occurrence: new OccurrenceAnchor(text.TextId, text.FirstParagraphId, text.FirstSegmentId, 0))), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
         using (var editCache = new FwDataProjectLoader().LoadScratchCopy(path))
@@ -598,7 +598,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var initial = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", initial.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "reconciliation-word", OriginPage: "Texts")));
+                CanonicalId.FromGuid(wordformId).Value, "reconciliation-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(
             path, added.Value!.DraftId!, added.Value.Revision, ["reconciliation-word"]),

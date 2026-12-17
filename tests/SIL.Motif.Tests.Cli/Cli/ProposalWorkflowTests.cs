@@ -1242,11 +1242,11 @@ public sealed class ProposalWorkflowTests : IDisposable
         var wrongIndex = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             pending.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "approve",
                 CanonicalId.FromGuid(wordformGuid).Value, word, assessmentId, secondReading,
-                ReadingIndex: 0)));
+                ReadingIndex: 0)), TestActors.Person);
         Assert.Equal("change.reading-missing", wrongIndex.Refusal?.Code);
         var candidateChange = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             pending.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "add-candidate",
-                prefixedWordformId, word, assessmentId, secondReading)));
+                prefixedWordformId, word, assessmentId, secondReading)), TestActors.Person);
         Assert.True(candidateChange.Succeeded, candidateChange.Refusal?.Message);
         var review = Assert.Single(candidateChange.Value!.Changes);
         Assert.Equal(3, review.Analyses.Count);
@@ -1259,7 +1259,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var sameReadingOpinion = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             candidateChange.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "approve",
                 prefixedWordformId, word, assessmentId, secondReading,
-                ReadingIndex: 1)));
+                ReadingIndex: 1)), TestActors.Person);
         Assert.True(sameReadingOpinion.Succeeded, sameReadingOpinion.Refusal?.Message);
         Assert.Single(sameReadingOpinion.Value!.Changes);
         Assert.NotEqual(candidateChange.Value.Revision, sameReadingOpinion.Value.Revision);
@@ -1271,7 +1271,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             .Render(sameReadingOpinion, asJson: false).Output);
         var bulk = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             sameReadingOpinion.Value.Revision, new ChangeIntent(CanonicalId.Mint().Value, "add-candidate",
-                CanonicalId.FromGuid(wordformGuid).Value, word, assessmentId, secondReading)));
+                CanonicalId.FromGuid(wordformGuid).Value, word, assessmentId, secondReading)), TestActors.Person);
         Assert.True(bulk.Succeeded, bulk.Refusal?.Message);
         Assert.Equal(sameReadingOpinion.Value.Revision, bulk.Value!.Revision);
         Assert.Equal("approve", Assert.Single(bulk.Value.Changes).Kind);
@@ -1281,7 +1281,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var returned = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             bulk.Value.Revision, new ChangeIntent(CanonicalId.Mint().Value, "candidate",
                 CanonicalId.FromGuid(wordformGuid).Value, word, assessmentId, secondReading,
-                ReadingIndex: 1)));
+                ReadingIndex: 1)), TestActors.Person);
         Assert.True(returned.Succeeded, returned.Refusal?.Message);
         Assert.Empty(returned.Value!.Changes);
         Assert.NotEqual(bulk.Value.Revision, returned.Value.Revision);
@@ -1300,13 +1300,13 @@ public sealed class ProposalWorkflowTests : IDisposable
             var selected = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
                 afterReturn.Revision, new ChangeIntent(selectedId, kind,
                     CanonicalId.FromGuid(wordformGuid).Value, word, assessmentId, secondReading,
-                    ReadingIndex: 1)));
+                    ReadingIndex: 1)), TestActors.Person);
             Assert.True(selected.Succeeded, selected.Refusal?.Message);
             Assert.Single(selected.Value!.Changes);
             var cancelled = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
                 selected.Value.Revision, new ChangeIntent(CanonicalId.Mint().Value, "candidate",
                     CanonicalId.FromGuid(wordformGuid).Value, word, assessmentId, secondReading,
-                    ReadingIndex: 1)));
+                    ReadingIndex: 1)), TestActors.Person);
             Assert.True(cancelled.Succeeded, cancelled.Refusal?.Message);
             Assert.Empty(cancelled.Value!.Changes);
             Assert.Equal(selectedId, cancelled.Value.CancelledChangeId);
@@ -1316,7 +1316,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var priorCandidate = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             afterReturn.Revision, new ChangeIntent(priorCandidateId, "add-candidate",
                 CanonicalId.FromGuid(wordformGuid).Value, word, assessmentId, secondReading,
-                ReadingIndex: 1)));
+                ReadingIndex: 1)), TestActors.Person);
         Assert.True(priorCandidate.Succeeded, priorCandidate.Refusal?.Message);
         using (var database = ProjectMotifDatabase.Open(_fwDataPath))
         {
@@ -1329,14 +1329,14 @@ public sealed class ProposalWorkflowTests : IDisposable
         var cancelledCandidate = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             withPriorCandidate.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "candidate",
                 CanonicalId.FromGuid(wordformGuid).Value, word, assessmentId, secondReading,
-                ReadingIndex: 1)));
+                ReadingIndex: 1)), TestActors.Person);
         Assert.True(cancelledCandidate.Succeeded, cancelledCandidate.Refusal?.Message);
         Assert.Empty(cancelledCandidate.Value!.Changes);
         Assert.Equal(priorCandidateId, cancelledCandidate.Value.CancelledChangeId);
         afterReturn = cancelledCandidate.Value;
         var spellingChange = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             afterReturn.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformGuid).Value, word)));
+                CanonicalId.FromGuid(wordformGuid).Value, word)), TestActors.Person);
         Assert.True(spellingChange.Succeeded, spellingChange.Refusal?.Message);
         Assert.Single(spellingChange.Value!.Changes);
         using (var database = ProjectMotifDatabase.Open(_fwDataPath))

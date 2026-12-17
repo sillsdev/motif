@@ -41,7 +41,7 @@ public sealed class DraftEditRaceTests(PristineProjectFixture pristine)
         Assert.NotNull(lease);
         var staged = PendingChanges.Put(new PutPendingChangeRequest(path, Version, initial.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value,
-                "lease-word")));
+                "lease-word")), TestActors.Person);
         Assert.False(staged.Succeeded);
         Assert.Equal("change.revision-conflict", staged.Refusal?.Code);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, Version)).Value!.Changes);
@@ -72,7 +72,7 @@ public sealed class DraftEditRaceTests(PristineProjectFixture pristine)
 
         var composed = WithRacingEdit(
             () => Assert.True(PendingChanges.Remove(new RemovePendingChangeRequest(path, Version, staged.Revision,
-                staged.Changes[0].ChangeId)).Succeeded),
+                staged.Changes[0].ChangeId), TestActors.Person).Succeeded),
             () => ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(path, Version,
                 PendingChanges.DraftName, JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } }))));
 
@@ -91,7 +91,7 @@ public sealed class DraftEditRaceTests(PristineProjectFixture pristine)
         var composed = ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(path, Version,
             PendingChanges.DraftName, JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })));
         var undone = PendingChanges.Remove(new RemovePendingChangeRequest(path, Version, staged.Revision,
-            staged.Changes[0].ChangeId));
+            staged.Changes[0].ChangeId), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.Equal("change.revision-conflict", undone.Refusal?.Code);
@@ -133,7 +133,7 @@ public sealed class DraftEditRaceTests(PristineProjectFixture pristine)
         var staged = PendingChanges.Put(new PutPendingChangeRequest(path, Version,
             PendingChanges.Load(new PendingChangesRequest(path, Version)).Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value,
-                word, OriginPage: "Texts")));
+                word, OriginPage: "Texts")), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         return (path, staged.Value!);
     }

@@ -55,7 +55,7 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
 
         using var caller = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
         var removed = PendingChanges.Remove(new RemovePendingChangeRequest(world.Path, MotifProductVersion.CurrentText,
-            pending.Revision, changeIds[0]));
+            pending.Revision, changeIds[0]), TestActors.McpAs("lane/agent/session"));
         Assert.Equal(RefusalCodes.AgentHumanOnly, removed.Refusal?.Code);
         var again = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 2:1#2",
             Analysis: world.LampA.Value));

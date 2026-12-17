@@ -22,8 +22,12 @@ internal sealed class ServerContext(string projectPath, string productVersion, I
     public ServerContext ForProject(string path) => new(path, ProductVersion, runner, Activity, Profile, Log,
         ParserPath, QueryCache, PendingUpgrades, actor);
 
-    public ServerContext ForActor(Actor bound) => new(ProjectPath, ProductVersion, runner, Activity, Profile, Log,
-        ParserPath, QueryCache, PendingUpgrades, bound);
+    public ServerContext ForActor(Actor bound)
+    {
+        ArgumentNullException.ThrowIfNull(bound);
+        return new(ProjectPath, ProductVersion, runner, Activity, Profile, Log,
+            ParserPath, QueryCache, PendingUpgrades, bound);
+    }
 
     /// <summary>The agent actor minted at the MCP entry point for this call.</summary>
     public Actor Actor => actor ?? throw new InvalidOperationException("No actor was bound to the MCP server context.");

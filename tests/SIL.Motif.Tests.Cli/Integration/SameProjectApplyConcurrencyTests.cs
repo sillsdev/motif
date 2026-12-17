@@ -47,7 +47,7 @@ public sealed class SameProjectApplyConcurrencyTests(PristineProjectFixture pris
         Assert.True(initial.Succeeded, initial.Refusal?.Message);
         var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", initial.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, word, OriginPage: "Texts")));
+                CanonicalId.FromGuid(wordformId).Value, word, OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
         var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(

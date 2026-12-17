@@ -70,13 +70,13 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var disapprove = PendingChanges.Put(new PutPendingChangeRequest(path, ProductVersion, pending.Revision,
             new ChangeIntent("disapprove-unknown-analysis", AnalysisChangeKinds.Reject, wordformId,
                 SeededProject.AnalysedWordForm,
-                StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)));
+                StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)), TestActors.Person);
         Assert.True(disapprove.Succeeded, disapprove.Refusal?.Message);
         var makeUnknown = PendingChanges.Put(new PutPendingChangeRequest(path, ProductVersion,
             disapprove.Value!.Revision,
             new ChangeIntent("make-disapproved-analysis-unknown", AnalysisChangeKinds.Candidate, wordformId,
                 SeededProject.AnalysedWordForm,
-                StoredAnalysisId: CanonicalId.FromGuid(disapprovedAnalysisId).Value)));
+                StoredAnalysisId: CanonicalId.FromGuid(disapprovedAnalysisId).Value)), TestActors.Person);
         Assert.True(makeUnknown.Succeeded, makeUnknown.Refusal?.Message);
 
         var measured = await MeasureStepAsync("the opinion vocabulary Trial", new MeasurePendingRequest(path,
@@ -1005,7 +1005,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     private static PendingChangesSnapshot PutChange(string path, string revision, Guid wordformId, string word) =>
         PendingChanges.Put(new PutPendingChangeRequest(path, ProductVersion, revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, word, OriginPage: "Texts"))).Value!;
+                CanonicalId.FromGuid(wordformId).Value, word, OriginPage: "Texts")), TestActors.Person).Value!;
 
     private static long CountReceipts(SIL.Motif.Host.Store.MotifDatabase database, string proposalId)
     {

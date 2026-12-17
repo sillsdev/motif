@@ -220,7 +220,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         var put = PendingChanges.Put(new PutPendingChangeRequest(path, Version,
             PendingChanges.Load(new PendingChangesRequest(path, Version)).Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value,
-                word, OriginPage: "Texts")));
+                word, OriginPage: "Texts")), TestActors.Person);
         Assert.True(put.Succeeded, put.Refusal?.Code + ": " + put.Refusal?.Message);
         var pending = put.Value!;
         return (path, pending);

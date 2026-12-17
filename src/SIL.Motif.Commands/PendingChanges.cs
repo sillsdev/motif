@@ -64,8 +64,11 @@ public static class PendingChanges
         Snapshot(database, project, new ProposalRepository(database), persistFitState: false);
 
     // Cites no Guide section (#1310): this records opinions on wordform analyses and changes no grammar.
-    public static CommandOutcome<PendingChangesSnapshot> Put(PutPendingChangeRequest request) =>
-        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
+    public static CommandOutcome<PendingChangesSnapshot> Put(PutPendingChangeRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             var repository = new ProposalRepository(database);
             if (!TryResolve(repository, request.ProposalId, out var target, out var targetRefusal))
@@ -114,7 +117,7 @@ public static class PendingChanges
             using var baselineReader = LoadBaselineCache(baseline.FwDataPath);
             var cache = baselineReader.Cache;
             var saved = ComposeAndSave(cache, database, repository, target, draft, change, baseline, project,
-                request.ExpectedRevision, request.ExpectedContext);
+                request.ExpectedRevision, request.ExpectedContext, actor);
             if (!saved.Succeeded)
                 return CommandOutcome<PendingChangesSnapshot>.Refused(saved.Refusal!);
             var details = saved.Value!;
@@ -127,17 +130,20 @@ public static class PendingChanges
                     CancelledChangeId = details.CancelledChangeId,
                 });
         });
+    }
 
     // Cites no Guide section (#1310): this records opinions on wordform analyses and changes no grammar.
-    public static CommandOutcome<PendingChangesSnapshot> RemoveAnalysis(RemoveAnalysisRequest request)
+    public static CommandOutcome<PendingChangesSnapshot> RemoveAnalysis(RemoveAnalysisRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (request.AnalysisId is { } analysisId && request.TextId is null && request.AnalysisIds is null)
         {
             if (request.ChangeId is null || request.WordformId is null || request.Word is null)
                 return Refuse("change.analysis-identity-required", "A change id, wordform, word, and analysis are required.");
             return Put(new PutPendingChangeRequest(request.FwDataPath, request.ProductVersion, request.ExpectedRevision,
                 new ChangeIntent(request.ChangeId, AnalysisChangeKinds.RemoveAnalysis, request.WordformId,
-                    request.Word, StoredAnalysisId: analysisId), request.ProposalId));
+                    request.Word, StoredAnalysisId: analysisId), request.ProposalId), actor);
         }
 
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
@@ -248,7 +254,7 @@ public static class PendingChanges
                 var intent = new ChangeIntent(addition.ChangeId, AnalysisChangeKinds.RemoveAnalysis,
                     CanonicalId.FromGuid(addition.Wordform.Guid).Value, addition.Form,
                     StoredAnalysisId: CanonicalId.FromGuid(addition.Analysis.Guid).Value);
-                AddComposerProvenance(draft, new
+                AddComposerProvenance(draft, actor, new
                 {
                     composer = "AnalysisChange", changeId = addition.ChangeId,
                     kind = AnalysisChangeKinds.RemoveAnalysis, wordformId = intent.WordformId,
@@ -268,8 +274,11 @@ public static class PendingChanges
     }
 
     // Cites no Guide section (#1310): this records opinions on wordform analyses and changes no grammar.
-    public static CommandOutcome<PendingChangesSnapshot> AcceptNewSet(AcceptNewSetRequest request) =>
-        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
+    public static CommandOutcome<PendingChangesSnapshot> AcceptNewSet(AcceptNewSetRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             var repository = new ProposalRepository(database);
             if (!TryResolve(repository, request.ProposalId, out var target, out var targetRefusal))
@@ -434,7 +443,7 @@ public static class PendingChanges
                 var intent = new ChangeIntent(addition.ChangeId, AnalysisChangeKinds.AddCandidate,
                     CanonicalId.FromGuid(addition.Wordform.Guid).Value, addition.Form,
                     AssessmentId: request.AssessmentId, Reading: addition.Reading);
-                AddComposerProvenance(draft, new
+                AddComposerProvenance(draft, actor, new
                 {
                     composer = "AnalysisChange", changeId = addition.ChangeId, groupId,
                     kind = AnalysisChangeKinds.AddCandidate, wordformId = intent.WordformId,
@@ -451,11 +460,12 @@ public static class PendingChanges
                     ("assessmentId", request.AssessmentId), ("expectedRevision", request.ExpectedRevision));
             return CommandOutcome<PendingChangesSnapshot>.Success(Snapshot(database, project, repository, proposalId: request.ProposalId));
         });
+    }
 
     private static CommandOutcome<PutDetails> ComposeAndSave(LcmCache cache, MotifDatabase database,
         ProposalRepository repository, DraftTarget target, DraftDocument draft,
         ChangeIntent change, BaselineRecord baseline, ProjectLocator project, string expectedRevision,
-        ExpectedContext? expectedContext)
+        ExpectedContext? expectedContext, Actor actor)
     {
         IWfiWordform wordform;
         try
@@ -619,7 +629,7 @@ public static class PendingChanges
             return RefusePut("change.cannot-compose", exception.Message,
                 ("changeId", change.ChangeId), ("wordformId", change.WordformId));
         }
-        if (SIL.Motif.Host.CallerIdentity.IsAgent && ProposalCommands.AgentApprovalRefusal(operations) is { } approval)
+        if (actor.IsAgent && ProposalCommands.AgentApprovalRefusal(operations) is { } approval)
             return CommandOutcome<PutDetails>.Refused(approval);
         var removed = RemoveChange(draft, change.ChangeId);
         if (occupied.ChangeId is { } occupiedId && occupiedId != change.ChangeId)
@@ -657,7 +667,7 @@ public static class PendingChanges
             draft.ContractVersions[OperationKind.GetGroup(operation.Kind)] = "1.0";
         }
         if (operations.Count > 0)
-            AddComposerProvenance(draft, new
+            AddComposerProvenance(draft, actor, new
             {
                 composer = "AnalysisChange", change.ChangeId, change.Kind, change.WordformId,
                 change.Word, change.AssessmentId, change.DisplayReading, change.StoredAnalysisId, change.ReadingIndex,
@@ -701,8 +711,11 @@ public static class PendingChanges
     private sealed record PutDetails(string? SkippedWord, string? ReplacedChangeId, string? CancelledChangeId);
 
     // Cites no Guide section (#1310): this records opinions on wordform analyses and changes no grammar.
-    public static CommandOutcome<PendingChangesSnapshot> Remove(RemovePendingChangeRequest request) =>
-        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
+    public static CommandOutcome<PendingChangesSnapshot> Remove(RemovePendingChangeRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             var selectors = (request.ChangeId is null ? 0 : 1) + (request.ChangeIds is null ? 0 : 1) + (request.AllAgentStaged ? 1 : 0);
             if (selectors != 1 || request.ChangeIds is { Count: 0 })
@@ -731,7 +744,7 @@ public static class PendingChanges
                 person.AddRange(p);
                 unknown.AddRange(u);
             }
-            if (request.AllAgentStaged && !SIL.Motif.Host.CallerIdentity.IsAgent)
+            if (request.AllAgentStaged && !actor.IsAgent)
             {
                 // A person's bulk call takes what an agent staged and leaves the rest.
                 var excluded = person.Concat(unknown).ToHashSet(StringComparer.Ordinal);
@@ -739,7 +752,7 @@ public static class PendingChanges
                 person.Clear();
                 unknown.Clear();
             }
-            if (SIL.Motif.Host.CallerIdentity.IsAgent)
+            if (actor.IsAgent)
             {
                 var personIds = person.Distinct(StringComparer.Ordinal).ToArray();
                 var unknownIds = unknown.Distinct(StringComparer.Ordinal).ToArray();
@@ -821,6 +834,7 @@ public static class PendingChanges
             return CommandOutcome<PendingChangesSnapshot>.Success(removedUnknownAuthor is null
                 ? snapshot : snapshot with { RemovedUnknownAuthorChangeIds = removedUnknownAuthor });
         });
+    }
 
     private static Exception? TryRetract(ProposalDiscussionRepository discussion, long commentId)
     {
@@ -1200,11 +1214,11 @@ public static class PendingChanges
     }
 
     // A staged change records who staged it and whether an agent did, so an agent takes back only its own.
-    private static void AddComposerProvenance(DraftDocument draft, object provenance)
+    private static void AddComposerProvenance(DraftDocument draft, Actor actor, object provenance)
     {
         var entry = JsonSerializer.SerializeToNode(provenance, JsonOptions)!.AsObject();
-        entry["stagedBy"] = SIL.Motif.Host.CallerIdentity.Creator;
-        entry["stagedByAgent"] = SIL.Motif.Host.CallerIdentity.IsAgent;
+        entry["stagedBy"] = actor.Identity;
+        entry["stagedByAgent"] = actor.IsAgent;
         draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(entry));
     }
 

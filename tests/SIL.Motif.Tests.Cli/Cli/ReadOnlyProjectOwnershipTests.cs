@@ -64,7 +64,7 @@ public sealed class ReadOnlyProjectOwnershipTests(PristineProjectFixture pristin
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", pending.Value!.Revision,
-            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordId).Value, "held-word")));
+            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordId).Value, "held-word")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);

@@ -76,7 +76,7 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
             project.Path, MotifProductVersion.CurrentText, before.Value!.Revision,
             new ChangeIntent("missing-baseline-change", "incorrect-spelling",
                 CanonicalId.FromGuid(project.Seed.AnalysedWordformId).Value,
-                SeededProject.AnalysedWordForm), proposalId));
+                SeededProject.AnalysedWordForm), proposalId), TestActors.Person);
 
         Assert.True(attempted.Succeeded, attempted.Refusal?.Message);
         var notice = Assert.Single(raised.Notices);

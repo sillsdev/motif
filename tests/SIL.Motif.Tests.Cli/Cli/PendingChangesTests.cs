@@ -58,7 +58,7 @@ public sealed class PendingChangesTests
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "same-save")));
+                CanonicalId.FromGuid(wordformId).Value, "same-save")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
         File.SetLastWriteTimeUtc(_path, File.GetLastWriteTimeUtc(_path).AddMinutes(1));
@@ -95,7 +95,7 @@ public sealed class PendingChangesTests
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "still-here")));
+                CanonicalId.FromGuid(wordformId).Value, "still-here")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
         using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
@@ -135,7 +135,7 @@ public sealed class PendingChangesTests
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "gone")));
+                CanonicalId.FromGuid(wordformId).Value, "gone")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
         using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
@@ -173,7 +173,7 @@ public sealed class PendingChangesTests
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "spelling-decision")));
+                CanonicalId.FromGuid(wordformId).Value, "spelling-decision")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
         using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
@@ -214,7 +214,7 @@ public sealed class PendingChangesTests
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "preflight-spelling")));
+                CanonicalId.FromGuid(wordformId).Value, "preflight-spelling")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(_path, "1.0", PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
@@ -309,7 +309,7 @@ public sealed class PendingChangesTests
             new ChangeIntent(CanonicalId.Mint().Value, kind, CanonicalId.FromGuid(wordformId).Value,
                 "analysis-decision", AssessmentId: assessmentId, Reading: kind == "add-candidate"
                     ? new ParseAnalysis([new ParseMorph(morphId, msaId, null, null)]) : null,
-                StoredAnalysisId: kind == "add-candidate" ? null : CanonicalId.FromGuid(analysisId).Value)));
+                StoredAnalysisId: kind == "add-candidate" ? null : CanonicalId.FromGuid(analysisId).Value)), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
         using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
@@ -369,7 +369,7 @@ public sealed class PendingChangesTests
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var changed = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(changedId).Value, "trial-changed")));
+                CanonicalId.FromGuid(changedId).Value, "trial-changed")), TestActors.Person);
         Assert.True(changed.Succeeded, changed.Refusal?.Message);
 
         var queued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(_path, "1.0", changed.Value!.DraftId!));
@@ -400,7 +400,7 @@ public sealed class PendingChangesTests
         var initial = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", initial.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "review-word")));
+                CanonicalId.FromGuid(wordformId).Value, "review-word")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.True(ProposalCommands.Label(new LabelRequest(_path, "1.0", PendingChanges.DraftName,
             "Correct word spelling")).Succeeded);
@@ -482,11 +482,11 @@ public sealed class PendingChangesTests
         var wordId = CanonicalId.FromGuid(wordformId).Value;
         var storedId = CanonicalId.FromGuid(analysisId).Value;
         var first = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", initial.Value!.Revision,
-            new ChangeIntent(firstId, "approve", wordId, "chosen-word", StoredAnalysisId: storedId)));
+            new ChangeIntent(firstId, "approve", wordId, "chosen-word", StoredAnalysisId: storedId)), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
 
         var second = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", first.Value!.Revision,
-            new ChangeIntent(secondId, "reject", wordId, "chosen-word", StoredAnalysisId: storedId)));
+            new ChangeIntent(secondId, "reject", wordId, "chosen-word", StoredAnalysisId: storedId)), TestActors.Person);
 
         Assert.True(second.Succeeded, second.Refusal?.Message);
         Assert.NotEqual(first.Value.Revision, second.Value!.Revision);
@@ -498,7 +498,7 @@ public sealed class PendingChangesTests
 
         var returned = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", second.Value.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "candidate", wordId, "chosen-word",
-                StoredAnalysisId: storedId)));
+                StoredAnalysisId: storedId)), TestActors.Person);
         Assert.True(returned.Succeeded, returned.Refusal?.Message);
         Assert.NotEqual(second.Value.Revision, returned.Value!.Revision);
         Assert.Empty(returned.Value.Changes);
@@ -536,7 +536,7 @@ public sealed class PendingChangesTests
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "candidate",
                 CanonicalId.FromGuid(wordformId).Value, "opinion-word",
-                StoredAnalysisId: CanonicalId.FromGuid(analysisId).Value)));
+                StoredAnalysisId: CanonicalId.FromGuid(analysisId).Value)), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
         using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
@@ -576,7 +576,7 @@ public sealed class PendingChangesTests
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "changed-word")));
+                CanonicalId.FromGuid(wordformId).Value, "changed-word")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.True(ProposalCommands.Label(new LabelRequest(_path, "1.0", PendingChanges.DraftName,
             "Correct spelling")).Succeeded);
@@ -639,10 +639,10 @@ public sealed class PendingChangesTests
         var firstId = CanonicalId.Mint().Value;
         var secondId = CanonicalId.Mint().Value;
         var first = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0",
-            initial.Value!.Revision, new ChangeIntent(firstId, "incorrect-spelling", wordId, "pending-word")));
+            initial.Value!.Revision, new ChangeIntent(firstId, "incorrect-spelling", wordId, "pending-word")), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
         var second = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0",
-            first.Value!.Revision, new ChangeIntent(secondId, "incorrect-spelling", wordId, "pending-word")));
+            first.Value!.Revision, new ChangeIntent(secondId, "incorrect-spelling", wordId, "pending-word")), TestActors.Person);
         Assert.Equal("change.slot-occupied", second.Refusal?.Code);
         Assert.Equal(secondId, second.Refusal?.Facts["changeId"]);
         Assert.Equal(firstId, second.Refusal?.Facts["existingChangeId"]);
@@ -651,7 +651,7 @@ public sealed class PendingChangesTests
         Assert.Single(PendingChanges.Load(new PendingChangesRequest(_path, "1.0")).Value!.Changes);
 
         var stale = PendingChanges.Remove(new RemovePendingChangeRequest(_path, "1.0",
-            initial.Value.Revision, firstId));
+            initial.Value.Revision, firstId), TestActors.Person);
         Assert.Equal("change.revision-conflict", stale.Refusal?.Code);
         Assert.Equal(firstId, stale.Refusal?.Facts["changeId"]);
         Assert.Single(PendingChanges.Load(new PendingChangesRequest(_path, "1.0")).Value!.Changes);
@@ -704,7 +704,7 @@ public sealed class PendingChangesTests
         var orphaned = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         Assert.Single(orphaned.Value!.Changes);
         var removedOrphan = PendingChanges.Remove(new RemovePendingChangeRequest(_path, "1.0",
-            orphaned.Value.Revision, firstId));
+            orphaned.Value.Revision, firstId), TestActors.Person);
         Assert.True(removedOrphan.Succeeded, removedOrphan.Refusal?.Message);
         Assert.Empty(removedOrphan.Value!.Changes);
     }
@@ -730,7 +730,7 @@ public sealed class PendingChangesTests
         var changeId = CanonicalId.Mint().Value;
 
         var outcome = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0",
-            initial.Value!.Revision, new ChangeIntent(changeId, "incorrect-spelling", "", "same-form")));
+            initial.Value!.Revision, new ChangeIntent(changeId, "incorrect-spelling", "", "same-form")), TestActors.Person);
 
         Assert.Equal("change.wordform-ambiguous", outcome.Refusal?.Code);
         Assert.Equal(changeId, outcome.Refusal?.Facts["changeId"]);
@@ -746,7 +746,7 @@ public sealed class PendingChangesTests
         var initial = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var outcome = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0",
             initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, kind, "", "word",
-                Reading: new ParseAnalysis([new ParseMorph(null, null, null, "word")]))));
+                Reading: new ParseAnalysis([new ParseMorph(null, null, null, "word")]))), TestActors.Person);
 
         Assert.Equal("change.analysis-identity-required", outcome.Refusal?.Code);
     }
@@ -775,7 +775,7 @@ public sealed class PendingChangesTests
         var reading = new ParseAnalysis([new ParseMorph(null, null, null, "pending-reading")]);
         var result = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", initial.Value!.Revision,
             new ChangeIntent(firstId, kind, wordId, "pending-reading", Reading: reading,
-                ReadingIndex: 0)));
+                ReadingIndex: 0)), TestActors.Person);
 
         Assert.Equal("change.assessment-required", result.Refusal?.Code);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(_path, "1.0")).Value!.Changes);
@@ -802,7 +802,7 @@ public sealed class PendingChangesTests
 
         var put = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", initial.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value,
-                "misspelled", assessmentId, OriginPage: "Texts")));
+                "misspelled", assessmentId, OriginPage: "Texts")), TestActors.Person);
 
         Assert.True(put.Succeeded, put.Refusal?.Message);
         Assert.Equal("incorrect-spelling", Assert.Single(put.Value!.Changes).Kind);
@@ -841,7 +841,7 @@ public sealed class PendingChangesTests
 
         var put = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", initial.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value,
-                "stale-word", assessmentId, OriginPage: "Texts")));
+                "stale-word", assessmentId, OriginPage: "Texts")), TestActors.Person);
 
         Assert.Equal("change.assessment-stale", put.Refusal?.Code);
         Assert.Contains(assessmentId, put.Refusal!.Message, StringComparison.Ordinal);
@@ -899,7 +899,7 @@ public sealed class PendingChangesTests
         var current = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
 
         var put = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", current.Value!.Revision,
-            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", "", "\u00e1")));
+            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", "", "\u00e1")), TestActors.Person);
 
         Assert.True(put.Succeeded, put.Refusal?.Message);
         Assert.True(Assert.Single(put.Value!.FitSummary).StillFits);

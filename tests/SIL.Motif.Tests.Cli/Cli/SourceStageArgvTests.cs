@@ -176,9 +176,9 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         }
         CommandOutcome<PendingChangesSnapshot> Remove(string changeId, bool agent)
         {
-            using var caller = agent ? TestActors.EnterAutonomousCli() : null;
             var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
-            return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changeId));
+            return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changeId),
+                agent ? TestActors.Agent : TestActors.Person);
         }
 
         var agentOne = Stage("AGENT1", true);
@@ -233,10 +233,9 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         }
         CommandOutcome<PendingChangesSnapshot> Remove(bool agent, IReadOnlyList<string>? ids, bool all)
         {
-            using var caller = agent ? TestActors.EnterAutonomousCli() : null;
             var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
             return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision,
-                ChangeIds: ids, AllAgentStaged: all));
+                ChangeIds: ids, AllAgentStaged: all), agent ? TestActors.Agent : TestActors.Person);
         }
         int Count() => PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes.Count;
 
@@ -290,7 +289,8 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         }
         var first = Stage("ONE");
         var snapshot = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!;
-        var removed = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", snapshot.Revision, first));
+        var removed = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", snapshot.Revision, first),
+            TestActors.Person);
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
 
         using (var database = ProjectMotifDatabase.Open(path))
@@ -333,9 +333,9 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
 
     private static CommandOutcome<PendingChangesSnapshot> RemoveAs(string path, string changeId, bool agent)
     {
-        using var caller = agent ? TestActors.EnterAutonomousCli() : null;
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
-        return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changeId));
+        return PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changeId),
+            agent ? TestActors.Agent : TestActors.Person);
     }
 
     private static void SetMayRemoveUnknownAuthor(string path, string text) =>
@@ -431,8 +431,8 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
         using var _hook1 = PendingChanges.NoteWriteForTests.Set(() => new CommentWrite(CommentWriteOutcome.Closed));
         {
-            using var caller = TestActors.EnterAutonomousCli();
-            var refused = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, ids["UNKNOWN"]));
+            var refused = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, ids["UNKNOWN"]),
+                TestActors.Agent);
 
             Assert.Equal(RefusalCodes.ChangeHistoryUnwritable, refused.Refusal?.Code);
         }
@@ -447,15 +447,14 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
         using var failedSave = PendingChanges.SaveResultForTests.Set(false);
         {
-            using var caller = TestActors.EnterAutonomousCli();
             var request = new RemovePendingChangeRequest(path, "1.0", revision, ids["UNKNOWN"]);
 
-            var conflict = PendingChanges.Remove(request);
+            var conflict = PendingChanges.Remove(request, TestActors.Agent);
             Assert.Equal(RefusalCodes.ChangeRevisionConflict, conflict.Refusal?.Code);
             Assert.Empty(HistoryOf(path).Comments);
 
             using var _hook2 = PendingChanges.RetractHook.Set(() => throw new InvalidOperationException("retract broke"));
-            var unretracted = PendingChanges.Remove(request);
+            var unretracted = PendingChanges.Remove(request, TestActors.Agent);
             Assert.Equal(RefusalCodes.ChangeRevisionConflict, unretracted.Refusal?.Code);
             Assert.Contains("could not be taken back", unretracted.Refusal!.Message);
             Assert.Contains("retract broke", unretracted.Refusal.Message);
@@ -552,9 +551,9 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
             Assert.All(rows, entry => Assert.True(entry!["stagedByAgent"]!.GetValue<bool>()));
         }
         var changes = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes;
-        using var caller = TestActors.Enter(mcp);
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
-        var removed = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changes[0].ChangeId));
+        var removed = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", revision, changes[0].ChangeId),
+            TestActors.McpAs("lane/agent/session"));
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
     }
 
@@ -566,10 +565,9 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         File.WriteAllText(folder, "alpha\n");
         Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", Kind: "word-list", Path: folder)).Succeeded);
         var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!;
-        using var caller = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
 
         var refused = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", pending.Revision,
-            pending.Changes[0].ChangeId));
+            pending.Changes[0].ChangeId), TestActors.McpAs("lane/agent/session"));
 
         Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
         Assert.Equal(pending.Changes[0].ChangeId, refused.Refusal!.Facts[RefusalFactNames.PersonChangeIds]);

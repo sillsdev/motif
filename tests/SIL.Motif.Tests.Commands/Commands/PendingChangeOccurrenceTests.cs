@@ -239,7 +239,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
                 CanonicalId.FromGuid(project.Text.AnalysedWordformId).Value, SeededProject.AnalysedWordForm,
                 StoredAnalysisId: CanonicalId.FromGuid(project.Text.ApprovedAnalysisId).Value,
                 Occurrence: new OccurrenceAnchor(project.Text.TextId, project.Text.FirstParagraphId,
-                    project.Text.FirstSegmentId, 1))));
+                    project.Text.FirstSegmentId, 1))), TestActors.Person);
 
         Assert.Equal("change.occurrence-wordform-mismatch", mismatch.Refusal?.Code);
     }
@@ -307,7 +307,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
                 project.Text.FirstSegmentId, 0));
 
         var put = PendingChanges.Put(new PutPendingChangeRequest(
-            project.Path, ProductVersion, initial.Value!.Revision, intent));
+            project.Path, ProductVersion, initial.Value!.Revision, intent), TestActors.Person);
 
         Assert.Equal("change.occurrence-unavailable", put.Refusal?.Code);
     }
@@ -509,7 +509,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
                 : CanonicalId.FromGuid(project.OtherAnalysisId).Value,
             OriginPage: "Texts", Occurrence: includeOccurrence ? anchor : null);
         var put = PendingChanges.Put(new PutPendingChangeRequest(
-            project.Path, ProductVersion, initial.Value!.Revision, intent));
+            project.Path, ProductVersion, initial.Value!.Revision, intent), TestActors.Person);
         Assert.True(put.Succeeded, put.Refusal?.Message);
         Assert.Equal("fits", Assert.Single(put.Value!.FitSummary).Status);
         return put.Value;

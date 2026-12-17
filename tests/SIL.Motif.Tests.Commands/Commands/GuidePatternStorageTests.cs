@@ -705,7 +705,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         var version = MotifProductVersion.CurrentText;
         var put = PendingChanges.Put(new PutPendingChangeRequest(project.Path, version,
             PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!.Revision,
-            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(project.Wordform).Value, ParityWord, OriginPage: "Texts")));
+            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(project.Wordform).Value, ParityWord, OriginPage: "Texts")), TestActors.Person);
         Assert.True(put.Succeeded, put.Refusal?.Message);
         switch (operation)
         {

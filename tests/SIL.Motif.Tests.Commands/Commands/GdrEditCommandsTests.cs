@@ -949,7 +949,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         });
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
         var staged = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText, initial.Value!.Revision,
-            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordform).Value, "proposal-word")));
+            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordform).Value, "proposal-word")), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         _wordform = CanonicalId.FromGuid(wordform).Value;
         return path;

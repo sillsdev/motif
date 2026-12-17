@@ -1186,7 +1186,7 @@ try
                 new ChangeIntent(putId, putKind, flags.GetValueOrDefault("wordform-id") ?? "",
                     putWord, flags.GetValueOrDefault("assessment"), chosenReading,
                     flags.GetValueOrDefault("stored-analysis-id"), flags.GetValueOrDefault("display-reading"),
-                    readingIndex, Occurrence: occurrence)) { ExpectedContext = putExpectedContext }));
+                    readingIndex, Occurrence: occurrence)) { ExpectedContext = putExpectedContext }, actor));
             break;
 
         case "remove-analysis":
@@ -1212,7 +1212,7 @@ try
                 removeAnalysisProject, CliProductVersion(), removeAnalysisRevision,
                 flags.GetValueOrDefault("change-id"), flags.GetValueOrDefault("wordform-id"),
                 flags.GetValueOrDefault("word"), removeAnalysisId, removeAnalysisIds,
-                hasAnalysisText ? removeAnalysisTextGuid : null)));
+                hasAnalysisText ? removeAnalysisTextGuid : null), actor));
             break;
 
         case "accept-new-set":
@@ -1230,7 +1230,7 @@ try
                     "(--wordform-id <id> | --text-id <guid> | --selection) [--json]", asJson);
             result = RenderProposal(PendingChanges.AcceptNewSet(new AcceptNewSetRequest(
                 acceptProject, CliProductVersion(), acceptRevision, acceptAssessment,
-                acceptWordformId, hasTextScope ? acceptTextGuid : null, hasSelectionScope)));
+                acceptWordformId, hasTextScope ? acceptTextGuid : null, hasSelectionScope), actor));
             break;
 
         case "remove-pending-change":
@@ -1248,7 +1248,7 @@ try
                     "--expected-revision <revision> (--change-id <id> | --change-ids <id,id,...> | --all-agent-staged) [--json]", asJson);
             result = RenderProposal(PendingChanges.Remove(new RemovePendingChangeRequest(
                 removePendingProject, CliProductVersion(), removePendingRevision, removeOneGiven ? removePendingId : null,
-                ChangeIds: removePendingIds, AllAgentStaged: removeAllGiven)));
+                ChangeIds: removePendingIds, AllAgentStaged: removeAllGiven), actor));
             break;
 
         case "recheck-pending-changes":

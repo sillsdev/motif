@@ -52,7 +52,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
         var initial = PendingChanges.Load(new PendingChangesRequest(path, version)).Value!;
         var pending = PendingChanges.Put(new PutPendingChangeRequest(path, version, initial.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "launched-word"))).Value!;
+                CanonicalId.FromGuid(wordformId).Value, "launched-word")), TestActors.Person).Value!;
 
         var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId!,
             pending.Revision, ["launched-word"]), new Progress<MeasureProgress>(), CancellationToken.None,
