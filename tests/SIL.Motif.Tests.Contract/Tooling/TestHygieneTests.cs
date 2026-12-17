@@ -111,7 +111,7 @@ public sealed class TestHygieneTests
     [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "Environment.SetEnvironmentVariable(MotifSettings.WorkerRoot, null);", "banned-symbol")]
     [InlineData("tests/SIL.Motif.Tests.Support/TestFixtures/TestProcessEnvironment.cs", "Environment.SetEnvironmentVariable(name, value);", "")]
     public void ATestWritesNoEnvironmentVariableExceptThroughTheOneScopedHelper(string path, string line, string rule) =>
-        Assert.Equal(rule.Length == 0 ? [] : new[] { rule }, TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+        Assert.Equal(rule.Length == 0 ? [] : new[] { rule }, TestHygiene.Check([new(path, line)], TestHygiene.Allowlist.Where(a => a.File == path).ToArray()).Select(v => v.Rule).ToArray());
 
     [Theory]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "var done = process.WaitForExit(5000);")]
