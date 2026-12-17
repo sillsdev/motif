@@ -140,26 +140,45 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
             if (TestFailureLog.FromEnvironment() is { } failures) executionMessageSink = failures.Wrap(executionMessageSink);
 
             var shard = CurrentShard();
-            if (shard is not { } s)
+            if (shard is { } s)
             {
-                base.RunTestCases(cases, executionMessageSink, executionOptions);
-                FailOnLeftoverTemporaryDirectories();
-                return;
+                var assignment = Assign(cases.Select(ClassOf), s.Count, CurrentWeights());
+                cases = cases.Where(testCase => assignment[ClassOf(testCase)] == s.Index).ToArray();
             }
-            var assignment = Assign(cases.Select(ClassOf), s.Count, CurrentWeights());
-            base.RunTestCases(cases.Where(testCase => assignment[ClassOf(testCase)] == s.Index),
-                executionMessageSink, executionOptions);
-            FailOnLeftoverTemporaryDirectories();
+            RunWithLeakCheck(cases, executionMessageSink, executionOptions);
         }
 
-        // The run's own exception is the only way to fail the process from here, after every result is reported.
-        private static void FailOnLeftoverTemporaryDirectories()
+        // Matches the base async void handoff while keeping synchronous selection throws intact.
+        private async void RunWithLeakCheck(
+            IEnumerable<IXunitTestCase> testCases, IMessageSink executionMessageSink,
+            ITestFrameworkExecutionOptions executionOptions)
+        {
+            using var assemblyRunner = new LeakCheckingAssemblyRunner(
+                TestAssembly, testCases, DiagnosticMessageSink, executionMessageSink, executionOptions);
+            await assemblyRunner.RunAsync();
+        }
+
+        // Checked before assembly finish so every async test and fixture disposal has completed.
+        private static void FailOnLeftoverTemporaryDirectories(ExceptionAggregator aggregator)
         {
             var leaks = TestTempDirectory.FindLeaks();
             if (leaks.Count == 0) return;
-            throw new InvalidOperationException(
+            aggregator.Add(new InvalidOperationException(
                 "The test run left temporary directories behind; dispose each TestTempDirectory:\n  " +
-                string.Join("\n  ", leaks));
+                string.Join("\n  ", leaks)));
+        }
+
+        private sealed class LeakCheckingAssemblyRunner(
+            ITestAssembly testAssembly, IEnumerable<IXunitTestCase> testCases,
+            IMessageSink diagnosticMessageSink, IMessageSink executionMessageSink,
+            ITestFrameworkExecutionOptions executionOptions)
+            : XunitTestAssemblyRunner(testAssembly, testCases, diagnosticMessageSink, executionMessageSink, executionOptions)
+        {
+            protected override async Task BeforeTestAssemblyFinishedAsync()
+            {
+                await base.BeforeTestAssemblyFinishedAsync();
+                FailOnLeftoverTemporaryDirectories(Aggregator);
+            }
         }
 
         private static string ClassOf(IXunitTestCase testCase) => testCase.TestMethod.TestClass.Class.Name;
