@@ -1,5 +1,6 @@
 using SIL.Motif.Generator;
 using SIL.Motif.Generator.Descriptions.Harvest;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -111,7 +112,7 @@ public class SourcePinsTests
     [Fact]
     public void WriteThenRead_RoundTrips()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"motif-pins-{Guid.NewGuid():N}.tsv");
+        var path = MachineScope.UniqueScratch("motif-pins-", ".tsv");
         var pins = new[]
         {
             new SourceArtifact(
@@ -138,7 +139,7 @@ public class SourcePinsTests
     [Fact]
     public void AMissingPinFile_ReadsAsNothingPinnedYet_RatherThanThrowing()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"motif-pins-absent-{Guid.NewGuid():N}.tsv");
+        var path = MachineScope.UniqueScratch("motif-pins-absent-", ".tsv");
 
         Assert.Empty(SourcePins.Read(path));
     }

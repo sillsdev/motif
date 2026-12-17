@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Config;
 using Xunit;
 
@@ -12,8 +13,7 @@ namespace SIL.Motif.Tests.Config;
 /// </summary>
 public sealed class ProjectConfigurationTests : IDisposable
 {
-    private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-config-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-config-");
 
     public ProjectConfigurationTests() => Directory.CreateDirectory(_root);
 

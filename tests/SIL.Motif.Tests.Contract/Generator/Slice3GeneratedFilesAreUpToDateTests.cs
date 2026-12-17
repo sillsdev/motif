@@ -1,5 +1,6 @@
 using SIL.Motif.Generator;
 using SIL.Motif.Generator.Emit;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -21,7 +22,7 @@ public class Slice3GeneratedFilesAreUpToDateTests
     public void EveryCheckedInSlice3GeneratedFile_IsByteIdenticalToWhatTheGeneratorProducesNow()
     {
         var repoRoot = RepoPaths.FindRepoRoot();
-        var tempRoot = Path.Combine(Path.GetTempPath(), "motif-drift-guard-slice3", Guid.NewGuid().ToString("N"));
+        var tempRoot = MachineScope.Scratch("motif-drift-guard-slice3", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempRoot);
 
         try

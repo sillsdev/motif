@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Spikes.LabelHarvest;
 using Xunit;
 
@@ -12,7 +13,7 @@ public class ManifestReaderTests
     [Fact]
     public void Read_extracts_class_field_and_scope_from_a_quoted_CRLF_tsv()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.tsv");
+        var path = MachineScope.UniqueScratch("", ".tsv");
         try
         {
             // Mirrors the real manifest dialect: quoted, tab-separated, CRLF, with extra unused columns.
@@ -37,7 +38,7 @@ public class ManifestReaderTests
     [Fact]
     public void Read_throws_when_expected_columns_are_missing()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.tsv");
+        var path = MachineScope.UniqueScratch("", ".tsv");
         try
         {
             File.WriteAllText(path, "\"Foo\"\t\"Bar\"\r\n\"1\"\t\"2\"\r\n");

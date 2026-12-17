@@ -1,5 +1,6 @@
 using SIL.Motif.Generator.Descriptions;
 using SIL.Motif.Generator.Descriptions.Harvest;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -62,7 +63,7 @@ public class SourceDigestTests
     [Fact]
     public void AFileDigest_MatchesTheDigestOfItsBytes()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"motif-digest-{Guid.NewGuid():N}.txt");
+        var path = MachineScope.UniqueScratch("motif-digest-", ".txt");
         const string content = "some source file content";
 
         try

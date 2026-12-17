@@ -1,5 +1,6 @@
 using SIL.Motif.Generator;
 using SIL.Motif.Generator.Emit;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -10,7 +11,7 @@ public sealed class HumanJudgmentCatalogWriterTests
     public void EveryHumanJudgmentFieldFileMatchesTheCheckedManifestAndGenerator()
     {
         var root = RepoPaths.FindRepoRoot();
-        var temporary = Path.Combine(Path.GetTempPath(), "motif-human-judgment-drift-" + Guid.NewGuid().ToString("N"));
+        var temporary = MachineScope.UniqueScratch("motif-human-judgment-drift-");
         try
         {
             var written = HumanJudgmentCatalogWriter.WriteAll(MotifModelLoader.Load(), temporary);

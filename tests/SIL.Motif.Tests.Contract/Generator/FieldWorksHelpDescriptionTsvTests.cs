@@ -2,6 +2,7 @@ using SIL.Motif.Generator;
 using SIL.Motif.Generator.Descriptions;
 using SIL.Motif.Generator.Descriptions.Harvest;
 using SIL.Motif.Generator.Tsv;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Generator;
@@ -16,7 +17,7 @@ public class FieldWorksHelpDescriptionTsvTests
     [Fact]
     public void WriteThenRead_RoundTripsIncludingQuotesAndTabsInTheProse()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"motif-help-{Guid.NewGuid():N}.tsv");
+        var path = MachineScope.UniqueScratch("motif-help-", ".tsv");
         var rows = new[]
         {
             new HarvestedHelpDescription(
