@@ -2061,7 +2061,10 @@ public static class CommandTextRenderer
 
     private static string RenderGuideSourceList(GuideSourceListResponse response)
     {
-        if (!response.HasBaseline) return "No Baseline yet. Capture a Baseline first: motif baseline capture --project <fwdata>." + Environment.NewLine;
+        if (!response.HasBaseline)
+            return response.Warnings.Count > 0
+                ? string.Concat(response.Warnings.Select(warning => "warning: " + warning + Environment.NewLine))
+                : "No Baseline yet. Capture a Baseline first: motif baseline capture --project <fwdata>." + Environment.NewLine;
         var text = new StringBuilder();
         text.AppendLine($"{response.Total} source(s).");
         foreach (var source in response.Items)

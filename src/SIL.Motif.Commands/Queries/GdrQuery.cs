@@ -475,7 +475,7 @@ public static class GdrQuery
     private sealed record GdrLinkTargets(IReadOnlyDictionary<Guid, Guid> Targets);
 
     // Saved since the capture: the records shown may no longer be what FieldWorks holds.
-    private static bool IsStale(ProjectLocator project, BaselineRecord baseline) =>
+    internal static bool IsStale(ProjectLocator project, BaselineRecord baseline) =>
         File.Exists(project.FullFwDataPath) &&
         new DateTimeOffset(File.GetLastWriteTimeUtc(project.FullFwDataPath), TimeSpan.Zero) > baseline.SourceLastWriteUtc;
 

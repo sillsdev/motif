@@ -33,6 +33,17 @@ public sealed class GuideListWarningsTextRenderTests
     }
 
     [Fact]
+    public void GuideSourceListTextWithNoCurrentBaselineShowsTheStaleWarningNotNoBaselineYet()
+    {
+        var response = new GuideSourceListResponse(false, [], 0, 50) { Warnings = ["The Baseline is older than the last Apply. Run: motif baseline capture --project <fwdata>"] };
+
+        var text = CommandTextRenderer.Render(CommandOutcome<GuideSourceListResponse>.Success(response), asJson: false).Output;
+
+        Assert.Contains("warning: The Baseline is older than the last Apply", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("No Baseline yet", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SourceListTextShowsTheWarnings()
     {
         var response = new SourceListResponse([]) { Warnings = [Warning] };

@@ -56,7 +56,14 @@ public sealed class SourceKindOperationTests(PristineProjectFixture pristine)
 {
     private static OperationEnvelope Create(LcmCache cache, object after) =>
         new(CanonicalId.Mint(), ScriptureSourceOperationKinds.Create, entityId: CanonicalId.Mint(),
-            target: CanonicalId.FromGuid(cache.LangProject.Guid), after: JsonSerializer.SerializeToElement(after));
+            target: CanonicalId.FromGuid(cache.LangProject.Guid), after: WithList(JsonSerializer.SerializeToElement(after)));
+
+    private static JsonElement WithList(JsonElement after)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(after.GetRawText())!.AsObject();
+        node["listEntity"] = CanonicalId.Mint().Value;
+        return JsonSerializer.SerializeToElement(node);
+    }
 
     private static void Apply(LcmCache cache, params OperationEnvelope[] operations) =>
         UndoableUnitOfWorkHelper.Do("test", "test", cache.ServiceLocator.GetInstance<SIL.LCModel.Core.KernelInterfaces.IActionHandler>(), () =>

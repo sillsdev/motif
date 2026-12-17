@@ -24,7 +24,7 @@ public sealed class SourceOperationTests(PristineProjectFixture pristine)
         string versification = "English", string context = "GEN-ROM; 1CO 13-15", string kind = "paratext") =>
         new(CanonicalId.Mint(), ScriptureSourceOperationKinds.Create, entityId: item,
             target: CanonicalId.FromGuid(cache.LangProject.Guid),
-            after: JsonSerializer.SerializeToElement(new { id, name, versification, context, kind }));
+            after: JsonSerializer.SerializeToElement(new { id, name, versification, context, kind, listEntity = CanonicalId.Mint().Value }));
 
     private static OperationEnvelope Set(string kind, CanonicalId item, string property, string value) =>
         new(CanonicalId.Mint(), kind, target: item, after: JsonSerializer.SerializeToElement(

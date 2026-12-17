@@ -22,9 +22,10 @@ namespace SIL.Motif.Runner.Operations;
 public static class GuideSourceOperationKinds
 {
     /// <summary>
-    /// Adds a source: {kind, kindEntity, title, ws, lines}. The target is the language project and the entity is the new item.
+    /// Adds a source: {kind, kindEntity, listEntity, title, ws, lines}. The target is the language project and the entity is the new item.
     /// <c>kind</c> is a <see cref="GuideSourceKind.Id"/>; <c>kindEntity</c> is the identity the kind's list item takes when it
-    /// has to be made (an existing item of that name is used instead); <c>title</c> is the item's name in <c>ws</c>; <c>lines</c>
+    /// has to be made (an existing item of that name is used instead); <c>listEntity</c> is the identity the list takes when it has to be
+    /// made, chosen at staging so Trial and Apply agree; <c>title</c> is the item's name in <c>ws</c>; <c>lines</c>
     /// are the paragraphs of its <c>motif-source</c> block. Only this kind may create, change or delete an item of the list.
     /// </summary>
     public const string Create = "guide/source/create";
@@ -54,7 +55,7 @@ internal sealed class GuideSourceCreateHandler : IOperationHandler
         var entityId = operation.EntityId ?? throw new InvalidOperationException($"'{Kind}' requires entityId.");
         var after = operation.After ?? throw new InvalidOperationException($"'{Kind}' requires after.");
         ClosedPayloadParsing.RequireObject(after, Kind);
-        ClosedPayloadParsing.RejectUnknownProperties(after, ["kind", "kindEntity", "title", "ws", "lines"], Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["kind", "kindEntity", "listEntity", "title", "ws", "lines"], Kind);
         var kind = GuideSourceKind.Find(ClosedPayloadParsing.GetRequiredString(after, "kind", Kind)) ??
             throw new InvalidOperationException($"'{Kind}': the kind is not one of {string.Join(", ", GuideSourceKind.All.Select(k => k.Id))}.");
         var kindEntity = ClosedPayloadParsing.GetRequiredCanonicalId(after, "kindEntity", Kind);
@@ -76,7 +77,7 @@ internal sealed class GuideSourceCreateHandler : IOperationHandler
         var list = GdrSectionSupport.FindSourcesList(cache);
         if (list is null)
         {
-            list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().CreateUnowned(GuideSourceBlock.ListName, analysis);
+            list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().CreateUnowned(CreateIdentity.StagedListGuid(cache, after, Kind, "guide source add"), GuideSourceBlock.ListName, analysis);
             GdrSectionSupport.ConfigureNewList(list);
         }
         var parent = list.PossibilitiesOS.FirstOrDefault(item => GdrSectionSupport.HasName(item.Name, kind.Label));

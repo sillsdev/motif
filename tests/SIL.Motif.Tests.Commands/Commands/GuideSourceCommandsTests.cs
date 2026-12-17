@@ -310,7 +310,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
             var operation = new OperationEnvelope(CanonicalId.Mint(), GuideSourceOperationKinds.Create, entityId: CanonicalId.Mint(), target: langProject,
                 after: System.Text.Json.JsonSerializer.SerializeToElement(new
                 {
-                    kind, kindEntity = CanonicalId.Mint().Value, title, ws = "en", lines = block.Lines(),
+                    kind, kindEntity = CanonicalId.Mint().Value, listEntity = CanonicalId.Mint().Value, title, ws = "en", lines = block.Lines(),
                 }));
             Assert.ThrowsAny<Exception>(() => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 OperationHandlerRegistry.Resolve(operation.Kind, "test").ApplyAndCaptureEffect(cache, operation, [])));
@@ -421,6 +421,25 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         Assert.NotEqual(guids[0], guids[1]);
     }
 
+    [Fact]
+    public void AListReadAfterAnApplyWithoutANewBaselineSaysTheBaselineIsOldAndNamesTheCaptureCommand()
+    {
+        var path = Project();
+        Staged(GuideSourceCommands.Add(Grammar(path)));
+        Assert.DoesNotContain(GuideSourceCommands.StaleBaselineWarning, Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Warnings);
+        Applied(path, capture: false);
+
+        var listed = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path)));
+        Assert.Empty(listed.Items);
+        var warning = Assert.Single(listed.Warnings, text => text.Contains("older than"));
+        Assert.Contains("baseline capture", warning);
+
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        var fresh = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path)));
+        Assert.Single(fresh.Items);
+        Assert.DoesNotContain(fresh.Warnings, text => text.Contains("older than"));
+    }
+
     private LcmCache OpenBaselineCopy(string path)
     {
         var copy = Path.Combine(Path.GetDirectoryName(path)!, "scratch-" + Guid.NewGuid().ToString("N") + ".fwdata");
@@ -452,7 +471,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         return exists;
     }
 
-    private static void Applied(string path)
+    private static void Applied(string path, bool capture = true)
     {
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
@@ -465,7 +484,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         {
             runner.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        if (capture) Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
     }
 
     private string ProjectWith(Action<LcmCache> seed)

@@ -304,7 +304,7 @@ internal sealed class ScriptureSourceCreateHandler : IOperationHandler
         var entityId = operation.EntityId ?? throw new InvalidOperationException($"'{Kind}' requires entityId.");
         var after = operation.After ?? throw new InvalidOperationException($"'{Kind}' requires after.");
         ClosedPayloadParsing.RequireObject(after, Kind);
-        ClosedPayloadParsing.RejectUnknownProperties(after, ["id", "name", "versification", "context", "kind", "path", "origin", "licence", "filter"], Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["id", "name", "versification", "context", "kind", "path", "origin", "licence", "filter", "listEntity"], Kind);
         var sourceId = ClosedPayloadParsing.GetRequiredString(after, "id", Kind);
         var name = ClosedPayloadParsing.GetRequiredString(after, "name", Kind);
         var kind = ClosedPayloadParsing.GetRequiredString(after, "kind", Kind);
@@ -334,7 +334,7 @@ internal sealed class ScriptureSourceCreateHandler : IOperationHandler
         if (list is null)
         {
             list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>()
-                .CreateUnowned(ScriptureSourceFields.ListName, ws);
+                .CreateUnowned(CreateIdentity.StagedListGuid(cache, after, Kind, "source add"), ScriptureSourceFields.ListName, ws);
             // Sorted, so people adding approvals sub-items at once are not a conflict in Send/Receive.
             ScriptureApprovalFields.RequireSorted(list);
         }

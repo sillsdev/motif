@@ -176,7 +176,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
                         entityId: CanonicalId.Mint(), target: CanonicalId.FromGuid(cache.LangProject.Guid),
                         after: JsonSerializer.SerializeToElement(new
                         {
-                            id = "Web", name = "By hand", versification = "English", context = "GEN", kind = "paratext",
+                            id = "Web", name = "By hand", versification = "English", context = "GEN", kind = "paratext", listEntity = CanonicalId.Mint().Value,
                         })), []));
             new FwDataProjectLoader().Save(cache);
         }

@@ -90,7 +90,7 @@ internal sealed class AddSourceDefinition : ComposerDefinition<AddSourceIntent>
             {
                 id = intent.Id, name = intent.Name, versification = versificationName,
                 context = intent.Context, kind = intent.Kind, path = intent.Path, origin = intent.Origin,
-                licence = intent.Licence, filter = intent.Filter,
+                licence = intent.Licence, filter = intent.Filter, listEntity = context.MintId().Value,
             }))];
     }
 }
