@@ -98,7 +98,7 @@ public static class ParseJson
 
     private static JsonObject Lexicon(MorphLexicon lexicon, string? listedForm, IReadOnlyList<string> glossWritingSystems)
     {
-        if (!lexicon.Found) return new JsonObject { ["status"] = "not-found" };
+        if (!lexicon.Found) return new JsonObject { ["status"] = "not-found", ["listedForm"] = listedForm };
         var node = new JsonObject { ["status"] = "found", ["entry"] = Canonical(lexicon.Entry), ["headword"] = lexicon.Headword, ["kind"] = lexicon.Kind };
         if (lexicon.MorphType is not null) node["morphType"] = lexicon.MorphType;
         if (lexicon.Category is not null) node["category"] = lexicon.Category;

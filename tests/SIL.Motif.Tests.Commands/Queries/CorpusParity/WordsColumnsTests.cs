@@ -260,8 +260,10 @@ public sealed class WordsColumnsTests
     {
         using var f = new CorpusParityFixture();
 
-        var refusal = Run(f, Request(f, "p.fwdata", "file:" + f.Grammar("now"), select: "form,+parse@zz")).Refusal!;
+        var outcome = Run(f, Request(f, "p.fwdata", "file:" + f.Grammar("now"), select: "form,+parse@zz"));
 
+        Assert.False(outcome.Succeeded);
+        var refusal = outcome.Refusal!;
         Assert.Contains("zz is not an analysis writing system", refusal.Message);
         Assert.Contains("one of:", refusal.Message);
     }
@@ -437,5 +439,69 @@ public sealed class WordsMorphReadTests : IDisposable
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         Assert.Equal(["pika", "pikia"], outcome.Value!["rows"]!.AsArray().Select(row => (string)row!["form"]!).Order(StringComparer.Ordinal));
+    }
+
+    private CommandOutcome<JsonObject> ParseRows(string recording, string corpusText, MorphCatalog catalog, string where, string? project = "p.fwdata", string select = "form,+parse")
+    {
+        File.WriteAllText(Path.Combine(_folder, "words.tsv"), corpusText);
+        var grammar = Path.Combine(_folder, "grammar.fwdata");
+        File.WriteAllText(grammar, "grammar");
+        var request = new SubjectQueryRequest(project, "words", "file:" + grammar, where, select, Limit: 50, In: "corpus:" + Path.Combine(_folder, "words.tsv"));
+        return WordsSubject.Run(request, null, default, forms => CorpusQueryCommand.Forms(forms with { At = null, GrammarPath = grammar, ProjectPath = project },
+            null, default, new Recorded(recording), Path.Combine(_folder, "cache"), catalog: catalog));
+    }
+
+    private static MorphCatalog Catalog() => MorphCatalog.From(new (string, string, string, string?)[]
+    {
+        (Root, Entries[0], MorphKinds.Stem, "do"), (Appl, Entries[1], MorphKinds.Derivational, "APPL"), (Sm, Entries[2], MorphKinds.Inflectional, "SM"),
+    });
+
+    [Fact]
+    public void AZeroAllomorphAndADeletedOneBothHaveNoSpansAndTheListedFormTellsThemApart()
+    {
+        var recording = Line("pik", (Root, "pik"), (Appl, ""), (Sm, "")) + "\n";
+        var catalog = Catalog().WithListedForms(new Dictionary<string, string?> { [Root] = "pik", [Appl] = null, [Sm] = "a" });
+
+        var outcome = ParseRows(recording, "pik\t5\n", catalog, "tokens > 0");
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        var morphs = outcome.Value!["rows"]!.AsArray().Single()!["parse"]!["readings"]![0]!["morphs"]!.AsArray();
+        Assert.All(morphs.Skip(1), morph => Assert.Empty(morph!["spans"]!.AsArray()));
+        Assert.Null(morphs[1]!["lexicon"]!["listedForm"]);
+        Assert.Equal("a", (string)morphs[2]!["lexicon"]!["listedForm"]!);
+        Assert.Equal("pik", (string)morphs[0]!["lexicon"]!["listedForm"]!);
+    }
+
+    [Fact]
+    public void AWordGivenDecomposedComesBackComposedWhileItsSurfaceIsDecomposed()
+    {
+        var composed = "k\u00f3\U0001D11E".Normalize(System.Text.NormalizationForm.FormC);
+        var recording = Line(composed.Normalize(System.Text.NormalizationForm.FormD), (Root, composed.Normalize(System.Text.NormalizationForm.FormD))) + "\n";
+
+        var outcome = ParseRows(recording, composed.Normalize(System.Text.NormalizationForm.FormD) + "\t5\n", Catalog(), "tokens > 0");
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        var row = outcome.Value!["rows"]!.AsArray().Single()!.AsObject();
+        Assert.Equal(composed, (string)row["form"]!);
+        Assert.Equal(composed.Normalize(System.Text.NormalizationForm.FormD), (string)row["parse"]!["surface"]!);
+        Assert.NotEqual((string)row["form"]!, (string)row["parse"]!["surface"]!);
+    }
+
+    [Fact]
+    public void PlusParseAtAWritingSystemNeedsAProjectThatLoadsAndOneThatNamesAnalysisWritingSystems()
+    {
+        var recording = Line("pik", (Root, "pik")) + "\n";
+
+        var noCatalog = ParseRows(recording, "pik\t5\n", null!, "tokens > 0", project: null, select: "form,+parse@en");
+        Assert.False(noCatalog.Succeeded);
+        Assert.Contains("--project", noCatalog.Refusal!.Message);
+
+        var none = Assert.Throws<QueryRefusalException>(() => CorpusQueryCommand.ChooseGlossWritingSystems(["en"],
+            MorphCatalog.From(Array.Empty<LexiconAnalysis>(), null)));
+        Assert.Contains("names no analysis writing system", none.Refusal.Message);
+        Assert.DoesNotContain("one of:", none.Refusal.Message);
+        var unknown = Assert.Throws<QueryRefusalException>(() => CorpusQueryCommand.ChooseGlossWritingSystems(["zz"], Catalog()));
+        Assert.Contains("one of: en", unknown.Refusal.Message);
+        Assert.Equal(["en"], CorpusQueryCommand.ChooseGlossWritingSystems(null, Catalog()));
     }
 }

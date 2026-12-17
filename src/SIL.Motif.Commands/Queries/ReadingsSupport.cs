@@ -45,6 +45,14 @@ internal sealed class MorphCatalog
     /// <summary>An allomorph's form exactly as the project writes it in its default vernacular writing system; null when it is blank or the lexicon has no such allomorph.</summary>
     public string? ListedForm(string allomorph) => _listedForms.GetValueOrDefault(allomorph);
 
+    /// <summary>The same lexicon with the listed forms a test supplies, by allomorph id.</summary>
+    internal MorphCatalog WithListedForms(IReadOnlyDictionary<string, string?> listedForms)
+    {
+        var copy = GlossingIn(GlossWritingSystem ?? TestWritingSystem);
+        copy._listedForms = listedForms;
+        return copy;
+    }
+
     /// <summary>The same lexicon with a one-line view that reads glosses in <paramref name="writingSystem"/>.</summary>
     public MorphCatalog GlossingIn(string writingSystem)
     {
