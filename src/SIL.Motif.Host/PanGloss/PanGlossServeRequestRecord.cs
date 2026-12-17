@@ -132,8 +132,10 @@ internal static class PanGlossServeRequestWriter
     {
         Interlocked.Increment(ref Rearms);
         if (Interlocked.Exchange(ref _scheduled, 1) != 0) return;
-        RealLane.Instance.After(RetryDelay, () => { Interlocked.Exchange(ref _scheduled, 0); Flush(); });
+        var delay = RetryDelay.Value ?? TimeSpan.FromSeconds(1);
+        RealLane.Instance.After(delay, () => { Interlocked.Exchange(ref _scheduled, 0); Flush(); });
     }
 
-    internal static TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(1);
+    /// <summary>How long to wait before retrying; read where the retry is requested, since the timer runs outside the caller's flow.</summary>
+    internal static readonly TestHook<TimeSpan?> RetryDelay = new();
 }

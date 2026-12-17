@@ -124,6 +124,11 @@ public sealed class TestHygieneTests
     [InlineData("internal static bool? SaveResultForTests { get; set; }")]
     [InlineData("internal static Action<string>? BeforeReadForTests;")]
     [InlineData("internal static Action? RetryHook;")]
+    [InlineData("private static Action<string>? Seam = null;")]
+    [InlineData("static Func<int> Make = () => 1;")]
+    [InlineData("internal static int Limit { get; init; } = 3;")]
+    [InlineData("private static TimeSpan Wait { get; set; } = TimeSpan.Zero;")]
+    [InlineData("public static IPolicy Current { get; internal set; } = new Default();")]
     public void ASettableStaticATestReplacesFailsInSrc(string line) =>
         Assert.Equal(["banned-symbol"], TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", line)], []).Select(v => v.Rule).ToArray());
 

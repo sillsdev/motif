@@ -9,7 +9,7 @@ internal static class ReadingIdentityTestInitializer
 #pragma warning disable CA2255 // The seam must be set before any test runs a query.
     [ModuleInitializer]
 #pragma warning restore CA2255
-    internal static void Init() => ReadingIdentities.Open = path => new StubIdentity(File.ReadAllText(path) is var text && (text.StartsWith("feat-", StringComparison.Ordinal) || text.StartsWith("merge", StringComparison.Ordinal)) ? text : "");
+    internal static void Init() => ReadingIdentities.OpenHook.SetEverywhere(path => new StubIdentity(File.ReadAllText(path) is var text && (text.StartsWith("feat-", StringComparison.Ordinal) || text.StartsWith("merge", StringComparison.Ordinal)) ? text : ""));
 
     private sealed class StubIdentity(string text) : IReadingIdentity
     {

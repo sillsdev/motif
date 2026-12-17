@@ -14,7 +14,12 @@ internal sealed class TestHook<T>
     private readonly AsyncLocal<T?> _value = new();
 
     /// <summary>The hook in force for this async flow, or <see langword="default"/> when none is.</summary>
-    internal T? Value => _value.Value;
+    internal T? Value => _value.Value ?? _everywhere;
+
+    private T? _everywhere;
+
+    /// <summary>Puts <paramref name="value"/> in force for every flow without its own, once from a test assembly's initializer.</summary>
+    internal void SetEverywhere(T value) => _everywhere = value;
 
     /// <summary>Puts <paramref name="value"/> in force until the returned scope is disposed, which restores the previous value.</summary>
     internal IDisposable Set(T? value)

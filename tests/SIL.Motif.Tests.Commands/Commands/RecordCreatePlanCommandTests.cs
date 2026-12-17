@@ -188,6 +188,9 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         begin.CommandText = "ROLLBACK";
         begin.ExecuteNonQuery();
         Assert.Equal(0, DraftCount(project));
+        // Only a busy store recovers once the lock is let go.
+        Assert.True(RecordImportCommand.Run(new(project, file, "later")).Succeeded);
+        Assert.Equal(1, DraftCount(project));
     }
 
     [Fact]

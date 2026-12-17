@@ -6,7 +6,6 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection("BusyRetryBackoff")]
 public sealed class BusyRetryTests
 {
     private static IDisposable ShortBackoff() => BusyRetry.BackoffMilliseconds.Set([1, 1, 1]);

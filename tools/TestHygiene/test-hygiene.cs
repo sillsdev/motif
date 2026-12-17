@@ -156,8 +156,10 @@ internal static class TestHygiene
             "a machine-wide lock is a MachineScope name held by a WorkerMutexOwner; a raw named wait handle can miss its peer", "src/"),
         ("using static System.Environment",
             "importing Environment's members would hide an environment read from the rule above; call Environment members by name", "src/"),
-        ("~\\b(?:internal|public)\\s+static\\s+(?!readonly\\b)[^=;(){}]*\\{\\s*get;\\s*set;\\s*\\}", MutableStaticReason, "src/"),
-        ("~\\b(?:internal|public)\\s+static\\s+(?:Action|Func)(?:<[^;=]*>)?\\?\\s+\\w+\\s*;", MutableStaticReason, "src/"),
+        // Catches, per line, a static property with a set or init accessor and a static Action or Func field, in any access.
+        // Does not catch: a property whose accessors sit on later lines (no line says it is static), or a mutable static field of another type.
+        ("~\\bstatic\\s+(?!readonly\\b|class\\b|extern\\b)[^=;(){}]*\\{[^}]*\\b(?:set|init)\\s*;", MutableStaticReason, "src/"),
+        ("~\\bstatic\\s+(?!readonly\\b)(?:Action|Func)(?:<[^;=]*>)?\\??\\s+\\w+\\s*(?:=[^;]*)?;", MutableStaticReason, "src/"),
         ("~\\b(?:DllImport|LibraryImport)(?:Attribute)?\\s*\\(", NativeImportReason, NativeImportScope),
         ("OperatingSystem.Is", OsCheckReason, OsCheckScope),
         ("RuntimeInformation.IsOSPlatform", OsCheckReason, OsCheckScope),
