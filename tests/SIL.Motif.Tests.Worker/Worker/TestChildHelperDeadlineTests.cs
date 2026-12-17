@@ -23,7 +23,7 @@ public sealed class TestChildHelperDeadlineTests : IDisposable
 
     private string GrandchildPath => Path.Combine(_directory, "grandchild.pid");
 
-    // The shell prints a marker, starts a grandchild that inherits the output pipes, then signals it is up and never exits.
+    // The shell writes a marker, starts a grandchild on the same pipes, signals, and waits for ever.
     private ProcessStartInfo HoldingTree() => new("/bin/sh")
     {
         ArgumentList =
@@ -42,7 +42,7 @@ public sealed class TestChildHelperDeadlineTests : IDisposable
         return state.Length == 0 || state.StartsWith('Z');
     }
 
-    // The helper's TimeoutException is the expected result, so it is returned as text; Wait.Bound then only ever reports a helper that never returned.
+    // The expected TimeoutException is returned as text so Wait.Bound reports only a hang.
     private static async Task<string> TimeoutMessageAsync(Func<Task> call)
     {
         try { await call(); }
