@@ -283,7 +283,7 @@ public static partial class RecordImportCommand
 
     internal sealed record PendingScan(string? Name, string? Unreadable = null);
 
-    /// <summary>Whether a Draft's stored text reads as JSON; a Draft that does not cannot be checked for the record.</summary>
+    /// <summary>Whether a Draft's stored text reads as JSON; one that does not cannot be checked.</summary>
     private static bool ParsesAsJson(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return false;

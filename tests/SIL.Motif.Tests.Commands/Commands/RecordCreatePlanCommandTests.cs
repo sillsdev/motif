@@ -206,7 +206,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         drop.ExecuteNonQuery();
     }
 
-    /// <summary>Makes the seeded Draft's content text that is not JSON, and returns its proposal id.</summary>
+    /// <summary>Makes the seeded Draft's content not JSON, and returns its proposal id.</summary>
     internal static string DamageSeedDraft(string project)
     {
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)));
