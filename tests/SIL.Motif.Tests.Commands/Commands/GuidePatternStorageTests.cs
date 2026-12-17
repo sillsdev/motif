@@ -737,7 +737,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         pending = PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!;
 
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(project.Path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(bound);
+            new ApplyProposalRequest(project.Path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(bound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
         var parity = applied.Value!.Receipt!.Parity!;

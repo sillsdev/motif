@@ -45,7 +45,7 @@ public sealed class GuideSourceTrialParityTests(PristineProjectFixture pristine)
         pending = PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!;
 
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         var parity = applied.Value!.Receipt!.Parity!;
