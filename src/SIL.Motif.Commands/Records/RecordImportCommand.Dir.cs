@@ -201,9 +201,12 @@ public static partial class RecordImportCommand
                 return Refused(RefusalCodes.RecordImportGuidPendingUnchecked, FailureReason.Refused,
                     "Other Drafts and Proposals could not be read to see whether one already creates a record of this folder, so nothing was staged. Try again.",
                     ("storeRefusal", scan.Refusal!.Code));
+            if (scan.Value!.Unreadable is { } unreadable)
+                return Refused(RefusalCodes.RecordImportGuidPendingUnchecked, FailureReason.Refused,
+                    UncheckedDraftMessage(unreadable), ("draftProposal", unreadable));
             foreach (var file in creates)
             {
-                if (!scan.Value!.TryGetValue(file.Record!.Value, out var pending)) continue;
+                if (!scan.Value!.Found.TryGetValue(file.Record!.Value, out var pending)) continue;
                 file.Refuse(RefusalCodes.RecordImportGuidPending,
                     "Proposal " + pending + " already creates " + file.Record.Value.ToString("D") + ". Apply or discard it first, or use another GUID.");
                 pendingRefused++;
@@ -726,11 +729,12 @@ public static partial class RecordImportCommand
     private static readonly Regex IdToken = new("(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{22}(?![A-Za-z0-9_-])", RegexOptions.CultureInvariant);
 
     /// <summary>For each record, the first open Draft or Proposal naming it, in one store pass.</summary>
-    private static CommandOutcome<Dictionary<Guid, string>> ScanPendingMany(string projectPath, IReadOnlyList<Guid> guids)
+    private static CommandOutcome<PendingScanMany> ScanPendingMany(string projectPath, IReadOnlyList<Guid> guids)
     {
         var found = new Dictionary<Guid, string>();
+        string? unreadable = null;
         var wanted = guids.ToDictionary(guid => CanonicalId.FromGuid(guid).Value, guid => guid, StringComparer.Ordinal);
-        return ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<Dictionary<Guid, string>>.Success(found), (database, _) =>
+        return ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<PendingScanMany>.Success(new(found, unreadable)), (database, _) =>
         {
             var repository = new SIL.Motif.Worker.Store.ProposalRepository(database);
             void Look(string? json, string name)
@@ -739,12 +743,18 @@ public static partial class RecordImportCommand
                 foreach (Match match in IdToken.Matches(json))
                     if (wanted.TryGetValue(match.Value, out var guid)) found.TryAdd(guid, name);
             }
-            foreach (var record in repository.ListDrafts()) Look(record.ProposalJson, record.DraftName ?? record.ProposalId.Value);
+            foreach (var record in repository.ListDrafts())
+            {
+                if (!ParsesAsJson(record.ProposalJson)) unreadable ??= record.ProposalId.Value;
+                else Look(record.ProposalJson, record.DraftName ?? record.ProposalId.Value);
+            }
             foreach (var record in repository.List(new(null, false)).Where(record => record.DraftName is null))
                 Look(record.ProposalJson, record.ProposalId.Value);
-            return CommandOutcome<Dictionary<Guid, string>>.Success(found);
+            return CommandOutcome<PendingScanMany>.Success(new(found, unreadable));
         });
     }
+
+    private sealed record PendingScanMany(Dictionary<Guid, string> Found, string? Unreadable);
 
     // ------------------------------------------------------------------ the response
 

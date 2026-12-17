@@ -206,6 +206,33 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         drop.ExecuteNonQuery();
     }
 
+    /// <summary>Makes the seeded Draft's content text that is not JSON, and returns its proposal id.</summary>
+    internal static string DamageSeedDraft(string project)
+    {
+        var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)));
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + databasePath + ";Pooling=False");
+        connection.Open();
+        using var damage = connection.CreateCommand();
+        damage.CommandText = "UPDATE Proposals SET DraftJson = 'not json {' WHERE DraftName = 'seed'; SELECT ProposalId FROM Proposals WHERE DraftName = 'seed';";
+        return (string)damage.ExecuteScalar()!;
+    }
+
+    [Fact]
+    public void ADraftThatDoesNotParseRefusesTheStageNamingTheDraft()
+    {
+        var (project, file, _) = Fixture();
+        Assert.True(ProposalCommands.New(new(project, "0.1.0", "seed", null)).Succeeded);
+        var proposalId = DamageSeedDraft(project);
+
+        var outcome = RecordImportCommand.Run(new(project, file, "later"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
+        Assert.Contains(proposalId, outcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Repair or discard", outcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(proposalId, outcome.Refusal.Facts["draftProposal"]);
+    }
+
     [Theory]
     [InlineData("dropped-table")]
     [InlineData("not-a-database")]
