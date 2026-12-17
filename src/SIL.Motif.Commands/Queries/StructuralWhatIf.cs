@@ -289,7 +289,7 @@ internal static class StructuralWhatIf
         if (IsCompoundEdit(step.Kind))
             return new Plan(step, target, "compound", StructuralPrecision.Placement,
                 $"edits a compound rule: a word is listed when any reading has two or more stems, since the parse does not name the rule that built a compound; {GainsNote} (may lose; only a Trial parse decides)",
-                null, reading => reading.Count(morph => morph.Lexicon?.Kind == MorphKinds.Stem) >= 2);
+                null, reading => reading.Count(morph => morph.KindId == MorphKinds.Stem) >= 2);
         var isDerivPos = DerivationalPosRetargets.Contains(step.Kind);
         var isDerivClass = DerivationalClassRetargets.Contains(step.Kind);
         var isDerivStemName = DerivationalStemNameRetargets.Contains(step.Kind);
@@ -429,10 +429,10 @@ internal sealed class PlacementOverlay
     public bool Refers(ReadingMorph[] reading, IReadOnlyCollection<string> classes)
     {
         bool In(string? cls) => cls is not null && classes.Contains(cls, StringComparer.OrdinalIgnoreCase);
-        if (reading.Count(morph => morph.Lexicon?.Kind == MorphKinds.Stem) >= 2 && _structure.CompoundOutputClasses.Any(In)) return true;
+        if (reading.Count(morph => morph.KindId == MorphKinds.Stem) >= 2 && _structure.CompoundOutputClasses.Any(In)) return true;
         foreach (var morph in reading)
         {
-            if (morph.Lexicon?.Kind == MorphKinds.Stem && (In(EffectiveClass(morph.Msa, false)) || In(EffectiveClass(morph.Msa, true)))) return true;
+            if (morph.KindId == MorphKinds.Stem && (In(EffectiveClass(morph.Msa, false)) || In(EffectiveClass(morph.Msa, true)))) return true;
             if (_structure.ClassRefsOf(morph.Msa).Any(In)) return true;
             if (_structure.ClassListsOf(morph.Form).Any(list => list.Any(In))) return true;
         }

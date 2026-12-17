@@ -69,9 +69,6 @@ public sealed record MorphLexicon(bool Found, string? Entry = null, string? Head
     /// <summary>A lexicon that was read and has no analysis with the morph's id.</summary>
     public static MorphLexicon NotFound { get; } = new(false);
 
-    /// <summary>A lexicon part that holds only a kind, for a reading built from identity alone that no output shows; null when the kind is null.</summary>
-    public static MorphLexicon? OfKind(string? kind) => kind is null ? null : new(true, Kind: kind);
-
     /// <summary>The first sense's gloss in <see cref="GlossWritingSystem"/> for a one-line view; null when there is no sense or it has no gloss there.</summary>
     [JsonIgnore]
     public string? Gloss => GlossWritingSystem is { } writingSystem && Senses is { Count: > 0 } senses ? senses[0].GlossIn(writingSystem) : null;
@@ -89,15 +86,20 @@ public sealed record MorphLexicon(bool Found, string? Entry = null, string? Head
 /// <param name="End">Where the text ends (exclusive), or -1.</param>
 /// <param name="InflType">PanGloss's inflection type, when it gives one.</param>
 /// <param name="Entry">An entry id the reading's own identity or an export names, <see cref="EntryId"/> prefers it to the lexicon's.</param>
+/// <param name="Kind">A kind the reading's identity names, set when no lexicon was read; <see cref="KindId"/> prefers it to the lexicon's.</param>
 /// <param name="Lexicon">What the project's lexicon says; null when the lexicon was not read.</param>
 /// <param name="Signature">PanGloss's own signature of the morph when its batch gives one; null today.</param>
 /// <param name="Slot">The template slot id the reading's derivation filled with this affix, from PanGloss's <c>--rules-fired</c>; null when it fills no slot or the parser did not say.</param>
 public sealed record ReadingMorph(string Form, string Msa, string Text, int Start, int End, string? InflType = null,
-    string? Entry = null, MorphLexicon? Lexicon = null, string? Signature = null, [property: JsonIgnore] string? Slot = null)
+    string? Entry = null, string? Kind = null, MorphLexicon? Lexicon = null, string? Signature = null, [property: JsonIgnore] string? Slot = null)
 {
     /// <summary>The entry of the morph: the one the stored row, the reading's identity or an export names, else the lexicon's.</summary>
     [JsonIgnore]
     public string? EntryId => Entry ?? Lexicon?.Entry;
+
+    /// <summary>The kind of the morph: the one the reading's identity names, else the lexicon's; null when neither is known.</summary>
+    [JsonIgnore]
+    public string? KindId => Kind ?? Lexicon?.Kind;
 
     /// <summary>The identity two readings compare a morph by.</summary>
     [JsonIgnore]
