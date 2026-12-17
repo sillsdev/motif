@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using SIL.LCModel;
@@ -63,6 +64,12 @@ public sealed class BaselineRefreshBarrier
         try
         {
             cache = _open(project);
+        }
+        catch (InvalidDataException)
+        {
+            return new BaselineRefreshResult(BaselineRefreshOutcome.ProjectInUse,
+                "The project was being saved while it was copied, so its Baseline cannot be refreshed now. " +
+                "It will be tried again.");
         }
         catch (LcmFileLockedException)
         {

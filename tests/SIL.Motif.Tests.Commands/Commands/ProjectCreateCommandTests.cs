@@ -154,7 +154,7 @@ public sealed class ProjectCreateCommandTests : IDisposable
     }
 
     [Fact]
-    public void ACleanUpKeepsTheFolderAndFilesOfASecondCreateThatArrivesAfterTheLeaseIsReleased()
+    public void ACleanUpKeepsTheFolderAndFilesOfASecondCreateThatArrivesBetweenTheTwoSteps()
     {
         var folder = Path.Combine(_root, "Raced");
         Directory.CreateDirectory(folder);
@@ -163,10 +163,13 @@ public sealed class ProjectCreateCommandTests : IDisposable
         var lease = ProjectApplyLease.TryAcquire(fwData)!;
         var second = Path.Combine(folder, "Second.fwdata");
 
-        ProjectCreateCommand.RemoveCreatedFolder(folder, lease, () => File.WriteAllText(second, "second create's project"));
+        ProjectCreateCommand.EmptyUnderLease(folder);
+        File.WriteAllText(second, "second create's project");
+        ProjectCreateCommand.ReleaseAndRemoveIfEmpty(folder, lease);
 
         Assert.False(File.Exists(Path.Combine(folder, "partial.tmp")));
         Assert.Equal("second create's project", File.ReadAllText(second));
+        Assert.True(Directory.Exists(folder));
     }
 
     [Fact]
@@ -176,7 +179,8 @@ public sealed class ProjectCreateCommandTests : IDisposable
         Directory.CreateDirectory(folder);
         var lease = ProjectApplyLease.TryAcquire(Path.Combine(folder, "Failed.fwdata"))!;
 
-        ProjectCreateCommand.RemoveCreatedFolder(folder, lease);
+        ProjectCreateCommand.EmptyUnderLease(folder);
+        ProjectCreateCommand.ReleaseAndRemoveIfEmpty(folder, lease);
 
         Assert.False(Directory.Exists(folder));
     }

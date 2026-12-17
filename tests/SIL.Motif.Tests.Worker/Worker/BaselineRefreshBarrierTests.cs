@@ -35,6 +35,23 @@ public sealed class BaselineRefreshBarrierTests
     }
 
     [Fact]
+    public async Task AProjectBeingSavedDuringTheCopyIsHeldForALaterAttemptNotFailedForGood()
+    {
+        var captured = false;
+        var barrier = new BaselineRefreshBarrier(_ => throw new InvalidDataException("ends before the closing element"));
+
+        var result = await barrier.RefreshAsync(Project, (_, _) =>
+        {
+            captured = true;
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+
+        Assert.Equal(BaselineRefreshOutcome.ProjectInUse, result.Outcome);
+        Assert.False(captured);
+        Assert.Contains("tried again", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AFailedCaptureIsReportedSeparatelyFromAHeldProject()
     {
         var barrier = new BaselineRefreshBarrier(_ => null!);

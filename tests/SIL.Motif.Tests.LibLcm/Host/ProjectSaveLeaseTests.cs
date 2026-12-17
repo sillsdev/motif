@@ -107,13 +107,13 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
     {
         var path = pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using var lease = ProjectApplyLease.TryAcquire(path)!;
+        using var lease = how == "write" ? ProjectApplyLease.TryAcquire(path) : null;
         using var cache = how switch
         {
             "read" => loader.LoadCache(path),
             "live-read" => loader.LoadLiveReadCache(path),
             "scratch" => loader.LoadScratchCache(path),
-            _ => loader.LoadCacheForWrite(path, lease),
+            _ => loader.LoadCacheForWrite(path, lease!),
         };
 
         var manager = cache.ServiceLocator.GetInstance<IUndoStackManager>();
@@ -179,5 +179,17 @@ public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
         using var copy = new ScratchCacheFactory(new FwDataProjectLoader()).CreateFromFileCopy(path, root);
 
         Assert.DoesNotContain(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories), ProjectApplyLease.IsLeaseFile);
+    }
+
+    [Fact]
+    public void AScratchOpenOfAProjectUnderALeaseIsStoppedAndTheOlderModelFileStaysByteIdentical()
+    {
+        var path = pristine.CopyProjectFile();
+        var before = OlderModelProject.Downgrade(path);
+        using var lease = ProjectApplyLease.TryAcquire(path)!;
+
+        Assert.Throws<InvalidOperationException>(() => new FwDataProjectLoader().LoadScratchCache(path));
+
+        Assert.Equal(before, File.ReadAllBytes(path));
     }
 }

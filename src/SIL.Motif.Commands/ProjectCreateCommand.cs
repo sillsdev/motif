@@ -214,7 +214,13 @@ public static class ProjectCreateCommand
     }
 
     // Contents go under the lease and the folder only if empty, so a create that raced in keeps its project.
-    internal static void RemoveCreatedFolder(string projectFolder, ProjectApplyLease lease, Action? afterLeaseReleased = null)
+    private static void RemoveCreatedFolder(string projectFolder, ProjectApplyLease lease)
+    {
+        EmptyUnderLease(projectFolder);
+        ReleaseAndRemoveIfEmpty(projectFolder, lease);
+    }
+
+    internal static void EmptyUnderLease(string projectFolder)
     {
         try
         {
@@ -229,12 +235,16 @@ public static class ProjectCreateCommand
         {
             // The refusal still names the folder, so a leftover one is visible rather than silent.
         }
+    }
+
+    internal static void ReleaseAndRemoveIfEmpty(string projectFolder, ProjectApplyLease lease)
+    {
         lease.Dispose();
-        afterLeaseReleased?.Invoke();
         try
         {
-            foreach (var file in Directory.EnumerateFiles(projectFolder).Where(file => ProjectApplyLease.IsLeaseFile(Path.GetFileName(file))).ToArray())
-                File.Delete(file);
+            var entries = Directory.EnumerateFileSystemEntries(projectFolder).ToArray();
+            if (entries.Any(entry => !ProjectApplyLease.IsLeaseFile(Path.GetFileName(entry)))) return;
+            foreach (var file in entries) File.Delete(file);
             Directory.Delete(projectFolder, recursive: false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

@@ -119,6 +119,29 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
         Assert.Empty(Directory.GetDirectories(Path.Combine(_root, "managed-older", "captures")));
     }
 
+    [Fact]
+    public async Task ASaveBetweenTheCopyAndThePublishLeavesTheBaselineStale()
+    {
+        var initial = _pristine.NewScratch();
+        SeededProject.SeedText(initial, _pristine.Seed);
+        new FwDataProjectLoader().SavePrivate(initial);
+        var (project, database) = Open(initial);
+        initial.Dispose();
+        using var owned = database;
+        var copiedSave = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(project.FullFwDataPath, copiedSave);
+        var repository = new BaselineRepository(database);
+        var refresh = new BaselineRefresh(repository, Path.Combine(_root, "managed-stale"));
+        using var cache = refresh.LoadProject(project);
+        File.SetLastWriteTimeUtc(project.FullFwDataPath, copiedSave.AddHours(1));
+
+        await refresh.RefreshAsync(cache, project, CancellationToken.None);
+
+        var recorded = repository.GetLatestCaptured(ProjectWorkspaceKey.Compute(project))!;
+        Assert.Equal(copiedSave.Ticks, recorded.SourceLastWriteUtc.UtcDateTime.Ticks);
+        Assert.True(File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks > recorded.SourceLastWriteUtc.UtcDateTime.Ticks);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

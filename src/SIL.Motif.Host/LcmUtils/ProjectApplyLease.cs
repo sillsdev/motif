@@ -76,6 +76,20 @@ internal sealed class ProjectApplyLease : IDisposable
         }
     }
 
+    /// <summary>True while some caller holds the lease on this project; a project never leased reads as not held.</summary>
+    public static bool IsHeldElsewhere(string fwDataPath)
+    {
+        var path = PathFor(fwDataPath);
+        if (!File.Exists(path)) return false;
+        try
+        {
+            using var probe = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return false;
+        }
+        catch (IOException exception) when (ProjectFileHeldException.IsSharingViolation(exception)) { return true; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
     // The lock file itself cannot be read while held, so the holder names itself in a file beside it.
     private void WriteHolder(string fwDataPath)
     {
