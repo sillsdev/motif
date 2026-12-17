@@ -2,6 +2,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Projection.Review;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.LibLcm.Review;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class ReviewExpectationProjectionTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(ReviewExpectationProjectionTests), Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch(nameof(ReviewExpectationProjectionTests), Guid.NewGuid().ToString("N"));
     private readonly LcmCache _cache;
     private readonly SeededProject _seed;
 

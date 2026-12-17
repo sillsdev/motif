@@ -1,5 +1,6 @@
 using SIL.LCModel;
 using SIL.LCModel.DomainServices.BackupRestore;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -16,7 +17,7 @@ public sealed class FieldWorksBackupTests
     [Fact]
     public void ABackupRestoresBesideItselfAndASecondRestoreTakesTheNextName()
     {
-        var tempRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests", Guid.NewGuid().ToString("N"));
+        var tempRoot = MachineScope.Scratch("SIL.Motif.Tests", Guid.NewGuid().ToString("N"));
         try
         {
             var loader = new FwDataProjectLoader();
@@ -54,7 +55,7 @@ public sealed class FieldWorksBackupTests
     [Fact]
     public void AFileThatIsNotABackupIsRefused()
     {
-        var path = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests", Guid.NewGuid().ToString("N") + ".fwbackup");
+        var path = MachineScope.Scratch("SIL.Motif.Tests", Guid.NewGuid().ToString("N") + ".fwbackup");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "not a zip");
         try

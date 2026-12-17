@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.LiveHost.HumanJudgments;
@@ -24,7 +25,7 @@ namespace SIL.Motif.Tests.Host;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class BaselineBundleTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.BaselineBundleTests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.BaselineBundleTests", Guid.NewGuid().ToString("N"));
     private readonly LcmCache _cache;
     private readonly FwDataProjectLoader _loader = new();
     private readonly SeededProject _seed;

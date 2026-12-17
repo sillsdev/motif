@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Commands.Parsimony;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Model.Snapshot;
@@ -29,7 +30,7 @@ public sealed class AllomorphRetargetSampleTests(ITestOutputHelper output)
         var sourceRoot = Path.GetFullPath(Environment.GetEnvironmentVariable("MOTIF_PANGLOSS_SAMPLES")!);
         var originalProject = Path.Combine(sourceRoot, "mbugwe.fwdata");
         var sourceDigest = TreeDigest(sourceRoot);
-        var root = Path.Combine(Path.GetTempPath(), "motif-retirement-mbugwe-retarget-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-retirement-mbugwe-retarget-");
         var copiedRoot = Path.Combine(root, "source-copy");
         Directory.CreateDirectory(copiedRoot);
         CopyTree(Path.Combine(sourceRoot, "WritingSystemStore"), Path.Combine(copiedRoot, "WritingSystemStore"));

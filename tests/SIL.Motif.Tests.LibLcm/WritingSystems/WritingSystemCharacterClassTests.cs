@@ -6,6 +6,7 @@ using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Model.Snapshot;
@@ -297,7 +298,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
 
     private string NewRoot()
     {
-        var root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.WsClass", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("SIL.Motif.Tests.WsClass", Guid.NewGuid().ToString("N"));
         _roots.Add(root);
         return root;
     }

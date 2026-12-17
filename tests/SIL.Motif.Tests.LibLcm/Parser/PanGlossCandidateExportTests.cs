@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.LiveHost.Baselines;
@@ -26,7 +27,7 @@ namespace SIL.Motif.Tests.Parser;
 public sealed class PanGlossCandidateExportTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.PanGlossCandidateExportTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.PanGlossCandidateExportTests", Guid.NewGuid().ToString("N"));
 
     public PanGlossCandidateExportTests() => Directory.CreateDirectory(_root);
 

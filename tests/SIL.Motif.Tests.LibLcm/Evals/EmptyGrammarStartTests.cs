@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using SIL.Motif.SampleProjects;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -13,7 +14,7 @@ public sealed class EmptyGrammarStartTests
     {
         foreach (var setId in new[] { "eval-t0-qaxu", "eval-t1-vexu", "eval-t2-lomi", "eval-t3-panu" })
         {
-            var root = Path.Combine(Path.GetTempPath(), "motif-empty-grammar-" + Guid.NewGuid().ToString("N"));
+            var root = MachineScope.UniqueScratch("motif-empty-grammar-");
             try
             {
                 var language = File.ReadAllText(Path.Combine(TestGrammars.SetsRoot!, setId, "language", "language.yaml"));

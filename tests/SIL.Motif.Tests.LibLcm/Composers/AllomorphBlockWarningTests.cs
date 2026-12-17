@@ -5,6 +5,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Operations;
@@ -281,7 +282,7 @@ public sealed class AllomorphBlockWarningTests : IDisposable
             if (!later.PhoneEnvRC.Contains(environments[second[^1]])) later.PhoneEnvRC.Add(environments[second[^1]]);
         });
         new FwDataProjectLoader().SavePrivate(_cache);
-        var root = Path.Combine(Path.GetTempPath(), "motif-allomorph-order", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-allomorph-order", Guid.NewGuid().ToString("N"));
         try
         {
             using var stored = DryRunScratch.Adopt(new ScratchCacheFactory().CreateFromFileCopy(_cache.ProjectId.Path, root), "stored order");

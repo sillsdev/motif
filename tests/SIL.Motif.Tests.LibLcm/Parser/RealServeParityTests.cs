@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using Xunit;
 
@@ -25,7 +26,7 @@ public sealed class RealServeParityTests
     public async Task AResidentServeAnswersLikeTheColdParseIncludingExitCodeAndParserWorkLimit(string word, long? cap)
     {
         var executable = Environment.GetEnvironmentVariable(ServeExecutableVariable)!;
-        var grammarPath = Path.Combine(Path.GetTempPath(), "motif-real-serve-" + Guid.NewGuid().ToString("N") + ".xml");
+        var grammarPath = MachineScope.UniqueScratch("motif-real-serve-", ".xml");
         File.WriteAllText(grammarPath, RealParserTraceTests.GoldenGrammar);
         ParserWorkLimit? parserWorkLimit = cap is { } steps ? new ParserWorkLimit(steps) : null;
         using var pool = new WarmPanGlossPool(executable);

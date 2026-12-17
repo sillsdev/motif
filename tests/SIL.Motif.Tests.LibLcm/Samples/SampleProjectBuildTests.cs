@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.IO.Compression;
@@ -50,7 +51,7 @@ public sealed class SampleProjectBuildTests
         var repositoryRoot = Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
         using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(repositoryRoot,
             "evals", "synthetic-samples.lock.json")));
-        var root = Path.Combine(Path.GetTempPath(), "MotifSyntheticSamples", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("MotifSyntheticSamples", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {

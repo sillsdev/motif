@@ -10,6 +10,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.Parser;
@@ -123,8 +124,7 @@ public sealed class TagalogFeasibilityTests
         Func<LcmCache, IReadOnlyDictionary<char, IPhPhoneme>, AuthoredText> author,
         string phonemeInventory)
     {
-        var temporaryRoot = Path.Combine(
-            Path.GetTempPath(), "motif-synthetic-philippine-" + Guid.NewGuid().ToString("N"));
+        var temporaryRoot = MachineScope.UniqueScratch("motif-synthetic-philippine-");
         Directory.CreateDirectory(temporaryRoot);
 
         try
@@ -169,8 +169,7 @@ public sealed class TagalogFeasibilityTests
 
     private PanelAssessmentRun RunPanelAssessment(bool controls)
     {
-        var temporaryRoot = Path.Combine(
-            Path.GetTempPath(), "motif-synthetic-tagalog-panel-" + Guid.NewGuid().ToString("N"));
+        var temporaryRoot = MachineScope.UniqueScratch("motif-synthetic-tagalog-panel-");
         Directory.CreateDirectory(temporaryRoot);
 
         try

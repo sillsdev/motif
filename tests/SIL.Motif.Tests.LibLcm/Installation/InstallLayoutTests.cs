@@ -49,7 +49,7 @@ public sealed class InstallLayoutTests
     [Fact]
     public void AMacBundleIsFoundAboveItsExecutableFolderAndNotElsewhere()
     {
-        var root = Path.Combine(Path.GetTempPath(), "install-layout-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("install-layout-");
         try
         {
             var inside = Path.Combine(root, "Motif.app", "Contents", "MacOS");

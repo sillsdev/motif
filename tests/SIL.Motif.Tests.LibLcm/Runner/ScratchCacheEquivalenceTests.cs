@@ -1,5 +1,6 @@
 using SIL.LCModel;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Spikes.ScratchCache;
@@ -30,7 +31,7 @@ public class ScratchCacheEquivalenceTests : IDisposable
     public ScratchCacheEquivalenceTests(PristineProjectFixture pristine, ITestOutputHelper output)
     {
         _output = output;
-        _tempRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests", Guid.NewGuid().ToString("N"));
+        _tempRoot = MachineScope.Scratch("SIL.Motif.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempRoot);
         _live = pristine.NewScratch();
         _fwDataPath = _live.ProjectId.Path;

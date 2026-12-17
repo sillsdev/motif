@@ -7,6 +7,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Model.Snapshot;
@@ -48,7 +49,7 @@ public sealed class EditAdhocProhibitionComposerTests : IDisposable
                 .. EditAdhocProhibitionComposer.Build(_cache, new(Id(morpheme), true, false))]);
         var loader = new FwDataProjectLoader();
         loader.Save(_cache);
-        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "motif-trial-flags", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-trial-flags", Guid.NewGuid().ToString("N"));
         try
         {
             string candidatePath;
@@ -90,7 +91,7 @@ public sealed class EditAdhocProhibitionComposerTests : IDisposable
                 .. EditAdhocProhibitionComposer.Build(_cache, new(Id(allomorph), true, false)),
                 .. EditAdhocProhibitionComposer.Build(_cache, new(Id(morpheme), true, false))]);
         new FwDataProjectLoader().SavePrivate(_cache);
-        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "motif-parity-rejection", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-parity-rejection", Guid.NewGuid().ToString("N"));
         try
         {
             using var scratch = DryRunScratch.Adopt(

@@ -6,6 +6,7 @@ using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -326,7 +327,7 @@ public sealed class SoundSystemParserRoundTripTests(PristineProjectFixture prist
         (string Input, string Output, string? Left, string? Right)[] rewrites, int[] order,
         string root, string expected)
     {
-        var grammarPath = Path.Combine(Path.GetTempPath(), "motif-rule-order-" + Guid.NewGuid().ToString("N") + ".xml");
+        var grammarPath = MachineScope.UniqueScratch("motif-rule-order-", ".xml");
         File.WriteAllText(grammarPath, SyntheticRewriteGrammar(rewrites, order, root));
         try
         {

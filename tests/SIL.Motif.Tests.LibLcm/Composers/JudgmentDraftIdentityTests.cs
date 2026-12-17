@@ -5,6 +5,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -16,7 +17,7 @@ namespace SIL.Motif.Tests.Composers;
 public sealed class JudgmentDraftIdentityTests : IDisposable
 {
     private const string Version = "0.1.0";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(JudgmentDraftIdentityTests), Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch(nameof(JudgmentDraftIdentityTests), Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void TwoFreshDraftsRecordingDifferentNegativesShareNoEntityOrOperationId()

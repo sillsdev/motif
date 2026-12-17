@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -14,7 +15,7 @@ public sealed class FakeParserSeamIntegrationTests
     [Fact]
     public async Task MissingExportedDirectoryIsRefusedBeforeInvokingPanGloss()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-parser-missing-source-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-parser-missing-source-");
         try
         {
             var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));

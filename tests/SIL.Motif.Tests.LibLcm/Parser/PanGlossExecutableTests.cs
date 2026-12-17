@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Parser;
 using Xunit;
@@ -10,8 +11,7 @@ public sealed class PanGlossExecutableTests : IDisposable
 {
     private static readonly string ParserFileName = HostPlatform.IsWindows ? "pangloss.exe" : "pangloss";
 
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(), "motif-parser-discovery-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-parser-discovery-");
 
     public PanGlossExecutableTests() => Directory.CreateDirectory(_root);
 

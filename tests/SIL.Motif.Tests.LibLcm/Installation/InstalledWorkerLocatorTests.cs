@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Host.Installation;
@@ -28,7 +29,7 @@ public sealed class LinuxFactAttribute : FactAttribute
 public sealed class InstalledWorkerLocatorTests : IDisposable
 {
     private readonly string _scratch =
-        Path.Combine(Path.GetTempPath(), "MotifWorkerLocator-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("MotifWorkerLocator-");
     private readonly List<Process> _started = [];
 
     public InstalledWorkerLocatorTests() => Directory.CreateDirectory(_scratch);

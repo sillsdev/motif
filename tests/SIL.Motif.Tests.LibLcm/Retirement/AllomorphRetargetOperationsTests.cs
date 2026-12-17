@@ -10,6 +10,7 @@ using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.Retirement;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.LCModel;
@@ -428,7 +429,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests");
         new FwDataProjectLoader().SavePrivate(_cache);
-        var root = Path.Combine(Path.GetTempPath(), "motif-retarget-save-open-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-retarget-save-open-");
 
         try
         {

@@ -388,11 +388,9 @@ public sealed class ProcessWritingSystemRepositoryTests
             "SIL", "WritingSystemRepository");
         var machineStoreBefore = SnapshotFiles(machineStore);
         var processStoreBefore = SnapshotFiles(ProcessWritingSystemRepository.BasePath);
-        var childStore = Path.Combine(
-            Path.GetTempPath(), "SIL.Motif.Tests.WritingSystems",
+        var childStore = MachineScope.Scratch("SIL.Motif.Tests.WritingSystems",
             Environment.ProcessId + "-child-" + Guid.NewGuid().ToString("N"));
-        var childWorkerRoot = Path.Combine(
-            Path.GetTempPath(), "SIL.Motif.Tests.Cli", Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
+        var childWorkerRoot = MachineScope.Scratch("SIL.Motif.Tests.Cli", Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
 
         try
         {

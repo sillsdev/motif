@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.IO.Compression;
@@ -719,7 +720,7 @@ public sealed class GrammarDataHygieneTests
 
     private static string NewTemp()
     {
-        var path = Path.Combine(Path.GetTempPath(), "MotifGrammarGuard-" + Guid.NewGuid().ToString("N"));
+        var path = MachineScope.UniqueScratch("MotifGrammarGuard-");
         Directory.CreateDirectory(path); return path;
     }
 

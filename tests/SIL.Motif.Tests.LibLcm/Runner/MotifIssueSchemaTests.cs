@@ -6,6 +6,7 @@ using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.LiveHost.Issues;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.Runner;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class MotifIssueSchemaTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-issue-schema-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-issue-schema-");
 
     public MotifIssueSchemaTests() => Directory.CreateDirectory(_root);
 

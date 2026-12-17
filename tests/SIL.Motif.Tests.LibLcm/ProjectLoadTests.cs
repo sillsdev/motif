@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.LCModel;
@@ -16,7 +17,7 @@ public class ProjectLoadTests
     [Fact]
     public void OpeningRealProject_ReportsProjectNameAndPositiveEntryCount()
     {
-        var tempRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests", Guid.NewGuid().ToString("N"));
+        var tempRoot = MachineScope.Scratch("SIL.Motif.Tests", Guid.NewGuid().ToString("N"));
         try
         {
             var loader = new FwDataProjectLoader();
@@ -51,7 +52,7 @@ public class ProjectLoadTests
     [Fact]
     public void MovingSeededProjectUnderUnicodePathRetainsProjectAndWritingSystems()
     {
-        var tempRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests", Guid.NewGuid().ToString("N"));
+        var tempRoot = MachineScope.Scratch("SIL.Motif.Tests", Guid.NewGuid().ToString("N"));
         var initialPath = NewLangProjFixture.FwDataPath(tempRoot);
         var movedParent = Path.Combine(tempRoot, "owner's e\u0301 texts");
         var movedFolder = Path.Combine(movedParent, NewLangProjFixture.ProjectName);

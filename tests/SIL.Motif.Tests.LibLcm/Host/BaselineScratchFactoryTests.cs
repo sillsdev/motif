@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -23,7 +24,7 @@ namespace SIL.Motif.Tests.Host;
 public sealed class BaselineScratchFactoryTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.BaselineScratchFactoryTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.BaselineScratchFactoryTests", Guid.NewGuid().ToString("N"));
     private readonly string _publishedRoot;
     private readonly string _publishedFwDataPath;
     private readonly SeededProject _seed;

@@ -7,6 +7,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Tests.TestFixtures;
@@ -17,7 +18,7 @@ namespace SIL.Motif.Tests.Runner;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class MotifIssueReaderTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-issue-reader-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-issue-reader-");
 
     public MotifIssueReaderTests() => Directory.CreateDirectory(_root);
 

@@ -38,7 +38,7 @@ public sealed class FwDataProjectLoaderWritingSystemRepositoryTests
             ProcessWritingSystemRepository.CurrentOutsideScratchLoads());
         var lockName = SerializedGlobalWritingSystemRepository.GetRepositoryLockName(repository.PathToWritingSystems);
         var inheritedPath = MachineScope.GetLockPath(lockName, machineWide: false);
-        var unscopedPath = Path.Combine(Path.GetTempPath(), Path.GetFileName(inheritedPath));
+        var unscopedPath = MachineScope.Scratch(Path.GetFileName(inheritedPath));
 
         Assert.True(unscopedPath == inheritedPath || !File.Exists(unscopedPath),
             $"The test host initialized the repository lock outside its namespace: {unscopedPath}");
@@ -78,7 +78,7 @@ public sealed class FwDataProjectLoaderWritingSystemRepositoryTests
             Environment.GetEnvironmentVariable(MotifSettings.SldrOnline)));
         FwDataProjectLoader.Init();
 
-        var destination = Path.Combine(Path.GetTempPath(), "motif-sldr-offline-" + Guid.NewGuid().ToString("N"));
+        var destination = MachineScope.UniqueScratch("motif-sldr-offline-");
         Directory.CreateDirectory(destination);
         try
         {

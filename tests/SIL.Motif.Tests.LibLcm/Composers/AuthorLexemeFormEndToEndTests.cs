@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.AppliedLog;
@@ -193,8 +194,7 @@ public sealed class AuthorLexemeFormEndToEndTests
     private static DryRunModel RunDryRun(FwDataProjectLoader loader, LcmCache cache, Proposal proposal)
     {
         loader.Save(cache);
-        var scratchRoot = Path.Combine(
-            Path.GetTempPath(), "SIL.Motif.Tests.AuthorLexemeForm", Guid.NewGuid().ToString("N"));
+        var scratchRoot = MachineScope.Scratch("SIL.Motif.Tests.AuthorLexemeForm", Guid.NewGuid().ToString("N"));
         using var scratch = DryRunScratch.Adopt(
             new ScratchCacheFactory(loader).CreateFromFileCopy(cache.ProjectId.Path, scratchRoot),
             $"file copy of {cache.ProjectId.Path}",

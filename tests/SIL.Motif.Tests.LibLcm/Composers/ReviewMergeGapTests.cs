@@ -2,6 +2,7 @@ using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
@@ -32,7 +33,7 @@ public sealed class ReviewMergeGapTests : IDisposable
     {
         var merge = MergeLexicalEntriesComposer.Build(_cache, new MergeLexicalEntriesIntent(merged, survivor));
         new FwDataProjectLoader().SavePrivate(_cache);
-        var root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.Scratch", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("SIL.Motif.Tests.Scratch", Guid.NewGuid().ToString("N"));
         using var copy = new ScratchCacheFactory().CreateFromFileCopy(_cache.ProjectId.Path, root);
         try
         {

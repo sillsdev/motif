@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Projects;
 using SIL.Motif.Projection;
 using SIL.Motif.Projection.Rendering;
@@ -69,7 +70,7 @@ public sealed class ProjectSummaryReaderTests
     [Fact]
     public void TheStreamedIdentityReadsEveryListedTagAndCountsOnlyLexicalEntries()
     {
-        var path = Path.Combine(Path.GetTempPath(), "identity-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        var path = MachineScope.UniqueScratch("identity-", ".fwdata");
         try
         {
             File.WriteAllText(path, """
@@ -103,7 +104,7 @@ public sealed class ProjectSummaryReaderTests
     [InlineData("<languageproject><rt class=\"LexEntry\" guid=\"a\" /></languageproject>")]
     public void AFileThatIsNotAFieldWorksProjectIsRefusedNotCountedAsEmpty(string xml)
     {
-        var path = Path.Combine(Path.GetTempPath(), "identity-bad-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        var path = MachineScope.UniqueScratch("identity-bad-", ".fwdata");
         try
         {
             File.WriteAllText(path, xml);
@@ -115,7 +116,7 @@ public sealed class ProjectSummaryReaderTests
     [Fact]
     public void AControlCharacterReferenceInTextDoesNotRefuseTheFile()
     {
-        var path = Path.Combine(Path.GetTempPath(), "identity-ctl-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        var path = MachineScope.UniqueScratch("identity-ctl-", ".fwdata");
         try
         {
             File.WriteAllText(path, "<languageproject><rt class=\"LexEntry\" guid=\"a\"><Note>x&#x1;y</Note></rt>" +
@@ -128,7 +129,7 @@ public sealed class ProjectSummaryReaderTests
     [Fact]
     public void TheStreamedGrammarCountsNameEachKindAndNeverSumThem()
     {
-        var path = Path.Combine(Path.GetTempPath(), "counts-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        var path = MachineScope.UniqueScratch("counts-", ".fwdata");
         try
         {
             File.WriteAllText(path, """

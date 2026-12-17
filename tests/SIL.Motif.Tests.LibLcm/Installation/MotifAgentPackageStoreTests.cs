@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Text.Json.Nodes;
 using SIL.Motif.Host.Installation;
@@ -119,7 +120,7 @@ public sealed class MotifAgentPackageStoreTests
 
     private sealed class TemporaryDirectory : IDisposable
     {
-        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "motif-agent-package-" + Guid.NewGuid().ToString("N"));
+        public string Path { get; } = MachineScope.UniqueScratch("motif-agent-package-");
         public TemporaryDirectory() => Directory.CreateDirectory(Path);
         public void Dispose() => Directory.Delete(Path, recursive: true);
     }

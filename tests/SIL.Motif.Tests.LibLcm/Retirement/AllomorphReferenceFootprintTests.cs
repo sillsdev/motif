@@ -10,6 +10,7 @@ using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Retirement;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Projection.Retirement;
 using SIL.Motif.Runner.Retirement;
@@ -313,7 +314,7 @@ public sealed class AllomorphReferenceFootprintSampleSurveyTests(ITestOutputHelp
     public void FiveGrammarCopiesProduceReadOnlyAffixReferenceCounts()
     {
         var source = Path.GetFullPath(Environment.GetEnvironmentVariable("MOTIF_PANGLOSS_SAMPLES")!);
-        var root = Path.Combine(Path.GetTempPath(), "motif-retirement-sample-survey-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-retirement-sample-survey-");
         var copied = Path.Combine(root, "samples");
         Directory.CreateDirectory(copied);
         CopyTree(Path.Combine(source, "WritingSystemStore"), Path.Combine(copied, "WritingSystemStore"));
@@ -364,7 +365,7 @@ public sealed class AllomorphReferenceFootprintSampleSurveyTests(ITestOutputHelp
             [sourceAweti] = FileDigest(sourceAweti),
             [sourceWritingSystems] = DirectoryDigest(sourceWritingSystems),
         };
-        var root = Path.Combine(Path.GetTempPath(), "motif-stem-retirement-sample-survey-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-stem-retirement-sample-survey-");
         var copied = Path.Combine(root, "samples");
         Directory.CreateDirectory(copied);
         CopyTree(sourceWritingSystems, Path.Combine(copied, "WritingSystemStore"));

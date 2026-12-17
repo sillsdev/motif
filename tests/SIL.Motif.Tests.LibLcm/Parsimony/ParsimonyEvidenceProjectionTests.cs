@@ -6,6 +6,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
@@ -17,7 +18,7 @@ namespace SIL.Motif.Tests.Parsimony;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class ParsimonyEvidenceProjectionTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(ParsimonyEvidenceProjectionTests),
+    private readonly string _root = MachineScope.Scratch(nameof(ParsimonyEvidenceProjectionTests),
         Guid.NewGuid().ToString("N"));
     private readonly LcmCache _cache;
     private readonly SeededProject _seed;

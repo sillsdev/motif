@@ -18,6 +18,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Retirement;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parsimony;
@@ -51,8 +52,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
     private const int Anywhere = 0;
     private const int SomewhereToLeft = 1;
     private const int AdjacentToLeft = 3;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-morphotactic-acceptance-" +
-        Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-morphotactic-acceptance-");
     internal string TemporaryRoot => _root;
 
     [RealParserFact]

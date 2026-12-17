@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Retirement;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -40,8 +41,7 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
 {
     private const string ProductVersion = "0.1.0";
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-zero-affix-recipe-" +
-        Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-zero-affix-recipe-");
     internal string TemporaryRoot => _root;
 
     /// <summary>Deletes the private scratch files created by this acceptance test instance.</summary>
