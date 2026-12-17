@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -25,10 +26,8 @@ public sealed class ConformanceProject : IDisposable
         OneAnalysisShort = selectedWords.OneAnalysisShort;
         OneAnalysisLong = selectedWords.OneAnalysisLong;
         NineHundredTwentyFour = selectedWords.NineHundredTwentyFour;
-        _projectRoot = Path.Combine(
-            Path.GetTempPath(), "SIL.Motif.Conformance", Guid.NewGuid().ToString("N"));
-        ManagedRoot = Path.Combine(
-            Path.GetTempPath(), "SIL.Motif.Conformance.Managed", Guid.NewGuid().ToString("N"));
+        _projectRoot = MachineScope.Scratch("SIL.Motif.Conformance", Guid.NewGuid().ToString("N"));
+        ManagedRoot = MachineScope.Scratch("SIL.Motif.Conformance.Managed", Guid.NewGuid().ToString("N"));
 
         try
         {

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.Utils;
 
@@ -28,8 +29,8 @@ internal static class ProcessWritingSystemRepository
     internal const string DefaultProposalChecksPathVariable = "MOTIF_TEST_DEFAULT_PROPOSAL_CHECKS_PATH";
 
     /// <summary>The directory this process's repository lives in.</summary>
-    internal static string BasePath { get; } = Path.Combine(
-        Path.GetTempPath(), "SIL.Motif.Tests.WritingSystems", Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
+    internal static string BasePath { get; } = MachineScope.Scratch(
+        "SIL.Motif.Tests.WritingSystems", Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
 
 
     internal static string DefaultProposalChecksPath { get; } =

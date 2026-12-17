@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Concurrent;
 using SIL.LCModel;
 using SIL.Motif.Host.LcmUtils;
@@ -39,7 +40,7 @@ public sealed class PristineProjectFixture : IDisposable
 
     public PristineProjectFixture()
     {
-        _tempRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.Pristine", Guid.NewGuid().ToString("N"));
+        _tempRoot = MachineScope.Scratch("SIL.Motif.Tests.Pristine", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempRoot);
         var master = Master.Value;
         Seed = master.Seed;

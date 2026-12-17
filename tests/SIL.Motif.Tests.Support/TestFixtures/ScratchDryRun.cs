@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.AppliedLog;
@@ -57,8 +58,7 @@ internal static class ScratchDryRun
         if (FwDataProjectLoader.IsOpenedForWrite(projectCache)) loader.Save(projectCache);
         else loader.SavePrivate(projectCache);
 
-        var scratchRoot = Path.Combine(
-            Path.GetTempPath(), "SIL.Motif.Tests.Scratch", Guid.NewGuid().ToString("N"));
+        var scratchRoot = MachineScope.Scratch("SIL.Motif.Tests.Scratch", Guid.NewGuid().ToString("N"));
 
         using var scratch = DryRunScratch.Adopt(
             new ScratchCacheFactory().CreateFromFileCopy(fwDataPath, scratchRoot),

@@ -134,7 +134,7 @@ internal sealed class CoverageMapRecorder
                 {
                     var type = metadata.GetTypeDefinition(handle);
                     if (metadata.GetString(type.Namespace) != CoverageSourceResolver.TrackerNamespace) continue;
-                    modules.Add((dll, Path.Combine(Path.GetTempPath(), metadata.GetString(type.Name))));
+                    modules.Add((dll, Path.Combine(TestTempDirectory.RunRoot, metadata.GetString(type.Name))));
                     break;
                 }
             }

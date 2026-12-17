@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands.SelectionReading;
@@ -23,7 +24,7 @@ public sealed partial class StoredSelectionFixture : IDisposable
     /// <summary>Folder below the temporary directory that holds disposable fixture stores.</summary>
     public const string TemporaryRootFolder = "SIL.Motif.StoredSelectionFixture";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), TemporaryRootFolder,
+    private readonly string _root = MachineScope.Scratch(TemporaryRootFolder,
         Guid.NewGuid().ToString("N"));
     private readonly MotifDatabase _database;
     private readonly string _projectKey;
@@ -74,7 +75,7 @@ public sealed partial class StoredSelectionFixture : IDisposable
 
     private static string CreateEmptySchemaTemplate()
     {
-        var folder = Path.Combine(Path.GetTempPath(), TemporaryRootFolder, "schema-" + Guid.NewGuid().ToString("N"));
+        var folder = MachineScope.Scratch(TemporaryRootFolder, "schema-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         var template = new ProjectLocator(Path.Combine(folder, "project.fwdata"), "project");
         new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0)).OpenOwned(template).Dispose();

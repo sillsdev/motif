@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using SIL.LCModel;
 using SIL.LCModel.DomainServices;
@@ -35,7 +36,7 @@ public sealed class WalkthroughProject : IDisposable
 
         if (sourceLastWriteUtc is { } lastWriteUtc)
             File.SetLastWriteTimeUtc(FwDataPath, DateTime.SpecifyKind(lastWriteUtc, DateTimeKind.Utc));
-        ManagedRoot = managedRoot ?? Path.Combine(Path.GetTempPath(), "SIL.Motif.Walkthrough", Guid.NewGuid().ToString("N"));
+        ManagedRoot = managedRoot ?? MachineScope.Scratch("SIL.Motif.Walkthrough", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(ManagedRoot);
         SourceSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(FwDataPath)));
     }

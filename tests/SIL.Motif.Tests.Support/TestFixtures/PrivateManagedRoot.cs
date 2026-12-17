@@ -34,7 +34,7 @@ public static class PrivateManagedRoot
     /// </summary>
     public static IDisposable UseTemporary(string name)
     {
-        var directory = Path.Combine(Path.GetTempPath(), name, Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.Scratch(name, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         return new Scope(Use(directory), directory);
     }

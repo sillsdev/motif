@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -19,7 +20,7 @@ public sealed class LargeProjectFixture : IDisposable
     private static readonly Lazy<MasterProject> SmallMaster = new(() => CreateMaster(60, 60, 6, 240, 48));
     private static readonly Lazy<MasterProject> RepresentativeMaster = new(() => CreateMaster(
         22948, 21604, 129, 76761, 1792));
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.Large", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.Large", Guid.NewGuid().ToString("N"));
 
     public LargeProjectFixture(bool representativeScale = false, bool smallScale = false, bool mediumScale = false)
     {

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -47,7 +48,7 @@ internal static class FixtureDiskCache
         var cacheRoot = Environment.GetEnvironmentVariable(Variable);
         if (string.IsNullOrWhiteSpace(cacheRoot))
         {
-            var own = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.Master", Guid.NewGuid().ToString("N"));
+            var own = MachineScope.Scratch("SIL.Motif.Tests.Master", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(own);
             return new(own, build(own), false);
         }
