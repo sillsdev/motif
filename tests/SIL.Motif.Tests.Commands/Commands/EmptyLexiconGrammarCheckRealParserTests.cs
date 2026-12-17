@@ -24,7 +24,7 @@ public sealed class EmptyLexiconGrammarCheckRealParserTests : IDisposable
         using (var cache = NewLangProjFixture.CreateCache(_root))
         {
             Assert.Equal(0, cache.ServiceLocator.GetInstance<ILexEntryRepository>().Count);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var fwDataPath = NewLangProjFixture.FwDataPath(_root);
         var managedRoot = Path.Combine(_root, "motif");

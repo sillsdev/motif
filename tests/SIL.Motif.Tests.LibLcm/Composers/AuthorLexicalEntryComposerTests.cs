@@ -59,7 +59,7 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-lexical-entry-tests");
         AssertStemEntry(_cache, entryId, msaId, senseId, category.Guid, nounClass.Guid);
 
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         AssertStemEntry(reopened, entryId, msaId, senseId, category.Guid, nounClass.Guid);
         var sense = (ILexSense)Repository(reopened).GetObject(senseId.ToGuid());

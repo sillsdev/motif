@@ -458,7 +458,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", [assessmentId], droppedGrammar: dropped);
         new ProposalRepository(fixture.Database).SetAnchor(proposal.Id, TrialAnchorJson(fixture, proposal.Id));
 
-        var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, proposal.Id.Value);
+        var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, proposal.Id.Value, lease: null);
 
         // A ready Proposal can still be refused later for drift, which this fixture project cannot satisfy.
         if (refusal is null) Assert.DoesNotContain(outcome.Refusal?.Code, ReadinessRefusals);
@@ -482,7 +482,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             command.ExecuteNonQuery();
         }
 
-        var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, proposal.Id.Value);
+        var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, proposal.Id.Value, lease: null);
         var review = ProposalReview.Read(fixture.Database, fixture.Project, proposal.Id.Value).Value!;
         var standing = TrialStanding.Of(Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value));
 
@@ -537,7 +537,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
     {
         try
         {
-            var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, id.Value);
+            var outcome = ProposalCommands.BuildApplyProjection(fixture.Database, fixture.Project, id.Value, lease: null);
             return outcome.Refusal is null || !ReadinessRefusals.Contains(outcome.Refusal.Code);
         }
         catch (Exception)

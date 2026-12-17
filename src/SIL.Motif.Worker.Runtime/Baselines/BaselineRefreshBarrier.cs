@@ -1,4 +1,6 @@
 using System;
+using SIL.Motif.LiveHost.Baselines;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using SIL.LCModel;
@@ -14,6 +16,9 @@ public enum BaselineRefreshOutcome
 
     /// <summary>Something else holds the project. Retryable once it lets go.</summary>
     ProjectInUse,
+
+    /// <summary>The project file changed or was incomplete while copied. Retryable; damaged if it persists.</summary>
+    SourceChanged,
 
     /// <summary>The project was reachable and the capture itself failed.</summary>
     CaptureFailed,
@@ -43,10 +48,14 @@ public sealed record BaselineRefreshResult(BaselineRefreshOutcome Outcome, strin
 public sealed class BaselineRefreshBarrier
 {
     private readonly Func<ProjectLocator, LcmCache> _open;
+    private readonly Action<LcmCache>? _release;
 
     /// <summary>Creates a barrier over the project-open seam that decides whether a refresh may run.</summary>
-    public BaselineRefreshBarrier(Func<ProjectLocator, LcmCache> open) =>
+    public BaselineRefreshBarrier(Func<ProjectLocator, LcmCache> open, Action<LcmCache>? release = null)
+    {
         _open = open ?? throw new ArgumentNullException(nameof(open));
+        _release = release;
+    }
 
     /// <summary>Runs one capture while holding the project, or declines because something else holds it.</summary>
     public async Task<BaselineRefreshResult> RefreshAsync(ProjectLocator project,
@@ -59,6 +68,12 @@ public sealed class BaselineRefreshBarrier
         try
         {
             cache = _open(project);
+        }
+        catch (SavedProjectChangedException exception)
+        {
+            return new BaselineRefreshResult(BaselineRefreshOutcome.SourceChanged,
+                "The project file changed or was incomplete while it was copied, so its Baseline cannot be " +
+                "refreshed now. It will be tried again. " + exception.Message);
         }
         catch (LcmFileLockedException)
         {
@@ -85,6 +100,7 @@ public sealed class BaselineRefreshBarrier
         finally
         {
             cache?.Dispose();
+            if (cache is not null) _release?.Invoke(cache);
         }
     }
 }

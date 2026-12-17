@@ -26,7 +26,7 @@ public sealed class HeadlessLcmUiScopeTests(PristineProjectFixture pristine)
         Directory.CreateDirectory(backup);
         try
         {
-            Assert.Throws<IOException>(() => new FwDataProjectLoader().Save(cache));
+            Assert.Throws<IOException>(() => new FwDataProjectLoader().SavePrivate(cache));
             SpinWait.SpinUntil(() => scope.Notices.Count > 0, Wait.Scaled(TimeSpan.FromMinutes(1)));
         }
         finally { Directory.Delete(backup); }

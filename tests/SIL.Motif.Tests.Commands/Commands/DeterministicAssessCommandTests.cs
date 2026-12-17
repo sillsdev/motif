@@ -371,7 +371,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
         NonUndoableUnitOfWorkHelper.Do(seeded.Cache.ActionHandlerAccessor,
             () => seeded.Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().Save(seeded.Cache);
+        new FwDataProjectLoader().SavePrivate(seeded.Cache);
         File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
         AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
             new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
@@ -395,7 +395,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var id = first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
         NonUndoableUnitOfWorkHelper.Do(seeded.Cache.ActionHandlerAccessor,
             () => seeded.Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().Save(seeded.Cache);
+        new FwDataProjectLoader().SavePrivate(seeded.Cache);
         File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
 
         var second = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits, reuseBefore: true);
@@ -602,7 +602,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
                 .Single(item => item.Form.VernacularDefaultWritingSystem.Text == word);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.LangProject.DefaultUserAgent.SetEvaluation(wordform.HumanApprovedAnalyses.Single(), Opinions.noopinion));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         var second = AssessWords(seeded, parser, root, limits, word, "ba");
@@ -792,7 +792,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         {
             NonUndoableUnitOfWorkHelper.Do(seeded.Cache.ActionHandlerAccessor,
                 () => seeded.Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-            new FwDataProjectLoader().Save(seeded.Cache);
+            new FwDataProjectLoader().SavePrivate(seeded.Cache);
             File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
         }
 
@@ -1561,7 +1561,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
                 cache.LangProject.DefaultUserAgent.SetEvaluation(disapproved, Opinions.disapproves);
             });
             disapprovedMorphology = Assert.Single(ApprovedMorphologyReader.ReadDisapproved(cache)[SeededProject.AnalysedWordForm]);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var morphology = new ParseWordEvidence(SIL.Motif.Host.Parser.ParseMorphEvidence.Schema, 0,
             SeededProject.AnalysedWordForm, 5, incomplete, false, false,
@@ -1624,7 +1624,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
                 bundle.MorphRA = approved.MorphBundlesOS[0].MorphRA;
                 bundle.MsaRA = approved.MorphBundlesOS[0].MsaRA;
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             approvedExpectations = ApprovedMorphologyReader.Read(cache)[SeededProject.AnalysedWordForm];
             Assert.Single(ApprovedMorphologyReader.ReadCandidates(cache)[SeededProject.AnalysedWordForm]);
         }
@@ -1684,7 +1684,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
                 bundle.MsaRA = approved.MorphBundlesOS[0].MsaRA;
                 cache.LangProject.DefaultUserAgent.SetEvaluation(disapproved, Opinions.disapproves);
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             approvedExpectations = ApprovedMorphologyReader.Read(cache)[SeededProject.AnalysedWordForm];
         }
 
@@ -1750,7 +1750,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
                 bundle.MsaRA = source.MorphBundlesOS[0].MsaRA;
                 expectedAnalysisId = CanonicalId.FromGuid(candidate.Guid).Value;
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         var morphology = new ParseWordEvidence(
@@ -1813,7 +1813,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var cache = seeded.Cache;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
             () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value!.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
 
         var second = AssessCommand.Run(
@@ -1842,7 +1842,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var cache = seeded.Cache;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
             () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value!.Baseline.SourceLastWriteUtc.AddMinutes(-5).UtcDateTime);
 
         var second = AssessCommand.Run(
@@ -2453,7 +2453,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
     {
         var cache = _pristine.NewScratch();
         var text = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new SeededScratch(cache, text);
     }
 

@@ -24,7 +24,8 @@ public static class RichGrammarFixture
     public static RichGrammar Add(string path)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(path);
+        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = loader.LoadCacheForWrite(path, cacheLease);
         var services = cache.ServiceLocator;
         var vern = cache.DefaultVernWs;
         var anal = cache.DefaultAnalWs;
@@ -130,7 +131,8 @@ public static class RichGrammarFixture
     public static (Guid StemFeatures, Guid DerivationToFeatures) AddFeatureStructures(string path, RichGrammar rich)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(path);
+        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = loader.LoadCacheForWrite(path, cacheLease);
         var services = cache.ServiceLocator;
         var result = default((Guid, Guid));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

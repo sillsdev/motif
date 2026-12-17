@@ -115,7 +115,7 @@ public sealed class RetirementComposeStepTests(PristineProjectFixture pristine)
                 forms[index].Form.set_String(cache.DefaultVernWs, "step-retirement-duplicate");
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var entryId = CanonicalId.FromGuid(entry.Guid).Value;
         var identities = forms.Select(form => new AllomorphIdentity(CanonicalId.FromGuid(form.Guid).Value, entryId,
             form.ClassName, "alternate", "prefix", SIL.Motif.Runner.Retirement.AllomorphRetirementSemanticDigest.Compute(cache, form),

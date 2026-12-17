@@ -145,7 +145,7 @@ public sealed class DigitAndHyphenRealParserTests(PristineProjectFixture pristin
             cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(pos);
             pos.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Numeral", cache.DefaultAnalWs));
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return cache.ProjectId.Path;
     }
 

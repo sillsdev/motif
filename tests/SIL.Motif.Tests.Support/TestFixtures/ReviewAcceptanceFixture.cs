@@ -73,7 +73,7 @@ public sealed class ReviewAcceptanceFixture : IDisposable
                     cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
                 }
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Project = NewLangProjFixture.FwDataPath(Root);
         var outcome = ProjectStoreCommand.Run<string>(Project, MotifProductVersion.CurrentText, (database, locator) =>

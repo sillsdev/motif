@@ -85,7 +85,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var ids = new List<string>();
         foreach (var (path, _) in new[] { Prepare(), Prepare() })
         {
-            using var cache = new FwDataProjectLoader().LoadScratchCache(path);
+            using var cache = new FwDataProjectLoader().LoadPrivateCache(path);
             var vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
             var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
             var stem = new { form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
@@ -128,7 +128,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         var (path, _) = Prepare();
         string vernacular, ws;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
         {
             vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
@@ -139,14 +139,14 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var composed = Compose(path, "first", "compose-author-lexical-entry", stem);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var proposal = LoadProposal(path, "first");
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
         {
-            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "first"))
+            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), "first"))
             {
                 var dry = ProposalDryRunner.Run(scratch, proposal);
                 ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
             }
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic")).Succeeded);
 
@@ -164,7 +164,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var (scratch, _) = Prepare();
         var (live, _) = Prepare();
         string vernacular, ws;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(live))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(live))
         {
             vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
@@ -178,11 +178,11 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(live, Version, "other", "Synthetic")).Succeeded);
         Assert.True(Compose(live, "other", "compose-author-lexical-entry", Entry("zzzz")).Succeeded);
         var other = LoadProposal(live, "other");
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(live))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(live))
         {
-            using (var dryScratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(live), "other"))
+            using (var dryScratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(live), "other"))
                 ProposalApplier.Apply(cache, other, ProposalDryRunner.Run(dryScratch, other).Anchor, "tester");
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Assert.True(ProposalCommands.New(new(live, Version, "mine", "Synthetic")).Succeeded);
         Assert.True(Compose(live, "mine", "compose-author-lexical-entry", Entry("kaun")).Succeeded);
@@ -198,7 +198,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         var (path, _) = Prepare();
         string vernacular, ws;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
         {
             vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
@@ -227,7 +227,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     {
         var (path, _) = Prepare();
         string vernacular, ws;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
         {
             vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
@@ -239,7 +239,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         Assert.True(Compose(path, "entry", "compose-author-lexical-entry", stem).Succeeded);
         ApplyDraft(path, "entry");
         string wordform, form, msa;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
         {
             wordform = CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances().Single().Guid).Value;
             var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
@@ -257,11 +257,11 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         ApplyDraft(path, "add");
 
         // The analysis is deleted from the project; the applied Proposal that created it still names its id.
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(created.ToGuid()).Delete());
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic")).Succeeded);
@@ -412,15 +412,15 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         Assert.True(Compose(path, "held", TextVerb, intent).Succeeded);
         var proposal = LoadProposal(path, "held");
         var id = proposal.Operations.Single(operation => operation.Kind == LangProjectTextsOperationKinds.Create).EntityId!.Value;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
         {
-            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), "held"))
+            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), "held"))
             {
                 var dry = ProposalDryRunner.Run(scratch, proposal);
                 ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
             }
             edit(cache, (IText)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(id.ToGuid()));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         Assert.True(ProposalCommands.New(new(path, Version, "later", "Synthetic later")).Succeeded);
@@ -453,10 +453,10 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     private static void ApplyDraft(string path, string name)
     {
         var proposal = LoadProposal(path, name);
-        using var cache = new FwDataProjectLoader().LoadScratchCache(path);
-        using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCache(path), name))
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(path);
+        using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), name))
             ProposalApplier.Apply(cache, proposal, ProposalDryRunner.Run(scratch, proposal).Anchor, "tester");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);
         var record = repository.GetDraft(name);
@@ -470,7 +470,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("sita", cache.DefaultVernWs)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return (cache.ProjectId.Path, cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id);
     }
 

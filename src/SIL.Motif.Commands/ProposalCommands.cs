@@ -806,7 +806,7 @@ public static partial class ProposalCommands
                 var draft = DraftOf(id, manifest, envelope);
                 using var lease = record.IsPendingChanges ? ProjectApplyLease.TryAcquire(database.Project.FullFwDataPath) : null;
                 if (record.IsPendingChanges && lease is null)
-                    return CommandOutcome<ReopenedResponse>.Refused(ProjectApplyLease.Busy(request.FwDataPath));
+                    return CommandOutcome<ReopenedResponse>.Refused(ProjectLeaseRefusal.Busy(request.FwDataPath));
                 repository.ReopenAsDraft(canonicalId, request.DraftName, SerializeDraft(draft));
 
                 return CommandOutcome<ReopenedResponse>.Success(new ReopenedResponse(
@@ -1688,12 +1688,14 @@ public static partial class ProposalCommands
         ArgumentNullException.ThrowIfNull(request);
         if (ApplyAttributionCheck.Refusal(request.Attribution, request.Force) is { } refusal)
             return CommandOutcome<ApplyProjection>.Refused(refusal);
-        if (!File.Exists(request.FwDataPath)) return ApplyWithinLease(request);
+        // A missing project stops here, so no Apply runs without its lease.
+        if (ProjectStoreCommand.LocateProject(request.FwDataPath) is { Succeeded: false } missing)
+            return CommandOutcome<ApplyProjection>.Refused(missing.Refusal!);
         CommandOutcome<ApplyProjection> outcome;
         using (var lease = ProjectApplyLease.TryAcquire(request.FwDataPath))
         {
-            if (lease is null) return CommandOutcome<ApplyProjection>.Refused(ProjectApplyLease.Busy(request.FwDataPath));
-            outcome = ApplyWithinLease(request);
+            if (lease is null) return CommandOutcome<ApplyProjection>.Refused(ProjectLeaseRefusal.Busy(request.FwDataPath));
+            outcome = ApplyWithinLease(request, lease);
         }
         if (outcome.Succeeded && request.NoBackground)
             outcome = CommandOutcome<ApplyProjection>.Success(
@@ -1726,9 +1728,9 @@ public static partial class ProposalCommands
             "`motif baseline capture --project \"" + fwDataPath + "\"`." };
     }
 
-    internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request) =>
+    internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request, ProjectApplyLease? lease) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
-            BuildApplyProjection(database, project, request.ProposalId, request.Force, request.Attribution,
+            BuildApplyProjection(database, project, request.ProposalId, lease, request.Force, request.Attribution,
                 request.NoBackground));
 
     /// <summary>Lets a test give the calling flow its own loader to control the save; other flows are unaffected.</summary>
@@ -1916,7 +1918,7 @@ public static partial class ProposalCommands
     {
         using var lease = ProjectApplyLease.TryAcquire(fwDataPath);
         if (lease is null)
-            return CommandOutcome<UnrecordedAppliesResult>.Refused(ProjectApplyLease.Busy(fwDataPath));
+            return CommandOutcome<UnrecordedAppliesResult>.Refused(ProjectLeaseRefusal.Busy(fwDataPath));
         return ProjectStoreCommand.Run(fwDataPath, productVersion, (database, project) =>
         {
             var repository = CommandRepository(database, project);
@@ -2206,7 +2208,7 @@ public static partial class ProposalCommands
         string? applyDigest = null;
         try
         {
-            using var applied = new FwDataProjectLoader().LoadScratchCache(savedFwDataPath);
+            using var applied = new FwDataProjectLoader().LoadLiveReadCache(savedFwDataPath);
             applyDigest = BaselineSemanticDigest.Compute(applied);
             if (invocation is null || string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
                 return new GrammarParityReport(null, applyDigest, false, "the Trial's after-evidence names no grammar file");
@@ -2262,7 +2264,7 @@ public static partial class ProposalCommands
             : [];
 
     internal static CommandOutcome<ApplyProjection> BuildApplyProjection(
-        MotifDatabase database, ProjectLocator project, string proposalId, bool force = false,
+        MotifDatabase database, ProjectLocator project, string proposalId, ProjectApplyLease? lease, bool force = false,
         ApplyAttribution? attribution = null, bool noBackground = false)
     {
         LcmCache? cache = null;
@@ -2369,7 +2371,7 @@ public static partial class ProposalCommands
             var recordedSource = ProgressRepository.ReadSourceIdentity(database);
             var originalIdentity = ProgressSourceIdentity.Parse(recordedSource);
             var loadedSidecars = ProgressSourceIdentity.CaptureSidecars(project.FullFwDataPath);
-            cache = loader.LoadCache(project.FullFwDataPath);
+            cache = lease is null ? loader.LoadCache(project.FullFwDataPath) : loader.LoadCacheForWrite(project.FullFwDataPath, lease);
             try
             {
                 FwDataProjectLoader.RequireProjectPath(cache, project.FullFwDataPath);

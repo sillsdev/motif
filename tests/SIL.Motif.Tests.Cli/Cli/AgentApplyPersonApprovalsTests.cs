@@ -30,7 +30,8 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
 
     public AgentApplyPersonApprovalsTests(PristineProjectFixture pristine) : base(pristine)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(_fwDataPath, cacheLease);
         _text = SeededProject.SeedText(cache, _seed);
         new FwDataProjectLoader().Save(cache);
         WriteGateConfiguration();
@@ -270,7 +271,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
     {
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
-        return ProposalCommands.BuildApplyProjection(database, project, proposalId);
+        return ProposalCommands.BuildApplyProjection(database, project, proposalId, lease: null);
     }
 
     // The operations alone decide these, so only the rules that read no project can answer.

@@ -37,7 +37,7 @@ public sealed class RealParserMergeDisjunctiveTests(PristineProjectFixture prist
         var (formVa, entryVa) = Suffix(cache, "va", slot, verb, "/ t _");
         var (formPpa, entryPpa) = Suffix(cache, "ppa", slot, verb, "/ a t _");
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         var before = new List<BaselineParsedWord>();
@@ -54,7 +54,7 @@ public sealed class RealParserMergeDisjunctiveTests(PristineProjectFixture prist
         Assert.Contains("1 stem(s)", warning.After["warning"], StringComparison.Ordinal);
 
         ApplyOps(cache, MergeLexicalEntriesComposer.Build(cache, new MergeLexicalEntriesIntent(entryPpa, entryVa)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var after = (await Readings(tracer, path, "katva")).Count + (await Readings(tracer, path, "katppa")).Count;
         Assert.True(after < 2, $"expected a lost reading, got {after}");
         Assert.NotEqual(formVa, formPpa);

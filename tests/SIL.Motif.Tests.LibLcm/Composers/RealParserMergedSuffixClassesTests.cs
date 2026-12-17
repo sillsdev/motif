@@ -40,7 +40,7 @@ public sealed class RealParserMergedSuffixClassesTests(PristineProjectFixture pr
         var (forB, entryB) = Suffix(cache, "ra", slot, verb, [classB]);
         var (forC, entryC) = Suffix(cache, "ra", slot, verb, [classC]);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         Assert.Equal([[kat.Form, forA]], await Readings(tracer, path, "katra"));
@@ -49,7 +49,7 @@ public sealed class RealParserMergedSuffixClassesTests(PristineProjectFixture pr
         ApplyOps(cache, [
             .. MergeLexicalEntriesComposer.Build(cache, new MergeLexicalEntriesIntent(entryB, entryA)),
             .. MergeLexicalEntriesComposer.Build(cache, new MergeLexicalEntriesIntent(entryC, entryA))]);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal([[kat.Form, forA]], await Readings(tracer, path, "katra"));
         Assert.Equal([[mot.Form, forB]], await Readings(tracer, path, "motra"));

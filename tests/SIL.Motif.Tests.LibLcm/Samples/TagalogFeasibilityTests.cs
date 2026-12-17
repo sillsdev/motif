@@ -140,7 +140,7 @@ public sealed class TagalogFeasibilityTests
                     authored = author(cache, phonemes);
                 });
 
-                new FwDataProjectLoader().Save(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
                 projectPath = cache.ProjectId.Path;
             }
 
@@ -185,7 +185,7 @@ public sealed class TagalogFeasibilityTests
                     authored = TagalogAffixPanelFixture.Author(cache);
                 });
 
-                new FwDataProjectLoader().Save(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
                 projectPath = cache.ProjectId.Path;
             }
 

@@ -125,7 +125,7 @@ public sealed class MergeKeptApartReportTests(PristineProjectFixture pristine)
             var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
             prefixEntry = AddAffix(cache, "an", category, MoMorphTypeTags.kguidMorphPrefix).Entry;
             suffixEntry = AddAffix(cache, "an", category, MoMorphTypeTags.kguidMorphSuffix).Entry;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         Assert.True(ProposalCommands.New(new(path, Version, "merges", "Merge across morph types")).Succeeded);

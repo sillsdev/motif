@@ -341,7 +341,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString(word, scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
         var root = RootFor(path);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var pending = PendingChanges.Put(new PutPendingChangeRequest(path, ProductVersion,

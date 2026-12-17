@@ -63,7 +63,7 @@ public sealed class PanGlossAssessor : IAssessor
         Func<string, string> sourceDigest,
         Func<string, IReadOnlyList<string>, LowercasePass>? lowercasePass = null)
     {
-        _lowercasePass = lowercasePass ?? ((source, words) => LowercasePass.ForProjectIfNeeded(source, words));
+        _lowercasePass = lowercasePass ?? ((source, words) => LowercasePass.ForOwnCopyIfNeeded(source, words));
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
         _sourceDigest = sourceDigest ?? throw new ArgumentNullException(nameof(sourceDigest));

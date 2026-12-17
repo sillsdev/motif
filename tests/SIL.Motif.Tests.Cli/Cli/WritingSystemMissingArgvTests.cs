@@ -164,7 +164,7 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                     .Create(TsStringUtils.MakeString(word, cache.DefaultVernWs)).Guid);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             scratchPath = cache.ProjectId.Path;
         }
         var unique = Path.Combine(Path.GetDirectoryName(scratchPath)!, "Wsfail" + Guid.NewGuid().ToString("N") + ".fwdata");

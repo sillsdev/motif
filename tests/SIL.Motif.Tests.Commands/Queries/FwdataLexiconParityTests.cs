@@ -158,7 +158,7 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
             cache.ServiceLocator.WritingSystems.CurrentAnalysisWritingSystems.Remove(cache.ServiceLocator.WritingSystems.CurrentAnalysisWritingSystems.First(item => item.Id == "en"));
             cache.ServiceLocator.WritingSystems.AnalysisWritingSystems.Remove(cache.ServiceLocator.WritingSystems.AnalysisWritingSystems.First(item => item.Id == "en"));
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return cache.ProjectId.Path;
     }
 

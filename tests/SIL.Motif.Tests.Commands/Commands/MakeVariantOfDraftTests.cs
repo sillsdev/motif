@@ -31,7 +31,7 @@ public sealed class MakeVariantOfDraftTests(PristineProjectFixture pristine)
         var vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var typeId = SeedVariantType(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "both-new";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Make a variant")).Succeeded);
         var main = Author(path, draft, "mainform", vernacular, analysis);
@@ -64,7 +64,7 @@ public sealed class MakeVariantOfDraftTests(PristineProjectFixture pristine)
         var vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var typeId = SeedVariantType(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "cycle", "Cycle")).Succeeded);
         var main = Author(path, "cycle", "a", vernacular, analysis);
         var variant = Author(path, "cycle", "b", vernacular, analysis);

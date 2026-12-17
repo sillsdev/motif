@@ -52,10 +52,14 @@ public static class ProjectWordFormingCommand
             return Refused("project.not-found", FailureReason.NotFound,
                 $"Project file not found: '{Path.GetFileName(path)}'.", ("fwDataPath", path));
 
+        var (lease, leaseRefusal) = ProjectLeaseRefusal.Acquire(path);
+        if (lease is null) return CommandOutcome<ProjectWordFormingResponse>.Refused(leaseRefusal!);
+        using var _ = lease;
+
         LcmCache cache;
         try
         {
-            cache = loader.LoadCache(path);
+            cache = loader.LoadCacheForWrite(path, lease);
         }
         catch (ProjectStartupBusyException failure)
         {

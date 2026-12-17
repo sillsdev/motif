@@ -31,7 +31,7 @@ public sealed class RealParserStemAnalysisSplitTests(PristineProjectFixture pris
         using var cache = pristine.NewScratch();
         var setup = Prepare(cache);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -43,7 +43,7 @@ public sealed class RealParserStemAnalysisSplitTests(PristineProjectFixture pris
         ApplyOps(cache, AddMorphoSyntaxAnalysisComposer.Build(cache, new(setup.StemEntry,
             new LexicalEntryMsa(LexicalEntryMsaKind.Stem, setup.Verb, ExceptionFeatures: [setup.Rhotacism]),
             Gloss: "hagad (rhotacised)", AnalysisWritingSystem: Anal(cache))));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["hagad+un"], await Readings(tracer, path, "hagdun", setup.Names));
         Assert.Equal(["hagad+un"], await Readings(tracer, path, "hagarun", setup.Names));
@@ -59,7 +59,7 @@ public sealed class RealParserStemAnalysisSplitTests(PristineProjectFixture pris
         {
             setup = Prepare(cache);
             path = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);

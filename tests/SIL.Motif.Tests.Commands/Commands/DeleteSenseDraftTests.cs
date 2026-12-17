@@ -68,7 +68,7 @@ public sealed class DeleteSenseDraftTests(PristineProjectFixture pristine)
                 senses.Add(sense.Guid);
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "clean-tuig";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Clean tuig")).Succeeded);
 

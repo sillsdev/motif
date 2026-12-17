@@ -57,7 +57,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var loader = new FwDataProjectLoader();
         Guid categoryGuid;
         Guid slotGuid;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             IPartOfSpeech category = null!;
@@ -110,7 +111,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         Assert.True(warnings.Succeeded, warnings.Refusal?.Message);
         Assert.Contains(warnings.Value!.Findings, item => item.Code == GrammarFindingCodes.RequiredSlotEmpty);
 
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             var category = (IPartOfSpeech)services.GetInstance<ICmObjectRepository>().GetObject(categoryGuid);
@@ -141,7 +143,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid negatedGuid;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             var msa = (IMoStemMsa)services.GetInstance<ILexEntryRepository>()
@@ -187,7 +190,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -224,7 +228,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -264,7 +269,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid msaGuid;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             IMoDerivAffMsa msa = null!;
@@ -309,7 +315,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid emptyId = default, noMsaId = default, noMorphId = default, wholeId = default;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             var seed = _pristine.Seed;
@@ -365,7 +372,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var phonemes = AddPhonemes(cache, "a", "b", "c", "d");
             var services = cache.ServiceLocator;
@@ -424,7 +432,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid templateGuid;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             IMoInflAffixTemplate template = null!;
@@ -458,7 +467,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid ngId;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var phones = AddPhonemes(cache, "c", "ng", "a", "á", "/", "x");
             ngId = phones["ng"].Guid;
@@ -507,7 +517,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid nyId;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var phones = AddPhonemes(cache, true, ["a", "ny"]);
             nyId = phones["ny"].Guid;
@@ -538,7 +549,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid ngGuid;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var ng = AddPhonemes(cache, "n", "g", "ng", "s", "sh", "a");
             ngGuid = ng["ng"].Guid;
@@ -561,7 +573,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid archiphoneme;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var phonemes = AddPhonemes(cache, "N", "m", "k", "z");
             archiphoneme = phonemes["N"].Guid;
@@ -596,7 +609,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid unreadableForm;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             AddPhonemes(cache, "t", "a");
             var services = cache.ServiceLocator;
@@ -626,7 +640,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         var repeating = Guid.Empty;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             AddPhonemes(cache, "b", "a", "t", "u", "n", "g");
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -652,7 +667,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             AddPhonemes(cache, "t", "a");
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -670,7 +686,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -725,7 +742,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -774,7 +792,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             AddPhonemes(cache, "t");
             AddPhonemes(cache, "a", "aa", "\u25CCn", "g", "\u25CCng");
@@ -803,7 +822,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid wholeWord = default;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             AddPhonemes(cache, true, ["t", "a"]);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -836,7 +856,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid lone = default;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -884,7 +905,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var loader = new FwDataProjectLoader();
         Guid orphan = default;
         Guid referenced = default;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             AddPhonemes(cache, "t", "a");
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -945,7 +967,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -1029,7 +1052,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid ruleGuid = default, nameGuid = default;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -1192,7 +1216,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var loader = new FwDataProjectLoader();
         string guid;
         string msaId;
-        using (var cache = loader.LoadCache(fwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
         {
             var services = cache.ServiceLocator;
             var msa = (IMoStemMsa)services.GetInstance<ILexEntryRepository>()
@@ -1836,7 +1861,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var path = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         CanonicalId entryId, solidId, hyphenId;
-        using (var cache = loader.LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = loader.LoadCacheForWrite(path, cacheLease))
         {
             var phones = AddPhonemes(cache, "p", "u", "l", "-");
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -1946,7 +1972,8 @@ public sealed class GrammarCheckQueryTests : IDisposable
     private static void AddLexicalEntryToLiveProject(string fwDataPath)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
             () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
         loader.Save(cache);

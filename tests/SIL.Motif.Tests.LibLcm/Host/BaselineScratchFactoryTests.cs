@@ -154,7 +154,7 @@ public sealed class BaselineScratchFactoryTests : IDisposable
         using (var scratch = new BaselineScratchFactory().OpenSingleUse(_publishedFwDataPath))
         {
             ProposalDryRunner.Run(scratch, BuildSetGlossProposal("saved by a misbehaving caller"));
-            new FwDataProjectLoader().Save(scratch.PeekCache());
+            new FwDataProjectLoader().SavePrivate(scratch.PeekCache());
         }
 
         Assert.Equal(before, ManifestOf(_publishedRoot));

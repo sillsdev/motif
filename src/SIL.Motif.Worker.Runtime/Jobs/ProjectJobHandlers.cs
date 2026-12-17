@@ -96,7 +96,7 @@ public static class ProjectJobHandlers
         if (!foreground) _ = SIL.Motif.Worker.Sources.SourceIndexRefresh.Reconcile(database);
         var publish = new BaselineRefresh(baselines, options.Root);
         var refresh = new BaselineRefreshJobHandler(
-            new BaselineRefreshBarrier(publish.LoadProject),
+            new BaselineRefreshBarrier(publish.LoadProject, publish.Release),
             (cache, token) => publish.RefreshAsync(cache, project, token));
         var proposals = new ProposalRepository(database);
         string? openedPath = null;

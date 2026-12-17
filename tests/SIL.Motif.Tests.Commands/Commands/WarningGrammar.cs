@@ -28,7 +28,8 @@ internal sealed record WarningGrammar(
     {
         var fwDataPath = pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease);
         var services = cache.ServiceLocator;
         var phonology = cache.LangProject.PhonologicalDataOA;
         var vern = cache.DefaultVernWs;

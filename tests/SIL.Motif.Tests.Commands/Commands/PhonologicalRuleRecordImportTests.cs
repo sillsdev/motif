@@ -164,7 +164,7 @@ public sealed class PhonologicalRuleRecordImportTests(PristineProjectFixture pri
     {
         using var cache = pristine.NewScratch();
         Build(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         ruleId = cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhRegularRule>().Single().Guid;
         swapId = cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhMetathesisRule>().Single().Guid;
         return cache.ProjectId.Path;

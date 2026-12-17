@@ -15,7 +15,7 @@ public sealed partial class DeletionSafetyTests
     {
         using var cache = NewLangProjFixture.CreateCache(root);
         SeededProject.Seed(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var pictures = Path.Combine(Path.GetDirectoryName(NewLangProjFixture.FwDataPath(root))!, "Pictures");
         Directory.CreateDirectory(pictures);
         File.WriteAllBytes(Path.Combine(pictures, "Photo.jpg"), [1, 2, 3]);

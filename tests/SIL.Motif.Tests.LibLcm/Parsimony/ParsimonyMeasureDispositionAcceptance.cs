@@ -238,7 +238,8 @@ internal static class ParsimonyMeasureDispositionAcceptance
     private static void EnsureNotebookRecordType(string projectPath)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(projectPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(projectPath)!;
+        using var cache = loader.LoadCacheForWrite(projectPath, cacheLease);
         var notebook = cache.LangProject.ResearchNotebookOA;
         if (notebook.RecTypesOA?.PossibilitiesOS.Any(item => item.Name.AvailableWritingSystemIds.Any(ws =>
                 item.Name.get_String(ws).Text == JudgmentRecordTypeName)) == true) return;

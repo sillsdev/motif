@@ -53,7 +53,7 @@ public sealed class HandAnalysisHostTests : IDisposable
             bundle.SenseRA = entry.SensesOS[0];
             bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         await LcmRecordBridge.ImportAsync(cache, NewLangProjFixture.FwDataPath(root), Database);
         return seed.FirstEntryId;
     }

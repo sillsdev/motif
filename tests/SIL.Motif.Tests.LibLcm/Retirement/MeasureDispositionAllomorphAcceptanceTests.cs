@@ -15,7 +15,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         {
             _ = BuildOwnerFixture(cache, pristine.Seed);
             projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,

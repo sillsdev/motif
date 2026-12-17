@@ -124,7 +124,8 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
     public void InitializingAProjectThatHasOnlyTheJudgmentFieldsAddsTheIssueSchema()
     {
         var project = CreateProject(seed: true);
-        using (var cache = new FwDataProjectLoader().LoadCache(project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease))
         {
             HumanJudgmentFieldDefinition.CreateDefinition(cache);
             new FwDataProjectLoader().Save(cache);
@@ -668,7 +669,8 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         string project, string ownerClass, string name, CellarPropertyType type,
         int writingSystemSelector = WritingSystemServices.kwsAnal)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease);
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             metadata.AddCustomField(ownerClass, name, type, 0, "field label",
@@ -678,7 +680,8 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
 
     private static void RenameReservedField(string project)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease);
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         var field = Assert.Single(ReservedFields(cache));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -688,7 +691,8 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
 
     private static void ChangeFirstAnalysisWritingSystem(string project)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease);
         var systems = cache.ServiceLocator.WritingSystems;
         cache.ServiceLocator.WritingSystemManager.GetOrSet("de", out var changed);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -719,6 +723,13 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
             if (failFirst || _loads++ > 0)
                 throw SIL.Motif.Projection.ProjectWritingSystemsUnavailableException.MissingStore(fwDataFilePath);
             return base.LoadCache(fwDataFilePath, templatesFolder);
+        }
+
+        internal override LcmCache LoadCacheForWrite(string fwDataFilePath, ProjectApplyLease lease, string? templatesFolder = null)
+        {
+            if (failFirst || _loads++ > 0)
+                throw SIL.Motif.Projection.ProjectWritingSystemsUnavailableException.MissingStore(fwDataFilePath);
+            return base.LoadCacheForWrite(fwDataFilePath, lease, templatesFolder);
         }
 
         public override void Save(LcmCache cache)
@@ -783,6 +794,12 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
             LoadCount++;
             return base.LoadCache(fwDataFilePath, templatesFolder);
         }
+
+        internal override LcmCache LoadCacheForWrite(string fwDataFilePath, ProjectApplyLease lease, string? templatesFolder = null)
+        {
+            LoadCount++;
+            return base.LoadCacheForWrite(fwDataFilePath, lease, templatesFolder);
+        }
     }
 
     private sealed class ClosedUnitSaveLoader : FwDataProjectLoader
@@ -821,9 +838,9 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
 
     private sealed class NoAnalysisWritingSystemLoader : FwDataProjectLoader
     {
-        public override LcmCache LoadCache(string fwDataFilePath, string? templatesFolder = null)
+        internal override LcmCache LoadCacheForWrite(string fwDataFilePath, ProjectApplyLease lease, string? templatesFolder = null)
         {
-            var cache = base.LoadCache(fwDataFilePath, templatesFolder);
+            var cache = base.LoadCacheForWrite(fwDataFilePath, lease, templatesFolder);
             var systems = cache.ServiceLocator.WritingSystems;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {

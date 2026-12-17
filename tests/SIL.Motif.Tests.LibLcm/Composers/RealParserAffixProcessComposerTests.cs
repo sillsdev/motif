@@ -31,7 +31,7 @@ public sealed class RealParserAffixProcessComposerTests(PristineProjectFixture p
         RealParserProject.PrepareForParsing(cache, Letters);
         var panel = Author(cache);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -74,7 +74,7 @@ public sealed class RealParserAffixProcessComposerTests(PristineProjectFixture p
                 [new(Copy: "t"), new(Copy: "a"), new(Copy: "t"), new(Copy: "a"), new(Copy: "rest")])] = "SEG",
         };
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         var panel = new Panel(names);
@@ -105,7 +105,7 @@ public sealed class RealParserAffixProcessComposerTests(PristineProjectFixture p
             [new("c", Phoneme: phonemes["t"]), new("rest", Remaining: true)],
             [new(Insert: [phonemes["p"], phonemes["a"], phonemes["n"]]), new(Copy: "rest")])] = "paN";
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         var panel = new Panel(names);

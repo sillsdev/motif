@@ -34,7 +34,7 @@ public sealed class ComposeUnderlyingFormsTests(PristineProjectFixture pristine)
         var intent = new Dictionary<string, object> { ["target"] = citation ? entryId : formId,
             ["writingSystem"] = ws, ["expectedForm"] = citation ? "" : "pata", ["newForm"] = citation ? "páta" : "pātaʔ" };
         if (!citation) intent["entry"] = entryId;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, "0.1.0", "underlying", "Restore underlying form")).Succeeded);

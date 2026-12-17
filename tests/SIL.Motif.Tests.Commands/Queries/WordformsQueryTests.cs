@@ -50,7 +50,8 @@ public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisp
     private static Guid MarkSpellings(string path)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(path);
+        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = loader.LoadCacheForWrite(path, cacheLease);
         Guid baha = default;
         SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {

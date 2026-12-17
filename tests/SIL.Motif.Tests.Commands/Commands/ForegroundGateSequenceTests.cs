@@ -215,7 +215,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString(word, scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path, NoBackground: true), RootFor(path)).Succeeded);
         var put = PendingChanges.Put(new PutPendingChangeRequest(path, Version,
             PendingChanges.Load(new PendingChangesRequest(path, Version)).Value!.Revision,

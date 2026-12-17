@@ -17,7 +17,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests
             var fixture = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: true);
             projectPath = cache.ProjectId.Path;
             words = fixture.Words;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
@@ -35,7 +35,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests
         {
             _ = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: false);
             projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
@@ -57,7 +57,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests
             targetAllomorph = fixture.TargetAllomorph;
             words = fixture.Words;
             projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
@@ -78,7 +78,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests
             var fixture = MakeBroadEnvironment(cache, includeWrongContextNegative: true);
             targetAllomorph = fixture.WideClass;
             projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,

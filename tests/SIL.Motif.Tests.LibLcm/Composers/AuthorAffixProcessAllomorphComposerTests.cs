@@ -83,7 +83,7 @@ public sealed class AuthorAffixProcessAllomorphComposerTests : IDisposable
             _cache.LangProject.LexDbOA.Entries.Count()));
         var after = SoundSystemSnapshots.Read(_cache);
         Assert.Contains(SoundSystemSnapshots.Compare(before, after), effect => effect.CanonicalId == Id(alternate));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(after, SoundSystemSnapshots.Read(reopened)));
     }

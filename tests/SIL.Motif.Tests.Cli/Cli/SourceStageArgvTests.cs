@@ -29,7 +29,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         string path;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);

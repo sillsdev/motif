@@ -26,7 +26,7 @@ public sealed class HandAnalysisCheckTests(PristineProjectFixture pristine)
                 .MorphoSyntaxAnalysisRA.Guid;
             input = HandAnalysisTestInput.Create(cache.LangProject.Guid) with
             { Pieces = [HandAnalysisTestInput.Linked(pristine.Seed, msa)] };
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var bytes = File.ReadAllBytes(path);
         var files = Directory.GetFiles(Path.GetDirectoryName(path)!, "*", SearchOption.AllDirectories)

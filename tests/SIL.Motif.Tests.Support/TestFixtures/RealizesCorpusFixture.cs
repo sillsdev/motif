@@ -63,7 +63,7 @@ public static class RealizesCorpusFixture
             Word("kaonon", lexeme, "on", disapproved: true);
             if (withUnwrittenBundle) Word("kaonxan", lexeme, null);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return cache.ProjectId.Path;
     }
 }

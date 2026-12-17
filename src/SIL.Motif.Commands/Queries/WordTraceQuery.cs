@@ -166,7 +166,7 @@ public static class WordTraceQuery
             var elapsedMs = (int)clock.ElapsedMilliseconds;
             var result = Shape(outcome, request, elapsedMs);
             // FieldWorks' lowercase second pass: its own wordform, parsed even when this one parsed (ADR 0019).
-            if (result.Succeeded && LowercasePass.ForProjectIfNeeded(baseline.FwDataPath, [tracedWord]).LowercaseOf(tracedWord) is { } lower)
+            if (result.Succeeded && LowercasePass.ForOwnCopyIfNeeded(baseline.FwDataPath, [tracedWord]).LowercaseOf(tracedWord) is { } lower)
             {
                 clock.Restart();
                 var lowerOutcome = Trace(lower);

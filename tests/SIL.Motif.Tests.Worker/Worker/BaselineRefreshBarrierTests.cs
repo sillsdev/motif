@@ -1,4 +1,5 @@
 using SIL.LCModel;
+using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Worker.Baselines;
 using Xunit;
@@ -32,6 +33,29 @@ public sealed class BaselineRefreshBarrierTests
         Assert.False(captured);
         // The message has to say what to do, because this is the one refusal an ordinary user will meet.
         Assert.Contains("Close it and run this again", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AProjectChangedDuringTheCopyIsRetriedLaterAndAnyOtherBadDataIsAFailure()
+    {
+        var captured = false;
+        var barrier = new BaselineRefreshBarrier(_ => throw new SavedProjectChangedException("ends before the closing element"));
+
+        var result = await barrier.RefreshAsync(Project, (_, _) =>
+        {
+            captured = true;
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+
+        Assert.Equal(BaselineRefreshOutcome.SourceChanged, result.Outcome);
+        Assert.False(captured);
+        Assert.Contains("tried again", result.Message, StringComparison.Ordinal);
+        Assert.Contains("ends before the closing element", result.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => new BaselineRefreshBarrier(_ => throw new InvalidDataException("x"))
+            .RefreshAsync(Project, (_, _) => Task.CompletedTask, CancellationToken.None).GetAwaiter().GetResult());
+        var last = SIL.Motif.Worker.WorkerRuntime.RefreshFailureReason("{\"detail\":\"cut off\",\"outcome\":\"source-changed\"}");
+        Assert.Contains("may be damaged", last, StringComparison.Ordinal);
+        Assert.DoesNotContain("may be damaged", SIL.Motif.Worker.WorkerRuntime.RefreshFailureReason("{\"detail\":\"busy\",\"outcome\":\"project-in-use\"}"));
     }
 
     [Fact]

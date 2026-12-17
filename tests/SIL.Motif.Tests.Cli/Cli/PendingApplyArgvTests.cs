@@ -64,7 +64,8 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     {
         var (path, wordformId) = ReleasedProjectWithWord("pending-approval");
         Guid analysisId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -564,7 +565,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
                     editCache.DefaultVernWs);
                 editParagraph.ParseIsCurrent = true;
             });
-            new FwDataProjectLoader().Save(editCache);
+            new FwDataProjectLoader().SavePrivate(editCache);
         }
         File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path).AddMinutes(1));
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);

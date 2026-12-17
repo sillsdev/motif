@@ -109,7 +109,7 @@ public sealed class CancellationArgvTests : IDisposable
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString(word, cache.DefaultVernWs)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
     }
 
     private static async Task AssertProcessStopped(int processId)

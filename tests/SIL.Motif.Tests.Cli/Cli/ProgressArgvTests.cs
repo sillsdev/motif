@@ -65,7 +65,7 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
         using (var cache = new FwDataProjectLoader().LoadScratchCache(path))
         {
             SeededProject.SeedText(cache, pristine.Seed);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);
         Assert.True(capture.Succeeded, capture.Refusal?.Message);

@@ -66,7 +66,7 @@ public sealed class PartOfSpeechFeaturesOperationTests(PristineProjectFixture pr
             control.InflectableFeatsRC.Add(held);
             seeded = new Seeded(pos.Guid, control.Guid, held.Guid, free.Guid, Feature(phonological, "zzphon").Guid);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return seeded!;
     }
 
@@ -96,7 +96,7 @@ public sealed class PartOfSpeechFeaturesOperationTests(PristineProjectFixture pr
             var proposal = Single(kind, seeded.Pos, add ? seeded.Free : seeded.Held);
             var dryRun = ScratchDryRun.Of(cache, proposal);
             Assert.False(ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "motif-tests").AlreadyApplied);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         using var reloaded = new FwDataProjectLoader().LoadCache(path);

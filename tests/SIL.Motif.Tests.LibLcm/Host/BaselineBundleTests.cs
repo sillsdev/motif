@@ -90,7 +90,7 @@ public sealed class BaselineBundleTests : IDisposable
         using (var archive = new ZipArchive(new MemoryStream(bytes.ToArray()), ZipArchiveMode.Read))
             archive.ExtractToDirectory(extractedRoot);
 
-        using var scratch = _loader.LoadScratchCache(Path.Combine(extractedRoot, NewLangProjFixture.ProjectName + ".fwdata"));
+        using var scratch = _loader.LoadPrivateCache(Path.Combine(extractedRoot, NewLangProjFixture.ProjectName + ".fwdata"));
         Assert.Equal(BaselineSemanticDigest.Compute(_cache), BaselineSemanticDigest.Compute(scratch));
         Assert.Equal(ModelIdentitySet(_cache), ModelIdentitySet(scratch));
         var expected = _cache.ServiceLocator.WritingSystems.AllWritingSystems.OrderBy(ws => ws.LanguageTag).ToArray();
@@ -153,7 +153,7 @@ public sealed class BaselineBundleTests : IDisposable
         using (var archive = new ZipArchive(new MemoryStream(archiveBytes), ZipArchiveMode.Read))
             archive.ExtractToDirectory(extractedRoot);
 
-        using var scratch = _loader.LoadScratchCache(Path.Combine(extractedRoot, NewLangProjFixture.ProjectName + ".fwdata"));
+        using var scratch = _loader.LoadPrivateCache(Path.Combine(extractedRoot, NewLangProjFixture.ProjectName + ".fwdata"));
         Assert.Equal(BaselineSemanticDigest.Compute(_cache), BaselineSemanticDigest.Compute(scratch));
         Assert.Equal(ModelIdentitySet(_cache), ModelIdentitySet(scratch));
     }

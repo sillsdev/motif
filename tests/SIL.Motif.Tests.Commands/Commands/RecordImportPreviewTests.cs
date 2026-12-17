@@ -55,7 +55,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
             types.PossibilitiesOS.Add(item);
             typeItem = item.Guid;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
         var read = RecordFileReader.Read(exporter.Export(entryId).Text!, schema.Schema, exporter.CreateReadOptions());
@@ -187,7 +187,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[1].Gloss
                     .set_String(cache.DefaultAnalWs, "changedlater"));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         });
 
         var outcome = RecordImportCommand.Run(new(project, file, "import-raced", null, Limit: 25));
@@ -285,7 +285,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[1].Gloss
                     .set_String(cache.DefaultAnalWs, "changedlater"));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         });
 
         var failed = RecordImportCommand.Run(new(project, file, "import-reuse", null, Limit: 25));

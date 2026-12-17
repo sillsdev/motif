@@ -139,7 +139,7 @@ public sealed class PanGlossCandidateExportTests : IDisposable
         {
             SeededProject.Seed(master);
             master.ServiceLocator.WritingSystemManager.Save();
-            new FwDataProjectLoader().Save(master);
+            new FwDataProjectLoader().SavePrivate(master);
 
             publishedFwData = await PublishedBaselineFixture.PublishAsync(master, publishedRoot);
         }

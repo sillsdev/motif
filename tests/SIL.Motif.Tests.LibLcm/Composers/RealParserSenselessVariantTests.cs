@@ -38,7 +38,7 @@ public sealed class RealParserSenselessVariantTests(PristineProjectFixture prist
         var copy = AddStem(_cache, "plit", verb);
         ApplyOps(_cache, MakeVariantOfComposer.Build(_cache, new(copy.Entry, main.Entry, type)));
         var path = _cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         var before = Assert.Single(await Readings(tracer, path, "plit"));
@@ -47,7 +47,7 @@ public sealed class RealParserSenselessVariantTests(PristineProjectFixture prist
         ApplyOps(_cache, StripVariantSensesComposer.Build(_cache, new StripVariantSensesIntent([new(copy.Entry)])));
         var authored = ApplyOps(_cache, AuthorVariantEntryComposer.Build(_cache, new AuthorVariantEntryIntent(mainSense, type, "palt",
             Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphStem))));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         Assert.Equal(["plit|" + main.Msa.Value + "|palit"], await Readings(tracer, path, "plit"));
         Assert.Equal(["palt|" + main.Msa.Value + "|palit"], await Readings(tracer, path, "palt"));

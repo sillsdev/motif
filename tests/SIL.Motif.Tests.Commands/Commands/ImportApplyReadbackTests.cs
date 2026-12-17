@@ -481,7 +481,8 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.True(DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId).Succeeded);
 
-        using (var drifting = new FwDataProjectLoader().LoadCache(path))
+        using (var driftingLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var drifting = new FwDataProjectLoader().LoadCacheForWrite(path, driftingLease))
         {
             Do(drifting, () => Sense(drifting, seeded).Gloss.set_String(drifting.DefaultAnalWs,
                 TsStringUtils.MakeString("zzdrifted", drifting.DefaultAnalWs)));

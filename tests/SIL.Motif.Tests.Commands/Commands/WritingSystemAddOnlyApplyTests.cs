@@ -30,7 +30,7 @@ public sealed class WritingSystemAddOnlyApplyTests(PristineProjectFixture pristi
         var path = cache.ProjectId.Path;
         cache.ServiceLocator.WritingSystemManager.GetOrSet("ta-Latn", out _);
         cache.ServiceLocator.WritingSystemManager.Save();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return path;
     }
 

@@ -97,7 +97,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
                         sense.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(gloss, cache.DefaultAnalWs));
                     }
                 });
-                new FwDataProjectLoader().Save(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
             }
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);

@@ -32,7 +32,7 @@ public sealed class RealParserSwahiliKuStemNameTests(PristineProjectFixture pris
         RealParserProject.PrepareForParsing(cache, "n", "i", "l", "a", "k", "u", "y", "w");
         var seeded = Seed(cache);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
@@ -54,7 +54,7 @@ public sealed class RealParserSwahiliKuStemNameTests(PristineProjectFixture pris
             ApplyOps(cache, EditStemAllomorphStemNameComposer.Build(cache, new(CanonicalId.FromGuid(form), null, plain)));
         foreach (var form in seeded.Ku)
             ApplyOps(cache, EditStemAllomorphStemNameComposer.Build(cache, new(CanonicalId.FromGuid(form), null, ku)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var after = await Observe(tracer, path, seeded.Names);
         Assert.Empty(after["nilila"]);

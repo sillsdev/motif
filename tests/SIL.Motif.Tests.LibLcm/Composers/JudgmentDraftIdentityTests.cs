@@ -38,7 +38,7 @@ public sealed class JudgmentDraftIdentityTests : IDisposable
             });
             recordType = CanonicalId.FromGuid(type.Guid).Value;
             writingSystem = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
 

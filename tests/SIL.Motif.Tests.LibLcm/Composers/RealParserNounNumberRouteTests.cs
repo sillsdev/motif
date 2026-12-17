@@ -28,7 +28,7 @@ public sealed class RealParserNounNumberRouteTests(PristineProjectFixture pristi
         RealParserProject.PrepareForParsing(cache, "k", "i", "v", "t", "a", "b", "u", "f", "n");
         var ids = Seed(cache);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
 
         using var invoker = new PanGlossInvoker();

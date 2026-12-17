@@ -57,7 +57,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
                 Retirement(cache, fixture.SecondSuffix, fixture.SecondAlternate),
             ]);
             retiredIds = [fixture.FirstAlternate.Guid, fixture.SecondAlternate.Guid];
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var beforeDirectory = Path.Combine(_root, "apply-before-project");
         CopyDirectory(Path.GetDirectoryName(projectPath)!, beforeDirectory);

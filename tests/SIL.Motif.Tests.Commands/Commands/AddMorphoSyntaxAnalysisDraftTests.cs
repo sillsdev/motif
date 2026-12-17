@@ -72,7 +72,7 @@ public sealed class AddMorphoSyntaxAnalysisDraftTests(PristineProjectFixture pri
         var category = CanonicalId.FromGuid(second.Guid);
         var entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "copula", "Add a Copula analysis")).Succeeded);
         var staged = ProposalCommands.ComposeIntent(new(path, Version, "copula", "compose-add-morphosyntax-analysis",
             Intent(new

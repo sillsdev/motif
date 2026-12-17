@@ -44,7 +44,7 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
         using (var cache = pristine.NewScratch())
         {
             seed = BibliographySeed.Add(cache);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             file = cache.ProjectId.Path;
         }
 

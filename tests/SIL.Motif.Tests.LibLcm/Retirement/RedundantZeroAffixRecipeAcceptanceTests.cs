@@ -69,7 +69,7 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
         });
         var wordforms = AddApprovedRootReadings(cache, "ka", "mi");
         AddReviewedNegative(cache, "to");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var baseline = Token(cache);
         var frozen = FrozenExpectationCapture.Capture(cache, baseline, wordforms,
@@ -109,7 +109,7 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
         {
             dryRun = ProposalDryRunner.Run(scratch, PrerequisiteExecutionPlan.Create(proposal, [], []));
             afterPath = scratch.PeekCache().ProjectId.Path;
-            new FwDataProjectLoader().Save(scratch.PeekCache());
+            new FwDataProjectLoader().SavePrivate(scratch.PeekCache());
         }
         Assert.Equal(2, dryRun.ExpectedEffects.Count);
 
@@ -141,7 +141,7 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
 
         var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "zero-affix-zero-affix-recipe-acceptance");
         Assert.Equal(2, receipt.ActualEffects.Count);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         Assert.All(ownedIds, id => Assert.False(repository.TryGetObject(id, out _)));
         Assert.True(repository.TryGetObject(fixture.Slot.Guid, out _));

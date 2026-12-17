@@ -110,7 +110,7 @@ public sealed class ComposeBatchEveryVerbTests(PristineProjectFixture pristine)
         Assert.Equal(mcpDraft.Operations.Select(op => JsonSerializer.Serialize(op.After)),
             cliDraft.Operations.Select(op => JsonSerializer.Serialize(op.After)));
 
-        using (var scratch = DryRunScratch.Adopt(loader.LoadScratchCache(path), "delete environment proof"))
+        using (var scratch = DryRunScratch.Adopt(loader.LoadPrivateCache(path), "delete environment proof"))
         {
             var proposal = SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(mcpDraft));
             var dry = ProposalDryRunner.Run(scratch, proposal);

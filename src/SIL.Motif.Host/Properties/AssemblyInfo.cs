@@ -14,3 +14,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("invocation-writer")]
 [assembly: InternalsVisibleTo("fault-host")]
 [assembly: InternalsVisibleTo("SIL.Motif.Tests.Mcp")]
+[assembly: InternalsVisibleTo("SIL.Motif.RecordStore.Lcm")]
+[assembly: InternalsVisibleTo("SIL.Motif.Tests.LibLcm")]
+[assembly: InternalsVisibleTo("SIL.Motif.SampleProjects")]
+[assembly: InternalsVisibleTo("SIL.Motif.EvalSets")]

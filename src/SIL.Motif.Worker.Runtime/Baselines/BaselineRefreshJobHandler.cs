@@ -45,6 +45,7 @@ public sealed class BaselineRefreshJobHandler
     private static string WireOf(BaselineRefreshOutcome outcome) => outcome switch
     {
         BaselineRefreshOutcome.ProjectInUse => "project-in-use",
+        BaselineRefreshOutcome.SourceChanged => "source-changed",
         BaselineRefreshOutcome.CaptureFailed => "capture-failed",
         _ => throw new ArgumentOutOfRangeException(nameof(outcome))
     };

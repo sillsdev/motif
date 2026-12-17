@@ -96,7 +96,7 @@ public sealed class NativeReviewRegressionTests : IDisposable
     public async Task DestinationDatabaseSidecarsAndContentAreNeverImportedAsProjectResources()
     {
         using var cache = NewLangProjFixture.CreateCache(root);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var source = NewLangProjFixture.FwDataPath(root);
         var directory = Path.GetDirectoryName(source)!;
         var database = Path.Combine(directory, "records.sqlite");

@@ -63,7 +63,8 @@ public sealed class AuthorLexemeFormEndToEndTests
             IsAbstract: true, Sense: senseId, GlossWritingSystem: "en", GlossText: glossText);
 
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease);
         var operations = AuthorLexemeFormComposer.Build(cache, intent);
         Assert.Equal(3, operations.Count);
         var newFormId = operations[0].EntityId!.Value;
@@ -103,7 +104,8 @@ public sealed class AuthorLexemeFormEndToEndTests
         var intent = AuthorLexemeFormIntentParser.Parse(authoredDocument.RootElement);
 
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease);
 
         // --- lowered: one construct becomes two correctly-ordered Layer-0 operations ---
         var operations = AuthorLexemeFormComposer.Build(cache, intent);
@@ -163,7 +165,8 @@ public sealed class AuthorLexemeFormEndToEndTests
             entryId, CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), "fr", formText, IsAbstract: true);
 
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease);
         var operations = AuthorLexemeFormComposer.Build(cache, intent);
         Assert.Equal(2, operations.Count);
         var newFormId = operations[0].EntityId!.Value;

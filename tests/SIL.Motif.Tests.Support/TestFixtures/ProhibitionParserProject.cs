@@ -34,7 +34,7 @@ internal static class ProhibitionParserProject
             stem = services.GetInstance<ILexEntryFactory>().Create(types.GetObject(MoMorphTypeTags.kguidMorphStem),
                 TsStringUtils.MakeString("bago", cache.DefaultVernWs), "stem", SandboxGenericMSA.Create(MsaType.kStem, noun));
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return (prefix, stem);
     }
 

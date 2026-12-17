@@ -325,7 +325,8 @@ public sealed class ProcessWritingSystemRepositoryTests
         try
         {
             var loader = new FwDataProjectLoader { KeepWritingSystemsInProject = keepInProject };
-            using (var cache = loader.LoadCache(project))
+            using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
+            using (var cache = loader.LoadCacheForWrite(project, cacheLease))
             {
                 var add = new SIL.Motif.Contract.Model.Proposal(new Dictionary<string, string> { ["writingSystems"] = "1.0" },
                     SIL.Motif.Contract.Ids.CanonicalId.Mint(), null,
@@ -355,7 +356,8 @@ public sealed class ProcessWritingSystemRepositoryTests
         var project = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader { KeepWritingSystemsInProject = keepInProject };
         string tag;
-        using (var cache = loader.LoadCache(project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
+        using (var cache = loader.LoadCacheForWrite(project, cacheLease))
         {
             var writingSystem = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
             tag = writingSystem.Id;

@@ -69,7 +69,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
                 cache.LangProject.ResearchNotebookOA.RecordsOC.Add(record);
             });
             path = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Recaptured(path);
 
@@ -113,7 +113,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
                 questionId = question.Guid;
             });
             path = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Recaptured(path);
 
@@ -185,7 +185,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
                 Section(text => record.DiscussionOA = text, "zzkeepone", "zzkeeptwo");
             });
             path = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.NotebookRecordOverlay);
             var exporter = new ProjectRecordExporter(cache, schema);
             exported = exporter.Export(RecordId).Text!;
@@ -227,7 +227,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.LangProject.ResearchNotebookOA.RecordsOC.Add(cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(RecordId)));
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Recaptured(path);
         return path;
     }

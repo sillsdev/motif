@@ -35,7 +35,7 @@ public sealed class EditTextNotesDraftTests(PristineProjectFixture pristine)
                 para.Contents = TsStringUtils.MakeString("alpha. beta.", cache.DefaultVernWs);
                 ParagraphParser.ParseParagraph(para);
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Assert.True(ProposalCommands.New(new(path, "1.0", "notes", null)).Succeeded);
 

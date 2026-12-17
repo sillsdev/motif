@@ -159,7 +159,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
             rule.Disabled = true;
             rule.FirstAllomorphRA = _retired;
         });
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var author = AuthorAlternateFormComposer.Build(_cache, new(
             CanonicalId.FromGuid(entry.Guid), "ra", _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultVernWs),
             CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix),
@@ -427,7 +427,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         var proposal = Proposal();
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests");
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var root = Path.Combine(Path.GetTempPath(), "motif-retarget-save-open-" + Guid.NewGuid().ToString("N"));
 
         try
@@ -853,7 +853,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
 
     private Proposal Proposal(IMoAffixAllomorph? destination = null)
     {
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var intent = Intent(destination ?? _replacement);
         var operations = AllomorphRetargetComposer.Build(_cache, intent,
             () => CanonicalId.FromGuid(Guid.NewGuid()));

@@ -23,7 +23,7 @@ public sealed class AssessmentSavedBoundaryTests(PristineProjectFixture pristine
     {
         using var cache = pristine.NewScratch();
         SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var projectPath = cache.ProjectId.Path;
         var root = Directory.CreateTempSubdirectory("motif-saved-boundary-").FullName;
         var run = Path.Combine(root, "invocation");

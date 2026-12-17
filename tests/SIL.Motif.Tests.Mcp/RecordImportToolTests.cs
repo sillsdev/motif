@@ -60,7 +60,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
             sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss");
         });
         SIL.Motif.Tests.TestFixtures.SeededGdrs.Seed(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         path = cache.ProjectId.Path;
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
@@ -95,7 +95,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
             }
         });
         SIL.Motif.Tests.TestFixtures.SeededGdrs.Seed(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
         var read = RecordFileReader.Read(exporter.Export(entryId).Text!, schema.Schema, exporter.CreateReadOptions());
@@ -279,7 +279,7 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
                 sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss");
             });
             SIL.Motif.Tests.TestFixtures.SeededGdrs.Seed(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
             var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
             var exporter = new ProjectRecordExporter(cache, schema);

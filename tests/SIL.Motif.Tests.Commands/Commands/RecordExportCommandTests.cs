@@ -132,7 +132,8 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var (project, entry) = Fixture();
         var file = Path.Combine(_folder, "entry.md");
         Assert.True(RecordExportCommand.Run(new(project, file, entry.ToString("D"))).Succeeded);
-        using (var cache = new FwDataProjectLoader().LoadCache(project))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[0].Gloss.set_String(cache.DefaultAnalWs, "zzchanged"));

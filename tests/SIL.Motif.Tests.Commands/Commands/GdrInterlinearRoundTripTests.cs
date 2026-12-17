@@ -168,7 +168,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
         SeededGdrs.Seed(cache);
         SeededGdrs.SeedRecord(cache, "GDR-9", "Interlinear");
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         return path;
     }

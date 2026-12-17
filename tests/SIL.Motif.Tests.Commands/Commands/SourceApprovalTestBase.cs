@@ -171,7 +171,8 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
 
     protected static void SetOpinion(string path, CanonicalId analysis, Opinions opinion)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(path);
+        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.DefaultUserAgent.SetEvaluation(
             (IWfiAnalysis)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(analysis.ToGuid()), opinion));
         new FwDataProjectLoader().Save(cache);
@@ -207,7 +208,8 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
     // Makes the installation's approvals of the Passage unreadable.
     protected static void Corrupt(string path, string passage, Guid installation)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(path);
+        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease);
         var flid = FieldId(cache);
         var item = ApprovalItems(cache).Single(each => ScriptureApprovalFields.TryRead(cache, each, flid, out _) is { } blob &&
             blob.Passage == passage && blob.Installation == installation);

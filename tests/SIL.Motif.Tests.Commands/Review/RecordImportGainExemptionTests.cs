@@ -57,7 +57,7 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
             sense.MorphoSyntaxAnalysisRA = msa;
             sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss");
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         entry = made;
         return cache.ProjectId.Path;
     }

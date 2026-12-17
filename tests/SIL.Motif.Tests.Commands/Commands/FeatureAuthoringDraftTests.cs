@@ -191,7 +191,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
                 OperationHandlerRegistry.Resolve(operation.Kind, "feature command fixture")
                     .ApplyAndCaptureEffect(cache, operation, []);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new(cache.ProjectId.Path,
             CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexSenseRepository>()
                 .GetObject(seed.FirstSenseId).MorphoSyntaxAnalysisRA.Guid).Value, infl.Value,

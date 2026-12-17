@@ -25,7 +25,8 @@ public sealed class CustomFieldColumnTests(PristineProjectFixture pristine)
     private void Seed(bool clash = false)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(_file);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_file)!;
+        using var cache = loader.LoadCacheForWrite(_file, cacheLease);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             var services = cache.ServiceLocator;

@@ -197,7 +197,7 @@ public static class ApplyRestorePoint
         try
         {
             using var lease = ProjectApplyLease.TryAcquire(project.FullFwDataPath);
-            if (lease is null) return CommandOutcome<StoreRestorePointResponse>.Refused(ProjectApplyLease.Busy(project.FullFwDataPath));
+            if (lease is null) return CommandOutcome<StoreRestorePointResponse>.Refused(ProjectLeaseRefusal.Busy(project.FullFwDataPath));
             return ProjectFileExclusion.Run(project.FullFwDataPath, () => MotifDatabase.WithExclusiveStoreFiles(storePath, null,
                 () => RestoreLocked(project, storePath, point, manifest)));
         }

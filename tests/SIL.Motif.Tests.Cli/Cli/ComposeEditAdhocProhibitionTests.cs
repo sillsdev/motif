@@ -25,7 +25,8 @@ public sealed class ComposeEditAdhocProhibitionTests : IDisposable
         _projectPath = pristine.CopyProjectFile();
         _workerRoot = Path.Combine(_root, "worker");
 
-        using var cache = new FwDataProjectLoader().LoadCache(_projectPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_projectPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(_projectPath, cacheLease);
         var prohibition = cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {

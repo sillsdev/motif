@@ -34,7 +34,7 @@ public sealed class AuthorCompoundRuleParserTests(PristineProjectFixture pristin
         Assert.Equal(WordOutcome.NoAnalysis, (await ParseAsync(invoker, "bagobago"))["bagobago"]);
         SoundSystemComposerTests.Execute(_cache, AuthorCompoundRuleComposer.Build(_cache,
             new(CompoundRulePayload.Endocentric, null, noun, noun, true, null)));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var after = await ParseAsync(invoker, "bagobago", "bago");
         Assert.Equal(WordOutcome.Analysed, after["bagobago"]);
         Assert.Equal(WordOutcome.Analysed, after["bago"]);
@@ -48,7 +48,7 @@ public sealed class AuthorCompoundRuleParserTests(PristineProjectFixture pristin
         Assert.Equal(WordOutcome.NoAnalysis, (await ParseAsync(invoker, "bagobago"))["bagobago"]);
         SoundSystemComposerTests.Execute(_cache, AuthorCompoundRuleComposer.Build(_cache,
             new(CompoundRulePayload.Exocentric, null, noun, noun, true, noun)));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         Assert.Equal(WordOutcome.Analysed, (await ParseAsync(invoker, "bagobago"))["bagobago"]);
     }
 
@@ -59,7 +59,7 @@ public sealed class AuthorCompoundRuleParserTests(PristineProjectFixture pristin
         var feature = SeedFeatureAndStems(out var tagged, out var plain);
         SoundSystemComposerTests.Execute(_cache, AuthorCompoundRuleComposer.Build(_cache,
             new(CompoundRulePayload.Endocentric, null, noun, noun, true, null, [feature], null, null)));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var invoker = new PanGlossInvoker();
         var outcomes = await ParseAsync(invoker, tagged + plain, plain + tagged, plain + plain, tagged + tagged, tagged, plain);
         Assert.Equal(WordOutcome.Analysed, outcomes[tagged + plain]);
@@ -77,7 +77,7 @@ public sealed class AuthorCompoundRuleParserTests(PristineProjectFixture pristin
         var feature = SeedFeatureAndStems(out var tagged, out var plain);
         SoundSystemComposerTests.Execute(_cache, AuthorCompoundRuleComposer.Build(_cache,
             new(CompoundRulePayload.Endocentric, null, noun, noun, true, null)));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var invoker = new PanGlossInvoker();
         var before = await ParseAsync(invoker, tagged + plain, plain + tagged);
         Assert.Equal(WordOutcome.Analysed, before[tagged + plain]);
@@ -86,14 +86,14 @@ public sealed class AuthorCompoundRuleParserTests(PristineProjectFixture pristin
         var rule = _cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Single();
         SoundSystemComposerTests.Execute(_cache, EditCompoundRuleComposer.Build(_cache,
             new EditCompoundRuleIntent(CanonicalId.FromGuid(rule.Guid), null, null, [feature])));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var after = await ParseAsync(invoker, tagged + plain, plain + tagged);
         Assert.Equal(WordOutcome.Analysed, after[tagged + plain]);
         Assert.Equal(WordOutcome.NoAnalysis, after[plain + tagged]);
 
         SoundSystemComposerTests.Execute(_cache, EditCompoundRuleComposer.Build(_cache,
             new EditCompoundRuleIntent(CanonicalId.FromGuid(rule.Guid), null, null, [])));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         Assert.Equal(WordOutcome.Analysed, (await ParseAsync(invoker, plain + tagged))[plain + tagged]);
     }
 

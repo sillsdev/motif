@@ -44,7 +44,7 @@ public sealed class RoundTripTests(ITestOutputHelper output) : IDisposable
                 reference.ComponentLexemesRS.Add(entries[0]);
                 Assert.Empty(variant.SensesOS);
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var source = NewLangProjFixture.FwDataPath(projectRoot);
         var resource = Path.Combine(Path.GetDirectoryName(source)!, "SharedSettings", "opaque.bin");
@@ -225,7 +225,7 @@ public sealed class RoundTripTests(ITestOutputHelper output) : IDisposable
     public async Task ImportRefusesUnsavedChangesToAnExistingWritingSystem()
     {
         using var cache = NewLangProjFixture.CreateCache(root);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.ServiceLocator.WritingSystemManager.Get("en").DefaultFont = new FontDefinition(Guid.NewGuid().ToString());
         await Assert.ThrowsAsync<InvalidOperationException>(() => LcmRecordBridge.ImportAsync(cache,
             NewLangProjFixture.FwDataPath(root), Path.Combine(root, "dirty.sqlite")));

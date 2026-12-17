@@ -41,7 +41,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         string path;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-declared-default-").FullName;
@@ -69,7 +69,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         string path;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-revision-").FullName;
@@ -123,7 +123,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                 foreach (var word in new[] { alpha, beta })
                     factory.Create(TsStringUtils.MakeString(word, cache.DefaultVernWs));
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-witness-").FullName;
@@ -192,7 +192,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         string path;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-declared-gate-").FullName;
@@ -231,7 +231,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         string path;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-gain-gate-").FullName;
@@ -273,7 +273,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                     .Create(TsStringUtils.MakeString(invented, cache.DefaultVernWs)));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-attested-").FullName;
@@ -353,7 +353,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         string path;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-retention-").FullName;
@@ -406,7 +406,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         string path;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-decision-").FullName;
@@ -443,7 +443,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         string projectPath;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             projectPath = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-capture-").FullName;
@@ -497,7 +497,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         string projectPath;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             projectPath = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-affected-gate-").FullName;
@@ -532,7 +532,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         string projectPath;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             projectPath = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-affected-nongate-").FullName;
@@ -565,7 +565,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         string projectPath;
         using (var cache = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             projectPath = cache.ProjectId.Path;
         }
         var root = Directory.CreateTempSubdirectory("motif-review-supplied-").FullName;

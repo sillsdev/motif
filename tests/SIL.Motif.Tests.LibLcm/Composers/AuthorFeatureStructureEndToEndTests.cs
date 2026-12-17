@@ -39,7 +39,8 @@ public sealed class AuthorFeatureStructureEndToEndTests
     public void Authored_Lowered_DryRun_Applied_Saved_RoundTripsOnARealProject()
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease);
         var msaId = CanonicalId.FromGuid(
             cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(_seed.FirstSenseId)
                 .MorphoSyntaxAnalysisRA.Guid);

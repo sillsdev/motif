@@ -254,7 +254,8 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
     private (string Project, string Digest, string[] Main) SaveProjectWithExemplars()
     {
         var project = pristine.CopyProjectFile();
-        using var live = new FwDataProjectLoader().LoadCache(project);
+        using var liveLease = ProjectApplyLease.TryAcquire(project)!;
+        using var live = new FwDataProjectLoader().LoadCacheForWrite(project, liveLease);
         EditDefaultVernacularSet(live, "main", found => { found.Characters.Add("\u01B6"); found.Characters.Add("\u00E9"); });
         new FwDataProjectLoader().Save(live);
         var ldml = Directory.EnumerateFiles(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore"), "*.ldml")
@@ -273,7 +274,7 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         Assert.True(Directory.EnumerateFiles(Path.Combine(Path.GetDirectoryName(retained)!, "WritingSystemStore"), "*.ldml").Any());
 
         using var scratch = AssessmentSourceScratch.Create(retained, BatchInvocationEvidence.DigestSource(retained));
-        using var copy = new FwDataProjectLoader().LoadScratchCache(scratch.Path);
+        using var copy = new FwDataProjectLoader().LoadPrivateCache(scratch.Path);
         Assert.Equal(liveMain, MainCharacters(copy));
         Assert.Equal(liveDigest, BaselineSemanticDigest.Compute(copy));
     }

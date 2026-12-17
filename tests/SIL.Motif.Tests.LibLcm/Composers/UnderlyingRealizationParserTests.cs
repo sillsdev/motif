@@ -35,7 +35,7 @@ public sealed class UnderlyingRealizationParserTests(PristineProjectFixture pris
                 "<ParserParameters><HC><NoDefaultCompounding>true</NoDefaultCompounding>" +
                 "<NotOnClitics>true</NotOnClitics><DelReapps>0</DelReapps><Strata /></HC></ParserParameters>");
         var rules = inventory.Realization();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -57,7 +57,7 @@ public sealed class UnderlyingRealizationParserTests(PristineProjectFixture pris
         SetRuleDisabled(rules.Erase, false);
         SoundSystemComposerTests.Execute(cache, OrderPhonologicalRulesComposer.Build(cache,
             new(Rule: rules.Erase, Before: rules.PostConsonant)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Empty(await Readings("pat-a"));
         Assert.Contains(postConsonant.Form.ToGuid(), await Readings("pata"));
 
@@ -65,20 +65,20 @@ public sealed class UnderlyingRealizationParserTests(PristineProjectFixture pris
             new(Rule: rules.PostConsonant, Before: rules.Erase)));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             Get<IMoStemAllomorph>(cache, hidden.Form).IsAbstract = true);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.DoesNotContain(hidden.Form.ToGuid(), await Readings("pata"));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             Get<IMoStemAllomorph>(cache, hidden.Form).IsAbstract = false;
             Get<IPhPhoneme>(cache, inventory.Phones["ʔ"]).CodesOS[0].Representation.set_String(cache.DefaultVernWs, "");
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Equal(new[] { plain.Form.ToGuid(), longer.Form.ToGuid(), accent.Form.ToGuid() }.Order(),
             (await Readings("pata")).Order());
         Assert.Empty(await Readings("pat-a"));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             Get<IPhPhoneme>(cache, inventory.Phones["ʔ"]).CodesOS[0].Representation.set_String(cache.DefaultVernWs, "ʔ"));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Contains(hidden.Form.ToGuid(), await Readings("pata"));
         Assert.Equal([postConsonant.Form.ToGuid()], await Readings("pat-a"));
 
@@ -105,7 +105,7 @@ public sealed class UnderlyingRealizationParserTests(PristineProjectFixture pris
         void SetRuleDisabled(CanonicalId id, bool disabled)
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => Get<IPhRegularRule>(cache, id).Disabled = disabled);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
     }
 

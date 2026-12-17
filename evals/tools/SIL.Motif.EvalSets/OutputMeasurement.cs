@@ -35,7 +35,7 @@ internal static class OutputMeasurement
         var json = await File.ReadAllTextAsync(proposalPath);
         var projectPath = CopyStartProject(startProjectDirectory, Path.Combine(outputRoot, "project"));
         var loader = new FwDataProjectLoader();
-        using var scratch = DryRunScratch.Adopt(loader.LoadScratchCache(projectPath), "independent task input");
+        using var scratch = DryRunScratch.Adopt(FwDataProjectLoader.AdoptPrivateProject(loader.LoadScratchCache(projectPath)), "independent task input");
         var lexiconBefore = ReadLexicon(scratch.PeekCache());
         Proposal? proposal = null;
         object? proposalFailure = null;

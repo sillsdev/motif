@@ -334,7 +334,7 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
 
     private static void Reopen(string projectPath, string disclaimer)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(projectPath);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath);
         var description = cache.LangProject.Description.get_String(cache.DefaultAnalWs).Text;
         Assert.StartsWith(disclaimer, description, StringComparison.Ordinal);
     }

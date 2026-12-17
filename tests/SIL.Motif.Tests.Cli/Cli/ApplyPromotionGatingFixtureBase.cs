@@ -59,7 +59,8 @@ public abstract class ApplyPromotionGatingFixtureBase
     protected Guid CreateWordform(string form)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease);
         IWfiWordform created = null!;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => created = cache.ServiceLocator
             .GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString(form, cache.DefaultVernWs)));

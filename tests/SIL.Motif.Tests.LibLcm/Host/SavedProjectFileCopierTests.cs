@@ -99,7 +99,7 @@ public sealed class SavedProjectFileCopierTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyAsync_ThrowsInvalidDataException_WhenSourceIsTruncatedBeforeItsClosingElement()
+    public async Task CopyAsync_ThrowsSavedProjectChangedException_WhenSourceIsTruncatedBeforeItsClosingElement()
     {
         var content = File.ReadAllText(_fwDataPath);
         var closingIndex = content.LastIndexOf("</languageproject>", StringComparison.Ordinal);
@@ -109,7 +109,7 @@ public sealed class SavedProjectFileCopierTests : IDisposable
         File.WriteAllText(truncatedPath, content[..closingIndex]);
 
         var destination = Path.Combine(_root, "captured");
-        await Assert.ThrowsAsync<InvalidDataException>(
+        await Assert.ThrowsAsync<SavedProjectChangedException>(
             () => new SavedProjectFileCopier().CopyAsync(truncatedPath, destination, CancellationToken.None));
     }
 }

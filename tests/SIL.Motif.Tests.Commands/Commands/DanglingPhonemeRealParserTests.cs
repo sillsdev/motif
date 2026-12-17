@@ -63,7 +63,7 @@ public sealed class DanglingPhonemeRealParserTests(ITestOutputHelper output) : I
                 rule.StrucDescOS.Add(dangling);
                 dangling.FeatureStructureRA = phonemes[2];
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var fwDataPath = NewLangProjFixture.FwDataPath(_root);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), Path.Combine(_root, "motif"));

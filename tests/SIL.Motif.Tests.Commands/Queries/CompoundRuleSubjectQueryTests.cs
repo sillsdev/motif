@@ -35,7 +35,8 @@ public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristin
     private static Seeded Seed(string file, int extra = 0)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(file);
+        using var cacheLease = ProjectApplyLease.TryAcquire(file)!;
+        using var cache = loader.LoadCacheForWrite(file, cacheLease);
         var services = cache.ServiceLocator;
         var anal = cache.DefaultAnalWs;
         var result = default(Seeded)!;

@@ -138,7 +138,9 @@ public class ScratchCacheFactory
 
         try
         {
-            return _loader.LoadScratchCache(destFwData);
+            var copy = _loader.LoadScratchCache(destFwData);
+            FwDataProjectLoader.MarkPrivateCopy(copy, fullSource);
+            return copy;
         }
         catch (SIL.Motif.Projection.ProjectWritingSystemsUnavailableException exception)
         {
@@ -156,6 +158,8 @@ public class ScratchCacheFactory
             cancellationToken.ThrowIfCancellationRequested();
             // Ownership belongs to the source reader, never to its independent copy.
             if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+            // A held project lease is exclusive to its holder and means nothing to a copy.
+            if (ProjectApplyLease.IsLeaseFile(file)) continue;
             // The paired Motif store is owned separately; a scratch cache only needs FieldWorks files.
             if (IsMotifStoreFile(file, projectName)) continue;
             using var startup = coordinateProjectFile && file.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase)

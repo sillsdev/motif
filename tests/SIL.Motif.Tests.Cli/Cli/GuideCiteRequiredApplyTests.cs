@@ -32,7 +32,8 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
 
     public GuideCiteRequiredApplyTests(PristineProjectFixture pristine) : base(pristine)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(_fwDataPath, cacheLease);
         SeededGdrs.Seed(cache);
         new FwDataProjectLoader().Save(cache);
         WriteGateConfiguration();
@@ -66,7 +67,8 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
     private void DeleteSection(string id)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(_fwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease);
         var section = GdrSectionLookup.FindSection(cache, id)!;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.DomainDataByFlid.DeleteObj(section.Hvo));
         loader.Save(cache);

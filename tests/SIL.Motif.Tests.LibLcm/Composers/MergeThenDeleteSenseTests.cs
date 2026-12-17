@@ -81,7 +81,7 @@ public sealed class MergeThenDeleteSenseTests : IDisposable
         var movedSense = Get<ILexEntry>(_cache, first.Entry).SensesOS.Single().Guid;
         var firstMerge = MergeLexicalEntriesComposer.Build(_cache, new MergeLexicalEntriesIntent(first.Entry, middle.Entry));
         var secondMerge = MergeLexicalEntriesComposer.Build(_cache, new MergeLexicalEntriesIntent(middle.Entry, last.Entry));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.Scratch", Guid.NewGuid().ToString("N"));
         using var copy = new ScratchCacheFactory().CreateFromFileCopy(_cache.ProjectId.Path, root);
         IReadOnlyList<OperationEnvelope> operations;
@@ -126,7 +126,7 @@ public sealed class MergeThenDeleteSenseTests : IDisposable
     private IReadOnlyList<OperationEnvelope> ComposeMergeThenDelete(CanonicalId survivor, CanonicalId merged, Guid movedSense)
     {
         var merge = MergeLexicalEntriesComposer.Build(_cache, new MergeLexicalEntriesIntent(merged, survivor));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.Scratch", Guid.NewGuid().ToString("N"));
         using var copy = new ScratchCacheFactory().CreateFromFileCopy(_cache.ProjectId.Path, root);
         try

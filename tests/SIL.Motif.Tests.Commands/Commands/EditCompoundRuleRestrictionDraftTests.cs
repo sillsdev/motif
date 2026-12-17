@@ -98,7 +98,7 @@ public sealed class EditCompoundRuleRestrictionDraftTests(PristineProjectFixture
             made.OverridingMsaOA = stems.Create();
             rule = CanonicalId.FromGuid(made.Guid).Value;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return (cache.ProjectId.Path, rule, f1, f2, f3);
     }
 

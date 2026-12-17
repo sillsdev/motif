@@ -74,7 +74,7 @@ public abstract class PhonologyCheckEndToEndBase : IDisposable
         var directory = Path.Combine(_root, "blank-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         using (var cache = NewLangProjFixture.CreateCache(directory))
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         return NewLangProjFixture.FwDataPath(directory);
     }
 

@@ -262,7 +262,7 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
         var replacement = new JsonArray(outcomes[remaining == "same-rule" ? 0 : 1]!.DeepClone());
         ApplyOps(cache, EditPhonologicalRuleComposer.Build(cache, Edit(id, replacement, expected)).Reverse().ToArray());
         Assert.Equal(remaining != "none", Exists(cache, constraintId));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(cache.ProjectId.Path);
         Assert.Equal(remaining != "none", Exists(reopened, constraintId));
         if (remaining != "none") Assert.NotEmpty(Get<IPhFeatureConstraint>(reopened, constraintId).ReferringObjects);

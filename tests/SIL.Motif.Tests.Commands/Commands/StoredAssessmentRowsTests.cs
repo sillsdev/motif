@@ -84,7 +84,7 @@ public sealed class StoredAssessmentRowsTests : IDisposable
                 cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(text.TextId)
                     .ContentsOA.ParagraphsOS.RemoveAt(0);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         var approvedReadings = ApprovedMorphologyReader.Read(cache)[SeededProject.AnalysedWordForm];
         var approved = Assert.Single(approvedReadings);
@@ -170,7 +170,7 @@ public sealed class StoredAssessmentRowsTests : IDisposable
     {
         using var cache = _pristine.NewScratch();
         SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(fwDataPath, "Default", [], ["Motifa", "motifb"]));
         Assert.True(saved.Succeeded, saved.Refusal?.Message);
@@ -206,7 +206,7 @@ public sealed class StoredAssessmentRowsTests : IDisposable
     {
         using var cache = _pristine.NewScratch();
         var text = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(fwDataPath, "Default", [text.TextId], []));
         Assert.True(saved.Succeeded, saved.Refusal?.Message);

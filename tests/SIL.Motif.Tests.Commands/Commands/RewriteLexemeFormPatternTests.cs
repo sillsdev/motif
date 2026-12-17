@@ -38,7 +38,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
         using var cache = pristine.NewScratch();
         var seeds = forms.Select(item => EmptySenseSeed.Add(cache, item.Form, item.Gloss)).ToArray();
         extra?.Invoke(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new(cache.ProjectId.Path, cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id, seeds);
     }
 

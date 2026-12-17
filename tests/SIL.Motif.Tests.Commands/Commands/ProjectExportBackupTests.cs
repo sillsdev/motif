@@ -28,7 +28,7 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
     private string NewProject()
     {
         using var cache = pristine.NewScratch();
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return cache.ProjectId.Path;
     }
 

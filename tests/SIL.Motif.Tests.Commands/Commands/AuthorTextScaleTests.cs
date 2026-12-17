@@ -31,7 +31,7 @@ public sealed class AuthorTextScaleTests(PristineProjectFixture pristine, ITestO
         string path, ws;
         using (var seed = pristine.NewScratch())
         {
-            new FwDataProjectLoader().Save(seed);
+            new FwDataProjectLoader().SavePrivate(seed);
             path = seed.ProjectId.Path;
             ws = seed.WritingSystemFactory.GetStrFromWs(seed.DefaultVernWs);
         }

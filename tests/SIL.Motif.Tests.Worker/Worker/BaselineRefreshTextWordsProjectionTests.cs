@@ -39,7 +39,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
     {
         using var cache = _pristine.NewScratch();
         var firstText = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var (project, database) = Open(cache);
         using var owned = database;
         var repository = new BaselineRepository(database);
@@ -54,10 +54,10 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
         Assert.Equal(1, Count(database, "BaselineTextWords", projectKey));
         Assert.Equal(1, Count(database, "BaselineTextReadIndex", projectKey));
         var secondText = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var secondToken = await refresh.RefreshAsync(cache, project, CancellationToken.None);
         var current = repository.GetCurrentTextWords(projectKey, [firstText.TextId, secondText.TextId])!;
-        using var fresh = new FwDataProjectLoader().LoadScratchCache(current.Baseline.FwDataPath);
+        using var fresh = new FwDataProjectLoader().LoadPrivateCache(current.Baseline.FwDataPath);
         var expected = TextWordsProjectionBuilder.Build(fresh, CancellationToken.None, includeCoverage: true);
         var stored = repository.GetCurrentTextWords(
             projectKey, expected.Texts.Select(text => text.TextId).ToArray())!;
@@ -86,7 +86,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
     {
         using var cache = _pristine.NewScratch();
         SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var (project, database) = Open(cache);
         using var owned = database;
         var folder = Path.Combine(Path.GetDirectoryName(project.FullFwDataPath)!, "WritingSystemStore");
@@ -99,6 +99,49 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
         Assert.False(result.Value!.Freshness.JudgementsCurrent);
     }
 
+    [Fact]
+    public async Task RefreshOfAnOlderModelProjectPublishesABaselineAndLeavesTheProjectFileAlone()
+    {
+        var initial = _pristine.NewScratch();
+        SeededProject.SeedText(initial, _pristine.Seed);
+        new FwDataProjectLoader().SavePrivate(initial);
+        var (project, database) = Open(initial);
+        initial.Dispose();
+        using var owned = database;
+        var before = OlderModelProject.Downgrade(project.FullFwDataPath);
+        var refresh = new BaselineRefresh(new BaselineRepository(database), Path.Combine(_root, "managed-older"));
+
+        var result = await new BaselineRefreshBarrier(refresh.LoadProject, refresh.Release).RefreshAsync(project,
+            (cache, token) => refresh.RefreshAsync(cache, project, token), CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal(before, File.ReadAllBytes(project.FullFwDataPath));
+        Assert.Empty(Directory.GetDirectories(Path.Combine(_root, "managed-older", "captures")));
+    }
+
+    [Fact]
+    public async Task ASaveBetweenTheCopyAndThePublishLeavesTheBaselineStale()
+    {
+        var initial = _pristine.NewScratch();
+        SeededProject.SeedText(initial, _pristine.Seed);
+        new FwDataProjectLoader().SavePrivate(initial);
+        var (project, database) = Open(initial);
+        initial.Dispose();
+        using var owned = database;
+        var copiedSave = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(project.FullFwDataPath, copiedSave);
+        var repository = new BaselineRepository(database);
+        var refresh = new BaselineRefresh(repository, Path.Combine(_root, "managed-stale"));
+        using var cache = refresh.LoadProject(project);
+        File.SetLastWriteTimeUtc(project.FullFwDataPath, copiedSave.AddHours(1));
+
+        await refresh.RefreshAsync(cache, project, CancellationToken.None);
+
+        var recorded = repository.GetLatestCaptured(ProjectWorkspaceKey.Compute(project))!;
+        Assert.Equal(copiedSave.Ticks, recorded.SourceLastWriteUtc.UtcDateTime.Ticks);
+        Assert.True(File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks > recorded.SourceLastWriteUtc.UtcDateTime.Ticks);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -106,7 +149,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
     {
         var initial = _pristine.NewScratch();
         SeededProject.SeedText(initial, _pristine.Seed);
-        new FwDataProjectLoader().Save(initial);
+        new FwDataProjectLoader().SavePrivate(initial);
         var (project, database) = Open(initial);
         initial.Dispose();
         using var owned = database;
@@ -134,7 +177,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
             emptyText.Name.set_String(cache.DefaultAnalWs, "Empty");
             emptyText.ContentsOA = cache.ServiceLocator.GetInstance<SIL.LCModel.IStTextFactory>().Create();
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var (project, database) = Open(cache);
         using var owned = database;
         var repository = new BaselineRepository(database);
@@ -160,7 +203,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
         {
             emptyText.Name.set_String(cache.DefaultAnalWs, "Changed");
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         await Assert.ThrowsAsync<SqliteException>(() => refresh.RefreshAsync(cache, project, CancellationToken.None));
 
@@ -263,7 +306,7 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
         using var cache = _pristine.NewScratch();
         var first = SeededProject.SeedText(cache, _pristine.Seed);
         var second = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var (project, database) = Open(cache);
         var repository = new BaselineRepository(database);
         await new BaselineRefresh(repository, Path.Combine(_root, "managed"))

@@ -81,7 +81,7 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "deriv-features-tests");
 
         Assert.Equal(create.EntityId.Value.ToGuid(), Slot(Get<IMoDerivAffMsa>(_cache, msa), kind)!.Guid);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         var reloaded = Get<IMoDerivAffMsa>(reopened, msa);
         Assert.Equal(create.EntityId.Value.ToGuid(), Slot(reloaded, kind)!.Guid);

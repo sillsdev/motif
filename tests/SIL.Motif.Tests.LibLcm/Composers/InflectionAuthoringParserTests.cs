@@ -49,7 +49,7 @@ public sealed class InflectionAuthoringParserTests(PristineProjectFixture pristi
             FsFeatStrucFeatureSpecsOperationKinds.CreateFeatureSpecs);
         Apply(cache, [new(CanonicalId.Mint(), MoStemAllomorphStemNameOperationKinds.SetStemName, target: form,
             after: System.Text.Json.JsonSerializer.SerializeToElement(new { @ref = stemName.Value }))]);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         var matched = await tracer.TraceAsync(cache.ProjectId.Path, "mama", CancellationToken.None);
@@ -57,7 +57,7 @@ public sealed class InflectionAuthoringParserTests(PristineProjectFixture pristi
         Assert.NotEqual("-", ((PanGlossTraceOutcome.Completed)matched).Summary.Signature);
         Apply(cache, [new(CanonicalId.Mint(), FsClosedValueValueOperationKinds.SetValue, target: specification,
             after: System.Text.Json.JsonSerializer.SerializeToElement(new { @ref = singular.Value }))]);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var mismatch = await tracer.TraceAsync(cache.ProjectId.Path, "mama", CancellationToken.None);
         Assert.True(mismatch is PanGlossTraceOutcome.Completed, mismatch.ToString());
         Assert.Equal("-", ((PanGlossTraceOutcome.Completed)mismatch).Summary.Signature);

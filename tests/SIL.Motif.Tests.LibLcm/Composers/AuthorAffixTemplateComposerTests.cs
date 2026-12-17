@@ -121,7 +121,7 @@ public sealed class AuthorAffixTemplateComposerTests : IDisposable
             effect.Field == SnapshotFields.MoInflAffixTemplateFinal);
 
         var path = _cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(path);
         var reopenedTemplate = Assert.IsAssignableFrom<IMoInflAffixTemplate>(
             reopened.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(templateId.ToGuid()));

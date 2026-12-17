@@ -20,7 +20,7 @@ public sealed class ProjectInitializationArgvTests : IDisposable
         Directory.CreateDirectory(_root);
         Directory.CreateDirectory(WorkerRoot);
         using var cache = NewLangProjFixture.CreateCache(_root);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
     }
 
     [Fact]

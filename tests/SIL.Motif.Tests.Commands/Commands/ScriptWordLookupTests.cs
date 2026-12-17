@@ -95,7 +95,7 @@ public sealed class ScriptWordLookupTests(PristineProjectFixture pristine) : IDi
                     }
                 });
             if (withScript) AddScriptWordforms(cache);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Path.Combine(_root, Guid.NewGuid().ToString("N")));

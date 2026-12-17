@@ -499,7 +499,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var loader = new FwDataProjectLoader();
         void SaveDefinition(string text)
         {
-            using var cache = loader.LoadCache(project.FwDataPath);
+            using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
+            using var cache = loader.LoadCacheForWrite(project.FwDataPath, cacheLease);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(project.Seed.FirstSenseId)
                     .Definition.set_String(cache.DefaultAnalWs, text));
@@ -1008,7 +1009,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var (_, feature, value) = SeedFeatureStructureWithClosedFeature(project);
         string form;
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(project.FwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(project.FwDataPath, cacheLease))
         {
             var category = CanonicalId.FromGuid(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.First().Guid);
             var operations = SIL.Motif.Runner.Composers.AuthorLexicalEntryComposer.Build(cache, new("pa",
@@ -1048,7 +1050,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         WalkthroughProject project)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(project.FwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(project.FwDataPath, cacheLease);
         var msa = (IMoStemMsa)cache.ServiceLocator.GetInstance<ILexSenseRepository>()
             .GetObject(pristine.Seed.FirstSenseId).MorphoSyntaxAnalysisRA;
         var featStrucGuid = Guid.NewGuid();
@@ -2067,7 +2070,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         string msaId;
         Guid msaGuid = default;
-        using (var cache = new FwDataProjectLoader().LoadCache(project.FwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project.FwDataPath, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -2284,7 +2288,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
     private static CanonicalId CreateAllomorphProhibition(WalkthroughProject project)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project.FwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project.FwDataPath, cacheLease);
         var prohibition = cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -2299,7 +2304,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     private static string[] AddAlternateForms(WalkthroughProject project, SeededProject seed, int count)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCache(project.FwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(project.FwDataPath, cacheLease);
         var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.FirstEntryId);
         var formFactory = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>();
         var ids = new List<string>(count);
@@ -2320,7 +2326,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
     private static SavedDispositionPair SeedSavedDispositions(WalkthroughProject project)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project.FwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project.FwDataPath, cacheLease);
         var fieldId = NotebookJudgmentFixture.InitializeReservedField(cache);
         var notebook = cache.LangProject.ResearchNotebookOA;
         var recordTypes = notebook.RecTypesOA;
@@ -2364,7 +2371,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
     private static CanonicalId[] CreateDuplicateAllomorphProhibitions(WalkthroughProject project)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project.FwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project.FwDataPath, cacheLease);
         var prohibitions = new IMoAlloAdhocProhib[2];
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -2467,7 +2475,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
     private static string AddDuplicateAffixRetirementIntent(WalkthroughProject project, SeededProject seed)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project.FwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project.FwDataPath, cacheLease);
         var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.FirstEntryId);
         var prefix = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>()
             .GetObject(MoMorphTypeTags.kguidMorphPrefix);
@@ -2507,7 +2516,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
     private static CanonicalId CreateAffixSlot(WalkthroughProject project)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(project.FwDataPath);
+        using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(project.FwDataPath, cacheLease);
         var category = (IPartOfSpeech)cache.ServiceLocator.GetInstance<ICmObjectRepository>()
             .GetObject(project.Seed.PartOfSpeechId);
         IMoInflAffixSlot slot = null!;

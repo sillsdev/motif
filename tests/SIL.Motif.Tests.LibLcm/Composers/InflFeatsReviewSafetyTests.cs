@@ -133,7 +133,7 @@ public sealed class InflFeatsReviewSafetyTests : IDisposable
         };
         Assert.Equal("changed", editedText);
         Assert.Equal(form.ToGuid(), Get<ILexEntry>(_cache, entry).LexemeFormOA.Guid);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         AssertNativeComplexRequirement(reopened, msa, incumbent, feature, values[0]);
     }
@@ -168,7 +168,7 @@ public sealed class InflFeatsReviewSafetyTests : IDisposable
         Assert.Equal(feature.ToGuid(), closed.FeatureRA.Guid);
         if (edit == "clear-value") Assert.Null(closed.ValueRA);
         else Assert.Equal(values[1].ToGuid(), closed.ValueRA.Guid);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         AssertNativeComplexRequirement(reopened, msa, incumbent, nestedFeature, nestedValues[0]);
         var reopenedClosed = Get<IFsClosedValue>(reopened, Id(closed));

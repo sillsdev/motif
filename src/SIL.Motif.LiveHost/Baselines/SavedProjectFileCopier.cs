@@ -15,6 +15,10 @@ public sealed record SavedProjectFilesCopy(
     IReadOnlyList<string> WritingSystemPaths,
     DateTimeOffset SourceLastWriteUtc);
 
+/// <summary>The project file changed or was incomplete while it was copied.</summary>
+public sealed class SavedProjectChangedException(string message, Exception? inner = null)
+    : IOException(message, inner);
+
 /// <summary>
 /// Copies a FieldWorks project's saved <c>.fwdata</c> and writing systems into an owned directory
 /// without ever asking FieldWorks' own save to wait.
@@ -44,7 +48,7 @@ public sealed class SavedProjectFileCopier
     /// created if needed. Validates the copied <c>.fwdata</c> is a complete <c>languageproject</c>
     /// document before returning.
     /// </summary>
-    /// <exception cref="InvalidDataException">
+    /// <exception cref="SavedProjectChangedException">
     /// The copied <c>.fwdata</c> ends before a closing <c>languageproject</c> element — the source was
     /// read mid-write rather than as a FieldWorks-completed save.
     /// </exception>
@@ -147,13 +151,13 @@ public sealed class SavedProjectFileCopier
         }
         catch (XmlException ex)
         {
-            throw new InvalidDataException(
+            throw new SavedProjectChangedException(
                 $"The copied project file '{copiedFwDataPath}' is incomplete: {ex.Message}", ex);
         }
 
         if (!string.Equals(finalElementName, "languageproject", StringComparison.Ordinal))
         {
-            throw new InvalidDataException(
+            throw new SavedProjectChangedException(
                 $"The copied project file '{copiedFwDataPath}' does not end with a closing languageproject element.");
         }
     }

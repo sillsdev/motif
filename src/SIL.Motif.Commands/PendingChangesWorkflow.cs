@@ -135,17 +135,17 @@ public static class PendingChangesWorkflow
             return CommandOutcome<ApplyPendingResult>.Refused(attributionRefusal);
         // Let the project loader report a missing project without leaving a sidecar lease behind.
         if (!File.Exists(target.ProjectPath))
-            return ApplyLeased(target, cancellationToken, dryRunTimeout, runnerLauncher);
+            return ApplyLeased(target, lease: null, cancellationToken, dryRunTimeout, runnerLauncher);
         CommandOutcome<ApplyPendingResult> outcome;
         using (var lease = ProjectApplyLease.TryAcquire(target.ProjectPath, target.LockWait, cancellationToken))
         {
             if (lease is null)
             {
                 return CommandOutcome<ApplyPendingResult>.Refused(
-                    ProjectApplyLease.Busy(target.ProjectPath, offerWait: true, waited: target.LockWait));
+                    ProjectLeaseRefusal.Busy(target.ProjectPath, offerWait: true, waited: target.LockWait));
             }
             HoldLeaseForTest(target.ProjectPath);
-            outcome = ApplyLeased(target, cancellationToken, dryRunTimeout, runnerLauncher);
+            outcome = ApplyLeased(target, lease, cancellationToken, dryRunTimeout, runnerLauncher);
         }
         if (outcome.Succeeded && target.NoBackground && outcome.Value!.Receipt is { } receipt)
             outcome = CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(
@@ -166,7 +166,7 @@ public static class PendingChangesWorkflow
     }
 
     private static CommandOutcome<ApplyPendingResult> ApplyLeased(ApplyTarget target,
-        CancellationToken cancellationToken, TimeSpan? dryRunTimeout, IJobRunnerLauncher? runnerLauncher)
+        ProjectApplyLease? lease, CancellationToken cancellationToken, TimeSpan? dryRunTimeout, IJobRunnerLauncher? runnerLauncher)
     {
         var version = MotifProductVersion.CurrentText;
         var read = ProjectStoreCommand.Run(target.ProjectPath, version, (database, project) =>
@@ -178,7 +178,7 @@ public static class PendingChangesWorkflow
         // FieldWorks' lock is refused here, before any Draft is finalized, checked or dry-run.
         var released = ProjectStoreCommand.Run(target.ProjectPath, version, (database, project) =>
         {
-            using var cache = new FwDataProjectLoader().LoadScratchCache(project.FullFwDataPath);
+            using var cache = new FwDataProjectLoader().LoadLiveReadCache(project.FullFwDataPath);
             if (identity.DraftName is null &&
                 ProjectAppliedLog.TryFindByProposalId(cache, CanonicalId.Parse(identity.ProposalId).ToGuid(), out _))
                 return CommandOutcome<ApplyIdentity>.Success(identity with { AlreadyInAppliedLog = true });
@@ -191,7 +191,7 @@ public static class PendingChangesWorkflow
         if (released.Value!.AlreadyInAppliedLog)
         {
             var retry = ApplyLeased(new ApplyRequest(target.ProjectPath, version,
-                identity.ProposalId, target.Force, target.Attribution, target.NoBackground));
+                identity.ProposalId, target.Force, target.Attribution, target.NoBackground), lease);
             return retry.Succeeded
                 ? CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(retry.Value!, identity.Summary!))
                 : CommandOutcome<ApplyPendingResult>.Refused(retry.Refusal!);
@@ -236,7 +236,7 @@ public static class PendingChangesWorkflow
         if (unbound is not null) return ReopenAfterRefusal(target.ProjectPath, identity, unbound);
 
         var applied = ApplyLeased(new ApplyRequest(target.ProjectPath, version, proposalId, target.Force,
-            target.Attribution, target.NoBackground));
+            target.Attribution, target.NoBackground), lease);
         if (applied.Succeeded)
             return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(applied.Value!,
                 identity.Summary!));
@@ -246,9 +246,9 @@ public static class PendingChangesWorkflow
     }
 
     // A store handle used after it closed is a Motif defect; the caller gets the CLI's unexpected-error refusal.
-    private static CommandOutcome<ApplyProjection> ApplyLeased(ApplyRequest request)
+    private static CommandOutcome<ApplyProjection> ApplyLeased(ApplyRequest request, ProjectApplyLease? lease)
     {
-        try { return ProposalCommands.ApplyWithinLease(request); }
+        try { return ProposalCommands.ApplyWithinLease(request, lease); }
         catch (ObjectDisposedException ex)
         {
             var message = string.IsNullOrWhiteSpace(ex.Message) ? "An unexpected CLI failure occurred." : ex.Message;

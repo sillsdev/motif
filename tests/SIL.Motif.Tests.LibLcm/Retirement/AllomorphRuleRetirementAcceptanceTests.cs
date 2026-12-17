@@ -88,7 +88,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var fixture = BuildOwnerFixture(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var sourceBaseline = Token(cache);
         var affected = new[] { fixture.TargetWord.Guid, fixture.UnchangedWord.Guid };
         var writingSystem = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
@@ -164,7 +164,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             item => Assert.Equal(RecipeVerificationReadingStatus.Preserved, item.Status));
         Assert.DoesNotContain(verification.Negatives, item => item.NewlyAccepted || item.AfterAccepted);
 
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Equal("ata", fixture.TargetWord.Form.get_String(cache.DefaultVernWs)?.Text);
         Assert.Equal("ira", fixture.UnchangedWord.Form.get_String(cache.DefaultVernWs)?.Text);
         Assert.Equal(fixture.FirstSuffix.LexemeFormOA!.Guid, fixture.TargetSuffixBundle.MorphRA!.Guid);
@@ -270,7 +270,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         var heldOutProject = builtHeldOut.RootElement.GetProperty("projectPath").GetString()!;
         var heldOutEntryGuid = Guid.Empty;
         var heldOutMsaGuid = Guid.Empty;
-        using (var heldOutCache = new FwDataProjectLoader().LoadScratchCache(heldOutProject))
+        using (var heldOutCache = new FwDataProjectLoader().LoadPrivateCache(heldOutProject))
         {
             var phonemes = heldOutCache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Single().PhonemesOC;
             var inputPhoneme = phonemes.Single(item =>
@@ -287,7 +287,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
                     [new(NaturalClass: CanonicalId.FromGuid(contextClass.Guid))],
                     [new(NaturalClass: CanonicalId.FromGuid(contextClass.Guid))]));
             Apply(heldOutCache, rule);
-            new FwDataProjectLoader().Save(heldOutCache);
+            new FwDataProjectLoader().SavePrivate(heldOutCache);
             var heldOutEntry = heldOutCache.LangProject.LexDbOA.Entries.Single(entry =>
                 entry.LexemeFormOA is IMoStemAllomorph form &&
                 form.Form.get_String(heldOutCache.DefaultVernWs)?.Text == heldOutStem);
@@ -340,7 +340,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.False(string.IsNullOrWhiteSpace(parserPath));
         var words = new[] { "ata", "ira", "ri" };
         ReplaceListedAllomorphsWithRuleIntent retirement;
-        using (var cache = new FwDataProjectLoader().LoadScratchCache(projectPath))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath))
         {
             var fixture = BuildOwnerFixture(cache, pristine.Seed);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -352,7 +352,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
                 Retirement(cache, fixture.FirstSuffix, fixture.FirstAlternate),
                 Retirement(cache, fixture.SecondSuffix, fixture.SecondAlternate),
             ]);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), workerRoot);
@@ -529,7 +529,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Directory.CreateDirectory(_root);
         using var cache = pristine.NewScratch();
         var fixture = BuildNasalFixture(cache, pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var baseline = Token(cache);
         var sourceProject = File.ReadAllBytes(cache.ProjectId.Path);
         using var invoker = new PanGlossInvoker(PanGlossExecutable.TryLocate());
@@ -600,7 +600,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         var health = Run(PanGlossExecutable.TryLocate()!, "grammar-health", cache.ProjectId.Path);
         Assert.True(health.ExitCode == 0, $"grammar-health exit={health.ExitCode}\n{health.Output}\n{health.Error}");
         var statedRuleId = AddUnconditionedRewriteRule(cache, fixture.NasalN, fixture.NasalM);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var statedHealth = Run(PanGlossExecutable.TryLocate()!, "grammar-health", cache.ProjectId.Path);
         Assert.True(statedHealth.ExitCode == 0,
             $"grammar-health exit={statedHealth.ExitCode}\n{statedHealth.Output}\n{statedHealth.Error}");
@@ -640,7 +640,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.Contains(translated.Translated.Cases.Single(item => item.Surface == "ata").Readings,
             reading => reading.Opinion == "approved" && reading.Morphs[1].Form ==
                 CanonicalId.FromGuid(fixture.FirstSuffix.LexemeFormOA!.Guid).Value);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var afterCache = new ScratchCacheFactory().CreateFromFileCopy(cache.ProjectId.Path,
             Path.Combine(_root, "assessment-after-scratch"));
         return (await AssessAsync(afterCache.ProjectId.Path, invoker, words, artifactRoot, translated.Original.Baseline)).Run;
@@ -1047,7 +1047,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "r5-word-boundary-prefix-tests");
         Assert.False(Assert.IsAssignableFrom<IPhRegularRule>(cache.ServiceLocator.ObjectRepository
             .GetObject(ruleId.ToGuid())).Disabled);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var caseName = wordEdge ? "word-edge" : "literal-hash";
         var retainedDirectory = Path.Combine(_root, caseName);
@@ -1256,7 +1256,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
 
     private static BaselineToken Token(LcmCache cache)
     {
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new BaselineToken(cache.LangProject.Guid.ToString("D"), BaselineSemanticDigest.Compute(cache),
             BaselineSemanticDigest.ProjectionVersion, DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
             BatchInvocationEvidence.DigestSource(cache.ProjectId.Path));

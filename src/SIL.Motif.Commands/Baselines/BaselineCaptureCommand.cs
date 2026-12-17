@@ -86,7 +86,7 @@ public static class BaselineCaptureCommand
                     .CopyAsync(project.FullFwDataPath, captureDirectory, CancellationToken.None)
                     .GetAwaiter().GetResult();
             }
-            catch (InvalidDataException ex)
+            catch (SavedProjectChangedException ex)
             {
                 return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
                     "baseline.source-incomplete", FailureReason.InvalidArgument, ex.Message,

@@ -38,7 +38,7 @@ public sealed class AuthorFreeVariationParserTests(PristineProjectFixture pristi
         Assert.Equal(WordOutcome.NoAnalysis, before["bagoang"]);
 
         SoundSystemComposerTests.Execute(_cache, AuthorAlternateFormComposer.Build(_cache, Alternate(suffix, null)));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         var after = await ParseAsync(invoker, words);
         Assert.All(words, word => Assert.Equal(WordOutcome.Analysed, after[word]));
@@ -50,7 +50,7 @@ public sealed class AuthorFreeVariationParserTests(PristineProjectFixture pristi
         var suffix = Seed();
         var afterO = EnvironmentAfter("o");
         SoundSystemComposerTests.Execute(_cache, AuthorAlternateFormComposer.Build(_cache, Alternate(suffix, afterO)));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         using var invoker = new PanGlossInvoker();
         var outcome = await ParseAsync(invoker, "bagoan", "bagoang", "bagaan", "bagaang");
@@ -67,7 +67,7 @@ public sealed class AuthorFreeVariationParserTests(PristineProjectFixture pristi
         var afterO = EnvironmentAfter("o");
         SoundSystemComposerTests.Execute(_cache, AuthorAlternateFormComposer.Build(_cache, Alternate(suffix, afterO)));
         SoundSystemComposerTests.Execute(_cache, AuthorAlternateFormComposer.Build(_cache, Alternate(suffix, afterO) with { Form = "ong" }));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         using var invoker = new PanGlossInvoker();
         var outcome = await ParseAsync(invoker, "bagoan", "bagoang", "bagoong", "bagaan");
@@ -119,7 +119,7 @@ public sealed class AuthorFreeVariationParserTests(PristineProjectFixture pristi
                 services.GetInstance<ILexEntryFactory>().Create(types.GetObject(MoMorphTypeTags.kguidMorphStem),
                     TsStringUtils.MakeString(stem, _cache.DefaultVernWs), "stem", SandboxGenericMSA.Create(MsaType.kStem, noun));
         });
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         return suffix;
     }
 

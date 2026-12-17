@@ -68,7 +68,7 @@ public sealed class BudgetTests(ITestOutputHelper output) : IDisposable
         using (var cache = NewLangProjFixture.CreateCache(project))
         {
             SeededProject.SeedText(cache, SeededProject.Seed(cache));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             native = new NativeExpectations(cache);
             await LcmRecordBridge.ImportAsync(cache, NewLangProjFixture.FwDataPath(project), database);
         }

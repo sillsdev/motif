@@ -79,7 +79,7 @@ internal sealed class PublishedBaselineTemplate<T> where T : class
         {
             using var cache = pristine.NewScratch();
             var metadata = prepare(cache);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             PublishedBaselineFixture.PublishAsync(cache, Path.Combine(staging, "published")).GetAwaiter().GetResult();
             return metadata;
         });

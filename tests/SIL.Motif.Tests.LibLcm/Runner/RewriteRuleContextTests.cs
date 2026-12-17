@@ -233,8 +233,8 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
         Assert.NotEqual(LangProjectTags.kguidPhRuleWordBdry, actualMarker.Guid);
 
         var snapshot = SoundSystemSnapshots.Read(cache);
-        new FwDataProjectLoader().Save(cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(cache.ProjectId.Path);
+        new FwDataProjectLoader().SavePrivate(cache);
+        using var reopened = new FwDataProjectLoader().LoadPrivateCache(cache.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(snapshot, SoundSystemSnapshots.Read(reopened)));
         var repository = reopened.ServiceLocator.GetInstance<ICmObjectRepository>();
         foreach (var (ruleId, expectedBoundary) in new[]
@@ -299,7 +299,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
 
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
-        using var reopened = loader.LoadScratchCache(cache.ProjectId.Path);
+        using var reopened = loader.LoadPrivateCache(cache.ProjectId.Path);
         var reopenedSet = reopened.LangProject.PhonologicalDataOA.PhonemeSetsOS.Single();
         foreach (var (id, code) in new[] { (wordBoundary, "#"), (morphemeBoundary, "+") })
         {
@@ -492,8 +492,8 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
         Assert.Equal(new[] { built.PoolSequenceSegment.ToGuid(), built.PoolSequenceBoundary.ToGuid() },
             poolSequence.MembersRS.Select(member => member.Guid));
 
-        new FwDataProjectLoader().Save(cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCache(cache.ProjectId.Path);
+        new FwDataProjectLoader().SavePrivate(cache);
+        using var reopened = new FwDataProjectLoader().LoadPrivateCache(cache.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(after, SoundSystemSnapshots.Read(reopened)));
         var reopenedRule = Assert.IsAssignableFrom<IPhRegularRule>(reopened.ServiceLocator
             .GetInstance<ICmObjectRepository>().GetObject(built.Rule.ToGuid()));

@@ -189,7 +189,8 @@ public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pris
                 target: mPrefix.Form,
                 after: JsonSerializer.SerializeToElement(new { member = class12.Value })),
         ]);
-        using (var classControlProject = new FwDataProjectLoader().LoadCache(projectPath))
+        using (var classControlProjectLease = ProjectApplyLease.TryAcquire(projectPath)!)
+        using (var classControlProject = new FwDataProjectLoader().LoadCacheForWrite(projectPath, classControlProjectLease))
         {
             var beforeControlDigest = BaselineSemanticDigest.Compute(classControlProject);
             var classControlDryRun = DryRun(classControlProject, removeOnlyClassRestriction);

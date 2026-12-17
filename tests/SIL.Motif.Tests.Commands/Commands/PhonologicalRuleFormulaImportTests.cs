@@ -244,7 +244,8 @@ public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pr
     public void ANamedContextIsKeptThroughAnEditOfItsKindAndRefusedWhenTheEditWouldDeleteIt()
     {
         var path = Start(out var ruleId, out _);
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 ((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().LeftContextOA!.Name
@@ -266,7 +267,8 @@ public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pr
     public void AContextAnotherObjectReferencesIsNotChanged()
     {
         var path = Start(out var ruleId, out _);
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -290,7 +292,8 @@ public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pr
     {
         var path = Start(out ruleId, out _);
         ImportRight(path, "sequence", ruleId, "[V] a i");
-        using var cache = new FwDataProjectLoader().LoadCache(path);
+        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease);
         var last = RightSequence(cache, ruleId).MembersRS[2];
         member = last.Guid;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => alter(cache, last));

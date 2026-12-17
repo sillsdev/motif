@@ -49,7 +49,7 @@ public sealed class RealParserExceptionFeatureTests(PristineProjectFixture prist
         var derivational = Created(process, LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         names[Created(process, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "pag";
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -64,7 +64,7 @@ public sealed class RealParserExceptionFeatureTests(PristineProjectFixture prist
         ApplyOps(cache, EditExceptionFeaturesComposer.Build(cache, new(inflectional, [feature])));
         ApplyOps(cache, EditDerivationalAffixRestrictionComposer.Build(cache,
             new(derivational, FromExceptionFeatures: [feature])));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["ku+kaun"], await Readings(tracer, path, "kukaun", names));
         Assert.Empty(await Readings(tracer, path, "kulilit", names));
@@ -72,7 +72,7 @@ public sealed class RealParserExceptionFeatureTests(PristineProjectFixture prist
         Assert.Empty(await Readings(tracer, path, "paglilit", names));
 
         ApplyOps(cache, EditExceptionFeaturesComposer.Build(cache, new(tagged.Msa, [])));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Empty(await Readings(tracer, path, "kukaun", names));
         Assert.Empty(await Readings(tracer, path, "pagkaun", names));
@@ -80,7 +80,7 @@ public sealed class RealParserExceptionFeatureTests(PristineProjectFixture prist
         ApplyOps(cache, EditExceptionFeaturesComposer.Build(cache, new(inflectional, [])));
         ApplyOps(cache, EditDerivationalAffixRestrictionComposer.Build(cache,
             new(derivational, FromExceptionFeatures: [])));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["ku+lilit"], await Readings(tracer, path, "kulilit", names));
         Assert.Equal(["pag+lilit"], await Readings(tracer, path, "paglilit", names));
@@ -103,7 +103,7 @@ public sealed class RealParserExceptionFeatureTests(PristineProjectFixture prist
             [new(Phoneme: Phoneme(cache, "n"))])));
         var rule = Created(created, PhPhonDataPhonRulesOperationKinds.Create);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -116,7 +116,7 @@ public sealed class RealParserExceptionFeatureTests(PristineProjectFixture prist
             new("Keeps u", ws, "ku"))), CmPossibilityListPossibilitiesOperationKinds.Create);
         ApplyOps(cache, EditExceptionFeaturesComposer.Build(cache, new(kept.Msa, [feature])));
         ApplyOps(cache, EditPhonologicalRuleFeaturesComposer.Build(cache, new(rule, ExcludedFeatures: [feature])));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["kaun"], await Readings(tracer, path, "kaun", names));
         Assert.Empty(await Readings(tracer, path, "kain", names));
@@ -125,7 +125,7 @@ public sealed class RealParserExceptionFeatureTests(PristineProjectFixture prist
 
         ApplyOps(cache, EditPhonologicalRuleFeaturesComposer.Build(cache,
             new(rule, RequiredFeatures: [feature], ExcludedFeatures: [])));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Empty(await Readings(tracer, path, "kaun", names));
         Assert.Equal(["kaun"], await Readings(tracer, path, "kain", names));
@@ -133,7 +133,7 @@ public sealed class RealParserExceptionFeatureTests(PristineProjectFixture prist
         Assert.Empty(await Readings(tracer, path, "tain", names));
 
         ApplyOps(cache, EditPhonologicalRuleFeaturesComposer.Build(cache, new(rule, RequiredFeatures: [])));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["kaun"], await Readings(tracer, path, "kain", names));
         Assert.Equal(["taun"], await Readings(tracer, path, "tain", names));

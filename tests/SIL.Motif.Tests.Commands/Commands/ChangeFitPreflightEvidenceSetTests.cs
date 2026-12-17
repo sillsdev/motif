@@ -45,7 +45,8 @@ public sealed class ChangeFitPreflightEvidenceSetTests : IDisposable
     {
         Guid wordform = default;
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
@@ -87,7 +88,8 @@ public sealed class ChangeFitPreflightEvidenceSetTests : IDisposable
         var (wordform, proposal, token) = StageSpellingChange();
         CopyProjectToScratch();
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
+        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(wordform).Delete());

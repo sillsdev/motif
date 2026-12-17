@@ -233,7 +233,8 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
         var world = World_(analyses: false);
         Assert.True(ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2",
             Wordform: world.LampWordform.Value, Reading: Reading(world.Path))).Succeeded);
-        using (var cache = new FwDataProjectLoader().LoadCache(world.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(world.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(world.Path, cacheLease))
         {
             UndoableUnitOfWorkHelper.Do("test", "test", cache.ServiceLocator.GetInstance<IActionHandler>(), () =>
                 ScriptureSourceLookup.FindList(cache)!.PossibilitiesOS.Remove(ScriptureSourceLookup.FindItem(cache, "WEB")!));
@@ -279,7 +280,8 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
         var file = Path.Combine(world.Folder, "41MAT.SFM");
         var text = File.ReadAllText(file);
         File.WriteAllText(file, text[..text.IndexOf("\\c 3", StringComparison.Ordinal)]);
-        using (var cache = new FwDataProjectLoader().LoadCache(world.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(world.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(world.Path, cacheLease))
         {
             var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
             var flid = metadata.GetFieldIds().Single(id => metadata.GetFieldName(id) == ScriptureApprovalFields.ApprovalsField);
@@ -338,7 +340,8 @@ public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine) : 
     public void ApprovalsAreOneSubitemPerPassageAndInstallationUnderTheSourceInTheSortedSourcesList()
     {
         var world = World_();
-        using (var before = new FwDataProjectLoader().LoadCache(world.Path))
+        using (var beforeLease = ProjectApplyLease.TryAcquire(world.Path)!)
+        using (var before = new FwDataProjectLoader().LoadCacheForWrite(world.Path, beforeLease))
         {
             Assert.False(HasField(before));
             Assert.True(ScriptureSourceLookup.FindList(before)!.IsSorted);
@@ -628,7 +631,8 @@ public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine) : 
         }
         var created = Staged();
         Applied(world.Path);
-        using (var cache = new FwDataProjectLoader().LoadCache(world.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(world.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(world.Path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(CanonicalId.Parse(created).ToGuid()).Delete());
@@ -730,7 +734,8 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine) : 
         Applied(world.Path);
         Assert.Equal(2, ApprovalItemGuids(world.Path).Count);
 
-        using (var cache = new FwDataProjectLoader().LoadCache(world.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(world.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(world.Path, cacheLease))
         {
             UndoableUnitOfWorkHelper.Do("test", "test", cache.ServiceLocator.GetInstance<IActionHandler>(), () =>
                 ScriptureSourceLookup.FindList(cache)!.PossibilitiesOS.Remove(ScriptureSourceLookup.FindItem(cache, "WEB")!));
@@ -909,7 +914,7 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine) : 
         document.Set("MAT 1:1#2", new(world.LampA.ToGuid(), verse, "The", "unused"));
 
         // Scratch and disposed, so no shared writing systems or open cache are left to load.
-        using var cache = new FwDataProjectLoader().LoadScratchCache(world.Path);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(world.Path);
         var evaluated = Assert.Single(SourceApprovals.Evaluate(cache, document, passage));
 
         Assert.Equal((ApprovalState.Stale, "The word at this number changed."), (evaluated.State, evaluated.Reason));

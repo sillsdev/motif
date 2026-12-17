@@ -51,7 +51,7 @@ public sealed class RealParserMultiMemberOutputRuleTests(PristineProjectFixture 
         ApplyOps(cache, AuthorPhonologicalRuleComposer.Build(cache, new("d to liquid",
             PhonologicalRuleDirection.Simultaneous, [new(Phoneme: Phoneme("d"))], [new(NaturalClass: liquids)],
             [new EnvironmentContext(Phoneme: Phoneme("a"))], [new EnvironmentContext(Phoneme: Phoneme("a"))])));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 

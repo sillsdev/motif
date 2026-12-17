@@ -52,7 +52,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
         ws.CharacterSets.TryGet("main", out var main);
         main.Characters.Add("-");
 
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var copy = new ScratchCacheFactory().CreateFromFileCopy(cache.ProjectId.Path, NewRoot());
         var copied = Vernacular(copy);
@@ -72,7 +72,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
         using (var live = new FwDataProjectLoader().LoadScratchCache(path))
         {
             Vernacular(live).CharacterSets.Add(new CharacterSetDefinition("main") { Characters = { Open, Close } });
-            new FwDataProjectLoader().Save(live);
+            new FwDataProjectLoader().SavePrivate(live);
             proposal = Propose(PunctuationFor(live));
         }
         var before = Directory.GetFiles(store).ToDictionary(file => file, File.ReadAllBytes);
@@ -103,7 +103,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
         Assert.True(Vernacular(cache).get_IsWordForming(Open[0]), "a Dry Run leaves the project alone");
 
         ProposalApplier.Apply(cache, toPunctuation, dryRun.Anchor, "motif-tests");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.False(Vernacular(cache).get_IsWordForming(Open[0]));
         Assert.False(Vernacular(cache).get_IsWordForming(Close[0]));
         var ldml = File.ReadAllText(Path.Combine(
@@ -215,7 +215,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
     {
         var cache = CebuanoLikeProject();
         AddParsedParagraph(cache, $"{Open}baba{Close} ug.");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var proposal = Propose(PunctuationFor(cache));
         var root = NewRoot();
         var loader = new FwDataProjectLoader();
@@ -259,7 +259,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
         var ws = Vernacular(cache);
         ws.CharacterSets.Clear();
         ws.CharacterSets.Add(new CharacterSetDefinition("main") { Characters = { Open, Close } });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return cache;
     }
 
@@ -287,7 +287,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
             paragraph.Contents = TsStringUtils.MakeString(text, cache.DefaultVernWs);
             ParagraphParser.ParseParagraph(paragraph);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return paragraph;
     }
 

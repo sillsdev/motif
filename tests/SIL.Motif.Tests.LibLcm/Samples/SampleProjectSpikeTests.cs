@@ -40,7 +40,7 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
                 entry.FullName.Equals("WritingSystemStore/tr.ldml", StringComparison.OrdinalIgnoreCase));
             var unpacked = Path.Combine(root, "unpacked");
             backup.ExtractToDirectory(unpacked);
-            using var reopened = new FwDataProjectLoader().LoadScratchCache(
+            using var reopened = new FwDataProjectLoader().LoadPrivateCache(
                 Path.Combine(unpacked, Path.GetFileName(fwDataPath)));
             Assert.Equal("tr", reopened.WritingSystemFactory.GetStrFromWs(reopened.DefaultVernWs));
         }

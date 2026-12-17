@@ -47,7 +47,7 @@ public sealed class AgentChangesArgvTests : IDisposable
         using var cache = _pristine.NewScratch();
         var text = SeededProject.SeedText(cache, _pristine.Seed);
         var project = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         await CaptureBaseline(project);
         var pending = await ReadPending(project);
 
@@ -77,7 +77,7 @@ public sealed class AgentChangesArgvTests : IDisposable
             wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString(word, cache.DefaultVernWs)).Guid);
         var project = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         await CaptureBaseline(project);
         RecordParseAssessment(project, word, _pristine.Seed.FirstLexemeFormId, msaId);
         var pending = await ReadPending(project);
@@ -141,7 +141,7 @@ public sealed class AgentChangesArgvTests : IDisposable
         using var cache = _pristine.NewScratch();
         var text = SeededProject.SeedText(cache, _pristine.Seed);
         var projectPath = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         await CaptureBaseline(projectPath);
         var project = new ProjectLocator(Path.GetFullPath(projectPath),
             Path.GetFileNameWithoutExtension(projectPath));
@@ -345,7 +345,7 @@ public sealed class AgentChangesArgvTests : IDisposable
             paragraph.ParseIsCurrent = true;
         });
         var project = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         await CaptureBaseline(project);
         var pending = await ReadPending(project);
         var changeId = "cli-occurrence-" + Guid.NewGuid().ToString("N");
@@ -367,7 +367,7 @@ public sealed class AgentChangesArgvTests : IDisposable
     private static void EditSentenceWord(string project, Guid paragraphId, Guid segmentId,
         string replacementForm, string contents)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(project);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(paragraphId);
         var segment = cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(segmentId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -379,7 +379,7 @@ public sealed class AgentChangesArgvTests : IDisposable
             paragraph.Contents = TsStringUtils.MakeString(contents, cache.DefaultVernWs);
             paragraph.ParseIsCurrent = true;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
     }
 
     private Task<PendingChangesSnapshot> ReadPending(string project)
@@ -453,12 +453,12 @@ public sealed class AgentChangesArgvTests : IDisposable
 
     private static string AddWordform(string project, string word)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCache(project);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(project);
         Guid wordformId = Guid.Empty;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString(word, cache.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return SIL.Motif.Contract.Ids.CanonicalId.FromGuid(wordformId).Value;
     }
 

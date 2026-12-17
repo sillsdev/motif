@@ -70,6 +70,6 @@ internal static class RealParserProject
 
         });
 
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
     }
 }

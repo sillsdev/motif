@@ -34,7 +34,7 @@ public sealed class EditUnderlyingFormsDraftTests(PristineProjectFixture pristin
             if (clear) entry.CitationForm.set_String(cache.DefaultVernWs, "pata");
         });
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var saved = File.ReadAllBytes(path);
         Assert.True(ProposalCommands.New(new(path, "0.1.0", "underlying", "Restore underlying forms")).Succeeded);
         object Intent(string expected) => verb == "compose-edit-allomorph-form"

@@ -65,6 +65,21 @@ public sealed class BaselineCaptureCommandTests : IDisposable
         Assert.Equal(File.GetLastWriteTimeUtc(fwDataPath), response.SourceLastWriteUtc.UtcDateTime);
     }
 
+    [RequiresSymbolicLinkFact]
+    public void ABaselineRootThatIsALinkIsRefusedAsAnOwnedRootViolation()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var root = NewManagedRoot();
+        var elsewhere = Path.Combine(_managedRootsParent, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        Directory.CreateSymbolicLink(Path.Combine(root, "baselines"), elsewhere);
+
+        var outcome = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), root);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("baseline.owned-root-violation", outcome.Refusal!.Code);
+    }
+
     // The prebuild is queued right after Capture, with no not-before, once per Baseline, and only with a parser.
     [Fact]
     public void ACaptureQueuesTheBaselineBundlePrebuildOnceWithNoDelay()
@@ -248,7 +263,7 @@ public sealed class BaselineCaptureCommandTests : IDisposable
 
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
             () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
 
@@ -385,7 +400,7 @@ public sealed class BaselineCaptureCommandTests : IDisposable
 
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
             () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var recaptured = BaselineCaptureCommand.Capture(request, managedRoot);
         Assert.True(recaptured.Succeeded, recaptured.Refusal?.Message);
         Assert.False(recaptured.Value!.ReusedExistingBytes);

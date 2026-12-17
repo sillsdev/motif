@@ -59,7 +59,7 @@ public sealed class TextWordsQueryTests : IDisposable
     {
         using var cache = _pristine.NewScratch();
         var seededText = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         Capture(fwDataPath);
 
@@ -128,7 +128,7 @@ public sealed class TextWordsQueryTests : IDisposable
         using var cache = _pristine.NewScratch();
         var seededText = SeededProject.SeedText(cache, _pristine.Seed);
         var workload = SubstantialTextSeed.AppendLines(cache, seededText);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         Capture(fwDataPath);
 
@@ -177,7 +177,7 @@ public sealed class TextWordsQueryTests : IDisposable
     {
         using var cache = _pristine.NewScratch();
         var seededText = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         Capture(fwDataPath);
 
@@ -198,7 +198,7 @@ public sealed class TextWordsQueryTests : IDisposable
         using var cache = _pristine.NewScratch();
         var seed = _pristine.Seed;
         var scenario = SeedDualAnalysisText(cache, seed);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         Capture(fwDataPath);
 
@@ -252,7 +252,7 @@ public sealed class TextWordsQueryTests : IDisposable
                 .Single(candidate => candidate.Form.VernacularDefaultWritingSystem.Text == DualForm);
             wordform.SpellingStatus = 2;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var fwDataPath = cache.ProjectId.Path;
         Capture(fwDataPath);
 
@@ -297,7 +297,7 @@ public sealed class TextWordsQueryTests : IDisposable
             (textId, approvedId, otherId) = (text.Guid, approved.Guid, other.Guid);
             (approvedAnalysisId, disapprovedAnalysisId) = (approvedAnalysis.Guid, disapprovedAnalysis.Guid);
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Capture(cache.ProjectId.Path);
 
         var outcome = TextWordsQuery.Query(new TextWordsRequest(cache.ProjectId.Path, [textId]));

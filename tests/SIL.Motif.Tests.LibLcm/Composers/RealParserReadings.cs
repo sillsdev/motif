@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.LcmUtils;
@@ -15,7 +16,7 @@ internal static class RealParserReadings
     public static async Task<string[]> Parse(LcmCache cache, ITestOutputHelper output,
         IReadOnlyDictionary<CanonicalId, string> names, string word)
     {
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         return await Read(new PanGlossTracer(invoker), cache.ProjectId.Path, output, names, word);
     }

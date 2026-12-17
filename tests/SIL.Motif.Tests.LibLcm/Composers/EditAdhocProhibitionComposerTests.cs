@@ -89,7 +89,7 @@ public sealed class EditAdhocProhibitionComposerTests : IDisposable
             CanonicalId.Mint(), null, [
                 .. EditAdhocProhibitionComposer.Build(_cache, new(Id(allomorph), true, false)),
                 .. EditAdhocProhibitionComposer.Build(_cache, new(Id(morpheme), true, false))]);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "motif-parity-rejection", Guid.NewGuid().ToString("N"));
         try
         {

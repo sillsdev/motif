@@ -97,9 +97,17 @@ public static class ProjectCreateCommand
                 $"'{Path.GetFileName(projectFolder)}' already exists. Motif never overwrites a project; choose another name or folder.",
                 ("projectFolder", projectFolder));
 
+        // The lease on the new project file is what stops two creates of one name from both passing the check above.
+        Directory.CreateDirectory(projectFolder);
+        var lease = ProjectApplyLease.TryAcquire(fwDataPath);
+        if (lease is null) return CommandOutcome<ProjectCreatedResponse>.Refused(ProjectLeaseRefusal.Busy(fwDataPath));
         try
         {
-            using (var cache = loader.CreateBlankProject(fwDataPath, vernacularTag, analysisTag))
+            if (File.Exists(fwDataPath))
+                return Refused("project-create.exists", FailureReason.Refused,
+                    $"'{Path.GetFileName(projectFolder)}' already exists. Motif never overwrites a project; choose another name or folder.",
+                    ("projectFolder", projectFolder));
+            using (var cache = loader.CreateBlankProject(fwDataPath, vernacularTag, analysisTag, lease))
             {
                 FwDataProjectLoader.RequireProjectPath(cache, fwDataPath);
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -111,21 +119,23 @@ public static class ProjectCreateCommand
                 cache.ServiceLocator.WritingSystemManager.Save();
                 loader.Save(cache, fwDataPath);
             }
+            lease.Dispose();
             return Verify(loader, fwDataPath, request.Name);
         }
         catch (ProjectWritingSystemsUnavailableException)
         {
             // A setup problem still leaves nothing behind, so the same name can be created once it is fixed.
-            RemoveCreatedFolder(projectFolder);
+            RemoveCreatedFolder(projectFolder, lease);
             throw;
         }
         catch (Exception exception)
         {
-            RemoveCreatedFolder(projectFolder);
+            RemoveCreatedFolder(projectFolder, lease);
             return Refused("project-create.failed", FailureReason.Refused,
                 "LibLCM could not create the project, and Motif removed what it had written.",
                 ("projectFolder", projectFolder), ("exceptionDetail", exception.Message));
         }
+        finally { lease.Dispose(); }
     }
 
     private static void ConfigureVernacular(CoreWritingSystemDefinition vernacular, string? name, IReadOnlyList<string> wordForming)
@@ -203,15 +213,43 @@ public static class ProjectCreateCommand
         return true;
     }
 
-    private static void RemoveCreatedFolder(string projectFolder)
+    // Contents go under the lease and the folder only if empty, so a create that raced in keeps its project.
+    private static void RemoveCreatedFolder(string projectFolder, ProjectApplyLease lease)
+    {
+        EmptyUnderLease(projectFolder);
+        ReleaseAndRemoveIfEmpty(projectFolder, lease);
+    }
+
+    internal static void EmptyUnderLease(string projectFolder)
     {
         try
         {
-            if (Directory.Exists(projectFolder)) Directory.Delete(projectFolder, recursive: true);
+            if (Directory.Exists(projectFolder))
+                foreach (var entry in Directory.EnumerateFileSystemEntries(projectFolder).Where(entry => !ProjectApplyLease.IsLeaseFile(Path.GetFileName(entry))).ToArray())
+                {
+                    if (Directory.Exists(entry)) Directory.Delete(entry, recursive: true);
+                    else File.Delete(entry);
+                }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // The refusal still names the folder, so a leftover one is visible rather than silent.
+        }
+    }
+
+    internal static void ReleaseAndRemoveIfEmpty(string projectFolder, ProjectApplyLease lease)
+    {
+        lease.Dispose();
+        try
+        {
+            var entries = Directory.EnumerateFileSystemEntries(projectFolder).ToArray();
+            if (entries.Any(entry => !ProjectApplyLease.IsLeaseFile(Path.GetFileName(entry)))) return;
+            foreach (var file in entries) File.Delete(file);
+            Directory.Delete(projectFolder, recursive: false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Not empty (another create's files) or still held: leave it.
         }
     }
 

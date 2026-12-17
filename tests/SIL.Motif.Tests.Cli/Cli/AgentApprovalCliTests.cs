@@ -34,7 +34,7 @@ public sealed class AgentApprovalCliTests : IDisposable
         using var cache = _pristine.NewScratch();
         var text = SeededProject.SeedText(cache, _pristine.Seed);
         var project = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var captured = CliInProcess.Run(_workerRoot, null, false, "baseline", "capture", "--project", project, "--json");
         Assert.True(captured.ExitCode == 0, captured.FailureDetails);
         return (project, text);

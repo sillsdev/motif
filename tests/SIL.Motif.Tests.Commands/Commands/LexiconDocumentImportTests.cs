@@ -62,7 +62,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
                 services.WritingSystems.AnalysisWritingSystems.Add(es);
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new(cache.ProjectId.Path, pos, inflection, exception, other, cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem.Id);
     }
 
@@ -272,7 +272,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
                 var withId = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create(known, cache.LangProject.LexDbOA);
                 _ = withId;
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var english = LexiconDocumentImport.Run(new(project.Path, Write(Document(project, project.Ws, [NounSignature(project)],
             Stem(Guid.NewGuid(), "zzsame", "zzdefaultgloss", NounId(project)), Stem(Guid.NewGuid(), "zzsamees", "zzesgloss", NounId(project)),
@@ -296,7 +296,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 AddEntry(cache, project, "zzsame", "zzdefaultgloss", cache.DefaultAnalWs, likeTheDocument: false));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var file = Write(Document(project, project.Ws, [NounSignature(project)],
             Stem(Guid.NewGuid(), "zzsame", "zzdefaultgloss", NounId(project))));
@@ -381,7 +381,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         {
             using var cache = new FwDataProjectLoader().LoadScratchCache(project.Path);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => AddEntry(cache, project, "zzrace", "zzracegloss", cache.DefaultAnalWs));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }))
         {
             var outcome = LexiconDocumentImport.Run(new(project.Path, file, "race"));

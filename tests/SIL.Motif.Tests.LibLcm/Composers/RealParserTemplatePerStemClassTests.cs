@@ -43,7 +43,7 @@ public sealed class RealParserTemplatePerStemClassTests(PristineProjectFixture p
         var ra = Suffix(cache, "ra", slots[0], verb, [classA]);
         var su = Suffix(cache, "su", slots[1], verb, [classB]);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);

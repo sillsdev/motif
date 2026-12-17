@@ -226,7 +226,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
             operation.Kind == PhSimpleContextNCFeatureStructureOperationKinds.SetFeatureStructure &&
             operation.After!.Value.GetProperty("ref").GetString() == source.Value).Target!.Value;
         var baselinePath = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         operations.Clear();
         var replacement = CreateSegmentClass(cache, operations, "replacement", "RPL", [a]);
         var replacementCreation = operations.Single(operation =>

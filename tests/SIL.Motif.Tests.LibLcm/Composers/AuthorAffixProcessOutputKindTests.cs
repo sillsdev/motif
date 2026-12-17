@@ -93,7 +93,7 @@ public sealed class AuthorAffixProcessOutputKindTests : IDisposable
         Assert.Equal(_voicedClass.Guid, ((IMoInsertNC)process.OutputOS[1]).ContentRA!.Guid);
         Assert.Equal(_segments.Guid, ((IMoInsertNC)process.OutputOS[2]).ContentRA!.Guid);
         var after = SoundSystemSnapshots.Read(_cache);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         Assert.Empty(SoundSystemSnapshots.Compare(after, SoundSystemSnapshots.Read(reopened)));
     }

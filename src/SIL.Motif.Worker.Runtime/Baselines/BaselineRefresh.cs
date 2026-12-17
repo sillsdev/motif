@@ -45,6 +45,11 @@ public sealed class BaselineRefresh
     private readonly string _root;
     private readonly TimeProvider _clock;
     private readonly ConditionalWeakTable<LcmCache, ProgressSidecarIdentity> _loadedSidecars = new();
+    // LoadProject saw the source before copying it; a cache not from it is read live.
+    private readonly ConditionalWeakTable<LcmCache, CopiedSource> _copies = new();
+
+    // The copy folder and what was seen of its source before the copy.
+    private sealed record CopiedSource(string Directory, ProgressFileStamp[] Metadata, DateTimeOffset SavedUtc);
 
     /// <summary>Creates a refresh that publishes into one runner-owned Baseline root.</summary>
     internal BaselineRefresh(BaselineRepository baselines, string root, TimeProvider? clock = null)
@@ -56,12 +61,41 @@ public sealed class BaselineRefresh
         _clock = clock ?? TimeProvider.System;
     }
 
+    // A copy, so an older-model project is captured without its file being rewritten.
     internal LcmCache LoadProject(ProjectLocator project)
     {
         var sidecars = ProgressSourceIdentity.CaptureSidecars(project.FullFwDataPath);
-        var cache = new FwDataProjectLoader().LoadCache(project.FullFwDataPath);
-        if (sidecars?.Current(project.FullFwDataPath) == true) _loadedSidecars.Add(cache, sidecars);
-        return cache;
+        var metadata = ProgressSourceIdentity.Metadata(project.FullFwDataPath);
+        var staging = Path.Combine(_root, "captures");
+        Directory.CreateDirectory(staging);
+        var copyDirectory = Path.Combine(staging, Guid.NewGuid().ToString("N"));
+        try
+        {
+            var copy = new SavedProjectFileCopier()
+                .CopyAsync(project.FullFwDataPath, copyDirectory, CancellationToken.None).GetAwaiter().GetResult();
+            var cache = new FwDataProjectLoader().LoadScratchCache(copy.FwDataPath);
+            _copies.Add(cache, new CopiedSource(copyDirectory, metadata, copy.SourceLastWriteUtc));
+            if (sidecars?.Current(project.FullFwDataPath) == true) _loadedSidecars.Add(cache, sidecars);
+            return cache;
+        }
+        catch
+        {
+            DeleteQuietly(copyDirectory);
+            throw;
+        }
+    }
+
+    // Called after the cache from LoadProject is disposed, so the copy's files can go.
+    internal void Release(LcmCache cache)
+    {
+        if (_copies.TryGetValue(cache, out var copied)) DeleteQuietly(copied.Directory);
+    }
+
+    private static void DeleteQuietly(string directory)
+    {
+        try { Directory.Delete(directory, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>Captures the open project and publishes the result, returning what was published.</summary>
@@ -76,7 +110,8 @@ public sealed class BaselineRefresh
         ArgumentNullException.ThrowIfNull(project);
 
         // Read before publishing, so a failure here cannot leave a published bundle that nothing records.
-        var sourceMetadata = ProgressSourceIdentity.Metadata(project.FullFwDataPath);
+        var observed = _copies.TryGetValue(savedCache, out var copied) ? copied : null;
+        var sourceMetadata = observed?.Metadata ?? ProgressSourceIdentity.Metadata(project.FullFwDataPath);
         var summary = ProjectSummaryReader.Read(savedCache);
         var textWords = TextWordsProjectionBuilder.Build(savedCache, cancellationToken, includeCoverage: true);
         var staging = Path.Combine(_root, "captures");
@@ -87,7 +122,7 @@ public sealed class BaselineRefresh
             var token = await WriteAsync(savedCache, bundlePath, cancellationToken).ConfigureAwait(false);
             var transfer = Verified(bundlePath);
             // The caller saved the project before calling, so the file's own stamp is that save's time.
-            var savedUtc = new DateTimeOffset(File.GetLastWriteTimeUtc(project.FullFwDataPath), TimeSpan.Zero);
+            var savedUtc = observed?.SavedUtc ?? new DateTimeOffset(File.GetLastWriteTimeUtc(project.FullFwDataPath), TimeSpan.Zero);
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
             BaselinePublication publication = null!;
             BaselineRecord? recorded = null;

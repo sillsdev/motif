@@ -1,10 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
-using SIL.Motif.Host.LcmUtils;
-using SIL.Motif.Contract.Commands;
-using SIL.Motif.Contract.Responses;
 
-namespace SIL.Motif.Commands;
+namespace SIL.Motif.Host.LcmUtils;
 
 /// <summary>
 /// Excludes pending-Draft writes from an Apply, and admits one Apply at a time across processes.
@@ -26,11 +23,24 @@ internal sealed class ProjectApplyLease : IDisposable
 
     private readonly string _holderPath;
 
+    private int _released;
+
     private ProjectApplyLease(FileStream stream, string fwDataPath)
     {
         _stream = stream;
+        FwDataPath = Path.GetFullPath(fwDataPath);
         _holderPath = PathFor(fwDataPath) + HolderSuffix;
     }
+
+    /// <summary>True for the lock file and holder file a lease keeps beside a project (by file name, so a folder so named does not count).</summary>
+    public static bool IsLeaseFile(string path) =>
+        Path.GetFileName(path).Contains(FileSuffix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The full path of the project this lease covers.</summary>
+    public string FwDataPath { get; }
+
+    /// <summary>False once the lease is disposed; a save under a released lease is refused.</summary>
+    public bool IsHeld => Volatile.Read(ref _released) == 0;
 
     /// <summary>Returns the project-adjacent lease path for a FieldWorks project.</summary>
     public static string PathFor(string fwDataPath)
@@ -80,27 +90,15 @@ internal sealed class ProjectApplyLease : IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
-    private static string? ReadHolder(string fwDataPath)
+    public static string? ReadHolder(string fwDataPath)
     {
         try { return File.ReadAllText(PathFor(fwDataPath) + HolderSuffix).Trim(); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    internal static Refusal Busy(string projectPath, bool offerWait = false, TimeSpan? waited = null)
-    {
-        var holder = ReadHolder(projectPath);
-        var detail = new Dictionary<string, string>(StringComparer.Ordinal) { ["fwDataPath"] = projectPath };
-        if (holder is { Length: > 0 }) detail["holder"] = holder;
-        var message = "Another Apply or pending change is in progress for this project" +
-            (holder is { Length: > 0 } ? " (held by process " + holder + ")" : "") + "." +
-            (waited is { } w ? " It was still running after " + w.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture) + " s. " : " ") +
-            "Repeat the same command when it finishes" +
-            (offerWait ? ", or add --lock-wait-timeout-ms <ms> to wait for it." : ".");
-        return new("apply.in-progress", FailureReason.Busy, message, detail);
-    }
-
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _released, 1) != 0) return;
         // Removed while the lock is still held, so a waiter never reads the name of a process that has let go.
         try { File.Delete(_holderPath); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }

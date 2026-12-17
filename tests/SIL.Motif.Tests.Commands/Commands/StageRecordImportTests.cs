@@ -40,7 +40,7 @@ public sealed class StageRecordImportTests(PristineProjectFixture pristine)
             sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss");
             senseId = sense.Guid;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
@@ -108,7 +108,7 @@ public sealed class StageRecordImportTests(PristineProjectFixture pristine)
             entry.LexemeFormOA = form;
             form.Form.set_String(cache.DefaultVernWs, "zzword");
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);

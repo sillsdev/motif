@@ -21,7 +21,7 @@ public sealed class RealParserMetathesisTests(PristineProjectFixture pristine)
         AddStem(cache, "atka", category);
         AddStem(cache, "apka", category);
         AddRule(cache, ["a", "t", "k"], "0 1 -1 2 -1");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         Assert.True(await HasAnalysis(tracer, cache, "akta"));
@@ -39,7 +39,7 @@ public sealed class RealParserMetathesisTests(PristineProjectFixture pristine)
         AddStem(cache, "tika", category);
         AddStem(cache, "pika", category);
         AddRule(cache, ["t", "i", "k"], "-1 0 1:L 2 -1");
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         Assert.True(await HasAnalysis(tracer, cache, "kita"));

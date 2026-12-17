@@ -45,7 +45,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("launched-word", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "launched-runner-root");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var version = MotifProductVersion.CurrentText;

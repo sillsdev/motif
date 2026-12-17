@@ -925,7 +925,7 @@ public sealed partial class TrialReadingDeltaTests
         var proposal = ProposalWithAllClasses(fixture);
 
         var applied = ProposalCommands.ApplyWithinLease(new ApplyRequest(fixture.Project, MotifProductVersion.CurrentText, proposal,
-            Attribution: new ApplyAttribution(ReceiptPath: Path.Combine(fixture.Root, "absent.json"))));
+            Attribution: new ApplyAttribution(ReceiptPath: Path.Combine(fixture.Root, "absent.json"))), lease: null);
 
         Assert.Equal(RefusalCodes.ApplyReceiptInvalid, applied.Refusal?.Code);
     }

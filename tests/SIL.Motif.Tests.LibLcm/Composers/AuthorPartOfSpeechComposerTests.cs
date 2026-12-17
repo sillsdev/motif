@@ -64,7 +64,7 @@ public sealed class AuthorPartOfSpeechComposerTests : IDisposable
         var snapshot = CmPossibilityAuthoringSnapshotter.Snapshot(_cache, created);
         Assert.True(snapshot.AlternativesFields.ContainsKey(SnapshotFields.CmPossibilityName));
 
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         var reopenedCategory = Assert.IsAssignableFrom<IPartOfSpeech>(
             Repository(reopened).GetObject(categoryId.ToGuid()));

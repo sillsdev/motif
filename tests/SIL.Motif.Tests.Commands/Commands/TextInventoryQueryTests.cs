@@ -184,7 +184,7 @@ public sealed class TextInventoryQueryTests : IDisposable
                     text.Name.set_String(writingSystem, string.Empty);
             });
         }
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return seededText;
     }
 

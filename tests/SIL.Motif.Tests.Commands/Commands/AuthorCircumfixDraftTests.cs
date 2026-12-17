@@ -20,7 +20,7 @@ public sealed class AuthorCircumfixDraftTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "circumfix", "Add ka-...-an")).Succeeded);
         var staged = ProposalCommands.ComposeIntent(new(path, Version, "circumfix", Verb, JsonSerializer.Serialize(new
         {
@@ -44,7 +44,7 @@ public sealed class AuthorCircumfixDraftTests(PristineProjectFixture pristine)
         var vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var suffixType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix).Value;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         foreach (var draft in new[] { "right", "swapped", "unknown" })
             Assert.True(ProposalCommands.New(new(path, Version, draft, "Add ka-...-an")).Succeeded);

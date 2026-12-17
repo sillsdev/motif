@@ -136,7 +136,8 @@ public sealed class PhonologicalRuleAlphaImportTests(PristineProjectFixture pris
         var path = Start(out var ruleId);
         Edit(path, "agree", ruleId, left: "[V voi:α]");
         Guid orphan = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -160,7 +161,8 @@ public sealed class PhonologicalRuleAlphaImportTests(PristineProjectFixture pris
         var path = Start(out ruleId);
         var rule = ruleId;
         Edit(path, "agree", ruleId, left: "[V voi:α]");
-        using var cache = new FwDataProjectLoader().LoadCache(path);
+        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease);
         Guid made = Guid.Empty;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -382,7 +384,8 @@ public sealed class PhonologicalRuleAlphaImportTests(PristineProjectFixture pris
             Assert.True(ProposalCommands.New(new(path, Version, draft, "Record import")).Succeeded);
             Assert.True(ProposalCommands.StageRecordImport(path, draft, schema, plan).Succeeded);
         }
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
         {
             member = ((IPhSequenceContext)Rule(cache, ruleId).RightHandSidesOS.Single().RightContextOA!).MembersRS[0].Guid;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => AlsoUsedBy(cache, (IPhPhonContext)cache.ServiceLocator.GetObject(member)));

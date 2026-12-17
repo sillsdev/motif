@@ -1,3 +1,4 @@
+using SIL.Motif.Host.LcmUtils;
 using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.DomainServices;
@@ -280,7 +281,8 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     {
         _ = Rich;
         var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
-        using var cache = loader.LoadCache(_file);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_file)!;
+        using var cache = loader.LoadCacheForWrite(_file, cacheLease);
         var manager = cache.ServiceLocator.WritingSystemManager;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -322,7 +324,8 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     {
         AddTamilAlternatives();
         var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
-        using var cache = loader.LoadCache(_file);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_file)!;
+        using var cache = loader.LoadCacheForWrite(_file, cacheLease);
         var manager = cache.ServiceLocator.WritingSystemManager;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -357,7 +360,8 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     {
         AddPronunciations();
         var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
-        using (var cache = loader.LoadCache(_file))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_file)!)
+        using (var cache = loader.LoadCacheForWrite(_file, cacheLease))
         {
             var manager = cache.ServiceLocator.WritingSystemManager;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -377,7 +381,8 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     {
         _ = Rich;
         var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
-        using var cache = loader.LoadCache(_file);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_file)!;
+        using var cache = loader.LoadCacheForWrite(_file, cacheLease);
         var id = Guid.Empty;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -392,7 +397,8 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     private void AddPhonemes(string ws, params string[] codes)
     {
         var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
-        using var cache = loader.LoadCache(_file);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_file)!;
+        using var cache = loader.LoadCacheForWrite(_file, cacheLease);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             var services = cache.ServiceLocator;
@@ -461,7 +467,8 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     {
         AddTamilAlternatives();
         var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
-        using var cache = loader.LoadCache(_file);
+        using var cacheLease = ProjectApplyLease.TryAcquire(_file)!;
+        using var cache = loader.LoadCacheForWrite(_file, cacheLease);
         var manager = cache.ServiceLocator.WritingSystemManager;
         var homograph = Guid.Empty;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

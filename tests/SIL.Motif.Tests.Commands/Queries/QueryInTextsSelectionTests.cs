@@ -60,7 +60,7 @@ public sealed class QueryInTextsSelectionTests(PristineProjectFixture pristine) 
                 ids.Add(text.Guid);
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return (cache.ProjectId.Path, ids[0], ids[1], ids[2]);
     }
 

@@ -53,7 +53,7 @@ public sealed class PristineProjectFixture : IDisposable
         {
             using var master = NewLangProjFixture.CreateCache(root);
             var seed = SeededProject.Seed(master);
-            new FwDataProjectLoader().Save(master);
+            new FwDataProjectLoader().SavePrivate(master);
             return seed;
         });
         if (!built.Shared)
@@ -122,7 +122,7 @@ public sealed class PristineProjectFixture : IDisposable
 
         CopyFieldWorksProjectFiles(_masterFolder, projectFolder);
 
-        return new FwDataProjectLoader().LoadScratchCache(
+        return new FwDataProjectLoader().LoadPrivateCache(
             Path.Combine(projectFolder, NewLangProjFixture.ProjectName + ".fwdata"));
     }
 

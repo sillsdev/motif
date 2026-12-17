@@ -59,7 +59,7 @@ public sealed class AuthorLexicalEntryRestrictionTests : IDisposable
         Assert.Equal([environment.ToGuid()], form.PhoneEnvRC.Select(item => item.Guid));
         Assert.Null(Assert.IsAssignableFrom<IMoInflAffMsa>(Assert.Single(entry.MorphoSyntaxAnalysesOC)).InflFeatsOA);
         var digest = BaselineSemanticDigest.Compute(_cache);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCache(_cache.ProjectId.Path);
         var reloadedForm = Assert.IsAssignableFrom<IMoAffixAllomorph>(Get<ILexEntry>(reopened, entryId).LexemeFormOA);
         Assert.Equal([class12.ToGuid()], reloadedForm.InflectionClassesRC.Select(item => item.Guid));

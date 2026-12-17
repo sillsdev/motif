@@ -41,7 +41,7 @@ public sealed class RealParserFeatureRuleTests(PristineProjectFixture pristine, 
             new("nasal before minus front", PhonologicalRuleDirection.Simultaneous,
                 [new(Phoneme: f.Phones["N"])], [new(Phoneme: f.Phones["m"])], [],
                 [new(Boundary: "morpheme"), new(NaturalClass: restricted)])));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         foreach (var (word, expected) in new[] { ("mta", true), ("Nta", false), ("Nata", false), ("mata", true) })
@@ -72,7 +72,7 @@ public sealed class RealParserFeatureRuleTests(PristineProjectFixture pristine, 
                 "<ParserParameters><HC><NoDefaultCompounding>true</NoDefaultCompounding><Strata /></HC></ParserParameters>";
             OwnedBoundaryMarkerFixture.EnsureReservedMarkers(cache, cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Single());
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         foreach (var (word, expected) in new[] { ("mpa", "N+pa"), ("nta", "N+ta"), ("ŋka", "N+ka"), ("pa", "pa") })
@@ -106,7 +106,7 @@ public sealed class RealParserFeatureRuleTests(PristineProjectFixture pristine, 
         var stop = manner.ValuesOC.Single(value => value.Name.BestAnalysisAlternative.Text == "stop");
         ApplyOps(cache, AuthorPhonologicalRuleComposer.Build(cache, new("denasalize", PhonologicalRuleDirection.Simultaneous,
             [new(NaturalClass: f.Nasals)], [new(Change: [new(CanonicalId.FromGuid(manner.Guid), CanonicalId.FromGuid(stop.Guid))])], [], [])));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         foreach (var word in new[] { "pa", "ta", "ka" })

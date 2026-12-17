@@ -82,7 +82,7 @@ public sealed class RealParserDerivedStemFeatureTests(PristineProjectFixture pri
         var derivedMsa = Created(derived, LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         names[Created(derived, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "pag";
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -95,7 +95,7 @@ public sealed class RealParserDerivedStemFeatureTests(PristineProjectFixture pri
             MoDerivAffMsaMsFeaturesOperationKinds.CreateToMsFeatures);
         ApplyOps(cache, AuthorFeatureValueComposer.Build(cache, new(side, feature, Value("Transitive"))));
         Assert.Equal(side.ToGuid(), Get<IMoDerivAffMsa>(cache, derivedMsa).ToMsFeaturesOA!.Guid);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         // The derivation now makes the stem transitive; the bare stem is still intransitive.
         Assert.Equal(["ku+pag+kaun"], await Readings(tracer, path, "kupagkaun", names));
@@ -150,7 +150,7 @@ public sealed class RealParserDerivedStemFeatureTests(PristineProjectFixture pri
             [new(Insert: [Phoneme(cache, "p"), Phoneme(cache, "a"), Phoneme(cache, "g")]), new(Copy: "rest")])));
         names[Created(derived, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "pag";
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         Assert.Equal(["pag+kaun"], await Readings(tracer, path, "pagkaun", names));
@@ -162,7 +162,7 @@ public sealed class RealParserDerivedStemFeatureTests(PristineProjectFixture pri
             new(Created(derived, LexEntryMorphoSyntaxAnalysesOperationKinds.Create), "from"))),
             MoDerivAffMsaMsFeaturesOperationKinds.CreateFromMsFeatures);
         ApplyOps(cache, AuthorFeatureValueComposer.Build(cache, new(requirement, feature, Value("Intransitive"))));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["pag+kaun"], await Readings(tracer, path, "pagkaun", names));
         Assert.Empty(await Readings(tracer, path, "pagpalit", names));

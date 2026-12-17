@@ -770,7 +770,7 @@ public sealed class SourceIndexRunTests(PristineProjectFixture pristine) : IDisp
         using (var cache = pristine.NewScratch())
         {
             SeededSourceList.AddList(cache, sources);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             project = new ProjectLocator(cache.ProjectId.Path, cache.LangProject.Guid.ToString());
         }
         return MotifDatabase.OpenOwned(Path.Combine(_root, "project.motif.db"), project,

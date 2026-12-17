@@ -31,7 +31,7 @@ public sealed class SetEntryDoNotParseParserTests(PristineProjectFixture pristin
             Stem("batu");
         });
         RealParserProject.PrepareForParsing(_cache, "a", "y", "u", "b", "t");
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
 
         using var invoker = new PanGlossInvoker();
         var before = await ParseAsync(invoker, "ayu", "batu");
@@ -54,7 +54,7 @@ public sealed class SetEntryDoNotParseParserTests(PristineProjectFixture pristin
     {
         SoundSystemComposerTests.Execute(_cache, SetEntryDoNotParseComposer.Build(_cache,
             new(CanonicalId.FromGuid(entry), expected, desired)));
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
     }
 
     private ILexEntry Stem(string form)

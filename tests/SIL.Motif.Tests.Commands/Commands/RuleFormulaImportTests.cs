@@ -291,7 +291,8 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
         var (path, _) = Start();
         Import(path, "first", "[C] *", "$1~[voi:+] $2");
         Import(path, "clear", "[C] *", "$1 $2 a");
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {

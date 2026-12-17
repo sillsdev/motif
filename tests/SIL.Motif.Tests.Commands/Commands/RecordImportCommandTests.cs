@@ -51,7 +51,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
                 sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss" + index);
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
         var export = exporter.Export(entryId);
@@ -110,7 +110,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
             entry.LexemeFormOA = form;
             form.Form.set_String(cache.DefaultVernWs, "zzword");
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
         var read = RecordFileReader.Read(exporter.Export(entryId).Text!, schema.Schema, exporter.CreateReadOptions());
@@ -155,7 +155,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
             list.PossibilitiesOS.Add(status);
             statusId = status.Guid;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
         var read = RecordFileReader.Read(exporter.Export(entryId).Text!, schema.Schema, exporter.CreateReadOptions());
@@ -209,7 +209,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
                 itemId = item.Guid;
             }
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
         var read = RecordFileReader.Read(exporter.Export(entryId).Text!, schema.Schema, exporter.CreateReadOptions());
@@ -260,7 +260,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).SensesOS[0].Gloss
                     .set_String(cache.DefaultAnalWs, "changedlater"));
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
 
         foreach (var draft in new string?[] { null, "import-stale" })

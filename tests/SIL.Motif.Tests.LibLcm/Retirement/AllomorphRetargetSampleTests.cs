@@ -39,7 +39,7 @@ public sealed class AllomorphRetargetSampleTests(ITestOutputHelper output)
         try
         {
             using var cache = new FwDataProjectLoader().LoadScratchCache(copiedProject);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
 
             var candidates = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
                 .SelectMany(entry => entry.AlternateFormsOS.OfType<IMoAffixAllomorph>())

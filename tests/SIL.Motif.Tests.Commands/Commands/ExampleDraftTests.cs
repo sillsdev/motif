@@ -66,7 +66,7 @@ public sealed class ExampleDraftTests(PristineProjectFixture pristine)
             example.Example.set_String(cache.DefaultVernWs, "daghang kaayu");
             exampleId = example.Guid;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "examples";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Examples")).Succeeded);
 
@@ -161,7 +161,7 @@ public sealed class ExampleDraftTests(PristineProjectFixture pristine)
             example.Example.set_String(cache.DefaultVernWs, "tinuud ko");
             exampleId = example.Guid;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "fold";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Fold")).Succeeded);
 

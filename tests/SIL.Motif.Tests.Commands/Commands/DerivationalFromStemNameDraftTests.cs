@@ -58,7 +58,7 @@ public sealed class DerivationalFromStemNameDraftTests(PristineProjectFixture pr
                 CanonicalId.FromGuid(own.Guid).Value, CanonicalId.FromGuid(other.Guid).Value);
         });
         SeededGdrs.Seed(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new(cache.ProjectId.Path, msa, stemName, foreign);
     }
 

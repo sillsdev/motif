@@ -525,7 +525,8 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
 
     private static void EditGuide(string path, Action<LcmCache> edit)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(path);
+        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => edit(cache));
         new FwDataProjectLoader().Save(cache);
     }
@@ -538,7 +539,8 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Applied(project.Path);
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
 
-        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project.Path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 ((ILexEntry)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(project.Msas[2]).ToGuid()).Owner).Delete());
@@ -547,7 +549,8 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Equal("dangling", OnlyPattern(project.Path)["state"]!.GetValue<string>());
         Assert.Equal(["dangling"], Guide(project.Path, "pattern-state has dangling")["rows"]!.AsArray().Single()!["patternState"]!.AsArray().Select(s => s!.GetValue<string>()));
 
-        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project.Path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(project.Pos).ToGuid()).Delete());
@@ -566,7 +569,8 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         var patternGuid = CanonicalId.Parse(pattern["id"]!.GetValue<string>()).ToGuid();
         var formGuid = CanonicalId.Parse(pattern["forms"]!.AsArray()[1]!["id"]!.GetValue<string>()).ToGuid();
 
-        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project.Path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -581,7 +585,8 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         var records = GdrQuery.ListWhole(new GdrListRequest(project.Path)).Value!.Records;
         Assert.DoesNotContain(records, record => record.Title.Contains("1SG.POSS", StringComparison.Ordinal));
 
-        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project.Path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -600,7 +605,8 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.True(Add(project).Succeeded);
         Applied(project.Path);
         var guid = CanonicalId.Parse(OnlyPattern(project.Path)["id"]!.GetValue<string>()).ToGuid();
-        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project.Path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -650,7 +656,8 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     {
         var project = Project();
         Assert.True(Add(project).Succeeded);
-        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project.Path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -1214,7 +1221,8 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     public void TheSharedDisapprovalReadCountsAnObjectionOnlyWhereNoPersonApprovedThatReadingAndOnlyFromTheAssistant()
     {
         var project = Project();
-        using (var cache = new FwDataProjectLoader().LoadCache(project.Path))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project.Path, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {

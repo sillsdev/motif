@@ -77,7 +77,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         AssertParserContains(result.After, "pka", fixture.PrefixP, fixture.Conditioned);
         AssertParserContains(result.After, "tka", fixture.PrefixT, fixture.Broad);
         AssertParserContains(result.After, "aka", fixture.PrefixA, fixture.SeparateFallback);
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadPrivateCache(result.AfterProjectPath);
         var broad = Resolve<IMoStemAllomorph>(after, fixture.Broad);
         Assert.Equal(new[] { fixture.AfterT }, broad.PhoneEnvRC.Select(item => CanonicalId.FromGuid(item.Guid).Value));
         output.WriteLine("UnconditionedAllomorph condition edit preserved exact Approved readings, the elsewhere reading, and the held-out positive.");
@@ -103,7 +103,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         AssertParserContains(result.After, "pka", fixture.PrefixP, fixture.Conditioned);
         AssertParserContains(result.After, "tka", fixture.PrefixT, fixture.Broad);
         AssertParserContains(result.After, "aka", fixture.PrefixA, fixture.Broad);
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadPrivateCache(result.AfterProjectPath);
         var entry = Resolve<ILexEntry>(after, fixture.Entry);
         Assert.Equal(new[] { fixture.Conditioned, fixture.Broad },
             entry.AlternateFormsOS.Select(item => CanonicalId.FromGuid(item.Guid).Value));
@@ -121,7 +121,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
                 CanonicalId.Parse(fixture.Entry).ToGuid()).AlternateFormsOS.Last().Guid).Value);
         var reason = "The variant is the confirmed final fallback for forms outside the conditioned contexts.";
         RecordKeep(cache, "R-allo-unconditioned", fixture.Broad, reason);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var snapshot = HumanJudgmentReader.Read(cache);
         var disposition = Assert.Single(snapshot.Judgments).Judgment;
         Assert.Equal(reason, disposition.Reason);
@@ -150,7 +150,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         var projectPath = cache.ProjectId.Path;
         NotebookJudgmentFixture.InitializeReservedField(cache);
         var recordTypeId = AddNotebookRecordType(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Directory.CreateDirectory(_root);
         var workerRoot = Path.Combine(_root, "natural-class-keep-report");
         Directory.CreateDirectory(workerRoot);
@@ -221,7 +221,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
             operation.EntityId?.Value == result.AuthoredEnvironmentId);
         Assert.Contains(result.Proposal.Operations, operation => operation.Target?.Value == fixture.TargetAllomorph &&
             operation.DependsOn.Any(dependency => dependency.OperationId == createdEnvironment.OperationId));
-        using var after = new FwDataProjectLoader().LoadScratchCache(result.AfterProjectPath);
+        using var after = new FwDataProjectLoader().LoadPrivateCache(result.AfterProjectPath);
         var target = Resolve<IMoStemAllomorph>(after, fixture.TargetAllomorph);
         var shared = Resolve<IMoStemAllomorph>(after, fixture.SharedAllomorph);
         Assert.Equal(new[] { result.AuthoredEnvironmentId },
@@ -266,7 +266,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         Directory.CreateDirectory(_root);
         var projectPath = cache.ProjectId.Path;
         NotebookJudgmentFixture.InitializeReservedField(cache);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var frozen = Capture(cache, wordforms, selection.ToHashSet(StringComparer.Ordinal),
             heldOut.ToHashSet(StringComparer.Ordinal));
         cache.Dispose();
@@ -298,7 +298,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         {
             dryRun = ProposalDryRunner.Run(scratch, proposal);
             afterPath = scratch.PeekCache().ProjectId.Path;
-            new FwDataProjectLoader().Save(scratch.PeekCache());
+            new FwDataProjectLoader().SavePrivate(scratch.PeekCache());
         }
 
         var after = await AssessAsync(afterPath, invoker, words, Path.Combine(_root, draftName + "-after"),
@@ -347,7 +347,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         IReadOnlyCollection<string> heldOut)
     {
         Directory.CreateDirectory(_root);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var frozen = Capture(cache, wordforms, selection.ToHashSet(StringComparer.Ordinal),
             heldOut.ToHashSet(StringComparer.Ordinal));
         using var invoker = new PanGlossInvoker(PanGlossExecutable.TryLocate());
@@ -455,7 +455,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
             new EditAllomorphConditionIntent(CanonicalId.Parse(conditionedId), AllomorphConditionField.PhoneEnv,
                 [], [afterP]));
         SoundSystemComposerTests.Execute(cache, conditionOperations);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new UnconditionedAllomorphFixture(entryId, broadId, conditionedId, fallbackId, afterT.Value, Id(prefixP.LexemeFormOA!),
             Id(prefixT.LexemeFormOA!), Id(prefixA.LexemeFormOA!), pkaWordform, tkaWordform, akaWordform,
             [pkaWordform, tkaWordform, akaWordform], ["aka", "pka", "tka"]);
@@ -516,7 +516,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
                 new(prefixT.LexemeFormOA!, prefixT.MorphoSyntaxAnalysesOC.Single()),
                 new(shared, sharedEntry.MorphoSyntaxAnalysesOC.Single())).Wordform;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new BroadEnvironmentFixture(Id(entry), Id(target), Id(sharedEntry), Id(shared), broadEnvironment.Value,
             wideClass.Value, labialClass.Value, Id(prefixP.LexemeFormOA!), Id(prefixB.LexemeFormOA!), Id(prefixT.LexemeFormOA!),
             pkaWordform, bkaWordform, tkaWordform, otherWordform,
@@ -555,7 +555,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
                 new(third.LexemeFormOA!, third.MorphoSyntaxAnalysesOC.Single()), suffix).Wordform;
             _ = MakeStem(cache, "at", "held-out t-final stem");
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return new BroadEnvironmentDispositionFixture(Id(target), [firstWordform, secondWordform, thirdWordform], ["ata"]);
     }
 

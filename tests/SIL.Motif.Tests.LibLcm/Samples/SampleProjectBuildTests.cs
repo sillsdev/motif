@@ -103,7 +103,8 @@ public sealed class SampleProjectBuildTests
             var projectPath = build.RootElement.GetProperty("projectPath").GetString()!;
 
             var loader = new FwDataProjectLoader();
-            using (var live = loader.LoadCache(projectPath))
+            using (var liveLease = ProjectApplyLease.TryAcquire(projectPath)!)
+            using (var live = loader.LoadCacheForWrite(projectPath, liveLease))
             {
                 var set = Assert.Single(live.LangProject.PhonologicalDataOA.PhonemeSetsOS);
                 var a = Assert.Single(set.PhonemesOC, phoneme =>

@@ -254,7 +254,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
                 .GetObject(project.Text.FirstParagraphId);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => paragraph.SegmentsOS[0].Delete());
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Touch(project.Path);
         Capture(project);
@@ -278,7 +278,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
                 .GetObject(project.Text.FirstParagraphId);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => paragraph.ParseIsCurrent = false);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         Touch(project.Path);
         Capture(project);
@@ -486,7 +486,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
                 cache.DefaultVernWs);
             paragraph.ParseIsCurrent = true;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Directory.CreateDirectory(_root);
         var scenario = new Scenario(cache.ProjectId.Path, _root, text, otherWordformId);
         Capture(scenario);
@@ -530,7 +530,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             paragraph.Contents = TsStringUtils.MakeString(contents, cache.DefaultVernWs);
             paragraph.ParseIsCurrent = true;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Touch(path);
     }
 
@@ -539,7 +539,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         using var cache = new FwDataProjectLoader().LoadScratchCache(path);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(paragraphId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => paragraph.ParseIsCurrent = current);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Touch(path);
     }
 
@@ -561,7 +561,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             paragraph.Contents = TsStringUtils.MakeString("analysed-word. second-word.", cache.DefaultVernWs);
             paragraph.ParseIsCurrent = true;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Touch(path);
     }
 
@@ -599,7 +599,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             paragraph.Contents = TsStringUtils.MakeString("second-word second-word", cache.DefaultVernWs);
             paragraph.ParseIsCurrent = true;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Directory.CreateDirectory(_root);
         var scenario = new Scenario(cache.ProjectId.Path, _root, text, otherWordformId, otherAnalysisId);
         Capture(scenario);
@@ -619,7 +619,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
                 cache.DefaultVernWs);
             paragraph.ParseIsCurrent = true;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Touch(path);
     }
 
@@ -636,7 +636,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             paragraph.Contents = TsStringUtils.MakeString(", second-word second-word", cache.DefaultVernWs);
             paragraph.ParseIsCurrent = true;
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Touch(path);
     }
 
@@ -647,7 +647,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             analysis.MorphBundlesOS[0].MorphRA = entry.LexemeFormOA);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Touch(path);
     }
 

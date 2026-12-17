@@ -40,7 +40,7 @@ public sealed class ExampleWordsTests(PristineProjectFixture pristine)
             sense.ExamplesOS.Add(other);
             other.Example.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("english only words", cache.DefaultAnalWs));
         });
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         return cache.ProjectId.Path;
     }
 

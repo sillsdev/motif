@@ -21,7 +21,9 @@ internal static class LcmGraphWriter
         Directory.CreateDirectory(templates);
         try
         {
-            using var cache = new FwDataProjectLoader().CreateBlankProject(path, "en", "en", templates);
+            using var lease = ProjectApplyLease.TryAcquire(path)
+                ?? throw new IOException($"Another writer holds the new project '{path}'.");
+            using var cache = new FwDataProjectLoader().CreateBlankProject(path, "en", "en", lease, templates);
             var defaults = cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances().ToList();
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {

@@ -29,7 +29,7 @@ public sealed class GuideLinksQueryParityTests(PristineProjectFixture pristine)
             SeededGdrs.Seed(cache);
             SeededGdrs.SeedLinks(cache);
             path = cache.ProjectId.Path;
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
         }
         var root = Path.Combine(Path.GetDirectoryName(path)!, "mcp-root");
         Directory.CreateDirectory(root);
@@ -59,7 +59,7 @@ public sealed class GuideLinksQueryParityTests(PristineProjectFixture pristine)
         {
             SeededGdrs.Seed(cache);
             SeededGdrs.SeedLinks(cache);
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
         var root = Path.Combine(Path.GetDirectoryName(path)!, "mcp-root");

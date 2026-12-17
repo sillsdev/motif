@@ -110,7 +110,7 @@ internal sealed class ProcessReplacementProof(PristineProjectFixture pristine, I
             rules.Add((IMoAlloAdhocProhib)cache.ServiceLocator.ObjectRepository.GetObject(operations.Single().EntityId!.Value.ToGuid()));
         }
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var names = stems.ToDictionary(pair => Id(pair.Value.LexemeFormOA), pair => pair.Key);
         names[processId] = "NASAL";
@@ -162,7 +162,7 @@ internal sealed class ProcessReplacementProof(PristineProjectFixture pristine, I
         Assert.All(rules, rule => Assert.Equal(plain.Guid, rule.FirstAllomorphRA.Guid));
         names.Remove(processId);
         names[Id(plain)] = "NASAL";
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using (var reopened = new FwDataProjectLoader().LoadScratchCache(path))
             Assert.Equal(plain.Guid, ((ILexEntry)reopened.ServiceLocator.ObjectRepository.GetObject(entryId.ToGuid())).LexemeFormOA.Guid);
         if (parse) await CheckReadings(invoker, path, names);

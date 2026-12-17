@@ -24,7 +24,8 @@ public sealed class GuideLinksQueryTests(PristineProjectFixture pristine)
 
     private static string Seed(string file)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(file);
+        using var cacheLease = ProjectApplyLease.TryAcquire(file)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(file, cacheLease);
         SeededGdrs.Seed(cache);
         SeededGdrs.SeedLinks(cache);
         new FwDataProjectLoader().Save(cache);

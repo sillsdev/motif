@@ -144,7 +144,7 @@ public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) 
                 entry.AlternateFormsOS.Add(alternate);
                 alternate.Form.set_String(cache.DefaultVernWs, "alternate");
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             entryId = CanonicalId.FromGuid(entry.Guid).Value;
             retiredFormId = CanonicalId.FromGuid(alternate.Guid).Value;
         }

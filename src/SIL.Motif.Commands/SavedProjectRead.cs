@@ -35,7 +35,7 @@ internal sealed class SavedProjectRead(ProjectLocator project) : IDisposable
                 _copy = new SavedProjectFileCopier().CopyAsync(project.FullFwDataPath, _directory,
                     CancellationToken.None).GetAwaiter().GetResult();
             }
-            catch (InvalidDataException)
+            catch (SavedProjectChangedException)
             {
                 throw new ProjectSavingException();
             }

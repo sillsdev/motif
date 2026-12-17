@@ -38,7 +38,7 @@ public sealed class RealParserAddMorphoSyntaxAnalysisTests(PristineProjectFixtur
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, verb))));
         names[Created(created, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "ig";
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -51,7 +51,7 @@ public sealed class RealParserAddMorphoSyntaxAnalysisTests(PristineProjectFixtur
         var entry = Get<ILexEntry>(cache, Created(created, LexDbEntriesOperationKinds.Create));
         Assert.Equal(2, entry.MorphoSyntaxAnalysesOC.Count);
         Assert.Equal(second.ToGuid(), entry.SensesOS[1].MorphoSyntaxAnalysisRA.Guid);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["kaun+ig"], await Readings(tracer, path, "kaunig", names));
         Assert.Equal(["lilit+ig"], await Readings(tracer, path, "lilitig", names));
@@ -83,13 +83,13 @@ public sealed class RealParserAddMorphoSyntaxAnalysisTests(PristineProjectFixtur
         names[Created(created, LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = "pag";
         var entry = Created(created, LexDbEntriesOperationKinds.Create);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
         ApplyOps(cache, EditDerivationalAffixRestrictionComposer.Build(cache,
             new(Created(created, LexEntryMorphoSyntaxAnalysesOperationKinds.Create), FromInflectionClass: first)));
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         Assert.Equal(["pag+kaun"], await Readings(tracer, path, "pagkaun", names));
         Assert.Empty(await Readings(tracer, path, "pagpalit", names));
         Assert.Equal(["pag+tunal"], await Readings(tracer, path, "pagtunal", names));
@@ -98,7 +98,7 @@ public sealed class RealParserAddMorphoSyntaxAnalysisTests(PristineProjectFixtur
             new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, verb, noun), Gloss: "agentive (class 2)",
             AnalysisWritingSystem: ws, FromInflectionClass: second)));
         Assert.Equal(2, Get<ILexEntry>(cache, entry).MorphoSyntaxAnalysesOC.OfType<IMoDerivAffMsa>().Count());
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal(["pag+kaun"], await Readings(tracer, path, "pagkaun", names));
         Assert.Equal(["pag+palit"], await Readings(tracer, path, "pagpalit", names));
@@ -165,7 +165,7 @@ public sealed class RealParserAddMorphoSyntaxAnalysisTests(PristineProjectFixtur
         Require(second, "Group two");
         Assert.Equal(2, Get<ILexEntry>(cache, relative).MorphoSyntaxAnalysesOC.Count);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 

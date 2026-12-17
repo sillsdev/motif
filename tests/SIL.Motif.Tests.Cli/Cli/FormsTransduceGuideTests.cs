@@ -29,7 +29,7 @@ public sealed class FormsTransduceGuideTests : IDisposable
             scratch.ServiceLocator.WritingSystems.VernacularWritingSystems.Add(tamil);
             scratch.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Add(tamil);
         });
-        new FwDataProjectLoader().Save(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
     }
 
     public void Dispose()

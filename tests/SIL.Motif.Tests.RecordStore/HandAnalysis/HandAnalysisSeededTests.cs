@@ -45,7 +45,7 @@ public sealed class HandAnalysisSeededTests : IDisposable
         });
         var result = new Seed(seed, text);
         configure?.Invoke(cache, result);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         var graph = new LcmGraphReader(cache);
         var types = graph.FieldTypes;
         var imports = graph.Read().Select(r => new RecordImport(r, types)).ToList();
@@ -579,7 +579,7 @@ public sealed class HandAnalysisSeededTests : IDisposable
                     created.Add((word.Guid, analyses));
                 }
             });
-            new FwDataProjectLoader().Save(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
             var native = services.GetInstance<IWfiWordformRepository>().AllInstances().Select(w => w.Guid).ToArray();
             Assert.NotEqual(native.Order(), native);
             var graph = new LcmGraphReader(cache);

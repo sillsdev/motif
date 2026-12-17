@@ -30,11 +30,11 @@ public sealed class MakeVariantOfParserTests(PristineProjectFixture pristine) : 
     {
         var (main, variant, type) = Seed(variantHasSense: false);
         RealParserProject.PrepareForParsing(_cache, "b", "a", "g", "o", "u");
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var invoker = new PanGlossInvoker();
         Assert.Equal(WordOutcome.NoAnalysis, (await ParseAsync(invoker, "bagu"))["bagu"]);
         Link(variant, main, type);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         Assert.Equal(WordOutcome.Analysed, (await ParseAsync(invoker, "bagu"))["bagu"]);
     }
 
@@ -43,11 +43,11 @@ public sealed class MakeVariantOfParserTests(PristineProjectFixture pristine) : 
     {
         var (main, variant, type) = Seed(variantHasSense: true);
         RealParserProject.PrepareForParsing(_cache, "b", "a", "g", "o", "u");
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         using var invoker = new PanGlossInvoker();
         var before = await ParseAsync(invoker, "bagu", "bago");
         Link(variant, main, type);
-        new FwDataProjectLoader().Save(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
         Assert.Equal(before, await ParseAsync(invoker, "bagu", "bago"));
         Assert.Equal(WordOutcome.Analysed, before["bagu"]);
     }

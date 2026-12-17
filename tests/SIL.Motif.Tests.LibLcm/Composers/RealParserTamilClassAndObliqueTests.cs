@@ -51,7 +51,7 @@ public sealed class RealParserTamilClassAndObliqueTests(PristineProjectFixture p
         var nt = Created(alternate, LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms);
 
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -79,7 +79,7 @@ public sealed class RealParserTamilClassAndObliqueTests(PristineProjectFixture p
         var maram = StemEntry(cache, "maram", noun);
         foreach (var form in new[] { "ai", "aal", "ukku", "kal" }) _ = Affix(cache, form, slot, noun, null);
         var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
@@ -94,7 +94,7 @@ public sealed class RealParserTamilClassAndObliqueTests(PristineProjectFixture p
         var oblique = Created(ApplyOps(cache, AuthorAlternateFormComposer.Build(cache, new AuthorAlternateFormIntent(
             maram.Entry, "maratt", Vern(cache), CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), [beforeVowel]))),
             LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms);
-        new FwDataProjectLoader().Save(cache);
+        new FwDataProjectLoader().SavePrivate(cache);
 
         Assert.Equal([[maram.Form]], await Readings(tracer, path, "maram"));
         Assert.Equal([[maram.Form, Suffix(cache, "kal")]], await Readings(tracer, path, "maramkal"));

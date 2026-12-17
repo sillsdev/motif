@@ -58,7 +58,8 @@ public sealed class BaselineReadCacheTests : IDisposable
         var beforeEntryCount = EntryCount(before);
 
         var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(project.FwDataPath))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(project.FwDataPath, cacheLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(project.Seed.SecondEntryId).Delete());
