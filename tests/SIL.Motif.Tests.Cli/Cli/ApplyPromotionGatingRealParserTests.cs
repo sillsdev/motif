@@ -113,14 +113,14 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
     }
 
     [RealParserFact]
-    public void AnAutonomousApplyMarksAndThenClearsAMisspellingWithItsIntendedFormReadBack()
+    public void APersonAppliesAMarkAndThenAClearOfAMisspellingWithItsIntendedFormReadBack()
     {
         var wordformGuid = CreateWordform("motifmisspelt");
         WriteGateConfiguration();
         var wordform = CanonicalId.FromGuid(wordformGuid).Value;
         var tag = NewLangProjFixture.VernacularTag;
 
-        var mark = FinalizeAndTrial("autonomous-misspelled", draft => Assert.True(
+        var mark = FinalizeAndTrial("person-misspelled", draft => Assert.True(
             ProposalCommands.ComposeEditAnalysisDecision(new(_fwDataPath, ProductVersion, draft, JsonSerializer.Serialize(new
             {
                 decision = "misspelled", wordform,
@@ -129,10 +129,10 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
             }))).Succeeded));
         RecordAssessment(mark, GetRecord(mark).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(mark, "green");
-        var marked = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, mark, TestActors.Agent,
+        var marked = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, mark, TestActors.Person,
             Attribution: new ApplyAttribution("Mark the misspelling")));
         Assert.True(marked.Succeeded, marked.Refusal?.Message);
-        Assert.Equal("autonomous", marked.Value!.AppliedLogEntry.Mode);
+        Assert.Equal("person", marked.Value!.AppliedLogEntry.Mode);
         Assert.Equal(2, SpellingStatusOf(wordformGuid));
         var shown = ProposalCommands.EvidenceShow(new(_fwDataPath, ProductVersion, wordform));
         var row = Assert.Single(shown.Value!.Records);
@@ -142,14 +142,14 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
         Assert.Equal("The Bible text spells it this way throughout", row.Detail["note"]);
 
         WriteGateConfiguration();
-        var clear = FinalizeAndTrial("autonomous-cleared", draft => Assert.True(
+        var clear = FinalizeAndTrial("person-cleared", draft => Assert.True(
             ProposalCommands.ComposeEditAnalysisDecision(new(_fwDataPath, ProductVersion, draft, JsonSerializer.Serialize(new
             {
                 decision = "clear-misspelled", wordform, note = "The form is attested in the lexicon",
             }))).Succeeded));
         RecordAssessment(clear, GetRecord(clear).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(clear, "green");
-        var cleared = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, clear, TestActors.Agent,
+        var cleared = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, clear, TestActors.Person,
             Attribution: new ApplyAttribution("Clear the misspelling")));
         Assert.True(cleared.Succeeded, cleared.Refusal?.Message);
         Assert.Equal(0, SpellingStatusOf(wordformGuid));
