@@ -350,7 +350,7 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
                 var expected = oracle.Of(msa.Guid.ToString("D"));
                 var actual = streamed.Of(msa.Guid.ToString("D"));
                 Assert.Equal((expected?.Entry, expected?.Kind), (actual?.Entry, actual?.Kind));
-                // LibLCM's gloss may come from another writing system or sense; the streamed one never does, so it is the same or absent.
+                // The streamed gloss never borrows, so it is LibLCM's or absent.
                 if (actual?.Gloss is { } gloss) Assert.Equal(expected!.Gloss, gloss);
                 Assert.Equal(oracle.RootClassesOf(msa.Guid.ToString("D")), streamed.RootClassesOf(msa.Guid.ToString("D")));
                 specs.Add(id + ":" + msa.Guid.ToString("D"));
