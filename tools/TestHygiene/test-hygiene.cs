@@ -185,10 +185,6 @@ internal static class TestHygiene
 
     private static readonly TestAllowance[] BaseAllowlist =
     [
-        new("src/SIL.Motif.Host/MemoryBudget.cs", "private static Func<long, bool> _applier",
-            "the process-wide budget's seam, replaced through ConfigureForTest by one serial test class; a hook is a follow-up"),
-        new("src/SIL.Motif.Host/MemoryBudget.cs", "private static Action<string> _warn",
-            "the process-wide budget's seam, replaced through ConfigureForTest by one serial test class; a hook is a follow-up"),
         new("src/SIL.Motif.Host/Output/InvocationOutput.cs", "internal static bool RequireScope { get; set; }",
             "the test assembly turns the off-scope guard on once from its initializer"),
         new("src/SIL.Motif.Host/LcmUtils/ProjectStartupGate.cs", "Thread.Sleep(remaining",
