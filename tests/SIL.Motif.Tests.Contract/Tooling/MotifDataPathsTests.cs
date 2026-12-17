@@ -13,7 +13,7 @@ public sealed class MotifDataPathsTests
     [Fact]
     public void UserDataHomeFollowsPushedSettingAndRoutesAllPerUserFilesUnderSilMotif()
     {
-        var customHome = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "motif-user-home-" + Guid.NewGuid().ToString("N")));
+        var customHome = Path.GetFullPath(MachineScope.UniqueScratch("motif-user-home-"));
         var expectedRoot = Path.Combine(customHome, "SIL", "Motif");
         var packageBefore = InstallLayout.AgentPackageFolder();
 
@@ -38,8 +38,8 @@ public sealed class MotifDataPathsTests
     [Fact]
     public void WorkerRootOverridesDefaultWorkerRootWithoutMovingPerUserFiles()
     {
-        var customHome = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "motif-home-" + Guid.NewGuid().ToString("N")));
-        var customWorker = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "motif-worker-" + Guid.NewGuid().ToString("N")));
+        var customHome = Path.GetFullPath(MachineScope.UniqueScratch("motif-home-"));
+        var customWorker = Path.GetFullPath(MachineScope.UniqueScratch("motif-worker-"));
 
         using var scope = MotifSettings.Push(
             (MotifSettings.UserDataHome, customHome),
@@ -53,8 +53,8 @@ public sealed class MotifDataPathsTests
     [RequiresNonWindowsFact]
     public void UserDataHomeWinsOverXdgDataHome()
     {
-        var customHome = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "motif-home-" + Guid.NewGuid().ToString("N")));
-        var xdgHome = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "motif-xdg-" + Guid.NewGuid().ToString("N")));
+        var customHome = Path.GetFullPath(MachineScope.UniqueScratch("motif-home-"));
+        var xdgHome = Path.GetFullPath(MachineScope.UniqueScratch("motif-xdg-"));
 
         using var scope = AmbientEnvironment.Push(new Dictionary<string, string?>
         {
@@ -71,7 +71,7 @@ public sealed class MotifDataPathsTests
     [InlineData("   ")]
     public void TrySldrCacheIsNullWhenUserDataHomeSettingIsUnsetOrWhitespace(string? configured)
     {
-        var xdgHome = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "motif-xdg-" + Guid.NewGuid().ToString("N")));
+        var xdgHome = Path.GetFullPath(MachineScope.UniqueScratch("motif-xdg-"));
 
         using var scope = AmbientEnvironment.Push(new Dictionary<string, string?>
         {
@@ -88,7 +88,7 @@ public sealed class MotifDataPathsTests
     [InlineData("   ")]
     public void UnsetOrWhitespaceUserDataHomeFallsBackToPlatformOrXdg(string? configured)
     {
-        var xdgHome = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "motif-xdg-" + Guid.NewGuid().ToString("N")));
+        var xdgHome = Path.GetFullPath(MachineScope.UniqueScratch("motif-xdg-"));
 
         using var scope = AmbientEnvironment.Push(new Dictionary<string, string?>
         {
@@ -105,7 +105,7 @@ public sealed class MotifDataPathsTests
     [Fact]
     public void WorkerRootFamiliesAndSidecarsMatchExpectedLayout()
     {
-        var workerRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "w"));
+        var workerRoot = Path.GetFullPath(MachineScope.Scratch("w"));
         Assert.Equal(Path.Combine(workerRoot, "assessment-runs"), MotifDataPaths.AssessmentRuns(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "assessment-sources"), MotifDataPaths.AssessmentSources(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "baselines"), MotifDataPaths.Baselines(workerRoot));
@@ -121,7 +121,7 @@ public sealed class MotifDataPathsTests
         Assert.Equal(Path.Combine(workerRoot, "calls"), MotifDataPaths.Calls(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "motif.db"), MotifDataPaths.MachineDatabase(workerRoot));
 
-        var parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "proj"));
+        var parent = Path.GetFullPath(MachineScope.Scratch("proj"));
         var store = Path.Combine(parent, "sample.motif.db");
         Assert.Equal(store + ".trial-exports", MotifDataPaths.TrialExports(store));
         Assert.Equal(store + ".review-readings", MotifDataPaths.ReviewReadings(store));

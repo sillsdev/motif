@@ -2,7 +2,6 @@ using SIL.Motif.Host;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.Utils;
 using SIL.Motif.Contract.Settings;
-using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
