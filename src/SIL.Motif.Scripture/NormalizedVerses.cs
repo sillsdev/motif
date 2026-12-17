@@ -44,9 +44,6 @@ public static class NormalizedVerses
     /// <summary>The book is listed, but no Segment is at the verse's place.</summary>
     public const string VerseNotListed = "verse-not-listed";
 
-    /// <summary>The verse has a Segment, but Machine's alignment left its text out of every Segment.</summary>
-    public const string NotAligned = "not-aligned";
-
     private static readonly Lazy<(string[] Ids, Dictionary<string, int> Index, HashSet<int> Books)> List = new(BuildList);
 
     /// <summary>Machine's reference list, in list order. A line number is only meaningful against the list a file was written for.</summary>
@@ -73,42 +70,49 @@ public static class NormalizedVerses
     }
 
     /// <summary>
-    /// Reads a scripture corpus against Machine's reference list. Machine converts each verse to <see cref="ScrVers.Original"/>,
-    /// joins the texts that share a verse and flags the later verses of a range; this keeps its rows as Segments and reports every
-    /// verse with text that Machine did not place.
+    /// Places every verse row of a scripture corpus. Verse texts that share a Segment are joined with one space in source order;
+    /// text that reaches no Segment is reported. No text is lost without a report.
     /// </summary>
     public static SegmentTexts Read(ITextCorpus corpus)
     {
         ArgumentNullException.ThrowIfNull(corpus);
-        var segments = new List<ScriptureSegment>();
-        var placed = new HashSet<string>(StringComparer.Ordinal);
-        string? holder = null;
-        var book = -1;
-        var aligned = new NParallelTextCorpus([ScriptureTextCorpus.CreateVersificationRefCorpus(), corpus]) { AllRows = [true, false] };
-        foreach (var row in aligned.GetRows())
-        {
-            if (row.NRefs[0].FirstOrDefault() is not ScriptureRef reference || !reference.IsVerse) continue;
-            if (reference.BookNum != book) { book = reference.BookNum; holder = null; }
-            var own = row.NRefs[1].Select(each => each.ToString()!).Distinct().ToList();
-            foreach (var each in own) placed.Add(each);
-            var id = Id(reference.VerseRef);
-            if (row.Text(1).Length > 0)
-            {
-                holder = id;
-                segments.Add(new(id, row.Text(1), own));
-            }
-            else if (row.IsInRange(1) && !row.IsRangeStart(1) && holder is not null && own.Count > 0)
-                segments.Add(new(id, "", own, holder));
-            else holder = null;
-        }
+        var texts = new Dictionary<int, List<(string Own, string Text)>>();
+        var merged = new List<(int Position, string Own, int Holder)>();
         var unplaced = new List<UnplacedText>();
+        var holder = -1;
         foreach (var text in corpus.Texts)
-        foreach (var row in text.GetRows())
-            if (row.Ref is ScriptureRef reference && reference.Path.Count == 0 && row.Text.Length > 0 && !placed.Contains(reference.ToString()))
+        {
+            holder = -1;
+            foreach (var row in text.GetRows())
             {
-                Place(reference.VerseRef, out var reason);
-                unplaced.Add(new(reference.ToString(), reason ?? NotAligned, row.Text.Length));
+                if (row.Ref is not ScriptureRef reference || reference.Path.Count > 0) continue;
+                var own = reference.ToString();
+                if (row.Text.Length == 0)
+                {
+                    if (!row.IsInRange || row.IsRangeStart) holder = -1;
+                    if (row.IsInRange && !row.IsRangeStart && holder >= 0 && Place(reference.VerseRef, out _) is { } later
+                        && List.Value.Index[later] != holder)
+                        merged.Add((List.Value.Index[later], own, holder));
+                    continue;
+                }
+                if (Place(reference.VerseRef, out var reason) is not { } id)
+                {
+                    unplaced.Add(new(own, reason!, row.Text.Length));
+                    holder = -1;
+                    continue;
+                }
+                var position = List.Value.Index[id];
+                holder = position;
+                if (!texts.TryGetValue(position, out var rows)) texts[position] = rows = [];
+                rows.Add((own, row.Text));
             }
+        }
+        var segments = texts.Select(pair => (Position: pair.Key, Segment: new ScriptureSegment(List.Value.Ids[pair.Key],
+                string.Join(' ', pair.Value.Select(row => row.Text)), [.. pair.Value.Select(row => row.Own).Distinct()])))
+            .Concat(merged.Where(later => texts.ContainsKey(later.Holder) && !texts.ContainsKey(later.Position))
+                .GroupBy(later => later.Position).Select(group => (Position: group.Key, Segment: new ScriptureSegment(
+                    List.Value.Ids[group.Key], "", [.. group.Select(later => later.Own).Distinct()], List.Value.Ids[group.First().Holder]))))
+            .OrderBy(entry => entry.Position).Select(entry => entry.Segment).ToList();
         return new(segments, unplaced);
     }
 
