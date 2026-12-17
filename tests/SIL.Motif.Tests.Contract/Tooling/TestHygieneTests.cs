@@ -162,6 +162,10 @@ public sealed class TestHygieneTests
     [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "var stem = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create(CreateIdentity.Derived(guid, \"left\"));", false)]
     [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "var segment = services.GetInstance<ISegmentFactory>().Create(created, offset, cache, segmentGuid);", false)]
     [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "static string Digest(ITsString? contents, ILgWritingSystemFactory factory)", false)]
+    [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "var stem = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create(guideList);", true)]
+    [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "var stem = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create().Guid;", true)]
+    [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "var stem = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create(owner, name, Guid);", false)]
+    [InlineData("src/SIL.Motif.Runner/Operations/Sample.cs", "var stem = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create(entityId.ToGuid());", false)]
     [InlineData("src/SIL.Motif.Commands/Sample.cs", "var id = Guid.NewGuid();", false)]
     [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "var list = factory.CreateUnowned(\"Guide Sources\", analysis);", false)]
     public void AnOperationMakesNoObjectWithARandomGuid(string path, string line, bool refused) =>

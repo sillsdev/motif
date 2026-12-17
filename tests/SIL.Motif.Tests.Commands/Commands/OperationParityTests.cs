@@ -85,6 +85,10 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
         [CompoundRuleCreateOperationKinds.Create + " exocentric"] = new(SeedCategories, cache => [CompoundRule(cache, "exocentric", true)]),
     };
 
+    [Fact]
+    public void DerivedGuidsAreStableForAParentAndRole() =>
+        Assert.Equal(Guid.Parse("d8b8218b-22ff-8f6a-9fa4-86d4a260dd97"), CreateIdentity.Derived(Guid.Parse("11111111-2222-3333-4444-555555555555"), "left"));
+
     public static TheoryData<string> SampleNames => new(Samples.Keys.Order(StringComparer.Ordinal));
 
     [Theory]
@@ -114,7 +118,8 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 });
 
             var differing = BaselineSemanticDigest.DifferingObjects(copies[0], copies[1], 20);
-            Assert.True(BaselineSemanticDigest.Compute(copies[0]) == BaselineSemanticDigest.Compute(copies[1]), name + " differs at " + string.Join(",", differing));
+            Assert.Equal(BaselineSemanticDigest.Compute(copies[0]), BaselineSemanticDigest.Compute(copies[1]));
+            Assert.Empty(differing);
         }
         finally
         {
