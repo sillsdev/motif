@@ -711,9 +711,11 @@ public sealed class RealizesCorpusParseTests : IDisposable
             using var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             File.WriteAllText(path + ".holder", Holder(holderProcess.Id, 1, 2));
             var waiting = new BuildWaiting(TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(5)) { NoWait = true };
-            var busy = RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, scripted, _ => { }, default, "Tamil", waiting: waiting);
+            var notices = new List<string>();
+            var busy = RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, scripted, notices.Add, default, "Tamil", waiting: waiting);
             Assert.Equal(IndexedStatus.Failed, busy.Index.Words["itkas"].Status);
             Assert.Equal(2, scripted.Builds);
+            Assert.Contains(notices, notice => notice.Contains($"pid {holderProcess.Id}") && notice.Contains("1 of 2"));
         }
         finally { holderProcess.Stop(); }
     }
@@ -802,7 +804,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
     private static int DeadPid()
     {
         using var finished = TestChildren.Start(new ProcessStartInfo(HostPlatform.IsWindows ? "cmd" : "sh", HostPlatform.IsWindows ? "/c exit 0" : "-c true") { UseShellExecute = false });
-        finished.Exited.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(30))).GetAwaiter().GetResult();
+        Wait.Bound(finished.Exited, "the dead-pid probe to exit", TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
         return finished.Id;
     }
 

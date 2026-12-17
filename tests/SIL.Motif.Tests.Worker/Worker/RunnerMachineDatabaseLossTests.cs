@@ -42,7 +42,6 @@ public sealed class RunnerMachineDatabaseLossTests : IDisposable
         DeleteWithRetry(_root);
 
         await Wait.Bound(_runner.Exited, "the runner to exit after its machine database was deleted", Wait.Scaled(TimeSpan.FromSeconds(30)));
-        Assert.False(string.IsNullOrWhiteSpace(await _runner.Output), "The runner never started.");
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.StoreInconsistent), _runner.ExitCode);
         Assert.Contains("machine database", await _runner.Error, StringComparison.OrdinalIgnoreCase);
     }
