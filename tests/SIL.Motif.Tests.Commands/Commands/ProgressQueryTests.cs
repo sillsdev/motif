@@ -370,10 +370,9 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         var before = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         var proposal = ApplyReconciliationTests.CreateMeasuredProposal(path, "progress-unsaved",
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, SeededProject.FirstGloss + " unsaved");
-        var savedPause = ApplySaveCheck.Pause;
         try
         {
-            ApplySaveCheck.Pause = TimeSpan.FromMilliseconds(10);
+            using var _hook1 = ApplySaveCheck.Pause.Set(TimeSpan.FromMilliseconds(10));
             ProposalCommands.ApplyLoaderOverride.Value = static () => new SaveThatDoesNotLand();
             var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposal, Force: true));
             Assert.Equal("apply.not-saved", applied.Refusal?.Code);
@@ -381,7 +380,6 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         finally
         {
             ProposalCommands.ApplyLoaderOverride.Value = null;
-            ApplySaveCheck.Pause = savedPause;
         }
         var after = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         Assert.True(after.Succeeded, after.Refusal?.Message);

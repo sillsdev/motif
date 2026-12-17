@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Readings;
@@ -16,11 +17,13 @@ internal interface IReadingIdentity : IDisposable
     string? EntryOf(string form);
 }
 
-/// <summary>Opens the identity reader of a grammar file; a test replaces <see cref="Open"/>.</summary>
+/// <summary>Opens the identity reader of a grammar file; a test puts its own in force through <see cref="OpenHook"/>.</summary>
 internal static class ReadingIdentities
 {
-    /// <summary>Opens the reader for a grammar's project file.</summary>
-    internal static Func<string, IReadingIdentity> Open { get; set; } = path => new Lcm(ReadingIdentityResolver.Open(path));
+    /// <summary>Replaces how a grammar's project file is opened.</summary>
+    internal static readonly TestHook<Func<string, IReadingIdentity>> OpenHook = new();
+
+    private static IReadingIdentity Open(string path) => (OpenHook.Value ?? (file => new Lcm(ReadingIdentityResolver.Open(file))))(path);
 
     /// <summary>Opens the reader, turning a missing, locked or unreadable project into a refusal that names it.</summary>
     internal static IReadingIdentity OpenOrRefuse(string path)

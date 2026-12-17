@@ -63,9 +63,7 @@ public sealed class AssessParseWaitTests(PristineProjectFixture pristine)
         var parser = Parser(project);
         using var database = ProjectMotifDatabase.Open(project.FwDataPath);
         using var held = ProjectParseLease.TryAcquire(database)!;
-        var patience = ProjectParseLease.QueuePatience;
-        ProjectParseLease.QueuePatience = TimeSpan.FromMilliseconds(300);
-        try
+        using var _hook1 = ProjectParseLease.QueuePatience.Set(TimeSpan.FromMilliseconds(300));
         {
             var outcome = AssessCommand.Assess(OneWord(project), project.ManagedRoot, parser, null, CancellationToken.None);
 
@@ -74,7 +72,6 @@ public sealed class AssessParseWaitTests(PristineProjectFixture pristine)
             Assert.Equal(FailureReason.Busy, outcome.Refusal.Reason);
             Assert.Contains("jobs list", outcome.Refusal.Message);
         }
-        finally { ProjectParseLease.QueuePatience = patience; }
     }
 
     [Fact]

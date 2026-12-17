@@ -286,9 +286,7 @@ public sealed class ServeRequestRecordTests : IDisposable
         var gate = typeof(PanGlossServeRequestWriter)
             .GetField("Gate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
         var before = PanGlossServeRequestWriter.Rearms;
-        var delay = PanGlossServeRequestWriter.RetryDelay;
-        PanGlossServeRequestWriter.RetryDelay = TimeSpan.FromMilliseconds(20);
-        try
+        using var retryDelay = PanGlossServeRequestWriter.RetryDelay.Set(TimeSpan.FromMilliseconds(20));
         {
             lock (gate)
             {
@@ -299,7 +297,6 @@ public sealed class ServeRequestRecordTests : IDisposable
             var wait = Stopwatch.StartNew();
             while (PanGlossInvocationStore.Read("retry-1", 0, null) is null && wait.Elapsed < TimeSpan.FromSeconds(30)) Thread.Sleep(20);
         }
-        finally { PanGlossServeRequestWriter.RetryDelay = delay; }
         Assert.True(PanGlossServeRequestWriter.Rearms > before);
         Assert.Equal(1, PanGlossInvocationStore.Read("retry-1", 0, null)!.Total);
     }

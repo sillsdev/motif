@@ -127,8 +127,27 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     }
 
     /// <summary>Makes <c>unreadable.fw.md</c> fail to read until the returned scope is disposed.</summary>
-    private static IDisposable UnreadableFileLocked() => RecordImportCommand.FileReaderOverride.Set(path =>
-        Path.GetFileName(path) == "unreadable.fw.md" ? throw new IOException("locked") : File.ReadAllText(path));
+    private IDisposable UnreadableFileLocked() => LockFile(Path.Combine(Folder, "unreadable.fw.md"));
+
+    /// <summary>Holds the file open with no sharing, so another read of it fails on both systems.</summary>
+    private static FileStream LockFile(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+    [Theory]
+    [InlineData("dropped-table")]
+    [InlineData("not-a-database")]
+    public void WhenTheStoreCannotBeReadAFolderStageIsRefusedAsUncheckedNotSkipped(string damage)
+    {
+        var seed = Seeded(1);
+        WriteFile(seed, seed.Entries[0], "create0.fw.md", asNew: true);
+        Assert.True(ProposalCommands.New(new(seed.Project, "0.1.0", "seed", null)).Succeeded);
+        RecordCreatePlanCommandTests.DamageStore(seed.Project, damage);
+
+        var outcome = RecordImportCommand.Run(Dry(seed, "later"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
+        Assert.Equal("store.inconsistent", outcome.Refusal.Facts["storeRefusal"]);
+    }
 
     [Fact]
     public void AFolderOfMixedFilesGivesOneRowEachAndStagesNothingInADryRun()
@@ -185,13 +204,13 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     {
         var seed = Seeded(3);
         WriteFile(seed, seed.Entries[0], "good.fw.md", Regloss);
-        using var reading = RecordImportCommand.FileReaderOverride.Set(kind != "unreadable" ? null :
-            path => Path.GetFileName(path) == "bad.fw.md" ? throw new IOException("x") : File.ReadAllText(path));
+        FileStream? locked = null;
         switch (kind)
         {
             case "stale": WriteFile(seed, seed.Entries[1], "bad.fw.md", document => { Regloss(document); document.Base = "0000"; }); break;
             case "unreadable":
                 WriteFile(seed, seed.Entries[1], "bad.fw.md");
+                locked = LockFile(Path.Combine(Folder, "bad.fw.md"));
                 break;
             case "notarecord": File.WriteAllText(Path.Combine(Folder, "bad.fw.md"), "nothing\n"); break;
             default:
@@ -203,6 +222,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
                 });
                 break;
         }
+        using var holding = locked;
         var lenient = RecordImportCommand.Run(Dry(seed, "lenient"));
         Assert.True(lenient.Succeeded, lenient.Refusal?.Message);
         Assert.True(lenient.Value!.RefusalCount > 0, kind);

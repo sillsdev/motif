@@ -125,7 +125,7 @@ public static class ScriptureApprovalPolicy
     }
 
     /// <summary>The policy every approval operation consults.</summary>
-    public static IScriptureApprovalPolicy Current { get; set; } = new Default();
+    public static IScriptureApprovalPolicy Current { get; } = new Default();
 }
 
 /// <summary>The two operations that write approved Occurrences of a Source.</summary>

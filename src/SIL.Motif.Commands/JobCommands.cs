@@ -611,7 +611,7 @@ public static class JobCommands
     public static CommandOutcome<JobStatusResponse> Show(ShowJobRequest request)
     {
         var shown = ReadShow(request);
-        foreach (var pause in BusyRetry.BackoffMilliseconds)
+        foreach (var pause in BusyRetry.Backoff)
         {
             if (shown.Succeeded || shown.Refusal?.Reason != FailureReason.Busy) break;
             Thread.Sleep(pause);

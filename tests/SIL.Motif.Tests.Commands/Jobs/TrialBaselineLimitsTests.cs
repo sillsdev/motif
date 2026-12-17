@@ -119,10 +119,8 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         var request = NewRequest();
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
         using var admission = ProjectParseLease.TryAcquire(database)!;
-        var patience = ProjectParseLease.QueuePatience;
-        ProjectParseLease.QueuePatience = TimeSpan.FromMilliseconds(300);
+        using var _hook1 = ProjectParseLease.QueuePatience.Set(TimeSpan.FromMilliseconds(300));
         var lines = new List<string>();
-        try
         {
             var result = TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, mode, CancellationToken.None,
                 onProgress: lines.Add);
@@ -133,7 +131,6 @@ public sealed class TrialBaselineLimitsTests : IDisposable
             Assert.Contains("jobs list", result.Refusal.Message);
             Assert.Contains(lines, line => line.Contains("waiting for it to finish"));
         }
-        finally { ProjectParseLease.QueuePatience = patience; }
     }
 
     [Fact]

@@ -212,9 +212,7 @@ public sealed class ExplainQueueTests(PristineProjectFixture pristine) : IDispos
         var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_project.ManagedRoot, "parser"));
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
         using var held = ProjectParseLease.TryAcquire(database)!;
-        var patience = ProjectParseLease.QueuePatience;
-        ProjectParseLease.QueuePatience = TimeSpan.FromMilliseconds(300);
-        try
+        using var _hook1 = ProjectParseLease.QueuePatience.Set(TimeSpan.FromMilliseconds(300));
         {
             var outcome = ExplainQuery.Run(new ExplainRequest(_project.FwDataPath, Word: SeededProject.FirstForm), parser);
 
@@ -225,7 +223,6 @@ public sealed class ExplainQueueTests(PristineProjectFixture pristine) : IDispos
             Assert.Contains("Next: Run the same explain call again", outcome.Refusal.Message);
             Assert.DoesNotContain("parse", FakeParser.Invocations(parser));
         }
-        finally { ProjectParseLease.QueuePatience = patience; }
     }
 
     [Fact]

@@ -279,15 +279,11 @@ public sealed class BaselineCompareQueryTests : IDisposable
     [Fact]
     public void AMissingProjectIsRefusedNamingItNotThrown()
     {
-        var before = ReadingIdentities.Open;
-        ReadingIdentities.Open = path => File.ReadAllText(path) == "feat-missing" ? throw new FileNotFoundException("no such project", path) : before(path);
-        try
-        {
-            var outcome = Run(null, baseline: "feat-a", grammar: "feat-missing");
-            Assert.Equal(RefusalCodes.QueryStateInvalid, outcome.Refusal!.Code);
-            Assert.Contains(".fwdata", outcome.Refusal.Message);
-        }
-        finally { ReadingIdentities.Open = before; }
+        var before = ReadingIdentities.OpenHook.Value!;
+        using var _hook = ReadingIdentities.OpenHook.Set(path => File.ReadAllText(path) == "feat-missing" ? throw new FileNotFoundException("no such project", path) : before(path));
+        var outcome = Run(null, baseline: "feat-a", grammar: "feat-missing");
+        Assert.Equal(RefusalCodes.QueryStateInvalid, outcome.Refusal!.Code);
+        Assert.Contains(".fwdata", outcome.Refusal.Message);
     }
 
     [Fact]

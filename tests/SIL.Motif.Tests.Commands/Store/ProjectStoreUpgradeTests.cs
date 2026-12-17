@@ -114,9 +114,8 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
         Create(Store, Project);
         StoreFiles.Quiesce(Store);
         var before = File.ReadAllBytes(Store);
-        MotifSqliteStore.StepHook = step => { if (step == "carried") throw new IOException("killed between build and swap"); };
-        try { Assert.Throws<MotifStoreUpgradeFailedException>(OpenCurrent); }
-        finally { MotifSqliteStore.StepHook = null; }
+        using (MotifSqliteStore.StepHook.Set(step => { if (step == "carried") throw new IOException("killed between build and swap"); }))
+        { Assert.Throws<MotifStoreUpgradeFailedException>(OpenCurrent); }
 
         Assert.Equal(before, File.ReadAllBytes(Store));
         Assert.False(File.Exists(Store + ".rebuilding"));
@@ -134,9 +133,8 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     {
         Create(Store, Project);
         StoreFiles.Quiesce(Store);
-        MotifSqliteStore.StepHook = step => { if (step == "old-removed") throw new InvalidOperationException("crash"); };
-        try { Assert.Throws<InvalidOperationException>(OpenCurrent); }
-        finally { MotifSqliteStore.StepHook = null; }
+        using (MotifSqliteStore.StepHook.Set(step => { if (step == "old-removed") throw new InvalidOperationException("crash"); }))
+        { Assert.Throws<InvalidOperationException>(OpenCurrent); }
         Assert.False(File.Exists(Store));
 
         OpenCurrent();
@@ -286,9 +284,8 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
             var copy = Path.Combine(_root, "crash.motif.db");
             File.Copy(Store, copy);
             File.Copy(Store + "-wal", copy + "-wal");
-            MotifSqliteStore.StepHook = step => { if (step == "main-removed") throw new InvalidOperationException("crash"); };
-            try { Assert.Throws<InvalidOperationException>(() => MotifDatabase.OpenOwned(copy, Project, MotifSchema.CurrentSchema, new Version(1, 0))); }
-            finally { MotifSqliteStore.StepHook = null; }
+            using (MotifSqliteStore.StepHook.Set(step => { if (step == "main-removed") throw new InvalidOperationException("crash"); }))
+            { Assert.Throws<InvalidOperationException>(() => MotifDatabase.OpenOwned(copy, Project, MotifSchema.CurrentSchema, new Version(1, 0))); }
             Assert.False(File.Exists(copy));
 
             using var database = MotifDatabase.OpenOwned(copy, Project, MotifSchema.CurrentSchema, new Version(1, 0));
@@ -452,9 +449,8 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     public void ACrashAtAnyStepLeavesTheOldStoreOrTheNewStoreWithTheCopy(string step)
     {
         Create(Store, Project);
-        MotifSqliteStore.StepHook = name => { if (name == step) throw new InvalidOperationException("crash"); };
-        try { Assert.Throws<InvalidOperationException>(OpenCurrent); }
-        finally { MotifSqliteStore.StepHook = null; }
+        using (MotifSqliteStore.StepHook.Set(name => { if (name == step) throw new InvalidOperationException("crash"); }))
+        { Assert.Throws<InvalidOperationException>(OpenCurrent); }
 
         var oldStillThere = File.Exists(Store);
         var newWithCopy = File.Exists(Store + ".rebuilding") && CopyFolders().Length == 1;
@@ -483,9 +479,8 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     {
         Create(Store, Project);
         var higher = OlderBackup("pre-upgrade-schema95-20250101T000000000Z");
-        MotifSqliteStore.StepHook = name => { if (name == "main-removed") throw new InvalidOperationException("crash"); };
-        try { Assert.Throws<InvalidOperationException>(OpenCurrent); }
-        finally { MotifSqliteStore.StepHook = null; }
+        using (MotifSqliteStore.StepHook.Set(name => { if (name == "main-removed") throw new InvalidOperationException("crash"); }))
+        { Assert.Throws<InvalidOperationException>(OpenCurrent); }
         var moved = Assert.Single(CopyFolders(), folder => folder != higher);
         var receipt = Path.Combine(moved, "motif-backup.json");
         File.Delete(receipt);
@@ -517,9 +512,8 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
         var older = new[] { "pre-upgrade-schema70-20260101T000000000Z", "pre-upgrade-schema70-20260102T000000000Z" }
             .Select(OlderBackup).ToArray();
         var seenAtRebuilt = -1;
-        MotifSqliteStore.StepHook = name => { if (name == "rebuilt") seenAtRebuilt = CopyFolders().Length; };
-        try { OpenCurrent(); }
-        finally { MotifSqliteStore.StepHook = null; }
+        using (MotifSqliteStore.StepHook.Set(name => { if (name == "rebuilt") seenAtRebuilt = CopyFolders().Length; }))
+        { OpenCurrent(); }
 
         Assert.Equal(3, seenAtRebuilt);
         Assert.Equal(2, CopyFolders().Length);
@@ -565,9 +559,8 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
         StoreFiles.Quiesce(Store);
         using (var db = Open(Store)) Execute(db, $"PRAGMA user_version = {MotifSchema.CurrentSchema - 1};");
         StoreFiles.Quiesce(Store);
-        MotifSqliteStore.StepHook = name => { if (name == "carried") throw new IOException("injected"); };
-        try { Assert.Throws<MotifStoreUpgradeFailedException>(OpenCurrent); }
-        finally { MotifSqliteStore.StepHook = null; }
+        using (MotifSqliteStore.StepHook.Set(name => { if (name == "carried") throw new IOException("injected"); }))
+        { Assert.Throws<MotifStoreUpgradeFailedException>(OpenCurrent); }
         Assert.Equal([first], CopyFolders());
 
         OpenCurrent();
@@ -620,10 +613,9 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
         Create(Store, Project);
         var older = new[] { "pre-upgrade-schema70-20260101T000000000Z", "pre-upgrade-schema70-20260102T000000000Z",
             "pre-upgrade-schema70-20260103T000000000Z" }.Select(OlderBackup).ToArray();
-        MotifSqliteStore.StepHook = name => { if (name == "opened") throw new IOException("injected"); };
         MotifStoreUpgradeFailedException failure;
-        try { failure = Assert.Throws<MotifStoreUpgradeFailedException>(OpenCurrent); }
-        finally { MotifSqliteStore.StepHook = null; }
+        using (MotifSqliteStore.StepHook.Set(name => { if (name == "opened") throw new IOException("injected"); }))
+            failure = Assert.Throws<MotifStoreUpgradeFailedException>(OpenCurrent);
 
         var moved = Assert.Single(CopyFolders(), folder => !older.Contains(folder));
         Assert.Equal(4, CopyFolders().Length);

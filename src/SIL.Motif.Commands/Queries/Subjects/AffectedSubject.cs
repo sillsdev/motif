@@ -38,7 +38,9 @@ namespace SIL.Motif.Commands.Queries.Subjects;
 internal static class AffectedSubject
 {
     /// <summary>The backend a run uses; tests replace it with a canned one.</summary>
-    internal static Func<IMarkedScreenSource> Source { get; set; } = MarkedScreenSource.Default;
+    internal static readonly TestHook<Func<IMarkedScreenSource>> Source = new();
+
+    internal static IMarkedScreenSource OpenSource() => (Source.Value ?? MarkedScreenSource.Default)();
 
     private const int OperationsShown = 25;
     private static readonly QueryStateKind[] States = [QueryStateKind.Proposal];

@@ -1263,6 +1263,18 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     public async Task ProposalCommentsNoticeDoesNotRecreateAUseLeaseRemovedAfterTheToolRead()
     {
         using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
+        var useLock = store + ".use.lock";
+        var intercepted = false;
+        var armed = false;
+        // Set first: the server runs on its own async flow, which copies the hooks in force when it begins.
+        using var _hook1 = CommentsNotice.BeforeReadForTests.Set(path =>
+        {
+            if (!armed || !SamePath(project.FwDataPath, path)) return;
+            Assert.True(File.Exists(useLock));
+            File.Delete(useLock);
+            intercepted = true;
+        });
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var started = await session.CallAsync("motif_start_proposal", ("draft", "lease-notice"),
             ("label", "Lease notice"), ("rationale", "Check the Comments notice read."));
@@ -1271,29 +1283,14 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             MotifProductVersion.CurrentText, proposalId, "Please explain this change.", "John"));
         Assert.True(noted.Succeeded, noted.Refusal?.Message);
 
-        var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
-        var useLock = store + ".use.lock";
         Assert.True(File.Exists(useLock));
         var files = CaptureStoreFiles(store);
         Assert.True(files.Remove(useLock));
         var projectBytes = File.ReadAllBytes(project.FwDataPath);
-        var intercepted = false;
-        var prior = CommentsNotice.BeforeReadForTests;
-        CommentsNotice.BeforeReadForTests = path =>
-        {
-            if (!SamePath(project.FwDataPath, path)) return;
-            Assert.True(File.Exists(useLock));
-            File.Delete(useLock);
-            intercepted = true;
-        };
-        try
+        armed = true;
         {
             var response = await session.CallAsync("motif_proposals", ("proposal", proposalId));
             Assert.True(response.GetProperty("ok").GetBoolean(), response.ToString());
-        }
-        finally
-        {
-            CommentsNotice.BeforeReadForTests = prior;
         }
 
         Assert.True(intercepted);
@@ -1306,6 +1303,14 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     public async Task ProposalCommentsNoticeIgnoresACorruptStoreAfterTheToolRead()
     {
         using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
+        var armed = false;
+        // Set first: the server runs on its own async flow, which copies the hooks in force when it begins.
+        using var _hook2 = CommentsNotice.BeforeReadForTests.Set(path =>
+        {
+            if (!armed || !SamePath(project.FwDataPath, path)) return;
+            File.WriteAllBytes(store, [0x4d, 0x4f, 0x54, 0x49, 0x46]);
+        });
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var started = await session.CallAsync("motif_start_proposal", ("draft", "corrupt-notice"),
             ("label", "Corrupt notice"), ("rationale", "Keep the tool result if the notice store is corrupt."));
@@ -1314,22 +1319,11 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             MotifProductVersion.CurrentText, proposalId, "Please explain this change.", "John"));
         Assert.True(noted.Succeeded, noted.Refusal?.Message);
 
-        var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
-        var prior = CommentsNotice.BeforeReadForTests;
-        CommentsNotice.BeforeReadForTests = path =>
-        {
-            if (!SamePath(project.FwDataPath, path)) return;
-            File.WriteAllBytes(store, [0x4d, 0x4f, 0x54, 0x49, 0x46]);
-        };
-        try
+        armed = true;
         {
             var response = await session.CallAsync("motif_proposals", ("proposal", proposalId));
             Assert.True(response.GetProperty("ok").GetBoolean(), response.ToString());
             Assert.DoesNotContain("left a Comment", response.ToString(), StringComparison.Ordinal);
-        }
-        finally
-        {
-            CommentsNotice.BeforeReadForTests = prior;
         }
     }
 

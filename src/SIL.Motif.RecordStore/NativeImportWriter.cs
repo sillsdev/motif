@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -11,9 +12,9 @@ namespace SIL.Motif.RecordStore;
 internal sealed class NativeImportWriter(RecordDatabase database, RecordContent content)
 {
     /// <summary>Test seam: receives the store path inside the open import transaction after each commit's rows.</summary>
-    internal static Action<string>? BatchWritten;
+    internal static readonly TestHook<Action<string>> BatchWritten = new();
     /// <summary>Test seam: receives the store path after the indexes are rebuilt, before the transaction commits.</summary>
-    internal static Action<string>? IndexesRebuilt;
+    internal static readonly TestHook<Action<string>> IndexesRebuilt = new();
 
     public async Task WriteAsync(IReadOnlyList<GenericRecord> records, Guid clientId, IHybridDateTimeProvider clock)
     {
@@ -82,10 +83,10 @@ internal sealed class NativeImportWriter(RecordDatabase database, RecordContent 
                 content.WriteIdentities((SqliteConnection)database.Database.GetDbConnection(),
                     (SqliteTransaction)database.Database.CurrentTransaction!.GetDbTransaction());
             content.Saved();
-            BatchWritten?.Invoke(database.Database.GetDbConnection().DataSource);
+            BatchWritten.Value?.Invoke(database.Database.GetDbConnection().DataSource);
         }
         foreach (var sql in indexes) Execute(sql);
-        IndexesRebuilt?.Invoke(database.Database.GetDbConnection().DataSource);
+        IndexesRebuilt.Value?.Invoke(database.Database.GetDbConnection().DataSource);
         database.ChangeTracker.Clear();
     }
 

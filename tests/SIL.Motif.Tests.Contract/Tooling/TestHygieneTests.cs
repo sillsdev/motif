@@ -119,6 +119,34 @@ public sealed class TestHygieneTests
         Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 
     [Theory]
+    [InlineData("internal static Action<string>? StepHook { get; set; }")]
+    [InlineData("internal static Func<CommentWrite?>? NoteWriteForTests { get; set; }")]
+    [InlineData("internal static bool? SaveResultForTests { get; set; }")]
+    [InlineData("internal static Action<string>? BeforeReadForTests;")]
+    [InlineData("internal static Action? RetryHook;")]
+    [InlineData("private static Action<string>? Seam = null;")]
+    [InlineData("static Func<int> Make = () => 1;")]
+    [InlineData("internal static int Limit { get; init; } = 3;")]
+    [InlineData("private static TimeSpan Wait { get; set; } = TimeSpan.Zero;")]
+    [InlineData("public static IPolicy Current { get; internal set; } = new Default();")]
+    public void ASettableStaticATestReplacesFailsInSrc(string line) =>
+        Assert.Equal(["banned-symbol"], TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
+    [InlineData("tests/SIL.Motif.Tests.Commands/ReadingIdentityTestInitializer.cs", false)]
+    [InlineData("tests/SIL.Motif.Tests.Commands/Queries/SomeTests.cs", true)]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", true)]
+    public void SetEverywhereIsAllowedOnlyInATestInitializer(string path, bool refused) =>
+        Assert.Equal(refused ? new[] { "banned-symbol" } : Array.Empty<string>(), TestHygiene.Check([new(path, "Open.SetEverywhere(path => stub);")], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
+    [InlineData("internal static readonly TestHook<Action<string>> StepHook = new();")]
+    [InlineData("internal static IReadOnlyList<string> Known { get; } = [];")]
+    [InlineData("internal static Action? Run(Action work) => work;")]
+    public void AScopedHookAndAReadOnlyStaticPass(string line) =>
+        Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", line)], []));
+
+    [Theory]
     [InlineData("var child = CliProcess.Start(options, \"apply\");")]
     [InlineData("using var holder = LockHolderProcess.Start(slot, ready);")]
     public void AStartOnATestFixtureIsNotAProcessStart(string line) =>

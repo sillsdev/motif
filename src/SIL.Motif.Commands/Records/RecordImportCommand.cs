@@ -257,13 +257,9 @@ public static partial class RecordImportCommand
     internal const string CreateNotLowered =
         "The file plans a new record of a kind whose creation is not yet lowered to operations, so nothing was staged. Use the dry run to check the file.";
 
-    /// <summary>Tests replace the pending scan to make the store unreadable, for their own async flow only.</summary>
-    internal static readonly TestHook<Func<string, Guid, CommandOutcome<PendingScan>>> PendingScanOverride = new();
-
     /// <summary>The first open Draft or Proposal that names the entity id.</summary>
     private static CommandOutcome<PendingScan> ScanPending(string projectPath, Guid guid)
     {
-        if (PendingScanOverride.Value is { } replaced) return replaced(projectPath, guid);
         var id = CanonicalId.FromGuid(guid).Value;
         return ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<PendingScan>.Success(new(null)), (database, _) =>
         {

@@ -1,10 +1,12 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.Commands;
 
 /// <summary>Copies a project's <c>corpora</c> folder into a copy as independent bytes, so editing the copy never touches the original.</summary>
 internal static class CorpusFolderCopy
 {
     /// <summary>Called after each file is copied; a test hook that lets a test fail the copy part way.</summary>
-    internal static Action<string>? FileCopied { get; set; }
+    internal static readonly TestHook<Action<string>> FileCopied = new();
 
     /// <summary>The first symbolic link under <paramref name="root"/>, or null. Links are never followed.</summary>
     internal static string? FirstLink(string root)
@@ -29,7 +31,7 @@ internal static class CorpusFolderCopy
         {
             var target = Path.Combine(to, Path.GetRelativePath(from, file));
             File.Copy(file, target, overwrite: false);
-            FileCopied?.Invoke(target);
+            FileCopied.Value?.Invoke(target);
         }
     }
 }

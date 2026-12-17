@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Contract.Commands;
@@ -581,7 +582,9 @@ public static class CorpusQueryCommand
     }
 
     /// <summary>The most word types the twins may add to the corpus parse: one batch parses the ones the corpus lacks.</summary>
-    internal static int MaxAbsentTwins { get; set; } = 100_000;
+    internal static readonly TestHook<int?> MaxAbsentTwins = new();
+
+    private static int AbsentTwinLimit => MaxAbsentTwins.Value ?? 100_000;
 
     private static BuildWaiting? Waiting(CorpusFormsRequest request) => request.NoWait ? BuildWaiting.Default with { NoWait = true } : null;
 
@@ -590,9 +593,9 @@ public static class CorpusQueryCommand
         IRealizesIndexBuilder? indexBuilder, string? parserPath, ParseLimitsUsed limits, Action<string>? notice, CancellationToken cancellationToken, bool noWait = false)
     {
         var absent = twins.AbsentForms(corpus);
-        if (absent.Count > MaxAbsentTwins)
+        if (absent.Count > AbsentTwinLimit)
             throw new QueryRefusalException(new Refusal(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument,
-                $"--twin makes {absent.Count} forms the corpus lacks; parsing more than {MaxAbsentTwins} of them is refused. Narrow the where."));
+                $"--twin makes {absent.Count} forms the corpus lacks; parsing more than {AbsentTwinLimit} of them is refused. Narrow the where."));
         ParsedReadings? extra = null;
         if (absent.Count > 0)
         {

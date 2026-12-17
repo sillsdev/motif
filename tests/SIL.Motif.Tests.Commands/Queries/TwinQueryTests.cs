@@ -216,14 +216,11 @@ public sealed class TwinQueryTests : IDisposable
     {
         _builder.FailAt = 2;
         Assert.Equal(RefusalCodes.QueryRealizesIndexFailed, Run(Suffix, ["$1il"]).Refusal!.Code);
-        var cap = CorpusQueryCommand.MaxAbsentTwins;
-        try
         {
-            CorpusQueryCommand.MaxAbsentTwins = 1;
+            using var _hook1 = CorpusQueryCommand.MaxAbsentTwins.Set(1);
             var refused = Run(Suffix, ["$1il"]);
             Assert.Equal(RefusalCodes.QueryCorpusInvalid, refused.Refusal!.Code);
         }
-        finally { CorpusQueryCommand.MaxAbsentTwins = cap; }
     }
 
     [Fact]

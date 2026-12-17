@@ -1,4 +1,0 @@
-using System.Runtime.CompilerServices;
-
-[assembly: InternalsVisibleTo("SIL.Motif.Tests.Worker")]
-[assembly: InternalsVisibleTo("SIL.Motif.Tests.Commands")]

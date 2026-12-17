@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Harmony.Changes;
 using SIL.Motif.RecordStore.HandAnalysis;
 using System.Collections.Concurrent;
@@ -121,7 +122,7 @@ public sealed partial class RecordStore : IAsyncDisposable
     }
 
     /// <summary>Test seam: runs after a new store is complete, before it takes its name.</summary>
-    [ThreadStatic] internal static Action<string>? BeforeCreationPublished;
+    internal static readonly TestHook<Action<string>> BeforeCreationPublished = new();
 
     // Built beside its name and renamed once complete; the next create discards a crash's leftover.
     private static void CreateAtomically(string path, TimeProvider? timeProvider)
@@ -135,7 +136,7 @@ public sealed partial class RecordStore : IAsyncDisposable
         {
             var created = new RecordStore(building, timeProvider, false, building: true);
             created.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            BeforeCreationPublished?.Invoke(building);
+            BeforeCreationPublished.Value?.Invoke(building);
             // The sidecars of the persistent WAL keep the same names as the file they belong to.
             foreach (var sidecar in new[] { "-wal", "-shm" })
                 if (File.Exists(building + sidecar)) File.Move(building + sidecar, path + sidecar, overwrite: true);

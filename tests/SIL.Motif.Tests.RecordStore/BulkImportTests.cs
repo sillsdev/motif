@@ -97,18 +97,16 @@ public sealed class BulkImportTests : IDisposable
             source.BackupDatabase(target);
             copies.Add(copy);
         }
-        NativeImportWriter.BatchWritten = path =>
+        using var _hook1 = NativeImportWriter.BatchWritten.Set(path =>
         {
             if (path != Database) return;
             if (++batches is 2 or 3) Capture("batch" + batches);
-        };
-        NativeImportWriter.IndexesRebuilt = path => { if (path == Database) Capture("rebuilt"); };
-        try
+        });
+        using var _hook2 = NativeImportWriter.IndexesRebuilt.Set(path => { if (path == Database) Capture("rebuilt"); });
         {
             await using var store = new Store(Database);
             await store.ImportNativeAsync(imports, Guid.NewGuid(), coverage);
         }
-        finally { NativeImportWriter.BatchWritten = null; NativeImportWriter.IndexesRebuilt = null; }
         Assert.Equal(3, batches);
         Assert.Equal(3, copies.Count);
         foreach (var copy in copies)

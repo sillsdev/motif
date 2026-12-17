@@ -124,6 +124,9 @@ internal sealed class MotifSqliteStoreDescriptor
 /// </remarks>
 internal sealed class MotifSqliteStore : IDisposable
 {
+    /// <summary>Where an upgrade or reset is, for tests that stop it between steps as a crash would.</summary>
+    internal static readonly TestHook<Action<string>> StepHook = new();
+
     private static readonly TimeSpan DefaultOwnershipPatience = TimeSpan.FromSeconds(30);
     private readonly string _path;
     private readonly string _name;
@@ -435,11 +438,7 @@ internal sealed class MotifSqliteStore : IDisposable
         return counts;
     }
 
-    /// <summary>Where an upgrade or reset is, for tests that stop it between steps as a crash would.</summary>
-    [ThreadStatic]
-    internal static Action<string>? StepHook;
-
-    private static void Step(string name) => StepHook?.Invoke(name);
+    private static void Step(string name) => StepHook.Value?.Invoke(name);
 
     // A held lock, a project mismatch and a too-old worker are their own refusals, not a failed upgrade.
     /// <summary>Marks an InvalidDataException that says the source itself is unusable, not that the upgrade failed.</summary>

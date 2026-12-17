@@ -299,10 +299,9 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
 
         var proposalId = CreateMeasuredProposal(projectPath, "unsaved-demo",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
-        var savedPause = ApplySaveCheck.Pause;
         try
         {
-            ApplySaveCheck.Pause = TimeSpan.FromMilliseconds(10);
+            using var _hook1 = ApplySaveCheck.Pause.Set(TimeSpan.FromMilliseconds(10));
             ProposalCommands.ApplyLoaderOverride.Value = static () => new SaveThatDoesNotLand();
             var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, Force: true));
 
@@ -314,7 +313,6 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         finally
         {
             ProposalCommands.ApplyLoaderOverride.Value = null;
-            ApplySaveCheck.Pause = savedPause;
         }
 
         AssertGlossOnDisk(projectPath, seed.FirstSenseId, NewLangProjFixture.AnalysisTag, SeededProject.FirstGloss);
@@ -332,22 +330,20 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     {
         var path = Path.Combine(Path.GetTempPath(), "apply-late-" + Guid.NewGuid().ToString("N") + ".fwdata");
         var id = Guid.NewGuid();
-        var savedSleep = ApplySaveCheck.Sleep;
         var pauses = 0;
         try
         {
             File.WriteAllText(path, "<x/>");
-            ApplySaveCheck.Sleep = _ =>
+            using var _hook2 = ApplySaveCheck.Sleep.Set(_ =>
             {
                 if (++pauses == 3)
                     File.WriteAllText(path, "<x><Version val=\"" + id.ToString("D") + "\"/></x>");
-            };
+            });
             ApplySaveCheck.RequireOnDisk(path, id);
             Assert.True(pauses >= 1);
         }
         finally
         {
-            ApplySaveCheck.Sleep = savedSleep;
             File.Delete(path);
         }
     }

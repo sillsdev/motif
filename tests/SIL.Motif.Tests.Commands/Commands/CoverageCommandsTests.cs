@@ -21,12 +21,12 @@ public sealed class CoverageCommandsTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-coverage", Guid.NewGuid().ToString("N"));
     private readonly string _project;
 
-    private readonly Func<string, IReadingProjector> _openProjector = CoverageParse.OpenProjector;
+    private readonly IDisposable _openProjector;
 
     public CoverageCommandsTests()
     {
         // The project is a placeholder file, so the Readings reader names alpha's Reading instead.
-        CoverageParse.OpenProjector = _ => new FakeProjector(() => ReadingProjection.SenseFree(Reading(1, 2)));
+        _openProjector = CoverageParse.OpenProjector.Set(_ => new FakeProjector(() => ReadingProjection.SenseFree(Reading(1, 2))));
         Directory.CreateDirectory(_root);
         _project = Path.Combine(_root, "lane.fwdata");
         File.WriteAllText(_project, "placeholder");
@@ -34,7 +34,7 @@ public sealed class CoverageCommandsTests : IDisposable
 
     public void Dispose()
     {
-        CoverageParse.OpenProjector = _openProjector;
+        _openProjector.Dispose();
         try { Directory.Delete(_root, true); } catch (IOException) { }
     }
 
@@ -665,28 +665,23 @@ public sealed class CoverageCommandsTests : IDisposable
     public void AParsedTypeWhoseReadingChangedIsLostAndOneThatKeptItIsExpected()
     {
         var request = Write([Row("alpha", 5, "Expected", Reading(1, 2)), Row("beta", 4, "Expected", Reading(3, 4))], [("alpha", 5), ("beta", 4)]);
-        var previous = CoverageParse.OpenProjector;
-        try
         {
-            CoverageParse.OpenProjector = _ => new FakeProjector(() => ReadingProjection.SenseFree(Reading(1, 2)));
+            using var _hook1 = CoverageParse.OpenProjector.Set(_ => new FakeProjector(() => ReadingProjection.SenseFree(Reading(1, 2))));
             var report = Succeeded(Live(request, new Recorded("read", new() { ["alpha"] = "parses", ["beta"] = "parses" }), ["alpha", "beta"]));
 
             // alpha keeps its Reading; beta parses with alpha's Reading, so its own is lost although it still parses.
             Assert.Equal(new CoverageTally(1, 5), report.ByState.Expected.Current);
             Assert.Equal(new CoverageTally(1, 4), report.ByState.Lost.Current);
         }
-        finally { CoverageParse.OpenProjector = previous; }
     }
 
     [Fact]
     public void StablePassesFromTheLiveParsesReadingsAndFailsWhenAProtectedReadingIsNoLongerProduced()
     {
         var request = Write([Row("alpha", 5, "Unverified"), Row("beta", 4, "Unverified")], [("alpha", 5), ("beta", 4)]);
-        var previous = CoverageParse.OpenProjector;
-        try
         {
             var produced = ReadingProjection.SenseFree(Reading(1, 2));
-            CoverageParse.OpenProjector = _ => new FakeProjector(() => produced);
+            using var _hook2 = CoverageParse.OpenProjector.Set(_ => new FakeProjector(() => produced));
             var builder = new Recorded("stable", new Dictionary<string, string> { ["alpha"] = "parses", ["beta"] = "parses" });
             var revision = Succeeded(Live(request, builder, ["alpha", "beta"])).Measured.GrammarRevision;
             string Protect(string betaReading)
@@ -709,7 +704,6 @@ public sealed class CoverageCommandsTests : IDisposable
             Assert.Equal("fail", lost.Done.Stable.Verdict);
             Assert.Equal(["protected-reading-lost"], lost.Done.Stable.Reasons);
         }
-        finally { CoverageParse.OpenProjector = previous; }
     }
 
     // An expected_readings cell as a real lane ledger writes it, read by the real ledger reader.
@@ -722,23 +716,20 @@ public sealed class CoverageCommandsTests : IDisposable
     {
         var request = Write([Row("alpha", 5, "Expected", LaneReading), Row("beta", 4, "Expected", LaneReading)], [("alpha", 5), ("beta", 4)]);
         var lane = LedgerTsvReader.Read(Encoding.UTF8.GetBytes(LedgerText(Row("alpha", 5, "Expected", LaneReading)))).Rows[0].ExpectedReadings[0].Canonical;
-        var previous = CoverageParse.OpenProjector;
-        try
         {
             // The projector writes the lane's own text: both types are Expected and the Readings were compared.
-            CoverageParse.OpenProjector = _ => new FakeProjector(() => lane);
+            using var _hook3 = CoverageParse.OpenProjector.Set(_ => new FakeProjector(() => lane));
             var matched = Succeeded(Live(request, new Recorded("lane", new() { ["alpha"] = "parses", ["beta"] = "parses" }), ["alpha", "beta"]));
             Assert.Equal(new CoverageTally(2, 9), matched.ByState.Expected.Current);
             Assert.Equal(0, matched.Measured.ReadingTypesSetAside);
 
             // A projector whose format matches no ledger Reading proves nothing: unmeasured with a count, not Lost.
-            CoverageParse.OpenProjector = _ => new FakeProjector(() => "entry//msa|allomorph|leaf=value");
+            using var _hook4 = CoverageParse.OpenProjector.Set(_ => new FakeProjector(() => "entry//msa|allomorph|leaf=value"));
             var mismatched = Succeeded(Live(request, new Recorded("lane2", new() { ["alpha"] = "parses", ["beta"] = "parses" }), ["alpha", "beta"]));
             Assert.Equal(new CoverageTally(0, 0), mismatched.ByState.Lost.Current);
             Assert.Equal(new CoverageTally(2, 9), mismatched.ByState.Expected.Current);
             Assert.Equal(2, mismatched.Measured.ReadingTypesSetAside);
         }
-        finally { CoverageParse.OpenProjector = previous; }
     }
 
     private static RealizesParseIndex IndexOf(params (string Word, IndexedStatus Status, bool Analysed)[] words) => new(words.ToDictionary(
@@ -762,7 +753,7 @@ public sealed class CoverageCommandsTests : IDisposable
 
     private CommandOutcome<CoverageResponse> LiveForms(CoverageRequest request, string identity, Dictionary<string, string> answers, string[] words)
     {
-        CoverageParse.OpenProjector = _ => new FormProjector();
+        using var _hook5 = CoverageParse.OpenProjector.Set(_ => new FormProjector());
         return Live(request, new Recorded(identity, answers), words);
     }
 

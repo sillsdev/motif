@@ -43,6 +43,9 @@ internal static class TestHygiene
     private const string TimerReason =
         "a deadline or wait on the shared thread pool can lag under load; use Timing After (Deadline), Watch or Block";
 
+    private const string MutableStaticReason =
+        "a settable static a test replaces is shared by every parallel test and leaks from one into the next (#800); declare it as a readonly TestHook<T> and set it for one scope";
+
     private const string OsCheckReason =
         "the OS is asked through HostPlatform (IsWindows, IsLinux, IsMacOS, IsUnix) and a path's case rule through HostPaths, so one module owns each platform decision";
 
@@ -100,6 +103,11 @@ internal static class TestHygiene
     private const string SleepFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Store/|src/SIL.Motif.Host/LcmUtils/|src/SIL.Motif.Worker.Runtime/Jobs/|src/SIL.Motif.Worker.Runtime/Scheduling/";
 
+    private const string SetEverywhereToken = ".SetEverywhere(";
+
+    private static bool MayInstallDefaults(string path) =>
+        path.StartsWith("tests/", StringComparison.Ordinal) && path.EndsWith("TestInitializer.cs", StringComparison.Ordinal);
+
     /// <summary>
     /// One row per banned token (a leading <c>~</c> makes it a regex): what it is, why not (naming what to use instead), and the folder prefix it is banned under
     /// (empty for everywhere; several are separated by <c>|</c>, and a prefix marked <c>!</c> is carved out of the others). Add a row to ban another.
@@ -153,6 +161,10 @@ internal static class TestHygiene
             "a machine-wide lock is a MachineScope name held by a WorkerMutexOwner; a raw named wait handle can miss its peer", "src/"),
         ("using static System.Environment",
             "importing Environment's members would hide an environment read from the rule above; call Environment members by name", "src/"),
+        // Per line only: misses a property with accessors on later lines and mutable statics of other types.
+        ("~\\bstatic\\s+(?!readonly\\b|class\\b|extern\\b)[^=;(){}]*\\{[^}]*\\b(?:set|init)\\s*;", MutableStaticReason, "src/"),
+        ("~\\bstatic\\s+(?!readonly\\b)(?:Action|Func)(?:<[^;=]*>)?\\??\\s+\\w+\\s*(?:=[^;]*)?;", MutableStaticReason, "src/"),
+        (SetEverywhereToken, "a hook set for every flow is the leak TestHook exists to prevent (#800); only a test assembly's *TestInitializer.cs may install a whole-run default", ""),
         ("~\\b(?:DllImport|LibraryImport)(?:Attribute)?\\s*\\(", NativeImportReason, NativeImportScope),
         ("OperatingSystem.Is", OsCheckReason, OsCheckScope),
         ("RuntimeInformation.IsOSPlatform", OsCheckReason, OsCheckScope),
@@ -173,6 +185,12 @@ internal static class TestHygiene
 
     private static readonly TestAllowance[] BaseAllowlist =
     [
+        new("src/SIL.Motif.Host/MemoryBudget.cs", "private static Func<long, bool> _applier",
+            "the process-wide budget's seam, replaced through ConfigureForTest by one serial test class; a hook is a follow-up"),
+        new("src/SIL.Motif.Host/MemoryBudget.cs", "private static Action<string> _warn",
+            "the process-wide budget's seam, replaced through ConfigureForTest by one serial test class; a hook is a follow-up"),
+        new("src/SIL.Motif.Host/Output/InvocationOutput.cs", "internal static bool RequireScope { get; set; }",
+            "the test assembly turns the off-scope guard on once from its initializer"),
         new("src/SIL.Motif.Host/LcmUtils/ProjectStartupGate.cs", "Thread.Sleep(remaining",
             "a bounded poll of a lock that has no wake-up signal; the lock is thread-affine and the caller already blocks"),
         new("src/SIL.Motif.Host/LcmUtils/ScratchCacheFactory.cs", "Thread.Sleep(50)",
@@ -651,6 +669,7 @@ internal static class TestHygiene
 
             foreach (var (token, reason, scope) in BannedSymbols)
             {
+                if (token == SetEverywhereToken && MayInstallDefaults(path)) continue;
                 if (!InScope(path, scope) || (isTool && !scope.StartsWith(PlatformRoots, StringComparison.Ordinal))) continue;
                 var comment = CommentStart(line);
                 var hits = token.StartsWith('~')

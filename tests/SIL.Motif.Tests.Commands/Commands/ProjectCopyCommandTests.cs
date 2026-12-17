@@ -286,12 +286,10 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var project = ProjectWithWordList("words.tsv", writeFile: true);
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(project)!, "corpora", "more.tsv"), Listed("ff"));
         var seen = 0;
-        CorpusFolderCopy.FileCopied = _ => { if (++seen == 1) throw new InvalidOperationException("injected"); };
-        try
+        using var _hook1 = CorpusFolderCopy.FileCopied.Set(_ => { if (++seen == 1) throw new InvalidOperationException("injected"); });
         {
             Assert.Throws<InvalidOperationException>(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot));
         }
-        finally { CorpusFolderCopy.FileCopied = null; }
 
         AssertNothingLeft();
     }

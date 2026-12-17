@@ -692,9 +692,8 @@ public sealed class StoreBackupCommandTests : IDisposable
 
     private static CommandOutcome<StoreRestoreResponse> RestoreStoppingAt(string step, Func<Exception> fail, ProjectLocatorArgs args)
     {
-        StoreBackupCommand.StepHook = reached => { if (reached == step) throw fail(); };
-        try { return StoreBackupCommand.Restore(new StoreRestoreRequest(args.Project, args.Backup)); }
-        finally { StoreBackupCommand.StepHook = null; }
+        using var _hook1 = StoreBackupCommand.StepHook.Set(reached => { if (reached == step) throw fail(); });
+        return StoreBackupCommand.Restore(new StoreRestoreRequest(args.Project, args.Backup));
     }
 
     private sealed record ProjectLocatorArgs(string Project, string Backup);
