@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Contract.Projects;

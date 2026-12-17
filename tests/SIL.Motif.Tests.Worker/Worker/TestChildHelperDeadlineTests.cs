@@ -1,3 +1,4 @@
+using SIL.Motif.Host.PanGloss;
 using System.Globalization;
 using System.Diagnostics;
 using SIL.Motif.Host.Platform;

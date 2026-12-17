@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
