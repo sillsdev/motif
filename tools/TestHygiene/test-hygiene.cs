@@ -179,14 +179,12 @@ internal static class TestHygiene
 
     private static readonly TestAllowance[] BaseAllowlist =
     [
-        new("src/SIL.Motif.Commands/Queries/ReadingIdentities.cs", "internal static Func<string, IReadingIdentity> Open { get; set; }",
-            "the test assembly installs one stub for the whole run from its initializer; no test sets it per scope"),
+        new("src/SIL.Motif.Host/MemoryBudget.cs", "private static Func<long, bool> _applier",
+            "the process-wide budget's seam, replaced through ConfigureForTest by one serial test class; a hook is a follow-up"),
+        new("src/SIL.Motif.Host/MemoryBudget.cs", "private static Action<string> _warn",
+            "the process-wide budget's seam, replaced through ConfigureForTest by one serial test class; a hook is a follow-up"),
         new("src/SIL.Motif.Host/Output/InvocationOutput.cs", "internal static bool RequireScope { get; set; }",
             "the test assembly turns the off-scope guard on once from its initializer"),
-        new("src/SIL.Motif.Host/PanGloss/PanGlossServeRequestRecord.cs", "internal static TimeSpan RetryDelay { get; set; }",
-            "read on a timer thread outside any test's async flow, so a scoped hook would never be seen"),
-        new("src/SIL.Motif.Runner/Operations/ScriptureApprovalOperations.cs", "public static IScriptureApprovalPolicy Current { get; set; }",
-            "the policy a host plugs in once for the process; no test replaces it"),
         new("src/SIL.Motif.Host/LcmUtils/ProjectStartupGate.cs", "Thread.Sleep(remaining",
             "a bounded poll of a lock that has no wake-up signal; the lock is thread-affine and the caller already blocks"),
         new("src/SIL.Motif.Host/LcmUtils/ScratchCacheFactory.cs", "Thread.Sleep(50)",
