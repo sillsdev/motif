@@ -37,13 +37,10 @@ public sealed class TrialUpdateGateArgvTests
             start.ArgumentList.Add(argument);
         start.Environment[MotifSettings.MachineScope] = gateNamespace;
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await Task.WhenAll(output, error, process.WaitForExitAsync()).WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
+        var run = await CliProcess.RunAsync(start, TestChildren.CliDeadline);
 
-        Assert.True(process.ExitCode == 3, "exit " + process.ExitCode + ": " + await error + await output);
+        Assert.True(run.ExitCode == 3, "exit " + run.ExitCode + ": " + run.Error + run.Output);
         Assert.Equal(RefusalCodes.TrialUpdateInProgress,
-            ProjectionJson.Deserialize<FailureEnvelope>(await error)!.Code);
+            ProjectionJson.Deserialize<FailureEnvelope>(run.Error)!.Code);
     }
 }

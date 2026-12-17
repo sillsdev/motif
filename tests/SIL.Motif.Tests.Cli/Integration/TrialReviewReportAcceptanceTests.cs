@@ -64,11 +64,7 @@ public sealed class TrialReviewReportAcceptanceTests
         foreach (var arg in new[] { "proposal", "trial", "--project", fixture.Project, fixture.Proposal, "--report", fixture.Report }
                      .Concat(json ? ["--json"] : Array.Empty<string>()).Concat(options)) start.ArgumentList.Add(arg);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await Task.WhenAll(output, error, process.WaitForExitAsync()).WaitAsync(TimeSpan.FromSeconds(60));
-        return (process.ExitCode, await output, await error);
+        return await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
     }
 
     private static Task<JsonElement> Read(ReviewAcceptanceFixture fixture, params string[] options) => ReadFor(fixture, fixture.Report, options);
@@ -82,11 +78,8 @@ public sealed class TrialReviewReportAcceptanceTests
         foreach (var arg in new[] { "proposal", "trial", "--project", fixture.Project, fixture.Proposal, "--report", reportId, "--json" }.Concat(options))
             start.ArgumentList.Add(arg);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await Task.WhenAll(output, error, process.WaitForExitAsync()).WaitAsync(TimeSpan.FromSeconds(60));
-        Assert.True(process.ExitCode == 0, await error);
-        return JsonDocument.Parse(await output).RootElement.GetProperty("report").Clone();
+        var run = await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
+        Assert.True(run.ExitCode == 0, run.Error);
+        return JsonDocument.Parse(run.Output).RootElement.GetProperty("report").Clone();
     }
 }

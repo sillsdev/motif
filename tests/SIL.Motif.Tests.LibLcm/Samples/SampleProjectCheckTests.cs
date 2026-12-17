@@ -49,14 +49,11 @@ public sealed class SampleProjectCheckTests
             start.ArgumentList.Add("--bugs");
             start.ArgumentList.Add(bugsPath);
             start.ArgumentList.Add("--check");
-            using var process = Process.Start(start)!;
-            var stdout = process.StandardOutput.ReadToEndAsync();
-            var stderr = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            var standardOutput = await stdout;
-            var standardError = await stderr;
+            var run = await TestChildren.RunAsync(start, TestChildren.CliDeadline);
+            var standardOutput = run.Output;
+            var standardError = run.Error;
 
-            Assert.True(process.ExitCode == 0, standardError);
+            Assert.True(run.ExitCode == 0, standardError);
             JsonAssert.HasKey(standardOutput, "projectPath");
             Assert.Contains("[fixed] grammar-health errors=", standardError);
             Assert.Contains("[duplicate-template] grammar-health errors=", standardError);

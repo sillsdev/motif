@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Contract.Projects;
@@ -165,9 +166,9 @@ public sealed class StoreHolderTests : IDisposable
             ? new ProcessStartInfo("cmd.exe", "/c exit 0")
             : new ProcessStartInfo("true");
         start.UseShellExecute = false;
-        using var process = Process.Start(start)!;
-        process.WaitForExit();
-        return process.Id;
+        using var child = TestChildren.Start(start);
+        child.WaitForExitAsync().GetAwaiter().GetResult();
+        return child.Id;
     }
 
     public void Dispose() => Directory.Delete(_directory, true);

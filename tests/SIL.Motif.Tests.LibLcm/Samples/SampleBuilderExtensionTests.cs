@@ -199,7 +199,7 @@ public sealed class SampleBuilderExtensionTests
             var result = await RunAsync(assess);
 
             Assert.Equal(0, result.ExitCode);
-            using var assessment = JsonDocument.Parse(result.StandardOutput);
+            using var assessment = JsonDocument.Parse(result.Output);
             var word = Assert.Single(assessment.RootElement.GetProperty("words").EnumerateArray());
             Assert.Equal(tokens.PrefixForm + tokens.NounForm, word.GetProperty("word").GetString());
             Assert.Equal("analysed", word.GetProperty("outcome").GetString());
@@ -287,29 +287,16 @@ public sealed class SampleBuilderExtensionTests
             start.ArgumentList.Add("--bug");
             start.ArgumentList.Add(bugId);
         }
-        start.UseShellExecute = false;
-        start.CreateNoWindow = true;
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        Assert.True(process.ExitCode == 0, await error);
-        return JsonDocument.Parse(await output);
+        var run = await RunAsync(start);
+        Assert.True(run.ExitCode == 0, run.Error);
+        return JsonDocument.Parse(run.Output);
     }
 
     private static string NewRoot() => Path.Combine(BuildOutput.ProductDirectory,
         "SampleBuilderExtensions", Guid.NewGuid().ToString("N"));
 
-    private static async Task<ProcessResult> RunAsync(ProcessStartInfo start)
-    {
-        start.UseShellExecute = false;
-        start.CreateNoWindow = true;
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        return new ProcessResult(process.ExitCode, await output, await error);
-    }
+    private static Task<CliProcessResult> RunAsync(ProcessStartInfo start) =>
+        TestChildren.RunAsync(start, TestChildren.CliDeadline);
 
     private static string RepositoryRoot() => Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
 
@@ -320,7 +307,6 @@ public sealed class SampleBuilderExtensionTests
         catch (UnauthorizedAccessException) { }
     }
 
-    private sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
     private sealed record WrittenFixture(string SamplePath, string BugsPath, string BugId,
         RuntimeSampleSpec Sample, RuntimeSampleTokens Tokens);
 }

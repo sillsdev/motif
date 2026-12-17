@@ -142,7 +142,7 @@ public sealed class ParsimonySampleSurveySystemTests
         }
     }
 
-    private static async Task<MotifProcessResult> RunMotifAsync(
+    private static async Task<CliProcessResult> RunMotifAsync(
         string workerRoot,
         string parserPath,
         params string[] arguments)
@@ -152,26 +152,7 @@ public sealed class ParsimonySampleSurveySystemTests
         start.Environment[RunnerOptions.NamespaceVariable] =
             "motif-survey-" + Guid.NewGuid().ToString("N");
         start.Environment[RunnerOptions.IdleVariable] = "1";
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("The Motif CLI did not start.");
-        var standardOutput = process.StandardOutput.ReadToEndAsync();
-        var standardError = process.StandardError.ReadToEndAsync();
-        try
-        {
-            await process.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
-        }
-        catch (TimeoutException exception)
-        {
-            try
-            {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
-
-            throw new TimeoutException("The Motif CLI did not finish the sample survey command.", exception);
-        }
-
-        return new MotifProcessResult(process.ExitCode, await standardOutput, await standardError);
+        return await TestChildren.RunAsync(start, TestChildren.CliDeadline);
     }
 
     private static void AssertDenominatorsArePresent(string json, ParsimonyJoinQuality? joinQuality)
@@ -278,13 +259,6 @@ public sealed class ParsimonySampleSurveySystemTests
     private sealed record SampleGrammar(string Name, string FileName)
     {
         public string Slug => Path.GetFileNameWithoutExtension(FileName);
-    }
-
-    private sealed record MotifProcessResult(int ExitCode, string Output, string Error)
-    {
-        public string FailureDetails =>
-            $"Motif CLI exited {ExitCode}.{Environment.NewLine}Standard error:{Environment.NewLine}{Error}" +
-            $"{Environment.NewLine}Standard output:{Environment.NewLine}{Output}";
     }
 
     private sealed record MeasureSurvey(string MeasureId, string Status, long? EligibleItems, long? FindingItems,

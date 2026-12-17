@@ -257,7 +257,7 @@ public sealed class KnownProjectsQueryTests : IDisposable
         File.WriteAllText(pathsFile, System.Text.Json.JsonSerializer.Serialize(locks));
         var script = Path.Combine(_root, "hold.ps1");
         File.WriteAllText(script, """
-            param([string] $PathsFile, [string] $AssemblyDirectory, [string] $Writer)
+            param([string] $PathsFile, [string] $AssemblyDirectory, [string] $Writer, [string] $ReadyFile)
             $ErrorActionPreference = 'Stop'
             $leases = @()
             $connections = @()
@@ -287,7 +287,7 @@ public sealed class KnownProjectsQueryTests : IDisposable
                         $command.Dispose()
                     }
                 }
-                [Console]::WriteLine('ready')
+                [System.IO.File]::WriteAllText($ReadyFile, 'ready')
                 [void] [Console]::In.ReadLine()
             }
             finally {
@@ -318,14 +318,14 @@ public sealed class KnownProjectsQueryTests : IDisposable
         };
         // pwsh writes its startup profile to XDG_CACHE_HOME on exit; on a WSL /mnt drive that outlasts 5 s.
         start.Environment["XDG_CACHE_HOME"] = Path.Combine(_root, "pwsh-cache");
-        foreach (var argument in new[] { "-NoProfile", "-File", script, pathsFile, assemblyDirectory, sqliteWriter.ToString() }) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start)!;
-        var error = process.StandardError.ReadToEndAsync();
+        var readyFile = Path.Combine(_root, "hold-ready.txt");
+        foreach (var argument in new[] { "-NoProfile", "-File", script, pathsFile, assemblyDirectory, sqliteWriter.ToString(), readyFile }) start.ArgumentList.Add(argument);
+        using var process = TestChildren.Start(start, keepInput: true);
         var killed = false;
         try
         {
-            var ready = await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
-            Assert.True(ready == "ready", ready is null ? await error : ready);
+            await Wait.UntilAsync(() => File.Exists(readyFile) || process.HasExited, "hold.ps1 to hold its leases", TimeSpan.FromSeconds(30));
+            if (!File.Exists(readyFile)) Assert.Fail("hold.ps1 exited before it held its leases. stderr: " + await process.Error);
             var clock = Stopwatch.StartNew();
             var projects = KnownProjectsQuery.List(_root);
             var elapsed = clock.Elapsed;
@@ -336,11 +336,11 @@ public sealed class KnownProjectsQueryTests : IDisposable
         }
         finally
         {
-            process.StandardInput.Close();
-            if (!Wait.Exited(process, TimeSpan.FromSeconds(5))) { killed = true; process.Kill(entireProcessTree: true); }
+            process.Input.Close();
+            if (!await Wait.ForAsync(() => process.HasExited, TimeSpan.FromSeconds(5))) { killed = true; process.Stop(); }
             await process.WaitForExitAsync();
         }
-        Assert.True(process.ExitCode == 0, $"hold.ps1 exited {process.ExitCode} (killed after 5s: {killed}). stderr: {await error}");
+        Assert.True(process.ExitCode == 0, $"hold.ps1 exited {process.ExitCode} (killed after 5s: {killed}). stderr: {await process.Error}");
     }
 
     [Fact]

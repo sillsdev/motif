@@ -148,12 +148,18 @@ public static class CliProcess
 
     /// <summary>Runs a redirected CLI process and returns its exit code and both output streams.</summary>
     /// <param name="start">The CLI process to run.</param>
+    /// <param name="deadline">How long it may run before it is killed with its group and the call throws; null for the scaled hang guard.</param>
     /// <returns>The process exit code, standard output, and standard error.</returns>
-    public static async Task<(int ExitCode, string Output, string Error)> RunAsync(ProcessStartInfo start)
+    public static async Task<(int ExitCode, string Output, string Error)> RunAsync(
+        ProcessStartInfo start, TimeSpan? deadline = null)
     {
-        var run = await TestChildren.RunAsync(start, Timeout);
+        var run = await TestChildren.RunAsync(start, deadline ?? Timeout);
         return (run.ExitCode, run.Output, run.Error);
     }
+
+    /// <summary>As <see cref="RunAsync(ProcessStartInfo, TimeSpan?)"/>, for a test that cannot await.</summary>
+    public static CliProcessResult Run(ProcessStartInfo start, TimeSpan? deadline = null) =>
+        TestChildren.Run(start, deadline ?? Timeout);
 
     /// <summary>Starts a worker after the CLI has queued a pending-change Dry Run.</summary>
     /// <param name="projectPath">The project whose queue the CLI populated.</param>

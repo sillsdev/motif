@@ -43,12 +43,9 @@ public sealed class TrialReviewArgvTests
             foreach (var argument in new[] { "proposal", "trial", "--project", project, "proposal/one", "--json" })
                 start.ArgumentList.Add(argument);
             start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-            using var process = Process.Start(start)!;
-            var output = process.StandardOutput.ReadToEndAsync();
-            var error = process.StandardError.ReadToEndAsync();
-            await Task.WhenAll(output, error, process.WaitForExitAsync()).WaitAsync(TimeSpan.FromSeconds(60));
-            Assert.True(process.ExitCode == 0, await error);
-            using var json = JsonDocument.Parse(await output);
+            var run = await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
+            Assert.True(run.ExitCode == 0, run.Error);
+            using var json = JsonDocument.Parse(run.Output);
             Assert.Equal("no-trial", json.RootElement.GetProperty("state").GetString());
             Assert.Equal("motif_trial", json.RootElement.GetProperty("next")[0].GetProperty("tool").GetString());
         }
@@ -73,12 +70,9 @@ public sealed class TrialReviewArgvTests
             foreach (var argument in new[] { "proposal", "trial", "--project", project, "proposal/one", "--expect-loss", words })
                 start.ArgumentList.Add(argument);
             start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-            using var process = Process.Start(start)!;
-            var output = process.StandardOutput.ReadToEndAsync();
-            var error = process.StandardError.ReadToEndAsync();
-            await Task.WhenAll(output, error, process.WaitForExitAsync()).WaitAsync(TimeSpan.FromSeconds(60));
-            Assert.NotEqual(0, process.ExitCode);
-            Assert.Contains("--refresh-report", await output + await error, StringComparison.Ordinal);
+            var run = await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
+            Assert.NotEqual(0, run.ExitCode);
+            Assert.Contains("--refresh-report", run.Output + run.Error, StringComparison.Ordinal);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -99,12 +93,9 @@ public sealed class TrialReviewArgvTests
             foreach (var argument in new[] { "proposal", "trial", "--project", project, "proposal/one", "--json" })
                 start.ArgumentList.Add(argument);
             start.Environment.Remove("MOTIF_DEVELOPER_COMMANDS");
-            using var process = Process.Start(start)!;
-            var output = process.StandardOutput.ReadToEndAsync();
-            var error = process.StandardError.ReadToEndAsync();
-            await Task.WhenAll(output, error, process.WaitForExitAsync()).WaitAsync(TimeSpan.FromSeconds(60));
-            Assert.True(process.ExitCode == 0, await error);
-            using var json = JsonDocument.Parse(await output);
+            var run = await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
+            Assert.True(run.ExitCode == 0, run.Error);
+            using var json = JsonDocument.Parse(run.Output);
             Assert.Equal("no-trial", json.RootElement.GetProperty("state").GetString());
             Assert.False(File.Exists(Path.Combine(root, "project.motif.db")) || Directory.GetFiles(root, "*.db").Length > 0,
                 "A read must not create the store.");
@@ -1949,11 +1940,8 @@ public sealed class TrialReviewArgvTests
         foreach (var argument in new[] { "proposal", "trial", "--project", "missing.fwdata", "proposal/one",
                      first, firstValue, second, secondValue }) start.ArgumentList.Add(argument);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await Task.WhenAll(output, error, process.WaitForExitAsync()).WaitAsync(TimeSpan.FromSeconds(60));
-        Assert.NotEqual(0, process.ExitCode);
-        Assert.DoesNotContain("Project file not found", await output + await error, StringComparison.Ordinal);
+        var run = await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.DoesNotContain("Project file not found", run.Output + run.Error, StringComparison.Ordinal);
     }
 }
