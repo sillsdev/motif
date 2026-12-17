@@ -27,6 +27,11 @@ namespace SIL.Motif.Tests.Corpus;
 /// wrong thing — so it is only caught the first time somebody copies the folder.
 /// </para>
 /// </remarks>
+[CollectionDefinition(CorpusBundleTests.WorkingDirectoryCollection, DisableParallelization = true)]
+public sealed class CorpusBundleWorkingDirectoryCollection;
+
+/// <summary>One test moves the process working directory, so the class runs alone.</summary>
+[Collection(WorkingDirectoryCollection)]
 public class CorpusBundleTests : IDisposable
 {
     private readonly string _root = Path.Combine(
@@ -116,6 +121,8 @@ public class CorpusBundleTests : IDisposable
         // Nobody attested the text, so no accuracy figure may be computed — a bundle cannot grant that.
         Assert.False(corpus.Provenance.SupportsAccuracyClaims);
     }
+
+    internal const string WorkingDirectoryCollection = "Corpus bundle (moves the process working directory)";
 
     [Fact]
     public void RelativePathsResolveAgainstTheBundle_NotTheWorkingDirectory()

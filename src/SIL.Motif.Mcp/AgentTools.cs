@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
@@ -1527,7 +1528,7 @@ internal static class AgentTools
         if ((file is null) == (dir is null))
             return ToolOutcome.Refused(new Refusal(RefusalCodes.RecordImportFileOrDir, FailureReason.InvalidArgument,
                 "Give --file or --dir, not both.", new Dictionary<string, string>()));
-        if (RecordImportCommand.RefuseOutsideAgentRoots(context.ProjectPath, (file ?? dir)!, Directory.GetCurrentDirectory()) is { } refusal)
+        if (RecordImportCommand.RefuseOutsideAgentRoots(context.ProjectPath, (file ?? dir)!, MachineScope.CurrentDirectory) is { } refusal)
             return ToolOutcome.Refused(refusal);
         return ToolOutcome.From(RecordImportCommand.Run(new RecordImportRequest(
             context.ProjectPath, file, args.Optional("draft"), args.Optional("cursor"),

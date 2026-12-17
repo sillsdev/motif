@@ -41,7 +41,7 @@ internal sealed class PanGlossInvocationNote
             .Select(item => item.Length <= PanGlossInvocationStore.MaximumArgumentCharacters
                 ? item : item[..PanGlossInvocationStore.MaximumArgumentCharacters] + "...")
             .ToArray();
-        WorkingDirectory = string.IsNullOrEmpty(startInfo.WorkingDirectory) ? Directory.GetCurrentDirectory() : startInfo.WorkingDirectory;
+        WorkingDirectory = string.IsNullOrEmpty(startInfo.WorkingDirectory) ? MachineScope.CurrentDirectory : startInfo.WorkingDirectory;
         var inputs = new List<PanGlossInvocationInput>();
         foreach (var argument in startInfo.ArgumentList.Distinct(StringComparer.Ordinal))
         {

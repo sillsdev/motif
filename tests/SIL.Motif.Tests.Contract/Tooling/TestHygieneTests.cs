@@ -116,6 +116,33 @@ public sealed class TestHygieneTests
         Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 
     [Theory]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "var here = Directory.GetCurrentDirectory();")]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "var here = Environment.CurrentDirectory;")]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "Directory.SetCurrentDirectory(root);")]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "Directory.SetCurrentDirectory(root);")]
+    public void ACurrentDirectoryReadOrMoveFailsWhereItIsBanned(string path, string line) =>
+        Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "var here = Directory.GetCurrentDirectory();")]
+    [InlineData("src/SIL.Motif.Host/MachineScope.cs", "Directory.GetCurrentDirectory()")]
+    public void ACurrentDirectoryReadPassesInTestsAndInMachineScope(string path, string line) =>
+        Assert.Empty(TestHygiene.Check([new(path, line)], TestHygiene.Allowlist.Where(a => a.File == path && line.Contains(a.Snippet, StringComparison.Ordinal)).ToArray()));
+
+    [Theory]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "var root = Path.GetTempPath();")]
+    [InlineData("src/SIL.Motif.Cli/Sample.cs", "var root = System.IO.Path.GetTempPath();")]
+    public void ARawTempPathFailsInSrc(string path, string line) =>
+        Assert.Equal(["banned-symbol"], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "using var scope = MachineScope.UseCurrentDirectory(root);", true)]
+    [InlineData("src/SIL.Motif.Host/MachineScope.cs", "internal static IDisposable UseCurrentDirectory(string directory)", false)]
+    [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "using var scope = MachineScope.UseCurrentDirectory(root);", false)]
+    public void UseCurrentDirectoryIsBannedInSrcOutsideMachineScope(string path, string line, bool refused) =>
+        Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "using var scope = MotifSettings.Push((MotifSettings.WorkerRoot, root));", true)]
     [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "using var scope = MotifSettings.Push((MotifSettings.WorkerRoot, root));", false)]
     public void PushIsBannedInSrcAndFreeInTests(string path, string line, bool refused) =>
