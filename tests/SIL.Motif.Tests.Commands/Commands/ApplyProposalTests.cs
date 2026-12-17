@@ -225,7 +225,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, ProductVersion,
             PendingChanges.DraftName, pending.Revision)).Succeeded);
         var reopened = ProposalCommands.Reopen(new ReopenRequest(path, ProductVersion, "review/" + pending.DraftId,
-            pending.DraftId!));
+            pending.DraftId!), TestActors.Person);
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
 
         var applied = await Task.Run(() => PendingChangesWorkflow.Apply(

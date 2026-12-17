@@ -121,7 +121,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         }
 
         var reopened = ProposalCommands.Reopen(new ReopenRequest(project.Path, ProductVersion,
-            "edited-after-enqueue", finalized.Value.ProposalId));
+            "edited-after-enqueue", finalized.Value.ProposalId), TestActors.Person);
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
         var removed = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(project.Path,
             ProductVersion, "edited-after-enqueue", [operationId], Force: true));

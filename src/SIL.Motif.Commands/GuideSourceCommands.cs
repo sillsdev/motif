@@ -25,9 +25,10 @@ public static class GuideSourceCommands
     public const int MaxLimit = 100;
 
     /// <summary>Stages a source: validates its kind and fields, then writes one Draft operation that also makes the list and the kind item when missing.</summary>
-    public static CommandOutcome<GuideSourceAddResponse> Add(GuideSourceAddRequest request)
+    public static CommandOutcome<GuideSourceAddResponse> Add(GuideSourceAddRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (GuideSourceKind.Find(request.Kind) is not { } kind)
             return Refuse<GuideSourceAddResponse>(RefusalCodes.GuideSourceKindUnknown, FailureReason.InvalidArgument,
                 $"'{request.Kind}' is not a kind of source. Use one of: {string.Join(", ", GuideSourceKind.All.Select(k => k.Id))}.");
@@ -58,7 +59,7 @@ public static class GuideSourceCommands
         var guard = NeedsBaseline<GuideSourceAddResponse>(request.ProjectPath, "stage a source");
         if (guard is not null) return guard;
         var staged = ProposalCommands.StageGuideSource(request.ProjectPath, kind, title, fields,
-            string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
+            string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim(), actor);
         return staged.Succeeded
             ? CommandOutcome<GuideSourceAddResponse>.Success(new GuideSourceAddResponse(staged.Value!.Id, kind.Id, title,
                 staged.Value.ListCreated, staged.Value.KindCreated, staged.Value.DraftName, staged.Value.Operations))

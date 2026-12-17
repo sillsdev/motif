@@ -262,17 +262,14 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var id = finalized.Value!.ProposalId;
 
-        using (TestActors.EnterAutonomousCli())
-        {
-            Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
-                ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "agent-dup")).Refusal?.Code);
-            Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
-                ProposalCommands.Reopen(new ReopenRequest(world.Path, Version, "agent-reopen", id)).Refusal?.Code);
-            var operations = ProposalCommands.Show(new(world.Path, Version, id)).Value!.Operations.Select(o => o.OperationId).ToList();
-            Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
-                ProposalCommands.Split(new SplitRequest(world.Path, Version, id, [new SplitGroup("agent-split", operations)], Force: false)).Refusal?.Code);
-        }
-        Assert.True(ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "person-dup")).Succeeded);
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
+            ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "agent-dup"), TestActors.Agent).Refusal?.Code);
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
+            ProposalCommands.Reopen(new ReopenRequest(world.Path, Version, "agent-reopen", id), TestActors.Agent).Refusal?.Code);
+        var operations = ProposalCommands.Show(new(world.Path, Version, id)).Value!.Operations.Select(o => o.OperationId).ToList();
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
+            ProposalCommands.Split(new SplitRequest(world.Path, Version, id, [new SplitGroup("agent-split", operations)], Force: false), TestActors.Agent).Refusal?.Code);
+        Assert.True(ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "person-dup"), TestActors.Person).Succeeded);
     }
 
     [Fact]

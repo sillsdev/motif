@@ -439,7 +439,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.NotEqual(beforeAssessment.AssessmentId, afterAssessment.AssessmentId);
 
         var reopened = ProposalCommands.Reopen(new ReopenRequest(projectPath, productVersion,
-            draftName, proposalId));
+            draftName, proposalId), TestActors.Person);
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
 
         using (var database = ProjectMotifDatabase.Open(projectPath))

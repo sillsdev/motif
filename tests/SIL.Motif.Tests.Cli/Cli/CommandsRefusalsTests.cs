@@ -422,7 +422,7 @@ public sealed class CommandsRefusalsTests : IDisposable
         var before = ReadDraftJson("taken");
 
         var result = ProposalCommands.Duplicate(
-            new DuplicateRequest(_fwDataPath, ProductVersion, proposalId, "taken"));
+            new DuplicateRequest(_fwDataPath, ProductVersion, proposalId, "taken"), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;
@@ -439,7 +439,7 @@ public sealed class CommandsRefusalsTests : IDisposable
         DeleteCommittedRevision(proposalId);
 
         var result =
-            ProposalCommands.Duplicate(new DuplicateRequest(_fwDataPath, ProductVersion, proposalId, "copy"));
+            ProposalCommands.Duplicate(new DuplicateRequest(_fwDataPath, ProductVersion, proposalId, "copy"), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;
@@ -453,7 +453,7 @@ public sealed class CommandsRefusalsTests : IDisposable
     public void Duplicate_InvalidProposalId_IsAnInvalidArgument()
     {
         var result = ProposalCommands.Duplicate(
-            new DuplicateRequest(_fwDataPath, ProductVersion, "not-a-canonical-id", "copy"));
+            new DuplicateRequest(_fwDataPath, ProductVersion, "not-a-canonical-id", "copy"), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("proposal.invalid-id", result.Refusal!.Code);
@@ -509,7 +509,7 @@ public sealed class CommandsRefusalsTests : IDisposable
     public void Split_NoGroups_Refuses()
     {
         var result = ProposalCommands.Split(new SplitRequest(
-            _fwDataPath, ProductVersion, CanonicalId.Mint().Value, Array.Empty<SplitGroup>(), Force: false));
+            _fwDataPath, ProductVersion, CanonicalId.Mint().Value, Array.Empty<SplitGroup>(), Force: false), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;
@@ -525,7 +525,7 @@ public sealed class CommandsRefusalsTests : IDisposable
 
         var result = ProposalCommands.Split(new SplitRequest(
             _fwDataPath, ProductVersion, bogusId,
-            new[] { new SplitGroup("g1", new[] { CanonicalId.Mint().Value }) }, Force: false));
+            new[] { new SplitGroup("g1", new[] { CanonicalId.Mint().Value }) }, Force: false), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;
@@ -543,7 +543,7 @@ public sealed class CommandsRefusalsTests : IDisposable
 
         var result = ProposalCommands.Split(new SplitRequest(
             _fwDataPath, ProductVersion, proposalId,
-            new[] { new SplitGroup("g1", new[] { CanonicalId.Mint().Value }) }, Force: false));
+            new[] { new SplitGroup("g1", new[] { CanonicalId.Mint().Value }) }, Force: false), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;
@@ -560,7 +560,7 @@ public sealed class CommandsRefusalsTests : IDisposable
 
         var result = ProposalCommands.Split(new SplitRequest(
             _fwDataPath, ProductVersion, proposalId,
-            new[] { new SplitGroup("taken", new[] { CanonicalId.Mint().Value }) }, Force: false));
+            new[] { new SplitGroup("taken", new[] { CanonicalId.Mint().Value }) }, Force: false), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;
@@ -582,7 +582,7 @@ public sealed class CommandsRefusalsTests : IDisposable
                 new SplitGroup("same", new[] { CanonicalId.Mint().Value }),
                 new SplitGroup("same", Array.Empty<string>()),
             },
-            Force: false));
+            Force: false), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;
@@ -597,7 +597,7 @@ public sealed class CommandsRefusalsTests : IDisposable
 
         var result = ProposalCommands.Split(new SplitRequest(
             _fwDataPath, ProductVersion, proposalId,
-            new[] { new SplitGroup("g1", new[] { "not-a-canonical-id" }) }, Force: false));
+            new[] { new SplitGroup("g1", new[] { "not-a-canonical-id" }) }, Force: false), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;
@@ -614,7 +614,7 @@ public sealed class CommandsRefusalsTests : IDisposable
 
         var result = ProposalCommands.Split(new SplitRequest(
             _fwDataPath, ProductVersion, proposalId,
-            new[] { new SplitGroup("g1", new[] { strangerId }) }, Force: false));
+            new[] { new SplitGroup("g1", new[] { strangerId }) }, Force: false), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;
@@ -793,7 +793,7 @@ public sealed class CommandsRefusalsTests : IDisposable
         ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
 
     private CommandOutcome<ReopenedResponse> Reopen(string draftName, string proposalId) =>
-        ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion, draftName, proposalId));
+        ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion, draftName, proposalId), TestActors.Person);
 
     private CommandOutcome<ApplyProjection> Apply(string proposalId) =>
         ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));

@@ -34,7 +34,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         var (path, id) = Finalized("named-reopen");
         Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id)).Succeeded);
 
-        var reopened = ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id, "my-draft"));
+        var reopened = ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id, "my-draft"), TestActors.Person);
 
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
         Assert.Equal("my-draft", Record(path, id).DraftName);
@@ -60,7 +60,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         Assert.True(declined.Succeeded, declined.Refusal?.Message);
         Assert.Equal("rejected", Record(path, id).Status);
 
-        var reopened = ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id));
+        var reopened = ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id), TestActors.Person);
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
         var record = Record(path, id);
         Assert.Equal("review/" + id, record.DraftName);
@@ -181,7 +181,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id)).Succeeded);
         Assert.Equal("withdrawn", Record(path, id).Status);
 
-        Assert.True(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id), TestActors.Person).Succeeded);
         Assert.Equal("withdrawn", Record(path, id).Status);
     }
 
@@ -229,7 +229,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         using (var database = ProjectMotifDatabase.Open(path))
             new ProposalRepository(database).SetStatus(CanonicalId.Parse(id), "superseded", replacement);
 
-        var reopened = ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id));
+        var reopened = ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id), TestActors.Person);
 
         Assert.Equal("proposal.superseded", reopened.Refusal?.Code);
         Assert.Equal(replacement, reopened.Refusal!.Facts["supersededBy"]);
@@ -244,7 +244,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
             new ProposalRepository(database).SetStatus(CanonicalId.Parse(id), "applied", null);
 
         Assert.Equal("proposal.applied-final",
-            ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id)).Refusal?.Code);
+            ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id), TestActors.Person).Refusal?.Code);
         Assert.Equal("proposal.applied-final",
             ProposalLifecycleCommand.Delete(new DeleteProposalRequest(path, id)).Refusal?.Code);
         Assert.Equal("applied", Record(path, id).Status);
@@ -308,7 +308,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id)).Succeeded);
         Assert.DoesNotContain(id, ListedIds(path));
 
-        Assert.True(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id), TestActors.Person).Succeeded);
         Assert.Contains(id, ListedIds(path));
 
         string revision;
@@ -324,7 +324,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     {
         var (path, id) = Finalized("apply-reopened");
         Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id)).Succeeded);
-        Assert.True(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id), TestActors.Person).Succeeded);
 
         var applied = ProposalCommands.Apply(new ApplyRequest(path, Version, id, TestActors.Person));
 

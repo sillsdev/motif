@@ -172,7 +172,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         Assert.True(added.Succeeded);
         Assert.True(ProposalCommands.Finalize(new(path, Version, "reopened")).Succeeded);
         Assert.True(ProposalCommands.Withdraw(new(path, Version, id)).Succeeded);
-        Assert.True(ProposalCommands.Reopen(new(path, Version, "reopened", id)).Succeeded);
+        Assert.True(ProposalCommands.Reopen(new(path, Version, "reopened", id), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.RemoveOperations(new(path, Version, "reopened", [added.Value!.OperationId], false)).Succeeded);
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);

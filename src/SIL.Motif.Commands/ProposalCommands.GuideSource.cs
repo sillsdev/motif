@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Gdr;
@@ -30,7 +31,7 @@ public static partial class ProposalCommands
     /// source already staged counts as existing and a refusal is raised before anything is saved.
     /// </summary>
     internal static CommandOutcome<StagedGuideSource> StageGuideSource(string projectPath, GuideSourceKind kind, string title,
-        IReadOnlyDictionary<string, string> fields, string? namedDraft)
+        IReadOnlyDictionary<string, string> fields, string? namedDraft, Actor actor)
     {
         string? id = null;
         var (listCreated, kindCreated) = (false, false);
@@ -51,8 +52,8 @@ public static partial class ProposalCommands
                         listCreated = list is null;
                         kindCreated = list is null || !list.PossibilitiesOS.Any(item => GdrSectionSupport.HasName(item.Name, kind.Label));
                         var now = DateTimeOffset.UtcNow;
-                        var block = new GuideSourceBlock(CallerIdentity.Creator,
-                            CallerIdentity.IsAgent ? GuidePatternBlock.AgentClass : GuidePatternBlock.PersonClass,
+                        var block = new GuideSourceBlock(actor.Identity,
+                            actor.IsAgent ? GuidePatternBlock.AgentClass : GuidePatternBlock.PersonClass,
                             new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, TimeSpan.Zero), fields);
                         var entity = CanonicalId.Mint();
                         id = entity.Value;
@@ -70,7 +71,7 @@ public static partial class ProposalCommands
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, agent: actor.IsAgent);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {

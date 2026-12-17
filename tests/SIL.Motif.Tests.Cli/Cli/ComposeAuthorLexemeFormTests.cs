@@ -52,7 +52,7 @@ public sealed class ComposeAuthorLexemeFormTests
 
     private CommandOutcome<ReopenedResponse> ReopenDraft(
         string fwDataPath, string productVersion, string draftName, string proposalId) =>
-        ProposalCommands.Reopen(new ReopenRequest(fwDataPath, productVersion, draftName, proposalId));
+        ProposalCommands.Reopen(new ReopenRequest(fwDataPath, productVersion, draftName, proposalId), TestActors.Person);
 
     private CommandOutcome<ComposedOperationsResponse> ComposeAuthorLexemeForm(
         string fwDataPath, string productVersion, string draftName, string intentJson) =>

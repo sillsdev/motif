@@ -247,7 +247,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(dryRun.Succeeded);
         Assert.Equal("Steere 1870", Assert.Single(dryRun.Value!.Operations).Citation?.Source);
 
-        Assert.True(ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion, "cited-again", cited)).Succeeded);
+        Assert.True(ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion, "cited-again", cited), TestActors.Person).Succeeded);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var reopened = JsonSerializer.Deserialize<SIL.Motif.Commands.Store.DraftDocument>(
             new ProposalRepository(database).GetDraft("cited-again").ProposalJson!,

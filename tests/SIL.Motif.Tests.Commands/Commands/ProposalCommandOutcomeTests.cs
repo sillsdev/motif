@@ -91,7 +91,7 @@ public sealed class ProposalCommandOutcomeTests
         Assert.False(finalized.Value!.IsAmend);
 
         var reopened = ProposalCommands.Reopen(
-            new ReopenRequest(_fwDataPath, ProductVersion, "d2", finalized.Value.ProposalId));
+            new ReopenRequest(_fwDataPath, ProductVersion, "d2", finalized.Value.ProposalId), TestActors.Person);
         Assert.True(reopened.Succeeded);
         Assert.Equal(finalized.Value.ProposalId, reopened.Value!.ProposalId);
         Assert.Equal(1, reopened.Value.OperationCount);
@@ -179,7 +179,7 @@ public sealed class ProposalCommandOutcomeTests
                 new SplitGroup("groupA", new[] { operationId }),
                 new SplitGroup("groupB", new[] { operationId }),
             },
-            Force: false));
+            Force: false), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         var refusal = outcome.Refusal!;

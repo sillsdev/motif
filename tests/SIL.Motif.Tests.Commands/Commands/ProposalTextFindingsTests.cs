@@ -234,7 +234,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var path = ProjectWithBaseline();
         var id = Finalized(path, "reopened-ready");
         var before = Show(path, id).Rationale!.Markdown;
-        Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "reopened-ready-2", id)).Succeeded);
+        Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "reopened-ready-2", id), TestActors.Person).Succeeded);
 
         var refused = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, MissingLink));
 
@@ -560,9 +560,9 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
             new ProposalRepository(database).SetRationale(CanonicalId.Parse(id), MissingLink) ? "" : null!)).Succeeded);
         var operation = Assert.Single(Show(path, id).Operations).OperationId;
 
-        Assert.True(ProposalCommands.Duplicate(new DuplicateRequest(path, Version, id, "copied-duplicate")).Succeeded);
+        Assert.True(ProposalCommands.Duplicate(new DuplicateRequest(path, Version, id, "copied-duplicate"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.Split(new SplitRequest(path, Version, id,
-            [new SplitGroup("copied-split", [operation])], Force: false)).Succeeded);
+            [new SplitGroup("copied-split", [operation])], Force: false), TestActors.Person).Succeeded);
 
         foreach (var copy in new[] { "copied-duplicate", "copied-split" })
             Assert.Equal(RefusalCodes.ProposalRationaleFindings,

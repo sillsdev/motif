@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Commands.Answers;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Composers;
@@ -72,10 +73,11 @@ public static partial class ProposalCommands
     /// A HumanOnly command, run by an agent, is refused from the catalog's own classification. Apply is the named
     /// exception: an agent may apply, except a Proposal holding a person's approvals.
     /// </summary>
-    public static Refusal? AgentHumanOnlyRefusal(SIL.Motif.Commands.Catalog.CommandDescriptor command)
+    public static Refusal? AgentHumanOnlyRefusal(SIL.Motif.Commands.Catalog.CommandDescriptor command, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (command.Agent != SIL.Motif.Commands.Catalog.AgentClass.HumanOnly || !IsAgentCall ||
+        ArgumentNullException.ThrowIfNull(actor);
+        if (command.Agent != SIL.Motif.Commands.Catalog.AgentClass.HumanOnly || !actor.IsAgent ||
             command.Name is "apply --proposal" or "apply --all-pending") return null;
         return new Refusal(RefusalCodes.AgentHumanOnly, FailureReason.Refused,
             "'" + command.Name + "' is person-only: an agent (MCP, MOTIF_AUTONOMOUS or --autonomous) never runs it. " +

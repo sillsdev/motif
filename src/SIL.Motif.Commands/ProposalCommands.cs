@@ -772,8 +772,9 @@ public static partial class ProposalCommands
         PromotionProvenance = ExtractPromotionProvenance(envelope.Extensions),
     };
 
-    public static CommandOutcome<ReopenedResponse> Reopen(ReopenRequest request)
+    public static CommandOutcome<ReopenedResponse> Reopen(ReopenRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var id = request.ProposalId;
@@ -790,7 +791,7 @@ public static partial class ProposalCommands
                 var canonicalId = CanonicalId.Parse(id);
                 var (record, envelope) = repository.GetFinalized(canonicalId);
                 var manifest = ProposalRecordMapping.ToManifest(record);
-                if (SIL.Motif.Host.CallerIdentity.IsAgent && AgentApprovalRefusal(envelope.Operations) is { } copiedApproval)
+                if (actor.IsAgent && AgentApprovalRefusal(envelope.Operations) is { } copiedApproval)
                     return CommandOutcome<ReopenedResponse>.Refused(copiedApproval);
                 if (record.Status == ManifestStatus.Applied)
                     return CommandOutcome<ReopenedResponse>.Refused(new Refusal(
@@ -1092,8 +1093,9 @@ public static partial class ProposalCommands
     /// minted <c>proposalId</c> — a distinct Proposal, not a revision of the source (contrast
     /// <see cref="Reopen"/>, which keeps the source id and produces an amend).
     /// </summary>
-    public static CommandOutcome<DuplicatedResponse> Duplicate(DuplicateRequest request)
+    public static CommandOutcome<DuplicatedResponse> Duplicate(DuplicateRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var sourceId = request.SourceProposalId;
@@ -1109,7 +1111,7 @@ public static partial class ProposalCommands
                 sourceId = NormalizeId(request.SourceProposalId);
                 var (record, envelope) = repository.GetFinalized(CanonicalId.Parse(sourceId));
                 var manifest = ProposalRecordMapping.ToManifest(record);
-                if (SIL.Motif.Host.CallerIdentity.IsAgent && AgentApprovalRefusal(envelope.Operations) is { } copiedApproval)
+                if (actor.IsAgent && AgentApprovalRefusal(envelope.Operations) is { } copiedApproval)
                     return CommandOutcome<DuplicatedResponse>.Refused(copiedApproval);
 
                 var newProposalId = CanonicalId.Mint();
@@ -1317,8 +1319,9 @@ public static partial class ProposalCommands
     /// The source Proposal is left exactly as it was — split does not supersede or discard it. A
     /// "superseded" status transition is a separate concern this method intentionally does not decide.
     /// </remarks>
-    public static CommandOutcome<ProposalSplitResponse> Split(SplitRequest request)
+    public static CommandOutcome<ProposalSplitResponse> Split(SplitRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var sourceId = request.SourceProposalId;
@@ -1335,7 +1338,7 @@ public static partial class ProposalCommands
                 sourceId = NormalizeId(request.SourceProposalId);
                 var (record, envelope) = repository.GetFinalized(CanonicalId.Parse(sourceId));
                 var manifest = ProposalRecordMapping.ToManifest(record);
-                if (SIL.Motif.Host.CallerIdentity.IsAgent && AgentApprovalRefusal(envelope.Operations) is { } copiedApproval)
+                if (actor.IsAgent && AgentApprovalRefusal(envelope.Operations) is { } copiedApproval)
                     return CommandOutcome<ProposalSplitResponse>.Refused(copiedApproval);
                 var sourceOperations = envelope.Operations.Select(ToDraftOperation).ToList();
                 var allIds = sourceOperations.Select(o => o.OperationId).ToList();

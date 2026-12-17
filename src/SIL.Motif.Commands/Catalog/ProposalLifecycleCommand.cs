@@ -107,9 +107,10 @@ public static class ProposalLifecycleCommand
     /// Opens a declined or withdrawn Proposal again as a Draft under the same id, its history kept. An applied
     /// Proposal is final and a superseded one names its replacement instead.
     /// </summary>
-    public static CommandOutcome<ReopenedResponse> Reopen(ReopenProposalRequest request)
+    public static CommandOutcome<ReopenedResponse> Reopen(ReopenProposalRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         var version = MotifProductVersion.CurrentText;
         var read = ReadRecord(request.ProjectPath, request.ProposalId);
         if (!read.Succeeded) return CommandOutcome<ReopenedResponse>.Refused(read.Refusal!);
@@ -122,7 +123,7 @@ public static class ProposalLifecycleCommand
             !ProposalLifecycle.Allows(ProposalTransition.Reopen, record.Status))
             return Refuse<ReopenedResponse>("proposal.not-closed", id,
                 "Only a declined or withdrawn Proposal can be reopened.");
-        return ProposalCommands.Reopen(new ReopenRequest(request.ProjectPath, version, request.DraftName ?? ReviewDraftPrefix + id, id));
+        return ProposalCommands.Reopen(new ReopenRequest(request.ProjectPath, version, request.DraftName ?? ReviewDraftPrefix + id, id), actor);
     }
 
     /// <summary>The name a Proposal reopened for review takes while it is a Draft.</summary>

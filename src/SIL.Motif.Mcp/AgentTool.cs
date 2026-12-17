@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Mcp;
@@ -8,7 +9,7 @@ namespace SIL.Motif.Mcp;
 /// <summary>Everything a tool call needs from the server that is not in its arguments.</summary>
 internal sealed class ServerContext(string projectPath, string productVersion, IJobRunnerLauncher runner,
     ActivityLog activity, ToolProfile profile, TextWriter log, string? parserPath = null, SIL.Motif.Commands.Queries.FormsQuerySnapshotCache? queryCache = null,
-    System.Collections.Concurrent.ConcurrentQueue<SIL.Motif.Host.Store.StoreUpgradeNotice>? pendingUpgrades = null)
+    System.Collections.Concurrent.ConcurrentQueue<SIL.Motif.Host.Store.StoreUpgradeNotice>? pendingUpgrades = null, Actor? actor = null)
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new();
 
@@ -19,7 +20,13 @@ internal sealed class ServerContext(string projectPath, string productVersion, I
         pendingUpgrades ?? new();
 
     public ServerContext ForProject(string path) => new(path, ProductVersion, runner, Activity, Profile, Log,
-        ParserPath, QueryCache, PendingUpgrades);
+        ParserPath, QueryCache, PendingUpgrades, actor);
+
+    public ServerContext ForActor(Actor bound) => new(ProjectPath, ProductVersion, runner, Activity, Profile, Log,
+        ParserPath, QueryCache, PendingUpgrades, bound);
+
+    /// <summary>The agent actor minted at the MCP entry point for this call.</summary>
+    public Actor Actor => actor ?? throw new InvalidOperationException("No actor was bound to the MCP server context.");
 
     public string ProjectPath { get; } = projectPath;
 

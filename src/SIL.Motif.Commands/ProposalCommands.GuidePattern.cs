@@ -39,7 +39,7 @@ public static partial class ProposalCommands
     /// Stages one <c>guide/pattern/create</c> in one Draft save. The step reads the project as the Draft will leave it, so a section
     /// staged just before counts, and every refusal is raised before anything is saved.
     /// </summary>
-    internal static CommandOutcome<StagedGuidePattern> StageGuidePattern(GuidePatternAddRequest request, string? namedDraft)
+    internal static CommandOutcome<StagedGuidePattern> StageGuidePattern(GuidePatternAddRequest request, string? namedDraft, Actor actor)
     {
         StagedGuidePattern? staged = null;
         var projectName = Path.GetFileNameWithoutExtension(request.ProjectPath);
@@ -52,7 +52,7 @@ public static partial class ProposalCommands
                 {
                     new(null, "AddGuidePattern", (cache, _) =>
                     {
-                        ResolveGuideCitation(cache, [request.Section], IsAgentCall);
+                        ResolveGuideCitation(cache, [request.Section], actor.IsAgent);
                         var section = GdrSectionLookup.FindSection(cache, request.Section) ??
                             throw new GuidePatternRefusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{request.Section}'.");
                         var morphemes = request.Forms.Select(form => PatternMorphemes(cache, form)).ToList();
@@ -74,8 +74,8 @@ public static partial class ProposalCommands
                         var now = DateTimeOffset.UtcNow;
                         var stamp = GuideClaimStamp.Of(section);
                         var glossWs = GuideMorphemeStamp.GlossWritingSystems(morphemes.SelectMany(list => list));
-                        var block = new GuidePatternBlock(CallerIdentity.Creator,
-                            CallerIdentity.IsAgent ? GuidePatternBlock.AgentClass : GuidePatternBlock.PersonClass,
+                        var block = new GuidePatternBlock(actor.Identity,
+                            actor.IsAgent ? GuidePatternBlock.AgentClass : GuidePatternBlock.PersonClass,
                             new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, TimeSpan.Zero),
                             pos?.Guid, inflClass?.Guid, slot?.Guid, stamp,
                             GuideMorphemeStamp.Of(morphemes.SelectMany(list => list), glossWs), glossWs);
@@ -106,7 +106,7 @@ public static partial class ProposalCommands
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, agent: actor.IsAgent);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -129,7 +129,7 @@ public static partial class ProposalCommands
     /// Stages one <c>guide/pattern/retire</c>: a mark in the pattern's block, so it counts for nothing. An agent may retire only a
     /// pattern it staged itself and never a person's or one a person approved; a person may retire any. The pattern's section is the call's citation.
     /// </summary>
-    internal static CommandOutcome<StagedGuidePatternRetirement> StageGuidePatternRetire(string projectPath, string pattern, string? namedDraft)
+    internal static CommandOutcome<StagedGuidePatternRetirement> StageGuidePatternRetire(string projectPath, string pattern, string? namedDraft, Actor actor)
     {
         StagedGuidePatternRetirement? staged = null;
         var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
@@ -147,14 +147,14 @@ public static partial class ProposalCommands
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotFound, FailureReason.NotFound,
                                 $"'{pattern}' is not a Guide ambiguity pattern. List them with query guide --select id,+patterns.");
                         var section = (ICmPossibility)item.Owner;
-                        ResolveGuideCitation(cache, [CanonicalId.FromGuid(section.Guid).Value], IsAgentCall);
+                        ResolveGuideCitation(cache, [CanonicalId.FromGuid(section.Guid).Value], actor.IsAgent);
                         var read = GdrPatternReader.Scan(cache).Single(candidate => candidate.Id == item.Guid);
                         if (read.Block?.Retirement is not null)
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternInvalid, FailureReason.InvalidArgument, $"The pattern {pattern} is already retired.");
-                        if (CallerIdentity.IsAgent && read.Block?.Approval is not null)
+                        if (actor.IsAgent && read.Block?.Approval is not null)
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternApprovedPersonOnly, FailureReason.Refused,
                                 "A person approved this pattern, so only a person retires it. Tell the person which pattern and why it should go; a person retires it from the command line without --autonomous.");
-                        if (CallerIdentity.IsAgent && (read.Block is null || read.Block.Class != GuidePatternBlock.AgentClass || read.Block.By != CallerIdentity.Creator))
+                        if (actor.IsAgent && (read.Block is null || read.Block.Class != GuidePatternBlock.AgentClass || read.Block.By != actor.Identity))
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotYours, FailureReason.Refused,
                                 "An agent retires only patterns it staged itself, and never a person's or one it cannot read. Ask the person to retire it, or stage a new pattern.");
                         var now = DateTimeOffset.UtcNow;
@@ -163,13 +163,13 @@ public static partial class ProposalCommands
                         return (JsonSerializer.SerializeToElement(new { target = staged.Pattern }), new[]
                         {
                             new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Retire, target: CanonicalId.FromGuid(item.Guid),
-                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture), lineEntity = CanonicalId.Mint().Value })),
+                                after: JsonSerializer.SerializeToElement(new { by = actor.Identity, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture), lineEntity = CanonicalId.Mint().Value })),
                         });
                     }),
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, agent: actor.IsAgent);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -192,7 +192,7 @@ public static partial class ProposalCommands
     /// Stages one <c>guide/pattern/approve</c>: a mark in the pattern's block with who and when, which moves it to the person tier.
     /// Only a person approves, so an agent is refused. Approval never changes whether a pattern counts.
     /// </summary>
-    internal static CommandOutcome<StagedGuidePatternApproval> StageGuidePatternApprove(string projectPath, string pattern, string? namedDraft)
+    internal static CommandOutcome<StagedGuidePatternApproval> StageGuidePatternApprove(string projectPath, string pattern, string? namedDraft, Actor actor)
     {
         StagedGuidePatternApproval? staged = null;
         var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
@@ -209,7 +209,7 @@ public static partial class ProposalCommands
                             found is not ICmPossibility item || !GdrSectionSupport.IsPatternItem(item))
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotFound, FailureReason.NotFound,
                                 $"'{pattern}' is not a Guide ambiguity pattern. List them with query guide --select id,+patterns.");
-                        if (CallerIdentity.IsAgent)
+                        if (actor.IsAgent)
                             throw new GuidePatternRefusal(RefusalCodes.ComposeApprovePersonOnly, FailureReason.Refused,
                                 "Only a person approves an ambiguity pattern. Stage the pattern with guide pattern add; a person approves it from the command line without --autonomous.");
                         var read = GdrPatternReader.Scan(cache).Single(candidate => candidate.Id == item.Guid);
@@ -227,13 +227,13 @@ public static partial class ProposalCommands
                         return (JsonSerializer.SerializeToElement(new { target = staged.Pattern }), new[]
                         {
                             new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Approve, target: CanonicalId.FromGuid(item.Guid),
-                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture), lineEntity = CanonicalId.Mint().Value })),
+                                after: JsonSerializer.SerializeToElement(new { by = actor.Identity, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture), lineEntity = CanonicalId.Mint().Value })),
                         });
                     }),
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, agent: actor.IsAgent);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -258,7 +258,7 @@ public static partial class ProposalCommands
     /// not stale in the saved project); with one it covers every stale pattern of that section, which clears staleness that came from
     /// outside Motif. A pattern that is dangling or unreadable is not reaffirmed: a restamp cannot repair a link.
     /// </summary>
-    internal static CommandOutcome<StagedGuideReaffirm> StageGuideReaffirm(string projectPath, string reason, string? section, string? namedDraft)
+    internal static CommandOutcome<StagedGuideReaffirm> StageGuideReaffirm(string projectPath, string reason, string? section, string? namedDraft, Actor actor)
     {
         StagedGuideReaffirm? staged = null;
         var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
@@ -284,8 +284,8 @@ public static partial class ProposalCommands
                                 ? $"No ambiguity pattern of section {section} is stale in this Draft's state, so there is nothing to reaffirm."
                                 : "This Draft makes no ambiguity pattern stale. Staleness that was already in the project is cleared one section at a time: " +
                                   "guide reaffirm --section <section-id> --reason \"<why>\"; find the sections with query guide --select id,number,pattern-state --where 'pattern-state has stale'.");
-                        ResolveGuideCitation(cache, [.. targets.Select(pattern => CanonicalId.FromGuid(pattern.Section).Value).Distinct()], IsAgentCall);
-                        if (CallerIdentity.IsAgent && targets.Where(pattern => pattern.Block!.Class != GuidePatternBlock.AgentClass || pattern.Block.By != CallerIdentity.Creator)
+                        ResolveGuideCitation(cache, [.. targets.Select(pattern => CanonicalId.FromGuid(pattern.Section).Value).Distinct()], actor.IsAgent);
+                        if (actor.IsAgent && targets.Where(pattern => pattern.Block!.Class != GuidePatternBlock.AgentClass || pattern.Block.By != actor.Identity)
                                 .Select(pattern => CanonicalId.FromGuid(pattern.Id).Value).ToList() is { Count: > 0 } notOwn)
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotYours, FailureReason.Refused,
                                 $"An agent reaffirms only patterns it staged itself, and never a person's: {string.Join(", ", notOwn.Take(5))}" +
@@ -310,7 +310,7 @@ public static partial class ProposalCommands
                                 listed.Add(new GuideReaffirmedPattern(CanonicalId.FromGuid(pattern.Id).Value, CanonicalId.FromGuid(pattern.Section).Value,
                                     GdrSectionSupport.NumberOf(cache, owner), why));
                             operations.Add(new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Reaffirm, target: CanonicalId.FromGuid(pattern.Id),
-                                after: JsonSerializer.SerializeToElement(new { by = CallerIdentity.Creator, at, reason, stamp = claim, morphemes, lineEntity = CanonicalId.Mint().Value })));
+                                after: JsonSerializer.SerializeToElement(new { by = actor.Identity, at, reason, stamp = claim, morphemes, lineEntity = CanonicalId.Mint().Value })));
                         }
                         staged = new StagedGuideReaffirm(listed, targets.Count, "", 0);
                         return (JsonSerializer.SerializeToElement(new { patterns = targets.Count }), operations.ToArray());
@@ -318,7 +318,7 @@ public static partial class ProposalCommands
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, agent: actor.IsAgent);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {

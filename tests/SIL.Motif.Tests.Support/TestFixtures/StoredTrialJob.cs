@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
+using SIL.Motif.Commands;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
@@ -34,13 +36,35 @@ internal static class StoredTrialJob
             baselineAssessmentIds = (IReadOnlyList<string>?)null,
             limits = (object?)null,
         }, MotifJson.CreateOptions());
+        var key = ProjectWorkspaceKey.Compute(project);
         var jobs = new JobRepository(database);
-        var created = jobs.Create("stored-trial-" + Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(project),
+        var created = jobs.Create("stored-trial-" + Guid.NewGuid().ToString("N"), key,
             "trial", input, DateTimeOffset.UtcNow.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"));
         var running = jobs.Transition(created.JobId, SIL.Motif.Contract.Jobs.JobStatus.Running);
-        var completion = JsonSerializer.Serialize(new { baselineToken = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))?.Token,
+        // Publish the Proposal's bound Dry Run on the Trial so PendingChangesWorkflow.Apply binds it from the Trial.
+        if (LatestDryRunJson(jobs, key, proposalId) is { } dryRunJson)
+            running = jobs.PublishDryRun(running.JobId, dryRunJson, running.Version);
+        var completion = JsonSerializer.Serialize(new { baselineToken = new BaselineRepository(database).GetCurrent(key)?.Token,
             assessmentIds, allWords = false,
             droppedGrammar = new DroppedGrammar([], 0) }, MotifJson.CreateOptions());
         jobs.Transition(running.JobId, SIL.Motif.Contract.Jobs.JobStatus.Completed, completion);
+    }
+
+    /// <summary>The newest published Dry Run JSON recorded for <paramref name="proposalId"/>, or null when none exists.</summary>
+    public static string? LatestDryRunJson(JobRepository jobs, string projectKey, string proposalId)
+    {
+        foreach (var job in jobs.ListByProjectAndKind(projectKey, JobCommands.DryRunKind)
+            .OrderByDescending(item => item.CreatedUtc, StringComparer.Ordinal)
+            .ThenByDescending(item => item.JobId, StringComparer.Ordinal))
+        {
+            if (job.DryRunJson is null) continue;
+            try
+            {
+                if (string.Equals(DryRunJobInput.ParseWithoutSourceCheck(job.InputJson).Proposal.ProposalId, proposalId, StringComparison.Ordinal))
+                    return job.DryRunJson;
+            }
+            catch (Exception exception) when (exception is JsonException or InvalidDataException or FormatException or ArgumentException or InvalidOperationException) { }
+        }
+        return null;
     }
 }
