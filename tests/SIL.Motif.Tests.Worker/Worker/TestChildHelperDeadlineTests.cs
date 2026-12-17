@@ -23,12 +23,12 @@ public sealed class TestChildHelperDeadlineTests : IDisposable
 
     private string GrandchildPath => Path.Combine(_directory, "grandchild.pid");
 
-    // The shell writes a marker, starts a grandchild on the same pipes, signals, and waits for ever.
+    // The shell writes a marker, starts a grandchild off the pipes, signals, and waits for ever.
     private ProcessStartInfo HoldingTree() => new("/bin/sh")
     {
         ArgumentList =
         {
-            "-c", "echo held-output-marker; sleep 300 & printf '%s' $! > \"$1\"; : > \"$2\"; wait", "helper-test",
+            "-c", "echo held-output-marker; sleep 300 >/dev/null 2>&1 & printf '%s' $! > \"$1\"; : > \"$2\"; wait", "helper-test",
             GrandchildPath, ReadyPath,
         },
     };
