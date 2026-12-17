@@ -286,7 +286,7 @@ try
             "trial and apply.", flags.ContainsKey("json") || asJson);
     if (command is not null && !commandPolicy.IsAvailable(command))
         return RefuseUnavailableCommand(commandName, flags.ContainsKey("json"), error, command);
-    if (command is not null && ProposalCommands.AgentHumanOnlyRefusal(command) is { } personOnly)
+    if (command is not null && ProposalCommands.AgentHumanOnlyRefusal(command, actor) is { } personOnly)
     {
         var refused = ProposalCommandRenderer.Render(CommandOutcome<ApplyPendingResult>.Refused(personOnly), flags.ContainsKey("json"));
         error.Write(refused.Output);
@@ -961,7 +961,7 @@ try
             if (flags.TryGetValue("draft", out var reopenDraft) && string.IsNullOrWhiteSpace(reopenDraft))
                 return Usage(UsageLineFor("reopen --proposal"), asJson);
             result = RenderCommand(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(reopenProposalProject,
-                reopenProposalId, reopenDraft)));
+                reopenProposalId, reopenDraft), actor));
             break;
 
         case "reject" when flags.ContainsKey("proposal"):
@@ -986,7 +986,7 @@ try
                 return Usage("Usage: motif duplicate --project <fwdata> --draft <newName> <proposalId>", asJson);
             result = RenderProposal(
                 ProposalCommands.Duplicate(
-                    new DuplicateRequest(dupProject, CliProductVersion(), positionals[0], dupDraftName)),
+                    new DuplicateRequest(dupProject, CliProductVersion(), positionals[0], dupDraftName), actor),
                 successAsJson: false);
             break;
 
@@ -1029,7 +1029,7 @@ try
             }
             result = RenderProposal(
                 ProposalCommands.Split(new SplitRequest(
-                    splitProject, CliProductVersion(), positionals[0], splitGroups, splitForce)),
+                    splitProject, CliProductVersion(), positionals[0], splitGroups, splitForce), actor),
                 successAsJson: false);
             break;
 
@@ -2435,7 +2435,7 @@ try
                         result = RenderCommand(GuideSourceCommands.Add(new GuideSourceAddRequest(gdrSourceProject, gdrSourceKind, gdrSourceTitle,
                             flags.GetValueOrDefault("citation"), flags.GetValueOrDefault("url"), flags.GetValueOrDefault("repo"),
                             flags.GetValueOrDefault("revision"), flags.GetValueOrDefault("author"), flags.GetValueOrDefault("edition"),
-                            flags.GetValueOrDefault("license"), flags.GetValueOrDefault("draft"))));
+                            flags.GetValueOrDefault("license"), flags.GetValueOrDefault("draft")), actor));
                         break;
                     case "link":
                         if (gdrSourceArguments.Length != 2) return Usage(UsageLineFor(gdrSourceName), asJson);
@@ -2466,7 +2466,7 @@ try
                     return Usage(UsageLineFor("guide reaffirm"), asJson);
                 var reaffirmReason = flags.GetValueOrDefault("reason");
                 result = RenderCommand(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(reaffirmProject, reaffirmReason == "true" ? "" : reaffirmReason ?? "",
-                    flags.GetValueOrDefault("section"), flags.GetValueOrDefault("draft"))));
+                    flags.GetValueOrDefault("section"), flags.GetValueOrDefault("draft")), actor));
                 break;
             }
             if (positionals.Count > 0 && positionals[0] == "pattern")
@@ -2490,19 +2490,19 @@ try
                     if (gdrPatternArguments.Length < 3) return Usage(UsageLineFor(gdrPatternName), asJson);
                     result = RenderCommand(GuidePatternCommands.Add(new GuidePatternAddRequest(gdrPatternProject, gdrPatternArguments[0],
                         gdrPatternArguments.Skip(1).ToArray(), flags.GetValueOrDefault("pos"), flags.GetValueOrDefault("infl-class"),
-                        flags.GetValueOrDefault("slot"), flags.GetValueOrDefault("draft"))));
+                        flags.GetValueOrDefault("slot"), flags.GetValueOrDefault("draft")), actor));
                 }
                 else if (gdrPatternCommand == "approve")
                 {
                     if (gdrPatternArguments.Length != 1) return Usage(UsageLineFor(gdrPatternName), asJson);
                     result = RenderCommand(GuidePatternCommands.Approve(new GuidePatternApproveRequest(gdrPatternProject, gdrPatternArguments[0],
-                        flags.GetValueOrDefault("draft"))));
+                        flags.GetValueOrDefault("draft")), actor));
                 }
                 else
                 {
                     if (gdrPatternArguments.Length != 1) return Usage(UsageLineFor(gdrPatternName), asJson);
                     result = RenderCommand(GuidePatternCommands.Retire(new GuidePatternRetireRequest(gdrPatternProject, gdrPatternArguments[0],
-                        flags.GetValueOrDefault("draft"))));
+                        flags.GetValueOrDefault("draft")), actor));
                 }
                 break;
             }

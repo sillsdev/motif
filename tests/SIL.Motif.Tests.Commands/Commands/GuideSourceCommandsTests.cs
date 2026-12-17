@@ -47,7 +47,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     {
         var path = Project();
         var added = Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "A Grammar of Koro",
-            Citation: "Smith 1998", Url: "https://example.org/koro", Author: "Smith", Edition: "2", License: "CC-BY")));
+            Citation: "Smith 1998", Url: "https://example.org/koro", Author: "Smith", Edition: "2", License: "CC-BY"), TestActors.Person));
         Assert.True(added.ListCreated);
         Assert.True(added.KindCreated);
         Assert.Equal(1, added.OperationCount);
@@ -61,7 +61,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         Assert.Equal("A Grammar of Koro", source.Title);
         Assert.Equal(("Smith 1998", "https://example.org/koro", "Smith", "2", "CC-BY"),
             (source.Citation, source.Url, source.Author, source.Edition, source.License));
-        Assert.Equal(CallerIdentity.Creator, source.By);
+        Assert.Equal(TestActors.Person.Identity, source.By);
         Assert.Equal(GuidePatternBlock.PersonClass, source.Class);
         Assert.Null(source.Problem);
 
@@ -77,12 +77,12 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     public void AnAddAfterTheListExistsReusesTheListAndTheKindItem()
     {
         var path = Project();
-        Staged(GuideSourceCommands.Add(Grammar(path)));
+        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
         Applied(path);
-        var second = Staged(GuideSourceCommands.Add(Grammar(path, "A Second Grammar")));
+        var second = Staged(GuideSourceCommands.Add(Grammar(path, "A Second Grammar"), TestActors.Person));
         Assert.False(second.ListCreated);
         Assert.False(second.KindCreated);
-        var third = Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "analyser", "Koro FST", Repo: "https://example.org/fst", Revision: "4f2a9c1")));
+        var third = Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "analyser", "Koro FST", Repo: "https://example.org/fst", Revision: "4f2a9c1"), TestActors.Person));
         Assert.False(third.ListCreated);
         Assert.True(third.KindCreated);
         Applied(path);
@@ -96,7 +96,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     public void LinkingASectionToASourceCitesItFromTheSection()
     {
         var path = Project();
-        var added = Staged(GuideSourceCommands.Add(Grammar(path)));
+        var added = Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
         // The source is only staged, and the link in the same pending changes already finds it by title.
         var linked = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214")));
         Assert.Equal("staged", linked.Result);
@@ -120,7 +120,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     public void LinkingTheSameSourceAtTheSamePlaceTwiceIsUnchangedAndAnotherPlaceAddsALine()
     {
         var path = Project();
-        Staged(GuideSourceCommands.Add(Grammar(path)));
+        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
         Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214")));
         Applied(path);
 
@@ -139,20 +139,20 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     public void AddRefusesAnUnknownKindMissingFieldsBadTextAndADuplicate()
     {
         var path = Project();
-        Assert.Equal(RefusalCodes.GuideSourceKindUnknown, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "oracle", "X", Citation: "c")).Refusal!.Code);
-        var noRevision = GuideSourceCommands.Add(new GuideSourceAddRequest(path, "analyser", "Koro FST", Repo: "https://example.org/fst"));
+        Assert.Equal(RefusalCodes.GuideSourceKindUnknown, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "oracle", "X", Citation: "c"), TestActors.Person).Refusal!.Code);
+        var noRevision = GuideSourceCommands.Add(new GuideSourceAddRequest(path, "analyser", "Koro FST", Repo: "https://example.org/fst"), TestActors.Person);
         Assert.Equal(RefusalCodes.GuideSourceFieldMissing, noRevision.Refusal!.Code);
         Assert.Contains("--revision", noRevision.Refusal.Message);
-        Assert.Equal(RefusalCodes.GuideSourceFieldMissing, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "No place to find it")).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GuideSourceFieldMissing, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "person", "Native speaker", Url: "https://x.example")).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GuideSourceInvalid, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "two\nlines", Citation: "c")).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GuideSourceInvalid, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "T", Citation: new string('x', 501))).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuideSourceFieldMissing, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "No place to find it"), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuideSourceFieldMissing, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "person", "Native speaker", Url: "https://x.example"), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuideSourceInvalid, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "two\nlines", Citation: "c"), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuideSourceInvalid, GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "T", Citation: new string('x', 501)), TestActors.Person).Refusal!.Code);
         Assert.False(PendingChangesStaged(path));
 
-        Staged(GuideSourceCommands.Add(Grammar(path)));
-        Assert.Equal(RefusalCodes.GuideSourceExists, GuideSourceCommands.Add(Grammar(path)).Refusal!.Code);
+        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
+        Assert.Equal(RefusalCodes.GuideSourceExists, GuideSourceCommands.Add(Grammar(path), TestActors.Person).Refusal!.Code);
         Applied(path);
-        var applied = GuideSourceCommands.Add(Grammar(path));
+        var applied = GuideSourceCommands.Add(Grammar(path), TestActors.Person);
         Assert.Equal(RefusalCodes.GuideSourceExists, applied.Refusal!.Code);
         Assert.NotNull(RefusalCatalog.Specs[RefusalCodes.GuideSourceExists].Next);
         Assert.Single(Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items);
@@ -162,8 +162,8 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     public void LinkRefusesAnUnknownSectionAndAnUnknownOrAmbiguousSource()
     {
         var path = Project();
-        Staged(GuideSourceCommands.Add(Grammar(path, "Shared title")));
-        Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "article", "Shared title", Url: "https://example.org/a")));
+        Staged(GuideSourceCommands.Add(Grammar(path, "Shared title"), TestActors.Person));
+        Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "article", "Shared title", Url: "https://example.org/a"), TestActors.Person));
         Applied(path);
 
         Assert.Equal(RefusalCodes.GdrNotFound, GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-99", "Shared title")).Refusal!.Code);
@@ -183,7 +183,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         var path = Project();
         using (TestActors.Enter(CallerIdentity.McpPrefix + "agent-a"))
         {
-            Staged(GuideSourceCommands.Add(Grammar(path)));
+            Staged(GuideSourceCommands.Add(Grammar(path), TestActors.McpAs("agent-a")));
             Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro")));
         }
         Applied(path);
@@ -222,7 +222,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     {
         var path = Project();
         for (var index = 0; index < 30; index++)
-            Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "corpus", $"Corpus {index:D2}", Citation: new string('c', 400))));
+            Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "corpus", $"Corpus {index:D2}", Citation: new string('c', 400)), TestActors.Person));
         Applied(path);
 
         var seen = new List<string>();
@@ -270,7 +270,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     public void NoGenericWriteRouteCreatesChangesOrDeletesASourceItsKindOrTheList(bool agent)
     {
         var path = Project();
-        Staged(GuideSourceCommands.Add(Grammar(path)));
+        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
         Applied(path);
         using var cache = OpenBaselineCopy(path);
         var list = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Single(GdrSectionSupport.IsSourcesList);
@@ -300,7 +300,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     public void TheSourceCreateRefusesATitleAlreadyUnderItsKindAndAnUnknownKind()
     {
         var path = Project();
-        Staged(GuideSourceCommands.Add(Grammar(path)));
+        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
         Applied(path);
         using var cache = OpenBaselineCopy(path);
         var langProject = CanonicalId.FromGuid(cache.LangProject.Guid);
@@ -352,7 +352,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         Assert.Contains("A second Guide Sources list", warning, StringComparison.Ordinal);
         Assert.Contains("move the items", warning, StringComparison.Ordinal);
 
-        Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "dictionary", "A Dictionary", Citation: "c")));
+        Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "dictionary", "A Dictionary", Citation: "c"), TestActors.Person));
         Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Second")));
         Applied(path);
 
@@ -413,7 +413,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     {
         var guids = new[] { Project(), Project() }.Select(path =>
         {
-            Staged(GuideSourceCommands.Add(Grammar(path)));
+            Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
             Applied(path);
             using var reader = BaselineReadCache.Open(BaselineFile(path));
             return Assert.Single(GdrSectionSupport.SourceLists(reader.Cache)).Guid;
@@ -425,7 +425,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     public void AListReadAfterAnApplyWithoutANewBaselineSaysTheBaselineIsOldAndNamesTheCaptureCommand()
     {
         var path = Project();
-        Staged(GuideSourceCommands.Add(Grammar(path)));
+        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
         Assert.DoesNotContain(GuideSourceCommands.StaleBaselineWarning, Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Warnings);
         Applied(path, capture: false);
 

@@ -15,6 +15,12 @@ public static class TestActors
     /// <summary>An agent calling over MCP.</summary>
     public static Actor Mcp => Actor.Agent(CallerIdentity.McpPrefix + "test");
 
+    /// <summary>An agent calling over MCP under <paramref name="name"/>.</summary>
+    public static Actor McpAs(string name) => Actor.Agent(CallerIdentity.McpPrefix + name);
+
+    /// <summary>A person at the command line under <paramref name="name"/>.</summary>
+    public static Actor PersonAs(string name) => Actor.Person(CallerIdentity.CliPrefix + name);
+
     /// <summary>The actor a test entered as the caller: an agent if one is entered, else a person.</summary>
     public static Actor Ambient => CallerIdentity.IsAgent ? Mcp : Person;
 

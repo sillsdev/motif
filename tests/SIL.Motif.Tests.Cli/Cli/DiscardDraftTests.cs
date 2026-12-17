@@ -52,7 +52,7 @@ public sealed class DiscardDraftTests : IDisposable
 
     private CommandOutcome<ReopenedResponse> ReopenDraft(
         string fwDataPath, string productVersion, string draftName, string proposalId) =>
-        ProposalCommands.Reopen(new ReopenRequest(fwDataPath, productVersion, draftName, proposalId));
+        ProposalCommands.Reopen(new ReopenRequest(fwDataPath, productVersion, draftName, proposalId), TestActors.Person);
 
     private CommandOutcome<DraftDiscardedResponse> DiscardDraft(
         string fwDataPath, string productVersion, string draftName) =>

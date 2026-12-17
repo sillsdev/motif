@@ -104,8 +104,22 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
             RecordGate(proposalId, "green");
             RecordGate(proposalId, scenario);
         }
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent,
-            Attribution: new ApplyAttribution("Review confirmed")));
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Review confirmed")));
+        if (scenario is "old-revision" or "old-baseline" or "missing-report" or "parser-changed" or "parser-missing")
+        {
+            Assert.False(result.Succeeded);
+            Assert.Equal("apply.trial-stale", result.Refusal!.Code);
+            result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+                new ApplyAttribution("Review confirmed"), NoTrial: true));
+        }
+        else if (scenario is "failed-latest" or "cancelled-latest" or "pending-latest")
+        {
+            Assert.False(result.Succeeded);
+            Assert.Equal("apply.trial-missing", result.Refusal!.Code);
+            result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+                new ApplyAttribution("Review confirmed"), NoTrial: true));
+        }
 
         Assert.False(result.Succeeded);
         Assert.Equal("apply.trial-gate", result.Refusal!.Code);
@@ -139,8 +153,11 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         using var _ = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [PanGlossExecutable.PathVariable] = unusable });
 
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent,
-            Attribution: new ApplyAttribution("Review confirmed")));
+        var stale = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Review confirmed")));
+        Assert.Equal("apply.trial-stale", stale.Refusal!.Code);
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Review confirmed"), NoTrial: true));
 
         Assert.Equal("apply.trial-gate", result.Refusal!.Code);
         Assert.Contains("parser-unavailable", result.Refusal.Message, StringComparison.Ordinal);
@@ -179,10 +196,10 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         RecordGate(proposalId, "affected-green");
 
         Assert.Null(GateCheck(proposalId));
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent,
-            Attribution: new ApplyAttribution("Review confirmed")));
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Review confirmed")));
         Assert.True(result.Succeeded, result.Refusal?.Message);
-        Assert.Equal("autonomous", result.Value!.AppliedLogEntry.Mode);
+        Assert.Equal("autonomous", result.Value!.Receipt!.AppliedLogEntry.Mode);
         Assert.Equal("applied", GetRecord(proposalId).Status);
     }
 
@@ -195,11 +212,11 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, "green");
 
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent,
-            Attribution: new ApplyAttribution("Review confirmed")));
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Review confirmed")));
 
         Assert.True(result.Succeeded, result.Refusal?.Code + ": " + result.Refusal?.Message);
-        Assert.Equal("autonomous", result.Value!.AppliedLogEntry.Mode);
+        Assert.Equal("autonomous", result.Value!.Receipt!.AppliedLogEntry.Mode);
         Assert.Equal("applied", GetRecord(proposalId).Status);
     }
 
@@ -248,8 +265,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         RecordGate(proposalId, "loss-signed");
         DeclareExpectedLossesAfterTheTrial(proposalId, "alpha");
 
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent,
-            Attribution: new ApplyAttribution("Review confirmed")));
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Review confirmed")));
 
         Assert.False(result.Succeeded);
         Assert.Equal("apply.trial-gate", result.Refusal!.Code);
@@ -263,13 +280,14 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("declared-last", "declared last gloss");
+        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, "loss-signed");
         DeclareExpectedLossesAfterTheTrial(proposalId, "alpha", "beta");
         DeclareExpectedLossesAfterTheTrial(proposalId, "alpha");
         // The narrower declaration is the last one made, so it is the one judged, though a wider report exists.
-        var narrowed = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent,
-            Attribution: new ApplyAttribution("Review confirmed")));
+        var narrowed = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Review confirmed")));
         Assert.Equal("apply.trial-gate", narrowed.Refusal!.Code);
         // Declaring the wider list again reuses its report and makes it the newest.
         DeclareExpectedLossesAfterTheTrial(proposalId, "beta", "alpha");
@@ -300,8 +318,11 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         var id = FinalizeAndTrial("undeclared", "proposal gloss");
         RecordAssessment(id, GetRecord(id).IntentDigest!, "Correctness", ("alpha", true));
-        var refused = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Agent,
-            Attribution: new ApplyAttribution("Review confirmed")));
+        var stale = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, id, null, TestActors.Agent,
+            new ApplyAttribution("Review confirmed")));
+        Assert.Equal("apply.trial-stale", stale.Refusal!.Code);
+        var refused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, id, null, TestActors.Agent,
+            new ApplyAttribution("Review confirmed"), NoTrial: true));
         Assert.False(refused.Succeeded);
         Assert.Equal("apply.gate-undeclared", refused.Refusal!.Code);
         Assert.Contains("[gate]\nword-sets = [\"gold\"]", refused.Refusal.Message);
@@ -330,6 +351,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var id = FinalizeAndTrial("external-state", "proposal gloss");
+        using var parser = StandInParserWhenAbsent();
         RecordAssessment(id, GetRecord(id).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(id, "green");
         if (writingSystem)
@@ -365,8 +387,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
             Assert.True(DryRunJobRunner.Run(_fwDataPath, ProductVersion, id).Succeeded);
         }
         var bytes = File.ReadAllBytes(_fwDataPath);
-        var refused = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Agent,
-            Attribution: new ApplyAttribution("Review confirmed")));
+        var refused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, id, null, TestActors.Agent,
+            new ApplyAttribution("Review confirmed")));
         Assert.False(refused.Succeeded);
         Assert.Equal("apply.trial-gate", refused.Refusal!.Code);
         Assert.Equal(bytes, File.ReadAllBytes(_fwDataPath));
@@ -413,8 +435,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
             Assert.False(string.IsNullOrEmpty(command.ExecuteScalar() as string));
         }
 
-        var again = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent,
-            Attribution: new ApplyAttribution("Repeat after a post-apply step failed")));
+        var again = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Repeat after a post-apply step failed")));
 
         Assert.True(again.Succeeded, again.Refusal?.Message);
     }
@@ -430,8 +452,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person)).Succeeded);
         File.WriteAllBytes(_fwDataPath, beforeApply);
 
-        var again = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent,
-            Attribution: new ApplyAttribution("Repeat after a restored backup")));
+        var again = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Repeat after a restored backup")));
 
         Assert.False(again.Succeeded);
         Assert.Equal("apply.applied-not-in-project", again.Refusal!.Code);
@@ -852,8 +874,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, scenario);
 
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent,
-            Attribution: new ApplyAttribution("Mark the misspelling")));
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Mark the misspelling")));
 
         Assert.False(result.Succeeded);
         Assert.Equal(RefusalCodes.ApplyPersonApprovalsNeedPerson, result.Refusal!.Code);

@@ -182,13 +182,15 @@ public static class PendingChangesWorkflow
             if (identity.DraftName is null &&
                 ProjectAppliedLog.TryFindByProposalId(cache, CanonicalId.Parse(identity.ProposalId).ToGuid(), out _))
                 return CommandOutcome<ApplyIdentity>.Success(identity with { AlreadyInAppliedLog = true });
+            if (identity.AlreadyApplied)
+                return CommandOutcome<ApplyIdentity>.Success(identity);
             if (identity.ContentWithProvenance is { } content &&
                 ProposalCommands.CheckGdrTitleExpectations(content, cache) is { } stale)
                 return CommandOutcome<ApplyIdentity>.Refused(stale);
             return CommandOutcome<ApplyIdentity>.Success(identity);
         });
         if (!released.Succeeded) return CommandOutcome<ApplyPendingResult>.Refused(released.Refusal!);
-        if (released.Value!.AlreadyInAppliedLog)
+        if (released.Value!.AlreadyInAppliedLog || released.Value.AlreadyApplied)
         {
             var retry = ApplyLeased(new ApplyRequest(target.ProjectPath, version,
                 identity.ProposalId, target.Actor, target.Force, target.Attribution, target.NoBackground), lease);
@@ -303,7 +305,8 @@ public static class PendingChangesWorkflow
         operations = content.Operations;
         if (ApplyAdmission.Check(admission, ApplyAdmissionPhase.Content) is { } admissionRefusal)
             return CommandOutcome<ApplyIdentity>.Refused(admissionRefusal);
-        if (target.DryRun == DryRunSource.Trial && CheckTrial(database, project, record.ProposalId, parserPath) is { } refusal &&
+        if (target.DryRun == DryRunSource.Trial && record.Status != ManifestStatus.Applied &&
+            CheckTrial(database, project, record.ProposalId, parserPath) is { } refusal &&
             !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project, content.Operations)))
             return CommandOutcome<ApplyIdentity>.Refused(refusal);
         var changes = PendingChanges.ReadChanges(draft);
@@ -311,7 +314,7 @@ public static class PendingChangesWorkflow
             : $"Applied {(string.IsNullOrWhiteSpace(record.Label) ? "the Proposal" : record.Label)}.";
         return CommandOutcome<ApplyIdentity>.Success(new ApplyIdentity(id, record.DraftName, revision, summary,
             false, isPending, isDraft ? record.ProposalJson : null,
-            content, draft));
+            content, draft, AlreadyApplied: record.Status == ManifestStatus.Applied));
     }
 
     private static Refusal? RunFreshDryRun(string projectPath, string version, string proposalId,
@@ -626,7 +629,7 @@ public static class PendingChangesWorkflow
     private sealed record ApplyIdentity(string ProposalId, string? DraftName, string Revision, string? Summary,
         bool NothingToApply, bool IsPendingChanges, string? DraftJson = null,
         SIL.Motif.Contract.Model.Proposal? Content = null, DraftDocument? ContentWithProvenance = null,
-        bool AlreadyInAppliedLog = false);
+        bool AlreadyInAppliedLog = false, bool AlreadyApplied = false);
 
     private sealed record PendingDraftIdentity(string DraftId, string Revision);
 

@@ -26,8 +26,8 @@ public sealed class GuideSourceTrialParityTests(PristineProjectFixture pristine)
     {
         const string word = "parity-sources";
         var (path, wordformId) = NewProject(word);
-        Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "A Grammar of Koro", Citation: "Smith 1998")));
-        Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "A Second Grammar", Citation: "Jones 2001")));
+        Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "A Grammar of Koro", Citation: "Smith 1998"), TestActors.Person));
+        Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "A Second Grammar", Citation: "Jones 2001"), TestActors.Person));
         Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 1")));
         Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-1", "A Second Grammar", At: "p. 2")));
         var put = PendingChanges.Put(new PutPendingChangeRequest(path, ProductVersion,

@@ -58,7 +58,7 @@ public sealed class ReopenAmendTests
         Assert.Equal(1, CountRevisions(proposalId));
 
         // --- reopen: loads v1's content into a NEW draft carrying the SAME frozen proposalId ---
-        var reopenResult = ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion, "v2", proposalId));
+        var reopenResult = ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion, "v2", proposalId), TestActors.Person);
         Assert.True(reopenResult.Succeeded);
         Assert.Equal(proposalId, reopenResult.Value!.ProposalId);
         Assert.Equal("v2", reopenResult.Value.DraftName);
@@ -135,7 +135,7 @@ public sealed class ReopenAmendTests
         Assert.Null(closedDetail.Value.DraftRevision);
 
         var reopened = ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion,
-            reopenedDraftName, proposalId));
+            reopenedDraftName, proposalId), TestActors.Person);
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion,
             reopenedDraftName, target, "en", "edited gloss")).Succeeded);
@@ -173,7 +173,7 @@ public sealed class ReopenAmendTests
         SetStatusRaw(finalized.Value!.ProposalId, "applied");
 
         var reopened = ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion,
-            "amended-applied", finalized.Value.ProposalId));
+            "amended-applied", finalized.Value.ProposalId), TestActors.Person);
 
         Assert.Equal("proposal.already-applied", reopened.Refusal?.Code);
         Assert.False(DraftExists("amended-applied"));
@@ -231,7 +231,7 @@ public sealed class ReopenAmendTests
     public void Reopen_UnknownProposalId_Fails()
     {
         var bogusId = CanonicalId.Mint().Value;
-        var result = ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion, "some-draft", bogusId));
+        var result = ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion, "some-draft", bogusId), TestActors.Person);
         Assert.False(result.Succeeded);
         Assert.Equal("proposal.not-found", result.Refusal!.Code);
         Assert.Equal(FailureReason.NotFound, result.Refusal.Reason);

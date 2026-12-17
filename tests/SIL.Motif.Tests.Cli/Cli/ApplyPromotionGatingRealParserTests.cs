@@ -55,15 +55,16 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, expectedLoss ? "covered-loss" : "green");
 
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent,
-            Attribution: new ApplyAttribution("Glossed from the corpus", WriteNote: true)));
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Glossed from the corpus", WriteNote: true)));
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
+        var receipt = result.Value!.Receipt!;
         Assert.Equal(("autonomous", "Glossed from the corpus"),
-            (result.Value!.AppliedLogEntry.Mode, result.Value.AppliedLogEntry.Message));
+            (receipt.AppliedLogEntry.Mode, receipt.AppliedLogEntry.Message));
         // The Apply takes no declared-set flag: the sets are the ones recorded on the Trial, and it echoes them.
-        if (expectedLoss) Assert.Equal(new[] { "alpha", "beta" }, result.Value.DeclaredSets!.ExpectedLosses);
-        else Assert.Null(result.Value.DeclaredSets);
+        if (expectedLoss) Assert.Equal(new[] { "alpha", "beta" }, receipt.DeclaredSets!.ExpectedLosses);
+        else Assert.Null(receipt.DeclaredSets);
         var entry = Assert.Single(ProposalCommands.Log(new LogRequest(_fwDataPath)).Value!.Entries);
         Assert.Equal(("autonomous", "Glossed from the corpus"), (entry.Mode, entry.Description));
     }
@@ -77,17 +78,18 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
         RecordGate(proposalId, "loss-signed");
         var attribution = new ApplyAttribution("Wrong forms retired");
         Assert.Equal("apply.trial-gate",
-            ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent, Attribution: attribution)).Refusal!.Code);
+            PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent, attribution)).Refusal!.Code);
 
         DeclareExpectedLossesAfterTheTrial(proposalId, "beta", "alpha");
 
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Agent, Attribution: attribution));
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent, attribution));
         Assert.True(result.Succeeded, result.Refusal?.Message);
-        Assert.Equal(new[] { "alpha", "beta" }, result.Value!.WaivedLosses);
-        var echo = result.Value.DeclaredSets!;
+        var appliedReceipt = result.Value!.Receipt!;
+        Assert.Equal(new[] { "alpha", "beta" }, appliedReceipt.WaivedLosses);
+        var echo = appliedReceipt.DeclaredSets!;
         Assert.Equal(new[] { "alpha", "beta" }, echo.ExpectedLosses);
         Assert.StartsWith("sha256:", echo.Digest, StringComparison.Ordinal);
-        var rendered = SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(result.Value);
+        var rendered = SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(appliedReceipt);
         Assert.Contains("waived losses", rendered, StringComparison.Ordinal);
         Assert.Contains("declared sets used", rendered, StringComparison.Ordinal);
         Assert.Contains(echo.Digest, rendered, StringComparison.Ordinal);

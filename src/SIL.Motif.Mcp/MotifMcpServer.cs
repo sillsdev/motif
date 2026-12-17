@@ -162,8 +162,9 @@ public static class MotifMcpServer
         }
         else
         {
-            using (SIL.Motif.Host.CallerIdentity.Enter(SIL.Motif.Contract.Requests.Actor.Agent(context.Activity.Caller)))
-                outcome = await RunAsync(context, tool, args, cancellation);
+            var actor = SIL.Motif.Contract.Requests.Actor.Agent(context.Activity.Caller);
+            using (SIL.Motif.Host.CallerIdentity.Enter(actor))
+                outcome = await RunAsync(context.ForActor(actor), tool, args, cancellation);
             result = outcome.Refusal is { } refusal ? RefusalMapper.ToResult(refusal, tools, args) : Success(tool, outcome, args);
         }
         var told = new List<SIL.Motif.Host.Store.StoreUpgradeNotice>();

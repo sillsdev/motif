@@ -65,7 +65,7 @@ public sealed class SelectiveEditingTests : IDisposable
 
     private static CommandOutcome<ReopenedResponse> ReopenDraft(
         string fwDataPath, string productVersion, string draftName, string proposalId) =>
-        ProposalCommands.Reopen(new ReopenRequest(fwDataPath, productVersion, draftName, proposalId));
+        ProposalCommands.Reopen(new ReopenRequest(fwDataPath, productVersion, draftName, proposalId), TestActors.Person);
 
     private static CommandOutcome<OperationsRemovedResponse> RemoveOperations(
         string fwDataPath, string productVersion, string draftName, IReadOnlyList<string> operationIds,
@@ -76,12 +76,12 @@ public sealed class SelectiveEditingTests : IDisposable
     private static CommandOutcome<DuplicatedResponse> DuplicateProposal(
         string fwDataPath, string productVersion, string sourceProposalId, string newDraftName) =>
         ProposalCommands.Duplicate(new DuplicateRequest(
-            fwDataPath, productVersion, sourceProposalId, newDraftName));
+            fwDataPath, productVersion, sourceProposalId, newDraftName), TestActors.Person);
 
     private static CommandOutcome<ProposalSplitResponse> SplitProposal(
         string fwDataPath, string productVersion, string sourceProposalId, IReadOnlyList<SplitGroup> groups,
         bool force) =>
-        ProposalCommands.Split(new SplitRequest(fwDataPath, productVersion, sourceProposalId, groups, force));
+        ProposalCommands.Split(new SplitRequest(fwDataPath, productVersion, sourceProposalId, groups, force), TestActors.Person);
 
     // ---- helpers -----------------------------------------------------------------------------
 

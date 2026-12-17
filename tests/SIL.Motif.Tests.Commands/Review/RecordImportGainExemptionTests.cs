@@ -171,7 +171,7 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(project, Version, "imported"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
 
-        var split = ProposalCommands.Split(new SplitRequest(project, Version, id, [new SplitGroup("part", operations)], Force: false));
+        var split = ProposalCommands.Split(new SplitRequest(project, Version, id, [new SplitGroup("part", operations)], Force: false), TestActors.Person);
 
         Assert.True(split.Succeeded, split.Refusal?.Message);
         Assert.True(CapturedAsImport(project, "part"));

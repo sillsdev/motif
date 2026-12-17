@@ -135,10 +135,10 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         using (var lease = ProjectApplyLease.TryAcquire(path))
         {
             Assert.NotNull(lease);
-            var refused = ProposalCommands.Reopen(request);
+            var refused = ProposalCommands.Reopen(request, TestActors.Person);
             Assert.Equal(RefusalCodes.ApplyInProgress, refused.Refusal?.Code);
         }
-        var reopened = ProposalCommands.Reopen(request);
+        var reopened = ProposalCommands.Reopen(request, TestActors.Person);
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
     }
 

@@ -402,7 +402,7 @@ public sealed class ProposalStandingsCommandTests : IDisposable
         var path = fixture.Project.FullFwDataPath;
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
         var reopened = ProposalCommands.Reopen(new SIL.Motif.Commands.Requests.ReopenRequest(path, version,
-            "again", proposal.Id.Value));
+            "again", proposal.Id.Value), TestActors.Person);
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
 
         var standings = Read(fixture, includeSetAside: true);

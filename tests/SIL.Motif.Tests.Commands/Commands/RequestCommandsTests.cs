@@ -55,7 +55,7 @@ public sealed class RequestCommandsTests(PristineProjectFixture pristine)
         using (var database = ProjectMotifDatabase.Open(path))
             Assert.Throws<RequestProposalOpenException>(() => new ProposalRepository(database).ReopenAsDraft(
                 SIL.Motif.Contract.Ids.CanonicalId.Parse(first.Value.ProposalId), "again", "{}"));
-        var reopened = ProposalCommands.Reopen(new ReopenRequest(path, "1.0", "again", first.Value.ProposalId));
+        var reopened = ProposalCommands.Reopen(new ReopenRequest(path, "1.0", "again", first.Value.ProposalId), TestActors.Person);
 
         Assert.Equal(RefusalCodes.RequestProposalOpen, reopened.Refusal?.Code);
     }

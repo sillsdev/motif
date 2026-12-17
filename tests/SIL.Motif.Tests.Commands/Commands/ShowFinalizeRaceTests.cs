@@ -34,7 +34,7 @@ public sealed class ShowFinalizeRaceTests(PristineProjectFixture pristine)
             var first = ProposalCommands.Finalize(new FinalizeRequest(path, version, name));
             Assert.True(first.Succeeded, first.Refusal?.Message);
             priorDigest = first.Value!.IntentDigest;
-            Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, version, name, created.Value!.ProposalId)).Succeeded);
+            Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, version, name, created.Value!.ProposalId), TestActors.Person).Succeeded);
         }
 
         using var database = ProjectMotifDatabase.Open(path);

@@ -47,13 +47,11 @@ public sealed class HumanOnlyListTests
         Assert.NotEmpty(humanOnly);
         foreach (var command in humanOnly)
         {
-            Assert.Null(ProposalCommands.AgentHumanOnlyRefusal(command));
-            using (TestActors.EnterAutonomousCli())
-                Assert.Equal(ApplyVerbs.Contains(command.Name) ? null : RefusalCodes.AgentHumanOnly,
-                    ProposalCommands.AgentHumanOnlyRefusal(command)?.Code);
-            using (TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session"))
-                Assert.Equal(ApplyVerbs.Contains(command.Name) ? null : RefusalCodes.AgentHumanOnly,
-                    ProposalCommands.AgentHumanOnlyRefusal(command)?.Code);
+            Assert.Null(ProposalCommands.AgentHumanOnlyRefusal(command, TestActors.Person));
+            Assert.Equal(ApplyVerbs.Contains(command.Name) ? null : RefusalCodes.AgentHumanOnly,
+                ProposalCommands.AgentHumanOnlyRefusal(command, TestActors.Agent)?.Code);
+            Assert.Equal(ApplyVerbs.Contains(command.Name) ? null : RefusalCodes.AgentHumanOnly,
+                ProposalCommands.AgentHumanOnlyRefusal(command, TestActors.McpAs("lane/agent/session"))?.Code);
         }
         Assert.Contains(humanOnly, command => command.Name == "store restore");
     }
@@ -62,8 +60,7 @@ public sealed class HumanOnlyListTests
     public void AVerbThatIsNotHumanOnlyIsNeverRefusedByIt()
     {
         var agentVerb = CommandCatalog.All.First(command => command.Agent != AgentClass.HumanOnly);
-        using (TestActors.EnterAutonomousCli())
-            Assert.Null(ProposalCommands.AgentHumanOnlyRefusal(agentVerb));
+        Assert.Null(ProposalCommands.AgentHumanOnlyRefusal(agentVerb, TestActors.Agent));
     }
 
     [Fact]

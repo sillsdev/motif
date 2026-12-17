@@ -24,7 +24,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
         var (path, id) = Finalized("first");
         Assert.False(Show(path, id).Rationale!.OutOfDate);
 
-        Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "second", id)).Succeeded);
+        Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "second", id), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "second",
             CanonicalId.Mint().Value, "en", "another")).Succeeded);
         Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, Version, "second")).Succeeded);
@@ -47,7 +47,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
         var (path, id) = Finalized("edited");
         var draftId = Show(path, id).Operations.Single().Target!;
 
-        Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "edit-again", id)).Succeeded);
+        Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "edit-again", id), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "edit-again",
             draftId, "en", "a different gloss")).Succeeded);
         Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, Version, "edit-again")).Succeeded);
@@ -217,7 +217,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
         Assert.Equal("proposal.closed", ProposalComments.Delete(new DeleteCommentRequest(path, Version, id, comment)).Refusal?.Code);
         Assert.Equal("Open.", Assert.Single(Show(path, id).Comments!).Markdown);
 
-        Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "thaw", id)).Succeeded);
+        Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "thaw", id), TestActors.Person).Succeeded);
         Assert.True(ProposalComments.Edit(new EditCommentRequest(path, Version, id, comment, "Thawed.")).Succeeded);
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, "New history.")).Succeeded);
         Assert.Equal(["New history."], Revisions(path, id).Select(r => r.Text));

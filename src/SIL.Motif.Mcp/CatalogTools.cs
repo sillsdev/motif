@@ -330,7 +330,7 @@ internal static class CatalogTools
             .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static))
             .Where(method => method.GetParameters().FirstOrDefault()?.ParameterType == command.RequestType &&
                 method.ReturnType.IsGenericType && method.ReturnType.GetGenericArguments()[0] == command.ResponseType &&
-                method.GetParameters().Skip(1).All(parameter => parameter.HasDefaultValue))
+                method.GetParameters().Skip(1).All(parameter => parameter.HasDefaultValue || parameter.ParameterType == typeof(Actor)))
             .OrderBy(method => method.GetParameters().Length).FirstOrDefault()
             ?? throw new InvalidOperationException($"No typed handler found for '{command.Name}'.");
     }
@@ -372,6 +372,7 @@ internal static class CatalogTools
             return read.Refusal is { } unread ? ToolOutcome.Refused(unread) : ToolOutcome.Ok(JsonValue.Create(read.Value!)!);
         }
         var parameters = method.GetParameters().Select((parameter, index) => index == 0 ? request :
+            parameter.ParameterType == typeof(Actor) ? (object?)context.Actor :
             parameter.ParameterType == typeof(CancellationToken) ? cancellation :
             parameter.Name == "parserPath" ? context.ParserPath : parameter.DefaultValue).ToArray();
         var outcome = await Task.Run(() => method.Invoke(null, BindingFlags.DoNotWrapExceptions,

@@ -49,7 +49,7 @@ public sealed class AnswerRouteTests : IDisposable
         });
         Assert.True(stored.Succeeded, stored.Refusal?.Message);
         var draft = "answers-" + _drafts++;
-        var reopened = ProposalCommands.Reopen(new ReopenRequest(_fixture.Project, Version, draft, proposal));
+        var reopened = ProposalCommands.Reopen(new ReopenRequest(_fixture.Project, Version, draft, proposal), TestActors.Person);
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
         return (proposal, draft);
     }

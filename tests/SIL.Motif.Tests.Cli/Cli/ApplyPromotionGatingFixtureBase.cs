@@ -135,10 +135,13 @@ public abstract class ApplyPromotionGatingFixtureBase
         var job = jobs.Create("gate-" + Guid.NewGuid().ToString("N"), key, "trial",
             JsonSerializer.Serialize(input, MotifJson.CreateOptions()), JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
         if (scenario == "pending-latest") return;
-        jobs.Transition(job.JobId, JobStatus.Running);
+        var running = jobs.Transition(job.JobId, JobStatus.Running);
+        if (scenario is not ("failed-latest" or "cancelled-latest") &&
+            StoredTrialJob.LatestDryRunJson(jobs, key, proposalId) is { } dryRunJson)
+            running = jobs.PublishDryRun(running.JobId, dryRunJson, running.Version);
         var completion = JsonSerializer.Serialize(new { baselineToken = baseline, assessmentIds = Array.Empty<string>(),
             allWords = false, droppedGrammar = new DroppedGrammar([], 0) }, MotifJson.CreateOptions());
-        jobs.Transition(job.JobId, scenario switch
+        jobs.Transition(running.JobId, scenario switch
         {
             "failed-latest" => JobStatus.Failed,
             "cancelled-latest" => JobStatus.Cancelled,

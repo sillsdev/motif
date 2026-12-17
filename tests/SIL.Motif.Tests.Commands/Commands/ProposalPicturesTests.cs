@@ -312,7 +312,7 @@ public sealed class ProposalPicturesTests(PristineProjectFixture pristine)
         Assert.Equal("proposal.closed", ProposalPictures.Remove(new RemovePictureRequest(path, Version, id, picture)).Refusal?.Code);
         Assert.Single(ProposalPictures.Show(new ShowPicturesRequest(path, Version, id)).Value!.Pictures);
 
-        Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "thaw", id)).Succeeded);
+        Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "thaw", id), TestActors.Person).Succeeded);
         Assert.True(ProposalPictures.Add(new AddPictureRequest(path, Version, id, Real(8, 8))).Succeeded);
         Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id)).Succeeded);
 

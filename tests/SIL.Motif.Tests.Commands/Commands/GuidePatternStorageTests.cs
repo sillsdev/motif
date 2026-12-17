@@ -119,7 +119,10 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     private static JsonObject OnlyPattern(string path) => PatternsOf(path).Single()!.AsObject();
 
     private static CommandOutcome<GuidePatternAddResponse> Add(Seeded project, string section = "GDR-2", params string[] forms) =>
-        GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, section, forms.Length > 0 ? forms : [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]]));
+        AddAs(project, TestActors.Person, section, forms);
+
+    private static CommandOutcome<GuidePatternAddResponse> AddAs(Seeded project, Actor actor, string section = "GDR-2", params string[] forms) =>
+        GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, section, forms.Length > 0 ? forms : [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]]), actor);
 
     private static IDisposable Agent(string name = "agent-a") => TestActors.Enter(CallerIdentity.McpPrefix + name);
 
@@ -129,7 +132,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     public void AStagedPatternIsAppliedAndReadBackWithItsFormsNarrowingAndTaggedStamps()
     {
         var project = Project();
-        var staged = GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2", [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]], Pos: project.Pos));
+        var staged = GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2", [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]], Pos: project.Pos), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(2, staged.Value!.Forms.Count);
         Assert.Matches("^c1:[0-9a-f]{16}$", staged.Value.Stamp);
@@ -183,10 +186,10 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         // A morph in every form is shared material, not what differs.
         Assert.Equal(RefusalCodes.GuidePatternInvalid, Refused(project.Msas[0] + "+" + project.Msas[1], project.Msas[0] + "+" + project.Msas[2]));
         Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2",
-            [project.Msas[0], project.Msas[1]], Pos: project.Wrong)).Refusal!.Code);
+            [project.Msas[0], project.Msas[1]], Pos: project.Wrong), TestActors.Person).Refusal!.Code);
         Assert.False(Add(project, "GDR-404").Succeeded);
-        using (Agent()) Assert.False(Add(project, "GDR-404").Succeeded);
-        using (Agent()) Assert.True(Add(project).Succeeded);
+        Assert.False(AddAs(project, TestActors.McpAs("agent-a"), "GDR-404").Succeeded);
+        Assert.True(AddAs(project, TestActors.McpAs("agent-a")).Succeeded);
         Applied(project.Path);
         Assert.Equal("agent", OnlyPattern(project.Path)["class"]!.GetValue<string>());
     }
@@ -200,7 +203,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         var before = OnlyPattern(project.Path);
         var id = before["id"]!.GetValue<string>();
 
-        var retired = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id));
+        var retired = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id), TestActors.Person);
         Assert.True(retired.Succeeded, retired.Refusal?.Message);
         Applied(project.Path);
         var after = OnlyPattern(project.Path);
@@ -211,27 +214,26 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Equal(before["forms"]!.ToJsonString(), after["forms"]!.ToJsonString());
         Assert.Equal(before["stamp"]!.GetValue<string>(), after["stamp"]!.GetValue<string>());
 
-        Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GuidePatternNotFound, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, "nonsense")).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GuidePatternNotFound, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, before["forms"]![0]!["id"]!.GetValue<string>())).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuidePatternNotFound, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, "nonsense"), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuidePatternNotFound, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, before["forms"]![0]!["id"]!.GetValue<string>()), TestActors.Person).Refusal!.Code);
     }
 
     [Fact]
     public void AnAgentsPatternCountsOnceAppliedAndAPersonApprovesItToThePersonTierWithoutChangingWhatItCounts()
     {
         var project = Project();
-        using (Agent("lane-a")) Assert.True(Add(project).Succeeded);
+        Assert.True(AddAs(project, TestActors.McpAs("lane-a")).Succeeded);
         Applied(project.Path);
         var before = OnlyPattern(project.Path);
         var id = before["id"]!.GetValue<string>();
         Assert.Equal("agent", before["tier"]!.GetValue<string>());
         Assert.Equal("ok", before["state"]!.GetValue<string>());
 
-        using (Agent("lane-a"))
-            Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GuidePatternNotFound, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, "nonsense")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id), TestActors.McpAs("lane-a")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuidePatternNotFound, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, "nonsense"), TestActors.Person).Refusal!.Code);
 
-        var approved = GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id));
+        var approved = GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id), TestActors.Person);
         Assert.True(approved.Succeeded, approved.Refusal?.Message);
         Applied(project.Path);
         var after = OnlyPattern(project.Path);
@@ -242,16 +244,13 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Equal(before["forms"]!.ToJsonString(), after["forms"]!.ToJsonString());
         Assert.Equal(before["stamp"]!.GetValue<string>(), after["stamp"]!.GetValue<string>());
 
-        Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Refusal!.Code);
-        using (Agent("lane-a"))
-        {
-            var refused = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id));
-            Assert.Equal(RefusalCodes.GuidePatternApprovedPersonOnly, refused.Refusal?.Code);
-        }
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id), TestActors.Person).Refusal!.Code);
+        var refused = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id), TestActors.McpAs("lane-a"));
+        Assert.Equal(RefusalCodes.GuidePatternApprovedPersonOnly, refused.Refusal?.Code);
         Assert.Contains("Nothing to apply", ApplyOutcome(project.Path, out var appliedAnything), StringComparison.Ordinal);
         Assert.False(appliedAnything);
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
-        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Succeeded);
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id), TestActors.Person).Succeeded);
         Applied(project.Path);
         Assert.Equal("retired", OnlyPattern(project.Path)["state"]!.GetValue<string>());
     }
@@ -260,7 +259,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     public void AnAgentCannotApplyARetirementItStagedBeforeAPersonApprovedThePattern()
     {
         var project = Project();
-        using (Agent("lane-a")) Assert.True(Add(project).Succeeded);
+        Assert.True(AddAs(project, TestActors.McpAs("lane-a")).Succeeded);
         Applied(project.Path);
         var id = OnlyPattern(project.Path)["id"]!.GetValue<string>();
         var draftId = "";
@@ -269,10 +268,10 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
             var created = ProposalCommands.New(new NewDraftRequest(project.Path, MotifProductVersion.CurrentText, "retire-draft", "Retire"));
             Assert.True(created.Succeeded, created.Refusal?.Message);
             draftId = created.Value!.ProposalId;
-            var staged = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id, "retire-draft"));
+            var staged = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id, "retire-draft"), TestActors.McpAs("lane-a"));
             Assert.True(staged.Succeeded, staged.Refusal?.Code + ": " + staged.Refusal?.Message);
         }
-        Assert.True(GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Succeeded);
+        Assert.True(GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id), TestActors.Person).Succeeded);
         Applied(project.Path);
         Assert.Equal("approved", OnlyPattern(project.Path)["tier"]!.GetValue<string>());
 
@@ -292,9 +291,9 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.True(Add(project).Succeeded);
         Applied(project.Path);
         var id = OnlyPattern(project.Path)["id"]!.GetValue<string>();
-        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Succeeded);
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id), TestActors.Person).Succeeded);
         Applied(project.Path);
-        Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuidePatternInvalid, GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id), TestActors.Person).Refusal!.Code);
     }
 
     [Fact]
@@ -318,28 +317,19 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     public void AnAgentRetiresOnlyItsOwnPatternsAndAPersonRetiresAny()
     {
         var project = Project();
-        using (Agent("lane-a")) Assert.True(Add(project).Succeeded);
+        Assert.True(AddAs(project, TestActors.McpAs("lane-a")).Succeeded);
         Assert.True(Add(project, "GDR-2", project.Msas[3], project.Msas[4]).Succeeded);
         Applied(project.Path);
         var patterns = PatternsOf(project.Path);
         var agents = patterns.Single(p => p!["class"]!.GetValue<string>() == "agent")!["id"]!.GetValue<string>();
         var persons = patterns.Single(p => p!["class"]!.GetValue<string>() == "person")!["id"]!.GetValue<string>();
 
-        using (Agent("lane-a"))
-        {
-            Assert.Equal(RefusalCodes.GuidePatternNotYours, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, persons)).Refusal!.Code);
-        }
-        using (Agent("lane-b"))
-        {
-            Assert.Equal(RefusalCodes.GuidePatternNotYours, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, agents)).Refusal!.Code);
-        }
-        using (Agent("lane-a"))
-        {
-            Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, agents)).Succeeded);
-        }
+        Assert.Equal(RefusalCodes.GuidePatternNotYours, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, persons), TestActors.McpAs("lane-a")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuidePatternNotYours, GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, agents), TestActors.McpAs("lane-b")).Refusal!.Code);
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, agents), TestActors.McpAs("lane-a")).Succeeded);
         Applied(project.Path);
         Assert.Equal("retired", PatternsOf(project.Path).Single(p => p!["id"]!.GetValue<string>() == agents)!["state"]!.GetValue<string>());
-        using (Person()) Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, persons)).Succeeded);
+        using (Person()) Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, persons), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -350,8 +340,8 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.True(Add(project, "GDR-2", project.Msas[3], project.Msas[4]).Succeeded);
         Applied(project.Path);
         var ids = PatternsOf(project.Path).Select(p => p!["id"]!.GetValue<string>()).ToArray();
-        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, ids[0])).Succeeded);
-        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, ids[1])).Succeeded);
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, ids[0]), TestActors.Person).Succeeded);
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, ids[1]), TestActors.Person).Succeeded);
         Applied(project.Path);
 
         var after = PatternsOf(project.Path);
@@ -494,7 +484,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         EditGuide(other.Path, cache => SetClaim(cache, "A new claim."));
         Recapture(other.Path);
         var id = OnlyPattern(other.Path)["id"]!.GetValue<string>();
-        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(other.Path, id)).Succeeded);
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(other.Path, id), TestActors.Person).Succeeded);
         Applied(other.Path);
         Assert.Equal("retired", OnlyPattern(other.Path)["state"]!.GetValue<string>());
     }
@@ -539,7 +529,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     public void ADeletedAnalysisReadsDanglingAWrongClassNarrowingToo()
     {
         var project = Project();
-        Assert.True(GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2", [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]], Pos: project.Pos)).Succeeded);
+        Assert.True(GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2", [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]], Pos: project.Pos), TestActors.Person).Succeeded);
         Applied(project.Path);
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
 
@@ -719,11 +709,11 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.True(put.Succeeded, put.Refusal?.Message);
         switch (operation)
         {
-            case "retire": Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Succeeded); break;
-            case "approve": Assert.True(GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Succeeded); break;
+            case "retire": Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id), TestActors.Person).Succeeded); break;
+            case "approve": Assert.True(GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id), TestActors.Person).Succeeded); break;
             default:
                 StageClaimEdit(project.Path);
-                Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "wording only")).Succeeded);
+                Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "wording only"), TestActors.Person).Succeeded);
                 break;
         }
 
@@ -769,7 +759,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Applied(project.Path);
         StageClaimEdit(project.Path);
 
-        var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "  Wording only; the split still holds  "));
+        var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "  Wording only; the split still holds  "), TestActors.Person);
 
         Assert.True(reaffirmed.Succeeded, reaffirmed.Refusal?.Code + ": " + reaffirmed.Refusal?.Message);
         Assert.Equal(1, reaffirmed.Value!.Total);
@@ -781,7 +771,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Equal("ok", pattern["state"]!.GetValue<string>());
         var line = Assert.Single(pattern["reaffirmed"]!.AsArray())!.GetValue<string>();
         Assert.EndsWith("Wording only; the split still holds", line, StringComparison.Ordinal);
-        Assert.Contains(" " + CallerIdentity.Creator + " | Wording", line, StringComparison.Ordinal);
+        Assert.Contains(" " + TestActors.Person.Identity + " | Wording", line, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -794,7 +784,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
 
         foreach (var reason in new[] { "", "   ", "two\nlines", new string('x', GuidePatternBlock.MaxReasonLength + 1) })
         {
-            var refused = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, reason));
+            var refused = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, reason), TestActors.Person);
             Assert.False(refused.Succeeded);
             Assert.Equal("guide-pattern.reason-required", refused.Refusal!.Code);
         }
@@ -829,9 +819,9 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Recapture(project.Path);
 
         // This Draft makes nothing stale, so the unscoped command has nothing to do; the section scope clears it.
-        var none = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "reread"));
+        var none = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "reread"), TestActors.Person);
         Assert.Equal("guide-pattern.nothing-stale", none.Refusal!.Code);
-        var cleared = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "Reread after Send/Receive; still correct", "GDR-2"));
+        var cleared = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "Reread after Send/Receive; still correct", "GDR-2"), TestActors.Person);
         Assert.True(cleared.Succeeded, cleared.Refusal?.Code + ": " + cleared.Refusal?.Message);
         Assert.Null(ApplyRefusal(project.Path));
         Recapture(project.Path);
@@ -846,11 +836,8 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Applied(project.Path);
         StageClaimEdit(project.Path);
 
-        using (TestActors.Enter(CallerIdentity.CliPrefix + "lane worker"))
-        {
-            var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "still holds | really"));
-            Assert.True(reaffirmed.Succeeded, reaffirmed.Refusal?.Code + ": " + reaffirmed.Refusal?.Message);
-        }
+        var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "still holds | really"), TestActors.PersonAs("lane worker"));
+        Assert.True(reaffirmed.Succeeded, reaffirmed.Refusal?.Code + ": " + reaffirmed.Refusal?.Message);
         Assert.Null(ApplyRefusal(project.Path));
         Recapture(project.Path);
         var line = Assert.Single(OnlyPattern(project.Path)["reaffirmed"]!.AsArray())!.GetValue<string>();
@@ -865,7 +852,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.True(Add(project).Succeeded);
         Applied(project.Path);
         StageClaimEdit(project.Path);
-        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "wording only")).Succeeded);
+        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "wording only"), TestActors.Person).Succeeded);
         var again = GdrEditCommands.Edit(new GdrEditRequest(project.Path, "GDR-2", "## How it works\n\nA second, different claim."));
         Assert.True(again.Succeeded, again.Refusal?.Message);
 
@@ -891,7 +878,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.Equal("apply.stale-links", refused!.Value.Code);
         Assert.DoesNotContain("[--section", refused.Value.Message, StringComparison.Ordinal);
 
-        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "gloss only")).Succeeded);
+        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "gloss only"), TestActors.Person).Succeeded);
         Assert.Null(ApplyRefusal(project.Path));
         Recapture(project.Path);
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
@@ -911,7 +898,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         var refused = ApplyRefusal(project.Path);
         Assert.Equal("apply.dangling-links", refused!.Value.Code);
         Assert.Contains("guide pattern retire", refused.Value.Message, StringComparison.Ordinal);
-        Assert.Equal("guide-pattern.nothing-stale", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x")).Refusal!.Code);
+        Assert.Equal("guide-pattern.nothing-stale", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x"), TestActors.Person).Refusal!.Code);
 
         var unrelated = Project();
         Assert.True(Add(unrelated).Succeeded);
@@ -930,34 +917,28 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Applied(project.Path);
         StageClaimEdit(project.Path);
 
-        Assert.Equal("guide.not-found", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x", "GDR-404")).Refusal!.Code);
-        Assert.Equal("guide-pattern.nothing-stale", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x", "GDR-1")).Refusal!.Code);
-        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x", "GDR-2")).Succeeded);
+        Assert.Equal("guide.not-found", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x", "GDR-404"), TestActors.Person).Refusal!.Code);
+        Assert.Equal("guide-pattern.nothing-stale", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x", "GDR-1"), TestActors.Person).Refusal!.Code);
+        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x", "GDR-2"), TestActors.Person).Succeeded);
     }
 
     [Fact]
     public void AnAgentReaffirmsOnlyItsOwnPatternsAndNeverAPersons()
     {
         var project = Project();
-        using (Agent("lane-a")) Assert.True(Add(project).Succeeded);
+        Assert.True(AddAs(project, TestActors.McpAs("lane-a")).Succeeded);
         Applied(project.Path);
         StageClaimEdit(project.Path);
 
-        using (Agent("lane-a"))
-        {
-            var own = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "holds"));
-            Assert.True(own.Succeeded, own.Refusal?.Code + ": " + own.Refusal?.Message);
-        }
+        var own = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "holds"), TestActors.McpAs("lane-a"));
+        Assert.True(own.Succeeded, own.Refusal?.Code + ": " + own.Refusal?.Message);
 
         var persons = Project();
         Assert.True(Add(persons).Succeeded);
         Applied(persons.Path);
         StageClaimEdit(persons.Path);
-        using (Agent("lane-a"))
-        {
-            Assert.Equal(RefusalCodes.GuidePatternNotYours, GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(persons.Path, "holds")).Refusal!.Code);
-        }
-        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(persons.Path, "a person may")).Succeeded);
+        Assert.Equal(RefusalCodes.GuidePatternNotYours, GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(persons.Path, "holds"), TestActors.McpAs("lane-a")).Refusal!.Code);
+        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(persons.Path, "a person may"), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -1116,7 +1097,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     public void AnAppliedPatternCoversAWordThroughTheRealGuideAndItsNarrowingCarriers()
     {
         var project = Project();
-        Assert.True(GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2", [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]], Pos: project.Pos)).Succeeded);
+        Assert.True(GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2", [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]], Pos: project.Pos), TestActors.Person).Succeeded);
         Applied(project.Path);
         using var cache = new FwDataProjectLoader().LoadCache(project.Path);
         SIL.Motif.Contract.Query.Readings.WordReading Reading(params string[] msas) => new([.. msas.Select((msa, at) =>
