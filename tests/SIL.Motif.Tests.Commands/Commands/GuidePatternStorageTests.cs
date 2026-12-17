@@ -31,13 +31,14 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
 {
-    private sealed record Seeded(string Path, string[] Msas, string Pos, string Wrong);
+    private sealed record Seeded(string Path, string[] Msas, string Pos, string Wrong, Guid Wordform = default);
 
     // The Guide of SeededGdrs plus six stem entries, each with one analysis, and a category.
     private Seeded Project()
     {
         var msas = new List<string>();
         string pos = "", wrong = "";
+        var wordform = Guid.Empty;
         using var cache = pristine.NewScratch();
         SeededGdrs.Seed(cache);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -57,12 +58,15 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
             category.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Noun", cache.DefaultAnalWs));
             pos = CanonicalId.FromGuid(category.Guid).Value;
             wrong = CanonicalId.FromGuid(cache.LangProject.Guid).Value;
+            wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString(ParityWord, cache.DefaultVernWs)).Guid;
         });
         var path = cache.ProjectId.Path;
         new FwDataProjectLoader().Save(cache);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
-        return new Seeded(path, [.. msas], pos, wrong);
+        return new Seeded(path, [.. msas], pos, wrong, wordform);
     }
+
+    private const string ParityWord = "parity-pattern";
 
     private static string RootFor(string projectPath)
     {
@@ -695,6 +699,49 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     {
         var edit = GdrEditCommands.Edit(new GdrEditRequest(path, section, ChangedClaim));
         Assert.True(edit.Succeeded, edit.Refusal?.Code + ": " + edit.Refusal?.Message);
+    }
+
+    // Trial then Apply of the pending changes, which must leave the project with the Trial's grammar (#1802).
+    [Theory]
+    [InlineData("retire")]
+    [InlineData("approve")]
+    [InlineData("reaffirm")]
+    public async Task APatternOperationApplyWithTheTrialsGrammar(string operation)
+    {
+        var project = Project();
+        Assert.True(Add(project).Succeeded);
+        Applied(project.Path);
+        var id = OnlyPattern(project.Path)["id"]!.GetValue<string>();
+        var version = MotifProductVersion.CurrentText;
+        var put = PendingChanges.Put(new PutPendingChangeRequest(project.Path, version,
+            PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!.Revision,
+            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(project.Wordform).Value, ParityWord, OriginPage: "Texts")));
+        Assert.True(put.Succeeded, put.Refusal?.Message);
+        switch (operation)
+        {
+            case "retire": Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id)).Succeeded); break;
+            case "approve": Assert.True(GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id)).Succeeded); break;
+            default:
+                StageClaimEdit(project.Path);
+                Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "wording only")).Succeeded);
+                break;
+        }
+
+        var bound = TimeSpan.FromMinutes(5);
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(project.Path)));
+        var pending = PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!;
+        var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(project.Path, pending.DraftId,
+            pending.Revision, [ParityWord]), new Progress<MeasureProgress>(), CancellationToken.None, bound, runner).WaitAsync(bound + TimeSpan.FromSeconds(30));
+        Assert.True(measured.Succeeded, measured.Refusal?.Message);
+        await runner.WhenIdleAsync().WaitAsync(bound);
+        pending = PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!;
+
+        var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(project.Path, pending.DraftId!, pending.Revision), parserPath: FakeParser.ExecutablePath)).WaitAsync(bound);
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
+        var parity = applied.Value!.Receipt!.Parity!;
+        Assert.True(parity.Equal, parity.Reason + " " + string.Join(",", parity.DifferingObjects ?? []));
     }
 
     [Fact]
