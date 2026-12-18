@@ -222,7 +222,7 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
 
         var wait = JobWait.WaitAsync(project, id, null, cancellation.Token,
             callerCancels ? TimeSpan.FromMinutes(1) : TimeSpan.Zero, waitForTerminal: true);
-        var result = await wait.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(15)));
+        var result = await Wait.Bound(wait, "terminal wait to return refusal", TimeSpan.FromSeconds(15));
 
         Assert.Equal(callerCancels ? "job.wait-cancelled" : "job.wait-timeout", result.Refusal?.Code);
         Assert.Equal("cancelled", result.Refusal!.Facts["status"]);
@@ -266,7 +266,7 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
 
         var wait = JobWait.WaitAsync(project, id, null, cancellation.Token,
             callerCancels ? TimeSpan.FromMinutes(1) : TimeSpan.Zero, waitForTerminal: true);
-        var result = await wait.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(15)));
+        var result = await Wait.Bound(wait, "terminal wait to return refusal", TimeSpan.FromSeconds(15));
 
         Assert.Equal(callerCancels ? "job.wait-cancelled" : "job.wait-timeout", result.Refusal?.Code);
         Assert.Equal("incomplete", result.Refusal!.Facts["cleanup"]);

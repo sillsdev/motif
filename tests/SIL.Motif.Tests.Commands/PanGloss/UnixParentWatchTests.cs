@@ -65,7 +65,7 @@ public sealed class UnixParentWatchTests : IDisposable
     {
         using var job = NewJob();
         using var process = job.Start(Shell("echo out; echo err >&2; exit 7"));
-        await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
+        await Wait.Bound(process.WaitForExitAsync(CancellationToken.None), "the child shell process to exit", TimeSpan.FromSeconds(15));
         Assert.Equal(7, process.ExitCode);
         Assert.Null(process.TerminationSignal);
         Assert.Equal("out", (await process.ReadStandardOutputAsync()).Trim());
@@ -78,7 +78,7 @@ public sealed class UnixParentWatchTests : IDisposable
     {
         using var job = NewJob();
         using var process = job.Start(Shell("kill -TERM $$"));
-        await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
+        await Wait.Bound(process.WaitForExitAsync(CancellationToken.None), "the SIGTERM-killed child shell process to exit", TimeSpan.FromSeconds(15));
         Assert.Equal(15, process.TerminationSignal);
     }
 
@@ -91,7 +91,7 @@ public sealed class UnixParentWatchTests : IDisposable
         await process.InteractiveInput!.WriteAsync("hello\n"u8.ToArray());
         await process.InteractiveInput.FlushAsync();
         var buffer = new byte[6];
-        var read = await process.InteractiveOutput!.ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(15));
+        var read = await Wait.Bound(process.InteractiveOutput!.ReadAsync(buffer).AsTask(), "the resident child stdout read", TimeSpan.FromSeconds(15));
         Assert.Equal("hello\n", System.Text.Encoding.UTF8.GetString(buffer, 0, read));
         job.Terminate(process);
     }

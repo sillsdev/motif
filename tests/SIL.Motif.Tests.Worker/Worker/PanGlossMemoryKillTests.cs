@@ -23,7 +23,7 @@ public sealed class PanGlossMemoryKillTests : IDisposable
         var memory = new FakeGroupMemory(13 * GiB);
         using var watchdog = new PanGlossMemoryWatchdog(1, 12 * GiB, memory, killed.Set);
 
-        Assert.True(killed.Wait(TimeSpan.FromSeconds(10)));
+        Wait.Bound(killed, "the watchdog to record the memory kill", TimeSpan.FromSeconds(10));
 
         var kill = Assert.IsType<PanGlossMemoryKill>(watchdog.MemoryKill);
         Assert.Equal(12 * GiB, kill.LimitBytes);
@@ -123,7 +123,7 @@ public sealed class PanGlossMemoryKillTests : IDisposable
         startInfo.ArgumentList.Add("1048576");
         using var process = job.Start(startInfo);
 
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await Wait.Bound(process.WaitForExitAsync(), "the fake parser process without a memory ceiling to exit");
         await process.ReadStandardErrorAsync();
 
         Assert.Null(job.Report.MemoryLimitBytes);
@@ -143,7 +143,7 @@ public sealed class PanGlossMemoryKillTests : IDisposable
         startInfo.ArgumentList.Add("5000");
         using var process = job.Start(startInfo);
 
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await Wait.Bound(process.WaitForExitAsync(), "the memory-limited fake parser process to exit");
         await process.ReadStandardErrorAsync();
 
         var kill = Assert.IsType<PanGlossMemoryKill>(process.MemoryKill);

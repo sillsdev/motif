@@ -45,9 +45,9 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
                     if (progress is { Stage: AssessmentStage.Parsing, Completed: 1, CurrentWord: "b-held" })
                         secondStarted.TrySetResult();
                 }, CancellationToken.None));
-            await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            await Wait.Bound(secondStarted.Task, "the second word to start parsing", TimeSpan.FromSeconds(60));
             stop.Cancel();
-            var outcome = await run.WaitAsync(TimeSpan.FromSeconds(60));
+            var outcome = await Wait.Bound(run, "the budget-stopped assessment to finish", TimeSpan.FromSeconds(60));
             Assert.False(outcome.Succeeded);
             Assert.Equal(RefusalCodes.AssessmentStoppedByBudget, outcome.Refusal!.Code);
             Assert.Equal("1", outcome.Refusal.Facts["wordsDone"]);
@@ -102,16 +102,16 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
 
         try
         {
-            var started = await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            var started = await Wait.Bound(firstStarted.Task, "the first word to start parsing");
             Assert.Equal(4, started.Total);
             Assert.Equal(700, started.PerWordLimitMs);
             File.WriteAllText(release + ".0", string.Empty);
-            var oneDone = await firstCompleted.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            var oneDone = await Wait.Bound(firstCompleted.Task, "the second word to start parsing", TimeSpan.FromSeconds(20));
             Assert.Equal(1, oneDone.Completed);
             Assert.Equal("b-capped", oneDone.CurrentWord);
             File.WriteAllText(release + ".1", string.Empty);
             File.WriteAllText(release + ".2", string.Empty);
-            var threeDone = await stoppedRows.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            var threeDone = await Wait.Bound(stoppedRows.Task, "the stopped words to be reported", TimeSpan.FromSeconds(20));
             Assert.Equal(700, threeDone.PerWordLimitMs);
             Assert.Equal(new[]
             {
@@ -120,14 +120,14 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
             }, threeDone.StoppedWords);
             Assert.Equal(new ParseWordTiming("c-timed-out", 55000), threeDone.SlowestWord);
             File.WriteAllText(release + ".3", string.Empty);
-            var outcome = await run.WaitAsync(TimeSpan.FromSeconds(30));
+            var outcome = await Wait.Bound(run, "the assessment run to finish");
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             Assert.Equal(2, FakeParser.Invocations(parser).Count(command => command == "batch")); // the stopped word reruns alone
         }
         finally
         {
             for (var index = 0; index < 4; index++) File.WriteAllText(release + "." + index, string.Empty);
-            if (!run.IsCompleted) await run.WaitAsync(TimeSpan.FromSeconds(30));
+            if (!run.IsCompleted) await Wait.Bound(run, "the assessment run to finish during cleanup");
         }
     }
 }

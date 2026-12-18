@@ -221,6 +221,6 @@ public sealed class MotifUpdateGateTests
             try { child.Stop(); }
             catch (InvalidOperationException) when (child.HasExited) { }
         }
-        await child.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(15)));
+        await Wait.Bound(child.WaitForExitAsync(), "the killed child test process to exit", TimeSpan.FromSeconds(15));
     }
 }

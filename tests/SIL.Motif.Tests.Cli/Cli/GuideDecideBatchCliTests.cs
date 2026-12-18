@@ -61,7 +61,7 @@ public sealed class GuideDecideBatchCliTests(PristineProjectFixture pristine) : 
         using var child = TestChildren.Start(start, keepInput: true);
         await using (var input = new StreamWriter(child.Input, new UTF8Encoding(false), leaveOpen: false))
             await input.WriteAsync(stdin ?? "");
-        await Wait.Bound(child.Exited, "the guide decide child to exit", Wait.Scaled(TimeSpan.FromMinutes(5)));
+        await Wait.Bound(child.Exited, "the guide decide child to exit", TimeSpan.FromMinutes(5));
         return (child.ExitCode, await child.Output, await child.Error);
     }
 

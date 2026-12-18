@@ -709,14 +709,16 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         var bound = TimeSpan.FromMinutes(5);
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(project.Path)));
         var pending = PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!;
-        var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(project.Path, pending.DraftId,
-            pending.Revision, [ParityWord]), new Progress<MeasureProgress>(), CancellationToken.None, bound, runner).WaitAsync(bound + TimeSpan.FromSeconds(30));
+        var measured = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(project.Path, pending.DraftId,
+            pending.Revision, [ParityWord]), new Progress<MeasureProgress>(), CancellationToken.None, bound, runner),
+            "Trial measurement to finish", bound + TimeSpan.FromSeconds(30));
         Assert.True(measured.Succeeded, measured.Refusal?.Message);
-        await runner.WhenIdleAsync().WaitAsync(bound);
+        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", bound);
         pending = PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!;
 
-        var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(project.Path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(bound);
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(project.Path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            "Apply to finish with parity receipt", bound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
         var parity = applied.Value!.Receipt!.Parity!;

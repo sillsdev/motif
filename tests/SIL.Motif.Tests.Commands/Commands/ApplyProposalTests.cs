@@ -33,9 +33,9 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         CommandOutcome<ApplyPendingResult> applied;
         try
         {
-            applied = await Task.Run(() => PendingChangesWorkflow.Apply(
+            applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
                 new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person),
-                parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+                parserPath: FakeParser.ExecutablePath)), "Apply to finish after simulated disposal", StepBound);
         }
         finally { ProposalCommands.DisposedInApplyForTest.Value = null; }
 
@@ -49,8 +49,9 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     {
         var (path, pending) = await TriedPendingChange("finalize-then-apply");
 
-        var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            "Apply to finish", StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.True(applied.Value!.Applied);
@@ -66,8 +67,9 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, ProductVersion,
             PendingChanges.DraftName, pending.Revision)).Succeeded);
 
-        var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            "Apply to apply the proposal", StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.True(applied.Value!.Applied);
@@ -78,8 +80,9 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     {
         const string word = "reuse-after-apply";
         var (path, pending) = await TriedPendingChange(word);
-        var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            "Apply to finish", StepBound);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         var evidence = applied.Value!.Receipt!.BeforeEvidence;
         Assert.True(evidence?.Bound, evidence?.Reason);
@@ -107,8 +110,9 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     {
         const string word = "reuse-longer-list";
         var (path, pending) = await TriedPendingChange(word);
-        var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            "Apply to finish", StepBound);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.True(applied.Value!.Receipt!.Parity!.Equal);
         Assert.True(applied.Value.Receipt.BeforeEvidence?.Bound);
@@ -131,8 +135,9 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     public async Task AppliedTrialledProposalReportsGrammarParityWithTheTrial()
     {
         var (path, pending) = await TriedPendingChange("parity-equal");
-        var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            "Apply to finish", StepBound);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         var parity = applied.Value!.Receipt!.Parity;
         Assert.NotNull(parity);
@@ -206,9 +211,9 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         var (path, pending) = await TriedPendingChange("bind-failure");
         using (TestPoints.FailBindFor.Set(path))
         {
-            var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-                new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath))
-                .WaitAsync(StepBound);
+            var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+                new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+                "Apply to finish despite injected bind failure", StepBound);
 
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
             var report = applied.Value!.Receipt!.BeforeEvidence;
@@ -227,8 +232,9 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
             pending.DraftId!), TestActors.Person);
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
 
-        var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person), parserPath: FakeParser.ExecutablePath)).WaitAsync(StepBound);
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            "Apply to apply the proposal", StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.Equal(pending.DraftId, applied.Value!.Receipt!.ProposalId);
@@ -319,11 +325,11 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     {
         var (path, pending) = await NewPendingChange(word);
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
-        var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId,
-            pending.Revision, [word]), new Progress<MeasureProgress>(), CancellationToken.None, StepBound, runner)
-            .WaitAsync(StepBound + TimeSpan.FromSeconds(30));
+        var measured = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId,
+            pending.Revision, [word]), new Progress<MeasureProgress>(), CancellationToken.None, StepBound, runner),
+            "Trial measurement to finish", StepBound + TimeSpan.FromSeconds(30));
         Assert.True(measured.Succeeded, measured.Refusal?.Message);
-        await runner.WhenIdleAsync().WaitAsync(StepBound);
+        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", StepBound);
         return (path, PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!);
     }
 

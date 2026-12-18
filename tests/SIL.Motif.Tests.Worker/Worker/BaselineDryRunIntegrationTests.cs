@@ -444,6 +444,8 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
         var runTask = DryRunJobTestHarness.RunAndFinishAsync(context.Jobs, handler, claim, context.Project);
 
         Assert.Equal(JobStatus.WaitingForBaseline, context.Jobs.Get(job.JobId)!.Status);
+        Assert.Equal(1, lane.PendingWorkCount);
+        Assert.False(runTask.IsCompleted);
 
         // Drain deterministically instead of leaving the parked task to a bare using-dispose race.
         lanes.Dispose();

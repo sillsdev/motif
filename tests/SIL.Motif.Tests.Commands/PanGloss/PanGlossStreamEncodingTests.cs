@@ -57,7 +57,7 @@ public sealed class PanGlossStreamEncodingTests
             catch (OperationCanceledException)
             {
                 containment.Terminate(child);
-                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                await Wait.Bound(child.WaitForExitAsync(), "the terminated encoding probe to exit", TimeSpan.FromSeconds(10));
                 throw;
             }
 

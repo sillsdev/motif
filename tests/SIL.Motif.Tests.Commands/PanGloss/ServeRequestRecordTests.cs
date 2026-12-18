@@ -94,7 +94,7 @@ public sealed class ServeRequestRecordTests : IDisposable
             await Wait.UntilAsync(() => SharedLog.ReadLines(Path.Combine(_root, "requests.log")).Contains("hang"),
                 "Timed out waiting for the hanging word to reach the parser");
             lane.Advance(WarmPanGlossPool.HangStop);
-            await hung.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60)));
+            await Wait.Bound(hung, "the hung serve request to time out", TimeSpan.FromSeconds(60));
         }
         PanGlossServeRequestWriter.Flush();
         var stuck = PanGlossInvocationStore.Read("job-8", 0, null)!.Items.First(r => r.Subcommand == "serve-request");

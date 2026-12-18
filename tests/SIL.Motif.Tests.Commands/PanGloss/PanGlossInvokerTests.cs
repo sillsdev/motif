@@ -56,7 +56,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         try
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                confirmation.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(15))));
+                Wait.Bound(confirmation, "TerminateAndConfirmAsync to end on containment timeout", TimeSpan.FromSeconds(15)));
         }
         finally
         {
@@ -895,7 +895,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         await Wait.UntilAsync(() => File.Exists(Path.Combine(parserDirectory, "_fake-pangloss-describe-started")), timeout: TimeSpan.FromSeconds(10));
         await cancellation.CancelAsync();
 
-        Assert.IsType<PanGlossOutcome.Cancelled>(await run.WaitAsync(TimeSpan.FromSeconds(15)));
+        Assert.IsType<PanGlossOutcome.Cancelled>(await Wait.Bound(run, "the cancelled import run to finish", TimeSpan.FromSeconds(15)));
         Assert.Equal(["describe"], FakeParser.Invocations(executable));
     }
 
@@ -982,7 +982,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var pid = int.Parse(File.ReadAllText(pidPath), CultureInfo.InvariantCulture);
         Assert.Equal(0, UnixNative.Kill(pid, 15));
 
-        var outcome = await run.WaitAsync(TimeSpan.FromSeconds(30));
+        var outcome = await Wait.Bound(run, "the SIGTERM-killed batch run to finish");
 
         var failure = Assert.IsType<PanGlossOutcome.Refused>(outcome);
         Assert.Equal(143, failure.ExitCode);
@@ -998,9 +998,9 @@ public sealed class PanGlossInvokerTests : IDisposable
         FakeParser.Behave(_root, new { mode = "fail", exitCode = 1, standardError = new string('x', 1 << 20) });
         using var invoker = Invoker();
 
-        var outcome = await invoker.RunAsync(
-            new PanGlossRequest.Import(grammar, Path.Combine(_root, "grammar.json")), "test:large-standard-error", CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(30));
+        var outcome = await Wait.Bound(invoker.RunAsync(
+            new PanGlossRequest.Import(grammar, Path.Combine(_root, "grammar.json")), "test:large-standard-error", CancellationToken.None),
+            "the large-stderr import run to finish");
 
         Assert.IsType<PanGlossOutcome.Refused>(outcome);
     }

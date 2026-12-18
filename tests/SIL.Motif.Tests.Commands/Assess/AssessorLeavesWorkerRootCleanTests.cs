@@ -64,7 +64,7 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
 
         using var invoker = Invoker(parser);
         var run = new PanGlossAssessor(_paths, invoker).ProduceAsync(Scope(), _candidate, _ => started.TrySetResult(), stop.Token);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await Wait.Bound(started.Task, "the held assessment to reach parser progress");
         await stop.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
 

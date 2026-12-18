@@ -147,14 +147,15 @@ public sealed class PanGlossAssessorTests : IDisposable
 
         try
         {
-            Assert.Equal(new TrialWordProgress(0, 4, "fast"), await started.Task.WaitAsync(TimeSpan.FromSeconds(15)));
+            Assert.Equal(new TrialWordProgress(0, 4, "fast"),
+                await Wait.Bound(started.Task, "the first word to start parsing", TimeSpan.FromSeconds(15)));
             File.WriteAllText(release + ".0", string.Empty);
-            var afterFirst = await firstFinished.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var afterFirst = await Wait.Bound(firstFinished.Task, "the second word to start parsing", TimeSpan.FromSeconds(15));
             Assert.Equal(1, afterFirst.Completed);
             Assert.Equal("capped", afterFirst.CurrentWord);
             File.WriteAllText(release + ".1", string.Empty);
             File.WriteAllText(release + ".2", string.Empty);
-            var afterStopped = await stoppedRows.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var afterStopped = await Wait.Bound(stoppedRows.Task, "the stopped words to be reported", TimeSpan.FromSeconds(15));
             Assert.Equal("held", afterStopped.CurrentWord);
             Assert.Equal(new[]
             {
@@ -163,7 +164,7 @@ public sealed class PanGlossAssessorTests : IDisposable
             }, afterStopped.StoppedWords);
             Assert.Equal(new ParseWordTiming("timed-out", 55000), afterStopped.SlowestWord);
             File.WriteAllText(release + ".3", string.Empty);
-            await run.WaitAsync(TimeSpan.FromSeconds(30));
+            await Wait.Bound(run, "the assessor run to finish");
             // The stopped word is run again alone, so the batch ran twice; it stops again, so it stays stopped.
             Assert.Equal(2, FakeParser.Invocations(parser).Count(command => command == "batch"));
         }
@@ -171,7 +172,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         {
             for (var index = 0; index < words.Length; index++) File.WriteAllText(release + "." + index, string.Empty);
             if (!run.IsCompleted)
-                await run.WaitAsync(TimeSpan.FromSeconds(15));
+                await Wait.Bound(run, "the assessor run to finish during cleanup", TimeSpan.FromSeconds(15));
         }
     }
 

@@ -398,7 +398,7 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
         await Wait.ForAsync(() => File.Exists(started) || pending.IsCompleted, TimeSpan.FromSeconds(20));
         Assert.True(File.Exists(started), "The contained producer did not start.");
         cancellation.Cancel();
-        var cancelled = await pending.WaitAsync(TimeSpan.FromSeconds(20));
+        var cancelled = await Wait.Bound(pending, "the cancelled phonology run to finish", TimeSpan.FromSeconds(20));
         Assert.IsType<PanGlossOutcome.Cancelled>(cancelled);
         Assert.NotNull(cancelled.Containment);
         Assert.IsType<PanGlossOutcome.TimedOut>(await invoker.RunAsync(Request(), "timeout", CancellationToken.None, TimeSpan.FromSeconds(1)));

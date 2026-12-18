@@ -38,7 +38,7 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         Assert.Equal(1, edited.Value!.OperationCount);
         assessment.ReleaseParser();
-        var assessed = await assessment.Completion.WaitAsync(TimeSpan.FromSeconds(30));
+        var assessed = await Wait.Bound(assessment.Completion, "the paused assessment to complete");
         Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
         Assert.Equal(words.Length, assessed.Value!.Words.Count);
 

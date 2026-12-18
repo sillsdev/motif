@@ -75,7 +75,7 @@ public sealed class TrialCompletionStoreBusyTests(PristineProjectFixture pristin
             begin.CommandText = "BEGIN IMMEDIATE";
             begin.ExecuteNonQuery();
             held.SetResult();
-            release.Wait(TimeSpan.FromSeconds(60));
+            Wait.Bound(release, "the SQLite write-lock holder to be released", TimeSpan.FromSeconds(60));
         });
         await held.Task;
         try

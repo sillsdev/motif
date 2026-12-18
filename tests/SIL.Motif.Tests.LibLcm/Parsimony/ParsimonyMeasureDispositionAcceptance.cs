@@ -216,7 +216,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
         await using (var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(workerRoot, parser)))
         {
             runner.Start(projectPath);
-            await runner.WhenIdleAsync().WaitAsync(TimeSpan.FromMinutes(5));
+            await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to finish parsimony measure", TimeSpan.FromMinutes(5));
         }
 
         var result = ParsimonyCommands.Wait(new WaitForParsimonyReportRequest(projectPath,

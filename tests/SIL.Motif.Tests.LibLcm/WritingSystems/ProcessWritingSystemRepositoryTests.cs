@@ -170,7 +170,7 @@ public sealed class ProcessWritingSystemRepositoryTests
             repository.Replace(tag, replacement);
 
             File.WriteAllText(Path.Combine(folder, sentinelName), "");
-            await sentinelSeen.Task.WaitAsync(ChildHangGuard);
+            await Wait.Bound(sentinelSeen.Task, "the FileSystemWatcher sentinel to be observed", ChildHangGuard);
 
             Assert.DoesNotContain(created, name => name.EndsWith(".localrepoupdate", StringComparison.Ordinal));
             // Only Linux's watcher is relied on to report a rename over the file as a non-delete.

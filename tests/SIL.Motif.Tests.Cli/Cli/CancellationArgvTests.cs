@@ -40,7 +40,7 @@ public sealed class CancellationArgvTests : IDisposable
 
         var parserId = await WaitForParser(launched, heartbeat, processIdPath);
         Assert.True(launched.Interrupt(), "Could not send SIGINT to the CLI process.");
-        await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
+        await Wait.Bound(launched.WaitForExitAsync(), "the SIGINT-interrupted CLI to exit", TimeSpan.FromMinutes(30));
         var error = launched.ReadStderr();
         Assert.True(launched.ExitCode == 2, $"Expected cancelled exit code 2.{Environment.NewLine}{error}");
         Assert.Equal("assessment.cancelled", ProjectionJson.Deserialize<FailureEnvelope>(error)!.Code);
@@ -62,7 +62,7 @@ public sealed class CancellationArgvTests : IDisposable
 
         var parserId = await WaitForParser(launched, heartbeat, processIdPath);
         Assert.True(launched.Terminate(), "Could not send SIGTERM to the CLI process.");
-        await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
+        await Wait.Bound(launched.WaitForExitAsync(), "the SIGTERM-terminated CLI to exit", TimeSpan.FromMinutes(30));
         var error = launched.ReadStderr();
         Assert.True(launched.ExitCode == 2, $"Expected cancelled exit code 2.{Environment.NewLine}{error}");
         Assert.Equal("assessment.cancelled", ProjectionJson.Deserialize<FailureEnvelope>(error)!.Code);
@@ -91,7 +91,7 @@ public sealed class CancellationArgvTests : IDisposable
         if (!File.Exists(heartbeat) || !File.Exists(processIdPath))
         {
             if (!launched.HasExited) launched.Stop();
-            await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1)));
+            await Wait.Bound(launched.WaitForExitAsync(), "the stopped CLI to exit after parser startup failed", TimeSpan.FromMinutes(1));
             Assert.Fail($"The fake parser did not start.{Environment.NewLine}" +
                 launched.ReadStderr() + launched.ReadStdout());
         }
@@ -121,7 +121,7 @@ public sealed class CancellationArgvTests : IDisposable
         try
         {
             using var parser = Process.GetProcessById(processId);
-            await parser.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
+            await Wait.Bound(parser.WaitForExitAsync(), "the fake parser process to exit", TimeSpan.FromMinutes(30));
             Assert.True(parser.HasExited);
         }
         catch (ArgumentException) { }

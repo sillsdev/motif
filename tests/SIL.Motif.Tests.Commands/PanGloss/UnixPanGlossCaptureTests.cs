@@ -50,7 +50,7 @@ public sealed class UnixPanGlossCaptureTests
                 try
                 {
                     containment.Terminate(process);
-                    await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
+                    await Wait.Bound(process.WaitForExitAsync(CancellationToken.None), "the terminated unix PanGloss job to exit", TimeSpan.FromSeconds(15));
                     standardOutput = await process.ReadStandardOutputAsync();
                     standardError = await process.ReadStandardErrorAsync();
                 }

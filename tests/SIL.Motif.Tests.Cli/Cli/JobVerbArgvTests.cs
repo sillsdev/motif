@@ -190,7 +190,7 @@ public sealed class JobVerbArgvTests : IDisposable
             await deadline.CancelAsync();
             await worker;
         }
-        var refusal = Envelope((await waiter!.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(30)))).Error);
+        var refusal = Envelope((await Wait.Bound(waiter!, "the jobs wait CLI to exit after parser cancellation")).Error);
         Assert.Equal("job.wait-timeout", refusal.Code);
         Assert.Equal(id, refusal.Detail!["jobId"]);
         Assert.Equal("cancelled", refusal.Detail["status"]);
