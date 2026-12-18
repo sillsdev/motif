@@ -117,9 +117,6 @@ internal static class TestHygiene
     private const string SleepFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Store/|src/SIL.Motif.Host/LcmUtils/|src/SIL.Motif.Worker.Runtime/Jobs/|src/SIL.Motif.Worker.Runtime/Scheduling/";
 
-    private const string TempPathScope =
-        "src/|tests/SIL.Motif.Tests.Commands/|tests/SIL.Motif.Tests.Contract/|tests/SIL.Motif.Tests.Scripture/|tests/SIL.Motif.Tests.RecordStore/|tests/SIL.Motif.Tests.Mcp/|tests/SIL.Motif.Tests.Support/|tests/SIL.Motif.Tests.LibLcm/|tests/SIL.Motif.Tests.Worker/|tests/SIL.Motif.Tests.Cli/|tests/SIL.Motif.Tests.ListCrdt/|tests/SIL.Motif.Tests.ListCrdt.Loro/|tests/Shared/|tests/FaultHost/|tests/InvocationWriter/|tests/LockHolder/";
-
     private const string SetEverywhereToken = ".SetEverywhere(";
 
     private static bool MayInstallDefaults(string path) =>
@@ -173,7 +170,7 @@ internal static class TestHygiene
         ("MotifSettings.Push(",
             "Push is the tests' scoped setter (internal to Contract, visible to the test projects); product code reads settings and an in-process caller layers an environment with AmbientEnvironment.Push", "src/"),
         ("Path.GetTempPath",
-            "a temp path is built by MachineScope (TempRoot, Scratch, UniqueScratch), so one module owns where Motif writes temporary files", TempPathScope),
+            "a temp path is built by MachineScope (TempRoot, Scratch, UniqueScratch), so one module owns where Motif writes temporary files", "src/|tests/"),
         ("UseTempRoot(",
             "UseTempRoot is the tests' scoped temp root (internal to Host, visible to the test projects); product code reads MachineScope.TempRoot", "src/|!src/SIL.Motif.Host/MachineScope.cs"),
         ("~\\bPath\\.GetFullPath\\((?:[^(),]|\\([^()]*\\))*\\)",
@@ -340,7 +337,7 @@ internal static class TestHygiene
         new("tests/SIL.Motif.Tests.Support/TestFixtures/ProcessWritingSystemRepository.cs", "Environment.SetEnvironmentVariable(MotifSettings.UserDataHome",
             "Install is called once from the ProcessWritingSystemRepositoryInitializer module initializer at test-host start, so child processes inherit it and no test writes it"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/TestTempDirectory.cs", "Environment.SetEnvironmentVariable(variable, RunRoot)",
-            "the per-run temp root is installed once from a module initializer; TMPDIR is not a Motif setting (slice 3 of #1622 moves it)"),
+            "installs MOTIF_TEMP_ROOT once at module load so child processes inherit RunRoot (and OS temp vars only during a coverage-map build)"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/TestProcessEnvironment.cs", "Environment.SetEnvironmentVariable(name, value)",
             "the one scoped writer of a non-Motif variable, for a test of what a child process or the process environment carries; it throws for a Motif setting"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/TestProcessEnvironment.cs", "Environment.SetEnvironmentVariable(name, previous)",
@@ -385,10 +382,10 @@ internal static class TestHygiene
             "the module's own temp root, which every other temp path is built from"),
         new("src/SIL.Motif.Generator/Program.cs", "Path.GetTempPath()",
             "the generator is a build-time tool below Host, so it cannot reach MachineScope"),
-        new("tests/SIL.Motif.Tests.Contract/TestInfrastructure/TestTempDirectoryTests.cs", "Path.TrimEndingDirectorySeparator(Path.GetTempPath())",
-            "verifies TestTempDirectory redirected the process's own Path.GetTempPath() to RunRoot"),
+        new("tests/SIL.Motif.Tests.Contract/TestInfrastructure/TestTempDirectoryTests.cs", "Path.GetFullPath(Path.GetTempPath())",
+            "verifies TestTempDirectory leaves the process's Path.GetTempPath() at OriginalTempPath unless a coverage-map build is active"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/TestTempDirectory.cs", "OriginalTempPath = Path.GetFullPath(Path.GetTempPath());",
-            "captures the real OS temp path before TestTempDirectory redirects TMPDIR/MOTIF_TEMP_ROOT to RunRoot, so dead-root sweep and outside-leak checks inspect the system temp folder"),
+            "captures the real OS temp path at startup so RunRoot, dead-root sweep and outside-leak checks inspect the system temp folder"),
         new("tests/SIL.Motif.Tests.Worker/Worker/MachineScopeTempRootTests.cs", "Assert.Equal(Path.GetTempPath(), MachineScope.TempRoot);",
             "verifies MachineScope.TempRoot falls back to the OS temp path when MOTIF_TEMP_ROOT is unset or blank"),
         new("src/SIL.Motif.Host/PanGloss/WorkerMutexOwner.cs", "new Mutex(false, name)",

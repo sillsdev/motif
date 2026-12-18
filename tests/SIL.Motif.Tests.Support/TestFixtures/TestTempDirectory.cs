@@ -5,16 +5,17 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.TestFixtures;
 
 /// <summary>
-/// A directory a test owns, created under the one per-run root this test process gives the temporary directory,
+/// A directory a test owns, created under the one per-run root this test process gives Motif's temporary directory,
 /// and deleted when the test disposes it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The first use in a process points <c>TMPDIR</c>, <c>TMP</c> and <c>TEMP</c> at <see cref="RunRoot"/>, so every
-/// <c>Path.GetTempPath()</c> in the test process, and in the CLI and runner processes it starts with their
-/// environment, lands under that root. A process exit hook deletes the root, so a run that forgets a directory
-/// still leaves nothing behind. A run that is killed skips that hook, so the next process to start sweeps the roots
-/// of dead owners that have also sat untouched for a day (see <see cref="ShouldDeleteRoot"/>).
+/// The first use in a process points <c>MOTIF_TEMP_ROOT</c> at <see cref="RunRoot"/>, so <c>MachineScope.TempRoot</c>
+/// in the test process, and in the CLI and runner processes it starts with their environment, lands under that root
+/// without mutating <c>TMPDIR</c>, <c>TMP</c> or <c>TEMP</c> (except during a coverage-map build, where coverlet's
+/// child tracker reads <c>Path.GetTempPath()</c>). A process exit hook deletes the root, so a run that forgets a
+/// directory still leaves nothing behind. A run that is killed skips that hook, so the next process to start sweeps
+/// the roots of dead owners that have also sat untouched for a day (see <see cref="ShouldDeleteRoot"/>).
 /// </para>
 /// <para>
 /// A directory made through <see cref="Create"/> carries a name prefix that <see cref="GuardedPrefixes"/> lists;
@@ -46,8 +47,11 @@ public sealed class TestTempDirectory : IDisposable
             process.StartTime.Ticks.ToString("x"));
         Directory.CreateDirectory(RunRoot);
         SweepDeadRoots(OriginalTempPath, RunRoot, StartTicksOfProcess, DateTime.UtcNow);
-        // TMPDIR/TMP/TEMP stay until every test project stops calling Path.GetTempPath; the final slice drops them.
-        foreach (string variable in new string[] { "TMPDIR", "TMP", "TEMP", MotifSettings.TempRoot })
+        // Redirect OS temp only during a coverage-map build so coverlet child hits land inside RunRoot.
+        string[] variables = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ShardedTestFramework.CoverageMapVariable))
+            ? [MotifSettings.TempRoot]
+            : ["TMPDIR", "TMP", "TEMP", MotifSettings.TempRoot];
+        foreach (string variable in variables)
             Environment.SetEnvironmentVariable(variable, RunRoot);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteTree(RunRoot);
         System.Runtime.Loader.AssemblyLoadContext.Default.Unloading += _ => DeleteTree(RunRoot);
@@ -64,7 +68,7 @@ public sealed class TestTempDirectory : IDisposable
         Environment.GetEnvironmentVariable("MOTIF_TEST_STRICT_TMP") == "1" ||
         Environment.GetEnvironmentVariable("CI") is { Length: > 0 };
 
-    /// <summary>The temporary directory this process had before it was redirected to <see cref="RunRoot"/>.</summary>
+    /// <summary>The operating system's temporary directory captured at startup, under which <see cref="RunRoot"/> lives.</summary>
     public static string OriginalTempPath { get; }
 
     /// <summary>The one folder every temporary path of this test process lives under.</summary>
@@ -73,7 +77,7 @@ public sealed class TestTempDirectory : IDisposable
     /// <summary>The full path of this directory.</summary>
     public string FullName { get; }
 
-    /// <summary>Redirects the process's temporary directory to <see cref="RunRoot"/>; safe to call any number of times.</summary>
+    /// <summary>Points <c>MOTIF_TEMP_ROOT</c> at <see cref="RunRoot"/>; safe to call any number of times.</summary>
     public static void EnsureProcessRoot() => _ = RunRoot;
 
     /// <summary>Creates an empty directory named <paramref name="prefix"/> and a new GUID under <see cref="RunRoot"/>.</summary>
