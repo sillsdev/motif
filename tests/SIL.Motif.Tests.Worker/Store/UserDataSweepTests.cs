@@ -1128,18 +1128,145 @@ public sealed class UserDataSweepTests : IDisposable
         EntryOwners.Record(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, storeA);
         var marker = SIL.Motif.Host.MotifDataPaths.EntryOwner(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key);
 
-        // Keep FileShare.ReadWrite | FileShare.Delete open while EntryOwners.Record replaces the marker.
+        // Keep FileShare.ReadWrite | FileShare.Delete open; Windows displaces the marker aside before replacing.
         using (new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
             EntryOwners.Record(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, storeB);
+            Assert.True(EntryOwners.TryReadOwners(
+                Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, out var openOwners, out var openError));
+            Assert.Null(openError);
+            Assert.Equal([MachineScope.FullPath(storeA), MachineScope.FullPath(storeB)], openOwners);
+            var sweepDuringOpen = Sweep();
+            Assert.Empty(sweepDuringOpen.Failures);
         }
 
+        Assert.Equal([marker], Directory.GetFiles(Path.GetDirectoryName(marker)!));
         Assert.True(EntryOwners.TryReadOwners(
             Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, out var owners, out var error));
         Assert.Null(error);
         Assert.Equal([Path.GetFullPath(storeA), Path.GetFullPath(storeB)], owners);
         var readLines = EntryOwners.ReadOwnerLines(marker);
         Assert.Equal([Path.GetFullPath(storeA), Path.GetFullPath(storeB)], readLines);
+    }
+
+    [Fact]
+    public void EntryOwnersReplaceMarkerDisplacesOpenReaderAndRestoresOnMoveFailure()
+    {
+        var familyRoot = Path.Combine(Data, SIL.Motif.Host.MotifDataPaths.EntryOwnersFolder,
+            SIL.Motif.Host.MotifDataPaths.BaselinesFolder);
+        Directory.CreateDirectory(familyRoot);
+        var marker = Path.Combine(familyRoot, new string('8', 64));
+        File.WriteAllLines(marker, ["owner-a"]);
+
+        // (a) Simulate Windows overwrite denial while a FileShare.Delete reader holds the marker open.
+        var temporaryA = marker + ".tmp-displace";
+        File.WriteAllLines(temporaryA, ["owner-a", "owner-b"]);
+        using (new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            EntryOwners.ReplaceMarker(temporaryA, marker, (source, destination, overwrite) =>
+            {
+                if (overwrite) throw new UnauthorizedAccessException("simulated Windows sharing denial");
+                File.Move(source, destination, overwrite: false);
+            }, allowDisplace: true);
+            Assert.Equal(["owner-a", "owner-b"], EntryOwners.ReadOwnerLines(marker));
+        }
+        Assert.Equal([marker], Directory.GetFiles(familyRoot));
+
+        // (b) When moving the replacement in fails after displacement, the prior marker is restored.
+        var temporaryB = marker + ".tmp-restore";
+        File.WriteAllLines(temporaryB, ["owner-c"]);
+        Assert.Throws<IOException>(() => EntryOwners.ReplaceMarker(temporaryB, marker, (source, destination, overwrite) =>
+        {
+            if (overwrite) throw new UnauthorizedAccessException("simulated Windows sharing denial");
+            if (source == temporaryB) throw new IOException("simulated move failure");
+            File.Move(source, destination, overwrite: false);
+        }, allowDisplace: true));
+        Assert.Equal(["owner-a", "owner-b"], EntryOwners.ReadOwnerLines(marker));
+        Assert.Equal([marker, temporaryB], Directory.GetFiles(familyRoot).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void EntryOwnersRecordPreservesDisplacedBackupOnDoubleFailureAndRecoversOwners()
+    {
+        var key = new string('9', 64);
+        var storeA = MachineScope.FullPath(Path.Combine(_root, "recover-a.motif.db"));
+        var storeB = MachineScope.FullPath(Path.Combine(_root, "recover-b.motif.db"));
+        var storeC = MachineScope.FullPath(Path.Combine(_root, "recover-c.motif.db"));
+        EntryOwners.Record(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, storeA);
+        var marker = SIL.Motif.Host.MotifDataPaths.EntryOwner(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key);
+        var familyRoot = Path.GetDirectoryName(marker)!;
+
+        // (c) Double failure leaves the .old-* backup intact instead of deleting it in Record's finally.
+        Assert.Throws<IOException>(() => EntryOwners.Record(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, storeB,
+            (temporary, target) => EntryOwners.ReplaceMarker(temporary, target, (source, destination, overwrite) =>
+            {
+                if (overwrite) throw new UnauthorizedAccessException("simulated Windows sharing denial");
+                if (source == temporary || destination == marker) throw new IOException("simulated double failure");
+                File.Move(source, destination, overwrite: false);
+            }, allowDisplace: true)));
+
+        Assert.False(File.Exists(marker));
+        var displacedFiles = Directory.GetFiles(familyRoot);
+        Assert.Single(displacedFiles);
+        Assert.StartsWith(Path.GetFileName(marker) + ".old-", Path.GetFileName(displacedFiles[0]), StringComparison.Ordinal);
+
+        // TryReadOwners restores the displaced marker and returns the prior owners.
+        Assert.True(EntryOwners.TryReadOwners(
+            Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, out var recovered, out var error));
+        Assert.Null(error);
+        Assert.Equal([storeA], recovered);
+        Assert.Equal([marker], Directory.GetFiles(familyRoot));
+
+        // ReadOwnersLocked also restores a surviving .old-* backup when marker is absent.
+        var displacedForLocked = marker + ".old-locked-recovery";
+        File.Move(marker, displacedForLocked);
+        Assert.Equal([storeA], EntryOwners.ReadOwnersLocked(marker));
+        Assert.Equal([marker], Directory.GetFiles(familyRoot));
+
+        // Record merges prior owners from a surviving .old-* backup when marker is absent.
+        var displacedForRecord = marker + ".old-record-recovery";
+        File.Move(marker, displacedForRecord);
+        EntryOwners.Record(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, storeC);
+        Assert.Equal([storeA, storeC], EntryOwners.ReadOwnerLines(marker));
+        Assert.Equal([marker], Directory.GetFiles(familyRoot));
+
+        // Remove cleans stray .tmp-* and .old-* artifacts even when marker itself is already absent.
+        File.Delete(marker);
+        File.WriteAllText(marker + ".tmp-orphan", "stale");
+        File.WriteAllText(marker + ".old-orphan", storeA);
+        EntryOwners.Remove(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key);
+        Assert.False(Directory.Exists(familyRoot));
+    }
+
+    [Fact]
+    public void EntryOwnersTryResolveMarkerPathAndSweepReadTokenAccountingHandleTransientArtifacts()
+    {
+        var dir = Path.Combine(Data, SIL.Motif.Host.MotifDataPaths.EntryOwnersFolder,
+            SIL.Motif.Host.MotifDataPaths.AssessmentSourcesFolder);
+        var key = new string('a', 64);
+        var canonical = Path.Combine(dir, key);
+
+        Assert.True(EntryOwners.TryResolveMarkerPath(canonical, out var resolvedCanonical));
+        Assert.Equal(canonical, resolvedCanonical);
+        Assert.False(EntryOwners.TryResolveMarkerPath(canonical + ".tmp-123", out _));
+        Assert.True(EntryOwners.TryResolveMarkerPath(canonical + ".old-123", out var resolvedOld));
+        Assert.Equal(canonical, resolvedOld);
+        Assert.False(EntryOwners.TryResolveMarkerPath(Path.Combine(dir, ".old-123"), out _));
+
+        // ReadTokenAccounting (invoked by SweepOrphans) skips .tmp-* and restores/reads .old-* to keep owned sources.
+        var (source, entry) = NewSource(Path.Combine(Data, "assessment-sources"), key, ".fwdata", "owned-source");
+        Directory.SetLastWriteTimeUtc(entry, Now.UtcDateTime.AddHours(-2));
+        var unreadableStore = GarbageStore("orphan-sweep-unreadable");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(canonical + ".tmp-staging", Path.Combine(_root, "absent.motif.db"));
+        File.WriteAllLines(canonical + ".old-surviving", [unreadableStore]);
+
+        var orphanResult = new UserDataSweep(Data, _registry, new SteppedClock(Now)).SweepOrphans();
+
+        Assert.Empty(orphanResult.Failures);
+        Assert.Equal(0, orphanResult.Sources);
+        Assert.True(File.Exists(source));
+        Assert.True(File.Exists(canonical));
     }
 
     private string OwnedRun(string name, string ownerStore, int ageHours)

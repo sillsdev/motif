@@ -60,7 +60,12 @@ public sealed class TunnelSuperviseTests : IDisposable
             start.Environment[MotifSettings.WorkerRoot] = cli.Environment[MotifSettings.WorkerRoot];
         }
         if (workingDirectory is not null) start.WorkingDirectory = workingDirectory;
-        if (icuData is not null) start.Environment["ICU_DATA"] = icuData;
+        if (icuData is not null)
+        {
+            start.Environment["ICU_DATA"] = icuData;
+            // CoreCLR aborts on macOS if ICU_DATA is invalid; tunnel-supervise itself needs no ICU.
+            start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
+        }
         return start;
     }
 

@@ -15,11 +15,16 @@ internal static class EntryOwners
     private static readonly TimeSpan LockWaitTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>Records <paramref name="ownerStorePath"/> as an owner of <paramref name="family"/>/<paramref name="key"/>.</summary>
-    internal static void Record(string workerRoot, string family, string key, string? ownerStorePath)
+    internal static void Record(string workerRoot, string family, string key, string? ownerStorePath) =>
+        Record(workerRoot, family, key, ownerStorePath, ReplaceMarker);
+
+    internal static void Record(string workerRoot, string family, string key, string? ownerStorePath,
+        Action<string, string> replaceMarker)
     {
         if (string.IsNullOrWhiteSpace(ownerStorePath)) return;
         ArgumentException.ThrowIfNullOrWhiteSpace(workerRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(family);
+        ArgumentNullException.ThrowIfNull(replaceMarker);
 
         var root = MachineScope.FullPath(workerRoot);
         var fullStore = MachineScope.FullPath(ownerStorePath);
@@ -42,9 +47,9 @@ internal static class EntryOwners
         EnsureNotLink(marker);
 
         var owners = new List<string>();
-        if (File.Exists(marker))
+        if (TryRestoreDisplacedMarker(marker) is { } existingMarker)
         {
-            foreach (var owner in ReadOwnerLines(marker))
+            foreach (var owner in ReadOwnerLines(existingMarker))
                 if (!owners.Contains(owner, HostPaths.Comparer))
                     owners.Add(owner);
         }
@@ -58,7 +63,7 @@ internal static class EntryOwners
             try
             {
                 File.WriteAllLines(temporary, owners);
-                File.Move(temporary, marker, overwrite: true);
+                replaceMarker(temporary, marker);
                 break;
             }
             catch (DirectoryNotFoundException) when (attempt == 0)
@@ -66,9 +71,8 @@ internal static class EntryOwners
             }
             finally
             {
-                try { if (File.Exists(temporary)) File.Delete(temporary); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                TryDeleteQuietly(temporary);
+                CleanupMarkerArtifacts(familyRoot, marker, includeOld: File.Exists(marker));
             }
         }
     }
@@ -93,14 +97,23 @@ internal static class EntryOwners
 
         try
         {
+            if (IsReparsePoint(ownersRoot) || IsReparsePoint(familyRoot))
+            {
+                errorReason = "markerLink";
+                return false;
+            }
+            if (!Directory.Exists(familyRoot)) return true;
+
+            using var lockOwner = MachineScope.Lock(LockKind.EntryOwner, marker);
+            Acquire(lockOwner, marker);
             if (IsReparsePoint(ownersRoot) || IsReparsePoint(familyRoot) || IsReparsePoint(marker))
             {
                 errorReason = "markerLink";
                 return false;
             }
-            if (!File.Exists(marker)) return true;
+            if (TryRestoreDisplacedMarker(marker) is not { } readableMarker) return true;
 
-            owners = ReadOwnerLines(marker);
+            owners = ReadOwnerLines(readableMarker);
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -125,14 +138,190 @@ internal static class EntryOwners
     /// <summary>Removes the marker for <paramref name="family"/>/<paramref name="key"/> if present and permitted.</summary>
     internal static void Remove(string workerRoot, string family, string key, IReadOnlySet<string>? allowed = null)
     {
-        if (MarkerPathIfPresent(workerRoot, family, key) is not { } marker) return;
-        if (allowed is not null && !allowed.Contains(marker)) return;
-        File.Delete(marker);
+        if (!TryNormalizeKey(key, out var normalizedKey)) return;
         var root = MachineScope.FullPath(workerRoot);
         var ownersRoot = MotifDataPaths.EntryOwners(root);
         var familyRoot = Path.Combine(ownersRoot, family);
+        var marker = MotifDataPaths.EntryOwner(root, family, normalizedKey);
+        if (IsReparsePoint(ownersRoot) || IsReparsePoint(familyRoot) || !Directory.Exists(familyRoot)) return;
+        if (allowed is not null && !allowed.Contains(marker)) return;
+        using (var lockOwner = MachineScope.Lock(LockKind.EntryOwner, marker))
+        {
+            Acquire(lockOwner, marker);
+            if (!IsReparsePoint(ownersRoot) && !IsReparsePoint(familyRoot) && !IsReparsePoint(marker))
+            {
+                if (File.Exists(marker)) File.Delete(marker);
+                CleanupMarkerArtifacts(familyRoot, marker, includeOld: true);
+            }
+        }
         TryDeleteIfEmpty(familyRoot);
         TryDeleteIfEmpty(ownersRoot);
+    }
+
+    /// <summary>
+    /// Resolves a file enumerated under an entry-owner family directory to its canonical marker path, skipping
+    /// <c>.tmp-*</c> staging files and mapping <c>.old-*</c> displaced markers back to the underlying marker.
+    /// </summary>
+    internal static bool TryResolveMarkerPath(string file, out string marker)
+    {
+        var name = Path.GetFileName(file);
+        if (name.Contains(".tmp-", StringComparison.Ordinal))
+        {
+            marker = string.Empty;
+            return false;
+        }
+        var oldIndex = name.IndexOf(".old-", StringComparison.Ordinal);
+        if (oldIndex >= 0)
+        {
+            if (oldIndex == 0)
+            {
+                marker = string.Empty;
+                return false;
+            }
+            var directory = Path.GetDirectoryName(file);
+            marker = string.IsNullOrEmpty(directory) ? name[..oldIndex] : Path.Combine(directory, name[..oldIndex]);
+            return true;
+        }
+        marker = file;
+        return true;
+    }
+
+    /// <summary>Reads owner lines for <paramref name="marker"/> under <see cref="LockKind.EntryOwner"/>.</summary>
+    internal static IReadOnlyList<string> ReadOwnersLocked(string marker)
+    {
+        marker = MachineScope.FullPath(marker);
+        using var lockOwner = MachineScope.Lock(LockKind.EntryOwner, marker);
+        Acquire(lockOwner, marker);
+        if (IsReparsePoint(marker)) return [];
+        return TryRestoreDisplacedMarker(marker) is { } readableMarker ? ReadOwnerLines(readableMarker) : [];
+    }
+
+    private static void ReplaceMarker(string temporary, string marker) =>
+        ReplaceMarker(temporary, marker,
+            static (source, destination, overwrite) => File.Move(source, destination, overwrite),
+            HostPlatform.IsWindows);
+
+    internal static void ReplaceMarker(string temporary, string marker,
+        Action<string, string, bool> moveFile, bool allowDisplace)
+    {
+        try
+        {
+            moveFile(temporary, marker, true);
+            return;
+        }
+        catch (UnauthorizedAccessException) when (allowDisplace)
+        {
+            // Windows denies overwrite while a FileShare.Delete reader is open; displace aside first.
+        }
+
+        string? displaced = null;
+        if (File.Exists(marker))
+        {
+            displaced = marker + ".old-" + Guid.NewGuid().ToString("N");
+            moveFile(marker, displaced, false);
+        }
+
+        try
+        {
+            moveFile(temporary, marker, false);
+        }
+        catch
+        {
+            if (displaced is not null && !File.Exists(marker) && File.Exists(displaced))
+            {
+                try { moveFile(displaced, marker, false); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            throw;
+        }
+
+        if (displaced is not null) TryDeleteQuietly(displaced);
+    }
+
+    private static string? TryRestoreDisplacedMarker(string marker)
+    {
+        if (File.Exists(marker)) return marker;
+        if (FindSurvivingDisplacedMarker(marker) is not { } displaced) return null;
+        try
+        {
+            File.Move(displaced, marker);
+            return marker;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return File.Exists(marker) ? marker : displaced;
+        }
+    }
+
+    private static string? FindSurvivingDisplacedMarker(string marker)
+    {
+        var familyRoot = Path.GetDirectoryName(marker);
+        if (string.IsNullOrEmpty(familyRoot) || !Directory.Exists(familyRoot)) return null;
+        var oldPrefix = Path.GetFileName(marker) + ".old-";
+        string? best = null;
+        var bestWriteUtc = DateTime.MinValue;
+        try
+        {
+            foreach (var candidate in Directory.EnumerateFiles(familyRoot))
+            {
+                if (!Path.GetFileName(candidate).StartsWith(oldPrefix, HostPaths.Comparison)) continue;
+                if (!File.Exists(candidate)) continue;
+                DateTime writeUtc;
+                try
+                {
+                    if (IsReparsePoint(candidate)) continue;
+                    using var probe = new FileStream(candidate, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    writeUtc = File.GetLastWriteTimeUtc(candidate);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+                if (best is null || writeUtc > bestWriteUtc)
+                {
+                    best = candidate;
+                    bestWriteUtc = writeUtc;
+                }
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return best;
+    }
+
+    private static void CleanupMarkerArtifacts(string familyRoot, string marker, bool includeOld)
+    {
+        if (!Directory.Exists(familyRoot)) return;
+        var prefix = Path.GetFileName(marker);
+        var tmpPrefix = prefix + ".tmp-";
+        var oldPrefix = prefix + ".old-";
+        try
+        {
+            foreach (var artifact in Directory.EnumerateFiles(familyRoot))
+            {
+                var name = Path.GetFileName(artifact);
+                if (name.StartsWith(tmpPrefix, HostPaths.Comparison) ||
+                    (includeOld && name.StartsWith(oldPrefix, HostPaths.Comparison)))
+                {
+                    try
+                    {
+                        if (!IsReparsePoint(artifact)) TryDeleteQuietly(artifact);
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static void TryDeleteQuietly(string path)
+    {
+        try { File.Delete(path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static void TryDeleteIfEmpty(string directory)
