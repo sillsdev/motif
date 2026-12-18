@@ -47,6 +47,10 @@ public sealed class ReadingSignatureReader(LcmCache? cache)
         };
     }
 
+    /// <summary>Resolves one parser morph against the project without building a reading signature.</summary>
+    public ReadingMorpheme ResolveMorph(string form, string msa, string? inflType) =>
+        Resolve(new ParseMorph(form, msa, inflType, null)).Morph;
+
     /// <summary>Reads a stored analysis in native bundle order, including the sense selected on each bundle.</summary>
     public static ReadingSignature? Read(IWfiAnalysis analysis)
     {
