@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
@@ -123,9 +124,16 @@ internal sealed partial class HandAnalysisHost : IHandAnalysisIndex, IAsyncDispo
     internal Task<StoreSnapshot> PinAsync(ExternalBasis external, string? exactSnapshotId, CancellationToken ct = default) =>
         PinAsync(null, external, exactSnapshotId, ct);
 
+    /// <summary>Runs when <see cref="PinAsync(Guid?, ExternalBasis, string?, CancellationToken)"/> observes a busy gate and is about to wait.</summary>
+    internal static readonly TestHook<Action> GateWaitHook = new();
+
     private async Task<StoreSnapshot> PinAsync(Guid? projectId, ExternalBasis external, string? exactSnapshotId, CancellationToken ct)
     {
-        await gate.WaitAsync(ct);
+        if (!await gate.WaitAsync(0, ct))
+        {
+            GateWaitHook.Value?.Invoke();
+            await gate.WaitAsync(ct);
+        }
         try
         {
             ObjectDisposedException.ThrowIf(disposed, this);

@@ -31,12 +31,13 @@ public sealed class PanGlossMemoryKillTests : IDisposable
     }
 
     [Fact]
-    public async Task TheWatchdogReportsNoMemoryKillForAGroupUnderItsLimit()
+    public void TheWatchdogReportsNoMemoryKillForAGroupUnderItsLimit()
     {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
         var memory = new FakeGroupMemory(GiB);
-        using var watchdog = new PanGlossMemoryWatchdog(1, 12 * GiB, memory, () => Assert.Fail("killed"));
+        using var watchdog = new PanGlossMemoryWatchdog(1, 12 * GiB, memory, () => Assert.Fail("killed"), lane);
 
-        await Task.Delay(300);
+        lane.Advance(TimeSpan.FromMilliseconds(300));
 
         Assert.Null(watchdog.MemoryKill);
     }

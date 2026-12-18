@@ -107,9 +107,9 @@ public sealed class InstalledWorkerLocatorTests : IDisposable
         _started.Add(process);
         var error = process.Error;
         // The owner name is the first line a Worker writes once it holds ownership and is idling.
-        var line = process.ReadOutputLineAsync();
-        if (await Task.WhenAny(line, Task.Delay(Wait.Scaled(TimeSpan.FromSeconds(60)))) != line ||
-            string.IsNullOrEmpty(await line))
+        var line = await Wait.Bound(process.ReadOutputLineAsync(),
+            "The Worker never reported ready.", TimeSpan.FromSeconds(60));
+        if (string.IsNullOrEmpty(line))
             throw new InvalidOperationException("The Worker never reported ready. " +
                 (process.HasExited ? await error : "It is still starting."));
         return process;

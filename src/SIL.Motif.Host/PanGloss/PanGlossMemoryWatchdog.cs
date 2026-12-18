@@ -29,6 +29,7 @@ internal sealed class PanGlossMemoryWatchdog : IDisposable
     private readonly ulong _memoryLimitBytes;
     private readonly IProcessGroupMemory _memory;
     private readonly Action _terminate;
+    private readonly ITimingLane _lane;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _sampling;
     private string? _failureReason;
@@ -37,13 +38,14 @@ internal sealed class PanGlossMemoryWatchdog : IDisposable
     private bool _disposed;
 
     internal PanGlossMemoryWatchdog(int processGroupId, ulong memoryLimitBytes, IProcessGroupMemory memory,
-        Action terminate)
+        Action terminate, ITimingLane? lane = null)
     {
         _processGroupId = processGroupId;
         _memoryLimitBytes = memoryLimitBytes;
         _memory = memory;
         _terminate = terminate;
-        _sampling = RealLane.Instance.Watch("memwatch", SampleInterval, Sample, _stop.Token);
+        _lane = lane ?? RealLane.Instance;
+        _sampling = _lane.Watch("memwatch", SampleInterval, Sample, _stop.Token);
     }
 
     internal string? FailureReason => Volatile.Read(ref _failureReason);
@@ -64,7 +66,7 @@ internal sealed class PanGlossMemoryWatchdog : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _ = RealLane.Instance.Block("memwatch-end", () =>
+        _ = _lane.Block("memwatch-end", () =>
         {
             try { StopAsync().GetAwaiter().GetResult(); }
             catch (Exception) { }

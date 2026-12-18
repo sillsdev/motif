@@ -502,7 +502,7 @@ public sealed class WarmPanGlossPool : IDisposable
         private TerminatedLineReader? _reader;
         private Task<string>? _stderr;
         private WarmSessionState _state = WarmSessionState.Loading;
-        private DateTime _failedUtc;
+        private DateTimeOffset _failedUtc;
         private int _pendingWords;
         private IDisposable? _idleTimer;
         private long _idleGeneration;
@@ -524,7 +524,7 @@ public sealed class WarmPanGlossPool : IDisposable
         public WarmParseResult.Fallback? CoolingDown(TimeSpan cooldown)
         {
             lock (_lock)
-                return _state.Phase == WarmSessionPhase.Failed && DateTime.UtcNow - _failedUtc < cooldown
+                return _state.Phase == WarmSessionPhase.Failed && pool._lane.Clock.GetUtcNow() - _failedUtc < cooldown
                     ? new WarmParseResult.Fallback(_state.FailureCode!, _state.FailureMessage!)
                         { ProbeFailure = _state.ProbeFailure } : null;
         }
@@ -994,7 +994,7 @@ public sealed class WarmPanGlossPool : IDisposable
             {
                 if (_state == state) return;
                 _state = state;
-                if (state.Phase == WarmSessionPhase.Failed) _failedUtc = DateTime.UtcNow;
+                if (state.Phase == WarmSessionPhase.Failed) _failedUtc = pool._lane.Clock.GetUtcNow();
             }
             pool.Raise(ProjectKey, state);
         }
@@ -1022,7 +1022,7 @@ public sealed class WarmPanGlossPool : IDisposable
                     else
                     {
                         _state = state;
-                        if (state.Phase == WarmSessionPhase.Failed) _failedUtc = DateTime.UtcNow;
+                        if (state.Phase == WarmSessionPhase.Failed) _failedUtc = pool._lane.Clock.GetUtcNow();
                     }
                     if (state.Phase == WarmSessionPhase.Idle) _retired = true;
                 }

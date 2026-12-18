@@ -129,8 +129,7 @@ public sealed class RunnerSpineTests : IDisposable
     {
         var project = _projects.CopyProjectFile();
         var jobId = KillARunnerMidJob(project);
-        // The dead runner cannot renew, so its one-second lease has lapsed by the time this returns.
-        Thread.Sleep(1500);
+        ExpireLease(project, jobId);
 
         await RunRunnerToCompletionAsync((project, jobId));
 
@@ -139,6 +138,22 @@ public sealed class RunnerSpineTests : IDisposable
         Assert.NotEqual("running", final.Status);
         // Only ClaimNext taking an expired lease increments this, so it is what proves a reclaim.
         Assert.True(final.Attempt > 1, $"Expected a reclaimed attempt, saw attempt {final.Attempt}.");
+    }
+
+    private static void ExpireLease(string project, string jobId)
+    {
+        var database = Path.Combine(Path.GetDirectoryName(project)!,
+            Path.GetFileNameWithoutExtension(project) + ".motif.db");
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+            { DataSource = database, Pooling = false }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Jobs SET LeaseUntilUtc = $expired WHERE JobId = $jobId AND Status = 'running';";
+        command.Parameters.AddWithValue("$expired",
+            JobTimestamp.FormatUtc(DateTimeOffset.UtcNow.AddSeconds(-10)));
+        command.Parameters.AddWithValue("$jobId", jobId);
+        Assert.Equal(1, command.ExecuteNonQuery());
     }
 
     /// <summary>

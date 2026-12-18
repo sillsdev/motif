@@ -6,11 +6,11 @@ using SIL.Motif.Host.Config;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -161,18 +161,19 @@ public static class WordTraceQuery
                 ? warm.TraceAsync(request.ProjectPath, TryWordSessions.TokenText(currentBaseline.Token),
                     currentBaseline.FwDataPath, word, cancellationToken).GetAwaiter().GetResult()
                 : tracer.TraceAsync(currentBaseline!.FwDataPath, word, cancellationToken).GetAwaiter().GetResult();
-            var clock = Stopwatch.StartNew();
+            var clock = TimingLanes.Current.Clock;
+            var started = clock.GetTimestamp();
             var outcome = Trace(tracedWord);
-            var elapsedMs = (int)clock.ElapsedMilliseconds;
+            var elapsedMs = (int)clock.GetElapsedTime(started).TotalMilliseconds;
             var result = Shape(outcome, request, elapsedMs);
             // FieldWorks' lowercase second pass: its own wordform, parsed even when this one parsed (ADR 0019).
             if (result.Succeeded && LowercasePass.ForOwnCopyIfNeeded(baseline.FwDataPath, [tracedWord]).LowercaseOf(tracedWord) is { } lower)
             {
-                clock.Restart();
+                started = clock.GetTimestamp();
                 var lowerOutcome = Trace(lower);
                 if (lowerOutcome is PanGlossTraceOutcome.Cancelled)
                     return Shape(lowerOutcome, request, 0);
-                var lowerResult = Shape(lowerOutcome, request, (int)clock.ElapsedMilliseconds);
+                var lowerResult = Shape(lowerOutcome, request, (int)clock.GetElapsedTime(started).TotalMilliseconds);
                 if (!lowerResult.Succeeded)
                     result = CommandOutcome<WordTraceResponse>.Success(result.Value! with
                     {
