@@ -116,9 +116,10 @@ public static class WordTraceQuery
 
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<WordTraceResponse>(request.ProjectPath), (database, project) =>
         {
-            using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
-            if (parseLease is null)
-                return CommandOutcome<WordTraceResponse>.Refused(ProjectParseLease.BusyRefusal());
+            var leaseWait = Contention.AwaitParseLease(database, Contention.Budgets.ProjectParseQueued(), cancellationToken);
+            if (leaseWait is ContentionWait<ProjectParseLease>.Refused busy)
+                return CommandOutcome<WordTraceResponse>.Refused(busy.Refusal);
+            using var parseLease = ((ContentionWait<ProjectParseLease>.Held)leaseWait).Lease;
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
             var currentBaseline = new BaselineRepository(database).GetCurrentPublished(workspaceKey);
             var baseline = currentBaseline;

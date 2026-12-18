@@ -2,6 +2,7 @@ using SIL.LCModel;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Contract.Assess;
@@ -110,14 +111,29 @@ internal static class AffectedRunner
         if (marks.Queries.Any() && marks.Unmarkable.FirstOrDefault() is null)
         {
             ProjectParseLease? parseLease = null;
+            Refusal? leaseRefusal = null;
             try
             {
-                if (!parseLeaseHeld && !budget.Exhausted) parseLease = ProjectParseLease.TryAcquireQueued(database, linked.Token);
+                if (!parseLeaseHeld && !budget.Exhausted)
+                {
+                    var leaseWait = Contention.AwaitParseLease(
+                        database,
+                        Contention.Budgets.ProjectParseQueued(),
+                        linked.Token,
+                        onCancelled: () =>
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            return ProjectParseLease.BusyRefusal();
+                        });
+                    if (leaseWait is ContentionWait<ProjectParseLease>.Held held) parseLease = held.Lease;
+                    else leaseRefusal = ((ContentionWait<ProjectParseLease>.Refused)leaseWait).Refusal;
+                }
             }
             catch (OperationCanceledException) when (budget.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { }
             using var heldLease = parseLease;
             var spent = budget.Exhausted || budget.Token.IsCancellationRequested;
-            if (!parseLeaseHeld && parseLease is null && !spent) return CommandOutcome<AffectedRun>.Refused(ProjectParseLease.BusyRefusal());
+            if (!parseLeaseHeld && parseLease is null && !spent)
+                return CommandOutcome<AffectedRun>.Refused(leaseRefusal ?? ProjectParseLease.BusyRefusal());
             var noSlot = !parseLeaseHeld && parseLease is null;
             if (noSlot)
             {

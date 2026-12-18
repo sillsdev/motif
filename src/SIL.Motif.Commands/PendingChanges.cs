@@ -901,8 +901,15 @@ public static class PendingChanges
             var current = repository.FindPendingChangesDraft();
             if (current is null || after.Json is null || current.ProposalJson != after.Json)
                 return CommandOutcome<string>.Success(nameof(StagingUndo.Left));
-            using var lease = ProjectApplyLease.TryAcquire(database.Project.FullFwDataPath, UndoLeaseWait);
-            if (lease is null) return CommandOutcome<string>.Success(nameof(StagingUndo.Left));
+            var leaseWait = Contention.Await(
+                ContentionResource.ApplyLock,
+                Contention.Budgets.ApplyLock(UndoLeaseWait),
+                () => ProjectApplyLease.TryAcquire(database.Project.FullFwDataPath),
+                _ => new Refusal(RefusalCodes.ApplyInProgress, FailureReason.Busy, "Apply lock is busy."),
+                CancellationToken.None);
+            if (leaseWait is not ContentionWait<ProjectApplyLease>.Held held)
+                return CommandOutcome<string>.Success(nameof(StagingUndo.Left));
+            using var lease = held.Lease;
             var restored = before.Json is null
                 ? repository.DiscardDraft(current.DraftName!, after.Json)
                 : repository.TrySaveDraft(current.DraftName!, after.Json, before.Json);

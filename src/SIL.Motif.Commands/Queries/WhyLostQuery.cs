@@ -61,8 +61,10 @@ public static class WhyLostQuery
         var maxPaths = request.MaxPaths ?? DefaultPaths;
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<WhyLostResponse>(request.ProjectPath), (database, project) =>
         {
-            using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
-            if (parseLease is null) return CommandOutcome<WhyLostResponse>.Refused(ProjectParseLease.BusyRefusal());
+            var leaseWait = Contention.AwaitParseLease(database, Contention.Budgets.ProjectParseQueued(), cancellationToken);
+            if (leaseWait is ContentionWait<ProjectParseLease>.Refused busy)
+                return CommandOutcome<WhyLostResponse>.Refused(busy.Refusal);
+            using var parseLease = ((ContentionWait<ProjectParseLease>.Held)leaseWait).Lease;
             var baselineGrammar = TracedGrammar.Resolve(database, project, null, cancellationToken, notice);
             if (!baselineGrammar.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(baselineGrammar.Refusal!);
             using var baselineOwner = baselineGrammar.Value!;

@@ -211,7 +211,7 @@ public sealed partial class MotifDatabase : IDisposable
         Action<SqliteConnection> configure) => MotifSqliteStore.OpenConnectionForTesting(path, configure);
 
     // No backup is written of another project's store, or of one this worker may not read.
-    private static void RefuseOtherProjectOrNewerWorker(string path, ProjectLocator project, Version workerVersion)
+    internal static void RefuseOtherProjectOrNewerWorker(string path, ProjectLocator project, Version workerVersion)
     {
         using var connection = OpenReadOnlyUnpooled(MachineScope.FullPath(path));
         (ProjectLocator Project, Version MinimumWorkerVersion) metadata;
@@ -219,7 +219,7 @@ public sealed partial class MotifDatabase : IDisposable
         {
             metadata = MotifSchema.ReadMetadata(connection);
         }
-        catch (SqliteException exception)
+        catch (SqliteException exception) when (!SqliteConnections.IsBusy(exception))
         {
             throw new InvalidDataException(StoreUpgradeMessages.Get("MissingMetadata"), exception)
             { Data = { [MotifSqliteStore.SourceInvalidKey] = true } };

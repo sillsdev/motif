@@ -2649,7 +2649,7 @@ public static partial class ProposalCommands
                     "Run `motif store prune --project " + quotedProject + "`, then repeat it with the plan id and --apply --plan, to release them.", () =>
                 {
                     // A busy lease leaves a marker; the project's next Assess or Trial finishes the release.
-                    using var releaseLease = ProjectParseLease.TryAcquire(database);
+                    using var releaseLease = Contention.TryAcquireParseLease(database);
                     if (releaseLease is null)
                     {
                         PendingRelease.Mark(RunnerOptions.ResolveRoot(), ProjectWorkspaceKey.Compute(project), rows: true);

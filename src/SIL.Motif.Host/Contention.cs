@@ -1,11 +1,10 @@
 using System.Collections.Immutable;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
-using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Timing;
 
-namespace SIL.Motif.Commands;
+namespace SIL.Motif.Host;
 
 /// <summary>The shared resource guarded by a <see cref="Contention"/> wait budget.</summary>
 internal enum ContentionResource
@@ -70,10 +69,16 @@ internal static class Contention
         internal const string TrialBeforeAssessName = "trial-before-assess";
         internal const string JobWaitName = "job-wait";
         internal const string ApplyLockName = "apply-lock";
+        internal const string ProjectParseImmediateName = "project-parse-immediate";
+        internal const string ProjectParseQueuedName = "project-parse-queued";
+        internal const string ProjectParseHandoverName = "project-parse-handover";
 
         internal static readonly TimeSpan JobWaitDefaultTimeout = TimeSpan.FromMinutes(2);
         internal static readonly TimeSpan JobWaitPollInterval = TimeSpan.FromMilliseconds(200);
         internal static readonly TimeSpan ApplyLockPollInterval = TimeSpan.FromMilliseconds(100);
+        internal static readonly TimeSpan ProjectParsePollInterval = TimeSpan.FromMilliseconds(50);
+        internal static readonly TimeSpan ProjectParseQueuedDefaultTimeout = TimeSpan.FromSeconds(120);
+        internal static readonly TimeSpan ProjectParseHandoverDefaultTimeout = TimeSpan.FromSeconds(5);
 
         /// <summary>Short bounded backoff for quick store writes and status reads (200, 600, 1800 ms).</summary>
         internal static readonly ContentionBudget StoreRetry = ContentionBudget.WithBackoff(StoreRetryName,
@@ -90,6 +95,18 @@ internal static class Contention
         /// <summary>Time-bounded poll for <c>apply --lock-wait-timeout-ms</c> (no wait when null).</summary>
         internal static ContentionBudget ApplyLock(TimeSpan? lockWait = null) =>
             ContentionBudget.WithDeadline(ApplyLockName, lockWait ?? TimeSpan.Zero, ApplyLockPollInterval);
+
+        /// <summary>Non-waiting probe for a project parse lease.</summary>
+        internal static readonly ContentionBudget ProjectParseImmediate =
+            ContentionBudget.WithDeadline(ProjectParseImmediateName, TimeSpan.Zero, ProjectParsePollInterval);
+
+        /// <summary>Time-bounded poll for commands and queries that queue behind an active parse.</summary>
+        internal static ContentionBudget ProjectParseQueued(TimeSpan? timeout = null) =>
+            ContentionBudget.WithDeadline(ProjectParseQueuedName, timeout ?? ProjectParseQueuedDefaultTimeout, ProjectParsePollInterval);
+
+        /// <summary>Short bounded poll for a worker claiming a Trial whose enqueuer is handing off the parse lease.</summary>
+        internal static ContentionBudget ProjectParseHandover(TimeSpan? timeout = null) =>
+            ContentionBudget.WithDeadline(ProjectParseHandoverName, timeout ?? ProjectParseHandoverDefaultTimeout, ProjectParsePollInterval);
     }
 
     private static readonly TestHook<ImmutableDictionary<string, ContentionBudget>> BudgetOverrides = new();
@@ -115,6 +132,77 @@ internal static class Contention
     }
 
     internal static Action? CurrentBusyObserver() => BusyObserver.Value;
+
+    /// <summary>Takes the project's parse lease immediately without waiting, or returns <see langword="null"/> when busy.</summary>
+    internal static ProjectParseLease? TryAcquireParseLease(MotifDatabase database) =>
+        Await(
+            ContentionResource.ProjectParse,
+            Budgets.ProjectParseImmediate,
+            () => ProjectParseLease.TryAcquire(database),
+            _ => ProjectParseLease.BusyRefusal(),
+            CancellationToken.None) is ContentionWait<ProjectParseLease>.Held held
+            ? held.Lease
+            : null;
+
+    /// <summary>
+    /// Waits up to <paramref name="budget"/> for <paramref name="database"/>'s parse lease, turning both timeout and
+    /// cancellation into <see cref="ContentionWait{T}"/> so callers choose their own refusal.
+    /// </summary>
+    internal static ContentionWait<ProjectParseLease> AwaitParseLease(
+        MotifDatabase database,
+        ContentionBudget budget,
+        CancellationToken cancellationToken,
+        Action? onFirstWait = null,
+        Func<TimeSpan, Refusal>? onBusy = null,
+        Func<Refusal>? onCancelled = null)
+    {
+        try
+        {
+            return Await(
+                ContentionResource.ProjectParse,
+                budget,
+                () => ProjectParseLease.TryAcquire(database),
+                elapsed => onBusy is not null ? onBusy(elapsed) : ProjectParseLease.BusyRefusal(),
+                cancellationToken,
+                onFirstWait);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new ContentionWait<ProjectParseLease>.Refused(
+                onCancelled is not null ? onCancelled() : ProjectParseLease.BusyRefusal(),
+                0);
+        }
+    }
+
+    /// <summary>
+    /// Waits up to <see cref="Budgets.ProjectParseQueued"/> for <paramref name="database"/>'s parse lease, invoking
+    /// <paramref name="onWait"/> once if contended and returning <see langword="null"/> for <c>WaitedMs</c> when admitted immediately.
+    /// </summary>
+    internal static (ProjectParseLease? Lease, long? WaitedMs, Refusal? Refusal) AwaitQueuedParseLease(
+        MotifDatabase database,
+        Action onWait,
+        Func<Refusal> onCancelled,
+        CancellationToken cancellationToken)
+    {
+        var waited = false;
+        var wait = AwaitParseLease(
+            database,
+            Budgets.ProjectParseQueued(),
+            cancellationToken,
+            onFirstWait: () =>
+            {
+                waited = true;
+                onWait();
+            },
+            onBusy: ProjectParseLease.BusyRefusal,
+            onCancelled: onCancelled);
+        return wait switch
+        {
+            ContentionWait<ProjectParseLease>.Held held => (held.Lease, waited ? held.WaitedMs : null, null),
+            ContentionWait<ProjectParseLease>.Refused refused => (null, null, refused.Refusal),
+            _ => throw new InvalidOperationException("Unexpected contention outcome."),
+        };
+    }
 
     /// <summary>Awaits a resource using a named budget on <see cref="TimingLanes.Current"/>'s clock.</summary>
     internal static ContentionWait<T> Await<T>(
@@ -282,9 +370,12 @@ internal static class Contention
             BusyObserver.Value?.Invoke();
             if (cancellationToken.IsCancellationRequested)
                 return onCancelled();
-            if (clock.GetElapsedTime(started) >= resolved.Timeout)
+            var elapsed = clock.GetElapsedTime(started);
+            if (elapsed >= resolved.Timeout)
                 return onTimeout(resolved.Timeout);
-            try { await DelayAsync(lane, resolved.PollInterval, cancellationToken).ConfigureAwait(false); }
+            var remaining = resolved.Timeout - elapsed;
+            var delay = remaining < resolved.PollInterval ? remaining : resolved.PollInterval;
+            try { await DelayAsync(lane, delay, cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { }
         }
     }
@@ -323,8 +414,8 @@ internal static class Contention
         CancellationTokenRegistration registration = default;
         var timer = lane.After(delay, () =>
         {
-            registration.Dispose();
             done.TrySetResult();
+            registration.Dispose();
         });
         if (cancellationToken.CanBeCanceled)
         {

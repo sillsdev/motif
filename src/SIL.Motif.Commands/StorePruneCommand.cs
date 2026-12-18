@@ -120,7 +120,7 @@ public static class StorePruneCommand
                 "An Apply removes exactly what a Plan named. Run `store prune` without --apply to get a plan id, then repeat with --apply --plan <planId>."));
         return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
-            using var lease = ProjectParseLease.TryAcquire(database);
+            using var lease = Contention.TryAcquireParseLease(database);
             if (lease is null) return CommandOutcome<StorePruneResponse>.Refused(ProjectParseLease.BusyRefusal());
             try
             {

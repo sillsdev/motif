@@ -49,8 +49,10 @@ public static class WhyNotQuery
         var proposalId = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<WhyNotResponse>(request.ProjectPath), (database, project) =>
         {
-            using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
-            if (parseLease is null) return CommandOutcome<WhyNotResponse>.Refused(ProjectParseLease.BusyRefusal());
+            var leaseWait = Contention.AwaitParseLease(database, Contention.Budgets.ProjectParseQueued(), cancellationToken);
+            if (leaseWait is ContentionWait<ProjectParseLease>.Refused busy)
+                return CommandOutcome<WhyNotResponse>.Refused(busy.Refusal);
+            using var parseLease = ((ContentionWait<ProjectParseLease>.Held)leaseWait).Lease;
             var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken, notice);
             if (!resolved.Succeeded) return CommandOutcome<WhyNotResponse>.Refused(resolved.Refusal!);
             using var traced = resolved.Value!;

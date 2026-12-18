@@ -48,7 +48,7 @@ public static class TrialBaselines
 
     /// <summary>
     /// Takes the project's parse admission for a Trial's before-side measurement, queuing behind a running parse for up to
-    /// <see cref="ProjectParseLease.QueuePatience"/> and saying so through <paramref name="onProgress"/>.
+    /// <see cref="Contention.Budgets.ProjectParseQueued"/> and saying so through <paramref name="onProgress"/>.
     /// <paramref name="enqueue"/> receives the admission (null when the Trial names its Baselines) and the milliseconds waited
     /// (null when it did not wait).
     /// </summary>
@@ -61,19 +61,13 @@ public static class TrialBaselines
         return ProjectStoreCommand.RunShared(request.FwDataPath, MotifProductVersion.CurrentText, (database, _) =>
         {
             if (cancellationToken.IsCancellationRequested) return CommandOutcome<T>.Refused(WaitCancelled());
-            var admission = ProjectParseLease.TryAcquire(database);
-            long? waitedMs = null;
-            if (admission is null)
-            {
-                onProgress?.Invoke("Another parse is running for this project; waiting for it to finish before starting the Trial...");
-                var waiting = System.Diagnostics.Stopwatch.StartNew();
-                admission = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
-                waitedMs = (long)waiting.Elapsed.TotalMilliseconds;
-                if (admission is null)
-                    return CommandOutcome<T>.Refused(cancellationToken.IsCancellationRequested
-                        ? WaitCancelled() : ProjectParseLease.BusyRefusal(waiting.Elapsed));
-            }
-            using (admission)
+            var (admission, waitedMs, refusal) = Contention.AwaitQueuedParseLease(
+                database,
+                () => onProgress?.Invoke("Another parse is running for this project; waiting for it to finish before starting the Trial..."),
+                WaitCancelled,
+                cancellationToken);
+            if (refusal is not null) return CommandOutcome<T>.Refused(refusal);
+            using (admission!)
             {
                 var outcome = enqueue(admission, waitedMs);
                 // Started after the before-side Assessments are written, so its cold start cannot lock them out.

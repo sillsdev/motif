@@ -473,6 +473,21 @@ public sealed class TestHygieneTests
     public void AConstructedPrivateProjectCopyIsBannedOutsideCopierFiles(string path, string line, bool refused) =>
         Assert.Equal(refused ? ["banned-symbol"] : [], RulesAt(path, line));
 
+    [Theory]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var lease = ProjectParseLease.TryAcquire(db);", true)]
+    [InlineData("src/SIL.Motif.Worker.Runtime/Sample.cs", "var lease = ProjectParseLease.TryAcquireWithin(db, wait);", true)]
+    [InlineData("src/SIL.Motif.Host/Contention.cs", "var lease = ProjectParseLease.TryAcquire(db);", false)]
+    [InlineData("src/SIL.Motif.Host/Store/ProjectParseLease.cs", "public static ProjectParseLease? TryAcquire(MotifDatabase db) => null;", false)]
+    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "using var lease = ProjectParseLease.TryAcquire(db);", false)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "if (SqliteConnections.IsBusyInChain(ex)) return;", true)]
+    [InlineData("src/SIL.Motif.Host/Contention.cs", "if (SqliteConnections.IsBusyInChain(ex)) return;", false)]
+    [InlineData("src/SIL.Motif.Cli/Program.cs", "if (SqliteConnections.IsBusyInChain(ex)) return;", false)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "cmd.CommandText = \"PRAGMA busy_timeout = 5000;\";", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "// PRAGMA busy_timeout = 5000;", false)]
+    [InlineData("src/SIL.Motif.Host/Store/SqliteConnections.cs", "cmd.CommandText = \"PRAGMA busy_timeout = 5000;\";", false)]
+    public void ParseLeaseBusyTimeoutAndIsBusyInChainAreBannedOutsideTheirSeams(string path, string line, bool refused) =>
+        Assert.Equal(refused ? ["banned-symbol"] : [], RulesAt(path, line));
+
     [Fact]
     public void ASrcFileIsNotHeldToTheTestWaitRules() =>
         Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", "await task.WaitAsync(TimeSpan.FromSeconds(1));")], []));

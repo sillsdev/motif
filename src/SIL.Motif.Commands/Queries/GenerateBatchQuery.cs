@@ -92,8 +92,10 @@ public static class GenerateBatchQuery
         var proposalId = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
         return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
-            using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
-            if (parseLease is null) return CommandOutcome<GenerateBatchResponse>.Refused(ProjectParseLease.BusyRefusal());
+            var leaseWait = Contention.AwaitParseLease(database, Contention.Budgets.ProjectParseQueued(), cancellationToken);
+            if (leaseWait is ContentionWait<ProjectParseLease>.Refused busy)
+                return CommandOutcome<GenerateBatchResponse>.Refused(busy.Refusal);
+            using var parseLease = ((ContentionWait<ProjectParseLease>.Held)leaseWait).Lease;
             var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken, notice);
             if (!resolved.Succeeded) return CommandOutcome<GenerateBatchResponse>.Refused(resolved.Refusal!);
             using var traced = resolved.Value!;

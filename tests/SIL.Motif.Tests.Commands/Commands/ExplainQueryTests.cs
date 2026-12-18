@@ -213,7 +213,7 @@ public sealed class ExplainQueueTests(PristineProjectFixture pristine) : IDispos
         var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_project.ManagedRoot, "parser"));
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
         using var held = ProjectParseLease.TryAcquire(database)!;
-        using var _hook1 = ProjectParseLease.QueuePatience.Set(TimeSpan.FromMilliseconds(300));
+        using var _hook1 = Contention.OverrideBudget(Contention.Budgets.ProjectParseQueued(TimeSpan.FromMilliseconds(300)));
         {
             var outcome = ExplainQuery.Run(new ExplainRequest(_project.FwDataPath, Word: SeededProject.FirstForm), TestActors.Person, parser);
 

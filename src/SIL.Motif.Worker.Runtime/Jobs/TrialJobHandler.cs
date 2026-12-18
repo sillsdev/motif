@@ -381,10 +381,14 @@ internal sealed class TrialJobHandler
         phases.AddRange(TrialJobInput.Parse(claim.Job.InputJson).CliPhases);
         phases.Add(TrialPhaseNames.QueueWait, (DateTimeOffset.UtcNow - DateTimeOffset.Parse(claim.Job.CreatedUtc,
             System.Globalization.CultureInfo.InvariantCulture)).TotalSeconds);
-        using var parseLease = SIL.Motif.Host.Store.ProjectParseLease.TryAcquireWithin(claim.Database, TimeSpan.FromSeconds(5));
-        if (parseLease is null)
+        var leaseWait = Contention.AwaitParseLease(
+            claim.Database,
+            Contention.Budgets.ProjectParseHandover(),
+            CancellationToken.None);
+        if (leaseWait is ContentionWait<SIL.Motif.Host.Store.ProjectParseLease>.Refused refused)
             return new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown,
-                JsonSerializer.Serialize(new { detail = SIL.Motif.Host.Store.ProjectParseLease.BusyRefusal().Message }));
+                JsonSerializer.Serialize(new { detail = refused.Refusal.Message }));
+        using var parseLease = ((ContentionWait<SIL.Motif.Host.Store.ProjectParseLease>.Held)leaseWait).Lease;
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
         if (!StringComparer.Ordinal.Equals(claim.Job.Kind, TrialKind) ||
             !StringComparer.Ordinal.Equals(claim.Job.ProjectKey, workspaceKey))

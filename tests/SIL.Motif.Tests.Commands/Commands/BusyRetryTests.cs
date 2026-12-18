@@ -1,9 +1,9 @@
 using System;
 using System.IO;
 using Microsoft.Data.Sqlite;
-using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -134,5 +134,43 @@ public sealed class BusyRetryTests
             () => false,
             RefusalCodes.ProjectBusy,
             CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RunStoreWithinAsyncClampsPollDelayToRemainingTimeout()
+    {
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        using var lane = new SteppedLane(clock);
+        using var installed = TimingLanes.Use(lane);
+        var budget = ContentionBudget.WithDeadline("clamp-test", TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(100));
+        var attempts = 0;
+
+        var waitTask = Contention.RunStoreWithinAsync(
+            () =>
+            {
+                attempts++;
+                return CommandOutcome<string>.Refused(new Refusal(RefusalCodes.ProjectBusy, FailureReason.Busy, "Busy."));
+            },
+            budget,
+            () => CommandOutcome<string>.Refused(new Refusal(RefusalCodes.AssessmentCancelled, FailureReason.Cancelled, "Cancelled.")),
+            limit => CommandOutcome<string>.Refused(new Refusal(RefusalCodes.JobWaitTimeout, FailureReason.Busy, $"Timed out after {limit.TotalMilliseconds}ms.")),
+            CancellationToken.None,
+            clock);
+
+        // Two 100 ms polls leave 50 ms remaining; the third timer must clamp to 50 ms.
+        await Wait.Bound(clock.WaitForTimersAsync(1), "first poll timer");
+        lane.Advance(TimeSpan.FromMilliseconds(100));
+        await Wait.Bound(clock.WaitForTimersAsync(2), "second poll timer");
+        lane.Advance(TimeSpan.FromMilliseconds(100));
+        await Wait.Bound(clock.WaitForTimersAsync(3), "clamped third poll timer");
+        Assert.False(waitTask.IsCompleted);
+
+        lane.Advance(TimeSpan.FromMilliseconds(50));
+        var outcome = await Wait.Bound(waitTask, "timed out after clamped remaining delay");
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.JobWaitTimeout, outcome.Refusal!.Code);
+        Assert.Equal(TimeSpan.FromMilliseconds(250), clock.GetUtcNow() - DateTimeOffset.UnixEpoch);
+        Assert.Equal(4, attempts);
     }
 }
