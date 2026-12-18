@@ -245,6 +245,114 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ApprovedAnalysesMatchHumanApprovalsAndExcludeDisapprovedAndNonHumanAgents()
+    {
+        string path;
+        string kaonKey = "", labaKey = "", disapprovedKey = "", overriddenKey = "", assistantKey = "";
+        using (var cache = pristine.NewScratch())
+        {
+            var services = cache.ServiceLocator;
+            var vern = cache.DefaultVernWs;
+            var anal = cache.DefaultAnalWs;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var entryFactory = services.GetInstance<ILexEntryFactory>();
+                var stemFactory = services.GetInstance<IMoStemAllomorphFactory>();
+                var msaFactory = services.GetInstance<IMoStemMsaFactory>();
+                var wordformFactory = services.GetInstance<IWfiWordformFactory>();
+                var analysisFactory = services.GetInstance<IWfiAnalysisFactory>();
+                var bundleFactory = services.GetInstance<IWfiMorphBundleFactory>();
+                var agentFactory = services.GetInstance<ICmAgentFactory>();
+                var inflTypeFactory = services.GetInstance<ILexEntryInflTypeFactory>();
+
+                (IMoForm Form, IMoMorphSynAnalysis Msa) Entry(string text)
+                {
+                    var entry = entryFactory.Create();
+                    var form = stemFactory.Create();
+                    entry.LexemeFormOA = form;
+                    form.Form.set_String(vern, text);
+                    var msa = msaFactory.Create();
+                    entry.MorphoSyntaxAnalysesOC.Add(msa);
+                    return (form, msa);
+                }
+                var kaon = Entry("kaon");
+                var laba = Entry("laba");
+                var mu = Entry("mu");
+                var ba = Entry("ba");
+                var infl = inflTypeFactory.Create();
+                cache.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS.Add(infl);
+
+                var otherHuman = agentFactory.Create();
+                cache.LangProject.AnalyzingAgentsOC.Add(otherHuman);
+                otherHuman.Human = true;
+                otherHuman.Name.set_String(anal, "other linguist");
+
+                var assistant = agentFactory.Create();
+                cache.LangProject.AnalyzingAgentsOC.Add(assistant);
+                assistant.Human = false;
+                assistant.Name.set_String(anal, "Motif assistant");
+
+                IWfiAnalysis AddAnalysis(IWfiWordform wordform, (IMoForm Form, IMoMorphSynAnalysis Msa) morph, ILexEntryInflType? inflType = null)
+                {
+                    var analysis = analysisFactory.Create();
+                    wordform.AnalysesOC.Add(analysis);
+                    var bundle = bundleFactory.Create();
+                    analysis.MorphBundlesOS.Add(bundle);
+                    bundle.MorphRA = morph.Form;
+                    bundle.MsaRA = morph.Msa;
+                    bundle.InflTypeRA = inflType;
+                    return analysis;
+                }
+                string Key((IMoForm Form, IMoMorphSynAnalysis Msa) morph, ILexEntryInflType? inflType = null) =>
+                    ApprovedAnalysisKey.Of([(morph.Form.Guid.ToString("D"), morph.Msa.Guid.ToString("D"), inflType?.Guid.ToString("D"))]);
+
+                var kaonWord = wordformFactory.Create(TsStringUtils.MakeString("k\u00e1on", vern));
+                var kaonApproved = AddAnalysis(kaonWord, kaon, infl);
+                cache.LangProject.DefaultUserAgent.SetEvaluation(kaonApproved, Opinions.approves);
+                kaonKey = Key(kaon, infl);
+                var kaonDisapproved = AddAnalysis(kaonWord, laba);
+                cache.LangProject.DefaultUserAgent.SetEvaluation(kaonDisapproved, Opinions.disapproves);
+                disapprovedKey = Key(laba);
+                _ = AddAnalysis(kaonWord, mu);
+
+                var labaWord = wordformFactory.Create(TsStringUtils.MakeString("laba", vern));
+                var labaApproved = AddAnalysis(labaWord, laba);
+                otherHuman.SetEvaluation(labaApproved, Opinions.approves);
+                labaKey = Key(laba);
+
+                var muWord = wordformFactory.Create(TsStringUtils.MakeString("mu", vern));
+                var muConflict = AddAnalysis(muWord, mu);
+                otherHuman.SetEvaluation(muConflict, Opinions.approves);
+                cache.LangProject.DefaultUserAgent.SetEvaluation(muConflict, Opinions.disapproves);
+                overriddenKey = Key(mu);
+
+                var baWord = wordformFactory.Create(TsStringUtils.MakeString("ba", vern));
+                var baAssistant = AddAnalysis(baWord, ba);
+                assistant.SetEvaluation(baAssistant, Opinions.approves);
+                assistantKey = Key(ba);
+            });
+            new FwDataProjectLoader().SavePrivate(cache);
+            path = cache.ProjectId.Path;
+            var expected = SIL.Motif.Host.HandAnalysis.ApprovedReadingSet.Read(cache);
+            var lexicon = FwdataLexicon.Read(path, withForms: false);
+
+            Assert.Contains(kaonKey, lexicon.ApprovedAnalyses["k\u00e1on".Normalize(NormalizationForm.FormC)]);
+            Assert.DoesNotContain(disapprovedKey, lexicon.ApprovedAnalyses["k\u00e1on".Normalize(NormalizationForm.FormC)]);
+            Assert.Contains(labaKey, lexicon.ApprovedAnalyses["laba"]);
+            Assert.False(lexicon.ApprovedAnalyses.ContainsKey("mu"));
+            Assert.False(lexicon.ApprovedAnalyses.ContainsKey("ba"));
+            Assert.DoesNotContain(overriddenKey, lexicon.ApprovedAnalyses.Values.SelectMany(set => set));
+            Assert.DoesNotContain(assistantKey, lexicon.ApprovedAnalyses.Values.SelectMany(set => set));
+            foreach (var fact in expected.Analyses)
+            {
+                var nfc = fact.FormIn(cache.ServiceLocator.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs))!.Normalize(NormalizationForm.FormC);
+                var expectedKey = ApprovedAnalysisKey.Of(fact.Bundles.Select(bundle => (bundle.MorphId?.ToString("D"), bundle.MsaId?.ToString("D"), bundle.InflTypeId?.ToString("D"))));
+                Assert.Contains(expectedKey, lexicon.ApprovedAnalyses[nfc]);
+            }
+        }
+    }
+
+    [Fact]
     public void AGlossStoredDecomposedReadsAsLibLcmReadsIt()
     {
         var copy = CopyOf(Synthetic());

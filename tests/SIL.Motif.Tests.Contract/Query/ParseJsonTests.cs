@@ -140,4 +140,17 @@ public sealed class ParseJsonTests
 
         Assert.Equal(["m-one", "m-two", "m-three"], order);
     }
+
+    [Fact]
+    public void ApprovedIsTrueOnlyWhenAReadingWasApproved()
+    {
+        var approved = new WordReading([Morph("a", "a", At((0, 1)))], Approved: true);
+        var unapproved = new WordReading([Morph("b", "b", At((0, 1)))]);
+
+        var readings = Json(new RowParse("parsed", "a", [approved, unapproved]))["readings"]!.AsArray();
+
+        Assert.True((bool)readings[0]!["approved"]!);
+        Assert.False((bool)readings[1]!["approved"]!);
+        Assert.False(unapproved.Approved);
+    }
 }

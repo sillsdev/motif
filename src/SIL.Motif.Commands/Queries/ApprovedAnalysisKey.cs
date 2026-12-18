@@ -19,6 +19,9 @@ internal static class ApprovedAnalysisKey
     public static string Of(ApprovedMorphology analysis) =>
         Join(analysis.Morphs.Select(morph => (morph.Form, morph.Msa, morph.InflType)));
 
+    /// <summary>The key of morph references (allomorph, analysis and inflection type) in order.</summary>
+    public static string Of(IEnumerable<(string? Form, string? Msa, string? InflType)> morphs) => Join(morphs);
+
     private static string Join(IEnumerable<(string? Form, string? Msa, string? InflType)> morphs) =>
         string.Join(" + ", morphs.Select(morph => $"{Id(morph.Form)}|{Id(morph.Msa)}|{Id(morph.InflType)}"));
 

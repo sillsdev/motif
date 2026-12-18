@@ -392,10 +392,10 @@ public static class CorpusQueryCommand
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
                 targetIdentity = comparing || request.WithExport ? ReadingIdentities.OpenOrRefuse(request.GrammarPath!) : null;
-                readings = new ParsedReadings(built.Index, catalogUsed, targetIdentity, signatureForm) { IndexKey = pairing is null ? null : pairing.AtForm };
+                readings = new ParsedReadings(built.Index, catalogUsed, targetIdentity, signatureForm, request.FoldCase) { IndexKey = pairing is null ? null : pairing.AtForm };
                 var reported = words;
                 if (twins is not null)
-                    reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait)];
+                    reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait, request.FoldCase)];
                 readingsReport = readings.Report(reported, needsClasses);
                 if (request.WithExport)
                 {
@@ -616,7 +616,7 @@ public static class CorpusQueryCommand
 
     // A twin of a corpus word reads the corpus index; one the corpus lacks is parsed by a cached batch of its own.
     private static IReadOnlyList<string> BindTwins(TwinSet twins, CorpusWordList corpus, ParsedReadings readings, MorphCatalog? catalog, string grammarPath, string? cacheRoot,
-        IRealizesIndexBuilder? indexBuilder, string? parserPath, ParseLimitsUsed limits, Action<string>? notice, CancellationToken cancellationToken, bool noWait = false)
+        IRealizesIndexBuilder? indexBuilder, string? parserPath, ParseLimitsUsed limits, Action<string>? notice, CancellationToken cancellationToken, bool noWait = false, bool foldCase = false)
     {
         var absent = twins.AbsentForms(corpus);
         if (absent.Count > AbsentTwinLimit)
@@ -631,7 +631,7 @@ public static class CorpusQueryCommand
                 var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder), grammarPath, absent,
                     indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, limits), notice ?? (_ => { }), cancellationToken,
                     waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null);
-                extra = new ParsedReadings(built.Index, catalog);
+                extra = new ParsedReadings(built.Index, catalog, foldCase: foldCase);
             }
             catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
         }

@@ -69,7 +69,11 @@ public static class ParseJson
 
     private static JsonObject Reading(WordReading reading, IReadOnlyList<string> glossWritingSystems)
     {
-        var node = new JsonObject { ["morphs"] = new JsonArray([.. reading.Morphs.Select(morph => (JsonNode?)Morph(morph, glossWritingSystems))]) };
+        var node = new JsonObject
+        {
+            ["approved"] = reading.Approved,
+            ["morphs"] = new JsonArray([.. reading.Morphs.Select(morph => (JsonNode?)Morph(morph, glossWritingSystems))]),
+        };
         if (reading.Unattributed is { Count: > 0 } unowned)
             node["unattributed"] = new JsonArray([.. unowned.Select(run => (JsonNode?)new JsonObject { ["start"] = run.Start, ["end"] = run.End, ["reason"] = run.Reason })]);
         return node;

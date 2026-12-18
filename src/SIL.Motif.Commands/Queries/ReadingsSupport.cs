@@ -41,6 +41,8 @@ internal sealed class MorphCatalog
     public bool FromParseState { get; private init; }
 
     private IReadOnlyDictionary<string, string?> _listedForms = new Dictionary<string, string?>();
+    private IReadOnlyDictionary<string, IReadOnlySet<string>> _approved = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, IReadOnlySet<string>>? _approvedFolded;
 
     /// <summary>An allomorph's form exactly as the project writes it in its default vernacular writing system; null when it is blank or the lexicon has no such allomorph.</summary>
     public string? ListedForm(string allomorph) => _listedForms.GetValueOrDefault(allomorph);
@@ -53,14 +55,53 @@ internal sealed class MorphCatalog
         return copy;
     }
 
+    /// <summary>The same lexicon with the human-approved analysis keys a test supplies, keyed by wordform spelling.</summary>
+    internal MorphCatalog WithApproved(IEnumerable<(string Word, IEnumerable<string> Keys)> approved)
+    {
+        var copy = GlossingIn(GlossWritingSystem ?? TestWritingSystem);
+        var map = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var (word, keys) in approved)
+        {
+            var nfc = word.Normalize(NormalizationForm.FormC);
+            if (!map.TryGetValue(nfc, out var set)) map[nfc] = set = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var key in keys) set.Add(key);
+        }
+        copy._approved = map.ToDictionary(pair => pair.Key, pair => (IReadOnlySet<string>)pair.Value, StringComparer.Ordinal);
+        copy._approvedFolded = null;
+        return copy;
+    }
+
+    /// <summary>Whether a person approved <paramref name="reading"/> for <paramref name="word"/> in the project.</summary>
+    public bool IsApproved(string word, WordReading reading, bool foldCase = false)
+    {
+        if (_approved.Count == 0) return false;
+        var nfc = word.Normalize(NormalizationForm.FormC);
+        var map = foldCase ? FoldedApproved() : _approved;
+        var key = foldCase ? nfc.ToLowerInvariant().Normalize(NormalizationForm.FormC) : nfc;
+        return map.TryGetValue(key, out var keys) && keys.Contains(ApprovedAnalysisKey.Of(reading));
+    }
+
+    private IReadOnlyDictionary<string, IReadOnlySet<string>> FoldedApproved()
+    {
+        if (_approvedFolded is not null) return _approvedFolded;
+        var folded = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var (word, keys) in _approved)
+        {
+            var key = word.ToLowerInvariant().Normalize(NormalizationForm.FormC);
+            if (!folded.TryGetValue(key, out var set)) folded[key] = set = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in keys) set.Add(item);
+        }
+        return _approvedFolded = folded.ToDictionary(pair => pair.Key, pair => (IReadOnlySet<string>)pair.Value, StringComparer.Ordinal);
+    }
+
     /// <summary>The same lexicon with a one-line view that reads glosses in <paramref name="writingSystem"/>.</summary>
     public MorphCatalog GlossingIn(string writingSystem)
     {
         var byMsa = _byMsa.ToDictionary(pair => pair.Key, pair => pair.Value with { GlossWritingSystem = writingSystem }, StringComparer.OrdinalIgnoreCase);
         return new MorphCatalog(byMsa, _entries, writingSystem, Forms)
         {
-            _allomorphs = _allomorphs, _categories = _categories, _listedForms = _listedForms, AnalysisWritingSystems = AnalysisWritingSystems,
-            VernacularWritingSystem = VernacularWritingSystem, File = File, FromParseState = FromParseState,
+            _allomorphs = _allomorphs, _categories = _categories, _listedForms = _listedForms, _approved = _approved, _approvedFolded = _approvedFolded,
+            AnalysisWritingSystems = AnalysisWritingSystems, VernacularWritingSystem = VernacularWritingSystem, File = File, FromParseState = FromParseState,
         };
     }
 
@@ -201,8 +242,8 @@ internal sealed class MorphCatalog
         var catalog = From(lexicon.Analyses, lexicon.AnalysisWritingSystems.FirstOrDefault());
         return new MorphCatalog(catalog._byMsa, catalog._entries, catalog.GlossWritingSystem, lexicon.Forms)
         {
-            _allomorphs = lexicon.Allomorphs, _categories = [.. lexicon.Categories], _listedForms = lexicon.ListedForms, AnalysisWritingSystems = lexicon.AnalysisWritingSystems,
-            VernacularWritingSystem = lexicon.VernacularWritingSystem, File = path, FromParseState = fromParseState,
+            _allomorphs = lexicon.Allomorphs, _categories = [.. lexicon.Categories], _listedForms = lexicon.ListedForms, _approved = lexicon.ApprovedAnalyses,
+            AnalysisWritingSystems = lexicon.AnalysisWritingSystems, VernacularWritingSystem = lexicon.VernacularWritingSystem, File = path, FromParseState = fromParseState,
         };
     }
 
@@ -271,7 +312,7 @@ internal sealed class CatalogRead
 }
 
 /// <summary>The cached corpus parse as <see cref="IReadingSource"/>: PanGloss's morphs, each given its entry and class from the catalog when there is one.</summary>
-internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? catalog, IReadingIdentity? identity = null, SignatureForm form = SignatureForm.Allomorphs) : IReadingSource
+internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? catalog, IReadingIdentity? identity = null, SignatureForm form = SignatureForm.Allomorphs, bool foldCase = false) : IReadingSource
 {
     private readonly ConcurrentDictionary<string, WordReadings?> _cache = new(StringComparer.Ordinal);
 
@@ -316,7 +357,8 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
     {
         if (!_cache.TryGetValue(word, out var cached))
         {
-            cached = Index.Get(IndexKey?.Invoke(word) ?? word) is { } indexed ? Convert(indexed) : null;
+            var atWord = IndexKey?.Invoke(word) ?? word;
+            cached = Index.Get(atWord) is { } indexed ? Convert(atWord, indexed) : null;
             if (_cache.TryAdd(word, cached))
             {
                 _cachedOrder.Enqueue(word);
@@ -326,7 +368,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         return cached ?? Extra?.Get(word);
     }
 
-    private WordReadings Convert(IndexedWord indexed)
+    private WordReadings Convert(string word, IndexedWord indexed)
     {
         var state = indexed.Status switch
         {
@@ -336,19 +378,20 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             IndexedStatus.Failed => ReadingStates.Failed,
             _ => indexed.Analyses.Count > 0 ? ReadingStates.Parsed : ReadingStates.None,
         };
-        return new WordReadings(state, [.. indexed.Analyses.Select(analysis => Reading(analysis))]);
+        return new WordReadings(state, [.. indexed.Analyses.Select(analysis => Reading(word, analysis))]);
     }
 
-    private WordReading Reading(IndexedAnalysis analysis)
+    private WordReading Reading(string word, IndexedAnalysis analysis)
     {
         var morphs = analysis.Morphs.Select(morph => ToMorph(morph, analysis.Problem)).ToList();
         var byMorphs = form == SignatureForm.Morphs && identity is not null;
         if (byMorphs)
             morphs = [.. morphs.Select(morph => morph with { Entry = identity!.EntryOf(morph.Form) ?? morph.EntryId })];
-        return new WordReading(morphs, analysis.Signature,
+        var reading = new WordReading(morphs, analysis.Signature,
             identity?.Identity(analysis.Morphs.Select(morph => (morph.Form, morph.Msa, morph.InflType)).ToList(), form),
             byMorphs ? ShapeOf(morphs) : null, analysis.Problem is null && analysis.Unattributed is { } unowned
                 ? unowned.Select(run => new UnattributedSpan(run.Start, run.Start + run.Text.Length, run.Reason)).ToList() : null);
+        return catalog?.IsApproved(word, reading, foldCase) == true ? reading with { Approved = true } : reading;
     }
 
     /// <summary>The shape of a reading under <c>--signature morphs</c>: each morph as entry (form when none), MSA, inflection type and surface text.</summary>
