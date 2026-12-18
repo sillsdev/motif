@@ -664,6 +664,19 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
+    public void EveryRefusalSpecWithNextStepHasAWhyInHelpCatalog()
+    {
+        var help = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
+        var missing = RefusalCatalog.Specs.Values
+            .Where(spec => spec.Next is not null && string.IsNullOrWhiteSpace(help.RefusalWhy(spec.Code)))
+            .Select(spec => spec.Code)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.True(missing.Length == 0, "Refusal specs with Next missing why in en/refusals.json:\n" + string.Join('\n', missing));
+    }
+
+    [Fact]
     public void APageBodyIsNotReadUntilItIsAskedFor()
     {
         var reads = 0;
