@@ -171,7 +171,8 @@ public sealed class ReviewReportExpandedTests
     [Fact]
     public void ExistingRefusalEnvelopeValidatesAgainstSchema()
     {
-        AssertSchema("{\"ok\":false,\"code\":\"invalid\",\"reason\":\"InvalidArgument\",\"message\":\"Invalid selector\",\"facts\":{},\"next\":\"Fix the selector\"}", "RefusalEnvelope");
+        AssertSchema("{\"ok\":false,\"code\":\"invalid\",\"reason\":\"InvalidArgument\",\"retrySafe\":false,\"message\":\"Invalid selector\",\"facts\":{},\"next\":\"Fix the selector\"}", "RefusalEnvelope");
+        AssertSchema("{\"ok\":false,\"code\":\"job.wait-timeout\",\"reason\":\"Busy\",\"retrySafe\":true,\"jobId\":\"job/1\",\"message\":\"Timed out\",\"facts\":{\"jobId\":\"job/1\"},\"next\":\"Wait again\"}", "RefusalEnvelope");
     }
 
     [Fact]

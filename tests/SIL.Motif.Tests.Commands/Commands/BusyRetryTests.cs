@@ -122,4 +122,17 @@ public sealed class BusyRetryTests
         Assert.Equal("ok", outcome.Value);
         Assert.Equal(3, calls);
     }
+
+    [Fact]
+    public void DeadlineBudgetRejectsNonPositivePollIntervalAndAwaitRejectsBackoffBudget()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ContentionBudget.WithDeadline("bad-poll", TimeSpan.FromSeconds(1), TimeSpan.Zero));
+        Assert.Throws<ArgumentException>(() => Contention.Await(
+            ContentionResource.StoreWrite,
+            Contention.Budgets.StoreRetry,
+            () => false,
+            RefusalCodes.ProjectBusy,
+            CancellationToken.None));
+    }
 }

@@ -29,8 +29,12 @@ internal sealed record ContentionBudget
     internal static ContentionBudget WithBackoff(string name, params TimeSpan[] pauses) =>
         new(name, pauses, TimeSpan.Zero, TimeSpan.Zero);
 
-    internal static ContentionBudget WithDeadline(string name, TimeSpan timeout, TimeSpan pollInterval) =>
-        new(name, null, timeout, pollInterval);
+    internal static ContentionBudget WithDeadline(string name, TimeSpan timeout, TimeSpan pollInterval)
+    {
+        if (pollInterval <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(pollInterval), "Poll interval must be positive.");
+        return new(name, null, timeout, pollInterval);
+    }
 
     internal string Name { get; }
     internal IReadOnlyList<TimeSpan>? Backoff { get; }
@@ -124,6 +128,8 @@ internal static class Contention
     {
         _ = resource;
         var resolved = Resolve(budget);
+        if (resolved.Backoff is not null)
+            throw new ArgumentException($"Budget '{budget.Name}' has no deadline.", nameof(budget));
         var lane = TimingLanes.Current;
         clock ??= lane.Clock;
         var started = clock.GetTimestamp();
@@ -177,7 +183,7 @@ internal static class Contention
     internal static void RunStore(ContentionBudget budget, Action work, CancellationToken cancellationToken = default) =>
         RunStore<object?>(budget, () => { work(); return null; }, cancellationToken: cancellationToken);
 
-    /// <summary>Runs <paramref name="work"/>, retrying on SQLite BUSY/LOCKED (and optionally on <see cref="FailureReason.Busy"/> outcomes).</summary>
+    /// <summary>Runs <paramref name="work"/>, retrying only when SQLite BUSY/LOCKED is in the exception chain.</summary>
     internal static T RunStore<T>(
         ContentionBudget budget,
         Func<T> work,
@@ -264,6 +270,8 @@ internal static class Contention
         TimeProvider? clock = null) where T : class?
     {
         var resolved = Resolve(budget);
+        if (resolved.Backoff is not null)
+            throw new ArgumentException($"Budget '{budget.Name}' has no deadline.", nameof(budget));
         var lane = TimingLanes.Current;
         clock ??= lane.Clock;
         var started = clock.GetTimestamp();
@@ -325,6 +333,7 @@ internal static class Contention
                 timer.Dispose();
                 done.TrySetCanceled(cancellationToken);
             });
+            if (done.Task.IsCompleted) registration.Dispose();
         }
         return done.Task;
     }
