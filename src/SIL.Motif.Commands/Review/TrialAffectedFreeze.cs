@@ -150,7 +150,11 @@ internal static class TrialAffectedFreeze
             [.. (screen?.Fallbacks ?? []).Select(item => new TrialAffectedFallback(item.Query, item.Side, item.Code))],
             new TrialAffectedMarks(marksSent, Math.Max(0, marksSent - refused), refused),
             new TrialAffectedScreen(screen?.Backend ?? "none needed", Math.Round(screen?.Seconds ?? 0, 3)))
-        { BudgetWords = set.StoppedWords + set.MarginWords, NoBaselineRow = set.NoRowWords };
+        {
+            BudgetWords = set.StoppedWords + set.MarginWords,
+            NoBaselineRow = set.NoRowWords,
+            ScreenDetail = screen?.FailureDetail is { Length: > 0 } detail ? detail : null,
+        };
     }
 
     /// <summary>The canary: the words of the universe outside the set, drawn by seed, and what a Trial records of them.</summary>

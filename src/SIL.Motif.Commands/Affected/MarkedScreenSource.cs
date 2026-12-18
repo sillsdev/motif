@@ -61,6 +61,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
 
     public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
     {
+        if (input.Words.Count == 0) return new MarkedScreenRun([], [], null, "none needed", 0);
         var started = DateTime.UtcNow;
         var ownedBudget = input.Budget is null ? new AffectedBudget(AffectedBudget.DefaultTotal) : null;
         var budget = input.Budget ?? ownedBudget!;

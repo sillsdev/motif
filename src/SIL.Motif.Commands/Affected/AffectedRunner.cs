@@ -108,7 +108,8 @@ internal static class AffectedRunner
         var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache.Cache);
         var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), corpus);
         MarkedScreenRun? screen = null;
-        if (marks.Queries.Any() && marks.Unmarkable.FirstOrDefault() is null)
+        var marksSent = 0;
+        if (universe.Count > 0 && marks.Queries.Any() && marks.Unmarkable.FirstOrDefault() is null)
         {
             ProjectParseLease? parseLease = null;
             Refusal? leaseRefusal = null;
@@ -143,8 +144,12 @@ internal static class AffectedRunner
             var backend = noSlot ? null : AffectedSubject.OpenSource();
             try
             {
-                if (backend is not null) screen = backend.Screen(new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
-                    [.. universe.Select(word => word.Form)], project.FullFwDataPath) { Budget = budget }, _ => { }, cancellationToken);
+                if (backend is not null)
+                {
+                    marksSent = marks.Queries.Count() * 2;
+                    screen = backend.Screen(new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
+                        [.. universe.Select(word => word.Form)], project.FullFwDataPath) { Budget = budget }, _ => { }, cancellationToken);
+                }
             }
             catch (AffectedScratchException exception)
             {
@@ -156,7 +161,7 @@ internal static class AffectedRunner
         var forced = requireBaselineRows && baselineBudget is { Count: 0 } && screen is { WholeCorpusReason: null } && universe.Count > 0
             ? BaselineRowsMissing : null;
         var set = AffectedSet.Compute(universe, marks, screen, baselineBudget, screen is null ? null : LowercasePass.ForCache(before.Cache).LowercaseOf, forced);
-        return CommandOutcome<AffectedRun>.Success(new AffectedRun(set, universe, screen, marks.Queries.Count() * 2, after.TracedAgainst, after.BuiltFrom));
+        return CommandOutcome<AffectedRun>.Success(new AffectedRun(set, universe, screen, marksSent, after.TracedAgainst, after.BuiltFrom));
     }
 
     // Unapplied prerequisites first, then the Proposal, in run order.

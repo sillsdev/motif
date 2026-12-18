@@ -400,6 +400,16 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         }
     }
 
+    [Fact]
+    public void AnEmptyWordListSkipsTheParserAndReturnsNoneNeeded()
+    {
+        var marks = Marks(out _);
+        var run = Run(new Throwing(), marks, words: []);
+        Assert.Null(run.WholeCorpusReason);
+        Assert.Equal("none needed", run.Backend);
+        Assert.Empty(run.Words);
+    }
+
     private sealed class Throwing : IPanGlossInvoker
     {
         public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label, CancellationToken cancellationToken, TimeSpan? wallClockCap = null) =>

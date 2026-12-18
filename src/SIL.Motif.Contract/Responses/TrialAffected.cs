@@ -28,7 +28,7 @@ public sealed record TrialAffectedFallback(string Query, string Side, string Cod
 public sealed record TrialAffectedMarks(int Sent, int Followed, int Refused);
 
 /// <summary>The screen that answered, and what it cost.</summary>
-/// <param name="Backend">The backend's name; <c>none needed</c> when the marks sent no query.</param>
+/// <param name="Backend">The backend's name; <c>none needed</c> when the marks sent no query or the universe is empty.</param>
 /// <param name="Seconds">The seconds both sides took together.</param>
 public sealed record TrialAffectedScreen(string Backend, double Seconds);
 
@@ -58,6 +58,10 @@ public sealed record TrialAffected(string Scope, string Universe, int Count, int
     /// so the gate is measured. Counted apart from <see cref="Count"/> and the canary.
     /// </summary>
     public int GateWords { get; init; }
+
+    /// <summary>What the parser said when a side's screen ended without an answer; null when no screen failed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ScreenDetail { get; init; }
 }
 
 /// <summary>The seeded sample of words from outside the Affected Set that a Trial also measures; any change in it is an Alert.</summary>
