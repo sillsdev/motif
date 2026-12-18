@@ -67,7 +67,8 @@ public static class BaselineSet
     public static bool IsColumn(string column) => Columns.Contains(column);
 
     /// <summary>Whether a comparison column holds a number.</summary>
-    public static bool IsNumeric(string column) => column == "vs.readings";
+    public static bool IsNumeric(string column) =>
+        IsColumn(column) && Subjects.ReadSubjects.Words.FindByEngineName(column)?.Kind == Subjects.SubjectColumnKind.Number;
 
     /// <summary>Compares one word's parse under the baseline with its parse under the target grammar; a missing parse counts as failed.</summary>
     public static BaselineCell Compare(WordReadings? baseline, WordReadings? target)

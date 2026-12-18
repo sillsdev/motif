@@ -109,7 +109,9 @@ public static class SubjectEngine
         if (query.Examples is < 0 or > 1000)
             return Refuse(subject, "--examples is a whole number from 0 to 1000.", "examples", [], subject.Example);
 
-        var queryable = subject.Queryable.Select(column => column.Name).ToArray();
+        var selectable = subject.Selectable.Select(column => column.Name).ToArray();
+        var filterable = subject.Filterable.Select(column => column.Name).ToArray();
+        var groupable = subject.Groupable.Select(column => column.Name).ToArray();
         var select = new List<SubjectColumn>();
         var presets = new List<SubjectColumn>();
         var plain = new List<string>();
@@ -127,11 +129,12 @@ public static class SubjectEngine
         }
         foreach (var name in plain)
         {
-            var column = subject.Find(name);
-            if (column is null || column.Preset)
+            var column = subject.FindConcrete(name);
+            if (column is null || !column.CanSelect)
                 return Refuse(subject, column is null
                     ? $"{name} is not a column of {subject.Name}."
-                    : $"{name} is a preset of {subject.Name}: write +{name}.", "select", [.. queryable], subject.Example);
+                    : column.Preset ? $"{name} is a preset of {subject.Name}: write +{name}."
+                    : $"{name} is not a column {subject.Name} rows can show.", "select", selectable, subject.Example);
             select.Add(column);
         }
         if (plain.Count == 0) select.AddRange(subject.DefaultSelect.Select(name => subject.Find(name)!));
@@ -142,26 +145,26 @@ public static class SubjectEngine
         {
             if (!QueryExprText.TryParse(query.Where, out filter, out var parseRefusal)) return CommandOutcome<SubjectPlan>.Refused(parseRefusal);
             var leaves = QueryExprTools.Leaves(filter).Select(leaf => leaf.Field).ToList();
-            if (!AllReadable(filter)) return Refuse(subject, $"{subject.Name} has no phon, env, morph, seq, realizes or only-via predicates; its --where reads the columns.", "where", [.. queryable], subject.Example);
-            var unknown = leaves.Where(name => !IsQueryable(subject, queryable, name)).Distinct().ToArray();
+            if (!AllReadable(filter)) return Refuse(subject, $"{subject.Name} has no phon, env, morph, seq, realizes or only-via predicates; its --where reads the columns.", "where", filterable, subject.Example);
+            var unknown = leaves.Where(name => !IsFilterable(subject, name)).Distinct().ToArray();
             if (unknown.Length > 0)
                 return Refuse(subject, $"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} of {subject.Name}; " +
-                    $"--where reads: {string.Join(", ", queryable)}.{WsHint(subject)}", "where", [.. queryable], $"{subject.Example} --where '{queryable[0]} exists'");
+                    $"--where reads: {string.Join(", ", filterable)}.{WsHint(subject)}", "where", filterable, $"{subject.Example} --where '{filterable[0]} exists'");
         }
 
         var group = query.Group ?? [];
-        if (group.Count > 8) return Refuse(subject, "A group names at most 8 columns.", "group", [.. queryable], subject.Example);
-        var badGroup = group.Where(name => !IsQueryable(subject, queryable, name)).ToArray();
+        if (group.Count > 8) return Refuse(subject, "A group names at most 8 columns.", "group", groupable, subject.Example);
+        var badGroup = group.Where(name => !IsGroupable(subject, name)).ToArray();
         if (badGroup.Length > 0)
             return Refuse(subject, $"{string.Join(", ", badGroup)} {(badGroup.Length == 1 ? "is not a column" : "are not columns")} of {subject.Name}, so a group cannot use {(badGroup.Length == 1 ? "it" : "them")}. " +
-                $"Group on one of: {string.Join(", ", queryable)}.{WsHint(subject)}", "group", [.. queryable], $"{subject.Example} --group {queryable[0]}");
+                $"Group on one of: {string.Join(", ", groupable)}.{WsHint(subject)}", "group", groupable, $"{subject.Example} --group {groupable[0]}");
         if (group.Distinct(StringComparer.Ordinal).Count() != group.Count)
-            return Refuse(subject, "A group column is named once.", "group", [.. queryable], subject.Example);
+            return Refuse(subject, "A group column is named once.", "group", groupable, subject.Example);
 
         QueryExpr? having = null;
         if (!string.IsNullOrWhiteSpace(query.Having))
         {
-            if (group.Count == 0) return Refuse(subject, "--having filters groups; give --group.", "having", [], $"{subject.Example} --group {queryable[0]} --having 'count > 1'");
+            if (group.Count == 0) return Refuse(subject, "--having filters groups; give --group.", "having", [], $"{subject.Example} --group {groupable[0]} --having 'count > 1'");
             if (!QueryExprText.TryParse(query.Having, out having, out var havingRefusal)) return CommandOutcome<SubjectPlan>.Refused(havingRefusal);
             var havingColumns = new[] { CountColumn }.Concat(group).ToArray();
             var unknown = QueryExprTools.Leaves(having).Select(leaf => leaf.Field).Where(name => !havingColumns.Contains(name)).Distinct().ToArray();
@@ -174,8 +177,8 @@ public static class SubjectEngine
         var sortColumn = sortText;
         if (sortText.EndsWith(":desc", StringComparison.Ordinal)) { descending = true; sortColumn = sortText[..^5]; }
         else if (sortText.EndsWith(":asc", StringComparison.Ordinal)) sortColumn = sortText[..^4];
-        var sortable = group.Count == 0 ? queryable : [CountColumn, .. group];
-        if (!sortable.Contains(sortColumn) && !(group.Count == 0 && IsQueryable(subject, queryable, sortColumn)))
+        var sortable = group.Count == 0 ? [.. subject.Sortable.Select(column => column.Name)] : (string[])[CountColumn, .. group];
+        if (group.Count == 0 ? subject.FindConcrete(sortColumn) is not { CanSort: true } : !sortable.Contains(sortColumn))
             return Refuse(subject, $"--sort reads: {string.Join(", ", sortable)}; add :desc to reverse.{(group.Count == 0 ? WsHint(subject) : "")}", "sort", sortable, $"{subject.Example} --sort {sortable[0]}:desc");
 
         var needed = new HashSet<string>(StringComparer.Ordinal);
@@ -193,8 +196,11 @@ public static class SubjectEngine
         ? " entries also reads form@<ws> (such as form@ta); forms@<ws> is a preset, so write --select +forms@<ws>."
         : "";
 
-    private static bool IsQueryable(SubjectDescriptor subject, string[] queryable, string name) =>
-        queryable.Contains(name) || SubjectDescriptor.WritingSystemOf(name) is not null && subject.Find(name) is { Preset: false };
+    private static bool IsFilterable(SubjectDescriptor subject, string name) =>
+        subject.FindConcrete(name) is { CanFilter: true };
+
+    private static bool IsGroupable(SubjectDescriptor subject, string name) =>
+        subject.FindConcrete(name) is { CanGroup: true };
 
     // Only field predicates read a subject's columns; the corpus predicates need a word.
     private static bool AllReadable(QueryExpr? expr) => expr switch
@@ -211,8 +217,8 @@ public static class SubjectEngine
     public static CommandOutcome<SubjectResult> Run(SubjectPlan plan, IEnumerable<SubjectRow> rows)
     {
         var subject = plan.Subject;
-        var spec = new QuerySpec(name => subject.Find(name) is { Preset: false }, name => subject.Find(name)?.Kind == SubjectColumnKind.Multi,
-            name => subject.Find(name)?.Kind == SubjectColumnKind.Number, Normalize: SubjectFilterRules.Normalizer(plan.Query.FoldCase));
+        var spec = new QuerySpec(name => subject.FindConcrete(name) is { CanFilter: true }, name => subject.FindConcrete(name)?.Kind == SubjectColumnKind.Multi,
+            name => subject.FindConcrete(name)?.Kind == SubjectColumnKind.Number, Normalize: SubjectFilterRules.Normalizer(plan.Query.FoldCase));
         try
         {
             var record = new QueryRecord("forms", [], plan.Group, 1, plan.Query.Examples, Filter: plan.Filter);

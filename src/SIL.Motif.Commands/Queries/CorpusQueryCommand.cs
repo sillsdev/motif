@@ -116,7 +116,7 @@ public static class CorpusQueryCommand
             if (groupColumns.FirstOrDefault(column => !CorpusFormsQuery.IsGroupColumn(column)) is { } unknown)
             {
                 if (RemovedChange(unknown)) return RenamedChange(unknown);
-                return InvalidGroup($"group-by is a column of the words (form, tokens, parse.state, readings, shape, syllables, fold, initial:n, final:n, and with --vs change.kind, vs.parse.state, vs.readings, vs.signature), not '{unknown}'.");
+                return InvalidGroup($"group-by is a column of the words ({string.Join(", ", ReadSubjects.Words.Groupable.Select(column => column.Name))}), not '{unknown}'.");
             }
         }
         if (request.Sum is not null && !string.Equals(request.Sum, "tokens", StringComparison.Ordinal)) return Invalid("sum is 'tokens'.");
@@ -242,7 +242,7 @@ public static class CorpusQueryCommand
                 return CommandOutcome<CorpusFormsResponse>.Refused(QueryRefusalException.PhonNeedsGrammar().Refusal);
             if (RealizesLowering.Has(where) && string.IsNullOrWhiteSpace(request.GrammarPath) && string.IsNullOrWhiteSpace(request.ProjectPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(RealizesRefusals.NeedsProject().Refusal);
-            if (groupsColumns?.Contains("readings") == true && string.IsNullOrWhiteSpace(request.GrammarPath))
+            if (groupsColumns?.Contains(CorpusFormsQuery.ReadingsColumn) == true && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar("--group-by readings").Refusal);
             if (NamedReadingColumns(where, groupsColumns, request) is { Count: > 0 } named && string.IsNullOrWhiteSpace(request.GrammarPath))
                 return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsRefusals.NeedsGrammar(named[0]).Refusal);
@@ -312,7 +312,7 @@ public static class CorpusQueryCommand
         BaselineCells? baseline = null;
         CorpusPairing? pairingInfo = null;
         var liveState = !string.IsNullOrWhiteSpace(request.GrammarPath) && QueryExprTools.Leaves(where).Any(leaf => leaf.Field == CorpusFormsQuery.ParseStateColumn);
-        var groupsRead = !string.IsNullOrWhiteSpace(request.GrammarPath) && groupsColumns?.Any(column => column is "readings" or CorpusFormsQuery.ParseStateColumn) == true;
+        var groupsRead = !string.IsNullOrWhiteSpace(request.GrammarPath) && groupsColumns?.Any(column => column is CorpusFormsQuery.ReadingsColumn or CorpusFormsQuery.ParseStateColumn) == true;
         var seqItems = MorphSeqSupport.ItemsOf(where);
         var twinParse = twins is not null && !string.IsNullOrWhiteSpace(request.GrammarPath);
         var comparing = request.BaselineGrammarPath is not null || request.BaselineExportPath is not null;
@@ -685,8 +685,10 @@ public static class CorpusQueryCommand
     // An unknown --where column or change.kind value is refused listing the valid ones, never read as no rows.
     private static Refusal? WhereColumnRefusal(QueryExpr? where, bool withVs)
     {
-        var columns = new List<string> { "form", "tokens", CorpusFormsQuery.ParseStateColumn, "readings", "signature", "shape", "syllables", "fold", "initial:n", "final:n" };
-        if (withVs) columns.AddRange(BaselineSet.Columns);
+        var columns = ReadSubjects.Words.Filterable
+            .Where(column => withVs || !BaselineSet.IsColumn(column.Name))
+            .Select(column => column.Name)
+            .ToList();
         const string next = "motif query words --in corpus:words.tsv --at <proposal> --vs baseline --where 'change.kind not same'";
         foreach (var leaf in QueryExprTools.Leaves(where))
         {

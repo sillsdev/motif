@@ -363,6 +363,86 @@ public sealed class WordsColumnsTests
         Assert.Equal(4, project["rows"]![0]!["syllables"]!.GetValue<long>());
         Assert.Null(project["warnings"]);
     }
+
+    [Fact]
+    public void SubjectDescriptorIsTheSingleAuthorityForWordsColumnsAndEngineMapping()
+    {
+        var words = ReadSubjects.Words;
+        Assert.Equal(words.Selectable.Select(column => column.Name), WordsAnswer.Shown.Select(column => column.Name));
+        Assert.Equal(["analyses", "positions", "parse"], words.Presets.Select(column => column.Name));
+        Assert.Equal(["form", "tokens", "parse.state", "readings", "change.kind", "outcome"], words.Sortable.Select(column => column.Name));
+
+        foreach (var column in words.Columns)
+        {
+            if (column.Template)
+            {
+                Assert.False(CorpusFormsQuery.IsWhereColumn(column.EngineColumn), column.Name);
+                Assert.False(CorpusFormsQuery.IsGroupColumn(column.EngineColumn), column.Name);
+                continue;
+            }
+            Assert.Equal(column.CanFilter, CorpusFormsQuery.IsWhereColumn(column.EngineColumn));
+            Assert.Equal(column.CanGroup, CorpusFormsQuery.IsGroupColumn(column.EngineColumn));
+            Assert.Equal(column.Kind == SubjectColumnKind.Number, CorpusFormsQuery.IsNumeric(column.EngineColumn));
+            if (TwinSet.IsColumn(column.EngineColumn))
+                Assert.Equal(column.Kind == SubjectColumnKind.Number, TwinSet.IsNumeric(column.EngineColumn));
+            if (BaselineSet.IsColumn(column.EngineColumn))
+                Assert.Equal(column.Kind == SubjectColumnKind.Number, BaselineSet.IsNumeric(column.EngineColumn));
+            if (ReadingColumns.IsColumn(column.EngineColumn) || column.Name == ReadingColumns.Realizes)
+                Assert.Equal(column.Kind == SubjectColumnKind.Multi, ReadingColumns.IsMulti(column.EngineColumn));
+        }
+
+        Assert.Equal(words.Columns.Where(column => column.Name.StartsWith("twin.", StringComparison.Ordinal)).Select(column => column.EngineColumn["twin.".Length..]),
+            TwinSet.ColumnParts);
+
+        Assert.NotNull(words.FindConcrete("initial:1"));
+        Assert.NotNull(words.FindConcrete("final:8"));
+        Assert.Null(words.FindConcrete("initial:0"));
+        Assert.Null(words.FindConcrete("initial:9"));
+        Assert.Null(words.FindConcrete("initial:n"));
+        Assert.Null(words.FindConcrete("final:n"));
+        Assert.Null(words.Find("twin.inCorpus"));
+        Assert.Null(words.Find("twin0.form"));
+        Assert.Null(words.Find("parse@"));
+        Assert.True(words.Find("parse@en") is { Preset: true });
+
+        var twin2InCorpus = words.FindConcrete("twin2.in-corpus");
+        Assert.NotNull(twin2InCorpus);
+        Assert.Equal(("twin2.inCorpus", true, true, true, false),
+            (twin2InCorpus.EngineColumn, twin2InCorpus.CanSelect, twin2InCorpus.CanFilter, twin2InCorpus.CanGroup, twin2InCorpus.CanSort));
+        Assert.Equal(twin2InCorpus.Name, words.FindByEngineName("twin2.inCorpus")!.Name);
+        Assert.Equal(SubjectColumnKind.Number, words.FindByEngineName("twin2.readings")!.Kind);
+
+        Assert.Equal(("vs", "parseState"), SubjectNaming.Path("vs.parse.state"));
+        Assert.Equal(("twin", "inCorpus"), SubjectNaming.Path("twin.in-corpus"));
+        Assert.Equal(("twin2", "parseState"), SubjectNaming.Path("twin2.parse.state"));
+        Assert.Equal((null, "changeKind"), SubjectNaming.Path("change.kind"));
+
+        Assert.Equal("twin2.inCorpus", WordsAnswer.EngineColumn("twin2.in-corpus"));
+        Assert.Equal("inCorpus", WordsAnswer.EngineColumn("in-corpus"));
+        Assert.Equal("twin2.inCorpus is true and twin.inCorpus is \"twin.in-corpus\"",
+            WordsAnswer.EngineWhere("twin2.in-corpus is true and twin.in-corpus is \"twin.in-corpus\""));
+        Assert.Equal([("twin2.inCorpus", "twin2.in-corpus"), ("vs.inCorpus", "vs.in-corpus")],
+            WordsAnswer.EngineSpellings("twin2.inCorpus is true and vs.inCorpus is false"));
+
+        using var f = new CorpusParityFixture();
+        static string[] Allowed(Refusal refusal) => [.. JsonNode.Parse(refusal.Facts!["allowed"])!.AsArray().Select(item => (string)item!)];
+
+        var badGroup = Run(f, Request(f, group: "bogus")).Refusal!;
+        Assert.Equal(words.Groupable.Select(column => column.Name), Allowed(badGroup));
+        Assert.False(Run(f, Request(f, group: "initial:n")).Succeeded);
+        Assert.True(Run(f, Request(f, group: "initial:2")).Succeeded);
+
+        var badSort = Run(f, Request(f) with { Sort = "shape" }).Refusal!;
+        Assert.Equal(words.Sortable.Select(column => column.Name), Allowed(badSort));
+
+        var badPreset = Run(f, Request(f, select: "form,+bogus")).Refusal!;
+        Assert.Equal(words.Presets.Select(column => "+" + column.Name), Allowed(badPreset));
+
+        var multiTwin = Ok(Run(f, Request(f, where: CorpusParityFixture.Suffix, select: "form,twin2.form,twin2.in-corpus") with { Twin = ["$1il", "$1a"] }));
+        var firstTwinRow = multiTwin["rows"]!.AsArray().First()!.AsObject();
+        Assert.True(firstTwinRow.ContainsKey("twin2"));
+        Assert.True(firstTwinRow["twin2"]!.AsObject().ContainsKey("inCorpus"));
+    }
 }
 
 /// <summary>#998.2: the corpus words that use a morpheme come from one read, and a null allomorph's words are among them.</summary>
