@@ -27,7 +27,7 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         var anal = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
-        Assert.True(ProposalCommands.New(new(path, Version, "case", "Case paradigm")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "case", "Case paradigm"), TestActors.Person).Succeeded);
 
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-inflection-feature",
             JsonSerializer.Serialize(new
@@ -66,7 +66,7 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         var anal = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
-        Assert.True(ProposalCommands.New(new(path, Version, "case", "Case paradigm")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "case", "Case paradigm"), TestActors.Person).Succeeded);
         var missing = CanonicalId.FromGuid(Guid.NewGuid()).Value;
 
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-inflection-feature",
@@ -89,7 +89,7 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         var anal = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
-        Assert.True(ProposalCommands.New(new(path, Version, "case", "Case paradigm")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "case", "Case paradigm"), TestActors.Person).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-inflection-feature",
             JsonSerializer.Serialize(new { name = "Case", ws = anal, values = new[] { new { name = "GEN" } }, categories = new[] { category } })), TestActors.Person);
         var featureId = feature.Value!.CreatedObjects.Single(item => item.Kind == FsFeatureSystemFeaturesOperationKinds.Create).Id;
@@ -137,7 +137,7 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         var anal = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
-        Assert.True(ProposalCommands.New(new(path, Version, "late", "Late refusal")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "late", "Late refusal"), TestActors.Person).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "late", "compose-author-inflection-feature",
             JsonSerializer.Serialize(new { name = "Case", ws = anal, values = new[] { new { name = "GEN" }, new { name = "NOM" } },
                 categories = new[] { category } })), TestActors.Person);

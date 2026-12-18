@@ -72,7 +72,7 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
             Assert.True(blank.ExitCode == 0, blank.Error + Environment.NewLine + blank.Output);
 
             const string draft = "first-phonemes";
-            var newDraft = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion, draft, "First phonemes"));
+            var newDraft = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion, draft, "First phonemes"), TestActors.Person);
             Assert.True(newDraft.Succeeded, newDraft.Refusal?.Message);
             foreach (var letter in new[] { "k", "w", "a", "h", "e", "r", "i", "t" })
             {

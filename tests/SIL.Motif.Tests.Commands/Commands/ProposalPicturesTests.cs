@@ -344,7 +344,7 @@ public sealed class ProposalPicturesTests(PristineProjectFixture pristine)
     {
         using var scratch = pristine.NewScratch();
         var path = scratch.ProjectId.Path;
-        var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name));
+        var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, name,
             CanonicalId.Mint().Value, "en", name), TestActors.Person).Succeeded);

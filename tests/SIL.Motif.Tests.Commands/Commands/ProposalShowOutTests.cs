@@ -20,7 +20,7 @@ public sealed class ProposalShowOutTests(PristineProjectFixture pristine)
     private (string Project, string Id) BigProposal()
     {
         var path = pristine.CopyProjectFile();
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "big", "big")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "big", "big"), TestActors.Person).Succeeded);
         var intents = string.Join(",", Enumerable.Range(0, 120).Select(index =>
             $$$"""{"verb":"compose-author-phoneme","intent":{"name":"p{{{index}}}","representations":["q{{{index}}}x"]}}"""));
         var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, "big", "{\"intents\":[" + intents + "]}"), TestActors.Person);

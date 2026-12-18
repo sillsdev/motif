@@ -195,7 +195,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
             var plan = new ProjectRecordImporter(exporter).Plan(edited, new CatalogWritableFields(schema));
             Assert.Empty(plan.ChangeSet.Refusals);
             Assert.Equal(2, plan.ChangeSet.Changes.Count);
-            Assert.True(ProposalCommands.New(new(path, "0.1.0", "readback", "Record import")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, "0.1.0", "readback", "Record import"), TestActors.Person).Succeeded);
             var staged = ProposalCommands.StageRecordImport(path, "readback", schema, plan, TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             Assert.Empty(staged.Value!.Lowering.Refusals);

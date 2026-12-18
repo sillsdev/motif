@@ -38,7 +38,7 @@ public sealed class ComposeUnderlyingFormsTests(PristineProjectFixture pristine)
         new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, "0.1.0", "underlying", "Restore underlying form")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "0.1.0", "underlying", "Restore underlying form"), TestActors.Person).Succeeded);
         var bytes = File.ReadAllBytes(path);
         var root = MachineScope.UniqueScratch("motif-underlying-cli-");
         Directory.CreateDirectory(root);

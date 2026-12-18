@@ -80,7 +80,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
 
         const string draftName = "swahili-affix-features-proof";
         Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion, draftName,
-            "Swahili affix feature proof")).Succeeded);
+            "Swahili affix feature proof"), TestActors.Person).Succeeded);
 
         var featureIntent = ComposeOne(projectPath, draftName, "compose-author-inflection-feature",
             new

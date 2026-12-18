@@ -105,7 +105,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
     {
         var draft = $"measure-disposition-{measureId.Replace('-', '_')}-{route.Disposition}";
         var created = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion,
-            draft, "Record this measure's no-edit route against its actual finding."));
+            draft, "Record this measure's no-edit route against its actual finding."), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
 
         var recordType = Assert.Single(ParsimonyCommands.ListNotebookRecordTypes(

@@ -121,7 +121,7 @@ public sealed class DiscardTrialedDraftTests : IDisposable
         string assessmentId)
     {
         var path = fixture.Project.FullFwDataPath;
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", name, null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", name, null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", name, CanonicalId.Mint().Value, "en",
             "hello"), TestActors.Person).Succeeded);
         var record = new ProposalRepository(fixture.Database).GetDraft(name);

@@ -37,8 +37,8 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
     public void AnEntryAnotherDraftWouldAddIsRefusedAndNamesThatDraft()
     {
         var path = NewProject(out var vern);
-        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
-        Assert.True(ProposalCommands.New(new(path, "1.0", "b", "B")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "b", "B"), TestActors.Person).Succeeded);
         var first = ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
 
@@ -54,8 +54,8 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
     public void ADifferentGlossIsAnotherEntry()
     {
         var path = NewProject(out var vern);
-        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
-        Assert.True(ProposalCommands.New(new(path, "1.0", "b", "B")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "b", "B"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")), TestActors.Person).Succeeded);
 
         var other = ProposalCommands.ComposeIntent(new(path, "1.0", "b", Verb, Entry(vern, "twice", "other")), TestActors.Person);
@@ -67,7 +67,7 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
     public void AnEntryTheSameDraftAlreadyAddedIsRefused()
     {
         var path = NewProject(out var vern);
-        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")), TestActors.Person).Succeeded);
 
         var again = ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")), TestActors.Person);
@@ -81,7 +81,7 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
     public void AnEntryTheProjectAlreadyHasIsRefusedAndNamesTheProject()
     {
         var path = NewProject(out var vern);
-        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A"), TestActors.Person).Succeeded);
 
         var again = ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb,
             Entry(vern, SeededProject.FirstForm, SeededProject.FirstGloss)), TestActors.Person);
@@ -148,7 +148,7 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
 
     private static void NewDraft(string path, params string[] names)
     {
-        foreach (var name in names) Assert.True(ProposalCommands.New(new(path, "1.0", name, name)).Succeeded);
+        foreach (var name in names) Assert.True(ProposalCommands.New(new(path, "1.0", name, name), TestActors.Person).Succeeded);
     }
 
     private static void AssertNearMatch(CommandOutcome<ComposedOperationsResponse> composed, string origin, string differs)

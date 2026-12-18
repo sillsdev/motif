@@ -34,7 +34,7 @@ public sealed class ComposeAllomorphRequiredFeaturesTests(PristineProjectFixture
         var form = operations.Single(operation => operation.Kind == LexEntryLexemeFormOperationKinds.CreateLexemeForm).EntityId!.Value;
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, "0.1.0", "required-features", "Select prefix forms")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "0.1.0", "required-features", "Select prefix forms"), TestActors.Person).Succeeded);
         var bytes = File.ReadAllBytes(path);
         var root = MachineScope.UniqueScratch("motif-allomorph-cli-");
         Directory.CreateDirectory(root);

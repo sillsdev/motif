@@ -179,7 +179,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
-        Assert.True(ProposalCommands.New(new(path, version, "transduce", "Fill ta-Latn")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, "transduce", "Fill ta-Latn"), TestActors.Person).Succeeded);
 
         var dry = FormsTransduceCommand.Run(new(path, from, "ta-latn", "Any-Upper"), TestActors.Person);
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
@@ -242,7 +242,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var rulesFile = Path.Combine(Path.GetDirectoryName(path)!, "upper.rules");
         File.WriteAllText(rulesFile, rulesText);
         var hash = SIL.Motif.Runner.Composers.TransduceFormsIntent.RulesSha256(rulesText);
-        Assert.True(ProposalCommands.New(new(path, version, "rules", "Fill ta-Latn")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, "rules", "Fill ta-Latn"), TestActors.Person).Succeeded);
 
         var dry = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: rulesFile, Kinds: "phoneme-code"), TestActors.Person);
         var again = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: rulesFile, Kinds: "phoneme-code"), TestActors.Person);
@@ -290,7 +290,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
         var rulesFile = Path.Combine(Path.GetDirectoryName(path)!, "replay.rules");
         File.WriteAllText(rulesFile, "a → A ;\nk → K ;\n");
-        Assert.True(ProposalCommands.New(new(path, version, "replay", "Fill ta-Latn")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, "replay", "Fill ta-Latn"), TestActors.Person).Succeeded);
         var written = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, Write: true, Draft: "replay", ConverterRules: rulesFile, Kinds: "phoneme-code"), TestActors.Person);
         Assert.True(written.Succeeded, written.Refusal?.Message);
         File.Delete(rulesFile);
@@ -354,7 +354,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
         var intent = $$"""{"from":"{{from}}","to":"ta-Latn","converter":"Any-Upper"}""";
         foreach (var draft in new[] { "bare", "authored" })
-            Assert.True(ProposalCommands.New(new(path, version, draft, "Fill ta-Latn")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, version, draft, "Fill ta-Latn"), TestActors.Person).Succeeded);
         var proposal = ProposalCommands.Show(new(path, version, "authored"), TestActors.Person).Value!.ProposalId;
         Assert.True(ProposalTexts.SetRationale(new(path, version, proposal, "My own words.")).Succeeded);
 

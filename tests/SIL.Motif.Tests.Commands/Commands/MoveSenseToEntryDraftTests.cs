@@ -62,7 +62,7 @@ public sealed class MoveSenseToEntryDraftTests(PristineProjectFixture pristine)
         });
         new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "split-ayu";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Split ayu")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Split ayu"), TestActors.Person).Succeeded);
         var morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;
 
         var refusedExtra = ProposalCommands.ComposeIntent(new(path, Version, draft, Verb, Json(new

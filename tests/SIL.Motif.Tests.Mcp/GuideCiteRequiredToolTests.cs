@@ -78,8 +78,8 @@ public sealed class GuideCiteRequiredToolTests(PristineProjectFixture pristine)
         var world = NewWorld();
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(world.Path)!);
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), world.Path, "cite-required");
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "cite-bare", "Cite")).Succeeded);
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "cite-guided", "Cite")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "cite-bare", "Cite"), TestActors.Mcp).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "cite-guided", "Cite"), TestActors.Mcp).Succeeded);
         JsonObject Build(string draft, string? guide) => tool == "motif_compose"
             ? ComposeArguments(world.Path, draft, world.Intent, guide)
             : BatchArguments(world.Path, draft, world.Intent, guide);

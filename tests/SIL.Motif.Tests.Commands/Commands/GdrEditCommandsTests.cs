@@ -255,7 +255,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.False(missing.Succeeded);
         Assert.Equal("draft.not-found", missing.Refusal!.Code);
 
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, MotifProductVersion.CurrentText, "guide-draft", null, null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, MotifProductVersion.CurrentText, "guide-draft", null, null), TestActors.Person).Succeeded);
         var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "text", "guide-draft"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal("guide-draft", staged.Value!.DraftName);
@@ -1033,7 +1033,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
             SeededGdrs.SeedLinkedRecord(cache, "GDR-E", entry);
         });
         draft = "allomorph-draft";
-        Assert.True(ProposalCommands.New(new(path, MotifProductVersion.CurrentText, draft, "Edit an allomorph")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, MotifProductVersion.CurrentText, draft, "Edit an allomorph"), TestActors.Person).Succeeded);
         var composed = ProposalCommands.ComposeIntent(new(path, MotifProductVersion.CurrentText, draft, "compose-edit-allomorph-form",
             System.Text.Json.JsonSerializer.Serialize(new { entry = CanonicalId.FromGuid(entry).Value, target = CanonicalId.FromGuid(form).Value,
                 writingSystem = ws, expectedForm = "pata", newForm = "pātaʔ" })), TestActors.Person);

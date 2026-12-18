@@ -28,11 +28,11 @@ public sealed class ProposalCreatorTests : IDisposable
 
     private string Project => Path.Combine(_root, "project.fwdata");
 
-    private void NewDraft(string name) => Assert.True(ProposalCommands.New(new NewDraftRequest(Project, Version, name, null)).Succeeded);
+    private void NewDraft(string name, Actor actor) => Assert.True(ProposalCommands.New(new NewDraftRequest(Project, Version, name, null), actor).Succeeded);
 
-    private string FinalizedProposal(string name)
+    private string FinalizedProposal(string name, Actor actor)
     {
-        NewDraft(name);
+        NewDraft(name, actor);
         // The project has no Guide, so the gloss is staged as a person, who need not cite a section.
         using (TestActors.Enter("person:test"))
             Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(Project, Version, name, CanonicalId.Mint().Value, "en", "hello"), TestActors.Person).Succeeded);
@@ -50,7 +50,7 @@ public sealed class ProposalCreatorTests : IDisposable
     [Fact]
     public void AnMcpCallerDiscardsItsOwnDraft()
     {
-        using (TestActors.Enter(Mine)) NewDraft("mine");
+        using (TestActors.Enter(Mine)) NewDraft("mine", Actor.Agent(Mine));
 
         using (TestActors.Enter(Mine))
             Assert.True(Discard("mine").Succeeded);
@@ -60,7 +60,7 @@ public sealed class ProposalCreatorTests : IDisposable
     [Fact]
     public void AnMcpCallerCannotDiscardAnotherCallersDraftAndTheRefusalNamesTheCreator()
     {
-        using (TestActors.Enter(Theirs)) NewDraft("theirs");
+        using (TestActors.Enter(Theirs)) NewDraft("theirs", Actor.Agent(Theirs));
 
         CommandOutcome<DraftDiscardedResponse> refused;
         using (TestActors.Enter(Mine)) refused = Discard("theirs");
@@ -75,7 +75,7 @@ public sealed class ProposalCreatorTests : IDisposable
     [Fact]
     public void TheCliDiscardsADraftAnMcpCallerCreated()
     {
-        using (TestActors.Enter(Theirs)) NewDraft("theirs");
+        using (TestActors.Enter(Theirs)) NewDraft("theirs", Actor.Agent(Theirs));
 
         Assert.True(Discard("theirs").Succeeded);
     }
@@ -83,7 +83,7 @@ public sealed class ProposalCreatorTests : IDisposable
     [Fact]
     public void ADraftMadeBeforeCreatorsWereRecordedReadsUnknownAndIsSomeoneElsesToAnMcpCaller()
     {
-        using (TestActors.Enter(Mine)) NewDraft("old");
+        using (TestActors.Enter(Mine)) NewDraft("old", Actor.Agent(Mine));
         using (var db = ProjectMotifDatabase.Open(Project).OpenConnection())
         {
             using var clear = db.CreateCommand();
@@ -103,8 +103,8 @@ public sealed class ProposalCreatorTests : IDisposable
     [Fact]
     public void DiscardEmptyDraftsOverMcpKeepsTheOthersAndDiscardsItsOwn()
     {
-        using (TestActors.Enter(Mine)) NewDraft("mine");
-        using (TestActors.Enter(Theirs)) NewDraft("theirs");
+        using (TestActors.Enter(Mine)) NewDraft("mine", Actor.Agent(Mine));
+        using (TestActors.Enter(Theirs)) NewDraft("theirs", Actor.Agent(Theirs));
 
         CommandOutcome<EmptyDraftsDiscardedResponse> swept;
         using (TestActors.Enter(Mine))
@@ -119,8 +119,8 @@ public sealed class ProposalCreatorTests : IDisposable
     public void AnMcpCallerDefersItsOwnProposalButNotAnothers()
     {
         string own, other;
-        using (TestActors.Enter(Mine)) own = FinalizedProposal("own");
-        using (TestActors.Enter(Theirs)) other = FinalizedProposal("other");
+        using (TestActors.Enter(Mine)) own = FinalizedProposal("own", Actor.Agent(Mine));
+        using (TestActors.Enter(Theirs)) other = FinalizedProposal("other", Actor.Agent(Theirs));
 
         using (TestActors.Enter(Mine))
         {
@@ -138,14 +138,14 @@ public sealed class ProposalCreatorTests : IDisposable
         string a, b, c, d;
         using (TestActors.Enter(Theirs))
         {
-            a = FinalizedProposal("a");
-            b = FinalizedProposal("b");
-            c = FinalizedProposal("c");
-            d = FinalizedProposal("d");
+            a = FinalizedProposal("a", Actor.Agent(Theirs));
+            b = FinalizedProposal("b", Actor.Agent(Theirs));
+            c = FinalizedProposal("c", Actor.Agent(Theirs));
+            d = FinalizedProposal("d", Actor.Agent(Theirs));
             Assert.True(ProposalCommands.Defer(new DeferRequest(Project, Version, b)).Succeeded);
         }
         string mine;
-        using (TestActors.Enter(Mine)) mine = FinalizedProposal("mine");
+        using (TestActors.Enter(Mine)) mine = FinalizedProposal("mine", Actor.Agent(Mine));
 
         using (TestActors.Enter(Mine))
         {

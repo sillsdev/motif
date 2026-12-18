@@ -46,7 +46,7 @@ public sealed class MultipleOutcomeRuleAcceptanceTests(PristineProjectFixture pr
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), path, "outcome-rule");
         var hash = SHA256.HashData(File.ReadAllBytes(path));
-        Assert.True(ProposalCommands.New(new(path, "1.0", "outcomes", "Context-dependent outcomes")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "outcomes", "Context-dependent outcomes"), TestActors.Mcp).Succeeded);
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)),
             new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Builtin);
@@ -86,7 +86,7 @@ public sealed class MultipleOutcomeRuleAcceptanceTests(PristineProjectFixture pr
             loader.SavePrivate(baseline);
         }
         hash = SHA256.HashData(File.ReadAllBytes(path));
-        Assert.True(ProposalCommands.New(new(path, "1.0", "edit-outcomes", "Reorder persisted outcomes")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "edit-outcomes", "Reorder persisted outcomes"), TestActors.Mcp).Succeeded);
         var reordered = new JsonArray(outcomes[1]!.DeepClone(), outcomes[0]!.DeepClone());
         foreach (var outcome in outcomes.Skip(2)) reordered.Add(outcome!.DeepClone());
         var edit = new JsonObject

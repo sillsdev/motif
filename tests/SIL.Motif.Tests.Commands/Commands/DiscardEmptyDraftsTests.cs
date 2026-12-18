@@ -18,7 +18,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
         foreach (var name in new[] { "orphan-a", "orphan-b", "work" })
-            Assert.True(ProposalCommands.New(new(path, Version, name, null)).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, name, null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "work",
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "gloss"), TestActors.Person).Succeeded);
 
@@ -27,8 +27,8 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         Assert.True(outcome.Succeeded);
         Assert.Equal(["orphan-a", "orphan-b"], outcome.Value!.Discarded.Order(StringComparer.Ordinal));
         Assert.Empty(outcome.Value.Kept);
-        Assert.True(ProposalCommands.New(new(path, Version, "orphan-a", null)).Succeeded);
-        Assert.Equal("draft.name-collision", ProposalCommands.New(new(path, Version, "work", null)).Refusal?.Code);
+        Assert.True(ProposalCommands.New(new(path, Version, "orphan-a", null), TestActors.Person).Succeeded);
+        Assert.Equal("draft.name-collision", ProposalCommands.New(new(path, Version, "work", null), TestActors.Person).Refusal?.Code);
     }
 
     [Fact]
@@ -37,12 +37,12 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
         foreach (var name in new[] { "chain-1", "other" })
-            Assert.True(ProposalCommands.New(new(path, Version, name, null)).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, name, null), TestActors.Person).Succeeded);
 
         var outcome = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(path, Version, "chain-"));
 
         Assert.Equal(["chain-1"], outcome.Value!.Discarded);
-        Assert.Equal("draft.name-collision", ProposalCommands.New(new(path, Version, "other", null)).Refusal?.Code);
+        Assert.Equal("draft.name-collision", ProposalCommands.New(new(path, Version, "other", null), TestActors.Person).Refusal?.Code);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
     {
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        var created = ProposalCommands.New(new(path, Version, "planned-work", "Plan the merge"));
+        var created = ProposalCommands.New(new(path, Version, "planned-work", "Plan the merge"), TestActors.Person);
         Assert.True(created.Succeeded);
         var id = created.Value!.ProposalId;
         if (rationale)
@@ -103,7 +103,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
     {
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        var created = ProposalCommands.New(new(path, Version, "pictured", null));
+        var created = ProposalCommands.New(new(path, Version, "pictured", null), TestActors.Person);
         Assert.True(created.Succeeded);
         var id = created.Value!.ProposalId;
         long? commentId = null;
@@ -142,7 +142,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
     {
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        Assert.True(ProposalCommands.New(new(path, Version, "picture-after-listing", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "picture-after-listing", null), TestActors.Person).Succeeded);
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);
         var listed = repository.GetDraft("picture-after-listing");
@@ -164,7 +164,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
     {
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        var created = ProposalCommands.New(new(path, Version, "reopened", "Revise the entry"));
+        var created = ProposalCommands.New(new(path, Version, "reopened", "Revise the entry"), TestActors.Person);
         Assert.True(created.Succeeded);
         var id = created.Value!.ProposalId;
         Assert.True(ProposalTexts.SetRationale(new(path, Version, id, "Revise the entry.")).Succeeded);
@@ -199,7 +199,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
     {
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        Assert.True(ProposalCommands.New(new(path, Version, "writing", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "writing", null), TestActors.Person).Succeeded);
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);
         var listed = repository.GetDraft("writing");
@@ -228,7 +228,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
     {
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        Assert.True(ProposalCommands.New(new(path, Version, "composing", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "composing", null), TestActors.Person).Succeeded);
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);
         var listed = repository.GetDraft("composing");

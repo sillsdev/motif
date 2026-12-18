@@ -36,7 +36,7 @@ public sealed class MergePhonemeRealParserTests(PristineProjectFixture pristine)
         AssertHasForm(before[0], pristine.Seed.SecondLexemeFormId);
         Assert.Empty(before[1].Analyses);
 
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Merge o into u")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Merge o into u"), TestActors.Person).Succeeded);
         var intent = JsonSerializer.Serialize(new
         {
             source = CanonicalId.FromGuid(sourceId).Value,
@@ -88,7 +88,7 @@ public sealed class MergePhonemeRealParserTests(PristineProjectFixture pristine)
         }
 
         // A second Apply needs a fresh Baseline, so the split is staged against the applied state rather than applied.
-        Assert.True(ProposalCommands.New(new(path, Version, "split", "Split o out again")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "split", "Split o out again"), TestActors.Person).Succeeded);
         var split = ProposalCommands.ComposeIntent(new(path, Version, "split", "compose-split-phoneme",
             Json(new { source = CanonicalId.FromGuid(targetId).Value, representation = "o", name = "o" })), TestActors.Person);
         Assert.True(split.Succeeded, split.Refusal?.Message);
@@ -99,7 +99,7 @@ public sealed class MergePhonemeRealParserTests(PristineProjectFixture pristine)
 
     private static void ApplyIntent(string path, string draft, string verb, string intent)
     {
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Change a phoneme")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Change a phoneme"), TestActors.Person).Succeeded);
         var staged = ProposalCommands.ComposeIntent(new(path, Version, draft, verb, intent), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(path, draft, "Change a phoneme", "One sound is written two ways.");

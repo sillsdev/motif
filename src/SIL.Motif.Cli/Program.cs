@@ -586,7 +586,7 @@ try
             result = RenderProposal(
                 ProposalCommands.New(new NewDraftRequest(
                     newProject, CliProductVersion(), newDraftName, flags.GetValueOrDefault("label"),
-                    flags.GetValueOrDefault("request"))));
+                    flags.GetValueOrDefault("request")), actor));
             break;
 
         case "import" when positionals.Count == 0:

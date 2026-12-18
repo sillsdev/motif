@@ -55,7 +55,7 @@ public sealed class EditPhonemeRealParserTests(PristineProjectFixture pristine)
         AssertHasForm(before[1], pristine.Seed.FirstLexemeFormId, firstMsaId);
         AssertHasForm(before[2], pristine.Seed.SecondLexemeFormId, secondMsaId);
 
-        var created = ProposalCommands.New(new(path, version, draft, "Add a digraph"));
+        var created = ProposalCommands.New(new(path, version, draft, "Add a digraph"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var intent = JsonSerializer.Serialize(new
         {

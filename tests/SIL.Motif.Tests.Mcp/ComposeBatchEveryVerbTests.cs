@@ -84,8 +84,8 @@ public sealed class ComposeBatchEveryVerbTests(PristineProjectFixture pristine)
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), path, "delete-env");
         var hash = SHA256.HashData(File.ReadAllBytes(path));
-        Assert.True(ProposalCommands.New(new(path, "1.0", "via-mcp", "Delete an unused environment")).Succeeded);
-        Assert.True(ProposalCommands.New(new(path, "1.0", "via-cli", "Delete an unused environment")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "via-mcp", "Delete an unused environment"), TestActors.Mcp).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "via-cli", "Delete an unused environment"), TestActors.Person).Succeeded);
         var intents = new JsonArray(new JsonObject
         {
             ["verb"] = "compose-delete-environment",

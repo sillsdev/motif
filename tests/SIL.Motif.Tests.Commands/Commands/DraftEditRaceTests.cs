@@ -52,7 +52,7 @@ public sealed class DraftEditRaceTests(PristineProjectFixture pristine)
     {
         var path = NewProject();
         const string draftName = "race";
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, draftName, "Before")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, draftName, "Before"), TestActors.Person).Succeeded);
 
         var composed = WithRacingEdit(() => Assert.True(ProposalCommands.Label(new LabelRequest(path, Version,
                 draftName, "Relabelled while the composer ran")).Succeeded),

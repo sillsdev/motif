@@ -70,7 +70,7 @@ public sealed class DeleteSenseDraftTests(PristineProjectFixture pristine)
         });
         new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "clean-tuig";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Clean tuig")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Clean tuig"), TestActors.Person).Succeeded);
 
         var moved = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-move-sense-to-entry", Json(new
         {

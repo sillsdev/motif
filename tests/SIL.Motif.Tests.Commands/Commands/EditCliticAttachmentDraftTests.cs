@@ -31,7 +31,7 @@ public sealed class EditCliticAttachmentDraftTests(PristineProjectFixture pristi
             noun = CanonicalId.FromGuid(category.Guid).Value;
         });
         new FwDataProjectLoader().SavePrivate(cache);
-        var created = ProposalCommands.New(new(path, "test", "clitic", "Clitic"));
+        var created = ProposalCommands.New(new(path, "test", "clitic", "Clitic"), TestActors.Person);
         Assert.True(created.Succeeded);
         var steps = JsonSerializer.Serialize(new
         {
@@ -57,7 +57,7 @@ public sealed class EditCliticAttachmentDraftTests(PristineProjectFixture pristi
         var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
         var msa = CanonicalId.FromGuid(entry.SensesOS[0].MorphoSyntaxAnalysisRA.Guid).Value;
         new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(ProposalCommands.New(new(path, "test", "no-clitic", "Clitic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "test", "no-clitic", "Clitic"), TestActors.Person).Succeeded);
         var intent = JsonSerializer.Serialize(new { target = msa, expectedCategories = Array.Empty<string>(),
             categories = Array.Empty<string>() });
         var refused = ProposalCommands.ComposeIntent(new(path, "test", "no-clitic", "compose-edit-clitic-attachment", intent), TestActors.Person);

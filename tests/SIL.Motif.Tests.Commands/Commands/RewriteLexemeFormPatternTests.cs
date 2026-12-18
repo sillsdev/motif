@@ -96,7 +96,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     public void AWhereSelectsEntriesAndEachEditIsGuardedByTheFormItHoldsNow()
     {
         var world = Seed(("ba" + Marked, "strip"), ("da" + Marked, "strip"), ("ga" + Marked, "keep"), ("ka", "strip"));
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Strip marks")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Strip marks"), TestActors.Person).Succeeded);
 
         var staged = Compose(world, "d", Strip(world));
 
@@ -116,7 +116,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     public void TheDryRunListsExactlyTheChangedPairs()
     {
         var world = Seed(("ba" + Marked, "strip"), ("da" + Marked, "strip"), ("ga" + Marked, "keep"));
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Strip marks")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Strip marks"), TestActors.Person).Succeeded);
         Assert.True(Compose(world, "d", Strip(world)).Succeeded);
 
         var pairs = DryRunPairs(world, Final(world, "d"));
@@ -128,7 +128,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     public void AFormChangedAfterTheDryRunIsRefusedAtApply()
     {
         var world = Seed(("ba" + Marked, "strip"));
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Strip marks")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Strip marks"), TestActors.Person).Succeeded);
         Assert.True(Compose(world, "d", Strip(world)).Succeeded);
         var proposal = Final(world, "d");
         using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(world.Path), "drift");
@@ -152,7 +152,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
             AddRaw(cache, null);
             AddRaw(cache, "-ka" + Marked, MoMorphTypeTags.kguidMorphSuffix);
         }, ("ba" + Marked, "strip"), ("ba" + Marked, "strip"));
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Skips")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Skips"), TestActors.Person).Succeeded);
 
         var staged = Compose(world, "d", Strip(world));
 
@@ -164,7 +164,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     public void ADollarGroupInTheReplacementIsExpanded()
     {
         var world = Seed(("ba" + Marked, "strip"));
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Group")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Group"), TestActors.Person).Succeeded);
 
         Assert.True(Compose(world, "d", new { where = "gloss is \"strip\"", writingSystem = world.Ws, pattern = "^(b)(a).*$", replacement = "$2$1" }).Succeeded);
 
@@ -175,7 +175,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     public void AFormThatOnlyNeedsNfcIsNotStaged()
     {
         var world = Seed(("e\u0301a", "strip"));
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Nfc only")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Nfc only"), TestActors.Person).Succeeded);
 
         var refused = Compose(world, "d", new { where = "gloss is \"strip\"", writingSystem = world.Ws, pattern = "a$", replacement = "a" });
 
@@ -186,7 +186,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     public void ASlowPatternRefusesTheWholeBatchNamingTheForm()
     {
         var world = Seed(("ba", "strip"), (new string('a', 40) + "b", "strip"));
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Slow")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Slow"), TestActors.Person).Succeeded);
 
         var refused = Compose(world, "d", new { where = "gloss is \"strip\"", writingSystem = world.Ws, pattern = "^(a+)+$", replacement = "x" });
 
@@ -199,7 +199,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     public void EveryBlankedFormIsReportedOnceWithTheCount()
     {
         var world = Seed(Enumerable.Range(0, 12).Select(i => ($"zz{i}", (string?)"strip")).Append(("ok", "strip")).ToArray());
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Blank")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Blank"), TestActors.Person).Succeeded);
 
         var refused = Compose(world, "d", new { where = "gloss is \"strip\"", writingSystem = world.Ws, pattern = "^zz\\d+$", replacement = "" });
 
@@ -212,7 +212,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     public void ABadRequestIsRefusedWithACodeAndANextStep()
     {
         var world = Seed(("ba" + Marked, "strip"), ("xa", "other"));
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Refusals")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Refusals"), TestActors.Person).Succeeded);
         var entry = new { entryGuid = CanonicalId.FromGuid(world.Seeds[0].EntryId).Value, writingSystem = world.Ws, expectedForm = "ba" + Marked, newForm = "ba" };
 
         void Refused(object intent, string code, string? factContains = null)
@@ -242,7 +242,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     {
         var decomposed = "éba" + Marked;
         var world = Seed((decomposed, "strip"), ("öka" + Marked, "strip"));
-        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Nfc")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Nfc"), TestActors.Person).Succeeded);
 
         var staged = Compose(world, "d", new { where = "gloss is \"strip\"", writingSystem = world.Ws, pattern = @"éba \*\* \(w\)$|ö", replacement = "X" });
 
@@ -258,7 +258,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
         long StagingBytes(int count, int stripped, out World world, out CommandOutcome<ComposedOperationsResponse> staged)
         {
             world = Seed(Enumerable.Range(0, count).Select(i => ($"w{i}" + Marked, (string?)(i < stripped ? "strip" : "keep"))).ToArray());
-            Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Many")).Succeeded);
+            Assert.True(ProposalCommands.New(new(world.Path, Version, "d", "Many"), TestActors.Person).Succeeded);
             var owned = world;
             // The caller's thread does the staging; other threads would only add to the count.
             var (result, bytes) = WorkBudget.Measure(() => Compose(owned, "d", Strip(owned)));

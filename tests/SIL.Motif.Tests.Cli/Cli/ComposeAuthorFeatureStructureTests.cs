@@ -39,7 +39,7 @@ public sealed class ComposeAuthorFeatureStructureTests
 
     private CommandOutcome<DraftCreatedResponse> NewDraft(
         string fwDataPath, string productVersion, string draftName, string? label) =>
-        ProposalCommands.New(new NewDraftRequest(fwDataPath, productVersion, draftName, label));
+        ProposalCommands.New(new NewDraftRequest(fwDataPath, productVersion, draftName, label), TestActors.Person);
 
     private CommandOutcome<ProposalFinalizedResponse> FinalizeDraft(
         string fwDataPath, string productVersion, string draftName) =>

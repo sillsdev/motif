@@ -40,7 +40,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
     {
         var (path, seeds, withPos) = Open(variants: 5, stems: 3);
         const string draft = "ceb-d001";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Apply D-CEB-001")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Apply D-CEB-001"), TestActors.Person).Succeeded);
         var posId = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         var intents = seeds.Select(seed => (object)new
             {
@@ -98,7 +98,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
             glossedEntry = Id(glossed.EntryId);
         }
         const string draft = "refusals";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Refusals")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Refusals"), TestActors.Person).Succeeded);
         var before = ReadDraft(path, draft).Operations.Count;
         var posId = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
 
@@ -155,7 +155,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
             }
         });
         new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(ProposalCommands.New(new(path, Version, "variants", "Variants")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "variants", "Variants"), TestActors.Person).Succeeded);
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "variants", DeleteVerb,
             Json(new { target = Id(unlinked.SenseId), entry = Id(unlinked.EntryId) })), TestActors.Person);
         Assert.False(refused.Succeeded);
@@ -200,7 +200,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         });
         new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "entry-and-variant";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Add and link")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Add and link"), TestActors.Person).Succeeded);
         var authored = ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, draft, Json(new
         {
             form = "mainform", formWs = vernacular, morphType = Id(MoMorphTypeTags.kguidMorphStem),
@@ -239,7 +239,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         var seed = EmptySenseSeed.Add(cache, "existing-analysis");
         new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "created-category";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Create and use a category")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Create and use a category"), TestActors.Person).Succeeded);
         var category = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, Version, draft,
             Json(new { name = "New category", ws = analysisWs })), TestActors.Person);
         Assert.True(category.Succeeded, category.Refusal?.Message);
@@ -292,7 +292,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
             typeId = type.Guid;
         });
         new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(ProposalCommands.New(new(path, Version, "link", "Link variant")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "link", "Link variant"), TestActors.Person).Succeeded);
         var self = ProposalCommands.ComposeIntent(new(path, Version, "link", "compose-link-variant",
             Json(new { target = Id(referenceId), component = Id(seed.EntryId), variantType = Id(typeId) })), TestActors.Person);
         Assert.False(self.Succeeded);

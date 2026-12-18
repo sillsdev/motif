@@ -378,7 +378,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
 
         const string draftName = "owner a_r_V retirement review";
         var draft = ProposalCommands.New(new NewDraftRequest(projectPath, productVersion,
-            draftName, "Replace the listed alternation with its sound rule."));
+            draftName, "Replace the listed alternation with its sound rule."), TestActors.Person);
         Assert.True(draft.Succeeded, draft.Refusal?.Message);
         var recordType = Assert.Single(ParsimonyCommands.ListNotebookRecordTypes(
             new ListNotebookRecordTypesRequest(projectPath, productVersion)).Value!.RecordTypes,

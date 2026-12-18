@@ -189,7 +189,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     public void AnEmptyDraftCanBeWithdrawnWithoutFinalizingAnEmptyProposal()
     {
         var path = NewProject();
-        var created = ProposalCommands.New(new NewDraftRequest(path, Version, "empty-withdrawal", "Empty draft"));
+        var created = ProposalCommands.New(new NewDraftRequest(path, Version, "empty-withdrawal", "Empty draft"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, "empty-withdrawal", "No change was needed.").Succeeded);
 
@@ -201,7 +201,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         using (var database = ProjectMotifDatabase.Open(path))
             Assert.Throws<KeyNotFoundException>(() => new ProposalRepository(database).GetDraft("empty-withdrawal"));
 
-        var reused = ProposalCommands.New(new NewDraftRequest(path, Version, "empty-withdrawal", "A replacement draft"));
+        var reused = ProposalCommands.New(new NewDraftRequest(path, Version, "empty-withdrawal", "A replacement draft"), TestActors.Person);
         Assert.True(reused.Succeeded, reused.Refusal?.Message);
         Assert.NotEqual(created.Value.ProposalId, reused.Value!.ProposalId);
     }
@@ -438,7 +438,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
 
     private static string Draft(string path, string name)
     {
-        var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name));
+        var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, name,
             CanonicalId.Mint().Value, "en", name), TestActors.Person).Succeeded);

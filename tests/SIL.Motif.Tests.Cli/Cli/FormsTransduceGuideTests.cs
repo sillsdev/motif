@@ -3,6 +3,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -47,16 +48,16 @@ public sealed class FormsTransduceGuideTests : IDisposable
             "--converter", "Any-Latin", "--write", "--draft", draft, .. extra, "--json"]);
     }
 
-    private string NewDraft(string name)
+    private string NewDraft(string name, Actor actor)
     {
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_project, "1.0", name, null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_project, "1.0", name, null), actor).Succeeded);
         return name;
     }
 
     [Fact]
     public void AnAgentWithoutAGuideIsRefusedAndTheRefusalNamesAFlagTheVerbAccepts()
     {
-        var result = Transduce(NewDraft("t-refused"), agent: true);
+        var result = Transduce(NewDraft("t-refused", TestActors.Agent), agent: true);
         Assert.NotEqual(0, result.ExitCode);
         Assert.True((result.Output + result.Error).Contains(RefusalCodes.GuideCiteRequired, StringComparison.Ordinal), result.Output + result.Error);
         Assert.Contains("--guide", result.Output + result.Error, StringComparison.Ordinal);
@@ -65,7 +66,7 @@ public sealed class FormsTransduceGuideTests : IDisposable
     [Fact]
     public void AnAgentWithAGuideIsNotRefusedForCitation()
     {
-        var result = Transduce(NewDraft("t-cited"), agent: true, "--guide", "GDR-1");
+        var result = Transduce(NewDraft("t-cited", TestActors.Agent), agent: true, "--guide", "GDR-1");
         Assert.DoesNotContain(RefusalCodes.GuideCiteRequired, result.Output + result.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("Usage", result.Error, StringComparison.Ordinal);
     }
@@ -73,7 +74,7 @@ public sealed class FormsTransduceGuideTests : IDisposable
     [Fact]
     public void APersonMayPassAGuideToo()
     {
-        var result = Transduce(NewDraft("t-person"), agent: false, "--guide", "GDR-1");
+        var result = Transduce(NewDraft("t-person", TestActors.Person), agent: false, "--guide", "GDR-1");
         Assert.DoesNotContain("Usage", result.Error, StringComparison.Ordinal);
     }
 }

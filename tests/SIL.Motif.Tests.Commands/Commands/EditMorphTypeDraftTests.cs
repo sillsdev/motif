@@ -22,7 +22,7 @@ public sealed class EditMorphTypeDraftTests(PristineProjectFixture pristine)
         var form = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).LexemeFormOA;
         var formId = CanonicalId.FromGuid(form.Guid).Value;
         new FwDataProjectLoader().SavePrivate(cache);
-        var created = ProposalCommands.New(new(path, "test", "stale-morph", "Morph type"));
+        var created = ProposalCommands.New(new(path, "test", "stale-morph", "Morph type"), TestActors.Person);
         Assert.True(created.Succeeded);
         var intent = JsonSerializer.Serialize(new { target = formId,
             morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphEnclitic).Value });
@@ -46,7 +46,7 @@ public sealed class EditMorphTypeDraftTests(PristineProjectFixture pristine)
         var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
         var target = CanonicalId.FromGuid(entry.LexemeFormOA.Guid).Value;
         new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(ProposalCommands.New(new(path, "test", "morph", "Morph type")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "test", "morph", "Morph type"), TestActors.Person).Succeeded);
         string Input(Guid type) => JsonSerializer.Serialize(new { target, morphType = CanonicalId.FromGuid(type).Value });
         var refused = ProposalCommands.ComposeIntent(new(path, "test", "morph", "compose-edit-morph-type",
             Input(MoMorphTypeTags.kguidMorphPrefix)), TestActors.Person);

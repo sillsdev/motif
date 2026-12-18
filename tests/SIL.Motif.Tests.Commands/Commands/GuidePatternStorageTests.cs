@@ -265,7 +265,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         var draftId = "";
         using (Agent("lane-a"))
         {
-            var created = ProposalCommands.New(new NewDraftRequest(project.Path, MotifProductVersion.CurrentText, "retire-draft", "Retire"));
+            var created = ProposalCommands.New(new NewDraftRequest(project.Path, MotifProductVersion.CurrentText, "retire-draft", "Retire"), TestActors.McpAs("lane-a"));
             Assert.True(created.Succeeded, created.Refusal?.Message);
             draftId = created.Value!.ProposalId;
             var staged = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id, "retire-draft"), TestActors.McpAs("lane-a"));

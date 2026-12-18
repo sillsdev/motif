@@ -31,7 +31,7 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
     {
         var (path, ws) = Prepare();
         const string draft = "wordform-then-spelling";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic wordform")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic wordform"), TestActors.Person).Succeeded);
 
         var created = Compose(path, draft, Verb, new { form = "novaform", writingSystem = ws });
         Assert.True(created.Succeeded, created.Refusal?.Message);
@@ -58,7 +58,7 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
         var digests = new List<string>();
         foreach (var path in new[] { first, second })
         {
-            Assert.True(ProposalCommands.New(new(path, Version, "replay", "Synthetic replay")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, "replay", "Synthetic replay"), TestActors.Person).Succeeded);
             var result = Compose(path, "replay", Verb, new { form = "novaform", writingSystem = ws });
             Assert.True(result.Succeeded, result.Refusal?.Message);
             stored.Add(Assert.Single(Envelopes(path, "replay")));
@@ -77,7 +77,7 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
     {
         var (path, ws) = Prepare();
         const string draft = "existing-wordform";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic existing")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic existing"), TestActors.Person).Succeeded);
 
         var inProject = Compose(path, draft, Verb, new { form = "sita", writingSystem = ws });
         Assert.True(inProject.Succeeded, inProject.Refusal?.Message);
@@ -96,7 +96,7 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
     {
         var (path, ws) = Prepare();
         const string draft = "nfc-wordform";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic nfc")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic nfc"), TestActors.Person).Succeeded);
 
         var decomposed = Compose(path, draft, Verb, new { form = "cafe\u0301", writingSystem = ws });
         Assert.True(decomposed.Succeeded, decomposed.Refusal?.Message);
@@ -115,7 +115,7 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
     {
         var (path, ws) = Prepare();
         const string draft = "apply-wordform";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic apply")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic apply"), TestActors.Person).Succeeded);
         Assert.True(Compose(path, draft, Verb, new { form = "novaform", writingSystem = ws }).Succeeded);
         Assert.True(Compose(path, draft, Verb, new { form = "novaform", writingSystem = ws }).Succeeded);
         Assert.True(Compose(path, draft, "compose-edit-analysis-decision", new
@@ -144,7 +144,7 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
     {
         var (path, ws) = Prepare();
         const string draft = "one-batch";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic batch")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic batch"), TestActors.Person).Succeeded);
 
         var result = ProposalCommands.ComposeBatch(new(path, Version, draft, JsonSerializer.Serialize(new
         {
@@ -176,7 +176,7 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
     {
         var (path, ws) = Prepare();
         const string draft = "analysis-ws";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic analysis ws")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic analysis ws"), TestActors.Person).Succeeded);
         string analysis;
         using (var cache = pristine.NewScratch()) analysis = cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem.Id;
         Assert.NotEqual(ws, analysis);

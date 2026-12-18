@@ -115,7 +115,7 @@ public static partial class RecordImportCommand
                 ("changes", found.Plan.ChangeSet.Changes.Count.ToString()),
                 ("refusals", Refusals(found, found.Lowering).Count.ToString()));
 
-        var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, "Record import"));
+        var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, "Record import"), actor);
         if (!created.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(created.Refusal!);
         BeforeStage.Value?.Invoke();
         // The stage plans the file again against the project it reads and stages only if that is what was previewed.

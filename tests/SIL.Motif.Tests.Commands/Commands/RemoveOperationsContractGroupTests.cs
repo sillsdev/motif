@@ -58,7 +58,7 @@ public sealed class RemoveOperationsContractGroupTests(PristineProjectFixture pr
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, DraftName, "Groups")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, DraftName, "Groups"), TestActors.Person).Succeeded);
         return path;
     }
 

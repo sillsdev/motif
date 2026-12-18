@@ -33,7 +33,7 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
             new BaselineCaptureRequest(projectFiles.FwDataPath), projectFiles.ManagedRoot).Succeeded);
         const string draftName = "mcp-busy";
         var created = ProposalCommands.New(new(projectFiles.FwDataPath, MotifProductVersion.CurrentText,
-            draftName, "A Trial the MCP tool reads while the runner holds the store."));
+            draftName, "A Trial the MCP tool reads while the runner holds the store."), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(projectFiles.FwDataPath,
             MotifProductVersion.CurrentText, draftName,

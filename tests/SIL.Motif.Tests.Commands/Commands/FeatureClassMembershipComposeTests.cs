@@ -31,7 +31,7 @@ public sealed class FeatureClassMembershipComposeTests(PristineProjectFixture pr
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "feat", "Feature class")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "feat", "Feature class"), TestActors.Person).Succeeded);
 
         var composed = ProposalCommands.ComposeBatch(new(path, Version, "feat", Batch), TestActors.Person);
 

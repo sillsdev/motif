@@ -15,7 +15,7 @@ public sealed class ActorEntryTests
 
         Assert.Equal(actor, CallerIdentity.Current);
         Assert.True(CallerIdentity.Current.IsAgent);
-        Assert.Equal("cli:lane", CallerIdentity.Creator);
+        Assert.Equal("cli:lane", CallerIdentity.Current.Identity);
         Assert.Null(CallerIdentity.McpCaller);
     }
 
@@ -25,7 +25,7 @@ public sealed class ActorEntryTests
         using var entered = CallerIdentity.Enter(Actor.Person("cli:jo"));
 
         Assert.False(CallerIdentity.Current.IsAgent);
-        Assert.Equal("cli:jo", CallerIdentity.Creator);
+        Assert.Equal("cli:jo", CallerIdentity.Current.Identity);
     }
 
     [Fact]

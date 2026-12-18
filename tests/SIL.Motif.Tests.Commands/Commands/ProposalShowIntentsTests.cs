@@ -25,7 +25,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
 
     private string ComposeAndFinalize(string path, string draft, string batch)
     {
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, draft, draft)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, draft, draft), TestActors.Person).Succeeded);
         var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, draft, batch), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         DraftRationale.Author(path, draft, draft, "Two verbs made these.");
@@ -59,7 +59,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
         Assert.Equal("sha256:" + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file))), receipt.Sha256);
         Assert.Equal(id, shown.Value.ProposalId);
         Assert.Empty(shown.Value.Operations);
-        var replayed = ProposalCommands.New(new NewDraftRequest(backup, Version, "replay", "replay"));
+        var replayed = ProposalCommands.New(new NewDraftRequest(backup, Version, "replay", "replay"), TestActors.Person);
         Assert.True(replayed.Succeeded);
         var batch = ProposalCommands.ComposeBatch(new ComposeBatchRequest(backup, Version, "replay", File.ReadAllText(file)), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
@@ -141,7 +141,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
     public void AProposalOfOtherChangesHasNoIntentsToExport()
     {
         var path = pristine.CopyProjectFile();
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "gloss", "gloss")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "gloss", "gloss"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "gloss",
             SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "other"), TestActors.Person).Succeeded);
 
@@ -158,7 +158,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
         var exact = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents"), TestActors.Person).Value!;
         Assert.Equal(("exact", null), (exact.Replay, exact.ReplayReason));
 
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "two", "two")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "two", "two"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, "two",
             """{"intents":[{"verb":"compose-author-phoneme","intent":{"name":"a","representations":["ʒa"]}}]}"""), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, "two",

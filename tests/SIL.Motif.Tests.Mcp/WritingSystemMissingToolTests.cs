@@ -94,7 +94,7 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
         var captured = await MotifMcpServer.CallAsync(context, tools, "motif_capture_baseline",
             new Dictionary<string, JsonElement> { ["project"] = JsonSerializer.SerializeToElement(path) }, CancellationToken.None);
         Assert.NotEqual(true, captured.IsError);
-        var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "ws-trial", "a label"));
+        var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "ws-trial", "a label"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "ws-trial",
             SIL.Motif.Contract.Ids.CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person);

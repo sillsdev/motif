@@ -33,7 +33,7 @@ public sealed class MakeVariantOfDraftTests(PristineProjectFixture pristine)
         var typeId = SeedVariantType(cache);
         new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "both-new";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Make a variant")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Make a variant"), TestActors.Person).Succeeded);
         var main = Author(path, draft, "mainform", vernacular, analysis);
         var variant = Author(path, draft, "mainform-", vernacular, analysis);
         var linked = ProposalCommands.ComposeIntent(new(path, Version, draft, Verb,
@@ -65,7 +65,7 @@ public sealed class MakeVariantOfDraftTests(PristineProjectFixture pristine)
         var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var typeId = SeedVariantType(cache);
         new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(ProposalCommands.New(new(path, Version, "cycle", "Cycle")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "cycle", "Cycle"), TestActors.Person).Succeeded);
         var main = Author(path, "cycle", "a", vernacular, analysis);
         var variant = Author(path, "cycle", "b", vernacular, analysis);
         Assert.True(ProposalCommands.ComposeIntent(new(path, Version, "cycle", Verb,

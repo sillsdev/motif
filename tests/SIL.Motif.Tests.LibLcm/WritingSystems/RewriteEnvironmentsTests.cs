@@ -134,7 +134,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
-        Assert.True(ProposalCommands.New(new(path, version, "route", "Switch to Latin")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, "route", "Switch to Latin"), TestActors.Person).Succeeded);
 
         foreach (var (verb, intent) in new[]
         {

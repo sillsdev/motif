@@ -2181,7 +2181,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     {
         using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
         const string version = "1.0";
-        Assert.True(ProposalCommands.New(new NewDraftRequest(project.FwDataPath, version, "by-composer", "By composer")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(project.FwDataPath, version, "by-composer", "By composer"), TestActors.Person).Succeeded);
         var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(project.FwDataPath, version, "by-composer", """
             {"intents":[
               {"verb":"compose-author-phoneme","as":"ph","intent":{"name":"zz","representations":["ʒʒ"]}},

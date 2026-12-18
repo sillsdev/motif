@@ -54,7 +54,7 @@ public sealed class ProgressTrialCostTests(PristineProjectFixture pristine, ITes
             Assert.True(removed.Succeeded, removed.Refusal?.Message);
         }
         var draft = indexPresent ? "with-progress" : "without-progress";
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", draft, null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", draft, null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", draft,
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag,
             SeededProject.FirstGloss + " comparison"), TestActors.Person).Succeeded);

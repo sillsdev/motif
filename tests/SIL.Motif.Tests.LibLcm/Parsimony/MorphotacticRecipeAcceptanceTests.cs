@@ -428,7 +428,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         var before = await AssessAsync(projectPath, invoker, words, Path.Combine(_root, draftName + "-before"),
             baseline);
         Assert.True(ProposalCommands.New(new(projectPath, ProductVersion, draftName,
-            "Verify a morphotactic repair with paired parser runs.")).Succeeded);
+            "Verify a morphotactic repair with paired parser runs."), TestActors.Person).Succeeded);
         var composed = compose(projectPath, draftName);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.True(ProposalCommands.Label(new(projectPath, ProductVersion, draftName,

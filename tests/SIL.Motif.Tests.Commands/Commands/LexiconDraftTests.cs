@@ -27,7 +27,7 @@ public sealed class LexiconDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         const string version = "0.1.0";
         const string draft = "inflection-noun";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Add inflection pieces")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Add inflection pieces"), TestActors.Person).Succeeded);
         var feature = ProposalCommands.ComposeAuthorInflectionFeature(new(path, version, draft,
             JsonSerializer.Serialize(new { name = "Number", ws, values = new[] { new { name = "Plural", abbreviation = "pl" } } })), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
@@ -87,7 +87,7 @@ public sealed class LexiconDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         const string version = "0.1.0";
         const string draft = "new-noun";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Add a noun")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Add a noun"), TestActors.Person).Succeeded);
 
         var category = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, version, draft,
             JsonSerializer.Serialize(new { name = "Nomino", ws = analysis, abbreviation = "n" })), TestActors.Person);

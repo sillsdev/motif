@@ -115,7 +115,7 @@ public sealed class RewriteRuleSampleTrialTests(ITestOutputHelper output)
             var beforeCorrectnessId = baselineAssessment.Value!.Measurements
                 .Single(measurement => measurement.Kind == AssessmentKinds.Correctness).AssessmentId;
             var createdDraft = ProposalCommands.New(new NewDraftRequest(
-                projectPath, MotifProductVersion.CurrentText, PendingChanges.DraftName, "Rewrite rule sample check"));
+                projectPath, MotifProductVersion.CurrentText, PendingChanges.DraftName, "Rewrite rule sample check"), TestActors.Person);
             Assert.True(createdDraft.Succeeded, createdDraft.Refusal?.Message);
             var proposalId = CanonicalId.Parse(createdDraft.Value!.ProposalId);
             var afterRule = followingRuleGuid is { } followingRule

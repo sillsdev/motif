@@ -35,8 +35,8 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var path = project.ProjectId.Path;
         project.Dispose();
         const string sequentialDraftName = "research-rule-order-sequential";
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Stage labeled sound rules")).Succeeded);
-        Assert.True(ProposalCommands.New(new(path, Version, sequentialDraftName, "Stage the same sound rules singly")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Stage labeled sound rules"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, sequentialDraftName, "Stage the same sound rules singly"), TestActors.Person).Succeeded);
         var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
         var researchIds = BindSyntheticInventory(path, fixtureRoot);
         var sequentialIds = BindSyntheticInventory(path, fixtureRoot, sequentialDraftName);
@@ -114,7 +114,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         using var project = pristine.NewScratch();
         var path = project.ProjectId.Path;
         project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep long labels and prefixed anchors")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep long labels and prefixed anchors"), TestActors.Person).Succeeded);
         var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
         var ids = BindSyntheticInventory(path, fixtureRoot);
         var sourceIntents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
@@ -182,7 +182,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         using var project = pristine.NewScratch();
         var path = project.ProjectId.Path;
         project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Reject invalid rule labels")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Reject invalid rule labels"), TestActors.Person).Succeeded);
         var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
         var ids = BindSyntheticInventory(path, fixtureRoot);
         var intents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
@@ -286,7 +286,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         using var project = pristine.NewScratch();
         var path = project.ProjectId.Path;
         project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep labels file-local")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep labels file-local"), TestActors.Person).Succeeded);
         var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
         var ids = BindSyntheticInventory(path, fixtureRoot);
         var intents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
@@ -323,7 +323,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         using var project = pristine.NewScratch();
         var path = project.ProjectId.Path;
         project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Place a rule between two rules")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Place a rule between two rules"), TestActors.Person).Succeeded);
         var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
         var ids = BindSyntheticInventory(path, fixtureRoot);
         var intents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
@@ -377,7 +377,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         using var project = pristine.NewScratch();
         var path = project.ProjectId.Path;
         project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep ordinary at text")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep ordinary at text"), TestActors.Person).Succeeded);
         var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
         var ids = BindSyntheticInventory(path, fixtureRoot);
         var intents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
@@ -407,7 +407,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         using var project = pristine.NewScratch();
         var path = project.ProjectId.Path;
         project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep canonical anchors strict")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep canonical anchors strict"), TestActors.Person).Succeeded);
         var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
         var ids = BindSyntheticInventory(path, fixtureRoot);
         var intents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
@@ -437,7 +437,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var path = project.ProjectId.Path;
         project.Dispose();
         const string seedDraft = "saved-live-rule-anchor-seed";
-        Assert.True(ProposalCommands.New(new(path, Version, seedDraft, "Save three ordered rules")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, seedDraft, "Save three ordered rules"), TestActors.Person).Succeeded);
         var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
         var ids = BindSyntheticInventory(path, fixtureRoot, seedDraft);
         var sourceIntents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
@@ -464,7 +464,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
                 saved.LangProject.PhonologicalDataOA.PhonRulesOS.Select(rule => rule.Guid));
 
         const string liveDraft = "saved-live-rule-anchor-refusals";
-        Assert.True(ProposalCommands.New(new(path, Version, liveDraft, "Check saved rule anchors")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, liveDraft, "Check saved rule anchors"), TestActors.Person).Succeeded);
         JsonObject IntentWithPlacement(string after, string? before = null)
         {
             var intent = JsonNode.Parse(ReplaceIds(sourceIntents[3], ids))!.AsObject();
@@ -530,7 +530,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         }
 
         var liveDraft = "misidentified-boundary-refusal";
-        Assert.True(ProposalCommands.New(new(path, Version, liveDraft, "Reject conflicting boundary codes")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, liveDraft, "Reject conflicting boundary codes"), TestActors.Person).Succeeded);
         var boundaryItem = explicitMarker
             ? new JsonObject
             {
@@ -579,7 +579,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
             loader.Save(live);
         }
 
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Compose beside a spare duplicate")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Compose beside a spare duplicate"), TestActors.Person).Succeeded);
         var intent = new JsonObject
         {
             ["name"] = "Boundary beside a spare duplicate",
@@ -614,7 +614,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
             loader.Save(live);
         }
 
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep prefixed boundary identity")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep prefixed boundary identity"), TestActors.Person).Succeeded);
         var prefixedMarker = CanonicalId.FromGuid(LangProjectTags.kguidPhRuleWordBdry, "fieldworks/");
         var intent = new JsonObject
         {
@@ -640,7 +640,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var path = project.ProjectId.Path;
         project.Dispose();
 
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Stage six ordered sound rules")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Stage six ordered sound rules"), TestActors.Person).Succeeded);
         var root = RepoPaths.FindRepoRoot();
         var fixtureRoot = Path.Combine(root, "tests", "conformance", "phonological-rule-order");
         var researchIds = BindSyntheticInventory(path, fixtureRoot);

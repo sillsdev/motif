@@ -97,7 +97,7 @@ public sealed class DraftAppendSlotConflictTests(PristineProjectFixture pristine
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, DraftName, "Slots")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, DraftName, "Slots"), TestActors.Person).Succeeded);
         return path;
     }
 }

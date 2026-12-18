@@ -84,7 +84,7 @@ public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pris
         const string productVersion = "0.1.0";
         const string draftName = "swahili-m-and-mw";
         Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, productVersion, draftName,
-            "Add conditioned Swahili noun prefixes.")).Succeeded);
+            "Add conditioned Swahili noun prefixes."), TestActors.Person).Succeeded);
         var entryComposition = ProposalCommands.ComposeAuthorLexicalEntry(new ComposeAuthorLexicalEntryRequest(
             projectPath, productVersion, draftName, JsonSerializer.Serialize(new
             {

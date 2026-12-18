@@ -16,9 +16,9 @@ public sealed class EmptyDraftCollisionTests(PristineProjectFixture pristine)
     {
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        Assert.True(ProposalCommands.New(new(path, Version, "chain", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "chain", null), TestActors.Person).Succeeded);
 
-        var again = ProposalCommands.New(new(path, Version, "chain", null));
+        var again = ProposalCommands.New(new(path, Version, "chain", null), TestActors.Person);
 
         Assert.Equal("draft.name-collision", again.Refusal?.Code);
         Assert.Contains("holds no changes", again.Refusal!.Message, StringComparison.Ordinal);
@@ -31,11 +31,11 @@ public sealed class EmptyDraftCollisionTests(PristineProjectFixture pristine)
         var seed = pristine.Seed;
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        Assert.True(ProposalCommands.New(new(path, Version, "work", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "work", null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "work",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "gloss"), TestActors.Person).Succeeded);
 
-        var again = ProposalCommands.New(new(path, Version, "work", null));
+        var again = ProposalCommands.New(new(path, Version, "work", null), TestActors.Person);
 
         Assert.Equal("draft.name-collision", again.Refusal?.Code);
         Assert.Contains("Finalize it", again.Refusal!.Message, StringComparison.Ordinal);

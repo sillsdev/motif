@@ -21,7 +21,7 @@ public sealed class SetAttributionDraftTests(PristineProjectFixture pristine)
     {
         string path;
         using (var cache = pristine.NewScratch()) path = cache.ProjectId.Path;
-        Assert.True(ProposalCommands.New(new(path, "1.0", "attribution", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "attribution", null), TestActors.Person).Succeeded);
         var first = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
         var second = CanonicalId.FromGuid(pristine.Seed.SecondEntryId).Value;
 

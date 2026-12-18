@@ -28,7 +28,7 @@ public sealed class MinimalSwahiliSurfaceRedTests(PristineProjectFixture pristin
 
         const string version = "0.1.0";
         const string draft = "swahili-affix-surface";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Author a conditioned prefix")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Author a conditioned prefix"), TestActors.Person).Succeeded);
 
         var inflectionClass = ProposalCommands.ComposeAuthorInflectionClass(new(path, version, draft,
             JsonSerializer.Serialize(new { category, name = "1/2", ws = analysisWs })), TestActors.Person);

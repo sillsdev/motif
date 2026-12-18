@@ -313,7 +313,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot).Succeeded);
 
-        var draft = ProposalCommands.New(new(Destination, "1.0", "on-the-copy", null));
+        var draft = ProposalCommands.New(new(Destination, "1.0", "on-the-copy", null), TestActors.Person);
 
         Assert.True(draft.Succeeded, draft.Refusal?.Message);
     }
@@ -324,8 +324,8 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_source), _managedRoot).Succeeded);
         Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot).Succeeded);
 
-        var onSource = Task.Run(() => ProposalCommands.New(new(_source, "1.0", "source-draft", null)));
-        var onCopy = Task.Run(() => ProposalCommands.New(new(Destination, "1.0", "copy-draft", null)));
+        var onSource = Task.Run(() => ProposalCommands.New(new(_source, "1.0", "source-draft", null), TestActors.Person));
+        var onCopy = Task.Run(() => ProposalCommands.New(new(Destination, "1.0", "copy-draft", null), TestActors.Person));
         var (sourceResult, copyResult) = (await onSource, await onCopy);
 
         Assert.True(sourceResult.Succeeded, sourceResult.Refusal?.Message);

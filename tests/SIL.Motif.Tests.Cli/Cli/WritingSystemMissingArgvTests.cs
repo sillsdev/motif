@@ -42,7 +42,7 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
         var path = UniquelyNamedProject();
         const string draftName = "writing-system-missing-apply";
         var sense = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", draftName, null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", draftName, null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             path, "1.0", draftName, sense, NewLangProjFixture.AnalysisTag, "setup gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, draftName, "Reword the gloss", "The refusal must not touch the project.");

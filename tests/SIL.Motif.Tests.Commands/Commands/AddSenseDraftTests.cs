@@ -39,7 +39,7 @@ public sealed class AddSenseDraftTests(PristineProjectFixture pristine)
         var entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "senses", "Add a sense")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "senses", "Add a sense"), TestActors.Person).Succeeded);
 
         var added = ProposalCommands.ComposeIntent(new(path, Version, "senses", "compose-add-sense",
             Intent(new { entry, gloss = "a second meaning", analysisWs = ws, definition = "another sense" })), TestActors.Person);
@@ -73,7 +73,7 @@ public sealed class AddSenseDraftTests(PristineProjectFixture pristine)
         var analysis = CanonicalId.FromGuid(other.Guid).Value;
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "senses", "Move a sense")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "senses", "Move a sense"), TestActors.Person).Succeeded);
 
         var moved = ProposalCommands.ComposeIntent(new(path, Version, "senses", "compose-set-sense-msa",
             Intent(new { sense, analysis })), TestActors.Person);

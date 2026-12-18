@@ -77,7 +77,7 @@ public sealed class CompoundAndMsaRetargetDraftTests(PristineProjectFixture pris
         actor ??= TestActors.Person;
         using var guide = GuideCitation.Enter(["GDR-1"]);
         var draft = "retarget-" + Interlocked.Increment(ref _drafts);
-        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Retarget")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Retarget"), actor).Succeeded);
         var json = JsonSerializer.Serialize(intent);
         switch (route)
         {
@@ -126,7 +126,7 @@ public sealed class CompoundAndMsaRetargetDraftTests(PristineProjectFixture pris
     {
         var world = Project();
         var draft = "warnings-" + Interlocked.Increment(ref _drafts);
-        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Warn")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Warn"), TestActors.Person).Succeeded);
         var batch = ProposalCommands.ComposeBatch(new(world.Path, Version, draft, JsonSerializer.Serialize(new
         {
             intents = new object[]

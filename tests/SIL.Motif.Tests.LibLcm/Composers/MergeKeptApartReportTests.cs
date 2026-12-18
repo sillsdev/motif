@@ -128,7 +128,7 @@ public sealed class MergeKeptApartReportTests(PristineProjectFixture pristine)
             new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
-        Assert.True(ProposalCommands.New(new(path, Version, "merges", "Merge across morph types")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "merges", "Merge across morph types"), TestActors.Person).Succeeded);
 
         var intents = JsonSerializer.Serialize(new
         {

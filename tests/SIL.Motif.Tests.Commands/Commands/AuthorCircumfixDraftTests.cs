@@ -21,7 +21,7 @@ public sealed class AuthorCircumfixDraftTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(ProposalCommands.New(new(path, Version, "circumfix", "Add ka-...-an")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "circumfix", "Add ka-...-an"), TestActors.Person).Succeeded);
         var staged = ProposalCommands.ComposeIntent(new(path, Version, "circumfix", Verb, JsonSerializer.Serialize(new
         {
             prefix = "ka", suffix = "an",
@@ -47,7 +47,7 @@ public sealed class AuthorCircumfixDraftTests(PristineProjectFixture pristine)
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         foreach (var draft in new[] { "right", "swapped", "unknown" })
-            Assert.True(ProposalCommands.New(new(path, Version, draft, "Add ka-...-an")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, draft, "Add ka-...-an"), TestActors.Person).Succeeded);
         object Circumfix() => new
         {
             verb = Verb, @as = "circ",

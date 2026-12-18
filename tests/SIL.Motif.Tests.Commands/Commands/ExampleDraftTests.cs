@@ -68,7 +68,7 @@ public sealed class ExampleDraftTests(PristineProjectFixture pristine)
         });
         new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "examples";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Examples")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Examples"), TestActors.Person).Succeeded);
 
         var authored = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-author-lexical-entry", Json(new
         {
@@ -163,7 +163,7 @@ public sealed class ExampleDraftTests(PristineProjectFixture pristine)
         });
         new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "fold";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Fold")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Fold"), TestActors.Person).Succeeded);
 
         var moved = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-move-example", Json(new
         {

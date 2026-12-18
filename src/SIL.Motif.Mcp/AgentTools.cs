@@ -1544,7 +1544,7 @@ internal static class AgentTools
     {
         var draft = args.Required("draft");
         var created = ProposalCommands.New(new NewDraftRequest(
-            context.ProjectPath, context.ProductVersion, draft, args.Required("label"), args.Optional("request_id")));
+            context.ProjectPath, context.ProductVersion, draft, args.Required("label"), args.Optional("request_id")), context.Actor);
         if (!created.Succeeded) return ToolOutcome.Refused(created.Refusal!);
         var written = ProposalTexts.SetRationale(new SetRationaleRequest(
             context.ProjectPath, context.ProductVersion, created.Value!.ProposalId, args.Required("rationale")));

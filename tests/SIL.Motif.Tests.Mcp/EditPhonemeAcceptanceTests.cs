@@ -65,8 +65,8 @@ public sealed class EditPhonemeAcceptanceTests(PristineProjectFixture pristine)
             loader.Save(cache);
         }
         var originalProjectHash = SHA256.HashData(File.ReadAllBytes(path));
-        Assert.True(ProposalCommands.New(new(path, "1.0", "cli-edit", "Edit sounds")).Succeeded);
-        Assert.True(ProposalCommands.New(new(path, "1.0", "mcp-edit", "Edit sounds")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "cli-edit", "Edit sounds"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "mcp-edit", "Edit sounds"), TestActors.Mcp).Succeeded);
         await using var session = await Session.Start(path);
         var target = CanonicalId.FromGuid(phonemeId).Value;
         var valid = Intent(target, new[] { "ng" }, new[] { ("q", "dy") });

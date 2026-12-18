@@ -33,7 +33,7 @@ public sealed class BulkStemEditsDraftTests(PristineProjectFixture pristine)
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         const string draft = "bulk-stems";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Bulk retype")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Bulk retype"), TestActors.Person).Succeeded);
         var pos = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         var intents = seeds.Select(seed => (object)new
             {

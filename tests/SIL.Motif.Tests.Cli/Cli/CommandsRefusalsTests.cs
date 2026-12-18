@@ -776,7 +776,7 @@ public sealed class CommandsRefusalsTests : IDisposable
     // --- Typed-API call helpers (kept thin so the tests above read like the CLI invocations they pin) ---
 
     private CommandOutcome<DraftCreatedResponse> New(string draftName, string? label) =>
-        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, label));
+        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, label), TestActors.Person);
 
     private CommandOutcome<SetGlossAddedResponse> AddSetGloss(
         string draftName, string target, string ws, string text, string[]? dependsOn = null) =>

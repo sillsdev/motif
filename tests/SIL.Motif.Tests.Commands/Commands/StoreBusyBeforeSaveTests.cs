@@ -24,7 +24,7 @@ public sealed class StoreBusyBeforeSaveTests(PristineProjectFixture pristine)
         var path = scratch.ProjectId.Path;
         var version = MotifProductVersion.CurrentText;
         const string name = "busy-draft";
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, version, name, "Busy probe")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, version, name, "Busy probe"), TestActors.Person).Succeeded);
         var sense = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
 
         CommandOutcome<SetGlossAddedResponse> held;

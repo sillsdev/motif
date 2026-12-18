@@ -38,7 +38,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     private static CommandOutcome<object> Run(string route, World world, string verb, string intent, bool autonomous, Actor actor)
     {
         var draft = "approval-" + Interlocked.Increment(ref _drafts);
-        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Approvals")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Approvals"), actor).Succeeded);
         switch (route)
         {
             case "compose":
@@ -103,7 +103,8 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     {
         var world = World_();
         var draft = "guide-route-" + Interlocked.Increment(ref _drafts);
-        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Guide route")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Guide route"),
+            overMcp ? TestActors.McpAs("lane/agent/session") : TestActors.Person).Succeeded);
         var approval = new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint(),
             SIL.Motif.Runner.Operations.WfiAnalysisOperationKinds.AddRefEvaluations, target: world.LampA,
             after: JsonSerializer.SerializeToElement(new { }));
@@ -126,7 +127,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     {
         var world = World_();
         var draft = "typed-" + Interlocked.Increment(ref _drafts);
-        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Typed")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Typed"), TestActors.Person).Succeeded);
 
         var autonomous = ProposalCommands.ComposeEditAnalysisDecision(
             new(world.Path, Version, draft, StoredAnalysis(world), Autonomous: true), TestActors.Person);
@@ -257,7 +258,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     public void AnAgentCannotDuplicateAPersonsApprovalIntoItsOwnProposal()
     {
         var world = World_();
-        var created = ProposalCommands.New(new(world.Path, Version, "person-p", "Person"));
+        var created = ProposalCommands.New(new(world.Path, Version, "person-p", "Person"), TestActors.Person);
         Assert.True(created.Succeeded);
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(world.Path, Version, created.Value!.ProposalId, "A person approves lamp.")).Succeeded);
         Assert.True(ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, "person-p", StoredAnalysis(world)), TestActors.Person).Succeeded);

@@ -202,7 +202,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         racing.Dispose();
         var again = RecordImportCommand.Run(new(project, file, "import-raced", null, Limit: 25), TestActors.Person);
         Assert.Equal(RefusalCodes.RecordImportPlanRefused, again.Refusal!.Code);
-        Assert.True(ProposalCommands.New(new(project, "0.1.0", "import-raced", "x")).Succeeded);
+        Assert.True(ProposalCommands.New(new(project, "0.1.0", "import-raced", "x"), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -296,7 +296,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         Assert.DoesNotContain("draftNotDiscarded", failed.Refusal!.Facts.Keys);
         Assert.Equal(0, DraftCount(project));
         racing.Dispose();
-        var made = ProposalCommands.New(new(project, "0.1.0", "import-reuse", "x"));
+        var made = ProposalCommands.New(new(project, "0.1.0", "import-reuse", "x"), TestActors.Person);
         Assert.True(made.Succeeded, made.Refusal?.Message);
         Assert.Equal(1, DraftCount(project));
     }

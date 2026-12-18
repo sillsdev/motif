@@ -50,7 +50,8 @@ public sealed class FeatureRuleAcceptanceTests(PristineProjectFixture pristine)
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), path, "feature-rule");
         var hash = SHA256.HashData(File.ReadAllBytes(path));
         foreach (var draft in new[] { "cli-alpha", "mcp-alpha" })
-            Assert.True(ProposalCommands.New(new(path, "1.0", draft, "Alpha rule")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, "1.0", draft, "Alpha rule"),
+                draft == "cli-alpha" ? TestActors.Person : TestActors.Mcp).Succeeded);
         var intent = new JsonObject
         {
             ["name"] = "alpha disagreement", ["direction"] = "simultaneous",

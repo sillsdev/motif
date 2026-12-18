@@ -25,7 +25,7 @@ public sealed class EditLexicalTextDraftTests(PristineProjectFixture pristine)
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
             expected = verb == "compose-edit-gloss" ? cache.ServiceLocator.GetInstance<SIL.LCModel.ILexSenseRepository>()
                 .GetObject(pristine.Seed.FirstSenseId).Gloss.get_String(cache.DefaultAnalWs).Text ?? "" : "";
-        Assert.True(ProposalCommands.New(new(path, "0.1.0", "text", "Edit lexical text")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "0.1.0", "text", "Edit lexical text"), TestActors.Person).Succeeded);
         string Intent(string guard)
         {
             var value = new Dictionary<string, object>
@@ -49,7 +49,7 @@ public sealed class EditLexicalTextDraftTests(PristineProjectFixture pristine)
     public void UnknownNoteFieldsRefuseBeforeStaging()
     {
         var path = pristine.CopyProjectFile();
-        Assert.True(ProposalCommands.New(new(path, "0.1.0", "text", "Edit lexical text")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "0.1.0", "text", "Edit lexical text"), TestActors.Person).Succeeded);
         var result = ProposalCommands.ComposeIntent(new(path, "0.1.0", "text", "compose-edit-lexical-note",
             JsonSerializer.Serialize(new { target = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value,
                 field = "made-up-note", alternatives = new[] { new { writingSystem = "en", expectedText = "", text = "new" } } })), TestActors.Person);
@@ -72,7 +72,7 @@ public sealed class EditLexicalTextDraftTests(PristineProjectFixture pristine)
         }
         foreach (var (draft, replacement) in new[] { ("batch-edit", "changed"), ("batch-clear", "") })
         {
-            Assert.True(ProposalCommands.New(new(path, "0.1.0", draft, "Edit definition")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, "0.1.0", draft, "Edit definition"), TestActors.Person).Succeeded);
             var batch = JsonSerializer.Serialize(new { intents = new object[] {
                 new { verb = "compose-author-phoneme", @as = "ph", intent = new { name = "literal test", representations = new[] { "ɸ" } } },
                 new { verb = "compose-edit-definition", intent = new { target = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value,
@@ -96,7 +96,7 @@ public sealed class EditLexicalTextDraftTests(PristineProjectFixture pristine)
                     .Definition.set_String(cache.DefaultAnalWs, CanonicalId.FromGuid(pristine.Seed.SecondSenseId).Value));
             loader.Save(cache);
         }
-        Assert.True(ProposalCommands.New(new(path, "0.1.0", "stale-lookup", "Edit definition")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "0.1.0", "stale-lookup", "Edit definition"), TestActors.Person).Succeeded);
         var intent = JsonSerializer.Serialize(new { target = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value,
             alternatives = new[] { new { writingSystem = "en", expectedText = "lookup:sense:motifb|second seeded gloss", text = "changed" } } });
         var result = ProposalCommands.ComposeIntent(new(path, "0.1.0", "stale-lookup", "compose-edit-definition", intent), TestActors.Person);

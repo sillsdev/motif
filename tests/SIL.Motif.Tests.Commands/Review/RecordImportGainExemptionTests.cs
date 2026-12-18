@@ -112,7 +112,7 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
     public void NoVerbOrBatchCanNameTheImportComposerAndAnOrdinaryDraftIsNeverExempt()
     {
         var project = SeededProject(out _);
-        Assert.True(ProposalCommands.New(new(project, Version, "plain", "Plain")).Succeeded);
+        Assert.True(ProposalCommands.New(new(project, Version, "plain", "Plain"), TestActors.Person).Succeeded);
 
         var forged = ProposalCommands.ComposeBatch(new(project, Version, "plain",
             """{"intents":[{"verb":"RecordImport","intent":{"recordFile":"x"}}]}"""), TestActors.Person);
@@ -120,7 +120,7 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
         Assert.Contains("not a verb a batch can run", forged.Refusal!.Message);
         Assert.Contains("discarded", forged.Refusal.Message);
 
-        Assert.True(ProposalCommands.New(new(project, Version, "authored", "Authored")).Succeeded);
+        Assert.True(ProposalCommands.New(new(project, Version, "authored", "Authored"), TestActors.Person).Succeeded);
         var authored = ProposalCommands.ComposeBatch(new(project, Version, "authored",
             """{"intents":[{"verb":"compose-author-phoneme","intent":{"name":"a","representations":["a"]}}]}"""), TestActors.Person);
         Assert.True(authored.Succeeded, authored.Refusal?.Message);

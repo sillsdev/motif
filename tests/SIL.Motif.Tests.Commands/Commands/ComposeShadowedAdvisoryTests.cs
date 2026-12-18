@@ -49,7 +49,7 @@ public sealed class ComposeShadowedAdvisoryTests(PristineProjectFixture pristine
             entry.Guid, forms[0].Guid, forms[1].Guid);
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(project.Path, Version, draft, "advisories")).Succeeded);
+        Assert.True(ProposalCommands.New(new(project.Path, Version, draft, "advisories"), TestActors.Person).Succeeded);
         return project;
     }
 

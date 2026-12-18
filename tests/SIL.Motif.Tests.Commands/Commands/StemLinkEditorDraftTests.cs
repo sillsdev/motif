@@ -25,7 +25,7 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
     {
         var (path, vernacular, analysis, category) = Open();
         const string draft = "stem-name-link";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Attach a stem name")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Attach a stem name"), TestActors.Person).Succeeded);
         var feature = Compose(ProposalCommands.ComposeAuthorInflectionFeature(new(path, Version, draft,
             Json(new { name = "Tam", ws = analysis, values = new[] { new { name = "Tense", abbreviation = "tense" } } })), TestActors.Person));
         var featureId = feature.Operations.Single(op => op.Kind == "grammar/fsFeatureSystem/createFeatures").EntityId!;
@@ -101,7 +101,7 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
     {
         var (path, vernacular, analysis, category) = Open();
         const string draft = "stem-class-link";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Attach a class")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Attach a class"), TestActors.Person).Succeeded);
         var cls = Compose(ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, draft,
             Json(new { category, name = "Class Seven", ws = analysis })), TestActors.Person));
         var classCreate = cls.Operations.Single(op => op.Kind == PartOfSpeechInflectionClassesOperationKinds.Create);
@@ -165,7 +165,7 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
     {
         var (path, vernacular, analysis, category) = Open();
         const string draft = "stem-class-twice";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Attach a class twice")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Attach a class twice"), TestActors.Person).Succeeded);
         var first = Compose(ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, draft,
             Json(new { category, name = "Class One", ws = analysis })), TestActors.Person));
         var firstId = first.Operations.Single(op => op.Kind == PartOfSpeechInflectionClassesOperationKinds.Create).EntityId!;

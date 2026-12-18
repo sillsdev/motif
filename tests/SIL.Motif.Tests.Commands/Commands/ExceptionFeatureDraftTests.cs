@@ -23,7 +23,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "feature", "Add a feature")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "feature", "Add a feature"), TestActors.Person).Succeeded);
 
         var staged = ProposalCommands.ComposeIntent(new(path, Version, "feature", "compose-author-exception-feature",
             Intent(new { name = "Loan stem", ws, abbreviation = "loan" })), TestActors.Person);
@@ -43,7 +43,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "same", "Use a new feature")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "same", "Use a new feature"), TestActors.Person).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "same", "compose-author-exception-feature",
             Intent(new { name = "Loan stem", ws })), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
@@ -98,7 +98,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "tag", "Tag a stem")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "tag", "Tag a stem"), TestActors.Person).Succeeded);
 
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "tag", "compose-edit-exception-features",
             Intent(new
@@ -119,7 +119,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "bulk", "Tag stems")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "bulk", "Tag stems"), TestActors.Person).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "bulk", "compose-author-exception-feature",
             Intent(new { name = "Loan stem", ws })), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
@@ -156,7 +156,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "query", "Tag by query")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "query", "Tag by query"), TestActors.Person).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "query", "compose-author-exception-feature",
             Intent(new { name = "Keeps n", ws })), TestActors.Person);
         var featureId = Assert.Single(feature.Value!.Operations,
@@ -185,7 +185,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "twice", "Tag a stem twice")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "twice", "Tag a stem twice"), TestActors.Person).Succeeded);
         object[] intents =
         [
             new { verb = "compose-author-exception-feature", @as = "loan", intent = new { name = "Loan stem", ws } },

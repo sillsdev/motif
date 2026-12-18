@@ -82,7 +82,7 @@ public sealed class TrialBeforePruneTests : IDisposable
     [Fact]
     public void ABusySecondPartitionRetriesWithTheFirstPartitionsAssessmentsStillProtectedAndKept()
     {
-        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "busy-prune", null));
+        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "busy-prune", null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, "1.0", "busy-prune",
             SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"), TestActors.Person);
@@ -128,7 +128,7 @@ public sealed class TrialBeforePruneTests : IDisposable
     [Fact]
     public void TheTrialsPartitionLoopHandsEachPartitionTheIdsMeasuredBeforeIt()
     {
-        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "prune", null));
+        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "prune", null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, "1.0", "prune",
             SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"), TestActors.Person);
@@ -172,7 +172,7 @@ public sealed class TrialBeforePruneTests : IDisposable
         const string observed = "observed";
         const string dispatchedOnly = "dispatched";
         const string neverDispatched = "undispatched";
-        var proposal = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "before-dispatch", null));
+        var proposal = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "before-dispatch", null), TestActors.Person);
         Assert.True(proposal.Succeeded, proposal.Refusal?.Message);
         var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", proposal.Value!.ProposalId,
             Words: [observed, dispatchedOnly, neverDispatched]);

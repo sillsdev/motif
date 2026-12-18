@@ -231,7 +231,7 @@ public static partial class RecordImportCommand
                 ("unchanged", found.Count(UnchangedStatus).ToString()));
         }
 
-        var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, draftName, "Record import"));
+        var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, draftName, "Record import"), actor);
         if (!created.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(created.Refusal!);
         BeforeStage.Value?.Invoke();
         var written = found.Files.Where(file => file.Status is CreatedStatus or UpdatedStatus).ToList();

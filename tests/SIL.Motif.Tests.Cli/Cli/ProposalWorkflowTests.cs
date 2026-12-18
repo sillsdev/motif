@@ -136,7 +136,7 @@ public sealed class ProposalWorkflowTests : IDisposable
     {
         string Finalized(string name)
         {
-            Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, name)).Succeeded);
+            Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, name), TestActors.Person).Succeeded);
             Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, name,
                 CanonicalId.Mint().Value, "en", name), TestActors.Person).Succeeded);
             DraftRationale.Author(_fwDataPath, name, name, "Why " + name + " is right.");
@@ -169,7 +169,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.Contains("No Proposals yet.", emptyText.Output, StringComparison.Ordinal);
 
         const string draft = "standings-render";
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draft, "Rendered proposal"))
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draft, "Rendered proposal"), TestActors.Person)
             .Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draft,
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "rendered gloss"), TestActors.Person)
@@ -220,7 +220,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var ws = NewLangProjFixture.AnalysisTag;
         string Authored(string name, OperationCitation? first, OperationCitation? second)
         {
-            Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, name)).Succeeded);
+            Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, name), TestActors.Person).Succeeded);
             Assert.True(ProposalCommands.AddSetGloss(
                 new AddSetGlossRequest(_fwDataPath, ProductVersion, name, target, ws, "draft gloss"), TestActors.Person, first).Succeeded);
             var rewritten = ProposalCommands.AddSetGloss(
@@ -269,7 +269,7 @@ public sealed class ProposalWorkflowTests : IDisposable
     {
         const string draftName = "show-before-finalize";
         var newDraft = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName,
-            "A visible Draft"));
+            "A visible Draft"), TestActors.Person);
         Assert.True(newDraft.Succeeded, newDraft.Refusal?.Message);
         var created = ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(
             _fwDataPath, ProductVersion, draftName,
@@ -318,7 +318,7 @@ public sealed class ProposalWorkflowTests : IDisposable
     public void ShowJsonDistinguishesPlacementAndStorageIdentity()
     {
         const string name = "show-operation-intent";
-        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, null));
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, name,
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "same edit"), TestActors.Person);
@@ -369,10 +369,10 @@ public sealed class ProposalWorkflowTests : IDisposable
         var first = CanonicalId.FromGuid(_seed.FirstSenseId).Value;
         var second = CanonicalId.FromGuid(_seed.SecondSenseId).Value;
         var ws = NewLangProjFixture.AnalysisTag;
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "unapplied", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "unapplied", null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "unapplied", first,
             ws, "never applied"), TestActors.Person, OperationCitation.Create("Unapplied 2000")).Succeeded);
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "glosses", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "glosses", null), TestActors.Person).Succeeded);
         var cited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", first,
             ws, "cited gloss"), TestActors.Person, OperationCitation.Create("Steere 1870", "p. 142")).Value!.OperationId;
         var uncited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", second,
@@ -405,7 +405,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var first = CanonicalId.FromGuid(_seed.FirstSenseId).Value;
         var second = CanonicalId.FromGuid(_seed.SecondSenseId).Value;
         var ws = NewLangProjFixture.AnalysisTag;
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "glosses", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "glosses", null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", first, ws, "one"), TestActors.Person,
             OperationCitation.Create("Steere 1870")).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", second, ws, "two"), TestActors.Person).Succeeded);
@@ -444,7 +444,7 @@ public sealed class ProposalWorkflowTests : IDisposable
     [Fact]
     public void ComposeCliFlagsRecordCitationOnEveryLoweredOperation()
     {
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "cli-cited", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "cli-cited", null), TestActors.Person).Succeeded);
         var intent = JsonSerializer.Serialize(new
         {
             entry = CanonicalId.FromGuid(_seed.FirstEntryId).Value,
@@ -474,8 +474,8 @@ public sealed class ProposalWorkflowTests : IDisposable
     public void TypedComposeVerbRunsEndToEndAndItsCitationFlagsReachEveryComposedOperation()
     {
         var (featStruc, feature, value) = SeedFeatureStructureWithClosedFeature();
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "typed-plain", null)).Succeeded);
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "typed-cited", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "typed-plain", null), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "typed-cited", null), TestActors.Person).Succeeded);
         var intent = JsonSerializer.Serialize(new { featStruc, feature, value });
 
         var plain = CliInProcess.Run(_workerRoot, null, developerCommands: true,
@@ -528,8 +528,8 @@ public sealed class ProposalWorkflowTests : IDisposable
     {
         var glossDraft = "cli-gloss-cited";
         var deleteDraft = "cli-delete-cited";
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, glossDraft, null)).Succeeded);
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, deleteDraft, null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, glossDraft, null), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, deleteDraft, null), TestActors.Person).Succeeded);
 
         var gloss = CliInProcess.Run(_workerRoot, null, developerCommands: true, "add-set-gloss", "--project",
             _fwDataPath, "--draft", glossDraft, "--target", CanonicalId.FromGuid(_seed.FirstSenseId).Value,
@@ -573,7 +573,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         const string extendedExplanation = "Replace the ambiguous gloss with the intended analysis.";
 
         // --- new ---
-        var newResult = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, label));
+        var newResult = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, label), TestActors.Person);
         Assert.True(newResult.Succeeded);
         Assert.Equal(draftName, newResult.Value!.DraftName);
         Assert.Equal(label, newResult.Value.Label);
@@ -705,7 +705,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var newGloss = originalGloss + " (receipt boundary test)";
         const string draftName = "receipt-boundary-demo";
 
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             _fwDataPath, ProductVersion, draftName, canonicalId.Value, wsTag, newGloss), TestActors.Person).Succeeded);
         DraftRationale.Author(
@@ -755,7 +755,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.Equal("draft.not-found", missingDraft.Refusal!.Code);
         Assert.Equal("does-not-exist", missingDraft.Refusal.Facts["draftName"]);
 
-        var badTarget = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "bad-target-draft", null));
+        var badTarget = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "bad-target-draft", null), TestActors.Person);
         Assert.True(badTarget.Succeeded);
         var invalidTarget = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             _fwDataPath, ProductVersion, "bad-target-draft", "not-a-canonical-id", "en", "x"), TestActors.Person);
@@ -924,7 +924,7 @@ public sealed class ProposalWorkflowTests : IDisposable
     private string FinalizeSetGloss(
         string draftName, string targetId, string text, params string[] prerequisiteIds)
     {
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             _fwDataPath, ProductVersion, draftName, targetId, NewLangProjFixture.AnalysisTag, text), TestActors.Person).Succeeded);
         if (prerequisiteIds.Length > 0)
@@ -982,7 +982,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         }
 
         const string draftName = "missing-change-fit";
-        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null));
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person);
         Assert.True(created.Succeeded);
         using (var database = ProjectMotifDatabase.Open(_fwDataPath))
         {
@@ -1049,7 +1049,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         }
 
         const string draftName = "fit-deleted-word";
-        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null));
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person);
         Assert.True(created.Succeeded);
         var operationId = CanonicalId.Mint();
         using (var database = ProjectMotifDatabase.Open(_fwDataPath))

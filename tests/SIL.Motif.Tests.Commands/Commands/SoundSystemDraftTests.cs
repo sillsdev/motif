@@ -27,7 +27,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         const string version = "0.1.0";
         const string draft = "extend-phonological-feature";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Extend a phonological feature")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Extend a phonological feature"), TestActors.Person).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-author-phonological-feature",
             """{"name":"voice","values":[{"name":"minus","abbreviation":"-"}]}"""), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
@@ -69,7 +69,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         const string draft = "chosen-value";
         const string version = "0.1.0";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Choose a feature value")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Choose a feature value"), TestActors.Person).Succeeded);
         var structure = ProposalCommands.ComposeAuthorFeatureStructure(new(path, version, draft,
             JsonSerializer.Serialize(new { msa = msaId })), TestActors.Person);
         Assert.True(structure.Succeeded, structure.Refusal?.Message);
@@ -94,7 +94,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         const string version = "0.1.0";
         const string draft = "sound-system";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Author sound system")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Author sound system"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, version, draft, "Synthetic vowel context.").Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
             JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
@@ -146,7 +146,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
 
         const string version = "0.1.0";
         const string draft = "named-environment-class";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Use a named natural class")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Use a named natural class"), TestActors.Person).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
             JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
@@ -198,7 +198,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         const string draft = "edit-created-class";
         const string version = "0.1.0";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Correct a staged class")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Correct a staged class"), TestActors.Person).Succeeded);
         var creation = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
             JsonSerializer.Serialize(new { name = "vowels", abbreviation = "V", members = new[] { a.Value, b.Value } })), TestActors.Person);
         Assert.True(creation.Succeeded, creation.Refusal?.Message);
@@ -309,7 +309,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
 
         const string version = "0.1.0";
         const string draft = "named-natural-class-edit";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Use named sound objects")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Use named sound objects"), TestActors.Person).Succeeded);
         var edit = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
             JsonSerializer.Serialize(new
             {
@@ -431,7 +431,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
 
         const string version = "0.1.0";
         const string draft = "ambiguous-natural-class-name";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Refuse uncertain names")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Refuse uncertain names"), TestActors.Person).Succeeded);
         CommandOutcome<ComposedOperationsResponse> Compose(string naturalClass) =>
             ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
                 JsonSerializer.Serialize(new
@@ -522,7 +522,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         const string draft = "named-shared-compose";
         const string version = "0.1.0";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Build named contexts")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Build named contexts"), TestActors.Person).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
             JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
@@ -594,7 +594,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
 
         const string version = "0.1.0";
         var draft = "condition-new-environment" + (prefix.Length == 0 ? "" : "-prefixed");
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Restrict one stem allomorph")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Restrict one stem allomorph"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, version, draft,
             "The new typed environment narrows this allomorph without changing its shared users.").Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
@@ -697,7 +697,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
 
         const string version = "0.1.0";
         const string draft = "edit-natural-class";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Correct a segment class")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Correct a segment class"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.Label(new(path, version, draft, "Remove a leaked class member")).Succeeded);
         Assert.True(DraftRationale.Write(path, version, draft,
             "Keep the remaining environment meaning and verify the membership edit in Dry Run.").Succeeded);
@@ -770,7 +770,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
 
         const string version = "0.1.0";
         const string draft = "relink-natural-class";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Relink selected class users")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Relink selected class users"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.Label(new(path, version, draft, "Keep shared meanings distinct")).Succeeded);
         Assert.True(DraftRationale.Write(path, version, draft,
             "Move only the selected rule context and environment to the corrected class.").Succeeded);
@@ -836,7 +836,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
 
         const string version = "0.1.0";
         const string draft = "new-affix-slot";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Add a new inflectional slot")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Add a new inflectional slot"), TestActors.Person).Succeeded);
 
         var intent = JsonSerializer.Serialize(new
         {
@@ -864,7 +864,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
 
         const string version = "0.1.0";
         const string draft = "edit-affix-template";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Extend a template")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Extend a template"), TestActors.Person).Succeeded);
         string Slot(string name)
         {
             var result = ProposalCommands.ComposeAuthorAffixSlot(new(path, version, draft,
@@ -905,7 +905,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
 
         const string version = "0.1.0";
         const string draft = "new-affix-template";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Add an alternative affix template")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Add an alternative affix template"), TestActors.Person).Succeeded);
         var slot = ProposalCommands.ComposeAuthorAffixSlot(new(path, version, draft,
             JsonSerializer.Serialize(new
             {

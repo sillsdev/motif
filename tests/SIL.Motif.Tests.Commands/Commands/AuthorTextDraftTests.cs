@@ -24,7 +24,7 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
     {
         var (path, ws, wordform, analysis) = Prepare();
         const string draft = "authored-text";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic fixture text")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic fixture text"), TestActors.Person).Succeeded);
 
         var first = ProposalCommands.ComposeAuthorText(new(path, Version, draft, JsonSerializer.Serialize(new
         {
@@ -68,7 +68,7 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
     {
         var (path, _, wordform, _) = Prepare();
         const string draft = "reading-then-approve";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic reading decision")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic reading decision"), TestActors.Person).Succeeded);
         string form, msa;
         using (var cache = pristine.NewScratch())
         {
@@ -99,7 +99,7 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
     {
         var (path, ws, _, _) = Prepare();
         const string draft = "translation-prose";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Translation prose")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Translation prose"), TestActors.Person).Succeeded);
         var result = ProposalCommands.ComposeAuthorText(new(path, Version, draft, JsonSerializer.Serialize(new
         {
             title = "T", ws, paragraphs = new[] { new { segments = new[]
@@ -119,7 +119,7 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
     {
         var (path, ws, _, _) = Prepare();
         const string draft = "refused-text";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic refused text")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic refused text"), TestActors.Person).Succeeded);
         var before = ReadDraft(path, draft).Operations.Count;
 
         var unknownProperty = ProposalCommands.ComposeAuthorText(new(path, Version, draft,

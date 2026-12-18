@@ -319,7 +319,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
             Assert.Equal(2, before.Aggregate.OccurrenceBuckets.Analysed);
             Assert.Equal(7, before.Aggregate.OccurrenceBuckets.NoAnalysis);
 
-            var created = ProposalCommands.New(new(path, version, draft, "Teach the grammar a digraph"));
+            var created = ProposalCommands.New(new(path, version, draft, "Teach the grammar a digraph"), TestActors.Person);
             Assert.True(created.Succeeded, created.Refusal?.Message);
             var edit = JsonSerializer.Serialize(new
             {

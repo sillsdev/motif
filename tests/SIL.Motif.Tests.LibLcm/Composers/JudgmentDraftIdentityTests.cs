@@ -46,7 +46,7 @@ public sealed class JudgmentDraftIdentityTests : IDisposable
         var ids = new List<HashSet<string>>();
         foreach (var name in new[] { "one", "two" })
         {
-            Assert.True(ProposalCommands.New(new(path, Version, name, "Synthetic")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, name, "Synthetic"), TestActors.Person).Succeeded);
             var staged = ParsimonyCommands.ConfirmReviewedNegative(new(path, Version, name, JsonSerializer.Serialize(new
             {
                 recordTypeId = recordType, caseId = CanonicalId.FromGuid(Guid.NewGuid()).Value, writingSystem,

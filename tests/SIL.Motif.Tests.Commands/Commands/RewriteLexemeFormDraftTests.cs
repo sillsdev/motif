@@ -27,7 +27,7 @@ public sealed class RewriteLexemeFormDraftTests(PristineProjectFixture pristine)
         var seeds = Enumerable.Range(0, 3).Select(i => EmptySenseSeed.Add(cache, "var" + i)).ToArray();
         new FwDataProjectLoader().SavePrivate(cache);
         var ws = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
-        Assert.True(ProposalCommands.New(new(path, Version, "d", "Rewrite")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "d", "Rewrite"), TestActors.Person).Succeeded);
 
         object Entry(EmptySenseSeed seed, string expected) =>
             new { entryGuid = CanonicalId.FromGuid(seed.EntryId).Value, writingSystem = ws, expectedForm = expected, newForm = "x" };

@@ -146,7 +146,7 @@ public sealed class PhonologicalRuleRecordImportTests(PristineProjectFixture pri
         {
             var plan = PlanEdit(cache, rule, edit, out var schema);
             Assert.Empty(plan.ChangeSet.Refusals);
-            Assert.True(ProposalCommands.New(new(path, Version, draft, "Record import")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, draft, "Record import"), TestActors.Person).Succeeded);
             var staged = ProposalCommands.StageRecordImport(path, draft, schema, plan, TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             Assert.Empty(staged.Value!.Lowering.Refusals);

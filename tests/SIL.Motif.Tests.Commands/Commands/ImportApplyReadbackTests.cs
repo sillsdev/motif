@@ -392,7 +392,7 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
             Assert.Empty(plan.ChangeSet.Refusals);
             Assert.NotEmpty(plan.ChangeSet.Changes);
 
-            Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Record import")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Record import"), TestActors.Person).Succeeded);
             var staged = ProposalCommands.StageRecordImport(path, DraftName, schema, plan, TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             Assert.Empty(staged.Value!.Lowering.Refusals);
@@ -472,7 +472,7 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
                 .Add("en", new RecordScalar("zzedited"));
             var plan = new ProjectRecordImporter(exporter)
                 .Plan(RecordFileWriter.Write(read.Document!, schema.Schema), new CatalogWritableFields(schema));
-            Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Record import")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Record import"), TestActors.Person).Succeeded);
             Assert.True(ProposalCommands.StageRecordImport(path, DraftName, schema, plan, TestActors.Person).Succeeded);
         }
 

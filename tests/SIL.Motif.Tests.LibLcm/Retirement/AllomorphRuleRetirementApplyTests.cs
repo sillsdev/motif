@@ -82,7 +82,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
 
         const string draftName = "owner a_r_V retirement apply";
         Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, productVersion, draftName,
-            "Replace the listed alternation with its sound rule.")).Succeeded);
+            "Replace the listed alternation with its sound rule."), TestActors.Person).Succeeded);
         var recordType = Assert.Single(ParsimonyCommands.ListNotebookRecordTypes(
             new ListNotebookRecordTypesRequest(projectPath, productVersion)).Value!.RecordTypes,
             item => item.Name == "Motif human judgment");

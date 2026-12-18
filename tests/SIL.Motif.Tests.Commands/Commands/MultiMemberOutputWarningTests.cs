@@ -36,7 +36,7 @@ public sealed class MultiMemberOutputWarningTests(PristineProjectFixture pristin
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "warn", "Warn")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "warn", "Warn"), TestActors.Person).Succeeded);
         var composed = ProposalCommands.Compose(new(path, Version, "warn", Steps(Rule(output)), null), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         return new(composed.Value!.Intents[^1].RelatedObjects ?? []);
@@ -68,7 +68,7 @@ public sealed class MultiMemberOutputWarningTests(PristineProjectFixture pristin
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "seed", "Seed")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "seed", "Seed"), TestActors.Person).Succeeded);
         var seeded = ProposalCommands.Compose(new(path, Version, "seed", Steps(Rule(new { naturalClass = "@jw:naturalclasses" })), null), TestActors.Person);
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
         string Created(string kind) => seeded.Value!.Intents.SelectMany(intent => intent.Operations)
@@ -80,7 +80,7 @@ public sealed class MultiMemberOutputWarningTests(PristineProjectFixture pristin
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
         Assert.True(ProposalCommands.Apply(new(path, Version, finalized.Value.ProposalId, TestActors.Person, Force: true)).Succeeded);
 
-        Assert.True(ProposalCommands.New(new(path, Version, "edit", "Edit")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "edit", "Edit"), TestActors.Person).Succeeded);
         var edited = ProposalCommands.ComposeIntent(new(path, Version, "edit", "compose-edit-phonological-rule",
             JsonSerializer.Serialize(new
             {

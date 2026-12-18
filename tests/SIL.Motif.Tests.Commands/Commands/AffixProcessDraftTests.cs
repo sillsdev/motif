@@ -23,7 +23,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         var analysisWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "process", "Add a copying affix")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "process", "Add a copying affix"), TestActors.Person).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "process",
             JsonSerializer.Serialize(new { name = "process-i", representations = new[] { "i" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
@@ -73,7 +73,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
         var analysisWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var vernacularWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "headword", "Add an infix")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "headword", "Add an infix"), TestActors.Person).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "headword",
             JsonSerializer.Serialize(new { name = "headword-i", representations = new[] { "i" } })), TestActors.Person);
         var phonemeId = Assert.Single(phoneme.Value!.Operations,
@@ -113,7 +113,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         var analysisWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "batch", "Add a copying affix")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "batch", "Add a copying affix"), TestActors.Person).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "batch",
             JsonSerializer.Serialize(new { name = "process-i", representations = new[] { "i" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
@@ -180,7 +180,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         var analysisWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "allomorph", "Add a second process form")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "allomorph", "Add a second process form"), TestActors.Person).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "allomorph",
             JsonSerializer.Serialize(new { name = "allomorph-i", representations = new[] { "i" } })), TestActors.Person);
         var phonemeId = Assert.Single(phoneme.Value!.Operations,
@@ -221,7 +221,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
         var analysisWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "restrict", "Restrict a derivational prefix")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "restrict", "Restrict a derivational prefix"), TestActors.Person).Succeeded);
         var classResult = ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, "restrict",
             JsonSerializer.Serialize(new { category, name = "Class Seven", ws = analysisWs })), TestActors.Person);
         Assert.True(classResult.Succeeded, classResult.Refusal?.Message);

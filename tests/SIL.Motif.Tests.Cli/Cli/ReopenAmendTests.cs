@@ -42,7 +42,7 @@ public sealed class ReopenAmendTests
 
         // --- commit v1 ---
         Assert.True(ProposalCommands.New(
-            new NewDraftRequest(_fwDataPath, ProductVersion, "v1", "first label")).Succeeded);
+            new NewDraftRequest(_fwDataPath, ProductVersion, "v1", "first label"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(
             new AddSetGlossRequest(_fwDataPath, ProductVersion, "v1", canonicalId.Value, wsTag,
                 originalGloss + " v1"), TestActors.Person).Succeeded);
@@ -113,7 +113,7 @@ public sealed class ReopenAmendTests
         const string reopenedDraftName = "closed-edit";
         var target = CanonicalId.FromGuid(_seed.FirstSenseId).Value;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion,
-            initialDraftName, "Closed source")).Succeeded);
+            initialDraftName, "Closed source"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion,
             initialDraftName, target, "en", "original gloss"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_fwDataPath, ProductVersion,
@@ -162,7 +162,7 @@ public sealed class ReopenAmendTests
     {
         var target = CanonicalId.FromGuid(_seed.FirstSenseId).Value;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion,
-            "applied-source", "source")).Succeeded);
+            "applied-source", "source"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion,
             "applied-source", target, "en", "applied gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(_fwDataPath, "applied-source", "Clarify gloss",
@@ -184,7 +184,7 @@ public sealed class ReopenAmendTests
     {
         var target = CanonicalId.FromGuid(_seed.FirstSenseId).Value;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion,
-            "replace-gloss", "gloss")).Succeeded);
+            "replace-gloss", "gloss"), TestActors.Person).Succeeded);
         var first = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion,
             "replace-gloss", target, "en", "first"), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
@@ -211,7 +211,7 @@ public sealed class ReopenAmendTests
     {
         var target = CanonicalId.FromGuid(_seed.FirstSenseId).Value;
         Assert.True(ProposalCommands.New(
-            new NewDraftRequest(_fwDataPath, ProductVersion, "legacy", null)).Succeeded);
+            new NewDraftRequest(_fwDataPath, ProductVersion, "legacy", null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(
             new AddSetGlossRequest(_fwDataPath, ProductVersion, "legacy", target, "en", "a legacy gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(

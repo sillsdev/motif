@@ -18,7 +18,7 @@ public sealed class ComposerProvenanceTests(PristineProjectFixture pristine)
         var projectPath = cache.ProjectId.Path;
         cache.Dispose();
         const string draftName = "provenance";
-        Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, "1.0", draftName, "Add a phoneme"))
+        Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, "1.0", draftName, "Add a phoneme"), TestActors.Person)
             .Succeeded);
 
         var composed = ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(

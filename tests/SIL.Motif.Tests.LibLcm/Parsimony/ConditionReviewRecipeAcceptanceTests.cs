@@ -275,7 +275,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         var before = await AssessAsync(projectPath, invoker, words, Path.Combine(_root, draftName + "-before"),
             frozen.Baseline);
         Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion, draftName,
-            "Verify a parsimony condition repair with paired parser Assessments.")).Succeeded);
+            "Verify a parsimony condition repair with paired parser Assessments."), TestActors.Person).Succeeded);
         var composed = compose(projectPath, draftName);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.True(ProposalCommands.Label(new LabelRequest(projectPath, ProductVersion, draftName,

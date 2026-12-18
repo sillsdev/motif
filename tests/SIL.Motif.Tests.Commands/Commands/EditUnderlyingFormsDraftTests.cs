@@ -36,7 +36,7 @@ public sealed class EditUnderlyingFormsDraftTests(PristineProjectFixture pristin
         var path = cache.ProjectId.Path;
         new FwDataProjectLoader().SavePrivate(cache);
         var saved = File.ReadAllBytes(path);
-        Assert.True(ProposalCommands.New(new(path, "0.1.0", "underlying", "Restore underlying forms")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "0.1.0", "underlying", "Restore underlying forms"), TestActors.Person).Succeeded);
         object Intent(string expected) => verb == "compose-edit-allomorph-form"
             ? new { entry = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(entry.Guid).Value,
                 target = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(form.Guid).Value,

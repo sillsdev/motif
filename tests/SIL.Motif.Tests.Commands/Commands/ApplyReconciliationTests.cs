@@ -93,7 +93,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
         var proposalId = CreateMeasuredProposal(path, "race-target",
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, SeededProject.FirstGloss + " applied");
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending"), TestActors.Person).Succeeded);
         CommandOutcome<SetGlossAddedResponse>? staged = null;
         var reachedSave = false;
         try
@@ -150,7 +150,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
         var target = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
         var proposalId = CreateMeasuredProposal(path, "recheck-target", target, SeededProject.FirstGloss + " applied");
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending"), TestActors.Person).Succeeded);
         string emptyJson;
         using (var database = ProjectMotifDatabase.Open(path))
             emptyJson = new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalJson!;
@@ -187,7 +187,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
         var target = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
         var proposalId = CreateMeasuredProposal(path, "other-proposal", target, SeededProject.FirstGloss + " applied");
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", PendingChanges.DraftName,
             target, NewLangProjFixture.AnalysisTag, "pending"), TestActors.Person).Succeeded);
         var outcome = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, TestActors.Person, force));
@@ -203,7 +203,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         var gloss = SeededProject.FirstGloss + " after empty";
         var proposalId = CreateMeasuredProposal(path, "empty-pending-target",
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, gloss);
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending"), TestActors.Person).Succeeded);
         var outcome = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, TestActors.Person, Force: true));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         AssertGlossOnDisk(path, pristine.Seed.FirstSenseId, NewLangProjFixture.AnalysisTag, gloss);
@@ -693,7 +693,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     internal static string CreateMeasuredProposal(string projectPath, string draftName, string target, string gloss)
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(
-            projectPath, "1.0", draftName, null)).Succeeded);
+            projectPath, "1.0", draftName, null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             projectPath, "1.0", draftName, target, NewLangProjFixture.AnalysisTag,
             gloss), TestActors.Person).Succeeded);
