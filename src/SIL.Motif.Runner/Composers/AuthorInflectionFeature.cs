@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -70,12 +71,77 @@ public static class AuthorInflectionFeatureComposer
         builder.Text(FsFeatDefnNameOperationKinds.SetName, feature, cache, ws, name);
         if (abbreviation is not null) builder.Text(FsFeatDefnAbbreviationOperationKinds.SetAbbreviation, feature, cache, ws, abbreviation);
         for (var index = 0; index < names.Length; index++)
-        {
-            var value = builder.Create(FsClosedFeatureValuesOperationKinds.Create, feature);
-            builder.Text(FsSymFeatValNameOperationKinds.SetName, value, cache, ws, names[index]);
-            if (abbreviations[index] is { } shortName)
-                builder.Text(FsSymFeatValAbbreviationOperationKinds.SetAbbreviation, value, cache, ws, shortName);
-        }
+            AddValue(builder, cache, feature, ws, names[index], abbreviations[index]);
+        return builder.Operations;
+    }
+
+    internal static void AddValue(SoundSystemAuthoring.Builder builder, LcmCache cache, CanonicalId feature, int ws,
+        string name, string? abbreviation)
+    {
+        var value = builder.Create(FsClosedFeatureValuesOperationKinds.Create, feature);
+        builder.Text(FsSymFeatValNameOperationKinds.SetName, value, cache, ws, name);
+        if (abbreviation is not null)
+            builder.Text(FsSymFeatValAbbreviationOperationKinds.SetAbbreviation, value, cache, ws, abbreviation);
+    }
+}
+
+/// <summary>Adds one symbolic value to an existing closed inflection feature in the morphosyntactic feature system.</summary>
+public sealed record AddInflectionFeatureValueIntent(
+    CanonicalId Feature,
+    InflectionFeatureOption Value,
+    string? WritingSystem = null);
+
+/// <summary>Parses the closed add-inflection-feature-value intent.</summary>
+public static class AddInflectionFeatureValueIntentParser
+{
+    /// <summary>Reads the target feature id, the new value name, and the optional abbreviation and writing system.</summary>
+    public static AddInflectionFeatureValueIntent Parse(JsonElement input)
+    {
+        SoundSystemIntentParsing.Object(input, "AddInflectionFeatureValue", "feature", "name", "abbreviation", "ws");
+        return new(
+            SoundSystemIntentParsing.Id(input, "feature"),
+            new InflectionFeatureOption(
+                SoundSystemIntentParsing.Text(input, "name"),
+                input.TryGetProperty("abbreviation", out _) ? SoundSystemIntentParsing.Text(input, "abbreviation") : null),
+            input.TryGetProperty("ws", out _) ? SoundSystemIntentParsing.Text(input, "ws") : null);
+    }
+}
+
+/// <summary>Adds a value to a closed morphosyntactic feature, refusing duplicates and non-morphosyntactic features.</summary>
+public static class AddInflectionFeatureValueComposer
+{
+    private const string ConstructName = "AddInflectionFeatureValue";
+
+    /// <summary>Lowers the add-value intent without mutating the caller's project.</summary>
+    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, AddInflectionFeatureValueIntent intent,
+        Func<CanonicalId>? mintId = null)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(intent);
+        ArgumentNullException.ThrowIfNull(intent.Value);
+        var system = cache.LangProject.MsFeatureSystemOA ??
+            throw new InvalidOperationException("The project has no morphosyntactic feature system.");
+        var feature = InflectionReferences.Feature(cache, intent.Feature, ConstructName);
+        if (feature.Owner?.Guid != system.Guid || !system.FeaturesOC.Contains(feature))
+            throw new InflectionReferenceRefusal(
+                RefusalCodes.InflectionUnknownFeature,
+                ConstructName,
+                "feature",
+                intent.Feature.Value,
+                $"'{intent.Feature.Value}' does not belong to the morphosyntactic feature system.");
+        var ws = intent.WritingSystem is null
+            ? cache.DefaultAnalWs
+            : InflectionAuthoring.WritingSystem(cache, intent.WritingSystem);
+        var name = InflectionAuthoring.Text(intent.Value.Name, "name");
+        var abbreviation = intent.Value.Abbreviation is null
+            ? null
+            : InflectionAuthoring.Text(intent.Value.Abbreviation, "abbreviation");
+        InflectionAuthoring.UniqueName(feature.ValuesOC, value => value.Name.get_String(ws)?.Text, name);
+        if (abbreviation is not null)
+            InflectionAuthoring.UniqueName(feature.ValuesOC, value => value.Abbreviation.get_String(ws)?.Text, abbreviation);
+        var builder = new SoundSystemAuthoring.Builder(mintId, "Authored by the AddInflectionFeatureValue composer.");
+        AuthorInflectionFeatureComposer.AddValue(
+            builder, cache, CanonicalId.FromGuid(feature.Guid), ws, name, abbreviation);
         return builder.Operations;
     }
 }

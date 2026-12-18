@@ -11,8 +11,9 @@ Inflection features are grammatical features such as number, tense or person, wi
 ## Composers, in order
 
 1. `compose-author-inflection-feature` declares a closed feature with its named values.
-2. `compose-author-feature-structure` creates an empty feature structure on a stem or an inflectional affix.
-3. `compose-author-feature-value` sets a value on that structure, using the structure's returned identity.
+2. `compose-add-inflection-feature-value` adds another named value to an existing closed inflection feature.
+3. `compose-author-feature-structure` creates an empty feature structure on a stem or an inflectional affix.
+4. `compose-author-feature-value` sets a value on that structure, using the structure's returned identity.
 
 ## Pitfalls
 

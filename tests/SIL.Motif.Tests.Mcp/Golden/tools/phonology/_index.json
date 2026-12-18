@@ -30,6 +30,7 @@
   "motif_add_feature_value",
   "motif_add_allomorph_required_features",
   "motif_remove_feature_value",
+  "motif_add_inflection_feature_value",
   "motif_change_affix_kind",
   "motif_edit_phoneme",
   "motif_add_phonological_feature",

@@ -148,6 +148,26 @@
     ],
     "redirect": "Use only if an affix or rule is limited to an arbitrary list of stems that no category, inflection class or sound picks out; otherwise use those. For stems a query selects, use compose-tag-stems-by-query (guide suffix-prefix-slots)."
   },
+  "compose-add-inflection-feature-value": {
+    "title": "Add inflection feature value",
+    "description": "Stages one more value for an existing closed inflection feature. The feature must belong to the morphosyntactic feature system, and the value name and abbreviation must be new to it. Only a person can Apply.",
+    "source": "Authored from the typed command contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "feature": "Id of a saved or earlier-staged closed inflection feature, or @label in a batch.",
+      "name": "Value name, unique within the feature in the chosen writing system.",
+      "abbreviation": "Optional short value label, unique within the feature in the chosen writing system.",
+      "ws": "Optional writing system tag for the value name and abbreviation; defaults to the project's default analysis writing system."
+    },
+    "goals": [
+      "Add a new value to an existing inflection feature",
+      "Extend a closed morphosyntactic feature with another choice"
+    ],
+    "guides": [
+      "feature-conditioned-slots"
+    ],
+    "redirect": "Use only if the inflection feature exists and needs one more value; otherwise create a new feature with compose-author-inflection-feature (guide feature-conditioned-slots)."
+  },
   "compose-add-morphosyntax-analysis": {
     "title": "Add a grammatical analysis",
     "description": "Stages one more grammatical analysis on an entry that already has one, as FieldWorks holds it: an entry owns any number of analyses, each sense points at one, and the parser loads each as its own rule or stem. The new analysis can take existing senses, a new sense with a gloss, or neither; a derivational one can name its one From inflection class. It refuses a stem analysis on an affix, an affix analysis on a stem, and a sense of another entry, and a person reviews the Dry Run and Trial before Apply.",

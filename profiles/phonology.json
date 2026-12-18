@@ -129,6 +129,9 @@
       "tool": "motif_add_inflection_feature"
     },
     {
+      "tool": "motif_add_inflection_feature_value"
+    },
+    {
       "tool": "motif_add_inflection_class"
     },
     {
