@@ -92,7 +92,7 @@ public static class MarkRules
         ["grammar/moInflAffixTemplate"] = Follow("name"),
         ["grammar/moStemName"] = Follow("name", "abbreviation"),
         ["grammar/moMorphData"] = Follow(),
-        ["grammar/partOfSpeech"] = Follow(),
+        ["grammar/partOfSpeech"] = Follow("name", "abbreviation", "inflectableFeats"),
         ["grammar/moStratum"] = Unmarkable("stratum: a stratum's rules and order bound no referrer"),
 
         // Phonology, other than the alphabet.
@@ -171,6 +171,7 @@ public static class MarkRules
     {
         ["grammar/moMorphData/setNoDefaultCompounding"] = new(MarkFamily.Unmarkable,
             "noDefaultCompounding: the setting turns the default compounding rules on or off, and no query member names it"),
+        ["grammar/partOfSpeech/moveAffixTemplates"] = new(MarkFamily.Inert, "template list order is read by no parse"),
         ["grammar/phPhonData/movePhonRules"] = new(MarkFamily.RuleOrder),
         ["grammar/phPhonData/createPhonemeSets"] = new(MarkFamily.Unmarkable, Alphabet),
         ["scripture/source/approveOccurrence"] = new(MarkFamily.SourceApproval),
@@ -290,13 +291,24 @@ public static class MarkRules
     private static bool IsContainer(ICmObject obj) =>
         obj is IMoMorphData or IPhPhonData or ILexDb or ILangProject or IFsFeatureSystem or ICmPossibilityList or IPartOfSpeech;
 
+    private static bool IsTemplateSlotEdit(string kind) => kind is
+        "grammar/moInflAffixTemplate/addRefPrefixSlots" or
+        "grammar/moInflAffixTemplate/removeRefPrefixSlots" or
+        "grammar/moInflAffixTemplate/movePrefixSlots" or
+        "grammar/moInflAffixTemplate/addRefSuffixSlots" or
+        "grammar/moInflAffixTemplate/removeRefSuffixSlots" or
+        "grammar/moInflAffixTemplate/moveSuffixSlots";
+
     private static void Follow(OperationEnvelope operation, MarkRule rule, (LcmCache Cache, Collector Found)[] sides)
     {
+        if (IsTemplateSlotEdit(operation.Kind) && TryMarkTemplateSlotEdit(operation, sides))
+            return;
         var objects = AffectedMarks.OperationObjects(operation);
         var (_, verb) = Split(operation.Kind);
         var targetId = operation.Target?.ToGuid();
-        // A create or a move names its owning list only to say where; the list itself changes nothing a parse reads.
-        var containerVerb = operation.EntityId is not null || verb.StartsWith("move", StringComparison.Ordinal) ||
+        // A create or list move names its owning list only to say where; moveToOwner moves the target POS.
+        var containerVerb = operation.EntityId is not null ||
+            (verb.StartsWith("move", StringComparison.Ordinal) && verb != "moveToOwner") ||
             verb.EndsWith("DefaultInflectionClass", StringComparison.Ordinal);
         var baseline = sides[0].Cache.ServiceLocator.ObjectRepository;
         var environmentOnly = ObjectMarks.EnvironmentListEdit(operation, sides.Select(side => side.Cache).ToArray());
@@ -325,6 +337,72 @@ public static class MarkRules
                 else ObjectMarks.Walk(cache, obj, found, WalkMode.Reference);
             }
         }
+    }
+
+    private static bool TryMarkTemplateSlotEdit(OperationEnvelope operation, (LcmCache Cache, Collector Found)[] sides)
+    {
+        if (operation.Target?.ToGuid() is not { } templateId) return false;
+        if (operation.After is not { ValueKind: JsonValueKind.Object } payload ||
+            !payload.TryGetProperty("member", out var member) ||
+            member.ValueKind != JsonValueKind.String ||
+            !Contract.Ids.CanonicalId.TryParse(member.GetString(), out var memberId))
+            return false;
+        var slotId = memberId.ToGuid();
+
+        var (beforeCache, beforeFound) = sides[0];
+        var (afterCache, afterFound) = sides[1];
+        beforeCache.ServiceLocator.ObjectRepository.TryGetObject(templateId, out var beforeTemplateObj);
+        afterCache.ServiceLocator.ObjectRepository.TryGetObject(templateId, out var afterTemplateObj);
+        beforeCache.ServiceLocator.ObjectRepository.TryGetObject(slotId, out var beforeSlotObj);
+        afterCache.ServiceLocator.ObjectRepository.TryGetObject(slotId, out var afterSlotObj);
+
+        var beforeTemplate = beforeTemplateObj as IMoInflAffixTemplate;
+        var afterTemplate = afterTemplateObj as IMoInflAffixTemplate;
+        var beforeSlot = beforeSlotObj as IMoInflAffixSlot;
+        var afterSlot = afterSlotObj as IMoInflAffixSlot;
+        if ((beforeTemplate is null && afterTemplate is null) || (beforeSlot is null && afterSlot is null)) return false;
+
+        static bool SlotHasEffect(IMoInflAffixSlot? slot) =>
+            slot is not null && (ObjectMarks.HasAnyMsa(slot) ||
+                (!slot.Optional && slot.ReferringObjects.OfType<ILexEntryInflType>().Any()));
+
+        var anyEnabled = beforeTemplate is { Disabled: false } || afterTemplate is { Disabled: false };
+        var anySlotEffect = SlotHasEffect(beforeSlot) || SlotHasEffect(afterSlot);
+        if (!anyEnabled || !anySlotEffect)
+        {
+            foreach (var (cache, found) in sides)
+            {
+                if (cache.ServiceLocator.ObjectRepository.TryGetObject(templateId, out _)) found.Resolved++;
+                if (cache.ServiceLocator.ObjectRepository.TryGetObject(slotId, out _)) found.Resolved++;
+                found.Inert.Add(!anyEnabled
+                    ? "a slot change on a disabled affix template is read by no parse"
+                    : "an empty affix slot is read by no parse");
+            }
+            return true;
+        }
+
+        if (operation.Kind is "grammar/moInflAffixTemplate/movePrefixSlots" or "grammar/moInflAffixTemplate/moveSuffixSlots")
+        {
+            if (beforeTemplate is not { Disabled: false } || afterTemplate is not { Disabled: false } ||
+                beforeSlot is null || afterSlot is null)
+                return false;
+            MarkSlotAffixes(beforeCache, beforeSlot, beforeFound);
+            MarkSlotAffixes(afterCache, afterSlot, afterFound);
+            return true;
+        }
+
+        // Populated addRef/removeRef on an active template stays required-pos.
+        return false;
+    }
+
+    private static void MarkSlotAffixes(LcmCache cache, IMoInflAffixSlot slot, Collector found)
+    {
+        found.Resolved += 2;
+        foreach (var affix in slot.ReferringObjects.OfType<IMoInflAffMsa>())
+            ObjectMarks.Walk(cache, affix, found, WalkMode.Target);
+        if (!slot.Optional)
+            foreach (var inflType in slot.ReferringObjects.OfType<ILexEntryInflType>())
+                ObjectMarks.Walk(cache, inflType, found, WalkMode.Target);
     }
 
     // A moved rule and every rule it passes: those whose order against it differs between the two grammars.

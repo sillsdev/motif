@@ -262,13 +262,40 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
         Assert.Equal(["sunwalk"], Forms(set));
     }
 
+    private static void PopulateTemplate(LcmCache cache, IMoInflAffixTemplate template, ILexEntry owner, Guid? slotId = null)
+    {
+        var pos = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(owner.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().FirstOrDefault()?.PartOfSpeechRA?.Guid ?? template.Owner.Guid);
+        var slot = slotId is { } id
+            ? cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create(id)
+            : cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create();
+        pos.AffixSlotsOC.Add(slot);
+        template.SuffixSlotsRS.Add(slot);
+        var affix = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+        owner.MorphoSyntaxAnalysesOC.Add(affix);
+        affix.SlotsRC.Add(slot);
+    }
+
     [Fact]
     public void AnEditOfAPartOfSpeechAnAnalysisUsesFallsBackToTheWholeCorpusAsRequiredPos()
     {
         using var before = pristine.NewScratch();
         using var after = pristine.NewScratch();
+        var otherId = Guid.NewGuid();
+        Guid listId = Guid.Empty;
+        Edit(before, () =>
+        {
+            listId = before.LangProject.PartsOfSpeechOA.Guid;
+            before.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(before.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create(otherId));
+        });
+        Edit(after, () =>
+        {
+            var other = after.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create(otherId);
+            after.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(other);
+            other.SubPossibilitiesOS.Add(Pos(after));
+        });
 
-        var marks = AffectedMarks.Compute([Op("grammar/partOfSpeech/setName", pristine.Seed.PartOfSpeechId, after: new { ws = "x", text = "y" })], before, after);
+        var marks = AffectedMarks.Compute([Op("grammar/partOfSpeech/moveToOwner", pristine.Seed.PartOfSpeechId,
+            after: new { fromOwner = Id(listId), fromIsList = true, toOwner = Id(otherId), toIsList = false })], before, after);
         var set = SetOf(marks, new Parse("anything", [], []), new Parse("other", [], []));
 
         Assert.Equal(OperationDisposition.Unmarkable, Assert.Single(marks.Operations).Disposition);
@@ -283,7 +310,12 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
         using var before = pristine.NewScratch();
         using var after = pristine.NewScratch();
         var templateId = Guid.NewGuid();
-        Edit(after, () => Pos(after).AffixTemplatesOS.Add(after.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create(templateId)));
+        Edit(after, () =>
+        {
+            var template = after.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create(templateId);
+            Pos(after).AffixTemplatesOS.Add(template);
+            PopulateTemplate(after, template, Entry(after, pristine.Seed.SecondEntryId));
+        });
 
         var marks = AffectedMarks.Compute([Op("grammar/partOfSpeech/createAffixTemplates", pristine.Seed.PartOfSpeechId, templateId)], before, after);
         var set = SetOf(marks, new Parse("bare-stem", [], []));
@@ -297,13 +329,14 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
     {
         using var before = pristine.NewScratch();
         using var after = pristine.NewScratch();
-        var (templateId, otherId) = (Guid.NewGuid(), Guid.NewGuid());
+        var (templateId, otherId, slotId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         void Build(LcmCache cache, bool moved)
         {
             var other = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create(otherId);
             cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(other);
             var template = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create(templateId);
             (moved ? other : Pos(cache)).AffixTemplatesOS.Add(template);
+            PopulateTemplate(cache, template, Entry(cache, pristine.Seed.SecondEntryId), slotId);
         }
         Edit(before, () => Build(before, false));
         Edit(after, () => Build(after, true));
@@ -318,7 +351,12 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var templateId = Guid.NewGuid();
-        Edit(cache, () => Pos(cache).AffixTemplatesOS.Add(cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create(templateId)));
+        Edit(cache, () =>
+        {
+            var template = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create(templateId);
+            Pos(cache).AffixTemplatesOS.Add(template);
+            PopulateTemplate(cache, template, Entry(cache, pristine.Seed.SecondEntryId));
+        });
 
         var marks = AffectedMarks.Compute([Op("grammar/moInflAffixTemplate/setFinal", templateId, after: new { value = true })], cache, cache);
 
