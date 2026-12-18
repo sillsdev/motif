@@ -4026,7 +4026,8 @@ catch (ProjectWritingSystemsUnavailableException ex)
     var refusal = ProjectStoreCommand.WritingSystemRefusal(ex, namedProject);
     if (asJson)
         error.WriteLine(ProjectionJson.Serialize(
-            CliNext.Envelope(refusal.Reason, refusal.Message, refusal.Facts, refusal.Code)));
+            CliNext.Envelope(refusal.Reason, refusal.Message, refusal.Facts, refusal.Code,
+                jobId: refusal.Facts.GetValueOrDefault("jobId"))));
     else
         error.WriteLine($"{refusal.Code}: {refusal.Message}");
     return FailureEnvelope.ExitCodeFor(refusal.Reason);
@@ -4148,7 +4149,7 @@ int RefuseActivityDuringUpdate()
 
 int? ParseWaitTimeout(Dictionary<string, string> flags, string usageLine, bool asJson, out TimeSpan timeout)
 {
-    timeout = JobCommands.DefaultWaitTimeout;
+    timeout = Contention.Budgets.JobWaitDefaultTimeout;
     if (!flags.TryGetValue("wait-timeout-ms", out var raw)) return null;
     if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var milliseconds))
         return Usage(usageLine, asJson);

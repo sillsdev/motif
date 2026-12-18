@@ -1036,7 +1036,8 @@ public static class CommandTextRenderer
         {
             var envelope = CliNext.Envelope(
                 refusal.Reason, RefusalText.Bound(refusal.Message),
-                refusal.Facts.Count > 0 ? RefusalText.Bound(refusal.Facts) : null, refusal.Code, refusal.ParserDiagnostic);
+                refusal.Facts.Count > 0 ? RefusalText.Bound(refusal.Facts) : null, refusal.Code,
+                refusal.ParserDiagnostic, refusal.Facts.GetValueOrDefault("jobId"));
             return new CommandResult(
                 FailureEnvelope.ExitCodeFor(refusal.Reason),
                 ProjectionJson.Serialize(envelope) + Environment.NewLine, refusal.Reason);

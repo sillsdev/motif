@@ -78,22 +78,29 @@ internal static class RefusalMapper
     }
 
     public static CallToolResult ToResult(Refusal refusal, IReadOnlyList<ExposedTool>? exposed = null,
-        JsonObject? callerArgs = null) => new()
+        JsonObject? callerArgs = null)
     {
-        IsError = true,
-        Content = [new TextContentBlock { Text = Text(refusal, exposed, callerArgs) }],
-        StructuredContent = JsonSerializer.SerializeToElement(new JsonObject
+        var structured = new JsonObject
         {
             ["ok"] = false,
             ["code"] = refusal.Code,
             ["reason"] = refusal.Reason.ToString(),
+            ["retrySafe"] = FailureEnvelope.IsRetrySafe(refusal.Reason),
             ["message"] = RefusalText.Bound(refusal.Message),
             ["facts"] = new JsonObject(RefusalText.Bound(refusal.Facts).Select(pair =>
                 new KeyValuePair<string, JsonNode?>(pair.Key,
                     RefusalText.JsonDetailKeys.Contains(pair.Key) && TryParseJson(pair.Value) is { } parsed ? parsed : pair.Value))),
             ["next"] = NextFor(refusal, exposed, callerArgs),
-        }),
-    };
+        };
+        if (refusal.Facts.TryGetValue("jobId", out var jobId) && !string.IsNullOrWhiteSpace(jobId))
+            structured["jobId"] = jobId;
+        return new()
+        {
+            IsError = true,
+            Content = [new TextContentBlock { Text = Text(refusal, exposed, callerArgs) }],
+            StructuredContent = JsonSerializer.SerializeToElement(structured),
+        };
+    }
 
     private static JsonNode? TryParseJson(string text)
     {

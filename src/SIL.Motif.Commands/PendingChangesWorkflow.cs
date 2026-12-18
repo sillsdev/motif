@@ -137,13 +137,16 @@ public static class PendingChangesWorkflow
         if (!File.Exists(target.ProjectPath))
             return ApplyLeased(target, lease: null, cancellationToken, dryRunTimeout, runnerLauncher);
         CommandOutcome<ApplyPendingResult> outcome;
-        using (var lease = ProjectApplyLease.TryAcquire(target.ProjectPath, target.LockWait, cancellationToken))
+        var leaseWait = Contention.Await(
+            ContentionResource.ApplyLock,
+            Contention.Budgets.ApplyLock(target.LockWait),
+            () => ProjectApplyLease.TryAcquire(target.ProjectPath),
+            _ => ProjectLeaseRefusal.Busy(target.ProjectPath, offerWait: true, waited: target.LockWait),
+            cancellationToken);
+        if (leaseWait is ContentionWait<ProjectApplyLease>.Refused refused)
+            return CommandOutcome<ApplyPendingResult>.Refused(refused.Refusal);
+        using (var lease = ((ContentionWait<ProjectApplyLease>.Held)leaseWait).Lease)
         {
-            if (lease is null)
-            {
-                return CommandOutcome<ApplyPendingResult>.Refused(
-                    ProjectLeaseRefusal.Busy(target.ProjectPath, offerWait: true, waited: target.LockWait));
-            }
             HoldLeaseForTest(target.ProjectPath);
             outcome = ApplyLeased(target, lease, cancellationToken, dryRunTimeout, runnerLauncher);
         }

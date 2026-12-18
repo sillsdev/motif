@@ -2534,7 +2534,7 @@ public static partial class ProposalCommands
                 }
                 void TryPostApplyStep(string action, string next, Action work)
                 {
-                    try { BusyRetry.Run(work); }
+                    try { Contention.RunStore(Contention.Budgets.StoreRetry, work); }
                     catch (Exception exception)
                     {
                         NotePostApplyFailure($"Apply completed, but {action} could not be completed. " +

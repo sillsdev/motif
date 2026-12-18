@@ -377,7 +377,8 @@
       "required": [
         "ok",
         "reason",
-        "message"
+        "message",
+        "retrySafe"
       ],
       "properties": {
         "ok": {
@@ -399,6 +400,17 @@
           ]
         },
         "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "retrySafe": {
+          "type": "boolean"
+        },
+        "jobId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "next": {
           "type": "string",
           "minLength": 1
         },
@@ -608,6 +620,7 @@
         "ok",
         "code",
         "reason",
+        "retrySafe",
         "message",
         "facts",
         "next"
@@ -620,6 +633,12 @@
           "type": "string"
         },
         "reason": {
+          "type": "string"
+        },
+        "retrySafe": {
+          "type": "boolean"
+        },
+        "jobId": {
           "type": "string"
         },
         "message": {

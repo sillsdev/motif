@@ -36,8 +36,8 @@ internal static class CliNext
     /// <summary>A failure envelope carrying the steering sentence its reason and code earn.</summary>
     public static FailureEnvelope Envelope(FailureReason reason, string message,
         IReadOnlyDictionary<string, string>? detail = null, string? code = null,
-        ParserCompileDiagnostic? parserDiagnostic = null) =>
-        new(reason, message, detail, code, parserDiagnostic, For(reason, code, message, detail));
+        ParserCompileDiagnostic? parserDiagnostic = null, string? jobId = null) =>
+        new(reason, message, detail, code, parserDiagnostic, For(reason, code, message, detail), jobId);
 
     // The one argument a verb takes by position on the command line, named by its wire name.
     private static string? PositionalArgument(string command) => command switch { "open" => "path", "guide pattern retire" or "guide pattern approve" => "pattern", _ => null };

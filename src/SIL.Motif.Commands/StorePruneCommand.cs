@@ -388,46 +388,45 @@ public static class StorePruneCommand
         progress ??= line => ProjectDiagnosticLog.AppendLine(project.FullFwDataPath, line);
         Refusal? noMachine = null;
         using var connection = database.OpenConnection();
-        using var timeout = connection.CreateCommand();
-        timeout.CommandText = "PRAGMA busy_timeout;";
-        var previousTimeout = Convert.ToInt64(timeout.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
-        try
+        bool beforeCheckpoint;
+        long before;
+        using (SqliteConnections.TemporaryBusyTimeout(connection, SqliteConnections.NoWaitBusyTimeoutMilliseconds))
         {
-            timeout.CommandText = "PRAGMA busy_timeout = 0;";
-            timeout.ExecuteNonQuery();
-            var beforeCheckpoint = Checkpoint(connection);
-            var before = new FileInfo(database.FullPath).Length;
-            timeout.CommandText = $"PRAGMA busy_timeout = {previousTimeout};";
-            timeout.ExecuteNonQuery();
-            var planRoot = managedRoot ?? RunnerOptions.ResolveRoot();
-            using var planMachine = expectedPlanId is null ? null : OpenMachineForApply(planRoot, out noMachine);
-            if (noMachine is not null) return CommandOutcome<StorePruneResponse>.Refused(noMachine);
-            var collectSources = releaseSupersededSources && !sweepUserData && expectedPlanId is null;
-            var rows = ReleaseRows(connection, database, project, lease, keepPerKind, protectedAssessments,
-                fullPass: sweepUserData, cancellationToken, progress, collectSources: collectSources,
-                expectedPlanId: expectedPlanId, machine: planMachine, root: planRoot);
-            if (rows.Refusal is not null) return CommandOutcome<StorePruneResponse>.Refused(rows.Refusal);
-            afterPlanChecked?.Invoke();
-            var removed = rows.Removed;
-            var kept = rows.Kept;
-            var closedEvicted = rows.Closed;
-            // An Apply deletes only what its Plan listed, so a file that appeared or aged after the check stays.
-            var files = ReleaseFiles(database, project, lease, managedRoot, rows.RemovedInvocations, sweepUserData,
-                cancellationToken, rows.Files is null ? null : new HashSet<string>(rows.Files, StringComparer.Ordinal),
-                closedEvicted.EvictedReviewReportIds);
-            var (sidecars, schemaBackups, reclaimed, swept) = (files.Sidecars, files.SchemaBackups, files.Reclaimed, files.Swept);
-            var releasedSources = collectSources && !files.Stopped
-                ? UserDataSweep.ReleaseSources(planRoot, database.FullPath, rows.SourceCandidates ?? [], cancellationToken)
-                : 0;
-            if (files.Stopped)
-                return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
-                    new FileInfo(database.FullPath).Length, false, reclaimed.Pruned, reclaimed.UnownedCount,
-                    reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent,
-                    AssessmentsKept: kept, RunDirectoriesKept: reclaimed.Kept, Applied: true, PlanId: expectedPlanId, Files: rows.Files));
-            timeout.CommandText = "PRAGMA busy_timeout = 0;";
-            timeout.ExecuteNonQuery();
-            var first = Checkpoint(connection);
-            var vacuumed = true;
+            beforeCheckpoint = Checkpoint(connection);
+            before = new FileInfo(database.FullPath).Length;
+        }
+        var planRoot = managedRoot ?? RunnerOptions.ResolveRoot();
+        using var planMachine = expectedPlanId is null ? null : OpenMachineForApply(planRoot, out noMachine);
+        if (noMachine is not null) return CommandOutcome<StorePruneResponse>.Refused(noMachine);
+        var collectSources = releaseSupersededSources && !sweepUserData && expectedPlanId is null;
+        var rows = ReleaseRows(connection, database, project, lease, keepPerKind, protectedAssessments,
+            fullPass: sweepUserData, cancellationToken, progress, collectSources: collectSources,
+            expectedPlanId: expectedPlanId, machine: planMachine, root: planRoot);
+        if (rows.Refusal is not null) return CommandOutcome<StorePruneResponse>.Refused(rows.Refusal);
+        afterPlanChecked?.Invoke();
+        var removed = rows.Removed;
+        var kept = rows.Kept;
+        var closedEvicted = rows.Closed;
+        // An Apply deletes only what its Plan listed, so a file that appeared or aged after the check stays.
+        var files = ReleaseFiles(database, project, lease, managedRoot, rows.RemovedInvocations, sweepUserData,
+            cancellationToken, rows.Files is null ? null : new HashSet<string>(rows.Files, StringComparer.Ordinal),
+            closedEvicted.EvictedReviewReportIds);
+        var (sidecars, schemaBackups, reclaimed, swept) = (files.Sidecars, files.SchemaBackups, files.Reclaimed, files.Swept);
+        var releasedSources = collectSources && !files.Stopped
+            ? UserDataSweep.ReleaseSources(planRoot, database.FullPath, rows.SourceCandidates ?? [], cancellationToken)
+            : 0;
+        if (files.Stopped)
+            return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
+                new FileInfo(database.FullPath).Length, false, reclaimed.Pruned, reclaimed.UnownedCount,
+                reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent,
+                AssessmentsKept: kept, RunDirectoriesKept: reclaimed.Kept, Applied: true, PlanId: expectedPlanId, Files: rows.Files));
+        bool first;
+        var vacuumed = true;
+        bool rewritten;
+        bool last;
+        using (SqliteConnections.TemporaryBusyTimeout(connection, SqliteConnections.NoWaitBusyTimeoutMilliseconds))
+        {
+            first = Checkpoint(connection);
             try
             {
                 using var vacuum = connection.CreateCommand();
@@ -438,23 +437,18 @@ public static class StorePruneCommand
             {
                 vacuumed = false;
             }
-            var rewritten = compact && vacuumed && StoreCompaction.CompactWhenWorthwhile(connection, database.FullPath);
-            var last = Checkpoint(connection);
-            var after = new FileInfo(database.FullPath).Length;
-            var inUse = AssessmentRetention.BytesInUse(connection, null);
-            return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before, after,
-                beforeCheckpoint && first && last && vacuumed, reclaimed.Pruned, reclaimed.UnownedCount,
-                reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent, rewritten,
-                inUse, kept, reclaimed.Kept, swept?.SourcesRemoved ?? releasedSources, swept?.BaselinesRemoved ?? 0,
-                swept?.BytesRemoved ?? 0, swept?.BytesKept ?? 0, swept?.Kept, closedEvicted.Proposals, closedEvicted.Jobs,
-                sidecars.BytesRemoved, sidecars.BytesKept, sidecars.OverBudget, schemaBackups.Removed.Count,
-                schemaBackups.Bytes, Applied: true, PlanId: expectedPlanId, Files: rows.Files));
+            rewritten = compact && vacuumed && StoreCompaction.CompactWhenWorthwhile(connection, database.FullPath);
+            last = Checkpoint(connection);
         }
-        finally
-        {
-            timeout.CommandText = $"PRAGMA busy_timeout = {previousTimeout};";
-            timeout.ExecuteNonQuery();
-        }
+        var after = new FileInfo(database.FullPath).Length;
+        var inUse = AssessmentRetention.BytesInUse(connection, null);
+        return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before, after,
+            beforeCheckpoint && first && last && vacuumed, reclaimed.Pruned, reclaimed.UnownedCount,
+            reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent, rewritten,
+            inUse, kept, reclaimed.Kept, swept?.SourcesRemoved ?? releasedSources, swept?.BaselinesRemoved ?? 0,
+            swept?.BytesRemoved ?? 0, swept?.BytesKept ?? 0, swept?.Kept, closedEvicted.Proposals, closedEvicted.Jobs,
+            sidecars.BytesRemoved, sidecars.BytesKept, sidecars.OverBudget, schemaBackups.Removed.Count,
+            schemaBackups.Bytes, Applied: true, PlanId: expectedPlanId, Files: rows.Files));
     }
 
     /// <summary>How old an unreferenced run or source must be before <c>store prune</c> removes it.</summary>

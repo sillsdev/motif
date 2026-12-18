@@ -516,9 +516,7 @@ public sealed class JobRepository
         if (deadline.CanBeCanceled)
         {
             connection.DefaultTimeout = 1;
-            using var configure = connection.CreateCommand();
-            configure.CommandText = "PRAGMA busy_timeout = 100;";
-            configure.ExecuteNonQuery();
+            SqliteConnections.SetBusyTimeout(connection, SqliteConnections.ShortBusyTimeoutMilliseconds);
         }
         deadline.ThrowIfCancellationRequested();
         using var transaction = connection.BeginTransaction();

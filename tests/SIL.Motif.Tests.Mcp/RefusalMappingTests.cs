@@ -32,6 +32,8 @@ public sealed class RefusalMappingTests
         var structured = result.StructuredContent!.Value;
         Assert.False(structured.GetProperty("ok").GetBoolean());
         Assert.Equal("some.unlisted-code", structured.GetProperty("code").GetString());
+        Assert.Equal(reason == FailureReason.Busy, structured.GetProperty("retrySafe").GetBoolean());
+        Assert.False(structured.TryGetProperty("jobId", out _));
         Assert.False(string.IsNullOrWhiteSpace(structured.GetProperty("next").GetString()));
     }
 
@@ -62,6 +64,8 @@ public sealed class RefusalMappingTests
         Assert.False(body.GetProperty("ok").GetBoolean());
         Assert.Equal(code, body.GetProperty("code").GetString());
         Assert.Equal(reason.ToString(), body.GetProperty("reason").GetString());
+        Assert.Equal(reason == FailureReason.Busy, body.GetProperty("retrySafe").GetBoolean());
+        Assert.Equal("job/exact", body.GetProperty("jobId").GetString());
         Assert.Equal("Wait ended.", body.GetProperty("message").GetString());
         foreach (var (key, value) in facts) Assert.Equal(value, body.GetProperty("facts").GetProperty(key).GetString());
         var next = body.GetProperty("next").GetString()!;

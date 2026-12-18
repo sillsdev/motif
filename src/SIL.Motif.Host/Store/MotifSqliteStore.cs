@@ -624,11 +624,7 @@ internal sealed class MotifSqliteStore : IDisposable
             if (pooled) RollBackAbandonedTransaction(connection, path);
             configure(connection);
             if (HasShortTestTimeout(path))
-            {
-                using var command = connection.CreateCommand();
-                command.CommandText = "PRAGMA busy_timeout = 100;";
-                command.ExecuteNonQuery();
-            }
+                SqliteConnections.SetBusyTimeout(connection, SqliteConnections.ShortBusyTimeoutMilliseconds);
             return connection;
         }
         catch

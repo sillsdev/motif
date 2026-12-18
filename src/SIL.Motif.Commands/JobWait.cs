@@ -305,49 +305,24 @@ public static class JobWait
             RefusalCodes.JobWaitTimeout, FailureReason.Busy, message, facts));
     }
 
-    private static async Task<CommandOutcome<T>> RunStoreAsync<T>(
-        Func<CommandOutcome<T>> operation, CancellationToken deadline) where T : class?
-    {
-        try { return await Task.Run(operation, deadline).WaitAsync(deadline).ConfigureAwait(false); }
-        catch (Exception exception) when (SqliteConnections.IsBusyInChain(exception))
-        {
-            return CommandOutcome<T>.Refused(new Refusal(
-                RefusalCodes.ProjectBusy, FailureReason.Busy, "The project store is busy."));
-        }
-    }
-
-    private static readonly AsyncLocal<Action?> StoreBusyObserver = new();
-
-    /// <summary>Called each time a store access of a wait finds the store busy; tests use it to know a retry is due. It follows the setting flow, so tests running side by side do not clear one another's.</summary>
-    internal static Action? StoreBusyObserved
-    {
-        get => StoreBusyObserver.Value;
-        set => StoreBusyObserver.Value = value;
-    }
+    private static Task<CommandOutcome<T>> RunStoreAsync<T>(
+        Func<CommandOutcome<T>> operation, CancellationToken deadline) where T : class? =>
+        Contention.TryRunStoreAsync(operation, deadline);
 
     /// <summary>Runs one store access of a wait, retrying while the store is busy until <paramref name="timeout"/>, then refusing with a wait timeout; cancellation ends the retry.</summary>
-    internal static async Task<CommandOutcome<T>> RunStoreWithinAsync<T>(
+    internal static Task<CommandOutcome<T>> RunStoreWithinAsync<T>(
         Func<CommandOutcome<T>> operation, string jobId, TimeSpan timeout, CancellationToken cancellationToken,
         TimeProvider? clock = null)
-        where T : class?
-    {
-        clock ??= TimeProvider.System;
-        var started = clock.GetTimestamp();
-        while (true)
-        {
-            var outcome = await RunStoreAsync(operation, CancellationToken.None).ConfigureAwait(false);
-            if (outcome.Succeeded || outcome.Refusal?.Reason != FailureReason.Busy) return outcome;
-            StoreBusyObserved?.Invoke();
-            if (cancellationToken.IsCancellationRequested)
-                return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.JobWaitCancelled, FailureReason.Cancelled,
-                    "Waiting for job '" + jobId + "' was cancelled while the project store was busy.",
-                    new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = jobId, ["storeBusy"] = "true" }));
-            if (clock.GetElapsedTime(started) >= timeout)
-                return CommandOutcome<T>.Refused(StoreBusyTimeout(jobId, timeout).Refusal!);
-            try { await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false); }
-            catch (OperationCanceledException) { }
-        }
-    }
+        where T : class? =>
+        Contention.RunStoreWithinAsync(
+            operation,
+            Contention.Budgets.JobWait(timeout),
+            onCancelled: () => CommandOutcome<T>.Refused(new Refusal(RefusalCodes.JobWaitCancelled, FailureReason.Cancelled,
+                "Waiting for job '" + jobId + "' was cancelled while the project store was busy.",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = jobId, ["storeBusy"] = "true" })),
+            onTimeout: limit => CommandOutcome<T>.Refused(StoreBusyTimeout(jobId, limit).Refusal!),
+            cancellationToken,
+            clock);
 
     private static CommandOutcome<JobStatusResponse> StoreBusyTimeout(string jobId, TimeSpan timeout) =>
         CommandOutcome<JobStatusResponse>.Refused(new Refusal(RefusalCodes.JobWaitTimeout, FailureReason.Busy,

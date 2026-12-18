@@ -28,7 +28,6 @@ public sealed class TrialBaselineLimitsTests : IDisposable
 
     public void Dispose()
     {
-        TrialBaselines.BusyBackoffForTests.Value = null;
         _project.Dispose();
     }
 
@@ -228,7 +227,8 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     [Fact]
     public void ABeforeSideBlockedByAnotherWriterIsRetriedUntilTheLockIsReleased()
     {
-        TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
+        using var backoff = Contention.OverrideBackoff(Contention.Budgets.TrialBeforeAssessName,
+            TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10));
         var attempts = 0;
         MotifDatabase? database = null;
         Microsoft.Data.Sqlite.SqliteConnection? holder = null;
@@ -269,14 +269,14 @@ public sealed class TrialBaselineLimitsTests : IDisposable
             held?.Dispose();
             holder?.Dispose();
             database?.Dispose();
-            TrialBaselines.BusyBackoffForTests.Value = null;
         }
     }
 
     [Fact]
     public void ABeforeSideThatStaysBusyRefusesAfterTheBoundedRetries()
     {
-        TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
+        using var backoff = Contention.OverrideBackoff(Contention.Budgets.TrialBeforeAssessName,
+            TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10));
         var attempts = 0;
 
         var refused = TrialWorkflow.Enqueue(WithReview(NewRequest("always-busy")), _ =>
@@ -292,7 +292,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     [Fact]
     public void CancellingDuringTheBusyBackoffEndsTheWaitAtOnce()
     {
-        TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromSeconds(60)];
+        using var backoff = Contention.OverrideBackoff(Contention.Budgets.TrialBeforeAssessName, TimeSpan.FromSeconds(60));
         using var cancel = new CancellationTokenSource();
         var attempts = 0;
         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -310,7 +310,8 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     [Fact]
     public void ABeforeSideThatFailsForAnotherReasonIsNotRetried()
     {
-        TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)];
+        using var backoff = Contention.OverrideBackoff(Contention.Budgets.TrialBeforeAssessName,
+            TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10));
         var attempts = 0;
 
         var refused = TrialWorkflow.Enqueue(WithReview(NewRequest("not-busy")), _ =>

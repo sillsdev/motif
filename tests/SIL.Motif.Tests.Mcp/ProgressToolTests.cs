@@ -46,6 +46,9 @@ public sealed class ProgressToolTests
         Assert.True(validator.Evaluate(JsonSerializer.SerializeToElement(sourceSuccess)).IsValid);
         var refusal = RefusalMapper.ToResult(new Refusal("progress.index-not-ready", FailureReason.Refused, "Refresh."));
         Assert.True(validator.Evaluate(refusal.StructuredContent!.Value).IsValid);
+        var busyWithJob = RefusalMapper.ToResult(new Refusal("job.wait-timeout", FailureReason.Busy, "Timed out.",
+            new Dictionary<string, string> { ["jobId"] = "job/1" }));
+        Assert.True(validator.Evaluate(busyWithJob.StructuredContent!.Value).IsValid);
     }
 
     [Fact]

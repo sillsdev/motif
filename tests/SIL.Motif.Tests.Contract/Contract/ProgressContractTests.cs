@@ -51,6 +51,20 @@ public sealed class ProgressContractTests
         Assert.False(Validator().Evaluate(JsonSerializer.SerializeToElement(request)).IsValid);
     }
 
+    [Fact]
+    public void FailureEnvelopeWithRetrySafeNextAndOptionalJobIdConformsToClosedSchema()
+    {
+        var refused = new FailureEnvelope(FailureReason.Refused, "Reload the summary.",
+            code: "progress.revision-changed", next: "Repeat this command.");
+        Assert.True(Validator().Evaluate(JsonSerializer.SerializeToElement(
+            JsonNode.Parse(ProjectionJson.Serialize(refused)))).IsValid);
+
+        var busy = new FailureEnvelope(FailureReason.Busy, "Store is busy.",
+            code: "cli.store-busy", next: "Wait and repeat.", jobId: "job/1");
+        Assert.True(Validator().Evaluate(JsonSerializer.SerializeToElement(
+            JsonNode.Parse(ProjectionJson.Serialize(busy)))).IsValid);
+    }
+
     private static JsonNode ReadGolden(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(
         RepoPaths.FindRepoRoot(), "tests", "SIL.Motif.Tests.Contract", "Golden", "Progress", name + ".json")))!;
 

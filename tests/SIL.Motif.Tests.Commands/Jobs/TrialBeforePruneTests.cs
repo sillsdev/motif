@@ -92,7 +92,7 @@ public sealed class TrialBeforePruneTests : IDisposable
         Assert.True(TrialBaselines.EnsureCurrentBaseline(request, _project.ManagedRoot).Succeeded);
         var seen = new List<string[]>();
         var firstIds = new List<string>();
-        TrialBaselines.BusyBackoffForTests.Value = [TimeSpan.FromMilliseconds(10)];
+        using var backoff = Contention.OverrideBackoff(Contention.Budgets.TrialBeforeAssessName, TimeSpan.FromMilliseconds(10));
         TrialBaselines.PartitionsForTests.Value =
         [
             new ReviewParsePartition("one", [SeededProject.FirstForm], []),
@@ -121,7 +121,6 @@ public sealed class TrialBeforePruneTests : IDisposable
         finally
         {
             TrialBaselines.PartitionsForTests.Value = null;
-            TrialBaselines.BusyBackoffForTests.Value = null;
         }
     }
 

@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Cli;
 internal static class ApplyAllPendingContract
 {
     private static readonly HashSet<string> StableValues =
-        new(StringComparer.Ordinal) { "ok", "applied", "summary", "code", "reason" };
+        new(StringComparer.Ordinal) { "ok", "applied", "summary", "code", "reason", "retrySafe" };
 
     /// <summary>Compares one CLI outcome to its golden, or rewrites the golden when MOTIF_UPDATE_GOLDEN is 1.</summary>
     public static void Match(string caseName, int exitCode, string output, string error)
