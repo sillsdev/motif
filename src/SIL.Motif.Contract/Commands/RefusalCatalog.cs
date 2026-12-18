@@ -12,7 +12,9 @@ namespace SIL.Motif.Contract.Commands;
 /// <remarks>
 /// Pinned by `EveryRegisteredCodeHasASpec`: a constant without a spec, or a spec without a constant, fails the
 /// suite. A spec's reason is the one most of the code's call sites use; the refusal itself carries the reason
-/// that applied.
+/// that applied. Each area's constants and `Specs&lt;Area&gt;()` method live together in
+/// `Refusals/Refusals.&lt;Area&gt;.cs` (with `Host` in `Refusals/Refusals.Host.cs` and `Parsimony` in
+/// `Refusals/Refusals.Parsimony.cs`).
 /// </remarks>
 public static partial class RefusalCatalog
 {

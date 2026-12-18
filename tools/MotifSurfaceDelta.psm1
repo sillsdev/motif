@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 # The API surface of a git ref, read from files the repository already generates or checks in. Nothing is listed by hand:
 #   verb, flag      tests/SIL.Motif.Tests.Cli/Golden/help/command/*.json (the usage line of each verb's Help golden)
 #   mcp tool, param tests/SIL.Motif.Tests.Mcp/Golden/tools/<profile>/ (_index.json and one golden per tool)
-#   refusal code    src/SIL.Motif.Contract/Commands/**/RefusalCodes*.cs (the const strings)
+#   refusal code    src/SIL.Motif.Contract/Commands/**/Refusal*.cs (the const strings)
 #   output field    JSON goldens under tests/SIL.Motif.Tests.Cli/Golden, tests/SIL.Motif.Tests.Contract/Golden and
 #                   tests/SIL.Motif.Tests.Mcp/Golden (every key path, arrays collapsed to [])
 # Each item is a string "<category>|<name>". Get-SurfaceDelta compares two sets; tools/Get-SurfaceDelta.ps1 prints it.
@@ -105,7 +105,7 @@ function Get-Surface {
         # Refusal codes.
         $cmdSrc = Join-Path $root 'src/SIL.Motif.Contract/Commands'
         if (Test-Path $cmdSrc) {
-            foreach ($f in Get-ChildItem $cmdSrc -Recurse -Filter 'RefusalCodes*.cs') {
+            foreach ($f in Get-ChildItem $cmdSrc -Recurse -Filter '*.cs' | Where-Object { $_.Name -like 'RefusalCodes*.cs' -or $_.Name -like 'Refusals.*.cs' }) {
                 foreach ($m in [regex]::Matches((Get-Content -LiteralPath $f.FullName -Raw), 'const\s+string\s+\w+\s*=\s*"([^"]+)"')) {
                     [void] $set.Add("refusal|$($m.Groups[1].Value)")
                 }
