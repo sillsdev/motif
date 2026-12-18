@@ -1,4 +1,7 @@
+using System.Buffers;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Responses;
@@ -178,5 +181,56 @@ public sealed class ParseJsonTests
         Assert.Equal("-a", reading.Morphs[0].ListedForm);
         Assert.Equal("span_lost_by_rule", Assert.IsType<MorphPlace.Unplaced>(reading.Morphs[1].Place).Reason);
         Assert.Equal(MorphPlace.NotRecorded, reading.Morphs[2].Place);
+    }
+
+    [Fact]
+    public void StreamingWriteProducesExactBytesOfParseJsonOf()
+    {
+        var g1 = "00000000-0000-0000-0000-0000000000a1";
+        var g2 = "00000000-0000-0000-0000-0000000000a2";
+        var g3 = "00000000-0000-0000-0000-0000000000a3";
+        var g4 = "00000000-0000-0000-0000-0000000000a4";
+        var g5 = "00000000-0000-0000-0000-0000000000a5";
+        var sense1 = new LexiconSense(g4, new Dictionary<string, string?> { ["en"] = "wa\tter \"1\" <tag> & 'x'+y", ["fr"] = null, ["ta"] = "நீர்" });
+        var sense2 = new LexiconSense(g5, new Dictionary<string, string?> { ["en"] = "line\nbreak" });
+        var deriv = new MorphLexicon(true, g3, "head\\1", MorphKinds.Derivational, "prefix", FromCategory: "V", ToCategory: "N", Senses: [sense1, sense2]);
+        var stem = new MorphLexicon(true, g2, "stem", MorphKinds.Stem, "stem", Category: "V", Senses: []);
+        var infl = new MorphLexicon(true, g5, "-na", MorphKinds.Inflectional, "suffix", Category: "1SG", Senses: [sense2]);
+        var readings = new[]
+        {
+            new WordReading([
+                new ReadingMorph(g1, g2, "a\u0301", At((0, 2)), InflType: "past", Slot: g3, Lexicon: deriv, ListedForm: "a\\t\"listed\""),
+                new ReadingMorph("zero", "m-zero", "", At(), Lexicon: MorphLexicon.NotFound, ListedForm: null),
+                new ReadingMorph("unplaced", "m-unp", "", new MorphPlace.Unplaced("span_lost_by_rule"), Lexicon: stem, ListedForm: "stem"),
+                new ReadingMorph("unrec", "m-unrec", "x", MorphPlace.NotRecorded),
+                new ReadingMorph(g4, g5, "na", At((2, 4)), Lexicon: infl, ListedForm: "-na"),
+            ], Unattributed: [new UnattributedSpan(2, 4, "inserted_by_rule")], Approved: true),
+            new WordReading([Morph("b", "b", At((0, 1), (2, 3)))], Approved: false),
+        };
+        var cases = new[]
+        {
+            new RowParse("parsed", "a\u0301bc", readings),
+            new RowParse("capped", "abc", []),
+            RowParse.Of("கொ", null),
+            RowParse.Of("čáhci", null),
+            RowParse.Of("maji", null),
+        };
+        var rawOptions = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        var buffer = new ArrayBufferWriter<byte>(4096);
+        using var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, Indented = false });
+
+        foreach (var item in cases)
+        {
+            foreach (var ws in new[] { new[] { "en" }, ["fr", "en", "ta"], Array.Empty<string>() })
+            {
+                var expected = ParseJson.Of(item, ws).ToJsonString(rawOptions);
+                buffer.Clear();
+                writer.Reset(buffer);
+                ParseJson.Write(writer, item, ws);
+                writer.Flush();
+                var actual = Encoding.UTF8.GetString(buffer.WrittenSpan);
+                Assert.Equal(expected, actual);
+            }
+        }
     }
 }

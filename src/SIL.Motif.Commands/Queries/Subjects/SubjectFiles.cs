@@ -19,14 +19,21 @@ internal static class SubjectFiles
     /// Streams what <paramref name="write"/> writes to a file beside the target and moves it into place through the one write path, so a failed write
     /// never leaves half a file and no copy of the whole file is ever in memory; false with the reason when it cannot. The digest is of the bytes as written.
     /// </summary>
-    public static bool TryWriteStream(string path, bool force, string? project, Actor actor, Action<TextWriter> write, out string sha256, out string error)
+    public static bool TryWriteStream(string path, bool force, string? project, Actor actor, Action<TextWriter> write, out string sha256, out string error) =>
+        TryWriteStream(path, force, project, actor, stream =>
+        {
+            using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), 1 << 16, leaveOpen: true);
+            write(writer);
+        }, out sha256, out error);
+
+    /// <summary>Streams raw UTF-8 bytes directly to the target file via <see cref="OutFileGuard"/> and returns the SHA-256 digest.</summary>
+    public static bool TryWriteStream(string path, bool force, string? project, Actor actor, Action<Stream> write, out string sha256, out string error)
     {
         var digest = "";
         var written = TryWriteTemp(path, force, project, actor, temp =>
         {
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
-            using (var writer = new StreamWriter(file, new System.Text.UTF8Encoding(false), 1 << 16))
-                write(writer);
+                write(file);
             using var read = File.OpenRead(temp);
             digest = "sha256:" + Convert.ToHexString(SHA256.HashData(read)).ToLowerInvariant();
         }, out error);
@@ -51,6 +58,11 @@ internal static class SubjectFiles
             OutFileGuard.Abandon(temp);
             error = $"{path} cannot be written: {exception.Message}";
             return false;
+        }
+        catch
+        {
+            OutFileGuard.Abandon(temp);
+            throw;
         }
     }
 

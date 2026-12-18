@@ -552,8 +552,9 @@ public static class CorpusQueryCommand
             Phase("query", queryStart);
             // A limit of 0 is a summary that lists no rows on purpose; any other cut names what it left out.
             int? cutBy = limit > 0 && (long)offset + limit < rows.Count ? offset + limit : null;
+            IReadOnlyList<CorpusFormRow> responseRows = request.LazyRows && offset == 0 && limit >= rows.Count ? rows : [.. PageOf(rows, offset, limit)];
             return CommandOutcome<CorpusFormsResponse>.Success(new CorpusFormsResponse(CorpusFormsResponse.SchemaName, summary,
-                printed is null ? null : QueryExprText.Print(printed), matched, [.. PageOf(rows, offset, limit)], phon is { Ran: true } ? phon.Report : null,
+                printed is null ? null : QueryExprText.Print(printed), matched, responseRows, phon is { Ran: true } ? phon.Report : null,
                 realizes?.Sets, readingsReport, whatIf, groups, totals, sample, written, baselineReport, approvedReport, draftReport,
                 Pairing: pairingInfo,
                 Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, ResultPaging.Cursor(cut)) : null,
