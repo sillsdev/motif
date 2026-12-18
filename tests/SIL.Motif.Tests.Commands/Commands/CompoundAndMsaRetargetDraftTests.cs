@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
@@ -70,8 +71,10 @@ public sealed class CompoundAndMsaRetargetDraftTests(PristineProjectFixture pris
     private static CommandOutcome<object> Erase<T>(CommandOutcome<T> outcome) where T : class =>
         outcome.Succeeded ? CommandOutcome<object>.Success(outcome.Value!) : CommandOutcome<object>.Refused(outcome.Refusal!);
 
-    private static CommandOutcome<object> Run(string route, World world, string verb, object intent, bool autonomous)
+    private static CommandOutcome<object> Run(string route, World world, string verb, object intent, bool autonomous,
+        Actor? actor = null)
     {
+        actor ??= TestActors.Person;
         using var guide = GuideCitation.Enter(["GDR-1"]);
         var draft = "retarget-" + Interlocked.Increment(ref _drafts);
         Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Retarget")).Succeeded);
@@ -81,12 +84,12 @@ public sealed class CompoundAndMsaRetargetDraftTests(PristineProjectFixture pris
             case "compose":
                 using (var document = JsonDocument.Parse(json))
                     return Erase(ProposalCommands.Compose(new ComposeRequest(world.Path, Version, draft,
-                        [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous), TestActors.Person));
+                        [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous), actor));
             case "batch":
                 return Erase(ProposalCommands.ComposeBatch(new ComposeBatchRequest(world.Path, Version, draft,
-                    "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + json + "}]}", null, false, autonomous), TestActors.Person));
+                    "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + json + "}]}", null, false, autonomous), actor));
             default:
-                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, verb, json, null, autonomous), TestActors.Person));
+                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, verb, json, null, autonomous), actor));
         }
     }
 
@@ -111,10 +114,9 @@ public sealed class CompoundAndMsaRetargetDraftTests(PristineProjectFixture pris
     public void AnMcpCallerStagesTheVerbsToo()
     {
         var world = Project();
-        using var mcp = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
         foreach (var (verb, intent) in Intents(world))
         {
-            var result = Run("batch", world, verb, intent, autonomous: false);
+            var result = Run("batch", world, verb, intent, autonomous: false, TestActors.McpAs("lane/agent/session"));
             Assert.True(result.Succeeded, $"{verb}: {result.Refusal?.Code} {result.Refusal?.Message}");
         }
     }

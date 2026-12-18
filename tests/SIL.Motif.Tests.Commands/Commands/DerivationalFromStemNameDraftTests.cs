@@ -9,6 +9,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
@@ -65,8 +66,10 @@ public sealed class DerivationalFromStemNameDraftTests(PristineProjectFixture pr
     private static CommandOutcome<object> Erase<T>(CommandOutcome<T> outcome) where T : class =>
         outcome.Succeeded ? CommandOutcome<object>.Success(outcome.Value!) : CommandOutcome<object>.Refused(outcome.Refusal!);
 
-    private static CommandOutcome<object> Run(string route, World world, object intent, bool autonomous)
+    private static CommandOutcome<object> Run(string route, World world, object intent, bool autonomous,
+        Actor? actor = null)
     {
+        actor ??= TestActors.Person;
         var draft = "from-stem-name-" + Interlocked.Increment(ref _drafts);
         Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "From stem name")).Succeeded);
         var json = JsonSerializer.Serialize(intent);
@@ -76,12 +79,12 @@ public sealed class DerivationalFromStemNameDraftTests(PristineProjectFixture pr
             case "compose":
                 using (var document = JsonDocument.Parse(json))
                     return Erase(ProposalCommands.Compose(new ComposeRequest(world.Path, Version, draft,
-                        [new ComposeStepRequest(Verb, document.RootElement.Clone())], null, autonomous), TestActors.Person));
+                        [new ComposeStepRequest(Verb, document.RootElement.Clone())], null, autonomous), actor));
             case "batch":
                 return Erase(ProposalCommands.ComposeBatch(new ComposeBatchRequest(world.Path, Version, draft,
-                    "{\"intents\":[{\"verb\":\"" + Verb + "\",\"intent\":" + json + "}]}", null, false, autonomous), TestActors.Person));
+                    "{\"intents\":[{\"verb\":\"" + Verb + "\",\"intent\":" + json + "}]}", null, false, autonomous), actor));
             default:
-                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, Verb, json, null, autonomous), TestActors.Person));
+                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, Verb, json, null, autonomous), actor));
         }
     }
 
@@ -107,8 +110,8 @@ public sealed class DerivationalFromStemNameDraftTests(PristineProjectFixture pr
     public void AnMcpCallerStagesTheSetThroughABatch()
     {
         var world = Project();
-        using var mcp = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
-        var result = Run("batch", world, new { msa = world.Msa, fromStemName = world.StemName }, autonomous: false);
+        var result = Run("batch", world, new { msa = world.Msa, fromStemName = world.StemName }, autonomous: false,
+            TestActors.McpAs("lane/agent/session"));
         Assert.True(result.Succeeded, $"{result.Refusal?.Code} {result.Refusal?.Message}");
     }
 
