@@ -197,7 +197,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
 
             if (await Task.WhenAny(reopened, waiting.Task).WaitAsync(Wait.Scaled(timeout)) == waiting.Task)
                 File.WriteAllText(marker + ".release", "");
-            Assert.Equal(gloss, await reopened.WaitAsync(Wait.Scaled(timeout)));
+            Assert.Equal(gloss, await Wait.Bound(reopened, "the reopened project read to return the saved gloss", timeout));
             Assert.True(waiting.Task.IsCompletedSuccessfully, "The opener did not wait for the worker's read.");
 
             IsolatedRunner.WaitUntilExited(root);

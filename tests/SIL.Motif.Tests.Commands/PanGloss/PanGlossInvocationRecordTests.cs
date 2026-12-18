@@ -207,7 +207,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
         {
             foreach (var child in children)
             {
-                await Wait.Bound(child.Exited, "an invocation writer to exit", Wait.Scaled(TimeSpan.FromMinutes(2)));
+                await Wait.Bound(child.Exited, "an invocation writer to exit", TimeSpan.FromMinutes(2));
                 Assert.True(child.ExitCode == 0, await child.Error);
             }
         }

@@ -280,11 +280,11 @@ public sealed class HandAnalysisHostTests : IDisposable
         {
             if (phase != OpenPhase.Project) return;
             reached.Set();
-            Assert.True(release.Wait(TimeSpan.FromSeconds(60)));
+            Wait.Bound(release, "the paused project load to be released", TimeSpan.FromSeconds(60));
         });
         await using var host = await HandAnalysisHost.OpenAsync(Database, basis, progress: log);
         var first = Task.Run(async () => await host.PinAsync(basis, null));
-        Assert.True(await Task.Run(() => reached.Wait(TimeSpan.FromSeconds(60))));
+        await Task.Run(() => Wait.Bound(reached, "the host load to reach OpenPhase.Project", TimeSpan.FromSeconds(60)));
         var status = await host.StatusAsync();
         Assert.Equal(HostReadiness.Verifying, status.Readiness);
         Assert.Equal(ReferenceIndexState.Building, status.ReferenceIndex);
@@ -374,10 +374,10 @@ public sealed class HandAnalysisHostTests : IDisposable
         host.ShortLivedStoreOpened = store => store.VerifyScanBatchStarted = (_, _) =>
         {
             scanning.Set();
-            Assert.True(release.Wait(TimeSpan.FromSeconds(60)));
+            Wait.Bound(release, "the paused verify scan to be released", TimeSpan.FromSeconds(60));
         };
         var verify = host.VerifyAsync();
-        Assert.True(await Task.Run(() => scanning.Wait(TimeSpan.FromSeconds(60))));
+        await Task.Run(() => Wait.Bound(scanning, "the host verify scan to start", TimeSpan.FromSeconds(60)));
         var moved = await Bump(Database, entry);
         release.Set();
         // The write ran during the scan, so the verification must refuse to certify.

@@ -48,7 +48,7 @@ internal sealed class LockHolderProcess : IDisposable
         await Wait.ForAsync(() => File.Exists(_readyFile) || _process.HasExited, Wait.Default);
         if (File.Exists(_readyFile)) return;
         if (!_process.HasExited) Assert.Fail("The lock holder did not take its lock within " + Wait.Default.TotalSeconds + " s.");
-        await Task.WhenAll(_output, _error).WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(Task.WhenAll(_output, _error), "the exited lock holder output streams to drain", TimeSpan.FromSeconds(10));
         Assert.Fail("The lock holder exited with code " + _process.ExitCode + " before it held its lock." +
             Environment.NewLine + await _output + Environment.NewLine + await _error);
     }
@@ -56,8 +56,8 @@ internal sealed class LockHolderProcess : IDisposable
     /// <summary>Waits for the holder to end after its release file appears, and fails with its output unless it ended cleanly.</summary>
     internal async Task AssertExitedCleanlyAsync()
     {
-        await _process.Exited.WaitAsync(TimeSpan.FromSeconds(15));
-        await Task.WhenAll(_output, _error).WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(_process.Exited, "the lock holder process to exit", TimeSpan.FromSeconds(15));
+        await Wait.Bound(Task.WhenAll(_output, _error), "the exited lock holder output streams to drain", TimeSpan.FromSeconds(10));
         Assert.True(_process.ExitCode == 0,
             "The lock holder exited with code " + _process.ExitCode + ". stdout: " + await _output + " stderr: " + await _error);
     }

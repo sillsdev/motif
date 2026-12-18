@@ -197,7 +197,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         using var cancel = new CancellationTokenSource();
         var waiter = pool.TryWordAsync(grammar, "t1", grammar, "waiter", true, cancel.Token);
         cancel.Cancel();
-        Assert.IsType<WarmParseResult.Cancelled>(await waiter.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60))));
+        Assert.IsType<WarmParseResult.Cancelled>(await Wait.Bound(waiter, "the cancelled waiter to finish", TimeSpan.FromSeconds(60)));
 
         Assert.False(first.IsCompleted);
         Assert.Equal(WarmSessionPhase.Ready, pool.GetState(grammar).Phase);
@@ -229,7 +229,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
             Assert.True(Alive(pid));
 
             lane.ReleaseBlocks();
-            await evicting.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60)));
+            await Wait.Bound(evicting, "the evict wait to finish after release", TimeSpan.FromSeconds(60));
             Assert.False(Alive(pid), "Evict completed while the closing parser was still running.");
         }
         finally
@@ -285,13 +285,17 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         lane.Advance(TimeSpan.FromMinutes(9));
 
         var pending = pool.TryWordAsync(grammar, "t1", grammar, "hang", true, CancellationToken.None);
-        await Wait.UntilAsync(() => Lines(requestLog).Contains("hang"), "Timed out waiting for the word to reach the parser");
+        await Wait.UntilAsync(() => Lines(requestLog).Contains("hang") || pending.IsCompleted,
+            "the hung word to reach the parser",
+            detail: () => $"phase={pool.GetState(grammar).Phase}, requests=[{string.Join(", ", Lines(requestLog))}], starts={Lines(startLog).Length}");
+        if (!Lines(requestLog).Contains("hang"))
+            Assert.Fail($"The hung word completed ({await pending}) before reaching the parser; phase={pool.GetState(grammar).Phase}.");
         lane.Advance(TimeSpan.FromMinutes(2));
         Assert.Equal(WarmSessionPhase.Ready, pool.GetState(grammar).Phase);
         Assert.False(pending.IsCompleted);
 
         lane.Advance(WarmPanGlossPool.HangStop);
-        Assert.IsType<WarmParseResult.Fallback>(await pending.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60))));
+        Assert.IsType<WarmParseResult.Fallback>(await Wait.Bound(pending, "the hung word to fall back after HangStop", TimeSpan.FromSeconds(60)));
         Assert.Single(Lines(startLog));
     }
 
@@ -346,7 +350,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         lane.Advance(WarmPanGlossPool.HangStop - TimeSpan.FromSeconds(1));
         Assert.False(pending.IsCompleted);
         lane.Advance(TimeSpan.FromSeconds(1));
-        var stuck = Assert.IsType<WarmParseResult.Fallback>(await pending.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60))));
+        var stuck = Assert.IsType<WarmParseResult.Fallback>(await Wait.Bound(pending, "the hung word to fall back after HangStop", TimeSpan.FromSeconds(60)));
 
         Assert.Equal("parse-timeout", stuck.Code);
         Assert.False(Alive(pid));
@@ -370,7 +374,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         await Wait.UntilAsync(() => Lines(slowLog).Length == 1, "Timed out waiting for the loader to start");
         Assert.False(loading.IsCompleted);
         lane.Advance(WarmPanGlossPool.HangStop);
-        var timedOut = await loading.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(60)));
+        var timedOut = await Wait.Bound(loading, "the prewarm load to time out after HangStop", TimeSpan.FromSeconds(60));
 
         Assert.Equal("load-timeout", timedOut.FailureCode);
         Assert.False(Alive(int.Parse(Lines(slowLog)[0])));

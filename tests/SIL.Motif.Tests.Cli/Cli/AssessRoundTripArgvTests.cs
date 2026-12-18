@@ -376,9 +376,9 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         AssessCommand.BudgetDurationForTests.Value = TimeSpan.FromSeconds(8);
         try
         {
-            var result = await Task.Run(() => CliInProcess.Run(_workerRoot, parser, false,
-                "assess", project, "--words", wordsPath, "--max-seconds", "60", "--json"))
-                .WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
+            var result = await Wait.Bound(Task.Run(() => CliInProcess.Run(_workerRoot, parser, false,
+                "assess", project, "--words", wordsPath, "--max-seconds", "60", "--json")),
+                "the budget-limited assess CLI run to finish", TimeSpan.FromMinutes(30));
             Assert.True(result.ExitCode == 5, result.FailureDetails);
             var failure = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
             Assert.Equal("assessment.stopped-by-budget", failure.Code);
@@ -417,14 +417,14 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         if (parserId is null)
         {
             if (!launched.HasExited) launched.Stop();
-            await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1)));
+            await Wait.Bound(launched.WaitForExitAsync(), "the stopped CLI to exit after parser startup failed", TimeSpan.FromMinutes(1));
             Assert.Fail($"The fake parser did not start its held batch.{Environment.NewLine}" +
                 launched.ReadStderr() + launched.ReadStdout());
         }
         Assert.False(launched.HasExited, "The CLI exited before cancellation was sent.");
 
         Assert.True(launched.Interrupt(), "Could not send Ctrl+Break to the CLI process group.");
-        await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
+        await Wait.Bound(launched.WaitForExitAsync(), "the interrupted CLI to exit", TimeSpan.FromMinutes(30));
         var error = launched.ReadStderr();
         var output = launched.ReadStdout();
         Assert.True(launched.ExitCode == 2, $"Expected cancelled exit code 2.{Environment.NewLine}{error}");
@@ -486,7 +486,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         try
         {
             using var parser = Process.GetProcessById(processId);
-            await parser.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
+            await Wait.Bound(parser.WaitForExitAsync(), "the fake parser process to exit", TimeSpan.FromMinutes(30));
             Assert.True(parser.HasExited);
         }
         catch (ArgumentException) { }

@@ -72,7 +72,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
             productVersion, "P-allo-alternation-family", ParsimonyEvidenceScopeKind.ProjectApproved));
         Assert.True(reportJob.Succeeded, reportJob.Refusal?.Message);
         runner.Start(projectPath);
-        await runner.WhenIdleAsync().WaitAsync(TimeSpan.FromMinutes(5));
+        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle", TimeSpan.FromMinutes(5));
         var sourceReport = ParsimonyCommands.Wait(new WaitForParsimonyReportRequest(projectPath,
             productVersion, reportJob.Value!.JobId, TimeSpan.FromMinutes(1)));
         Assert.True(sourceReport.Succeeded, sourceReport.Refusal?.Message);
@@ -102,7 +102,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         var dryRunJob = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(projectPath, productVersion, proposalId));
         Assert.True(dryRunJob.Succeeded, dryRunJob.Refusal?.Message);
         runner.Start(projectPath);
-        await runner.WhenIdleAsync().WaitAsync(TimeSpan.FromMinutes(5));
+        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle", TimeSpan.FromMinutes(5));
         var dryRun = JobCommands.WaitForDryRun(new WaitForDryRunRequest(projectPath, productVersion, proposalId,
             dryRunJob.Value!.JobId, TimeSpan.FromMinutes(1)));
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
@@ -114,7 +114,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         Assert.True(queuedTrial.Succeeded, queuedTrial.Refusal?.Message);
         var trial = new { Value = queuedTrial.Value!.Job };
         runner.Start(projectPath);
-        await runner.WhenIdleAsync().WaitAsync(TimeSpan.FromMinutes(5));
+        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle", TimeSpan.FromMinutes(5));
         var trialStatus = JobCommands.WaitForJob(new WaitForJobRequest(projectPath, trial.Value!.JobId,
             productVersion, TimeSpan.FromMinutes(1)));
         Assert.True(trialStatus.Succeeded, trialStatus.Refusal?.Message);
@@ -135,7 +135,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
             ParsimonyEvidenceScopeKind.ProjectApproved, [afterAssessment.AssessmentId]));
         Assert.True(candidateJob.Succeeded, candidateJob.Refusal?.Message);
         runner.Start(projectPath);
-        await runner.WhenIdleAsync().WaitAsync(TimeSpan.FromMinutes(10));
+        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to finish candidate parsimony", TimeSpan.FromMinutes(10));
         var paired = ParsimonyCommands.WaitCandidate(new WaitForParsimonyCandidateRequest(projectPath,
             productVersion, candidateJob.Value!.JobId, TimeSpan.FromMinutes(1)));
         Assert.True(paired.Succeeded, paired.Refusal?.Message);

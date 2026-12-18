@@ -51,8 +51,8 @@ public sealed class InProcessRunnerLauncherTests(PristineProjectFixture pristine
         Assert.True(File.Exists(heartbeat), "The Trial never reached the held parser.");
         Assert.False(measuring.IsCompleted, "Measuring finished while the parser was still held.");
         cancellation.Cancel();
-        var outcome = await measuring.WaitAsync(TimeSpan.FromSeconds(10));
-        await runner.WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        var outcome = await Wait.Bound(measuring, "Trial measurement to return cancellation refusal", TimeSpan.FromSeconds(10));
+        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after cancellation");
 
         Assert.Equal("job.wait-cancelled", outcome.Refusal?.Code);
         var jobId = outcome.Refusal!.Facts!["jobId"];

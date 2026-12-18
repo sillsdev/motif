@@ -79,20 +79,20 @@ public sealed class SavedProjectFileCopierTests : IDisposable
             AfterFwDataHandleOpened = async () =>
             {
                 pausedAfterOpen.SetResult();
-                await resumeCopy.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                await Wait.Bound(resumeCopy.Task, "the copier test to resume copy", TimeSpan.FromSeconds(10));
             },
         };
 
         var destination = Path.Combine(_root, "captured");
         var copyTask = copier.CopyAsync(liveFwDataPath, destination, CancellationToken.None);
-        await pausedAfterOpen.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(pausedAfterOpen.Task, "the copier to pause after opening source", TimeSpan.FromSeconds(10));
 
         // Stands in for FieldWorks' own save: rename the currently open file away, then the replacement into place.
         File.Move(liveFwDataPath, bakPath, overwrite: true);
         File.Move(replacementPath, liveFwDataPath, overwrite: true);
         resumeCopy.SetResult();
 
-        var copy = await copyTask.WaitAsync(TimeSpan.FromSeconds(10));
+        var copy = await Wait.Bound(copyTask, "the project file copy to finish", TimeSpan.FromSeconds(10));
 
         Assert.Equal(originalBytes, File.ReadAllBytes(copy.FwDataPath));
         Assert.Equal(originalLastWriteUtc, copy.SourceLastWriteUtc.UtcDateTime);

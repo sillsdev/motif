@@ -159,9 +159,9 @@ public sealed class TunnelSuperviseTests : IDisposable
         };
 
         using var supervisor = TestChildren.Start(SupervisorStart(args, workingDirectory: workDir, icuData: "/should-be-dropped"), keepInput: true);
-        await supervisor.Exited.WaitAsync(BoundedWait);
-        var stdout = await supervisor.Output.WaitAsync(BoundedWait);
-        var stderr = await supervisor.Error.WaitAsync(BoundedWait);
+        await Wait.Bound(supervisor.Exited, "the tunnel supervisor to exit");
+        var stdout = await Wait.Bound(supervisor.Output, "the tunnel supervisor stdout to drain");
+        var stderr = await Wait.Bound(supervisor.Error, "the tunnel supervisor stderr to drain");
 
         Assert.Equal(42, supervisor.ExitCode);
         var expectedDir = TunnelUnixGroup.CanonicalDirectory(workDir);
@@ -194,7 +194,7 @@ public sealed class TunnelSuperviseTests : IDisposable
             await Wait.UntilAsync(() => Directory.Exists(_stateDir) && Directory.GetFiles(_stateDir, "tunnel-*.json").Length == 1, timeout: BoundedWait);
 
             supervisor.Input.Dispose();
-            await supervisor.Exited.WaitAsync(BoundedWait);
+            await Wait.Bound(supervisor.Exited, "the tunnel supervisor to exit after stdin closed");
 
             Assert.True(IsGone(childPid), "the tunnel child was still running after supervisor stdin closed");
             Assert.True(IsGone(grandchildPid), "the tunnel grandchild was still running after supervisor stdin closed");
@@ -227,7 +227,7 @@ public sealed class TunnelSuperviseTests : IDisposable
             var grandchildPid = await ReadPidAsync(grandchildPidFile);
 
             Assert.Equal(0, UnixNative.Kill(supervisorPid, 15));
-            await supervisor.Exited.WaitAsync(BoundedWait);
+            await Wait.Bound(supervisor.Exited, "the tunnel supervisor to exit after SIGTERM");
 
             Assert.True(IsGone(grandchildPid), "the tunnel grandchild was still running after SIGTERM");
         }

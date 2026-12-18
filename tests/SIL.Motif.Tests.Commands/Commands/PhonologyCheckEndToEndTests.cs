@@ -43,7 +43,7 @@ public abstract class PhonologyCheckEndToEndBase : IDisposable
 
         await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, parserPath));
         runner.Start(project);
-        await runner.WhenIdleAsync().WaitAsync(TimeSpan.FromMinutes(3));
+        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to finish the phonology check job", TimeSpan.FromMinutes(3));
         var status = JobCommands.Show(new ShowJobRequest(project, queued.Value!.JobId, MotifProductVersion.CurrentText));
         Assert.True(status.Value!.Status == JobStatus.Completed, "The check job ended " + status.Value.Status +
             " (" + status.Value.FailureCategory + ").");

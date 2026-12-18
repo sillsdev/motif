@@ -568,8 +568,8 @@ public sealed class GrammarDataHygieneTests
             try { await inputTask.WaitAsync(IoDrainTimeout); }
             catch (IOException) { }
         }
-        var output = await child.Output.WaitAsync(IoDrainTimeout);
-        var error = await child.Error.WaitAsync(IoDrainTimeout);
+        var output = await Wait.Bound(child.Output, "the child stdout stream to drain", TimeSpan.FromMinutes(1));
+        var error = await Wait.Bound(child.Error, "the child stderr stream to drain", TimeSpan.FromMinutes(1));
         return (child.ExitCode, output, error, timedOut, child.HasExited);
     }
 

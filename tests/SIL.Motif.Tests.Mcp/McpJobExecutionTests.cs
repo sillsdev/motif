@@ -189,7 +189,7 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
             var process = TestChildren.Start(start, keepOutput: true);
             try
             {
-                var owner = await process.ReadOutputLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
+                var owner = await Wait.Bound(process.ReadOutputLineAsync(), "the Worker to report acquiring ownership");
                 Assert.False(string.IsNullOrWhiteSpace(owner), "The Worker did not report acquiring ownership.");
                 _ = process.ReadOutputToEndAsync();
                 return new RunningOwner(process);

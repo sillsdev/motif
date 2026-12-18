@@ -439,7 +439,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         var finished = false;
         var seams = new GdrQueryBlockCheck.Seams(Forms: _ =>
         {
-            release.Wait(TimeSpan.FromSeconds(20));
+            Wait.Bound(release, "the blocked query test to release", TimeSpan.FromSeconds(20));
             finished = true;
             return CommandOutcome<FormsQueryResponse>.Refused(new Refusal("query.no-trial-rows", FailureReason.NotFound, "none"));
         });
