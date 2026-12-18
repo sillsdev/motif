@@ -37,7 +37,7 @@ public sealed class EditTextNotesDraftTests(PristineProjectFixture pristine)
             });
             new FwDataProjectLoader().SavePrivate(cache);
         }
-        Assert.True(ProposalCommands.New(new(path, "1.0", "notes", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "notes", null), TestActors.Person).Succeeded);
 
         var json = ProposalCommands.ComposeIntent(new(path, "1.0", "notes", "compose-edit-text-notes",
             JsonSerializer.Serialize(new { edits = new[] { new { text = "Tracking", word = "beta", note = "proper name" } } })), TestActors.Person);

@@ -40,7 +40,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var digests = new List<string>();
         foreach (var path in new[] { first, second })
         {
-            Assert.True(ProposalCommands.New(new(path, Version, "replay", "Synthetic replay")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, "replay", "Synthetic replay"), TestActors.Person).Succeeded);
             var result = Compose(path, "replay", TextVerb, Text(ws, "Title", "novaform kitu", "novaform"));
             Assert.True(result.Succeeded, result.Refusal?.Message);
             stored.Add(Envelopes(path, "replay"));
@@ -59,7 +59,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var digests = new List<string>();
         foreach (var (path, ws) in new[] { Prepare(), Prepare() })
         {
-            Assert.True(ProposalCommands.New(new(path, Version, "pair", "Synthetic pair")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, "pair", "Synthetic pair"), TestActors.Person).Succeeded);
             var result = ProposalCommands.ComposeBatch(new(path, Version, "pair", JsonSerializer.Serialize(new
             {
                 intents = new object[]
@@ -92,7 +92,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
                 gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
             var other = new { stem.form, stem.formWs, stem.morphType, gloss = "eat more", stem.analysisWs, stem.msa };
             var third = new { stem.form, stem.formWs, stem.morphType, gloss = "eat most", stem.analysisWs, stem.msa };
-            Assert.True(ProposalCommands.New(new(path, Version, "lane", "Synthetic lane")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, "lane", "Synthetic lane"), TestActors.Person).Succeeded);
             var first = ProposalCommands.ComposeBatch(new(path, Version, "lane", JsonSerializer.Serialize(new
             {
                 intents = new object[]
@@ -135,7 +135,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         }
         var stem = new { form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
-        Assert.True(ProposalCommands.New(new(path, Version, "first", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "first", "Synthetic"), TestActors.Person).Succeeded);
         var composed = Compose(path, "first", "compose-author-lexical-entry", stem);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var proposal = LoadProposal(path, "first");
@@ -148,7 +148,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
             }
             new FwDataProjectLoader().SavePrivate(cache);
         }
-        Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic"), TestActors.Person).Succeeded);
 
         var again = Compose(path, "again", "compose-author-lexical-entry", stem);
 
@@ -172,10 +172,10 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         object Entry(string form) => new { form, formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
 
-        Assert.True(ProposalCommands.New(new(scratch, Version, "mine", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(scratch, Version, "mine", "Synthetic"), TestActors.Person).Succeeded);
         Assert.True(Compose(scratch, "mine", "compose-author-lexical-entry", Entry("kaun")).Succeeded);
 
-        Assert.True(ProposalCommands.New(new(live, Version, "other", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(live, Version, "other", "Synthetic"), TestActors.Person).Succeeded);
         Assert.True(Compose(live, "other", "compose-author-lexical-entry", Entry("zzzz")).Succeeded);
         var other = LoadProposal(live, "other");
         using (var cache = new FwDataProjectLoader().LoadPrivateCache(live))
@@ -184,7 +184,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
                 ProposalApplier.Apply(cache, other, ProposalDryRunner.Run(dryScratch, other).Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
             new FwDataProjectLoader().SavePrivate(cache);
         }
-        Assert.True(ProposalCommands.New(new(live, Version, "mine", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(live, Version, "mine", "Synthetic"), TestActors.Person).Succeeded);
         Assert.True(Compose(live, "mine", "compose-author-lexical-entry", Entry("kaun")).Succeeded);
 
         Assert.Equal(string.Join(",", Envelopes(scratch, "mine").Select(Describe)),
@@ -206,17 +206,17 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var stem = new { form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
 
-        Assert.True(ProposalCommands.New(new(path, Version, "first", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "first", "Synthetic"), TestActors.Person).Succeeded);
         Assert.True(Compose(path, "first", "compose-author-lexical-entry", stem).Succeeded);
         var created = LoadProposal(path, "first").Operations.First(operation => operation.Kind == "lexical/lexDb/createEntries").EntityId!.Value;
         ApplyDraft(path, "first");
 
-        Assert.True(ProposalCommands.New(new(path, Version, "gone", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "gone", "Synthetic"), TestActors.Person).Succeeded);
         var deleted = Compose(path, "gone", "compose-delete-lexical-entry", new { entry = created.Value });
         Assert.True(deleted.Succeeded, deleted.Refusal?.Message);
         ApplyDraft(path, "gone");
 
-        Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic"), TestActors.Person).Succeeded);
         Assert.True(Compose(path, "again", "compose-author-lexical-entry", stem).Succeeded);
         var recreated = LoadProposal(path, "again").Operations.First(operation => operation.Kind == "lexical/lexDb/createEntries").EntityId!.Value;
         Assert.NotEqual(created, recreated);
@@ -235,7 +235,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         var stem = new { form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category } };
-        Assert.True(ProposalCommands.New(new(path, Version, "entry", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "entry", "Synthetic"), TestActors.Person).Succeeded);
         Assert.True(Compose(path, "entry", "compose-author-lexical-entry", stem).Succeeded);
         ApplyDraft(path, "entry");
         string wordform, form, msa;
@@ -250,7 +250,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         }
         var reading = new { decision = "add-reading", wordform, morphs = new[] { new { form, msa } } };
 
-        Assert.True(ProposalCommands.New(new(path, Version, "add", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "add", "Synthetic"), TestActors.Person).Succeeded);
         var added = Compose(path, "add", DecisionVerb, reading);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var created = LoadProposal(path, "add").Operations.Single(operation => operation.Kind == WfiAnalysisOperationKinds.CreateAnalysis).EntityId!.Value;
@@ -264,7 +264,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
             new FwDataProjectLoader().SavePrivate(cache);
         }
 
-        Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "again", "Synthetic"), TestActors.Person).Succeeded);
         var again = Compose(path, "again", DecisionVerb, reading);
         Assert.True(again.Succeeded, again.Refusal?.Message);
         var recreated = LoadProposal(path, "again").Operations.Single(operation => operation.Kind == WfiAnalysisOperationKinds.CreateAnalysis).EntityId!.Value;
@@ -275,7 +275,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     public void ADifferentTextOrTitleGetsDifferentIdentitiesSoTwoTextsMayShareATitle()
     {
         var (path, ws) = Prepare();
-        Assert.True(ProposalCommands.New(new(path, Version, "distinct", "Synthetic distinct")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "distinct", "Synthetic distinct"), TestActors.Person).Succeeded);
         Assert.True(Compose(path, "distinct", TextVerb, Text(ws, "Title", "novaform kitu", "one note")).Succeeded);
         Assert.True(Compose(path, "distinct", TextVerb, Text(ws, "Title", "novaform kitu", "another note")).Succeeded);
         Assert.True(Compose(path, "distinct", TextVerb, Text(ws, "Other title", "novaform kitu", "one note")).Succeeded);
@@ -293,7 +293,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     {
         var (path, ws) = Prepare();
         const string draft = "twice";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic twice")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic twice"), TestActors.Person).Succeeded);
         var intent = Text(ws, "Title", "novaform kitu", "a note");
         Assert.True(Compose(path, draft, TextVerb, intent).Succeeded);
         var before = Envelopes(path, draft).Select(Describe).ToArray();
@@ -314,7 +314,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var digests = new List<string>();
         foreach (var path in new[] { first, second })
         {
-            Assert.True(ProposalCommands.New(new(path, Version, "whole", "Synthetic whole")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, Version, "whole", "Synthetic whole"), TestActors.Person).Succeeded);
             Assert.True(Compose(path, "whole", "compose-author-wordform", new { form = "novaform", writingSystem = ws }).Succeeded);
             var text = Compose(path, "whole", TextVerb, Text(ws, "Title", "novaform kitu", "a note"));
             Assert.True(text.Succeeded, text.Refusal?.Message);
@@ -339,7 +339,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     public void ASecondWriteToTheSpellingSlotIsRefusedSoADerivedDecisionIdNeverRepeatsInADraft()
     {
         var (path, ws) = Prepare();
-        Assert.True(ProposalCommands.New(new(path, Version, "toggle", "Synthetic toggle")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "toggle", "Synthetic toggle"), TestActors.Person).Succeeded);
         Assert.True(Compose(path, "toggle", "compose-author-wordform", new { form = "novaform", writingSystem = ws }).Succeeded);
         object mark = new
         {
@@ -362,7 +362,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     {
         var (path, ws) = Prepare();
         const string draft = "held";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic held")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic held"), TestActors.Person).Succeeded);
         var intent = Text(ws, "Held title", "novaform kitu", "a note");
         Assert.True(Compose(path, draft, TextVerb, intent).Succeeded);
 
@@ -407,7 +407,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
     private void AssertRefusedAfterEditing(string expected, Action<LcmCache, IText> edit)
     {
         var (path, ws) = Prepare();
-        Assert.True(ProposalCommands.New(new(path, Version, "held", "Synthetic held")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "held", "Synthetic held"), TestActors.Person).Succeeded);
         var intent = Text(ws, "Held title", "novaform kitu", "a note");
         Assert.True(Compose(path, "held", TextVerb, intent).Succeeded);
         var proposal = LoadProposal(path, "held");
@@ -423,7 +423,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
             new FwDataProjectLoader().SavePrivate(cache);
         }
 
-        Assert.True(ProposalCommands.New(new(path, Version, "later", "Synthetic later")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "later", "Synthetic later"), TestActors.Person).Succeeded);
         var refused = ProposalCommands.ComposeAuthorText(new(path, Version, "later", JsonSerializer.Serialize(intent)), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Contains("Held title", refused.Refusal!.Message, StringComparison.Ordinal);

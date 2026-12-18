@@ -28,7 +28,7 @@ public sealed class AddMorphoSyntaxAnalysisDraftTests(PristineProjectFixture pri
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var verb = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "second", "Second class")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "second", "Second class"), TestActors.Person).Succeeded);
         var noun = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, Version, "second", Intent(new { name = "Noun", ws })), TestActors.Person);
         var nounId = Assert.Single(noun.Value!.Operations, item => item.EntityId is not null).EntityId!;
         var classResult = ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, "second",
@@ -73,7 +73,7 @@ public sealed class AddMorphoSyntaxAnalysisDraftTests(PristineProjectFixture pri
         var entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId);
         var path = cache.ProjectId.Path;
         new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(ProposalCommands.New(new(path, Version, "copula", "Add a Copula analysis")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "copula", "Add a Copula analysis"), TestActors.Person).Succeeded);
         var staged = ProposalCommands.ComposeIntent(new(path, Version, "copula", "compose-add-morphosyntax-analysis",
             Intent(new
             {

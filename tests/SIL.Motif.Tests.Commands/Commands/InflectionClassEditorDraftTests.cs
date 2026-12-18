@@ -34,7 +34,7 @@ public sealed class InflectionClassEditorDraftTests(PristineProjectFixture prist
         var categoryId = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
         cache.Dispose();
 
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Edit inflection classes")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Edit inflection classes"), TestActors.Person).Succeeded);
         var category = categoryId.Value;
         var classResult = ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, DraftName,
             JsonSerializer.Serialize(new { category, name = "Class Seven", ws = analysis })), TestActors.Person);

@@ -37,7 +37,7 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, name, name)).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, name, name), TestActors.Person).Succeeded);
         return path;
     }
 
@@ -290,7 +290,7 @@ public sealed class AddVernacularFinalizeTests(PristineProjectFixture pristine) 
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "addws", "Add ws")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "addws", "Add ws"), TestActors.Person).Succeeded);
         var composed = ProposalCommands.Compose(new(path, Version, "addws",
             [new("compose-add-vernacular-writing-system", JsonSerializer.SerializeToElement(new { ws = "ta-Latn" }), "add", null)], null), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);

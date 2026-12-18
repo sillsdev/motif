@@ -22,7 +22,7 @@ public sealed class MetathesisRuleDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         const string draft = "h-c-metathesis";
         const string version = "0.1.0";
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Switch h and a consonant")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Switch h and a consonant"), TestActors.Person).Succeeded);
         string Phoneme(string letter)
         {
             var composed = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,

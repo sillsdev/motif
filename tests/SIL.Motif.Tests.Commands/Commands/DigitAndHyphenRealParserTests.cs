@@ -153,7 +153,7 @@ public sealed class DigitAndHyphenRealParserTests(PristineProjectFixture pristin
 
     private static void NewDraft(string path, string draft)
     {
-        var created = ProposalCommands.New(new(path, Version, draft, draft));
+        var created = ProposalCommands.New(new(path, Version, draft, draft), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
     }
 

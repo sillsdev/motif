@@ -198,14 +198,14 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "closed", "Closed batch shape")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "closed", "Closed batch shape"), TestActors.Person).Succeeded);
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "closed", json), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains(expected, refused.Refusal!.Message);
         Assert.Contains("discarded", refused.Refusal.Message);
-        Assert.True(ProposalCommands.New(new(path, Version, "closed", "Closed batch shape")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "closed", "Closed batch shape"), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
                 },
             },
         });
-        Assert.True(ProposalCommands.New(new(path, Version, "cited-batch", "Cited batch")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "cited-batch", "Cited batch"), TestActors.Person).Succeeded);
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "cited-batch", json), TestActors.Person);
 
@@ -295,7 +295,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.Contains("Intent 1 (compose-author-phoneme)", refused.Refusal!.Message);
         Assert.Contains("'locator' must be at most 300 characters", refused.Refusal.Message);
         Assert.Contains("301", refused.Refusal.Message.Replace("at most 300", ""));
-        Assert.True(ProposalCommands.New(new(path, Version, "locator-limit-ok", "Batch limit")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "locator-limit-ok", "Batch limit"), TestActors.Person).Succeeded);
         var accepted = ProposalCommands.ComposeBatch(new(path, Version, "locator-limit-ok", Batch(300)), TestActors.Person);
         Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
     }
@@ -749,14 +749,14 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "gone", "Failed batch")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "gone", "Failed batch"), TestActors.Person).Succeeded);
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "gone", Raw(
             "{\"verb\": \"compose-author-phoneme\"," + LongAlias + ", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains("discarded", refused.Refusal!.Message);
-        var again = ProposalCommands.New(new(path, Version, "gone", "Second try"));
+        var again = ProposalCommands.New(new(path, Version, "gone", "Second try"), TestActors.Person);
         Assert.True(again.Succeeded, again.Refusal?.Message);
     }
 
@@ -791,7 +791,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
 
     private static string StartDraft(string path, string draft)
     {
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Batch comparison")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Batch comparison"), TestActors.Person).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, draft,
             JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);

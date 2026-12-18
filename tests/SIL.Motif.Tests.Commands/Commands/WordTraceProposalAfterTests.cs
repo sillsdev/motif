@@ -71,7 +71,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         const string draft = "after-word";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Adds a word")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Adds a word"), TestActors.Person).Succeeded);
         var input = JsonSerializer.Serialize(new
         {
             title = "After", ws,
@@ -307,7 +307,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
         var facts = ReadFacts(path, proposalId);
         const string draft = "second-word";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Adds another word")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Adds another word"), TestActors.Person).Succeeded);
         string ws;
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
@@ -431,7 +431,7 @@ public sealed class WordTraceProposalAfterParserTests(PristineProjectFixture pri
         }
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        Assert.True(ProposalCommands.New(new(path, "0.1.0", "alt-form", "Adds an alternate form")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "0.1.0", "alt-form", "Adds an alternate form"), TestActors.Person).Succeeded);
         var composed = ProposalCommands.Compose(new(path, "0.1.0", "alt-form",
         [
             new ComposeStepRequest("compose-author-alternate-form", JsonSerializer.SerializeToElement(new

@@ -36,7 +36,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         AddClass(cache, "Vowels", source, target);
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "merge", "Merge o into u")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "merge", "Merge o into u"), TestActors.Person).Succeeded);
 
         var merged = ProposalCommands.ComposeIntent(new(path, Version, "merge", "compose-merge-phoneme",
             Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })), TestActors.Person);
@@ -65,7 +65,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         var shared = AddRule(cache, "Shared", input: both, right: both);
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "reach", "Merge o into u")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "reach", "Merge o into u"), TestActors.Person).Succeeded);
 
         var merged = ProposalCommands.ComposeIntent(new(path, Version, "reach", "compose-merge-phoneme",
             Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })), TestActors.Person);
@@ -96,7 +96,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         var featured = AddFeatureRule(cache, "By features");
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "split", "Merge o into u")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "split", "Merge o into u"), TestActors.Person).Succeeded);
 
         var merged = ProposalCommands.ComposeIntent(new(path, Version, "split", "compose-merge-phoneme",
             Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })), TestActors.Person);
@@ -121,7 +121,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         AddClass(cache, "Vowels", source, target);
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "none", "Merge")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "none", "Merge"), TestActors.Person).Succeeded);
 
         var merged = ProposalCommands.ComposeIntent(new(path, Version, "none", "compose-merge-phoneme",
             Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })), TestActors.Person);
@@ -137,7 +137,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "staged", "Merge")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "staged", "Merge"), TestActors.Person).Succeeded);
         var u = StagePhoneme(path, "staged", "u", "u");
         var o = StagePhoneme(path, "staged", "o", "o");
 
@@ -177,7 +177,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         });
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "batch", "Three merges")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "batch", "Three merges"), TestActors.Person).Succeeded);
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "batch", JsonSerializer.Serialize(new
         {
@@ -200,7 +200,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "same", "Merge")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "same", "Merge"), TestActors.Person).Succeeded);
         var u = StagePhoneme(path, "same", "u", "u");
 
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "same", "compose-merge-phoneme",

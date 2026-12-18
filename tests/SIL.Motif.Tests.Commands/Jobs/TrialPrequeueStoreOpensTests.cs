@@ -29,7 +29,7 @@ public sealed class TrialPrequeueStoreOpensTests : IDisposable
     [Fact]
     public void OneTrialEnqueueOpensTheProjectStoreOnceAndSaysSoInItsPrequeuePhase()
     {
-        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, ProductVersion, "opens", null));
+        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, ProductVersion, "opens", null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, ProductVersion, "opens",
             SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"), TestActors.Person);

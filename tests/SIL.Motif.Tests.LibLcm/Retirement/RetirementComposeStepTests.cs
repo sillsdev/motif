@@ -32,7 +32,7 @@ public sealed class RetirementComposeStepTests(PristineProjectFixture pristine)
             path = cache.ProjectId.Path;
             entry = CanonicalId.FromGuid(project.Fixture.Entry.Guid).Value;
         }
-        Assert.True(ProposalCommands.New(new(path, Version, "zero", "retire a zero affix")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "zero", "retire a zero affix"), TestActors.Person).Succeeded);
 
         var composed = ProposalCommands.Compose(new(path, Version, "zero", [Step("retire-redundant-zero-affix", ZeroAffixDocument(entry))], null), TestActors.Person);
 
@@ -53,7 +53,7 @@ public sealed class RetirementComposeStepTests(PristineProjectFixture pristine)
             path = cache.ProjectId.Path;
             entry = CanonicalId.FromGuid(project.Fixture.Entry.Guid).Value;
         }
-        Assert.True(ProposalCommands.New(new(path, Version, "zero-extra", "retire a zero affix")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "zero-extra", "retire a zero affix"), TestActors.Person).Succeeded);
 
         var refused = ProposalCommands.Compose(new(path, Version, "zero-extra", [Step("retire-redundant-zero-affix",
             ZeroAffixDocument(entry, extra: true))], null), TestActors.Person);
@@ -66,7 +66,7 @@ public sealed class RetirementComposeStepTests(PristineProjectFixture pristine)
     public void ADuplicateFormRetirementComposesAsAStepOfOneCall()
     {
         var (path, document) = DuplicateAffixFixture();
-        Assert.True(ProposalCommands.New(new(path, Version, "duplicate", "retire a duplicate form")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "duplicate", "retire a duplicate form"), TestActors.Person).Succeeded);
 
         var composed = ProposalCommands.Compose(new(path, Version, "duplicate", [Step("retire-allomorph", document)], null), TestActors.Person);
 
@@ -80,8 +80,8 @@ public sealed class RetirementComposeStepTests(PristineProjectFixture pristine)
     public void AStepAndTheSingleVerbLeaveTheSameDraftOperationKinds()
     {
         var (path, document) = DuplicateAffixFixture();
-        Assert.True(ProposalCommands.New(new(path, Version, "by-step", "retire a duplicate form")).Succeeded);
-        Assert.True(ProposalCommands.New(new(path, Version, "by-verb", "retire a duplicate form")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "by-step", "retire a duplicate form"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "by-verb", "retire a duplicate form"), TestActors.Person).Succeeded);
 
         var step = ProposalCommands.Compose(new(path, Version, "by-step", [Step("retire-allomorph", document)], null), TestActors.Person);
         var verb = ProposalCommands.ComposeIntent(new(path, Version, "by-verb", "retire-allomorph", document), TestActors.Person);

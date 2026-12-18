@@ -70,7 +70,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             var beforeId = beforeResponse.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
 
             var created = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion,
-                "morphotactics-sample", "Repair one slot and template order"));
+                "morphotactics-sample", "Repair one slot and template order"), TestActors.Person);
             Assert.True(created.Succeeded, created.Refusal?.Message);
             var commented = DraftRationale.Write(projectPath, ProductVersion,
                 "morphotactics-sample", "The copied sample provides a bounded parser comparison.");
@@ -216,7 +216,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
 
             const string draft = "author-affix-slot";
             var created = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion,
-                draft, "Add an owned inflectional slot"));
+                draft, "Add an owned inflectional slot"), TestActors.Person);
             Assert.True(created.Succeeded, created.Refusal?.Message);
             var intent = JsonSerializer.Serialize(new
             {
@@ -365,7 +365,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
 
             const string draft = "author-alternative-template";
             var createdDraft = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion,
-                draft, "Add an alternative slot obligation"));
+                draft, "Add an alternative slot obligation"), TestActors.Person);
             Assert.True(createdDraft.Succeeded, createdDraft.Refusal?.Message);
             Assert.True(ProposalCommands.Label(new LabelRequest(projectPath, ProductVersion,
                 draft, "Add an alternative affix template")).Succeeded);

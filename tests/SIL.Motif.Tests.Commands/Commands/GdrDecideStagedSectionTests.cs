@@ -197,7 +197,7 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
     }
 
     private static void NewDraft(string path, string name) =>
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, MotifProductVersion.CurrentText, name, null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, MotifProductVersion.CurrentText, name, null), TestActors.Person).Succeeded);
 
     private static string Markdown(string path, string id)
     {

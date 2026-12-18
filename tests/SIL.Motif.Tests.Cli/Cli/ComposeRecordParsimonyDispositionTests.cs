@@ -213,7 +213,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
         var draft = "disposition-" + disposition;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
-            "Record a disposition for one frozen finding")).Succeeded);
+            "Record a disposition for one frozen finding"), TestActors.Person).Succeeded);
         var arguments = new List<string>
         {
             "parsimony", "dispose", "--project", _projectPath, "--report", reportId,
@@ -301,7 +301,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
         var draft = "recipe-disposition-" + measureId.Replace('-', '_') + "-" + disposition;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
-            "Record a recipe disposition against its exact finding")).Succeeded);
+            "Record a recipe disposition against its exact finding"), TestActors.Person).Succeeded);
         var reason = recipe.ReasonFor(disposition);
         var arguments = new List<string>
         {
@@ -484,7 +484,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
 
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "applied-again",
-            "Record the same decision again")).Succeeded);
+            "Record the same decision again"), TestActors.Person).Succeeded);
 
         var result = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-again", "keep"), TestActors.Person);
 
@@ -509,7 +509,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(ProposalCommands.Apply(new ApplyRequest(_projectPath, ProductVersion,
             finalized.Value.ProposalId, TestActors.Person)).Succeeded);
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "stale-change",
-            "Change the decision from the old Report")).Succeeded);
+            "Change the decision from the old Report"), TestActors.Person).Succeeded);
 
         var result = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "stale-change", "fix"), TestActors.Person);
 
@@ -549,7 +549,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         var laterReportId = SaveReport(refreshed.Value!.Token);
         Assert.NotEqual(earlierReportId, laterReportId);
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "later-report",
-            "Record the same decision from a later Report")).Succeeded);
+            "Record the same decision from a later Report"), TestActors.Person).Succeeded);
 
         var result = ParsimonyCommands.RecordDisposition(DispositionRequest(laterReportId, "later-report", "keep"), TestActors.Person);
 
@@ -583,7 +583,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
         var reportId = SaveReport(baseline.Value!.Token);
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
-            "Record a Parsimony decision")).Succeeded);
+            "Record a Parsimony decision"), TestActors.Person).Succeeded);
         return reportId;
     }
 
@@ -910,7 +910,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
         var reportId = SaveReport(baseline.Value!.Token);
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
-            "Record one exact Parsimony finding")).Succeeded);
+            "Record one exact Parsimony finding"), TestActors.Person).Succeeded);
         var composed = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
             _projectPath, ProductVersion, reportId, "P-allo-duplicate-form:exact-finding", "keep",
             _recordTypeId.Value, draft, "This choice is intentional."), TestActors.Person);

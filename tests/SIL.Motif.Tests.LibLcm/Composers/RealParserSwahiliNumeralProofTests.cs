@@ -64,7 +64,7 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
 
         const string draftName = "swahili-numeral-classes";
         Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion, draftName,
-            "Use numeral concord and invariant classes.")).Succeeded);
+            "Use numeral concord and invariant classes."), TestActors.Person).Succeeded);
         var concordClass = AuthorClass(projectPath, draftName, fixture.Adjective, analysisWs, "CONCORD", "C");
         var invarClass = AuthorClass(projectPath, draftName, fixture.Adjective, analysisWs, "INVAR", "I");
 

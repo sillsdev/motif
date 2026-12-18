@@ -546,7 +546,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var runner = IsolatedRunner.None(root);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, ProductVersion, PendingChanges.DraftName,
-            "a label")).Succeeded);
+            "a label"), TestActors.Person).Succeeded);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion,
             PendingChanges.DraftName, CanonicalId.Mint().Value, "en", "a gloss without a change id"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
@@ -666,7 +666,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var created = ProposalCommands.New(new NewDraftRequest(path, ProductVersion, "review/lens", "Lens"));
+        var created = ProposalCommands.New(new NewDraftRequest(path, ProductVersion, "review/lens", "Lens"), TestActors.Person);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion, "review/lens",
             CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
 

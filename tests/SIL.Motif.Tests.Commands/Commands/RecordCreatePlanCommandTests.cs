@@ -150,7 +150,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     public void AGuidAnotherOpenDraftAlreadyNamesIsRefusedAtStageAsPending()
     {
         var (project, file, guid) = Fixture();
-        Assert.True(ProposalCommands.New(new(project, "0.1.0", "earlier", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(project, "0.1.0", "earlier", null), TestActors.Person).Succeeded);
         var saved = ProjectStoreCommand.Run(project, MotifProductVersion.CurrentText, (database, _) =>
         {
             new ProposalRepository(database).SaveDraft("earlier", "{\"creates\":\"" + CanonicalId.FromGuid(guid).Value + "\"}");
@@ -172,7 +172,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     {
         var (project, file, _) = Fixture();
         // A real store first: an empty database file with no use lock is a different refusal, not a busy one.
-        Assert.True(ProposalCommands.New(new(project, "0.1.0", "seed", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(project, "0.1.0", "seed", null), TestActors.Person).Succeeded);
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)));
         using var shortTimeout = TestPoints.ShortBusyTimeout.Set(databasePath);
         using var holder = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + databasePath + ";Pooling=False");
@@ -221,7 +221,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     public void ADraftThatDoesNotParseRefusesTheStageNamingTheDraft()
     {
         var (project, file, _) = Fixture();
-        Assert.True(ProposalCommands.New(new(project, "0.1.0", "seed", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(project, "0.1.0", "seed", null), TestActors.Person).Succeeded);
         var proposalId = DamageSeedDraft(project);
 
         var outcome = RecordImportCommand.Run(new(project, file, "later"), TestActors.Person);
@@ -239,7 +239,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     public void WhenTheStoreCannotBeReadTheStageIsRefusedAsUncheckedNotSkipped(string damage)
     {
         var (project, file, _) = Fixture();
-        Assert.True(ProposalCommands.New(new(project, "0.1.0", "seed", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(project, "0.1.0", "seed", null), TestActors.Person).Succeeded);
         DamageStore(project, damage);
 
         var outcome = RecordImportCommand.Run(new(project, file, "later"), TestActors.Person);

@@ -77,7 +77,7 @@ public sealed class ExcludedTextsEachConsumerTests : IDisposable
     {
         CaptureBaseline();
         SetDefault(_extraText);
-        var draft = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "excluded-capture", null));
+        var draft = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "excluded-capture", null), TestActors.Person);
         Assert.True(draft.Succeeded, draft.Refusal?.Message);
         var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", draft.Value!.ProposalId);
         var plain = JobCommands.FreezeTrialProposal(request);

@@ -31,7 +31,7 @@ public sealed class ComposeBatchObjectLabelTests(PristineProjectFixture pristine
         var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Object labels")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Object labels"), TestActors.Person).Succeeded);
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, DraftName, JsonSerializer.Serialize(new
         {
@@ -84,7 +84,7 @@ public sealed class ComposeBatchObjectLabelTests(PristineProjectFixture pristine
         var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Copy by label")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Copy by label"), TestActors.Person).Succeeded);
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, DraftName, JsonSerializer.Serialize(new
         {

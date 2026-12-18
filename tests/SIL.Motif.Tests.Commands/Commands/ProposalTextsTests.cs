@@ -301,7 +301,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
     private (string Path, string Id) Finalized(string name, string? existing = null)
     {
         var path = existing ?? NewProject();
-        var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name));
+        var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, name,
             CanonicalId.Mint().Value, "en", name), TestActors.Person).Succeeded);

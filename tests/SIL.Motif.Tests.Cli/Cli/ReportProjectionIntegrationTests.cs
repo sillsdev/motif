@@ -130,7 +130,7 @@ public sealed class ReportProjectionIntegrationTests
         const string draftName = "report-projection-demo";
         const string label = "report-projection-1";
 
-        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, label));
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, label), TestActors.Person);
         Assert.True(created.Succeeded);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             _fwDataPath, ProductVersion, draftName, canonicalId.Value, wsTag, newGloss), TestActors.Person);

@@ -69,7 +69,7 @@ public sealed class ComposeEditAffixSlotTests : IDisposable
     [Fact]
     public async Task CliReportsEverySharedUserAndReplacesPriorSlotEditsInTheDraft()
     {
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "slot-edit", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "slot-edit", null), TestActors.Person).Succeeded);
 
         var first = await RunComposeAsync(optional: true);
         Assert.True(first.ExitCode == 0, first.Error + Environment.NewLine + first.Output);

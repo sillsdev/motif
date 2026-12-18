@@ -25,7 +25,7 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
         const string gloss = "authored during assessment";
         var words = Enumerable.Range(0, 7206).Select(index => $"synthetic-{index:D4}").ToArray();
         var version = MotifProductVersion.CurrentText;
-        var created = ProposalCommands.New(new NewDraftRequest(projectPath, version, draftName, "Concurrency"));
+        var created = ProposalCommands.New(new NewDraftRequest(projectPath, version, draftName, "Concurrency"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
 
         await using var assessment = new PausedAssessment(projectPath, words);

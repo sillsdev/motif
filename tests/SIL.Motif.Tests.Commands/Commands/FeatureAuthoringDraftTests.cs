@@ -30,7 +30,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
     {
         var setup = Prepare();
         const string draft = "feature-selection";
-        Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "Synthetic grammatical selection")).Succeeded);
+        Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "Synthetic grammatical selection"), TestActors.Person).Succeeded);
         var msa = stagedMsa ? StageMsa(setup, draft, inflectional) : inflectional ? setup.InflMsa : setup.StemMsa;
         var bytes = File.ReadAllBytes(setup.Path);
         var structure = ProposalCommands.ComposeAuthorFeatureStructure(new(setup.Path, Version, draft,
@@ -68,7 +68,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
     {
         var setup = Prepare();
         const string draft = "cited-features";
-        Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "Synthetic cited feature requirements")).Succeeded);
+        Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "Synthetic cited feature requirements"), TestActors.Person).Succeeded);
         var stem = stagedMsas ? StageMsa(setup, draft, false) : setup.StemMsa;
         var infl = stagedMsas ? StageMsa(setup, draft, true) : setup.InflMsa;
         var bytes = File.ReadAllBytes(setup.Path);
@@ -127,7 +127,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
     {
         var setup = Prepare();
         const string draft = "allomorph-features";
-        Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "Select prefix forms by stem features")).Succeeded);
+        Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "Select prefix forms by stem features"), TestActors.Person).Succeeded);
         var form = setup.Allomorph;
         if (staged)
         {

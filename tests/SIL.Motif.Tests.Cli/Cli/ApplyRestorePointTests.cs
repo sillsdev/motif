@@ -255,7 +255,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         ApplyOne("restore-point-once");
         Assert.True(ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath)).Succeeded);
         Assert.Empty(ApplyRestorePoint.ListPoints(_fwDataPath));
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "restore-point-later", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "restore-point-later", null), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "restore-point-later",
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "later gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(_fwDataPath, "restore-point-later", "Later gloss", "Written after the restore.");

@@ -78,7 +78,7 @@ public static class LexiconDocumentImport
                 ("identical", plan.Identical.ToString(CultureInfo.InvariantCulture)),
                 ("unmapped", plan.Unmapped.Count.ToString(CultureInfo.InvariantCulture)));
 
-        var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, "Lexicon document import"));
+        var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, "Lexicon document import"), actor);
         if (!created.Succeeded) return CommandOutcome<LexiconDocumentImportResponse>.Refused(created.Refusal!);
         BeforeStage.Value?.Invoke();
         var changed = false;

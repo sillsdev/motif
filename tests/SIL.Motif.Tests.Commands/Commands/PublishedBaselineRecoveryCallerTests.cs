@@ -62,7 +62,7 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
     {
         var project = CaptureSeededProject();
         var created = ProposalCommands.New(new NewDraftRequest(project.Path, MotifProductVersion.CurrentText,
-            "recovery-proposal", "Recovery caller fixture"));
+            "recovery-proposal", "Recovery caller fixture"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var proposalId = created.Value!.ProposalId;
         var before = PendingChanges.Load(new PendingChangesRequest(

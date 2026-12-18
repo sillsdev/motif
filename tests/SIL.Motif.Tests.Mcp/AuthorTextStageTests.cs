@@ -29,7 +29,8 @@ public sealed class AuthorTextStageTests(PristineProjectFixture pristine)
         }
         var before = SHA256.HashData(File.ReadAllBytes(path));
         foreach (var draft in new[] { "text-cli", "text-mcp", "text-batch" })
-            Assert.True(ProposalCommands.New(new(path, "0.1.0", draft, "Text annotation staging")).Succeeded);
+            Assert.True(ProposalCommands.New(new(path, "0.1.0", draft, "Text annotation staging"),
+                draft == "text-cli" ? TestActors.Person : TestActors.Mcp).Succeeded);
         var intent = JsonSerializer.SerializeToNode(new
         {
             title = "T", ws, analysisWs, paragraphs = new[] { new { segments = new[]

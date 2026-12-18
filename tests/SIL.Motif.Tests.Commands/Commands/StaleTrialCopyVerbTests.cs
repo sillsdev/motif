@@ -103,7 +103,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);
         const string draft = "after-word";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Adds a word")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Adds a word"), TestActors.Person).Succeeded);
         var input = JsonSerializer.Serialize(new
         {
             title = "After", ws,
@@ -381,7 +381,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         const string draft = "prerequisite";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "A prerequisite")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "A prerequisite"), TestActors.Person).Succeeded);
         var input = JsonSerializer.Serialize(new
         {
             title = "Prerequisite", ws,

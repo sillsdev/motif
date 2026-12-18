@@ -32,7 +32,7 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
         var (vernacular, analysis) = Writing(cache);
         new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "both-new";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Forbid a split")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Forbid a split"), TestActors.Person).Succeeded);
         var one = Author(path, draft, "pamil", vernacular, analysis);
         var two = Author(path, draft, "ya", vernacular, analysis);
         var morphemes = ProposalCommands.ComposeIntent(new(path, Version, draft, Verb,
@@ -73,7 +73,7 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
         var path = cache.ProjectId.Path;
         var (vernacular, analysis) = Writing(cache);
         new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(ProposalCommands.New(new(path, Version, "dup", "Duplicate")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "dup", "Duplicate"), TestActors.Person).Succeeded);
         var one = Author(path, "dup", "a", vernacular, analysis);
         var two = Author(path, "dup", "b", vernacular, analysis);
         var intent = Json(new { kind = "allomorph", first = one.Form, rest = new[] { two.Form } });
@@ -93,7 +93,7 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
         var path = cache.ProjectId.Path;
         var (vernacular, analysis) = Writing(cache);
         new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(ProposalCommands.New(new(path, Version, "any-of", "Forbid a set")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "any-of", "Forbid a set"), TestActors.Person).Succeeded);
         var first = Author(path, "any-of", "pa", vernacular, analysis);
         var one = Author(path, "any-of", "bago", vernacular, analysis);
         var two = Author(path, "any-of", "gabo", vernacular, analysis);

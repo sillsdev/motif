@@ -892,7 +892,7 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
             vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
             analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         }
-        Assert.True(ProposalCommands.New(new(path, "0.1.0", "marks", "Synthetic")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "0.1.0", "marks", "Synthetic"), TestActors.Person).Succeeded);
         var composed = ProposalCommands.ComposeBatch(new(path, "0.1.0", "marks", JsonSerializer.Serialize(new
         {
             intents = new object[]

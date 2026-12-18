@@ -29,7 +29,7 @@ public sealed class AlternateFormAuthoringTests(PristineProjectFixture pristine)
 
         var draft = SIL.Motif.Commands.ProposalCommands.New(
             new SIL.Motif.Commands.Requests.NewDraftRequest(path, SIL.Motif.Host.MotifProductVersion.CurrentText,
-                "alternate-form", null));
+                "alternate-form", null), TestActors.Person);
         Assert.True(draft.Succeeded, draft.Refusal?.Message);
 
         var intent = JsonSerializer.Serialize(new

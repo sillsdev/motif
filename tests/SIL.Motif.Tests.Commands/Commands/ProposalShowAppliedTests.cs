@@ -23,7 +23,7 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         using var scratch = pristine.NewScratch();
         var path = scratch.ProjectId.Path;
         var sense = pristine.Seed.FirstSenseId;
-        var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name));
+        var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, name,
             CanonicalId.FromGuid(sense).Value, "en", "after gloss"), TestActors.Person).Succeeded);

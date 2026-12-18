@@ -16,7 +16,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
 
     private string GlossDraft(string name, Guid sense)
     {
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, Version, name, name)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, Version, name, name), TestActors.Person).Succeeded);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, Version, name,
             CanonicalId.FromGuid(sense).Value, "en", "changed gloss"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
@@ -78,7 +78,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
     [Fact]
     public void AMergeOperationNamesBothEntriesWithHeadwordAndMorphTypeAndAGlossOperationNamesNone()
     {
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, Version, "merge", "merge")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, Version, "merge", "merge"), TestActors.Person).Succeeded);
         var composed = ProposalCommands.ComposeIntent(new(_project.FwDataPath, Version, "merge", "compose-merge-lexical-entries",
             System.Text.Json.JsonSerializer.Serialize(new
             {
@@ -101,7 +101,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
 
     private string MergeDraft(string name)
     {
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, Version, name, name)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, Version, name, name), TestActors.Person).Succeeded);
         var composed = ProposalCommands.ComposeIntent(new(_project.FwDataPath, Version, name, "compose-merge-lexical-entries",
             System.Text.Json.JsonSerializer.Serialize(new
             {

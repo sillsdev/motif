@@ -19,7 +19,7 @@ public sealed class TrialDeclaredWordsTests : IDisposable
     [Fact]
     public void DeclaredWordsOutsideAWordsSampleAreMeasuredOnceAndNeverTrimmed()
     {
-        var proposal = SIL.Motif.Commands.ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "declared", null));
+        var proposal = SIL.Motif.Commands.ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "declared", null), TestActors.Person);
         Assert.True(proposal.Succeeded, proposal.Refusal?.Message);
         var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", proposal.Value!.ProposalId,
             Words: [SeededProject.FirstForm])
@@ -43,7 +43,7 @@ public sealed class TrialDeclaredWordsTests : IDisposable
     [Fact]
     public void AGainTargetOutsideAWordsSampleIsMeasuredOnceAndNeverTrimmed()
     {
-        var proposal = SIL.Motif.Commands.ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "gain-target", null));
+        var proposal = SIL.Motif.Commands.ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "gain-target", null), TestActors.Person);
         Assert.True(proposal.Succeeded, proposal.Refusal?.Message);
         var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", proposal.Value!.ProposalId,
             Words: [SeededProject.FirstForm])

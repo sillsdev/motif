@@ -24,7 +24,7 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
     public async Task StoreAccessOutlastsAWriteLockHeldPastTheBusyTimeout()
     {
         var path = pristine.CopyProjectFile();
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "busy", "busy")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "busy", "busy"), TestActors.Person).Succeeded);
         var project = new ProjectLocator(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path));
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(project);
 
@@ -76,7 +76,7 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
     public async Task DryRunResultReadOutlastsAWriteLockHeldPastTheBusyTimeout()
     {
         var path = pristine.CopyProjectFile();
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "busy", "busy")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "busy", "busy"), TestActors.Person).Succeeded);
         var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, "busy",
             """{"intents":[{"verb":"compose-author-phoneme","intent":{"name":"zz","representations":["zz"]}}]}"""), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);

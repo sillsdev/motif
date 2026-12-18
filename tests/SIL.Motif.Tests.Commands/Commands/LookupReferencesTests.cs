@@ -108,7 +108,7 @@ public sealed class LookupReferencesTests(PristineProjectFixture pristine)
             path = cache.ProjectId.Path;
             vern = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
         }
-        Assert.True(ProposalCommands.New(new(path, "1.0", "samebatch", "Same batch")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "samebatch", "Same batch"), TestActors.Person).Succeeded);
         var stem = Id(MoMorphTypeTags.kguidMorphStem);
         var batch = ProposalCommands.ComposeBatch(new(path, "1.0", "samebatch", JsonSerializer.Serialize(new
         {
@@ -138,7 +138,7 @@ public sealed class LookupReferencesTests(PristineProjectFixture pristine)
     {
         string path;
         using (var cache = pristine.NewScratch()) path = cache.ProjectId.Path;
-        Assert.True(ProposalCommands.New(new(path, "1.0", "homograph", "Homograph")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "homograph", "Homograph"), TestActors.Person).Succeeded);
         var entry = JsonSerializer.Serialize(new
         {
             form = SeededProject.FirstForm, formWs = "en-x-vern", morphType = Id(MoMorphTypeTags.kguidMorphStem),

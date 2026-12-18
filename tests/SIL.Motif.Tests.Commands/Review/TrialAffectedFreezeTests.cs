@@ -180,7 +180,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         try
         {
             Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(projectPath), root).Succeeded);
-            Assert.True(SIL.Motif.Commands.ProposalCommands.New(new SIL.Motif.Commands.Requests.NewDraftRequest(projectPath, version, "slow", "slow")).Succeeded);
+            Assert.True(SIL.Motif.Commands.ProposalCommands.New(new SIL.Motif.Commands.Requests.NewDraftRequest(projectPath, version, "slow", "slow"), TestActors.Person).Succeeded);
             Assert.True(SIL.Motif.Commands.ProposalCommands.AddDeleteLexemeForm(new SIL.Motif.Commands.Requests.AddDeleteLexemeFormRequest(
                 projectPath, version, "slow", SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), TestActors.Person).Succeeded);
             DraftRationale.Author(projectPath, "slow", "slow", "Why slow is right.");

@@ -40,7 +40,7 @@ public sealed class TrialExcludedTextsTests : IDisposable
     private string QueueTrial(out List<string> beforeWords, out string proposalId,
         Func<EnqueueTrialRequest, EnqueueTrialRequest>? shape = null)
     {
-        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "excluded-texts", null));
+        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "excluded-texts", null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         proposalId = created.Value!.ProposalId;
         var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", proposalId);
@@ -131,7 +131,7 @@ public sealed class TrialExcludedTextsTests : IDisposable
         var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_project.FwDataPath, "Default", [], [],
             SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null) { ExcludedTextIds = [_extraText] });
         Assert.True(saved.Succeeded, saved.Refusal?.Message);
-        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "excluded-no-evidence", null));
+        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "excluded-no-evidence", null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", created.Value!.ProposalId);
         Assert.True(TrialBaselines.EnsureCurrentBaseline(request, _project.ManagedRoot).Succeeded);

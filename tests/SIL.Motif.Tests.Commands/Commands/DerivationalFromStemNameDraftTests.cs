@@ -71,7 +71,7 @@ public sealed class DerivationalFromStemNameDraftTests(PristineProjectFixture pr
     {
         actor ??= TestActors.Person;
         var draft = "from-stem-name-" + Interlocked.Increment(ref _drafts);
-        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "From stem name")).Succeeded);
+        Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "From stem name"), actor).Succeeded);
         var json = JsonSerializer.Serialize(intent);
         using var guide = GuideCitation.Enter(["GDR-1"]);
         switch (route)

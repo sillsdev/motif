@@ -172,7 +172,7 @@ public sealed class EvidenceCommandsTests : IDisposable
     [Fact]
     public void ADraftWithAnEvidenceRecordWithoutEvidenceStillFinalizesAndLeavesTheDryRunToRefuseIt()
     {
-        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, Version, "evidence-draft", "Record evidence"));
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, Version, "evidence-draft", "Record evidence"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var evidence = JsonDocument.Parse(
             """{"type":"decisionEvidence","tier":"undecided","sources":[]}""").RootElement.Clone();

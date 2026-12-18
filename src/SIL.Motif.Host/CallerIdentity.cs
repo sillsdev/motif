@@ -43,9 +43,6 @@ public static class CallerIdentity
         }
     }
 
-    /// <summary>The identity to record as the creator of a new Draft or Proposal.</summary>
-    public static string Creator => Entered.Value?.Identity ?? CliIdentity;
-
     /// <summary>Whether <paramref name="identity"/> names an MCP caller.</summary>
     public static bool IsMcp(string? identity) => identity?.StartsWith(McpPrefix, StringComparison.Ordinal) == true;
 

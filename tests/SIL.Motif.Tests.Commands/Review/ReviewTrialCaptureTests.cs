@@ -48,7 +48,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         try
         {
             Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-declared", null));
+            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-declared", null), TestActors.Person);
             Assert.True(draft.Succeeded, draft.Refusal?.Message);
             var request = new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId)
                 { ExpectedLosses = ["declaredgamma"], ExpectedGoldDoubled = ["declareddelta\treason"] };
@@ -77,7 +77,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         {
             var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
             Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null));
+            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null), TestActors.Person);
             Assert.True(draft.Succeeded, draft.Refusal?.Message);
             var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
             using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
@@ -131,7 +131,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         {
             var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
             Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-            var draft = ProposalCommands.New(new(path, "1.0", "capture-revision", null));
+            var draft = ProposalCommands.New(new(path, "1.0", "capture-revision", null), TestActors.Person);
             Assert.True(draft.Succeeded, draft.Refusal?.Message);
             var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
             File.WriteAllText(ProjectConfigurationReader.PathFor(project),
@@ -202,7 +202,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                 "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nselection = \"Gold words\"\n");
             var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
             Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null));
+            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null), TestActors.Person);
             Assert.True(draft.Succeeded, draft.Refusal?.Message);
             var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
             using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
@@ -241,7 +241,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                 "[gain-gate]\nmode = \"hold\"\nmin-attested-per-object = 3\n");
             var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
             Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null));
+            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null), TestActors.Person);
             Assert.True(draft.Succeeded, draft.Refusal?.Message);
             var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
             using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
@@ -281,7 +281,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         {
             var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
             Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null));
+            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null), TestActors.Person);
             Assert.True(draft.Succeeded, draft.Refusal?.Message);
             var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
             using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
@@ -361,7 +361,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         {
             var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
             Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "retention", null));
+            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "retention", null), TestActors.Person);
             Assert.True(draft.Succeeded, draft.Refusal?.Message);
             var request = new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId, Words: ["word"]);
             var first = SIL.Motif.Commands.JobCommands.EnqueueTrial(request);
@@ -415,7 +415,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         {
             var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
             Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "decision", null));
+            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "decision", null), TestActors.Person);
             Assert.True(draft.Succeeded, draft.Refusal?.Message);
             var queued = SIL.Motif.Commands.JobCommands.EnqueueTrial(new(path, "1.0", draft.Value!.ProposalId, Words: ["word"]));
             Assert.True(queued.Succeeded, queued.Refusal?.Message);

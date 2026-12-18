@@ -24,7 +24,7 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
     public void TheComposerStagesOneDisabledWriteInTheDraftAndRefusesAStaleOrUnknownRuleWithoutChangingIt()
     {
         var (path, ruleId) = ProjectWithOneEnabledCompoundRule();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Turn off a compound rule")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Turn off a compound rule"), TestActors.Person).Succeeded);
 
         var stale = Compose(path, new { target = ruleId, expectedDisabled = true, disabled = false });
         Assert.False(stale.Succeeded);
@@ -50,7 +50,7 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
     public void TheNoDefaultCompoundingComposerStagesOneWriteInTheDraftAndRefusesAStaleValue()
     {
         var (path, _) = ProjectWithOneEnabledCompoundRule();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Turn off default compounding")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Turn off default compounding"), TestActors.Person).Succeeded);
 
         var stale = ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-set-no-default-compounding",
             JsonSerializer.Serialize(new { expectedNoDefaultCompounding = true, noDefaultCompounding = false })), TestActors.Person);
@@ -69,7 +69,7 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
     public void TheNotOnCliticsComposerStagesOneWriteInTheDraftAndRefusesAStaleValue()
     {
         var (path, _) = ProjectWithOneEnabledCompoundRule();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Run rules on clitics")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Run rules on clitics"), TestActors.Person).Succeeded);
 
         var stale = ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-set-not-on-clitics",
             JsonSerializer.Serialize(new { expectedNotOnClitics = false, notOnClitics = true })), TestActors.Person);
@@ -103,7 +103,7 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
             stem = CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId)
                 .MorphoSyntaxAnalysesOC.First().Guid).Value;
         }
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Repeat an affix")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Repeat an affix"), TestActors.Person).Succeeded);
         CommandOutcome<ComposedOperationsResponse> Intent(object body) => ProposalCommands.ComposeIntent(new(path, Version,
             DraftName, "compose-set-affix-max-apps", JsonSerializer.Serialize(body)), TestActors.Person);
 
@@ -130,7 +130,7 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
     public void TheActiveParserComposerStagesOneWriteInTheDraftAndRefusesAStaleValue()
     {
         var (path, _) = ProjectWithOneEnabledCompoundRule();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Switch the active parser")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Switch the active parser"), TestActors.Person).Succeeded);
 
         var stale = ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-set-active-parser",
             JsonSerializer.Serialize(new { expectedActiveParser = "HC", activeParser = "XAmple" })), TestActors.Person);

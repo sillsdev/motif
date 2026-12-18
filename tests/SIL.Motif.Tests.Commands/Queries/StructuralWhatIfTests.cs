@@ -580,7 +580,7 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
             formId = alternate.Guid;
         });
         new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(ProposalCommands.New(new(path, "0.1.0", "retire-alt", "Retire alt")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "0.1.0", "retire-alt", "Retire alt"), TestActors.Person).Succeeded);
         var removed = ProposalCommands.ComposeIntent(new(path, "0.1.0", "retire-alt", "compose-remove-alternate-form",
             JsonSerializer.Serialize(new { entry = CanonicalId.FromGuid(entryId).Value, form = CanonicalId.FromGuid(formId).Value })), TestActors.Person);
         Assert.True(removed.Succeeded, removed.Refusal?.Message);

@@ -34,7 +34,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         var structures = new List<string>();
         foreach (var draft in new[] { "by-intent", "by-compose" })
         {
-            Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "one step")).Succeeded);
+            Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "one step"), TestActors.Person).Succeeded);
             var structure = ProposalCommands.ComposeAuthorFeatureStructure(new(setup.Path, Version, draft,
                 JsonSerializer.Serialize(new { msa = setup.StemMsa })), TestActors.Person);
             Assert.True(structure.Succeeded, structure.Refusal?.Message);
@@ -127,7 +127,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         foreach (var second in new[] { setup.Slot, CanonicalId.FromGuid(setup.SlotGuid, "other-").Value })
         {
             var draft = "twice-" + second.Length;
-            Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "twice")).Succeeded);
+            Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "twice"), TestActors.Person).Succeeded);
             var (revision, json) = StoredDraft(setup.Path, draft);
 
             var refused = ProposalCommands.Compose(new(setup.Path, Version, draft,
@@ -144,7 +144,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
     public void ALaterRequestReplacesTheEarlierEditOfTheSameObjectWhateverPrefixSpellsItsId()
     {
         var setup = PrepareSlot();
-        Assert.True(ProposalCommands.New(new(setup.Path, Version, "replace", "replace")).Succeeded);
+        Assert.True(ProposalCommands.New(new(setup.Path, Version, "replace", "replace"), TestActors.Person).Succeeded);
         var first = ProposalCommands.Compose(new(setup.Path, Version, "replace",
             [Step("compose-edit-affix-slot", SlotEdit(setup.Slot))], null), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
@@ -166,7 +166,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
     public void RemovingAnOperationAndReAddingItsSlotInOneCallIsNotASlotConflict()
     {
         var setup = PrepareSlot();
-        Assert.True(ProposalCommands.New(new(setup.Path, Version, "readd", "readd")).Succeeded);
+        Assert.True(ProposalCommands.New(new(setup.Path, Version, "readd", "readd"), TestActors.Person).Succeeded);
         var first = ProposalCommands.Compose(new(setup.Path, Version, "readd",
             [Step("compose-edit-affix-slot", SlotEdit(setup.Slot))], null), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
@@ -300,7 +300,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Compose")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Compose"), TestActors.Person).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, draft,
             JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);

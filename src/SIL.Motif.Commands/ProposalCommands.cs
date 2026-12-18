@@ -135,8 +135,9 @@ public static partial class ProposalCommands
             $"{refusal.Message} The Motif store was already upgraded.", facts);
     }
 
-    public static CommandOutcome<DraftCreatedResponse> New(NewDraftRequest request)
+    public static CommandOutcome<DraftCreatedResponse> New(NewDraftRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             try
@@ -163,7 +164,7 @@ public static partial class ProposalCommands
 
                 // The pending changes' name is reserved for their role, which is what then identifies them.
                 repository.CreateDraft(request.DraftName, proposalId, SerializeDraft(draft),
-                    CallerIdentity.Creator, // #1761 slice 3b: thread explicit Actor into ProposalCommands.New.
+                    actor.Identity,
                     request.DraftName == PendingChanges.DraftName ? ProposalRoles.PendingChanges : null);
 
                 if (request.RequestId is { } requestId)

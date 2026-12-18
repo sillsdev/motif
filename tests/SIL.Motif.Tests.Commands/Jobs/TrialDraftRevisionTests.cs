@@ -332,7 +332,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
 
     private string NewDraftWithOneGloss(string draftName)
     {
-        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null));
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             _fwDataPath, ProductVersion, draftName, CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person);

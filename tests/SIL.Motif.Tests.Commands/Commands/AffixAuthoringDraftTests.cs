@@ -29,7 +29,7 @@ public sealed class AffixAuthoringDraftTests(PristineProjectFixture pristine)
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         cache.Dispose();
         var bytes = File.ReadAllBytes(path);
-        Assert.True(ProposalCommands.New(new(path, Version, "affix", "A restricted prefix")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "affix", "A restricted prefix"), TestActors.Person).Succeeded);
         var entry = ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, "affix", JsonSerializer.Serialize(new
         {
             form = "m", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
@@ -60,7 +60,7 @@ public sealed class AffixAuthoringDraftTests(PristineProjectFixture pristine)
         var entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
         var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "alternates", "A conditioned stem")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "alternates", "A conditioned stem"), TestActors.Person).Succeeded);
         var intent = new { entry, form = "variant", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value };
         var good = ProposalCommands.ComposeBatch(new(path, Version, "alternates", JsonSerializer.Serialize(new
         {

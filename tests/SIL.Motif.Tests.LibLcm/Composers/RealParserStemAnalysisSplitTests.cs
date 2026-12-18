@@ -67,7 +67,7 @@ public sealed class RealParserStemAnalysisSplitTests(PristineProjectFixture pris
         Assert.Empty(await Readings(tracer, path, "hagarun", setup.Names));
 
         const string draft = "split-hagad";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Split hagad by exception feature")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Split hagad by exception feature"), TestActors.Person).Succeeded);
         var retag = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-edit-exception-features",
             JsonSerializer.Serialize(new { msa = setup.StemMsa.Value, exceptionFeatures = new[] { setup.Syncope.Value } })), TestActors.Person);
         Assert.True(retag.Succeeded, retag.Refusal?.Message);

@@ -140,7 +140,7 @@ public sealed class TrialLimitsTests
     {
         SaveDefault(new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null));
         WriteProjectConfig("[parser]\nwork-limit = \"lots\"\n");
-        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "bad-config", null));
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "bad-config", null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "bad-config",
             CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
@@ -166,7 +166,7 @@ public sealed class TrialLimitsTests
 
     private TrialLimits QueuedLimits(string draftName, TrialLimits? supplied = null)
     {
-        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null));
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName,
             CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);

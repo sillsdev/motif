@@ -47,7 +47,7 @@ public sealed class TrialQueuedWordsTests
 
     private TrialJobInput Queue(string draftName, IReadOnlyList<string> words)
     {
-        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, "1.0", draftName, null));
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, "1.0", draftName, null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, "1.0", draftName,
             SIL.Motif.Contract.Ids.CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);

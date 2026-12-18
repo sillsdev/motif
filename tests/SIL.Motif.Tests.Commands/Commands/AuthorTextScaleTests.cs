@@ -51,7 +51,7 @@ public sealed class AuthorTextScaleTests(PristineProjectFixture pristine, ITestO
             }).ToArray(),
         });
         const string draftName = "corpus-scale";
-        Assert.True(ProposalCommands.New(new(path, "0.1.0", draftName, "Synthetic corpus measurement")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "0.1.0", draftName, "Synthetic corpus measurement"), TestActors.Person).Succeeded);
         var staged = Measure("Draft", () => ProposalCommands.ComposeAuthorText(new(path, "0.1.0", draftName, input), TestActors.Person));
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         string proposalJson;

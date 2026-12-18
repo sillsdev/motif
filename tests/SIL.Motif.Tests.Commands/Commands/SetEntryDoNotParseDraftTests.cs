@@ -18,7 +18,7 @@ public sealed class SetEntryDoNotParseDraftTests(PristineProjectFixture pristine
         string path;
         using (var cache = pristine.NewScratch()) path = cache.ProjectId.Path;
         var target = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
-        Assert.True(ProposalCommands.New(new(path, "1.0", "entry-flag", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "entry-flag", null), TestActors.Person).Succeeded);
         var stale = Compose(true, false);
         Assert.False(stale.Succeeded);
         Assert.Contains("expected", stale.Refusal!.Message, StringComparison.OrdinalIgnoreCase);

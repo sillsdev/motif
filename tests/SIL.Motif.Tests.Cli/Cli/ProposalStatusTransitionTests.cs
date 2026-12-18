@@ -30,7 +30,7 @@ public sealed class ProposalStatusTransitionTests
 
     private string CommitFreshProposal(string draftName = "d")
     {
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person).Succeeded);
         var target = CanonicalId.Mint().Value;
         Assert.True(ProposalCommands.AddSetGloss(
             new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName, target, "en", "a gloss"), TestActors.Person).Succeeded);

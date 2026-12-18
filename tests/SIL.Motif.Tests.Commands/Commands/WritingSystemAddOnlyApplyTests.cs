@@ -36,7 +36,7 @@ public sealed class WritingSystemAddOnlyApplyTests(PristineProjectFixture pristi
 
     private static string FinalizedAndDryRun(string path, params ComposeStepRequest[] steps)
     {
-        Assert.True(ProposalCommands.New(new(path, Version, "ws", "Writing system")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "ws", "Writing system"), TestActors.Person).Succeeded);
         var composed = ProposalCommands.Compose(new(path, Version, "ws", steps, null), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         DraftRationale.Author(path, "ws", "Writing system", "Adds the phonemic writing system.");

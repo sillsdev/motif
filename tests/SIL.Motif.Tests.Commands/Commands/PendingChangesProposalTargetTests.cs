@@ -57,7 +57,7 @@ public sealed class PendingChangesProposalTargetTests
     }
 
     private string NewProposal(string name) =>
-        ProposalCommands.New(new NewDraftRequest(_path, "1.0", name, "A Proposal")).Value!.ProposalId;
+        ProposalCommands.New(new NewDraftRequest(_path, "1.0", name, "A Proposal"), TestActors.Person).Value!.ProposalId;
 
     private static ChangeIntent Spelling(Guid wordform, string word) => new(CanonicalId.Mint().Value,
         "incorrect-spelling", CanonicalId.FromGuid(wordform).Value, word);
@@ -199,7 +199,7 @@ public sealed class PendingChangesProposalTargetTests
         Assert.True(DraftRationale.Write(_path, "1.0", "proposal-c", "Why").Succeeded);
         Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_path, "1.0", "proposal-c")).Succeeded);
         var finalized = PendingChanges.Load(new PendingChangesRequest(_path, "1.0", proposalId));
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_path, "1.0", "review/" + proposalId, "Taken")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_path, "1.0", "review/" + proposalId, "Taken"), TestActors.Person).Succeeded);
 
         var put = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", finalized.Value!.Revision,
             Spelling(second, "beta-word"), proposalId), TestActors.Person);

@@ -49,7 +49,7 @@ public sealed class ComposeEditAdhocProhibitionTests : IDisposable
     public async Task CliStagesOneDisabledWriteWithoutChangingTheSavedProjectAndRefusesADuplicate()
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "disable-duplicate",
-            "Disable one duplicate ad hoc prohibition")).Succeeded);
+            "Disable one duplicate ad hoc prohibition"), TestActors.Person).Succeeded);
 
         var composed = await RunComposeAsync(expectedDisabled: false, disabled: true);
 

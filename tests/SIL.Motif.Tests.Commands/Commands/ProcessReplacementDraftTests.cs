@@ -115,7 +115,7 @@ internal sealed class ProcessReplacementProof(PristineProjectFixture pristine, I
         var names = stems.ToDictionary(pair => Id(pair.Value.LexemeFormOA), pair => pair.Key);
         names[processId] = "NASAL";
         if (parse) await CheckReadings(invoker, path, names);
-        Assert.True(ProposalCommands.New(new(path, Version, Draft, "Replace the process without losing restrictions")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, Draft, "Replace the process without losing restrictions"), TestActors.Person).Succeeded);
         var states = rules.Select(AdhocReferenceState.Read).ToArray();
         var composed = ProposalCommands.Compose(new(path, Version, Draft,
         [

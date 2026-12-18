@@ -22,7 +22,7 @@ public sealed class ShowFinalizeRaceTests(PristineProjectFixture pristine)
         var path = scratch.ProjectId.Path;
         var version = MotifProductVersion.CurrentText;
         const string name = "proposal/short";
-        var created = ProposalCommands.New(new NewDraftRequest(path, version, name, "Race probe"));
+        var created = ProposalCommands.New(new NewDraftRequest(path, version, name, "Race probe"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, version, name,
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag,

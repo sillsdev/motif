@@ -56,7 +56,7 @@ public sealed class ChangeFitPreflightEvidenceSetTests : IDisposable
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path),
             Path.Combine(Path.GetDirectoryName(_path)!, "fit-managed"));
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        var proposalId = ProposalCommands.New(new NewDraftRequest(_path, "1.0", "fit-proposal", "A Proposal"))
+        var proposalId = ProposalCommands.New(new NewDraftRequest(_path, "1.0", "fit-proposal", "A Proposal"), TestActors.Person)
             .Value!.ProposalId;
         var loaded = PendingChanges.Load(new PendingChangesRequest(_path, "1.0", proposalId));
         var put = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", loaded.Value!.Revision,

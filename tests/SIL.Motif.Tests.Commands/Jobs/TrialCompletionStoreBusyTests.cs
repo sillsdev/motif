@@ -34,7 +34,7 @@ public sealed class TrialCompletionStoreBusyTests(PristineProjectFixture pristin
             new BaselineCaptureRequest(projectFiles.FwDataPath), projectFiles.ManagedRoot).Succeeded);
         const string draftName = "busy-completion";
         var created = ProposalCommands.New(new(projectFiles.FwDataPath, MotifProductVersion.CurrentText,
-            draftName, "A Trial whose report is read while the runner holds the store."));
+            draftName, "A Trial whose report is read while the runner holds the store."), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(projectFiles.FwDataPath,
             MotifProductVersion.CurrentText, draftName,

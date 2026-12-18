@@ -85,7 +85,7 @@ public abstract class ApplyPromotionGatingFixtureBase
 
     protected string FinalizeAndTrial(string draftName, Action<string> compose)
     {
-        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person).Succeeded);
         compose(draftName);
         DraftRationale.Author(_fwDataPath, draftName, "Clarify the first sense gloss", "Exercise apply's promotion and sweep.");
 

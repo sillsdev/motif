@@ -53,7 +53,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
             inflectionClass is null ? null : CanonicalId.FromGuid(inflectionClass.Guid).Value);
         new FwDataProjectLoader().Save(cache);
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(project.Path, Version, draft, "advisories")).Succeeded);
+        Assert.True(ProposalCommands.New(new(project.Path, Version, draft, "advisories"), TestActors.Person).Succeeded);
         return project;
     }
 
@@ -183,7 +183,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         var id = CanonicalId.FromGuid(category.Guid).Value;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "compounds")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "compounds"), TestActors.Person).Succeeded);
         return (path, id);
     }
 

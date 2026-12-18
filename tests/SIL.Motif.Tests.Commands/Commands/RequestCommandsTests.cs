@@ -37,7 +37,7 @@ public sealed class RequestCommandsTests(PristineProjectFixture pristine)
         Assert.Equal("The linguist wrote: \u201cit\\\u201ds\u201d", RequestCommands.QuoteNote("it\u201ds"));
 
         var requestId = long1.Value.Request.RequestId;
-        var first = ProposalCommands.New(new NewDraftRequest(path, "1.0", "first", "First", requestId));
+        var first = ProposalCommands.New(new NewDraftRequest(path, "1.0", "first", "First", requestId), TestActors.Person);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "first",
             SIL.Motif.Contract.Ids.CanonicalId.Mint().Value, "en", "First"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, "first", "First", "Why this is right.");
@@ -49,7 +49,7 @@ public sealed class RequestCommandsTests(PristineProjectFixture pristine)
             var id = SIL.Motif.Contract.Ids.CanonicalId.Parse(first.Value!.ProposalId);
             proposals.Transition(id, ["proposed"], "withdrawn");
         }
-        var second = ProposalCommands.New(new NewDraftRequest(path, "1.0", "second", "Second", requestId));
+        var second = ProposalCommands.New(new NewDraftRequest(path, "1.0", "second", "Second", requestId), TestActors.Person);
         Assert.True(second.Succeeded, second.Refusal?.Message);
 
         using (var database = ProjectMotifDatabase.Open(path))
@@ -67,11 +67,11 @@ public sealed class RequestCommandsTests(PristineProjectFixture pristine)
         var created = RequestCommands.Create(new CreateRequestRequest(path, "1.0", "warning", "w1", "A warning", "Look."));
         var requestId = created.Value!.Request.RequestId;
 
-        var started = ProposalCommands.New(new NewDraftRequest(path, "1.0", "first", "First", requestId));
+        var started = ProposalCommands.New(new NewDraftRequest(path, "1.0", "first", "First", requestId), TestActors.Person);
         Assert.True(started.Succeeded, started.Refusal?.Message);
-        var second = ProposalCommands.New(new NewDraftRequest(path, "1.0", "second", "Second", requestId));
+        var second = ProposalCommands.New(new NewDraftRequest(path, "1.0", "second", "Second", requestId), TestActors.Person);
         Assert.Equal(RefusalCodes.RequestProposalOpen, second.Refusal?.Code);
-        var unknown = ProposalCommands.New(new NewDraftRequest(path, "1.0", "third", "Third", "request/missing"));
+        var unknown = ProposalCommands.New(new NewDraftRequest(path, "1.0", "third", "Third", "request/missing"), TestActors.Person);
         Assert.Equal(RefusalCodes.RequestNotFound, unknown.Refusal?.Code);
 
         // A Draft is not a decided Proposal, so it has nothing to ask again.

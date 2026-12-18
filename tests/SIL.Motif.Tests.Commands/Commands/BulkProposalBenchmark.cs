@@ -49,7 +49,7 @@ public sealed class BulkProposalBenchmark(PristineProjectFixture pristine, ITest
             return line;
         }
 
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, version, "bulk", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, version, "bulk", null), TestActors.Person).Succeeded);
         const int batchSize = 500;
         for (var start = 0; start < entries; start += batchSize)
         {

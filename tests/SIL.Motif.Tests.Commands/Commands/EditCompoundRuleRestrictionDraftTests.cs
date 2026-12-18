@@ -21,7 +21,7 @@ public sealed class EditCompoundRuleRestrictionDraftTests(PristineProjectFixture
     public void TwoEditsOfOneRulesMembersInOneDraftNeverUnionAndConflictPlainly()
     {
         var (path, rule, first, second, third) = Project();
-        Assert.True(ProposalCommands.New(new(path, Version, "twice", "Edit twice")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "twice", "Edit twice"), TestActors.Person).Succeeded);
 
         var one = Compose(path, new { target = rule, leftExceptionFeatures = new[] { first } });
         Assert.True(one.Succeeded, one.Refusal?.Message);
@@ -39,7 +39,7 @@ public sealed class EditCompoundRuleRestrictionDraftTests(PristineProjectFixture
     public void RestrictingAMemberToAFeatureNoStemCarriesIsAdvisedAtCompose()
     {
         var (path, rule, first, _, _) = Project();
-        Assert.True(ProposalCommands.New(new(path, Version, "advice", "Edit")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "advice", "Edit"), TestActors.Person).Succeeded);
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "advice",
             "{\"intents\":[{\"verb\":\"compose-edit-compound-rule\",\"intent\":{\"target\":\"" + rule + "\",\"leftExceptionFeatures\":[\"" + first + "\"]}}]}"), TestActors.Person);
@@ -56,7 +56,7 @@ public sealed class EditCompoundRuleRestrictionDraftTests(PristineProjectFixture
     public void TurningABeforeCompoundingOptionOnIsAdvisedAsNotHonouredByPanGloss(string option, bool value)
     {
         var (path, rule, _, _, _) = Project();
-        Assert.True(ProposalCommands.New(new(path, Version, "before", "Edit")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "before", "Edit"), TestActors.Person).Succeeded);
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "before",
             "{\"intents\":[{\"verb\":\"compose-edit-compound-rule\",\"intent\":{\"target\":\"" + rule + "\",\"" + option + "\":" +

@@ -82,7 +82,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         }
         var root = Path.Combine(Path.GetDirectoryName(path)!, "pending-refusal");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var draft = ProposalCommands.New(new NewDraftRequest(path, "1.0", "other", "Other changes"));
+        var draft = ProposalCommands.New(new NewDraftRequest(path, "1.0", "other", "Other changes"), TestActors.Person);
         Assert.True(draft.Succeeded, draft.Refusal?.Message);
         var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
         var staged = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", pending.Value!.Revision,
@@ -107,14 +107,14 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var (path, _) = ReleasedProjectWithWord("empty-pending", out var senseId);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "empty-pending-apply");
         var target = CanonicalId.FromGuid(senseId).Value;
-        var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "other", "Other changes"));
+        var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "other", "Other changes"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "other", target, "en", "new gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, "other", "Edit a gloss", "Clarify the intended lexical meaning.");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", "other"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.True(DryRunJobRunner.Run(path, "1.0", finalized.Value!.ProposalId).Succeeded);
-        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending"), TestActors.Person).Succeeded);
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--proposal", finalized.Value.ProposalId,
             "--project", path, "--force", "--json");
         var outcome = await CliProcess.RunAsync(start);
@@ -129,7 +129,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         const string gloss = "Gloss saved before Source indexing";
         var (path, _) = ReleasedProjectWithWord("apply-reopen", out var senseId);
         var root = Path.Combine(Directory.GetParent(Path.GetDirectoryName(path)!)!.FullName, "apply-reopen-worker");
-        var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "edit", "Edit a gloss"));
+        var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "edit", "Edit a gloss"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edit = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "edit",
             CanonicalId.FromGuid(senseId).Value, "en", gloss), TestActors.Person);
@@ -281,7 +281,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             path, added.Value!.DraftId!, added.Value.Revision, ["review-word"]),
             new Progress<MeasureProgress>(), CancellationToken.None, runnerLauncher: runner);
         Assert.True(measured.Succeeded, measured.Refusal?.Message);
-        var later = ProposalCommands.New(new NewDraftRequest(path, "1.0", "later", "A later gloss"));
+        var later = ProposalCommands.New(new NewDraftRequest(path, "1.0", "later", "A later gloss"), TestActors.Person);
         Assert.True(later.Succeeded, later.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "later",
             CanonicalId.FromGuid(senseId).Value, "en", "a later gloss"), TestActors.Person).Succeeded);
@@ -359,7 +359,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         };
         FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", Phase(true), Phase(false));
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var later = ProposalCommands.New(new NewDraftRequest(path, "1.0", "later", "A later gloss"));
+        var later = ProposalCommands.New(new NewDraftRequest(path, "1.0", "later", "A later gloss"), TestActors.Person);
         Assert.True(later.Succeeded, later.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "later",
             CanonicalId.FromGuid(senseId).Value, "en", "a later gloss"), TestActors.Person).Succeeded);

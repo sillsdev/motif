@@ -240,7 +240,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         using var scratch = pristine.NewScratch();
         var path = scratch.ProjectId.Path;
         scratch.Dispose();
-        var created = ProposalCommands.New(new NewDraftRequest(path, ProductVersion, "assistant-draft", "A gloss"));
+        var created = ProposalCommands.New(new NewDraftRequest(path, ProductVersion, "assistant-draft", "A gloss"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion, "assistant-draft",
             CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
@@ -294,7 +294,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
         using var scratch = pristine.NewScratch();
         var path = scratch.ProjectId.Path;
         scratch.Dispose();
-        var created = ProposalCommands.New(new NewDraftRequest(path, ProductVersion, "emptied", "Emptied"));
+        var created = ProposalCommands.New(new NewDraftRequest(path, ProductVersion, "emptied", "Emptied"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
 
         var outcome = PendingChangesWorkflow.Apply(

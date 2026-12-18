@@ -49,7 +49,7 @@ public sealed class RuleCategoryMcpTests(PristineProjectFixture pristine)
         cache.Dispose();
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);
         KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), path, "rule-category");
-        Assert.True(ProposalCommands.New(new(path, "1.0", "category", "Category rule")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, "1.0", "category", "Category rule"), TestActors.Mcp).Succeeded);
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(RunnerOptions.ResolveRoot(), null)),
             new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Builtin);

@@ -25,7 +25,7 @@ public sealed class ShowIntentsArgvTests(PristineProjectFixture pristine) : IDis
         Directory.CreateDirectory(_root);
         var project = pristine.CopyProjectFile();
         var version = MotifProductVersion.CurrentText;
-        Assert.True(ProposalCommands.New(new NewDraftRequest(project, version, "d", "d")).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(project, version, "d", "d"), TestActors.Person).Succeeded);
         var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(project, version, "d", """
             {"intents":[
               {"verb":"compose-author-phoneme","as":"ph","intent":{"name":"zz","representations":["zq"]}},

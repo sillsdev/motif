@@ -28,7 +28,7 @@ public sealed class SetCharacterClassDraftTests(PristineProjectFixture pristine)
             tag = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
         }
 
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Curly quotes are punctuation")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Curly quotes are punctuation"), TestActors.Person).Succeeded);
 
         var letter = Compose(path, new { ws = tag, @class = "punctuation", characters = "a" });
         Assert.False(letter.Succeeded);

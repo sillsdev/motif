@@ -33,7 +33,7 @@ public sealed class TrialAtomicCompletionProjectionTests(PristineProjectFixture 
 
         const string draftName = "atomic-projection";
         var created = ProposalCommands.New(new(projectFiles.FwDataPath, MotifProductVersion.CurrentText,
-            draftName, "A Trial for saved-result projection."));
+            draftName, "A Trial for saved-result projection."), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(projectFiles.FwDataPath,
             MotifProductVersion.CurrentText, draftName,

@@ -50,7 +50,7 @@ public sealed class ProposalCommandOutcomeTests
     [Fact]
     public void NewReturnsATypedDraftCreatedResponse()
     {
-        var outcome = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "d", "a label"));
+        var outcome = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "d", "a label"), TestActors.Person);
 
         Assert.True(outcome.Succeeded);
         var value = outcome.Value!;
@@ -62,7 +62,7 @@ public sealed class ProposalCommandOutcomeTests
     [Fact]
     public void AddSetGlossReturnsATypedResponseCarryingWhatWasAdded()
     {
-        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "d", null));
+        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "d", null), TestActors.Person);
         var target = CanonicalId.Mint().Value;
 
         var outcome = ProposalCommands.AddSetGloss(
@@ -81,7 +81,7 @@ public sealed class ProposalCommandOutcomeTests
     [Fact]
     public void FinalizeThenReopenRoundTripsThroughTypedResponses()
     {
-        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "d", null));
+        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "d", null), TestActors.Person);
         ProposalCommands.AddSetGloss(
             new AddSetGlossRequest(_fwDataPath, ProductVersion, "d", CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person);
         DraftRationale.Author(_fwDataPath, "d", "Clarify a gloss", "Record the intended reading for review.");
@@ -100,7 +100,7 @@ public sealed class ProposalCommandOutcomeTests
     [Fact]
     public void FinalizeRefusesAStaleExpectedDraftRevision()
     {
-        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "stale", null));
+        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "stale", null), TestActors.Person);
         ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             _fwDataPath, ProductVersion, "stale", CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person);
 
@@ -146,7 +146,7 @@ public sealed class ProposalCommandOutcomeTests
     [Fact]
     public void RemovingAnOperationThatWouldOrphanADependentIsATypedRefusalNotABareExitCode()
     {
-        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "d", null));
+        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "d", null), TestActors.Person);
         var first = ProposalCommands.AddSetGloss(
             new AddSetGlossRequest(_fwDataPath, ProductVersion, "d", CanonicalId.Mint().Value, "en", "first"), TestActors.Person);
         var second = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
@@ -191,7 +191,7 @@ public sealed class ProposalCommandOutcomeTests
 
     private string CommitOneOperationProposal(string draftName)
     {
-        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null));
+        ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person);
         ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             _fwDataPath, ProductVersion, draftName, CanonicalId.Mint().Value, "en", "text for " + draftName), TestActors.Person);
         DraftRationale.Author(

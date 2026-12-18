@@ -45,7 +45,7 @@ public sealed class RetireBoundaryMarkerDraftTests(PristineProjectFixture pristi
         });
         var path = cache.ProjectId.Path;
         new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(ProposalCommands.New(new(path, Version, "boundary", "Retire a duplicate marker")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "boundary", "Retire a duplicate marker"), TestActors.Person).Succeeded);
 
         var staged = ProposalCommands.ComposeIntent(new(path, Version, "boundary", "compose-retire-boundary-marker",
             JsonSerializer.Serialize(new { marker = CanonicalId.FromGuid(stray).Value })), TestActors.Person);

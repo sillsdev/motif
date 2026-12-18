@@ -138,7 +138,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     {
         var seed = Seeded(1);
         WriteFile(seed, seed.Entries[0], "create0.fw.md", asNew: true);
-        Assert.True(ProposalCommands.New(new(seed.Project, "0.1.0", "seed", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(seed.Project, "0.1.0", "seed", null), TestActors.Person).Succeeded);
         var proposalId = RecordCreatePlanCommandTests.DamageSeedDraft(seed.Project);
 
         var outcome = RecordImportCommand.Run(Dry(seed, "later"), TestActors.Person);
@@ -156,7 +156,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     {
         var seed = Seeded(1);
         WriteFile(seed, seed.Entries[0], "create0.fw.md", asNew: true);
-        Assert.True(ProposalCommands.New(new(seed.Project, "0.1.0", "seed", null)).Succeeded);
+        Assert.True(ProposalCommands.New(new(seed.Project, "0.1.0", "seed", null), TestActors.Person).Succeeded);
         RecordCreatePlanCommandTests.DamageStore(seed.Project, damage);
 
         var outcome = RecordImportCommand.Run(Dry(seed, "later"), TestActors.Person);
@@ -712,7 +712,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         var seed = MixedFolder();
         using var locked = UnreadableFileLocked();
         Assert.True(RecordImportCommand.Run(Dry(seed, "grouped"), TestActors.Person).Succeeded);
-        Assert.True(ProposalCommands.New(new(seed.Project, Version, "plain", "Not an import")).Succeeded);
+        Assert.True(ProposalCommands.New(new(seed.Project, Version, "plain", "Not an import"), TestActors.Person).Succeeded);
 
         var plain = ProposalCommands.Show(new(seed.Project, Version, "plain", Records: new ShowRecordGrouping()), TestActors.Person);
         var order = ProposalCommands.Show(new(seed.Project, Version, "grouped", Records: new ShowRecordGrouping("headword")), TestActors.Person);

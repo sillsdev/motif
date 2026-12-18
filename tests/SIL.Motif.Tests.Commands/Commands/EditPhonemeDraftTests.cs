@@ -16,7 +16,7 @@ public sealed class EditPhonemeDraftTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "sounds", "Digraphs")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "sounds", "Digraphs"), TestActors.Person).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "sounds",
             JsonSerializer.Serialize(new { name = "n", representations = new[] { "n" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
@@ -35,7 +35,7 @@ public sealed class EditPhonemeDraftTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "dup", "Digraphs")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "dup", "Digraphs"), TestActors.Person).Succeeded);
         var first = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "dup",
             JsonSerializer.Serialize(new { name = "n", representations = new[] { "n" } })), TestActors.Person);
         var id = Assert.Single(first.Value!.Operations, o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
@@ -53,7 +53,7 @@ public sealed class EditPhonemeDraftTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var path = cache.ProjectId.Path;
         cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "owner", "Digraphs")).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "owner", "Digraphs"), TestActors.Person).Succeeded);
         var owner = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "owner",
             JsonSerializer.Serialize(new { name = "ng-digraph", representations = new[] { "ng", "NG" } })), TestActors.Person);
         var ownerId = Assert.Single(owner.Value!.Operations, o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
