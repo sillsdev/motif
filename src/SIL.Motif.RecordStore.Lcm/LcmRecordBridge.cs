@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
 using SIL.LCModel;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.RecordStore.Lcm;
@@ -15,7 +16,7 @@ public static class LcmRecordBridge
 
     public static async Task ImportAsync(LcmCache cache, string sourcePath, string storePath)
     {
-        if (Path.GetFullPath(sourcePath) != Path.GetFullPath(cache.ProjectId.Path))
+        if (MachineScope.FullPath(sourcePath) != MachineScope.FullPath(cache.ProjectId.Path))
             throw new ArgumentException("Resource source must match the loaded project.", nameof(sourcePath));
         storePath = RecordStore.ResolvePath(storePath);
         var graph = new LcmGraphReader(cache);
@@ -33,7 +34,7 @@ public static class LcmRecordBridge
         });
         manifest.Values["formatVersion"] = JsonSerializer.SerializeToElement(1);
         imports.Add(new RecordImport(manifest, new Dictionary<int, int>()));
-        var directory = Path.GetDirectoryName(Path.GetFullPath(sourcePath))!;
+        var directory = Path.GetDirectoryName(MachineScope.FullPath(sourcePath))!;
         var systems = cache.ServiceLocator.WritingSystemManager.WritingSystems.ToDictionary(w => w.Id, StringComparer.Ordinal);
         foreach (var system in systems.Values)
             if (system.IsChanged && File.Exists(Path.Combine(directory, "WritingSystemStore", system.Id + ".ldml")))
@@ -117,8 +118,8 @@ public static class LcmRecordBridge
         if (string.IsNullOrWhiteSpace(relative) || relative.Contains('\\') || relative.Contains(':') || Path.IsPathRooted(relative) ||
             relative.Split('/').Any(segment => segment is "" or "." or ".."))
             throw new InvalidDataException("Unsafe project resource path: " + relative);
-        var root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
-        var result = Path.GetFullPath(Path.Combine(destination, relative));
+        var root = MachineScope.FullPath(destination) + Path.DirectorySeparatorChar;
+        var result = MachineScope.FullPath(Path.Combine(destination, relative));
         if (!result.StartsWith(root, HostPaths.Comparison))
             throw new InvalidDataException("Project resource escapes its destination.");
         return result;

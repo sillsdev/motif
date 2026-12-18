@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.RecordStore;
 
 public sealed partial class RecordStore
@@ -6,7 +8,7 @@ public sealed partial class RecordStore
     public static string ResolvePath(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var full = Path.GetFullPath(path);
+        var full = MachineScope.FullPath(path);
         var root = Path.GetPathRoot(full) ?? throw new ArgumentException("Invalid store path.", nameof(path));
         var current = root;
         var remaining = new LinkedList<string>(Segments(full[root.Length..]));
@@ -20,7 +22,7 @@ public sealed partial class RecordStore
             var target = entry.ResolveLinkTarget(returnFinalTarget: false) ?? throw new IOException("Unresolved store alias.");
             if (++hops > 40) throw new IOException("The store path passes through too many symbolic links.");
             // Restart each target because its parents may themselves be aliases, including /var on macOS.
-            var next = Path.GetFullPath(target.FullName);
+            var next = MachineScope.FullPath(target.FullName);
             var nextRoot = Path.GetPathRoot(next) ?? throw new IOException("Invalid store alias target.");
             current = nextRoot;
             var segments = Segments(next[nextRoot.Length..]);
