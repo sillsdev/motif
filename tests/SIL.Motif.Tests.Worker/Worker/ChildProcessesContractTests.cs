@@ -133,7 +133,7 @@ public sealed class ChildProcessesContractTests : IDisposable
         var run = new ChildProcesses(job).RunAsync(spec, cancel.Token);
         var grandchildId = await GrandchildAsync(grandchildPath);
         await cancel.CancelAsync();
-        var outcome = await run.WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(run, "the cancelled run ended after cancel", BoundedWait);
 
         Assert.IsType<ProcessOutcome.Cancelled>(outcome);
         Assert.True(IsGone(rootId), "the root was still running when Cancelled was reported");
@@ -158,7 +158,7 @@ public sealed class ChildProcessesContractTests : IDisposable
         lane.Advance(TimeSpan.FromSeconds(4));
         Assert.False(run.IsCompleted, "TimedOut was reported before the group was shown gone");
         job.Release();
-        var outcome = await run.WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(run, "the timed-out run ended after group release", BoundedWait);
 
         Assert.IsType<ProcessOutcome.TimedOut>(outcome);
         Assert.True(IsGone(rootId), "the root was still running when TimedOut was reported");
@@ -176,11 +176,11 @@ public sealed class ChildProcessesContractTests : IDisposable
         job.Lane = lane;
 
         var run = new ChildProcesses(job).RunAsync(spec, CancellationToken.None);
-        await started.Task.WaitAsync(BoundedWait);
+        await Wait.Bound(started.Task, "the child process started", BoundedWait);
         lane.Advance(TimeSpan.FromMinutes(59));
         Assert.False(run.IsCompleted);
         lane.Advance(TimeSpan.FromMinutes(1));
-        var outcome = await run.WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(run, "the run timed out once the deadline elapsed", BoundedWait);
 
         Assert.Equal(TimeSpan.FromHours(1), Assert.IsType<ProcessOutcome.TimedOut>(outcome).Deadline);
         Assert.True(IsGone(rootId), "the root was still running when TimedOut was reported");
@@ -199,11 +199,11 @@ public sealed class ChildProcessesContractTests : IDisposable
         using var cleanup = PanGlossCleanupScope.Use(scope);
 
         var run = new ChildProcesses(job).RunAsync(spec, CancellationToken.None);
-        await started.Task.WaitAsync(BoundedWait);
+        await Wait.Bound(started.Task, "the child process started", BoundedWait);
         lane.Advance(TimeSpan.FromHours(1));
-        await job.Blocked.WaitAsync(BoundedWait);
+        await Wait.Bound(job.Blocked, "the run asked whether the group was gone", BoundedWait);
         lane.Advance(TimeSpan.FromHours(1));
-        var outcome = await run.WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(run, "the run reported termination unconfirmed", BoundedWait);
 
         Assert.IsType<ProcessOutcome.TerminationUnconfirmed>(outcome);
         job.Release();
@@ -220,7 +220,7 @@ public sealed class ChildProcessesContractTests : IDisposable
         var run = new ChildProcesses(job).RunAsync(spec, cancel.Token);
         await Wait.UntilAsync(() => rootId != 0, timeout: BoundedWait);
         await cancel.CancelAsync();
-        var outcome = await run.WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(run, "the cancelled run ended", BoundedWait);
 
         Assert.IsType<ProcessOutcome.Cancelled>(outcome);
         Assert.True(IsGone(rootId), "the root was still running when Cancelled was reported");
@@ -239,13 +239,14 @@ public sealed class ChildProcessesContractTests : IDisposable
         };
         var children = new ChildProcesses(job);
 
-        var probe = await children.RunAsync(new ProcessSpec("/bin/sh", ["-c", "exit 0"]) { Started = id => probeId = id },
-            CancellationToken.None).WaitAsync(BoundedWait);
+        var probe = await Wait.Bound(
+            children.RunAsync(new ProcessSpec("/bin/sh", ["-c", "exit 0"]) { Started = id => probeId = id }, CancellationToken.None),
+            "the probe process completed", BoundedWait);
         Assert.IsType<ProcessOutcome.Exited>(probe);
         var spec = HeldRoot();
         using var cancel = new CancellationTokenSource();
         var held = children.RunAsync(spec with { Started = _ => cancel.Cancel() }, cancel.Token);
-        Assert.IsType<ProcessOutcome.Cancelled>(await held.WaitAsync(BoundedWait));
+        Assert.IsType<ProcessOutcome.Cancelled>(await Wait.Bound(held, "the held process ended after cancel", BoundedWait));
 
         lock (signalled) Assert.DoesNotContain(probeId, signalled);
     }
@@ -278,7 +279,8 @@ public sealed class ChildProcessesContractTests : IDisposable
         using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => new ChildProcesses(job).RunAsync(spec, CancellationToken.None).WaitAsync(BoundedWait));
+            () => Wait.Bound(new ChildProcesses(job).RunAsync(spec, CancellationToken.None),
+                "the Started callback fault propagated", BoundedWait));
 
         Assert.True(IsGone(rootId), "the child was still running when the fault left RunAsync");
     }
@@ -290,7 +292,8 @@ public sealed class ChildProcessesContractTests : IDisposable
         using var job = new ScriptedJob(child);
 
         await Assert.ThrowsAsync<IOException>(
-            () => new ChildProcesses(job).RunAsync(new ProcessSpec("scripted", []), CancellationToken.None).WaitAsync(BoundedWait));
+            () => Wait.Bound(new ChildProcesses(job).RunAsync(new ProcessSpec("scripted", []), CancellationToken.None),
+                "the exit-wait fault propagated", BoundedWait));
 
         Assert.True(child.Terminated);
         Assert.True(child.HasExited);
@@ -305,8 +308,9 @@ public sealed class ChildProcessesContractTests : IDisposable
         job.KillConfirmBudget = TimeSpan.FromMilliseconds(200);
         using var cleanup = PanGlossCleanupScope.Use(scope);
 
-        var outcome = await new ChildProcesses(job).RunAsync(new ProcessSpec("scripted", []), CancellationToken.None)
-            .WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(
+            new ChildProcesses(job).RunAsync(new ProcessSpec("scripted", []), CancellationToken.None),
+            "the faulted run reported termination unconfirmed", BoundedWait);
 
         Assert.IsType<ProcessOutcome.TerminationUnconfirmed>(outcome);
     }
@@ -320,8 +324,9 @@ public sealed class ChildProcessesContractTests : IDisposable
         var rootId = child.Id;
         var grandchildId = await GrandchildAsync(grandchildPath);
 
-        var stopped = await child.StopAsync(TimeSpan.FromSeconds(30)).WaitAsync(BoundedWait);
-        await child.Exited.WaitAsync(BoundedWait);
+        var stopped = await Wait.Bound(child.StopAsync(TimeSpan.FromSeconds(30)),
+            "stopping the resident child completed", BoundedWait);
+        await Wait.Bound(child.Exited, "the stopped resident child reported exited", BoundedWait);
 
         Assert.True(stopped);
         Assert.True(IsGone(rootId), "the root was still running when the stop was confirmed");
@@ -378,7 +383,8 @@ public sealed class ChildProcessesContractTests : IDisposable
             Started = id => rootId = id,
         };
 
-        var outcome = await new ChildProcesses(job).RunAsync(spec, CancellationToken.None).WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(new ChildProcesses(job).RunAsync(spec, CancellationToken.None),
+            "the memory-limited run completed", BoundedWait);
 
         var killed = Assert.IsType<ProcessOutcome.MemoryKilled>(outcome);
         Assert.Equal(MemoryLimitBytes, killed.Kill.LimitBytes);
@@ -397,7 +403,7 @@ public sealed class ChildProcessesContractTests : IDisposable
 
         var run = new ChildProcesses(job).RunAsync(new ProcessSpec("stuck", []), cancel.Token);
         await cancel.CancelAsync();
-        var outcome = await run.WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(run, "the stuck run ended after cancel", BoundedWait);
 
         Assert.IsType<ProcessOutcome.TerminationUnconfirmed>(outcome);
         Assert.True(scope.Unconfirmed);
@@ -416,12 +422,12 @@ public sealed class ChildProcessesContractTests : IDisposable
 
         var run = new ChildProcesses(job).RunAsync(new ProcessSpec("scripted", []), cancel.Token);
         await cancel.CancelAsync();
-        var outcome = await run.WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(run, "the lagging run ended after cancel", BoundedWait);
 
         Assert.IsType<ProcessOutcome.Cancelled>(outcome);
         Assert.True(child.Terminated);
         Assert.False(scope.Unconfirmed);
-        await job.ConfirmNoneRunningAsync().WaitAsync(BoundedWait);
+        await Wait.Bound(job.ConfirmNoneRunningAsync(), "confirming no running children completed", BoundedWait);
     }
 
     [Fact]
@@ -435,7 +441,7 @@ public sealed class ChildProcessesContractTests : IDisposable
 
         var run = new ChildProcesses(job).RunAsync(new ProcessSpec("scripted", []), cancel.Token);
         await cancel.CancelAsync();
-        var outcome = await run.WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(run, "the unyielding run reported termination unconfirmed", BoundedWait);
 
         Assert.IsType<ProcessOutcome.TerminationUnconfirmed>(outcome);
         Assert.True(scope.Unconfirmed);
@@ -450,7 +456,7 @@ public sealed class ChildProcessesContractTests : IDisposable
         var scope = new PanGlossCleanupScope();
         using var cleanup = PanGlossCleanupScope.Use(scope);
 
-        await job.ConfirmNoneRunningAsync().WaitAsync(BoundedWait);
+        await Wait.Bound(job.ConfirmNoneRunningAsync(), "confirming the disposed handle is gone completed", BoundedWait);
 
         Assert.False(scope.Unconfirmed);
     }
@@ -485,7 +491,7 @@ public sealed class ChildProcessesContractTests : IDisposable
         // The kill-confirm wait is armed on the lane only when the runner grants itself its own budget.
         await Wait.UntilAsync(() => lane.ArmedTimers > 0 || run.IsCompleted);
         if (!run.IsCompleted) child.Exit();
-        var outcome = await run.WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(run, "the stepped-exit run ended after cancel", BoundedWait);
 
         Assert.IsType<ProcessOutcome.Cancelled>(outcome);
         Assert.False(scope.Unconfirmed);
@@ -513,8 +519,8 @@ public sealed class ChildProcessesContractTests : IDisposable
         var scope = new PanGlossCleanupScope();
         using var cleanup = PanGlossCleanupScope.Use(scope);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => job.TerminateAndConfirmAsync(started))
-            .WaitAsync(BoundedWait);
+        await Wait.Bound(Assert.ThrowsAnyAsync<OperationCanceledException>(() => job.TerminateAndConfirmAsync(started)),
+            "terminate-and-confirm completed", BoundedWait);
 
         Assert.True(scope.Unconfirmed);
     }
@@ -537,7 +543,7 @@ public sealed class ChildProcessesContractTests : IDisposable
         using var resident = new ChildProcesses(job).Start(new ProcessSpec("serve", []));
         child.Terminate();
 
-        await resident.Exited.WaitAsync(BoundedWait);
+        await Wait.Bound(resident.Exited, "the resident child reported exited", BoundedWait);
 
         Assert.True(resident.GroupConfirmedGone);
         Assert.True(job.SurvivorTerminated);
@@ -554,7 +560,8 @@ public sealed class ChildProcessesContractTests : IDisposable
         using var resident = new ChildProcesses(job).Start(new ProcessSpec("serve", []));
         child.Terminate();
 
-        await resident.Exited.WaitAsync(BoundedWait);
+        await Wait.Bound(resident.Exited,
+            "the resident child with a surviving descendant reported exited", BoundedWait);
 
         Assert.False(resident.GroupConfirmedGone);
         Assert.False(await resident.StopAsync(BoundedWait));
@@ -570,7 +577,7 @@ public sealed class ChildProcessesContractTests : IDisposable
         using var resident = new ChildProcesses(job).Start(new ProcessSpec("serve", []));
         child.Terminate();
 
-        await resident.Exited.WaitAsync(BoundedWait);
+        await Wait.Bound(resident.Exited, "the resident child reported exited", BoundedWait);
 
         Assert.True(resident.GroupConfirmedGone);
         Assert.False(scope.Unconfirmed);
@@ -582,7 +589,8 @@ public sealed class ChildProcessesContractTests : IDisposable
         using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
         var spec = new ProcessSpec(FakeParser.ExecutablePath, ["0"]) { InheritOutput = true };
 
-        var outcome = await new ChildProcesses(job).RunAsync(spec, CancellationToken.None).WaitAsync(BoundedWait);
+        var outcome = await Wait.Bound(new ChildProcesses(job).RunAsync(spec, CancellationToken.None),
+            "the inherit-output run completed", BoundedWait);
 
         var exited = Assert.IsType<ProcessOutcome.Exited>(outcome);
         Assert.Equal(string.Empty, exited.StandardOutput);
@@ -618,11 +626,11 @@ public sealed class ChildProcessesContractTests : IDisposable
         await Wait.UntilAsync(() => File.Exists(ready), timeout: BoundedWait);
 
         Assert.True(child.Interrupt());
-        await child.Exited.WaitAsync(BoundedWait);
+        await Wait.Bound(child.Exited, "the interrupted resident child exited", BoundedWait);
 
         Assert.True(child.HasExited);
         Assert.Equal(0, child.ExitCode);
-        Assert.Equal("got-int\n", await outputTask.WaitAsync(BoundedWait));
+        Assert.Equal("got-int\n", await Wait.Bound(outputTask, "the interrupted child output stream closed", BoundedWait));
         Assert.False(child.Interrupt());
         child.Dispose();
         Assert.False(child.Interrupt());
@@ -634,7 +642,7 @@ public sealed class ChildProcessesContractTests : IDisposable
         using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
         var child = new ChildProcesses(job).Start(new ProcessSpec(FakeParser.ExecutablePath, ["0"]) { Interruptible = true });
 
-        await child.Exited.WaitAsync(BoundedWait);
+        await Wait.Bound(child.Exited, "the resident child exited", BoundedWait);
 
         Assert.False(child.Interrupt());
         child.Dispose();

@@ -52,7 +52,7 @@ public sealed class PanGlossMemoryCeilingTests
             $"{parser} --allocate-memory {bytes} 5000 & second=$!; wait \"$first\"; wait \"$second\"");
         using var process = job.Start(startInfo);
 
-        await process.WaitForExitAsync().WaitAsync(BoundedWait);
+        await Wait.Bound(process.WaitForExitAsync(), "the memory-limited process group exited", BoundedWait);
 
         var standardError = await process.ReadStandardErrorAsync();
         Assert.True(process.ExitCode == 137, $"exit {process.ExitCode}: {standardError}");
@@ -72,7 +72,7 @@ public sealed class PanGlossMemoryCeilingTests
         startInfo.ArgumentList.Add(threads.ToString(CultureInfo.InvariantCulture));
         startInfo.ArgumentList.Add(stackBytes.ToString(CultureInfo.InvariantCulture));
         using var process = job.Start(startInfo);
-        await process.WaitForExitAsync().WaitAsync(BoundedWait);
+        await Wait.Bound(process.WaitForExitAsync(), "the stack-reserving process exited", BoundedWait);
         return (process.ExitCode, await process.ReadStandardOutputAsync(), await process.ReadStandardErrorAsync());
     }
 

@@ -65,7 +65,7 @@ public sealed class UnixPanGlossContainmentTests
 
             job.Dispose();
 
-            await process.WaitForExitAsync().WaitAsync(BoundedWait);
+            await Wait.Bound(process.WaitForExitAsync(), "the contained shell exited after job disposal", BoundedWait);
             await Wait.UntilAsync(() => !ProcessExists(childId), timeout: BoundedWait);
         }
         finally
@@ -91,7 +91,7 @@ public sealed class UnixPanGlossContainmentTests
         startInfo.ArgumentList.Add("5000");
         using var process = job.Start(startInfo);
 
-        await process.WaitForExitAsync().WaitAsync(BoundedWait);
+        await Wait.Bound(process.WaitForExitAsync(), "the over-limit process exited", BoundedWait);
 
         Assert.True(process.ExitCode is 73 or 137);
         Assert.Equal(MemoryLimitBytes, job.Report.MemoryLimitBytes);
@@ -119,7 +119,7 @@ public sealed class UnixPanGlossContainmentTests
             "wait \"$first\"; wait \"$second\"";
         using var process = job.Start(Shell(script));
 
-        await process.WaitForExitAsync().WaitAsync(BoundedWait);
+        await Wait.Bound(process.WaitForExitAsync(), "the over-limit process group exited", BoundedWait);
 
         Assert.Equal(137, process.ExitCode);
         var standardError = await process.ReadStandardErrorAsync();

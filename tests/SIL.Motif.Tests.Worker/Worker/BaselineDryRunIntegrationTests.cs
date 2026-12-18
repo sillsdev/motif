@@ -344,7 +344,7 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
         var secondClaim = DryRunJobTestHarness.Claim(context.Jobs, secondJob.JobId);
 
         var firstRun = DryRunJobTestHarness.RunAndFinishAsync(context.Jobs, handler, firstClaim, context.Project);
-        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(firstStarted.Task, "the first dry-run job started", TimeSpan.FromSeconds(10));
 
         var secondRun = DryRunJobTestHarness.RunAndFinishAsync(context.Jobs, handler, secondClaim, context.Project);
         Assert.Equal(1, lane.PendingWorkCount);
@@ -352,7 +352,7 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
         Assert.False(secondStarted);
 
         releaseFirst.SetResult();
-        await Task.WhenAll(firstRun, secondRun).WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(Task.WhenAll(firstRun, secondRun), "both dry-run jobs finished", TimeSpan.FromSeconds(10));
 
         Assert.True(secondStarted);
         Assert.Equal(JobStatus.CompletedDryRunOnly, context.Jobs.Get(firstJob.JobId)!.Status);
