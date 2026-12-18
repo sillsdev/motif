@@ -7,9 +7,14 @@ namespace SIL.Motif.Tests.Parser;
 
 /// <summary>The batch pass is now a reading of one invocation's outcome; nothing here starts a process.</summary>
 [Trait("MotifTestLevel", "Unit")]
-public sealed class PanGlossParserTests
+public sealed class PanGlossParserTests : IDisposable
 {
-    private static readonly string Project = Path.GetTempFileName();
+    private readonly TestTempDirectory _temp = TestTempDirectory.Create("motif-pangloss-parser-");
+    private string Project => _temp.Combine("project.fwdata");
+
+    public PanGlossParserTests() => File.WriteAllBytes(Project, []);
+
+    public void Dispose() => _temp.Dispose();
 
     [Theory]
     [InlineData(200000)]

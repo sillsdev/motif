@@ -2,6 +2,7 @@ using System.Diagnostics;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -63,21 +64,16 @@ public sealed class ProjectWorkLimitTests
     [Fact]
     public void ARejectionTraceRequestPassesTheWorkLimitToTheParser()
     {
-        var grammar = Path.GetTempFileName();
-        try
-        {
-            var request = new PanGlossRequest.RejectionTrace(grammar, "word", 3) { WorkLimit = Project };
-            var start = new ProcessStartInfo();
+        using var temp = TestTempDirectory.Create("motif-work-limit-");
+        var grammar = temp.Combine("grammar.fwdata");
+        File.WriteAllBytes(grammar, []);
+        var request = new PanGlossRequest.RejectionTrace(grammar, "word", 3) { WorkLimit = Project };
+        var start = new ProcessStartInfo();
 
-            request.AddArguments(start, "scratch");
+        request.AddArguments(start, "scratch");
 
-            var arguments = start.ArgumentList.ToList();
-            Assert.Equal("60000000", arguments[arguments.IndexOf("--work-cap") + 1]);
-        }
-        finally
-        {
-            File.Delete(grammar);
-        }
+        var arguments = start.ArgumentList.ToList();
+        Assert.Equal("60000000", arguments[arguments.IndexOf("--work-cap") + 1]);
     }
 
     [Fact]

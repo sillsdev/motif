@@ -60,12 +60,10 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
 
     private static MarkedScreenRun Run(IPanGlossInvoker invoker, AffectedMarks marks, string[]? words = null, string? scratchRoot = null, bool? keepScratch = null, List<string>? notices = null)
     {
-        var grammar = Path.GetTempFileName();
-        try
-        {
-            return new MarkedScreenSource(invoker, scratchRoot: scratchRoot, keepScratch: keepScratch).Screen(new MarkedScreenInput(grammar, grammar, marks, words ?? Words, null), notices is null ? _ => { } : notices.Add, default);
-        }
-        finally { File.Delete(grammar); }
+        using var temp = TestTempDirectory.Create("motif-marked-screen-");
+        var grammar = temp.Combine("grammar.fwdata");
+        File.WriteAllBytes(grammar, []);
+        return new MarkedScreenSource(invoker, scratchRoot: scratchRoot, keepScratch: keepScratch).Screen(new MarkedScreenInput(grammar, grammar, marks, words ?? Words, null), notices is null ? _ => { } : notices.Add, default);
     }
 
     private static IEnumerable<string> LinesFor(string[] words, Func<int, string, string?> row) =>
@@ -238,15 +236,13 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
     public void ACancelledRunEndsAsCancelledNotAsAWholeCorpusAnswer()
     {
         var marks = Marks(out _);
-        var grammar = Path.GetTempFileName();
-        try
-        {
-            using var cancelled = new CancellationTokenSource();
-            cancelled.Cancel();
-            Assert.ThrowsAny<OperationCanceledException>(() =>
-                new MarkedScreenSource(new Cancelling()).Screen(new MarkedScreenInput(grammar, grammar, marks, Words, null), _ => { }, cancelled.Token));
-        }
-        finally { File.Delete(grammar); }
+        using var temp = TestTempDirectory.Create("motif-marked-screen-");
+        var grammar = temp.Combine("grammar.fwdata");
+        File.WriteAllBytes(grammar, []);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            new MarkedScreenSource(new Cancelling()).Screen(new MarkedScreenInput(grammar, grammar, marks, Words, null), _ => { }, cancelled.Token));
     }
 
     private sealed class Ending(PanGlossOutcome outcome) : IPanGlossInvoker
@@ -386,15 +382,13 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
     public void AnUnwritableScratchRootFailsLoudlyAndNamesTheVariable()
     {
         var marks = Marks(out _);
-        var blocker = Path.GetTempFileName();
-        try
-        {
-            var failure = Assert.Throws<AffectedScratchException>(() =>
-                Run(new Ending(new PanGlossOutcome.Cancelled()), marks, scratchRoot: Path.Combine(blocker, "scratch")));
-            Assert.Contains("MOTIF_WORKER_ROOT", failure.Message);
-            Assert.Contains(Path.Combine(blocker, "scratch"), failure.Message);
-        }
-        finally { File.Delete(blocker); }
+        using var temp = TestTempDirectory.Create("motif-marked-screen-");
+        var blocker = temp.Combine("blocker");
+        File.WriteAllBytes(blocker, []);
+        var failure = Assert.Throws<AffectedScratchException>(() =>
+            Run(new Ending(new PanGlossOutcome.Cancelled()), marks, scratchRoot: Path.Combine(blocker, "scratch")));
+        Assert.Contains("MOTIF_WORKER_ROOT", failure.Message);
+        Assert.Contains(Path.Combine(blocker, "scratch"), failure.Message);
     }
 
     [Fact]

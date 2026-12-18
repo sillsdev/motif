@@ -38,13 +38,11 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
 
     private static MarkedScreenRun Screen(IPanGlossInvoker invoker, AffectedMarks marks, AffectedBudget budget, CancellationToken token = default)
     {
-        var grammar = Path.GetTempFileName();
-        try
-        {
-            return new MarkedScreenSource(invoker).Screen(
-                new MarkedScreenInput(grammar, grammar, marks, Words, "project.fwdata") { Budget = budget }, _ => { }, token);
-        }
-        finally { File.Delete(grammar); }
+        using var temp = TestTempDirectory.Create("motif-affected-budget-");
+        var grammar = temp.Combine("grammar.fwdata");
+        File.WriteAllBytes(grammar, []);
+        return new MarkedScreenSource(invoker).Screen(
+            new MarkedScreenInput(grammar, grammar, marks, Words, "project.fwdata") { Budget = budget }, _ => { }, token);
     }
 
     private static PanGlossOutcome Done(PanGlossRequest.Screen screen, string name, string[] rows)
