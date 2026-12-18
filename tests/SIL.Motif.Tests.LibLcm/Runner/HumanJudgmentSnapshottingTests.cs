@@ -5,6 +5,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Runner.Snapshotting;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -15,7 +16,7 @@ public sealed class HumanJudgmentSnapshottingTests : IDisposable
 {
     private static readonly Guid RecordId = Guid.Parse("00000000-0000-0000-0000-000000004201");
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-judgment-snapshotting-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-judgment-snapshotting-");
 
     public HumanJudgmentSnapshottingTests() => Directory.CreateDirectory(_root);
 

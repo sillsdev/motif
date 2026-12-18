@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Installation;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -91,7 +92,7 @@ public sealed class MotifUpdateGateTests
         }
 
         var gateName = UniqueGateName();
-        var scratch = Path.Combine(Path.GetTempPath(), "MotifUpdateGate-" + Guid.NewGuid().ToString("N"));
+        var scratch = MachineScope.UniqueScratch("MotifUpdateGate-");
         Directory.CreateDirectory(scratch);
         var readyFile = Path.Combine(scratch, "ready");
         var releaseFile = Path.Combine(scratch, "release");

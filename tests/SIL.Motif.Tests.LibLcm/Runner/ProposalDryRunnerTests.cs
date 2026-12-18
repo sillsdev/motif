@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Runner.DryRun;
@@ -32,7 +33,7 @@ public sealed class ProposalDryRunnerTests : IDisposable
         _cache = pristine.NewScratch();
         _seed = pristine.Seed;
 
-        _tempRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests", Guid.NewGuid().ToString("N"));
+        _tempRoot = MachineScope.Scratch("SIL.Motif.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempRoot);
     }
 

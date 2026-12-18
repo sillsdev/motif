@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.LiveHost.Baselines;
@@ -323,7 +324,7 @@ public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pris
     {
         var projectPath = live.ProjectId.Path;
         new FwDataProjectLoader().Save(live);
-        var scratchRoot = Path.Combine(Path.GetTempPath(), "motif-swahili-proof-" + Guid.NewGuid().ToString("N"));
+        var scratchRoot = MachineScope.UniqueScratch("motif-swahili-proof-");
         using var scratch = DryRunScratch.Adopt(new ScratchCacheFactory().CreateFromFileCopy(projectPath, scratchRoot),
             "file copy of the synthetic Swahili proof project", () =>
             {

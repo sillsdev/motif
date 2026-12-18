@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Contract.Projects;
@@ -34,8 +35,7 @@ public sealed class CorpusBundleWorkingDirectoryCollection;
 [Collection(WorkingDirectoryCollection)]
 public class CorpusBundleTests : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(), "motif-bundle-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-bundle-tests", Guid.NewGuid().ToString("N"));
 
     private MotifDatabase? _database;
 
@@ -135,7 +135,7 @@ public class CorpusBundleTests : IDisposable
         try
         {
             // Run from somewhere else: a bundle that only works from its own folder breaks under any script.
-            Directory.SetCurrentDirectory(Path.GetTempPath());
+            Directory.SetCurrentDirectory(MachineScope.TempRoot);
             var bundle = CorpusBundle.ReadFile(bundlePath);
 
             var source = Assert.IsType<DocumentSource.File>(bundle.Documents[0].Source);

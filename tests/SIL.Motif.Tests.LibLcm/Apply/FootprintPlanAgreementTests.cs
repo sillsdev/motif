@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
@@ -78,7 +79,7 @@ public sealed class FootprintPlanAgreementTests
         var proposal = BuildProposal(compose(cache));
 
         // The Dry Run mutates a throwaway copy, so the live project is still at the state Apply reads.
-        var scratchRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.FootprintAgreement", Guid.NewGuid().ToString("N"));
+        var scratchRoot = MachineScope.Scratch("SIL.Motif.Tests.FootprintAgreement", Guid.NewGuid().ToString("N"));
         loader.Save(cache);
         using var scratch = DryRunScratch.Adopt(
             new ScratchCacheFactory(loader).CreateFromFileCopy(_fwDataPath, scratchRoot),

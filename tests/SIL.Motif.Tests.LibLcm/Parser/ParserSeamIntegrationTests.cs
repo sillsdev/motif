@@ -1,4 +1,5 @@
 using SIL.LCModel;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -18,7 +19,7 @@ public sealed class ParserSeamIntegrationTests(PristineProjectFixture pristine, 
     {
         using var cache = pristine.NewScratch();
         RealParserProject.PrepareForParsing(cache, "m", "o", "t", "i", "f", "a", "b");
-        var root = Path.Combine(Path.GetTempPath(), "motif-parser-identities-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-parser-identities-");
         try
         {
             var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));

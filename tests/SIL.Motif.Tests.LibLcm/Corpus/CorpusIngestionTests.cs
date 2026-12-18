@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Contract.Projects;
@@ -27,8 +28,7 @@ namespace SIL.Motif.Tests.Corpus;
 /// </remarks>
 public class CorpusIngestionTests : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(), "motif-corpus-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-corpus-tests", Guid.NewGuid().ToString("N"));
 
     private MotifDatabase? _database;
 

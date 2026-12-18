@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -34,7 +35,7 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
 
     private string NewRoot()
     {
-        var root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.VernWs", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("SIL.Motif.Tests.VernWs", Guid.NewGuid().ToString("N"));
         _roots.Add(root);
         return root;
     }

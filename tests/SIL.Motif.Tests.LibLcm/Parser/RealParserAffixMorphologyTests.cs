@@ -2,6 +2,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -132,7 +133,7 @@ public sealed class RealParserAffixMorphologyTests(PristineProjectFixture pristi
 
     private static async Task<WordAnalysis> RunCorrectness(LcmCache cache, string word)
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-affix-morphology-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-affix-morphology-");
         try
         {
             var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));

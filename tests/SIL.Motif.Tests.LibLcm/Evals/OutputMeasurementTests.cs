@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Xml.Linq;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host;
 using SIL.Motif.EvalSets;
 using SIL.Motif.SampleProjects;
 using SIL.Motif.Tests.Parser;
@@ -17,7 +18,7 @@ public sealed class OutputMeasurementTests
     [RealEvalSetParserFact]
     public async Task AProposalTargetingAnAffixMsaMeasuresAgainstTheStartCopyTheAgentWorkedOn()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-measure-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-measure-");
         try
         {
             var setRoot = Path.Combine(TestGrammars.SetsRoot!, "eval-t0-qaxu");

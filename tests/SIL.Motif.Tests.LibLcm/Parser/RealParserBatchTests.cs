@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
@@ -46,7 +47,7 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
             }
         });
         RealParserProject.PrepareForParsing(cache, "m", "o", "t", "i", "f", "a", "b");
-        var root = Path.Combine(Path.GetTempPath(), "motif-morphology-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-morphology-");
         try
         {
             var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));
@@ -85,7 +86,7 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         RealParserProject.PrepareForParsing(cache, "m", "o", "t", "i", "f", "a", "b");
-        var root = Path.Combine(Path.GetTempPath(), "motif-dispatch-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-dispatch-");
         try
         {
             var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));
@@ -145,7 +146,7 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
             cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
         });
         RealParserProject.PrepareForParsing(cache, "m", "o", "t", "i", "f", "a", "b", "v");
-        var root = Path.Combine(Path.GetTempPath(), "motif-variant-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-variant-");
         try
         {
             var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(root));

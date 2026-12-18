@@ -3,6 +3,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Host;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -19,7 +20,7 @@ public sealed class RealParserStoredAnalysisChoiceTests(PristineProjectFixture p
     [RealParserFact]
     public void OffRunsNoStoredAnalysisComparisonAndTheBudgetIsWhatAnUnconfiguredCheckDoes()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-stored-analysis-choice-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-stored-analysis-choice-");
         try
         {
             var path = SeedProjectWhoseStoredAnalysisNoLongerParses();

@@ -3,6 +3,7 @@ using SIL.Motif.Contract.Query;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -22,7 +23,7 @@ public sealed class GrammarHealthSingleImportTests(PristineProjectFixture pristi
         using var cache = pristine.NewScratch();
         RealParserProject.PrepareForParsing(cache, "m", "o", "t", "i", "f", "a", "b");
         new FwDataProjectLoader().SavePrivate(cache);
-        var root = Path.Combine(Path.GetTempPath(), "motif-one-import-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-one-import-");
         Directory.CreateDirectory(root);
         try
         {
@@ -147,7 +148,7 @@ public sealed class PanGlossImportedSnapshotTests
     [InlineData(true)]
     public async Task ABatchRefusesAnImportedSnapshotWhenEitherBoundFileChanges(bool changeProject)
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-import-binding-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-import-binding-");
         Directory.CreateDirectory(root);
         try
         {

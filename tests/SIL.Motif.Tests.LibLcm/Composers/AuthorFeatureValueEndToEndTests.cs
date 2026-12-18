@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.AppliedLog;
@@ -66,8 +67,7 @@ public sealed class AuthorFeatureValueEndToEndTests
         var proposal = BuildProposal(operations);
 
         // --- dry-run and review: real before/after read back from LibLCM, nothing mutated yet ---
-        var scratchRoot = Path.Combine(
-            Path.GetTempPath(), "SIL.Motif.Tests.AuthorFeatureValue", Guid.NewGuid().ToString("N"));
+        var scratchRoot = MachineScope.Scratch("SIL.Motif.Tests.AuthorFeatureValue", Guid.NewGuid().ToString("N"));
         using var dryRunScratch = DryRunScratch.Adopt(
             new ScratchCacheFactory(loader).CreateFromFileCopy(_fwDataPath, scratchRoot),
             $"file copy of {_fwDataPath}",

@@ -12,6 +12,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Projection.Retirement;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.DryRun;
@@ -424,7 +425,7 @@ public sealed class RetireRedundantZeroAffixComposerTests(PristineProjectFixture
     internal static SIL.Motif.Model.DryRun.DryRun DryRunPatchedProject(LcmCache projectCache,
         Proposal proposal)
     {
-        var scratchRoot = Path.Combine(Path.GetTempPath(), "Motif.ZeroAffixDryRun", Guid.NewGuid().ToString("N"));
+        var scratchRoot = MachineScope.Scratch("Motif.ZeroAffixDryRun", Guid.NewGuid().ToString("N"));
         using var scratch = DryRunScratch.Adopt(
             new ScratchCacheFactory().CreateFromFileCopy(projectCache.ProjectId.Path, scratchRoot),
             "test copy of the saved zero-affix project",
@@ -479,7 +480,7 @@ public sealed class RetireRedundantZeroAffixParserAcceptanceTests(PristineProjec
         var words = new[] { "ka", "mi" };
         var ownedIds = RetireRedundantZeroAffixComposerTests.OwnedIds(cache, fixture.Entry);
         var path = cache.ProjectId.Path;
-        var assessmentRoot = Path.Combine(Path.GetTempPath(), "Motif.ZeroAffixParser",
+        var assessmentRoot = MachineScope.Scratch("Motif.ZeroAffixParser",
             Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(assessmentRoot);
         using var invoker = new PanGlossInvoker(PanGlossExecutable.TryLocate());

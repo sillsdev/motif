@@ -8,6 +8,7 @@ using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Runner.Apply;
@@ -42,7 +43,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         new FwDataProjectLoader().SavePrivate(cache);
 
         var executable = PanGlossExecutable.TryLocate()!;
-        var retainedDirectory = Path.Combine(Path.GetTempPath(), "allomorph-rule-prefix-root-context-project-" + Guid.NewGuid().ToString("N"));
+        var retainedDirectory = MachineScope.UniqueScratch("allomorph-rule-prefix-root-context-project-");
         CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, retainedDirectory);
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var tracePath = Path.Combine(retainedDirectory, "ata.trace.json");
@@ -83,7 +84,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         new FwDataProjectLoader().SavePrivate(cache);
 
         var executable = PanGlossExecutable.TryLocate()!;
-        var retainedDirectory = Path.Combine(Path.GetTempPath(), "allomorph-rule-suffix-root-project-" + Guid.NewGuid().ToString("N"));
+        var retainedDirectory = MachineScope.UniqueScratch("allomorph-rule-suffix-root-project-");
         CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, retainedDirectory);
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var tracePath = Path.Combine(retainedDirectory, "ata.trace.json");
@@ -124,7 +125,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         new FwDataProjectLoader().SavePrivate(cache);
 
         var executable = PanGlossExecutable.TryLocate()!;
-        var retainedDirectory = Path.Combine(Path.GetTempPath(), "morpheme-boundary-rule-project-" + Guid.NewGuid().ToString("N"));
+        var retainedDirectory = MachineScope.UniqueScratch("morpheme-boundary-rule-project-");
         CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, retainedDirectory);
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var tracePath = Path.Combine(retainedDirectory, "ata.trace.json");
@@ -158,7 +159,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => prefix.Alternate.Delete());
         new FwDataProjectLoader().SavePrivate(cache);
         var executable = PanGlossExecutable.TryLocate()!;
-        var retainedDirectory = Path.Combine(Path.GetTempPath(), "allomorph-rule-prefix-root-project-" + Guid.NewGuid().ToString("N"));
+        var retainedDirectory = MachineScope.UniqueScratch("allomorph-rule-prefix-root-project-");
         CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, retainedDirectory);
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var importPath = Path.Combine(retainedDirectory, "import.json");
@@ -276,7 +277,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         new FwDataProjectLoader().SavePrivate(cache);
 
         var executable = PanGlossExecutable.TryLocate()!;
-        var retainedDirectory = Path.Combine(Path.GetTempPath(), "jm-literal-hash-prefix-project-" + Guid.NewGuid().ToString("N"));
+        var retainedDirectory = MachineScope.UniqueScratch("jm-literal-hash-prefix-project-");
         CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, retainedDirectory);
         var retainedProject = Path.Combine(retainedDirectory, Path.GetFileName(cache.ProjectId.Path));
         var importPath = Path.Combine(retainedDirectory, "import.json");

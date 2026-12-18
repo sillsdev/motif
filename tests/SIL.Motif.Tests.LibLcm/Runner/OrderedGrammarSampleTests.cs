@@ -1,6 +1,7 @@
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Operations;
@@ -16,7 +17,7 @@ public sealed class OrderedGrammarSampleTests
     public void PrefixSlotMoveDryRunsAppliesSavesAndReopensInTheDeclaredOrder()
     {
         var sourceRoot = Path.GetFullPath(Environment.GetEnvironmentVariable("MOTIF_PANGLOSS_SAMPLES")!);
-        var root = Path.Combine(Path.GetTempPath(), "motif-ordered-grammar-sample-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-ordered-grammar-sample-");
         var copiedProjectRoot = Path.Combine(root, "project-copy");
         Directory.CreateDirectory(copiedProjectRoot);
         CopyTree(Path.Combine(sourceRoot, "WritingSystemStore"), Path.Combine(copiedProjectRoot, "WritingSystemStore"));

@@ -16,6 +16,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -344,7 +345,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
         IReadOnlyCollection<FeatureAssignment> assignments, CanonicalId feature,
         IReadOnlyCollection<CanonicalId> values)
     {
-        var scratchRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.SwahiliAffixOwnerMove",
+        var scratchRoot = MachineScope.Scratch("SIL.Motif.Tests.SwahiliAffixOwnerMove",
             Guid.NewGuid().ToString("N"));
         try
         {
@@ -378,7 +379,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
     private static void AssertApplyRefusesOccupiedFeatureStructureDrift(string projectPath, Proposal proposal,
         CanonicalId msaId, string originalDigest)
     {
-        var scratchRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.SwahiliAffixFeatureDrift",
+        var scratchRoot = MachineScope.Scratch("SIL.Motif.Tests.SwahiliAffixFeatureDrift",
             Guid.NewGuid().ToString("N"));
         try
         {

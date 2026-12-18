@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.LiveHost.Baselines;
@@ -474,7 +475,7 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
     {
         var projectPath = live.ProjectId.Path;
         new FwDataProjectLoader().SavePrivate(live);
-        var scratchRoot = Path.Combine(Path.GetTempPath(), "motif-swahili-numeral-proof-" + Guid.NewGuid().ToString("N"));
+        var scratchRoot = MachineScope.UniqueScratch("motif-swahili-numeral-proof-");
         using var scratch = DryRunScratch.Adopt(new ScratchCacheFactory().CreateFromFileCopy(projectPath, scratchRoot),
             "copy of the seeded Swahili numeral project", () =>
             {

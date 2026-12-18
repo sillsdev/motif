@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Operations;
@@ -43,7 +44,7 @@ public sealed class AnchorsAreCrossCachePortableTests : IDisposable
     {
         _cache = pristine.NewScratch();
         _seed = pristine.Seed;
-        _tempRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.Portable", Guid.NewGuid().ToString("N"));
+        _tempRoot = MachineScope.Scratch("SIL.Motif.Tests.Portable", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempRoot);
     }
 

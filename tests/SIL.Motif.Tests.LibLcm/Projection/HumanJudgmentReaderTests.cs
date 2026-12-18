@@ -9,6 +9,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.Model.Snapshot;
@@ -33,7 +34,7 @@ public sealed class HumanJudgmentReaderTests : IDisposable
         "FsFeatStruc", "PhPhoneme", "PhBdryMarker"
     ];
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-judgment-reader-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-judgment-reader-");
 
     public HumanJudgmentReaderTests() => Directory.CreateDirectory(_root);
 

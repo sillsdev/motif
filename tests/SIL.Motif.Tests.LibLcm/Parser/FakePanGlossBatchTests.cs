@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Parser;
@@ -12,7 +13,7 @@ namespace SIL.Motif.Tests.Parser;
 public sealed class FakePanGlossBatchTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-fake-batch-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-fake-batch-");
 
     public FakePanGlossBatchTests() => Directory.CreateDirectory(_root);
 

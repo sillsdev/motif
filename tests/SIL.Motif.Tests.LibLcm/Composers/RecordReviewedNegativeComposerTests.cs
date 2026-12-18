@@ -5,6 +5,7 @@ using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.HumanJudgments;
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Responses;
@@ -22,7 +23,7 @@ namespace SIL.Motif.Tests.Composers;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class RecordReviewedNegativeComposerTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(RecordReviewedNegativeComposerTests),
+    private readonly string _root = MachineScope.Scratch(nameof(RecordReviewedNegativeComposerTests),
         Guid.NewGuid().ToString("N"));
     private readonly LcmCache _cache;
     private readonly SeededProject _seed;

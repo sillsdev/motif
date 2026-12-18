@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Commands.Parsimony;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Projection.HumanJudgments;
 using SIL.Motif.LiveHost.Baselines;
@@ -19,7 +20,7 @@ namespace SIL.Motif.Tests.LibLcm.Projection;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class ParsimonyExpectationProjectionTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(ParsimonyExpectationProjectionTests),
+    private readonly string _root = MachineScope.Scratch(nameof(ParsimonyExpectationProjectionTests),
         Guid.NewGuid().ToString("N"));
     private readonly LcmCache _cache;
     private readonly SeededProject _seed;

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using Xunit;
 
@@ -64,7 +65,7 @@ public sealed class RealParserTraceTests
     [RealParserFact]
     public async Task ATracedWordReturnsTheVerbatimTreeAndAMatchingDerivedSummary()
     {
-        var grammarPath = Path.Combine(Path.GetTempPath(), "motif-real-trace-" + Guid.NewGuid().ToString("N") + ".xml");
+        var grammarPath = MachineScope.UniqueScratch("motif-real-trace-", ".xml");
         File.WriteAllText(grammarPath, GoldenGrammar);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
@@ -91,7 +92,7 @@ public sealed class RealParserTraceTests
     [RealParserFact]
     public async Task AWordThatHitsTheParserWorkLimitIsStoppedWithItsPartialTreeNotDeclined()
     {
-        var grammarPath = Path.Combine(Path.GetTempPath(), "motif-real-trace-cap-" + Guid.NewGuid().ToString("N") + ".xml");
+        var grammarPath = MachineScope.UniqueScratch("motif-real-trace-cap-", ".xml");
         File.WriteAllText(grammarPath, GoldenGrammar);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker, parserWorkLimit: 20);
@@ -114,7 +115,7 @@ public sealed class RealParserTraceTests
     [RealParserFact]
     public async Task AGrammarTheParserCannotLoadIsDeclined()
     {
-        var grammarPath = Path.Combine(Path.GetTempPath(), "motif-real-trace-bad-" + Guid.NewGuid().ToString("N") + ".xml");
+        var grammarPath = MachineScope.UniqueScratch("motif-real-trace-bad-", ".xml");
         File.WriteAllText(grammarPath, "not xml at all");
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);

@@ -4,6 +4,7 @@ using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.LiveHost.Baselines;
+using SIL.Motif.Host;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -17,7 +18,7 @@ public sealed class MotifIssueDigestTests : IDisposable
     private static readonly Guid SecondIssue = Guid.Parse("00000000-0000-0000-0000-000000004202");
     private static readonly Guid OrdinaryRecord = Guid.Parse("00000000-0000-0000-0000-000000004203");
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-issue-digest-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-issue-digest-");
 
     public MotifIssueDigestTests() => Directory.CreateDirectory(_root);
 

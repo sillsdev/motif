@@ -1,4 +1,5 @@
 using SIL.Motif.EvalSets;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -57,7 +58,7 @@ public sealed class EvaluationSetVerificationTests
 
     private static async Task<EvaluationVerificationResult> Verify(string setId)
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-eval-sets-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-eval-sets-");
         try
         {
             return await EvaluationSetVerifier.VerifySetAsync(

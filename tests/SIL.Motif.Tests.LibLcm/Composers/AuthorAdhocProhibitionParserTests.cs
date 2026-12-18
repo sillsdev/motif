@@ -1,6 +1,7 @@
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -48,7 +49,7 @@ public sealed class AuthorAdhocProhibitionParserTests(PristineProjectFixture pri
         loader.Save(_cache);
         using var invoker = new PanGlossInvoker();
         Assert.Equal(WordOutcome.Analysed, (await ParseAsync(invoker, "pabago"))["pabago"]);
-        var root = Path.Combine(Path.GetTempPath(), "motif-trial-prohibitions", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-trial-prohibitions", Guid.NewGuid().ToString("N"));
         try
         {
             using var scratch = DryRunScratch.Adopt(

@@ -4,6 +4,7 @@ using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Projection.HumanJudgments;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -12,7 +13,7 @@ namespace SIL.Motif.Tests.Projection;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class HumanJudgmentFieldResolverTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-judgment-resolver-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-judgment-resolver-");
 
     public HumanJudgmentFieldResolverTests() => Directory.CreateDirectory(_root);
 

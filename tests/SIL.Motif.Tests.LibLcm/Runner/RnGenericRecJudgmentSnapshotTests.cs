@@ -7,6 +7,7 @@ using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.HumanJudgments;
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.LiveHost.Baselines;
@@ -22,7 +23,7 @@ public sealed class RnGenericRecJudgmentSnapshotTests : IDisposable
 {
     private static readonly Guid RecordId = Guid.Parse("00000000-0000-0000-0000-000000004101");
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-rn-judgment-snapshot-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-rn-judgment-snapshot-");
 
     public RnGenericRecJudgmentSnapshotTests() => Directory.CreateDirectory(_root);
 

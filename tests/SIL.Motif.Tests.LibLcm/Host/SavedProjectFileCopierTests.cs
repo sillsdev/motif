@@ -1,4 +1,5 @@
 using SIL.Motif.Projection;
+using SIL.Motif.Host;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -9,7 +10,7 @@ namespace SIL.Motif.Tests.Host;
 public sealed class SavedProjectFileCopierTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.SavedProjectFileCopierTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.SavedProjectFileCopierTests", Guid.NewGuid().ToString("N"));
     private readonly string _fwDataPath;
 
     public SavedProjectFileCopierTests(PristineProjectFixture pristine)

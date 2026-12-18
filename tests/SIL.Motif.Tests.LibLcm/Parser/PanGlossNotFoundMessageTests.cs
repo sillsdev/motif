@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Parser;
 using Xunit;
@@ -11,8 +12,8 @@ namespace SIL.Motif.Tests.Parser;
 public sealed class PanGlossNotFoundMessageTests
 {
     private static readonly string ParserFileName = HostPlatform.IsWindows ? "pangloss.exe" : "pangloss";
-    private static readonly string ApplicationDirectory = Path.Combine(Path.GetTempPath(), "motif-app");
-    private static readonly string RepositoryRoot = Path.Combine(Path.GetTempPath(), "motif-repo");
+    private static readonly string ApplicationDirectory = MachineScope.Scratch("motif-app");
+    private static readonly string RepositoryRoot = MachineScope.Scratch("motif-repo");
 
     [Fact]
     public void AShippedMotifLooksOnlyBesideItself()
@@ -42,7 +43,7 @@ public sealed class PanGlossNotFoundMessageTests
     [Fact]
     public void AConfiguredPathIsTheOnlyPlaceLooked()
     {
-        var configured = Path.Combine(Path.GetTempPath(), "elsewhere", ParserFileName);
+        var configured = MachineScope.Scratch("elsewhere", ParserFileName);
 
         var places = PanGlossExecutable.PlacesSearched(configured, ApplicationDirectory, ParserFileName, RepositoryRoot);
 
@@ -52,8 +53,8 @@ public sealed class PanGlossNotFoundMessageTests
     [Fact]
     public void TheNotFoundMessageNamesThePlacesLooked()
     {
-        var first = Path.Combine(Path.GetTempPath(), "Motif", ParserFileName);
-        var second = Path.Combine(Path.GetTempPath(), "Other", ParserFileName);
+        var first = MachineScope.Scratch("Motif", ParserFileName);
+        var second = MachineScope.Scratch("Other", ParserFileName);
         var message = PanGlossExecutable.NotFoundMessageFor([first, second]);
 
         Assert.StartsWith("Could not find the pangloss executable.", message, StringComparison.Ordinal);
