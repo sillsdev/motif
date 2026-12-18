@@ -48,7 +48,7 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
         using (GuideCitation.Enter(["GDR-1"]))
         {
             var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName,
-                CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "agent gloss " + draftName), TestActors.Ambient);
+                CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "agent gloss " + draftName), TestActors.Mcp);
             Assert.True(added.Succeeded, added.Refusal?.Message);
         }
         if (defect == Defect.Uncited) ReplaceRefs(draftName, new OperationGuideRefs(OperationGuideRefs.Agent, []));
@@ -103,7 +103,7 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
         var proposalId = FinalizedProposal(defect);
 
         using var mcp = TestActors.Enter(McpCaller);
-        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient, Attribution: new ApplyAttribution("Apply"), NoTrial: true));
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Mcp, Attribution: new ApplyAttribution("Apply"), NoTrial: true));
 
         AssertRefused(CodeFor(defect)!, result);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
@@ -117,7 +117,7 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
         var proposalId = FinalizedProposal(defect);
 
         using var mcp = TestActors.Enter(McpCaller);
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Ambient, Attribution: new ApplyAttribution("Apply")));
+        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Mcp, Attribution: new ApplyAttribution("Apply")));
 
         Assert.Equal(CodeFor(defect), result.Refusal?.Code);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
@@ -134,7 +134,7 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
         if (defect == Defect.SectionDeleted) DeleteSection("GDR-1");
 
         using var mcp = TestActors.Enter(McpCaller);
-        var result = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null, TestActors.Ambient, Attribution: new ApplyAttribution("Apply"), NoBackground: true));
+        var result = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null, TestActors.Mcp, Attribution: new ApplyAttribution("Apply"), NoBackground: true));
 
         AssertRefused(CodeFor(defect)!, result);
     }
@@ -144,7 +144,7 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
     {
         var proposalId = FinalizedProposal(Defect.Uncited);
 
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Ambient, Attribution: new ApplyAttribution("Apply")));
+        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person, Attribution: new ApplyAttribution("Apply")));
 
         Assert.NotEqual(RefusalCodes.ApplyAgentChangesUncited, result.Refusal?.Code);
     }
@@ -155,8 +155,8 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
         var proposalId = FinalizedProposal(Defect.None);
 
         using var mcp = TestActors.Enter(McpCaller);
-        var cli = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient, Attribution: new ApplyAttribution("Apply"), NoTrial: true));
-        var worker = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Ambient, Attribution: new ApplyAttribution("Apply")));
+        var cli = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Mcp, Attribution: new ApplyAttribution("Apply"), NoTrial: true));
+        var worker = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Mcp, Attribution: new ApplyAttribution("Apply")));
 
         Assert.Equal(RefusalCodes.ApplyTrialGate, cli.Refusal?.Code);
         Assert.NotEqual(RefusalCodes.ApplyGuideSectionMissing, cli.Refusal?.Code);

@@ -277,7 +277,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
 
         using (Agent("lane-a"))
         {
-            var refused = PendingChangesWorkflow.Apply(new ApplyRequest(project.Path, MotifProductVersion.CurrentText, draftId, TestActors.Ambient, Attribution: new ApplyAttribution("Retire the pattern")));
+            var refused = PendingChangesWorkflow.Apply(new ApplyRequest(project.Path, MotifProductVersion.CurrentText, draftId, TestActors.McpAs("lane-a"), Attribution: new ApplyAttribution("Retire the pattern")));
             Assert.Equal(RefusalCodes.GuidePatternApprovedPersonOnly, refused.Refusal?.Code);
         }
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());

@@ -13,7 +13,8 @@ public sealed class ActorEntryTests
         var actor = Actor.Agent("cli:lane");
         using var entered = CallerIdentity.Enter(actor);
 
-        Assert.True(CallerIdentity.IsAgent);
+        Assert.Equal(actor, CallerIdentity.Current);
+        Assert.True(CallerIdentity.Current.IsAgent);
         Assert.Equal("cli:lane", CallerIdentity.Creator);
         Assert.Null(CallerIdentity.McpCaller);
     }
@@ -23,7 +24,7 @@ public sealed class ActorEntryTests
     {
         using var entered = CallerIdentity.Enter(Actor.Person("cli:jo"));
 
-        Assert.False(CallerIdentity.IsAgent);
+        Assert.False(CallerIdentity.Current.IsAgent);
         Assert.Equal("cli:jo", CallerIdentity.Creator);
     }
 
@@ -32,7 +33,7 @@ public sealed class ActorEntryTests
     {
         using var entered = CallerIdentity.Enter(TestActors.Mcp);
 
-        Assert.True(CallerIdentity.IsAgent);
+        Assert.True(CallerIdentity.Current.IsAgent);
         Assert.Equal(TestActors.Mcp.Identity, CallerIdentity.McpCaller);
     }
 

@@ -35,7 +35,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     private static CommandOutcome<object> Erase<T>(CommandOutcome<T> outcome) where T : class =>
         outcome.Succeeded ? CommandOutcome<object>.Success(outcome.Value!) : CommandOutcome<object>.Refused(outcome.Refusal!);
 
-    private static CommandOutcome<object> Run(string route, World world, string verb, string intent, bool autonomous)
+    private static CommandOutcome<object> Run(string route, World world, string verb, string intent, bool autonomous, Actor actor)
     {
         var draft = "approval-" + Interlocked.Increment(ref _drafts);
         Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Approvals")).Succeeded);
@@ -44,12 +44,12 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
             case "compose":
                 using (var document = JsonDocument.Parse(intent))
                     return Erase(ProposalCommands.Compose(new ComposeRequest(world.Path, Version, draft,
-                        [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous), TestActors.Ambient));
+                        [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous), actor));
             case "batch":
                 return Erase(ProposalCommands.ComposeBatch(new ComposeBatchRequest(world.Path, Version, draft,
-                    "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + intent + "}]}", null, false, autonomous), TestActors.Ambient));
+                    "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + intent + "}]}", null, false, autonomous), actor));
             default:
-                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, verb, intent, null, autonomous), TestActors.Ambient));
+                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, verb, intent, null, autonomous), actor));
         }
     }
 
@@ -64,7 +64,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     {
         var world = World_();
 
-        var result = Run(route, world, verb, verb == OccurrenceVerb ? Occurrence(world) : StoredAnalysis(world), autonomous: true);
+        var result = Run(route, world, verb, verb == OccurrenceVerb ? Occurrence(world) : StoredAnalysis(world), autonomous: true, TestActors.Agent);
 
         Assert.False(result.Succeeded);
         Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, result.Refusal!.Code);
@@ -78,7 +78,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         var world = World_();
 
         using var mcp = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
-        var result = Run("batch", world, verb, verb == OccurrenceVerb ? Occurrence(world) : StoredAnalysis(world), autonomous: false);
+        var result = Run("batch", world, verb, verb == OccurrenceVerb ? Occurrence(world) : StoredAnalysis(world), autonomous: false, TestActors.Mcp);
 
         Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, result.Refusal?.Code);
     }
@@ -90,7 +90,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     {
         var world = World_();
 
-        var result = Run("intent", world, verb, verb == OccurrenceVerb ? Occurrence(world) : StoredAnalysis(world), autonomous: false);
+        var result = Run("intent", world, verb, verb == OccurrenceVerb ? Occurrence(world) : StoredAnalysis(world), autonomous: false, TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Code + ": " + result.Refusal?.Message);
     }
@@ -202,7 +202,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     {
         var world = World_();
 
-        var result = Run(route, world, DecisionVerb, Misspelled(world), autonomous: true);
+        var result = Run(route, world, DecisionVerb, Misspelled(world), autonomous: true, TestActors.Agent);
 
         Assert.Equal(RefusalCodes.ComposeSpellingPersonOnly, result.Refusal?.Code);
     }
@@ -213,7 +213,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         var world = World_();
 
         using var mcp = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
-        var result = Run("batch", world, DecisionVerb, Misspelled(world), autonomous: false);
+        var result = Run("batch", world, DecisionVerb, Misspelled(world), autonomous: false, TestActors.Mcp);
 
         Assert.Equal(RefusalCodes.ComposeSpellingPersonOnly, result.Refusal?.Code);
     }
@@ -223,7 +223,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
     {
         var world = World_();
 
-        var result = Run("intent", world, DecisionVerb, Misspelled(world), autonomous: false);
+        var result = Run("intent", world, DecisionVerb, Misspelled(world), autonomous: false, TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Code + ": " + result.Refusal?.Message);
     }
@@ -335,7 +335,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         Applied(world.Path);
         var clear = JsonSerializer.Serialize(new { source = "WEB", anchor = "MAT 1:1#2", action = "Clear" });
 
-        var result = Run(route, world, OccurrenceVerb, clear, autonomous);
+        var result = Run(route, world, OccurrenceVerb, clear, autonomous, autonomous ? TestActors.Agent : TestActors.Person);
 
         if (autonomous) Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, result.Refusal?.Code);
         else Assert.True(result.Succeeded, result.Refusal?.Code + ": " + result.Refusal?.Message);

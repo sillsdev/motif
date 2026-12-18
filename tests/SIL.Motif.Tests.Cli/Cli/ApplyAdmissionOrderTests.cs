@@ -58,7 +58,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         using var mcp = TestActors.Enter(McpCaller);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
-        var result = ProposalCommands.BuildApplyProjection(database, project, proposalId, TestActors.Ambient, lease: null, attribution: new ApplyAttribution("Apply"));
+        var result = ProposalCommands.BuildApplyProjection(database, project, proposalId, TestActors.Mcp, lease: null, attribution: new ApplyAttribution("Apply"));
 
         Assert.Equal(RefusalCodes.ApplyPendingChanges, result.Refusal?.Code);
     }
@@ -69,7 +69,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         var proposalId = ProposalWithApprovalBesidePendingChanges("order-workflow");
 
         using var mcp = TestActors.Enter(McpCaller);
-        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient, new ApplyAttribution("Apply"), NoTrial: true));
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Mcp, new ApplyAttribution("Apply"), NoTrial: true));
 
         Assert.Equal(RefusalCodes.ApplyPendingChanges, result.Refusal?.Code);
     }
@@ -140,9 +140,9 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         Refusal? core;
         using (var database = ProjectMotifDatabase.Open(_fwDataPath))
             core = ProposalCommands.BuildApplyProjection(database,
-                new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)), proposalId, TestActors.Ambient, lease: null, attribution: new ApplyAttribution("Apply")).Refusal;
+                new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)), proposalId, TestActors.Mcp, lease: null, attribution: new ApplyAttribution("Apply")).Refusal;
         // With a Trial required, a door that skipped its rules would refuse for the missing Trial first.
-        var workflow = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient, new ApplyAttribution("Apply"))).Refusal;
+        var workflow = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Mcp, new ApplyAttribution("Apply"))).Refusal;
 
         Assert.Equal(CodeOf(rule), core?.Code);
         Assert.Equal(core?.Code, workflow?.Code);

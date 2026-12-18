@@ -49,12 +49,12 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
     }
 
     // A person's Apply and an agent's both run the same rules; the caller identity decides which apply.
-    private static Refusal? Admit(string path, string proposalId, IReadOnlyList<OperationEnvelope> operations)
+    private static Refusal? Admit(string path, string proposalId, IReadOnlyList<OperationEnvelope> operations, Actor actor)
     {
         var project = new SIL.Motif.Contract.Projects.ProjectLocator(path, "cite");
         using var database = ProjectMotifDatabase.Open(path);
         return ApplyAdmission.Check(new ApplyAdmissionContext(database, project, CanonicalId.Parse(proposalId),
-            () => operations, TestActors.Ambient), ApplyAdmissionPhase.Readiness);
+            () => operations, actor), ApplyAdmissionPhase.Readiness);
     }
 
     private static IDisposable Agent() => TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
@@ -85,7 +85,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
 
     private static CommandOutcome<object> Stage(string route, World world, string draft, string? guides = null, Actor? actor = null)
     {
-        actor ??= TestActors.Ambient;
+        ArgumentNullException.ThrowIfNull(actor);
         var rowGuides = guides is null ? "" : ",\"guides\":" + JsonSerializer.Serialize(guides.Split(','));
         switch (route)
         {
@@ -114,7 +114,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var world = NewWorld();
         var draft = NewDraft(world);
         using var agent = Agent();
-        var outcome = Stage(route, world, draft);
+        var outcome = Stage(route, world, draft, actor: TestActors.Mcp);
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.GuideCiteRequired, outcome.Refusal!.Code);
         Assert.Contains("--guide", outcome.Refusal.Message);
@@ -131,7 +131,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var draft = NewDraft(world);
         using var agent = Agent();
         using var scope = GuideCitation.Enter(["GDR-1"]);
-        var outcome = Stage(route, world, draft);
+        var outcome = Stage(route, world, draft, actor: TestActors.Mcp);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var refs = Refs(Read(world.Path, draft)).ToArray();
         Assert.NotEmpty(refs);
@@ -146,7 +146,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var world = NewWorld();
         var draft = NewDraft(world);
         using var agent = Agent();
-        var outcome = Stage(route, world, draft, "GDR-2");
+        var outcome = Stage(route, world, draft, "GDR-2", TestActors.Mcp);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.All(Refs(Read(world.Path, draft)), r => Assert.Single(r!.Sections));
     }
@@ -159,8 +159,8 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var rowDraft = NewDraft(world);
         using var agent = Agent();
         using var scope = GuideCitation.Enter(["GDR-1"]);
-        Assert.True(Stage("batch", world, defaultDraft).Succeeded);
-        Assert.True(Stage("batch", world, rowDraft, "GDR-2").Succeeded);
+        Assert.True(Stage("batch", world, defaultDraft, actor: TestActors.Mcp).Succeeded);
+        Assert.True(Stage("batch", world, rowDraft, "GDR-2", TestActors.Mcp).Succeeded);
         var byDefault = Refs(Read(world.Path, defaultDraft)).First()!.Sections.Single();
         var byRow = Refs(Read(world.Path, rowDraft)).First()!.Sections.Single();
         Assert.NotEqual(byDefault, byRow);
@@ -177,9 +177,9 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var personDraft = NewDraft(world);
         using (var agent = Agent())
         using (GuideCitation.Enter(["GDR-999"]))
-            Assert.Equal(RefusalCodes.GuideCiteRequired, Stage(route, world, agentDraft).Refusal!.Code);
+            Assert.Equal(RefusalCodes.GuideCiteRequired, Stage(route, world, agentDraft, actor: TestActors.Mcp).Refusal!.Code);
         using (GuideCitation.Enter(["GDR-999"]))
-            Assert.Equal(RefusalCodes.GuideCiteRequired, Stage(route, world, personDraft).Refusal!.Code);
+            Assert.Equal(RefusalCodes.GuideCiteRequired, Stage(route, world, personDraft, actor: TestActors.Person).Refusal!.Code);
         AssertNothingStaged(world, agentDraft);
         AssertNothingStaged(world, personDraft);
     }
@@ -192,7 +192,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
     {
         var world = NewWorld();
         var draft = NewDraft(world);
-        var outcome = Stage(route, world, draft);
+        var outcome = Stage(route, world, draft, actor: TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.All(Refs(Read(world.Path, draft)), Assert.Null);
     }
@@ -203,7 +203,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var world = NewWorld();
         var draft = NewDraft(world);
         using var scope = GuideCitation.Enter(["GDR-1"]);
-        Assert.True(Stage("intent", world, draft).Succeeded);
+        Assert.True(Stage("intent", world, draft, actor: TestActors.Person).Succeeded);
         Assert.All(Refs(Read(world.Path, draft)), r => Assert.Equal(OperationGuideRefs.Person, r!.By));
     }
 
@@ -215,10 +215,10 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var request = new AddSetGlossRequest(world.Path, Version, draft, world.Sense, "en", "eat (demo)");
         using (var agent = Agent())
         {
-            var refused = ProposalCommands.AddSetGloss(request, TestActors.Ambient);
+            var refused = ProposalCommands.AddSetGloss(request, TestActors.Mcp);
             Assert.Equal(RefusalCodes.GuideCiteRequired, refused.Refusal!.Code);
             using var scope = GuideCitation.Enter(["GDR-1"]);
-            Assert.True(ProposalCommands.AddSetGloss(request, TestActors.Ambient).Succeeded);
+            Assert.True(ProposalCommands.AddSetGloss(request, TestActors.Mcp).Succeeded);
         }
         Assert.All(Refs(Read(world.Path, draft)), r => Assert.Equal(OperationGuideRefs.Agent, r!.By));
     }
@@ -228,7 +228,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
     {
         var world = NewWorld();
         var draft = NewDraft(world);
-        Assert.True(ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)"), TestActors.Ambient).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)"), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -333,20 +333,20 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var draft = NewDraft(world);
         using (GuideCitation.Enter(["GDR-1"]))
         using (Agent())
-            Assert.True(Stage("intent", world, draft).Succeeded);
+            Assert.True(Stage("intent", world, draft, actor: TestActors.Mcp).Succeeded);
         var operations = Read(world.Path, draft).Operations;
         OperationEnvelope Envelope(DraftOperation operation, OperationGuideRefs? refs) => new(
             CanonicalId.Parse(operation.OperationId), operation.Kind,
             provenance: OperationGuideRefs.Replace(operation.Provenance, refs));
         var proposalId = CanonicalId.Mint("proposal").Value;
         var uncited = operations.Select(operation => Envelope(operation, new(OperationGuideRefs.Agent, []))).ToArray();
-        Assert.Null(Admit(world.Path, proposalId, uncited));
+        Assert.Null(Admit(world.Path, proposalId, uncited, TestActors.Person));
         using var agent = Agent();
-        var refusal = Admit(world.Path, proposalId, uncited);
+        var refusal = Admit(world.Path, proposalId, uncited, TestActors.Mcp);
         Assert.Equal(RefusalCodes.ApplyAgentChangesUncited, refusal!.Code);
         var cited = operations.Select(operation => Envelope(operation,
             new(OperationGuideRefs.Agent, [Guid.NewGuid()]))).ToArray();
-        Assert.NotEqual(RefusalCodes.ApplyAgentChangesUncited, Admit(world.Path, proposalId, cited)?.Code);
+        Assert.NotEqual(RefusalCodes.ApplyAgentChangesUncited, Admit(world.Path, proposalId, cited, TestActors.Mcp)?.Code);
     }
 
     [Theory]
@@ -357,12 +357,12 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var world = NewWorld();
         var draft = NewDraft(world);
         using var agent = Agent();
-        var section = ProposalCommands.StageGdrSection(world.Path, "Written with the rule", null, null, null, null, draft, TestActors.Ambient);
+        var section = ProposalCommands.StageGdrSection(world.Path, "Written with the rule", null, null, null, null, draft, TestActors.Mcp);
         Assert.True(section.Succeeded, section.Refusal?.Message);
         using var scope = GuideCitation.Enter([section.Value!.Abbreviation]);
         var outcome = route == "intent"
-            ? Stage("intent", world, draft)
-            : Erase(ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)"), TestActors.Ambient));
+            ? Stage("intent", world, draft, actor: TestActors.Mcp)
+            : Erase(ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)"), TestActors.Mcp));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var staged = CanonicalId.Parse(section.Value.Id).ToGuid();
         Assert.Contains(Refs(Read(world.Path, draft)), r => r is not null && r.Sections.Contains(staged));
@@ -376,7 +376,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         using var agent = Agent();
         using var scope = GuideCitation.Enter(["GDR-77"]);
         Assert.Equal(RefusalCodes.GuideCiteRequired,
-            ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)"), TestActors.Ambient).Refusal!.Code);
+            ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)"), TestActors.Mcp).Refusal!.Code);
     }
 
     [Fact]
@@ -394,15 +394,15 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var draft = NewDraft(world);
         using (GuideCitation.Enter(["GDR-1"]))
         using (Agent())
-            Assert.True(Stage("intent", world, draft).Succeeded);
+            Assert.True(Stage("intent", world, draft, actor: TestActors.Mcp).Succeeded);
         var operations = Read(world.Path, draft).Operations;
         OperationEnvelope Envelope(DraftOperation operation, Guid cited) => new(
             CanonicalId.Parse(operation.OperationId), operation.Kind,
             provenance: OperationGuideRefs.Replace(operation.Provenance, new(OperationGuideRefs.Agent, [cited])));
         var proposalId = CanonicalId.Mint("proposal").Value;
         var saved = Refs(Read(world.Path, draft)).First()!.Sections.Single();
-        Assert.Null(Admit(world.Path, proposalId, operations.Select(operation => Envelope(operation, saved)).ToArray()));
-        var gone = Admit(world.Path, proposalId, operations.Select(operation => Envelope(operation, Guid.NewGuid())).ToArray());
+        Assert.Null(Admit(world.Path, proposalId, operations.Select(operation => Envelope(operation, saved)).ToArray(), TestActors.Person));
+        var gone = Admit(world.Path, proposalId, operations.Select(operation => Envelope(operation, Guid.NewGuid())).ToArray(), TestActors.Person);
         Assert.Equal(RefusalCodes.ApplyGuideSectionMissing, gone!.Code);
         Assert.Contains("guide list", gone.Message);
     }
@@ -412,10 +412,10 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
     {
         var world = NewWorld();
         var draft = NewDraft(world);
-        Assert.True(Stage("intent", world, draft).Succeeded);
+        Assert.True(Stage("intent", world, draft, actor: TestActors.Person).Succeeded);
         var operations = Read(world.Path, draft).Operations
             .Select(operation => new OperationEnvelope(CanonicalId.Parse(operation.OperationId), operation.Kind)).ToArray();
         using var agent = Agent();
-        Assert.Null(Admit(world.Path, CanonicalId.Mint("proposal").Value, operations));
+        Assert.Null(Admit(world.Path, CanonicalId.Mint("proposal").Value, operations, TestActors.Mcp));
     }
 }
