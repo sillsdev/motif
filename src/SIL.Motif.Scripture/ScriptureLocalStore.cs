@@ -38,7 +38,7 @@ public sealed class ScriptureLocalStore
     public ScriptureLocalStore(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        _path = Path.GetFullPath(path);
+        _path = MachineScope.FullPath(path);
     }
 
     /// <summary>The file for this user under the active per-user data folder.</summary>

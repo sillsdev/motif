@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,10 +16,10 @@ public static class ProjectInitializationRecovery
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(workerRoot);
-        var fullProjectPath = Path.GetFullPath(projectPath);
+        var fullProjectPath = MachineScope.FullPath(projectPath);
         var pathIdentity = HostPaths.PersistedKey(fullProjectPath);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pathIdentity))).ToLowerInvariant();
-        return Path.Combine(Path.GetFullPath(workerRoot), RecoveryDirectoryName, digest + ".fwdata");
+        return Path.Combine(MachineScope.FullPath(workerRoot), RecoveryDirectoryName, digest + ".fwdata");
     }
 
     /// <summary>Copies the saved project bytes and verifies the copy before publishing it.</summary>
@@ -29,7 +30,7 @@ public static class ProjectInitializationRecovery
         if (File.Exists(recoveryCopyPath))
             throw new IOException("A project-initialization recovery copy already exists.");
 
-        var recoveryDirectory = Path.GetDirectoryName(Path.GetFullPath(recoveryCopyPath))
+        var recoveryDirectory = Path.GetDirectoryName(MachineScope.FullPath(recoveryCopyPath))
             ?? throw new IOException("The project-initialization recovery path has no parent directory.");
         Directory.CreateDirectory(recoveryDirectory);
         if (!HostPlatform.IsWindows)

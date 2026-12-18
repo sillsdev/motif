@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using SIL.LCModel;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.LiveHost.Baselines;
 
@@ -32,7 +33,7 @@ public sealed class BaselineBundleWriter
         if (!destination.CanWrite) throw new ArgumentException("The destination must be writable.", nameof(destination));
         cancellationToken.ThrowIfCancellationRequested();
 
-        var fwDataPath = Path.GetFullPath(savedCache.ProjectId.Path);
+        var fwDataPath = MachineScope.FullPath(savedCache.ProjectId.Path);
         if (!File.Exists(fwDataPath))
             throw new InvalidOperationException("The live model must be backed by an existing saved .fwdata file.");
         if (!string.Equals(Path.GetExtension(fwDataPath), ".fwdata", StringComparison.OrdinalIgnoreCase))

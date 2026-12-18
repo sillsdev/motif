@@ -162,17 +162,22 @@ public sealed class TestHygieneTests
     [InlineData("src/SIL.Motif.Cli/Sample.cs", "var full = Path.GetFullPath(path);", true)]
     [InlineData("src/SIL.Motif.Mcp/Sample.cs", "var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;", true)]
     [InlineData("src/SIL.Motif.Mcp/Sample.cs", "var full = System.IO.Path.GetFullPath(Path.Combine(root, name));", true)]
+    [InlineData("src/SIL.Motif.Generator/Sample.cs", "var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, \"..\"));", true)]
     [InlineData("src/SIL.Motif.Commands/Sample.cs", "var full = Path.GetFullPath(path);", true)]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "var full = Path.GetFullPath(path);", true)]
     [InlineData("src/SIL.Motif.Worker.Runtime/Sample.cs", "var full = Path.GetFullPath(path);", true)]
+    [InlineData("src/SIL.Motif.LiveHost/Sample.cs", "var full = Path.GetFullPath(path);", true)]
+    [InlineData("src/SIL.Motif.RecordStore/Sample.cs", "var full = Path.GetFullPath(path);", true)]
+    [InlineData("src/SIL.Motif.Scripture/Sample.cs", "var full = Path.GetFullPath(path);", true)]
+    [InlineData("src/SIL.Motif.Runner/Sample.cs", "var full = Path.GetFullPath(path);", true)]
     [InlineData("src/SIL.Motif.Commands/Sample.cs", "var full = Path.GetFullPath(path, baseDirectory);", false)]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "var full = Path.GetFullPath(path, baseDirectory);", false)]
     [InlineData("src/SIL.Motif.Mcp/Sample.cs", "var full = Path.GetFullPath(path, baseDirectory);", false)]
+    [InlineData("src/SIL.Motif.Contract/Sample.cs", "var full = Path.GetFullPath(Path.Combine(root, name), baseDirectory);", false)]
     [InlineData("src/SIL.Motif.Cli/Sample.cs", "var full = MachineScope.FullPath(path);", false)]
     [InlineData("src/SIL.Motif.Host/MachineScope.cs", "var full = Path.GetFullPath(path);", false)]
-    [InlineData("src/SIL.Motif.Runner/Sample.cs", "var full = Path.GetFullPath(path);", false)]
     [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "var full = Path.GetFullPath(path);", false)]
-    public void ARawFullPathFailsWhereUserPathsEnterAndPassesElsewhere(string path, string line, bool refused) =>
+    public void ARawSingleArgFullPathFailsInSrcOutsideMachineScopeAndPassesElsewhere(string path, string line, bool refused) =>
         Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 
     [Theory]
