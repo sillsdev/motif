@@ -171,6 +171,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         string projectPath;
         using (var cache = pristine.NewScratch())
         {
+            SeededProject.SeedText(cache, pristine.Seed);
             new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
             projectPath = cache.ProjectId.Path;
         }
@@ -198,6 +199,131 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
             var reason = frozen.Value.Affected.WholeCorpusReason!;
             Assert.True(reason.StartsWith("screen-unavailable:budget", StringComparison.Ordinal)
                 || reason == TrialAffectedFreeze.Unavailable + ":" + RefusalCodes.QueryStateUnavailable, reason);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class CountingSource(Func<MarkedScreenRun> run) : IMarkedScreenSource
+    {
+        public int Calls { get; private set; }
+
+        public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return run();
+        }
+    }
+
+    [Fact]
+    public void AnEmptyUniverseSkipsTheAffectedScreenAndPreservesDirectOperationWords()
+    {
+        string projectPath;
+        Guid langProjectId;
+        string vernWs;
+        using (var cache = pristine.NewScratch())
+        {
+            langProjectId = cache.LangProject.Guid;
+            vernWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        var root = Directory.CreateTempSubdirectory("motif-freeze-empty-").FullName;
+        try
+        {
+            Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(projectPath), root).Succeeded);
+            Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, version, "empty", "empty"), TestActors.Person).Succeeded);
+            Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(
+                projectPath, version, "empty", SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), TestActors.Person).Succeeded);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+            using (var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project, MotifSchema.CurrentSchema, new Version(1, 0)))
+            {
+                var repository = new ProposalRepository(database);
+                var draft = System.Text.Json.Nodes.JsonNode.Parse(repository.GetDraft("empty").ProposalJson!)!.AsObject();
+                draft["contractVersions"]!["analysis"] = "1.0";
+                draft["operations"]!.AsArray().Add(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["operationId"] = SIL.Motif.Contract.Ids.CanonicalId.Mint().Value,
+                    ["kind"] = "analysis/langProject/createWordforms",
+                    ["target"] = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(langProjectId).Value,
+                    ["entityId"] = SIL.Motif.Contract.Ids.CanonicalId.Mint().Value,
+                    ["after"] = new System.Text.Json.Nodes.JsonObject { ["ws"] = vernWs, ["text"] = "directword" },
+                });
+                repository.SaveDraft("empty", draft.ToJsonString());
+            }
+            DraftRationale.Author(projectPath, "empty", "empty", "Why empty is right.");
+            var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, version, "empty"));
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+            var source = new CountingSource(() => new MarkedScreenRun([], [], "screen-unavailable:before-refused", MarkedScreenSource.Name, 0.1));
+            using var hook = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source.Set(() => source);
+
+            var frozen = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(projectPath, version, finalized.Value!.ProposalId), null, null, CancellationToken.None);
+
+            Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+            Assert.Equal(0, source.Calls);
+            Assert.Equal(TrialUniverse.Affected, frozen.Value!.Affected!.Universe);
+            Assert.Null(frozen.Value.Affected.WholeCorpusReason);
+            Assert.Equal(0, frozen.Value.Affected.UniverseWords);
+            Assert.Equal(1, frozen.Value.Affected.Count);
+            Assert.Equal("none needed", frozen.Value.Affected.Screen.Backend);
+            Assert.Equal(new TrialAffectedMarks(0, 0, 0), frozen.Value.Affected.Marks);
+            Assert.Null(frozen.Value.Affected.ScreenDetail);
+            Assert.Equal(["directword"], frozen.Value.Words);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ATrialWhoseAffectedScreenFailsExposesScreenDetailAndOmitsItWhenClean()
+    {
+        string projectPath;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededProject.SeedText(cache, pristine.Seed);
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        var root = Directory.CreateTempSubdirectory("motif-freeze-detail-").FullName;
+        try
+        {
+            Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(projectPath), root).Succeeded);
+            Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, version, "detail", "detail"), TestActors.Person).Succeeded);
+            Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(
+                projectPath, version, "detail", SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), TestActors.Person).Succeeded);
+            DraftRationale.Author(projectPath, "detail", "detail", "Why detail is right.");
+            var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, version, "detail"));
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+
+            using (SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source.Set(() => new CountingSource(() =>
+                new MarkedScreenRun([], [], "screen-unavailable:before-refused", MarkedScreenSource.Name, 0.25)
+                {
+                    FailureDetail = "pangloss exited 1: empty input",
+                })))
+            {
+                var failed = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(projectPath, version, finalized.Value!.ProposalId), null, null, CancellationToken.None);
+                Assert.True(failed.Succeeded, failed.Refusal?.Message);
+                Assert.Equal("screen-unavailable:before-refused", failed.Value!.Affected!.WholeCorpusReason);
+                Assert.Equal("pangloss exited 1: empty input", failed.Value.Affected.ScreenDetail);
+                var json = System.Text.Json.JsonSerializer.Serialize(failed.Value.Affected, SIL.Motif.Contract.Review.ReviewJson.Output);
+                JsonAssert.HasMember(json, "screenDetail", "pangloss exited 1: empty input");
+            }
+
+            using (SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source.Set(() => new CountingSource(() =>
+                new MarkedScreenRun([new MarkedWord(SeededProject.UnanalysedWordForm, "no", [], null)], [], null, MarkedScreenSource.Name, 0.1))))
+            {
+                var clean = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(projectPath, version, finalized.Value!.ProposalId), null, null, CancellationToken.None);
+                Assert.True(clean.Succeeded, clean.Refusal?.Message);
+                Assert.Null(clean.Value!.Affected!.ScreenDetail);
+                var json = System.Text.Json.JsonSerializer.Serialize(clean.Value.Affected, SIL.Motif.Contract.Review.ReviewJson.Output);
+                JsonAssert.LacksKey(json, "screenDetail");
+            }
         }
         finally
         {

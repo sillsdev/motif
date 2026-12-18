@@ -34,14 +34,14 @@ internal static class ReviewTrialCapture
             try
             {
                 var configuration = new ProjectConfigurationReader().Read(project);
-                // Every Trial parses every review set's words.
-                var selected = new HashSet<string>(configuration.ReviewWordSets.Select(set => set.Id).Concat(configuration.GateWordSets ?? []), StringComparer.Ordinal);
+                // Only declared [gate] word-sets belong to a Trial.
+                var selected = new HashSet<string>(configuration.GateWordSets ?? [], StringComparer.Ordinal);
                 var current = CurrentEvidenceQuery.ReadCurrentEvidence(database, project,
                     includeResolvedReadings: false, includeWordContext: false);
                 if (!current.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(current.Refusal!);
                 var evidence = current.Value!;
                 if ((evidence.Baseline is null || evidence.ProjectSummary is null || !File.Exists(evidence.Baseline.FwDataPath)) &&
-                    configuration.ReviewWordSets.Count == 0)
+                    selected.Count == 0)
                     return WithDeclaredOnly(request, ordinaryWords, evidence.Selection?.Selection.Words);
                 if (evidence.Baseline is null || evidence.ProjectSummary is null)
                     throw new InvalidOperationException("A published Baseline is required to capture review inputs.");
@@ -62,6 +62,7 @@ internal static class ReviewTrialCapture
                 var configurationPath = ProjectConfigurationReader.PathFor(project);
                 foreach (var set in configuration.ReviewWordSets)
                 {
+                    if (!selected.Contains(set.Id)) continue;
                     if (set.Manifest is not null)
                     {
                         var path = set.ResolveManifestPath(configurationPath)!;

@@ -528,7 +528,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AnAffectedTrialAlsoMeasuresAReviewSetThatIsNotAGateSet()
+    public void AnAffectedTrialIgnoresReviewSetsWhenNoGateWordSetsAreDeclared()
     {
         string projectPath;
         using (var cache = pristine.NewScratch())
@@ -541,12 +541,8 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         {
             Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), root).Succeeded);
             var project = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(projectPath)!, "review-members.jsonl"),
-                "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}\n" +
-                "{\"caseId\":\"case-1\",\"word\":\"control\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"source\"},\"expectationRefs\":[]}\n" +
-                "{\"caseId\":\"case-2\",\"word\":\"touched\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"source\"},\"expectationRefs\":[]}\n");
             File.WriteAllText(ProjectConfigurationReader.PathFor(project),
-                "[[review-word-set]]\nid = \"control\"\nname = \"Controls\"\nrole = \"reference\"\nmanifest = \"review-members.jsonl\"\n");
+                "[[review-word-set]]\nid = \"control\"\nname = \"Controls\"\nrole = \"reference\"\nmanifest = \"missing-manifest.jsonl\"\n");
             var affected = new TrialAffected("affected", TrialUniverse.Affected, 1, 10, "sha256:x", null, [],
                 new TrialAffectedMarks(0, 0, 0), new TrialAffectedScreen("none needed", 0));
 
@@ -554,8 +550,50 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                 ["touched"], null);
 
             Assert.True(captured.Succeeded, captured.Refusal?.Message);
-            Assert.Equal(new[] { "control", "touched" }, captured.Value!.Words!.Order().ToArray());
+            Assert.Equal(new[] { "touched" }, captured.Value!.Words);
+            Assert.Equal(0, captured.Value.Affected!.GateWords);
+            Assert.Empty(captured.Value.ReviewSnapshot!.Sets);
+            Assert.Null(captured.Value.ReviewSnapshot.DeclaredGate);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void AnAffectedTrialMeasuresOnlyListedGateWordSetsAndIgnoresUnlistedReviewSets()
+    {
+        string projectPath;
+        using (var cache = pristine.NewScratch())
+        {
+            new FwDataProjectLoader().SavePrivate(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+        var root = Directory.CreateTempSubdirectory("motif-review-affected-unlisted-").FullName;
+        try
+        {
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), root).Succeeded);
+            var project = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+            var dir = Path.GetDirectoryName(projectPath)!;
+            File.WriteAllText(Path.Combine(dir, "listed-members.jsonl"),
+                "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}\n" +
+                "{\"caseId\":\"case-1\",\"word\":\"listedword\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"source\"},\"expectationRefs\":[]}\n");
+            File.WriteAllText(Path.Combine(dir, "unlisted-members.jsonl"),
+                "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}\n" +
+                "{\"caseId\":\"case-2\",\"word\":\"unlistedword\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"source\"},\"expectationRefs\":[],\"token\":{\"occurrenceId\":\"occ-1\",\"textId\":\"text-1\",\"position\":0,\"weight\":1}}\n");
+            File.WriteAllText(ProjectConfigurationReader.PathFor(project),
+                "[gate]\nword-sets = [\"listed\"]\n" +
+                "[[review-word-set]]\nid = \"listed\"\nname = \"Listed\"\nrole = \"reference\"\nmanifest = \"listed-members.jsonl\"\n" +
+                "[[review-word-set]]\nid = \"unlisted\"\nname = \"Unlisted\"\nrole = \"sampled-tokens\"\nmanifest = \"unlisted-members.jsonl\"\n");
+            var affected = new TrialAffected("affected", TrialUniverse.Affected, 1, 10, "sha256:x", null, [],
+                new TrialAffectedMarks(0, 0, 0), new TrialAffectedScreen("none needed", 0));
+
+            var captured = ReviewTrialCapture.Capture(new EnqueueTrialRequest(projectPath, "1.0", "proposal", Words: ["touched"]) { Affected = affected },
+                ["touched"], null);
+
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+            Assert.Equal(new[] { "listedword", "touched" }, captured.Value!.Words!.Order().ToArray());
             Assert.Equal(1, captured.Value.Affected!.GateWords);
+            Assert.Equal("listed", Assert.Single(captured.Value.ReviewSnapshot!.Sets).Id);
+            Assert.Empty(captured.Value.ReviewSnapshot.OmittedSetIds);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
