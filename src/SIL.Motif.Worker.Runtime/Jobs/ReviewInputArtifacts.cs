@@ -47,12 +47,19 @@ public sealed record ReviewInputArtifact(FrozenReviewInputs Inputs, IReadOnlyDic
 /// <summary>Stores and verifies a Trial's immutable review input artifact.</summary>
 public static class ReviewInputArtifacts
 {
+    /// <summary>Runs after a failed lock attempt in <see cref="Acquire"/>, before waiting for the next attempt.</summary>
+    internal static readonly TestHook<Action> WaitAttemptHook = new();
+
     internal static WorkerMutexOwner Acquire(string databasePath)
     {
         var owner = NewOwner(databasePath);
         try
         {
-            while (!owner.TryAcquire()) Thread.Sleep(50);
+            while (!owner.TryAcquire())
+            {
+                WaitAttemptHook.Value?.Invoke();
+                Thread.Sleep(50);
+            }
             return owner;
         }
         catch { owner.Dispose(); throw; }

@@ -119,24 +119,21 @@ public sealed class ProcessWritingSystemRepositoryTests
             SerializedGlobalWritingSystemRepository.GetRepositoryLockName(decoy.PathToWritingSystems));
         Assert.True(Wait.For(writerGate.TryAcquire, ChildHangGuard));
 
-        var readStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var read = Task.Run(() =>
-        {
-            readStarted.SetResult();
-            decoy.TryGet("en", out _);
-        });
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var hook = SerializedGlobalWritingSystemRepository.WaitAttemptHook.Set(() => waiting.TrySetResult());
+        var read = Task.Run(() => decoy.TryGet("en", out _));
 
         try
         {
-            await readStarted.Task.WaitAsync(ChildHangGuard);
-            Assert.NotSame(read, await Task.WhenAny(read, Task.Delay(TimeSpan.FromMilliseconds(100))));
+            await Wait.Bound(waiting.Task, "the discarding repository read attempted the held gate", ChildHangGuard);
+            Assert.False(read.IsCompleted);
         }
         finally
         {
             writerGate.Release();
         }
 
-        await read.WaitAsync(ChildHangGuard);
+        await Wait.Bound(read, "the discarding repository read completed after the gate was released", ChildHangGuard);
     }
 
     [Fact]

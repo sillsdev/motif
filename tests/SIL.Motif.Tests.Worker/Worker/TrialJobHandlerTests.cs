@@ -297,19 +297,21 @@ public sealed class TrialJobHandlerTests : IDisposable
     [Fact]
     public async Task BudgetClockIncludesTimeSinceClaim()
     {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
         using var lanes = new ProjectLaneRegistry(_ => _token);
         var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]));
         var proposalId = CanonicalId.Mint("proposal/");
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "claim clock");
         SaveCommittedProposal(proposalId, proposalJson);
         var job = CreateTrialJob(proposalJson, [UnanalysedWordform], startRunning: false);
-        var claimed = new JobClaims(_database).Claim(ProjectWorkspaceKey.Compute(_project), "clock-worker",
-            JobTimestamp.FormatUtc(DateTimeOffset.UtcNow), TimeSpan.FromMinutes(5))!;
+        var claimed = new JobClaims(_database, lane.Clock).Claim(ProjectWorkspaceKey.Compute(_project), "clock-worker",
+            JobTimestamp.FormatUtc(lane.Clock.GetUtcNow()), TimeSpan.FromMinutes(5))!;
         Assert.Equal(job.JobId, claimed.JobId);
         TrialJobHandler.BudgetDurationForTests.Value = TimeSpan.FromMilliseconds(50);
         try
         {
-            await Task.Delay(100);
+            lane.Advance(TimeSpan.FromMilliseconds(100));
             var claim = new ClaimedJob(_jobs, claimed);
             var outcome = await handler.RunAsync(claim, _project, CancellationToken.None);
             Assert.Equal(JobStatus.StoppedByBudget, outcome!.Status);

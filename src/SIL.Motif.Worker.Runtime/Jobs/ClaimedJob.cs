@@ -36,7 +36,7 @@ public sealed class ClaimedJob
 
     internal string? CapturedClaimToken => _capturedClaimToken;
 
-    internal TimeSpan ClaimElapsed => JobClaims.TimerFor(_claimedRecord).Elapsed;
+    internal TimeSpan ClaimElapsed => JobClaims.ElapsedFor(_claimedRecord);
 
     /// <summary>This job's id, stable for the life of the claim.</summary>
     public string JobId => _jobId;

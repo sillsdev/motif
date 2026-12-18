@@ -46,6 +46,9 @@ public sealed class ProjectParseLease : IDisposable
         return new ProjectParseLease(dataSource, owner);
     }
 
+    /// <summary>Runs after a failed lock attempt in <see cref="TryAcquireWithin"/>, before waiting for the next attempt.</summary>
+    internal static readonly TestHook<Action> WaitAttemptHook = new();
+
     /// <summary>Takes the lease, waiting up to <paramref name="patience"/> for a holder that is about to hand it over.</summary>
     /// <remarks>A queued job's own enqueuer releases its lease just after the job becomes visible; the worker waits that out.</remarks>
     public static ProjectParseLease? TryAcquireWithin(MotifDatabase database, TimeSpan patience, CancellationToken cancellationToken = default)
@@ -54,7 +57,9 @@ public sealed class ProjectParseLease : IDisposable
         while (true)
         {
             if (TryAcquire(database) is { } lease) return lease;
-            if (DateTime.UtcNow >= deadline || cancellationToken.WaitHandle.WaitOne(50)) return null;
+            if (DateTime.UtcNow >= deadline) return null;
+            WaitAttemptHook.Value?.Invoke();
+            if (cancellationToken.WaitHandle.WaitOne(50)) return null;
         }
     }
 

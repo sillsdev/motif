@@ -200,13 +200,20 @@ internal class SerializedGlobalWritingSystemRepository : CoreGlobalWritingSystem
             return true;
         });
 
+    /// <summary>Runs after a failed lock attempt in <see cref="WithRepositoryGate{T}"/>, before waiting for the next attempt.</summary>
+    internal static readonly TestHook<Action> WaitAttemptHook = new();
+
     private T WithRepositoryGate<T>(Func<T> operation)
     {
         lock (RepositoryAccessGate)
         {
             var outermost = _gateDepth == 0;
             if (outermost)
-                while (!_repositoryWriteGate.TryAcquire()) Thread.Sleep(10);
+                while (!_repositoryWriteGate.TryAcquire())
+                {
+                    WaitAttemptHook.Value?.Invoke();
+                    Thread.Sleep(10);
+                }
 
             _gateDepth++;
             try

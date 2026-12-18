@@ -61,12 +61,15 @@ public sealed class ProjectParseLeaseTests : IDisposable
     public async Task AWorkerClaimingBetweenCommitAndReleaseWaitsForTheHandoff()
     {
         using var database = Open();
-        var enqueuer = ProjectParseLease.TryAcquire(database)!;
+        using var enqueuer = ProjectParseLease.TryAcquire(database)!;
         Assert.Null(ProjectParseLease.TryAcquire(database));
-        // A dedicated thread, so a saturated thread pool cannot delay the hand-off past the worker's patience.
-        var release = Task.Factory.StartNew(() => { Thread.Sleep(300); enqueuer.Release(); }, TaskCreationOptions.LongRunning);
-        using var worker = ProjectParseLease.TryAcquireWithin(database, TimeSpan.FromSeconds(60));
-        await release;
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var hook = ProjectParseLease.WaitAttemptHook.Set(() => waiting.TrySetResult());
+        var workerTask = Task.Run(() => ProjectParseLease.TryAcquireWithin(database, TimeSpan.FromSeconds(60)));
+        await Wait.Bound(waiting.Task, "the worker attempted the held parse lease and began waiting");
+        Assert.False(workerTask.IsCompleted);
+        enqueuer.Release();
+        using var worker = await Wait.Bound(workerTask, "the worker acquired the parse lease after handoff");
         Assert.NotNull(worker);
     }
 
