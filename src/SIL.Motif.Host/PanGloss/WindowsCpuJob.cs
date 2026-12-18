@@ -461,10 +461,12 @@ public sealed class WindowsCpuJob : PanGlossContainmentJob
         if (size == UIntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError());
         var attributeList = Marshal.AllocHGlobal(checked((int)(ulong)size));
         var handleBuffer = IntPtr.Zero;
+        var initialized = false;
         try
         {
             if (!NativeMethods.InitializeProcThreadAttributeList(attributeList, 1, 0, ref size))
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
+            initialized = true;
             var handles = new[] { stdIn, stdOut, stdErr }.Distinct().ToArray();
             handleBuffer = Marshal.AllocHGlobal(handles.Length * IntPtr.Size);
             Marshal.Copy(handles, 0, handleBuffer, handles.Length);
@@ -479,7 +481,7 @@ public sealed class WindowsCpuJob : PanGlossContainmentJob
         catch
         {
             if (handleBuffer != IntPtr.Zero) Marshal.FreeHGlobal(handleBuffer);
-            NativeMethods.DeleteProcThreadAttributeList(attributeList);
+            if (initialized) NativeMethods.DeleteProcThreadAttributeList(attributeList);
             Marshal.FreeHGlobal(attributeList);
             throw;
         }
@@ -501,6 +503,7 @@ internal sealed class WindowsPanGlossChildProcess(
 {
     private readonly SafeProcessHandle _processHandle = processHandle;
     private readonly bool _interactive = inputPipe is not null;
+    private readonly object _stateGate = new();
     private bool _exited;
     private bool _hasExitCode;
     private int _exitCode;
@@ -514,12 +517,15 @@ internal sealed class WindowsPanGlossChildProcess(
     {
         get
         {
-            if (!_hasExitCode)
+            lock (_stateGate)
             {
-                if (_disposed) throw new ObjectDisposedException(nameof(WindowsPanGlossChildProcess));
-                if (!HasExited) throw new InvalidOperationException("Process must exit before its exit code is read.");
+                if (!_hasExitCode)
+                {
+                    if (_disposed) throw new ObjectDisposedException(nameof(WindowsPanGlossChildProcess));
+                    if (!HasExitedLocked()) throw new InvalidOperationException("Process must exit before its exit code is read.");
+                }
+                return _exitCode;
             }
-            return _exitCode;
         }
     }
 
@@ -529,25 +535,27 @@ internal sealed class WindowsPanGlossChildProcess(
     {
         get
         {
-            if (_exited) return true;
-            if (_disposed) throw new ObjectDisposedException(nameof(WindowsPanGlossChildProcess));
-            if (NativeMethods.WaitForSingleObject(_processHandle, 0) != NativeMethods.WAIT_OBJECT_0) return false;
-            CacheExitCode();
-            return true;
+            lock (_stateGate) return HasExitedLocked();
         }
     }
 
     public Task WaitForExitAsync(CancellationToken cancellationToken)
     {
-        if (HasExited) return Task.CompletedTask;
-        if (cancellationToken.IsCancellationRequested) return Task.FromCanceled(cancellationToken);
-        var current = NativeMethods.GetCurrentProcess();
-        if (!NativeMethods.DuplicateHandle(current, _processHandle, current, out var waitSafeHandle,
-            0, false, NativeMethods.DUPLICATE_SAME_ACCESS))
+        SafeWaitHandle waitSafeHandle;
+        lock (_stateGate)
         {
-            var error = Marshal.GetLastPInvokeError();
-            waitSafeHandle.Dispose();
-            throw new Win32Exception(error);
+            if (HasExitedLocked()) return Task.CompletedTask;
+            if (cancellationToken.IsCancellationRequested) return Task.FromCanceled(cancellationToken);
+            if (_processHandle.IsInvalid || _processHandle.IsClosed)
+                throw new ObjectDisposedException(nameof(WindowsPanGlossChildProcess));
+            var current = NativeMethods.GetCurrentProcess();
+            if (!NativeMethods.DuplicateHandle(current, _processHandle, current, out waitSafeHandle,
+                0, false, NativeMethods.DUPLICATE_SAME_ACCESS))
+            {
+                var error = Marshal.GetLastPInvokeError();
+                waitSafeHandle.Dispose();
+                throw new Win32Exception(error);
+            }
         }
 
         var waitHandle = new NativeWaitHandle(waitSafeHandle);
@@ -555,21 +563,31 @@ internal sealed class WindowsPanGlossChildProcess(
         var state = new ExitWaitState(waitHandle, completion, CacheExitCode);
         var registered = ThreadPool.RegisterWaitForSingleObject(
             waitHandle, static (raw, _) => ((ExitWaitState)raw!).Complete(), state, Timeout.Infinite, executeOnlyOnce: true);
+        var unregisterNow = false;
+        bool alreadyDone;
         lock (state.Gate)
         {
-            if (state.Done) registered.Unregister(null);
+            alreadyDone = state.Done;
+            if (alreadyDone) unregisterNow = true;
             else state.Registered = registered;
         }
-        if (!state.Done && cancellationToken.CanBeCanceled)
+        if (unregisterNow) registered.Unregister(null);
+        if (!alreadyDone && cancellationToken.CanBeCanceled)
         {
             var registration = cancellationToken.Register(
                 static raw => { var (s, token) = ((ExitWaitState, CancellationToken))raw!; s.Cancel(token); },
                 (state, cancellationToken));
+            var disposeRegistrationNow = false;
             lock (state.Gate)
             {
-                if (state.Done) registration.Dispose();
-                else state.Registration = registration;
+                if (state.Done) disposeRegistrationNow = true;
+                else
+                {
+                    state.Registration = registration;
+                    state.HasRegistration = true;
+                }
             }
+            if (disposeRegistrationNow) registration.Dispose();
         }
         return completion.Task;
     }
@@ -613,33 +631,58 @@ internal sealed class WindowsPanGlossChildProcess(
         try { terminateJob(); }
         catch (ObjectDisposedException) { }
         catch (Win32Exception) { }
-        if (!_disposed && !_processHandle.IsClosed)
-            NativeMethods.TerminateProcess(_processHandle, unchecked((uint)-1));
+        lock (_stateGate)
+        {
+            if (!_disposed && !_processHandle.IsInvalid && !_processHandle.IsClosed)
+                NativeMethods.TerminateProcess(_processHandle, unchecked((uint)-1));
+        }
     }
 
     public void Dispose()
     {
-        if (_disposed) return;
-        if (!_exited && !_processHandle.IsClosed &&
-            NativeMethods.WaitForSingleObject(_processHandle, 0) == NativeMethods.WAIT_OBJECT_0)
+        lock (_stateGate)
         {
-            CacheExitCode();
+            if (_disposed) return;
+            if (!_exited && !_processHandle.IsInvalid && !_processHandle.IsClosed &&
+                NativeMethods.WaitForSingleObject(_processHandle, 0) == NativeMethods.WAIT_OBJECT_0)
+            {
+                CacheExitCodeLocked();
+            }
+            _disposed = true;
+            _processHandle.Dispose();
         }
-        _disposed = true;
         inputPipe?.Dispose();
         outputPipe?.Dispose();
         errorPipe?.Dispose();
-        _processHandle.Dispose();
+    }
+
+    private bool HasExitedLocked()
+    {
+        if (_exited) return true;
+        if (_disposed) throw new ObjectDisposedException(nameof(WindowsPanGlossChildProcess));
+        if (_processHandle.IsInvalid || _processHandle.IsClosed) return false;
+        if (NativeMethods.WaitForSingleObject(_processHandle, 0) != NativeMethods.WAIT_OBJECT_0) return false;
+        CacheExitCodeLocked();
+        return true;
     }
 
     private void CacheExitCode()
     {
-        if (_hasExitCode || _disposed || _processHandle.IsClosed) return;
-        if (NativeMethods.GetExitCodeProcess(_processHandle, out var exitCode))
+        lock (_stateGate) CacheExitCodeLocked();
+    }
+
+    private void CacheExitCodeLocked()
+    {
+        if (_hasExitCode || _disposed || _processHandle.IsInvalid || _processHandle.IsClosed) return;
+        try
         {
-            _exitCode = unchecked((int)exitCode);
-            _hasExitCode = true;
+            if (NativeMethods.GetExitCodeProcess(_processHandle, out var exitCode))
+            {
+                _exitCode = unchecked((int)exitCode);
+                _hasExitCode = true;
+            }
         }
+        catch (ObjectDisposedException) { return; }
         _exited = true;
     }
 
@@ -653,6 +696,7 @@ internal sealed class WindowsPanGlossChildProcess(
         internal readonly object Gate = new();
         internal RegisteredWaitHandle? Registered;
         internal CancellationTokenRegistration Registration;
+        internal bool HasRegistration;
         internal bool Done;
 
         internal void Complete()
@@ -670,15 +714,25 @@ internal sealed class WindowsPanGlossChildProcess(
 
         private bool TryFinish()
         {
+            RegisteredWaitHandle? registered;
+            CancellationTokenRegistration registration;
+            bool hasRegistration;
             lock (Gate)
             {
                 if (Done) return false;
                 Done = true;
-                Registered?.Unregister(null);
-                Registration.Dispose();
-                waitHandle.Dispose();
-                return true;
+                registered = Registered;
+                Registered = null;
+                registration = Registration;
+                hasRegistration = HasRegistration;
+                Registration = default;
+                HasRegistration = false;
             }
+            // Dispose outside the lock so Registration.Dispose() cannot deadlock with an active Cancel callback.
+            registered?.Unregister(null);
+            if (hasRegistration) registration.Dispose();
+            waitHandle.Dispose();
+            return true;
         }
     }
 }
