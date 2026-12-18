@@ -35,7 +35,7 @@ public sealed class ProposalCreatorTests : IDisposable
         NewDraft(name);
         // The project has no Guide, so the gloss is staged as a person, who need not cite a section.
         using (TestActors.Enter("person:test"))
-            Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(Project, Version, name, CanonicalId.Mint().Value, "en", "hello")).Succeeded);
+            Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(Project, Version, name, CanonicalId.Mint().Value, "en", "hello"), TestActors.Person).Succeeded);
         DraftRationale.Author(Project, name, "a label", "a comment");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(Project, Version, name));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);

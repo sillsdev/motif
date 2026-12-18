@@ -56,7 +56,7 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
     {
         var (path, _, analysis) = NewProject("msa");
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "msa", AddMsaBatch(analysis,
-            $"\"targets\":[\"{SecondEntry}\",\"{SeededProject.FirstForm}\"]")));
+            $"\"targets\":[\"{SecondEntry}\",\"{SeededProject.FirstForm}\"]")), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Equal(3, batch.Value!.Intents.Count);
@@ -91,7 +91,7 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
                   {"verb":"compose-author-alternate-form","forEach":{"targetsFile":"entries.txt"},
                    "intent":{"entry":"{target}","form":"x","formWs":"{{{vernacular}}}","morphType":"{{{stem}}}","environments":["@env"]}}
                 ]}
-                """, targets));
+                """, targets), TestActors.Person);
 
             Assert.True(batch.Succeeded, batch.Refusal?.Message);
             var forms = ReadDraft(path, "env").Operations.Count(operation => operation.Kind.EndsWith("/createAlternateForms"));
@@ -110,7 +110,7 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
         var missing = CanonicalId.FromGuid(Guid.NewGuid()).Value;
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "unresolved", AddMsaBatch(analysis,
-            $"\"targets\":[\"{FirstEntry}\",\"{missing}\",\"no such form\",\"{SecondEntry}\"]")));
+            $"\"targets\":[\"{FirstEntry}\",\"{missing}\",\"no such form\",\"{SecondEntry}\"]")), TestActors.Person);
 
         Assert.False(batch.Succeeded);
         Assert.Equal(RefusalCodes.DraftForEachTargetUnresolved, batch.Refusal!.Code);
@@ -134,7 +134,7 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
               {"verb":"compose-add-morphosyntax-analysis","forEach":{"targets":["{{{bad}}}","{{{FirstEntry}}}","{{{bad}}}"]},
                "intent":{"entry":"{target}","msa":{"kind":"stem","category":"@verb"},"gloss":"g","analysisWs":"{{{analysis}}}"}}
             ]}
-            """));
+            """), TestActors.Person);
 
         Assert.False(batch.Succeeded);
         Assert.Equal("draft.invalid", batch.Refusal!.Code);
@@ -166,7 +166,7 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
     public void ForEachMisuseIsRefusedWithItsOwnCodeAndStagesNothing(string json, string code)
     {
         var (path, _, _) = NewProject("misuse");
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "misuse", json));
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, "misuse", json), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(code, refused.Refusal!.Code);
@@ -179,7 +179,7 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
         var (path, _, _) = NewProject("nofile");
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "nofile", """
             {"intents":[{"verb":"compose-author-phoneme","forEach":{"targetsFile":"missing-targets.txt"},"intent":{"name":"{target}","representations":["a"]}}]}
-            """, Path.GetTempPath()));
+            """, Path.GetTempPath()), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
         Assert.Contains("does not exist", refused.Refusal!.Message);
@@ -192,7 +192,7 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "literal", """
             {"intents":[{"verb":"compose-author-phoneme","forEach":{"targets":["{target.id}","{target.form}"]},
               "intent":{"name":"p {target}","representations":["a{target}"]}}]}
-            """));
+            """), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var inputs = ReadDraft(path, "literal").ComposerProvenance.Select(item => item.GetProperty("input")).ToArray();
@@ -205,7 +205,7 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
         var (path, _, _) = NewProject("plain");
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "plain", """
             {"intents":[{"verb":"compose-author-phoneme","intent":{"name":"{brace}","representations":["q"]}}]}
-            """));
+            """), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.DoesNotContain(ReadDraft(path, "plain").ComposerProvenance, item => item.TryGetProperty("expandedFrom", out _));

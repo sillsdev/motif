@@ -47,5 +47,5 @@ public sealed class SetCharacterClassDraftTests(PristineProjectFixture pristine)
 
     private static CommandOutcome<ComposedOperationsResponse> Compose(string path, object intent) =>
         ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-set-character-class",
-            JsonSerializer.Serialize(intent)));
+            JsonSerializer.Serialize(intent)), TestActors.Person);
 }

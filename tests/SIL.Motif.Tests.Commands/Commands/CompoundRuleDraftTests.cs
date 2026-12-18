@@ -53,12 +53,12 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Turn off default compounding")).Succeeded);
 
         var stale = ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-set-no-default-compounding",
-            JsonSerializer.Serialize(new { expectedNoDefaultCompounding = true, noDefaultCompounding = false })));
+            JsonSerializer.Serialize(new { expectedNoDefaultCompounding = true, noDefaultCompounding = false })), TestActors.Person);
         Assert.False(stale.Succeeded);
         Assert.Contains("expected NoDefaultCompounding=True", stale.Refusal!.Message, StringComparison.Ordinal);
 
         var staged = ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-set-no-default-compounding",
-            JsonSerializer.Serialize(new { expectedNoDefaultCompounding = false, noDefaultCompounding = true })));
+            JsonSerializer.Serialize(new { expectedNoDefaultCompounding = false, noDefaultCompounding = true })), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var operation = Assert.Single(staged.Value!.Operations);
         Assert.Equal(MoMorphDataNoDefaultCompoundingOperationKinds.Set, operation.Kind);
@@ -72,12 +72,12 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Run rules on clitics")).Succeeded);
 
         var stale = ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-set-not-on-clitics",
-            JsonSerializer.Serialize(new { expectedNotOnClitics = false, notOnClitics = true })));
+            JsonSerializer.Serialize(new { expectedNotOnClitics = false, notOnClitics = true })), TestActors.Person);
         Assert.False(stale.Succeeded);
         Assert.Contains("expected NotOnClitics=False", stale.Refusal!.Message, StringComparison.Ordinal);
 
         var staged = ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-set-not-on-clitics",
-            JsonSerializer.Serialize(new { expectedNotOnClitics = true, notOnClitics = false })));
+            JsonSerializer.Serialize(new { expectedNotOnClitics = true, notOnClitics = false })), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var operation = Assert.Single(staged.Value!.Operations);
         Assert.Equal(MoMorphDataNotOnCliticsOperationKinds.Set, operation.Kind);
@@ -105,7 +105,7 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
         }
         Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Repeat an affix")).Succeeded);
         CommandOutcome<ComposedOperationsResponse> Intent(object body) => ProposalCommands.ComposeIntent(new(path, Version,
-            DraftName, "compose-set-affix-max-apps", JsonSerializer.Serialize(body)));
+            DraftName, "compose-set-affix-max-apps", JsonSerializer.Serialize(body)), TestActors.Person);
 
         var notAffix = Intent(new { msa = stem, expectedMaxApps = 1, maxApps = 2 });
         Assert.False(notAffix.Succeeded);
@@ -133,12 +133,12 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Switch the active parser")).Succeeded);
 
         var stale = ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-set-active-parser",
-            JsonSerializer.Serialize(new { expectedActiveParser = "HC", activeParser = "XAmple" })));
+            JsonSerializer.Serialize(new { expectedActiveParser = "HC", activeParser = "XAmple" })), TestActors.Person);
         Assert.False(stale.Succeeded);
         Assert.Contains("expected ActiveParser=HC", stale.Refusal!.Message, StringComparison.Ordinal);
 
         var staged = ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-set-active-parser",
-            JsonSerializer.Serialize(new { activeParser = "HC" })));
+            JsonSerializer.Serialize(new { activeParser = "HC" })), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var operation = Assert.Single(staged.Value!.Operations);
         Assert.Equal(MoMorphDataActiveParserOperationKinds.Set, operation.Kind);
@@ -147,7 +147,7 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
 
     private static CommandOutcome<ComposedOperationsResponse> Compose(string path, object intent) =>
         ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-edit-compound-rule",
-            JsonSerializer.Serialize(intent)));
+            JsonSerializer.Serialize(intent)), TestActors.Person);
 
     private (string Path, string RuleId) ProjectWithOneEnabledCompoundRule()
     {

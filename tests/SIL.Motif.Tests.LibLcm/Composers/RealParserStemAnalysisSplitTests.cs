@@ -69,7 +69,7 @@ public sealed class RealParserStemAnalysisSplitTests(PristineProjectFixture pris
         const string draft = "split-hagad";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Split hagad by exception feature")).Succeeded);
         var retag = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-edit-exception-features",
-            JsonSerializer.Serialize(new { msa = setup.StemMsa.Value, exceptionFeatures = new[] { setup.Syncope.Value } })));
+            JsonSerializer.Serialize(new { msa = setup.StemMsa.Value, exceptionFeatures = new[] { setup.Syncope.Value } })), TestActors.Person);
         Assert.True(retag.Succeeded, retag.Refusal?.Message);
         var add = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-add-morphosyntax-analysis",
             JsonSerializer.Serialize(new
@@ -80,7 +80,7 @@ public sealed class RealParserStemAnalysisSplitTests(PristineProjectFixture pris
                     kind = "stem", category = setup.Verb.Value, exceptionFeatures = new[] { setup.Rhotacism.Value },
                 },
                 gloss = "hagad (rhotacised)", analysisWs = setup.AnalysisWs,
-            })));
+            })), TestActors.Person);
         Assert.True(add.Succeeded, add.Refusal?.Message);
         Assert.Contains(add.Value!.Operations, item => item.Kind == MoStemMsaProdRestrictOperationKinds.AddRefProdRestrict);
 

@@ -43,7 +43,7 @@ public sealed class EditCliticAttachmentDraftTests(PristineProjectFixture pristi
                     expectedCategories = Array.Empty<string>(), categories = new[] { noun } } },
             },
         });
-        var composed = ProposalCommands.ComposeBatch(new(path, "test", "clitic", steps));
+        var composed = ProposalCommands.ComposeBatch(new(path, "test", "clitic", steps), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var dry = DryRunJobRunner.Run(path, "test", created.Value!.ProposalId);
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
@@ -60,7 +60,7 @@ public sealed class EditCliticAttachmentDraftTests(PristineProjectFixture pristi
         Assert.True(ProposalCommands.New(new(path, "test", "no-clitic", "Clitic")).Succeeded);
         var intent = JsonSerializer.Serialize(new { target = msa, expectedCategories = Array.Empty<string>(),
             categories = Array.Empty<string>() });
-        var refused = ProposalCommands.ComposeIntent(new(path, "test", "no-clitic", "compose-edit-clitic-attachment", intent));
+        var refused = ProposalCommands.ComposeIntent(new(path, "test", "no-clitic", "compose-edit-clitic-attachment", intent), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.CliticAttachmentNotClitic, refused.Refusal!.Code);
     }

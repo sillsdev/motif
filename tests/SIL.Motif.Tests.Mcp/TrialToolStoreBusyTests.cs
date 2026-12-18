@@ -38,7 +38,7 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(projectFiles.FwDataPath,
             MotifProductVersion.CurrentText, draftName,
             SIL.Motif.Contract.Ids.CanonicalId.FromGuid(projectFiles.Seed.FirstSenseId).Value,
-            "en", "measured gloss")).Succeeded);
+            "en", "measured gloss"), TestActors.Person).Succeeded);
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(projectFiles.FwDataPath,
             MotifProductVersion.CurrentText, created.Value!.ProposalId, Words: [SeededProject.FirstForm]),
             projectFiles.ManagedRoot, parserPath, BaselineMode.Required, CancellationToken.None);

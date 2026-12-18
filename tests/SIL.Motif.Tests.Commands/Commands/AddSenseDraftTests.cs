@@ -42,17 +42,17 @@ public sealed class AddSenseDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "senses", "Add a sense")).Succeeded);
 
         var added = ProposalCommands.ComposeIntent(new(path, Version, "senses", "compose-add-sense",
-            Intent(new { entry, gloss = "a second meaning", analysisWs = ws, definition = "another sense" })));
+            Intent(new { entry, gloss = "a second meaning", analysisWs = ws, definition = "another sense" })), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.Contains(added.Value!.Operations, item => item.Kind == LexEntrySensesOperationKinds.Create);
         Assert.Contains(added.Value.Operations, item => item.Kind == LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis);
 
         var unknownKey = ProposalCommands.ComposeIntent(new(path, Version, "senses", "compose-add-sense",
-            Intent(new { entry, gloss = "x", analysisWs = ws, msa = new { kind = "stem" } })));
+            Intent(new { entry, gloss = "x", analysisWs = ws, msa = new { kind = "stem" } })), TestActors.Person);
         Assert.False(unknownKey.Succeeded);
 
         var foreign = ProposalCommands.ComposeIntent(new(path, Version, "senses", "compose-set-sense-msa",
-            Intent(new { sense = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value, analysis = entry })));
+            Intent(new { sense = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value, analysis = entry })), TestActors.Person);
         Assert.False(foreign.Succeeded);
         Assert.Contains("must name a sense", foreign.Refusal?.Message);
     }
@@ -76,7 +76,7 @@ public sealed class AddSenseDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "senses", "Move a sense")).Succeeded);
 
         var moved = ProposalCommands.ComposeIntent(new(path, Version, "senses", "compose-set-sense-msa",
-            Intent(new { sense, analysis })));
+            Intent(new { sense, analysis })), TestActors.Person);
         Assert.True(moved.Succeeded, moved.Refusal?.Message);
         var operation = Assert.Single(moved.Value!.Operations);
         Assert.Equal(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, operation.Kind);

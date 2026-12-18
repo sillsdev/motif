@@ -91,7 +91,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
             "fix", recordType.Id, draftName, "Stage the rule that replaces this alternation."));
         Assert.True(binding.Succeeded, binding.Refusal?.Message);
         var composition = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
-            projectPath, productVersion, draftName, "retire-allomorph", AllomorphRetirementCodec.ToJson(retirement)));
+            projectPath, productVersion, draftName, "retire-allomorph", AllomorphRetirementCodec.ToJson(retirement)), TestActors.Person);
         Assert.True(composition.Succeeded, composition.Refusal?.Message);
         Assert.True(DraftRationale.Write(projectPath, productVersion, draftName,
             "The retired alternates are represented by one sound rule.").Succeeded);

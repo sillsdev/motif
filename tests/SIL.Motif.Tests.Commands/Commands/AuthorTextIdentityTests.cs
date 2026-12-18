@@ -67,7 +67,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
                     new { verb = "compose-delete-lexical-entry", intent = new { entry } },
                     new { verb = TextVerb, intent = Text(ws, "Title", "novaform kitu", "novaform") },
                 },
-            })));
+            })), TestActors.Person);
             Assert.True(result.Succeeded, result.Refusal?.Message);
             var digest = IntentDigest.Compute(LoadProposal(path, "pair"));
             digests.Add(digest);
@@ -106,7 +106,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
                     new { verb = "compose-author-affix-slot", intent = new { category, name = "Tense", ws, optional = true }, @as = "slot" },
                     new { verb = "compose-author-compound-rule", intent = new { kind = "endocentric", name = "N+N", left = category, right = category } },
                 },
-            })));
+            })), TestActors.Person);
             Assert.True(first.Succeeded, first.Refusal?.Message);
             var second = Compose(path, "lane", "compose-author-lexical-entry", third);
             Assert.True(second.Succeeded, second.Refusal?.Message);
@@ -476,7 +476,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
 
     private static CommandOutcome<ComposedBatchResponse> Compose(string path, string draft, string verb, object intent) =>
         ProposalCommands.ComposeBatch(new(path, Version, draft,
-            JsonSerializer.Serialize(new { intents = new object[] { new { verb, intent } } })));
+            JsonSerializer.Serialize(new { intents = new object[] { new { verb, intent } } })), TestActors.Person);
 
     private static Proposal LoadProposal(string path, string name)
     {

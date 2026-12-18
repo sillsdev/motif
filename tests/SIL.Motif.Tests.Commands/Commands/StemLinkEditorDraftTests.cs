@@ -46,7 +46,7 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
 
         var before = DraftBytes(path, draft);
         var mismatch = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-edit-stem-allomorph-stem-name",
-            Json(new { target = formId, expectedStemName = nameCreate.EntityId, stemName = nameCreate.EntityId })));
+            Json(new { target = formId, expectedStemName = nameCreate.EntityId, stemName = nameCreate.EntityId })), TestActors.Person);
         Assert.False(mismatch.Succeeded);
         Assert.Contains("differs from the expected stem name", mismatch.Refusal!.Message, StringComparison.Ordinal);
         Assert.Equal(before, DraftBytes(path, draft));
@@ -63,7 +63,7 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
             .EntityId!;
         var beforeForeign = DraftBytes(path, draft);
         var foreign = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-edit-stem-allomorph-stem-name",
-            Json(new { target = formId, expectedStemName = (string?)null, stemName = foreignNameId })));
+            Json(new { target = formId, expectedStemName = (string?)null, stemName = foreignNameId })), TestActors.Person);
         Assert.False(foreign.Succeeded);
         Assert.Contains("must belong to a stem category", foreign.Refusal!.Message, StringComparison.Ordinal);
         Assert.Equal(beforeForeign, DraftBytes(path, draft));
@@ -79,7 +79,7 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
                     citation = new { source = "Verb grammar", locator = "§ 5" },
                 },
             },
-        })));
+        })), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var edit = Assert.Single(Assert.Single(batch.Value!.Intents).Operations);
         Assert.Equal(MoStemAllomorphStemNameOperationKinds.SetStemName, edit.Kind);
@@ -92,7 +92,7 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
         Assert.Equal(("Verb grammar", "§ 5"), (citation!.Source, citation.Locator));
 
         var again = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-edit-stem-allomorph-stem-name",
-            Json(new { target = formId, expectedStemName = (string?)null, stemName = nameCreate.EntityId })));
+            Json(new { target = formId, expectedStemName = (string?)null, stemName = nameCreate.EntityId })), TestActors.Person);
         Assert.False(again.Succeeded);
     }
 
@@ -114,7 +114,7 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
 
         var before = DraftBytes(path, draft);
         var mismatch = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-edit-stem-inflection-class",
-            Json(new { target = msaCreate.EntityId, expectedInflectionClass = classCreate.EntityId, inflectionClass = (string?)null })));
+            Json(new { target = msaCreate.EntityId, expectedInflectionClass = classCreate.EntityId, inflectionClass = (string?)null })), TestActors.Person);
         Assert.False(mismatch.Succeeded);
         Assert.Contains("differs from the expected inflection class", mismatch.Refusal!.Message, StringComparison.Ordinal);
         Assert.Equal(before, DraftBytes(path, draft));
@@ -127,7 +127,7 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
         var foreignClassId = foreignClass.Operations.Single(op => op.EntityId is not null).EntityId!;
         var beforeForeign = DraftBytes(path, draft);
         var foreign = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-edit-stem-inflection-class",
-            Json(new { target = msaCreate.EntityId, expectedInflectionClass = (string?)null, inflectionClass = foreignClassId })));
+            Json(new { target = msaCreate.EntityId, expectedInflectionClass = (string?)null, inflectionClass = foreignClassId })), TestActors.Person);
         Assert.False(foreign.Succeeded);
         Assert.Contains("must belong to the part of speech", foreign.Refusal!.Message, StringComparison.Ordinal);
         Assert.Equal(beforeForeign, DraftBytes(path, draft));
@@ -147,7 +147,7 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
                     citation = new { source = "Noun grammar", locator = "§ 3" },
                 },
             },
-        })));
+        })), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var edit = Assert.Single(Assert.Single(batch.Value!.Intents).Operations);
         Assert.Equal(MoStemMsaInflectionClassOperationKinds.SetInflectionClass, edit.Kind);
@@ -195,7 +195,7 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
                     intent = new { target = msa, expectedInflectionClass = firstId, inflectionClass = secondId },
                 },
             },
-        })));
+        })), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal("draft.invalid", refused.Refusal!.Code);

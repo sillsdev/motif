@@ -42,10 +42,10 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         }
         var intent = new { featStruc = structures[0], feature = setup.Feature };
         var single = ProposalCommands.ComposeIntent(new(setup.Path, Version, "by-intent", "compose-author-feature-value",
-            JsonSerializer.Serialize(intent)));
+            JsonSerializer.Serialize(intent)), TestActors.Person);
         var composed = ProposalCommands.Compose(new(setup.Path, Version, "by-compose",
             [Step("compose-author-feature-value", new { featStruc = structures[1], feature = setup.Feature })],
-            null));
+            null), TestActors.Person);
 
         Assert.True(single.Succeeded, single.Refusal?.Message);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
@@ -77,7 +77,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         [
             Step("compose-author-phonological-rule", rule("first", null), "r1"),
             Step("compose-author-phonological-rule", rule("second", new { after = "@r1" }), "r2"),
-        ], null));
+        ], null), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var creates = composed.Value!.Intents.Select(intent =>
@@ -101,7 +101,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         [
             Step("compose-author-phoneme", new { name = "y", representations = new[] { "y" } }),
             Step("compose-author-phoneme", new { name = "a", representations = new[] { "a" } }),
-        ], removable));
+        ], removable), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains("Intent 1 (compose-author-phoneme)", refused.Refusal!.Message);
@@ -111,7 +111,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         Assert.Equal(jsonBefore, jsonAfter);
 
         var done = ProposalCommands.Compose(new(path, Version, "atomic",
-            [Step("compose-author-phoneme", new { name = "y", representations = new[] { "y" } })], removable));
+            [Step("compose-author-phoneme", new { name = "y", representations = new[] { "y" } })], removable), TestActors.Person);
 
         Assert.True(done.Succeeded, done.Refusal?.Message);
         var after = ReadDraft(path, "atomic").Operations.Select(operation => operation.OperationId).ToArray();
@@ -132,7 +132,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
 
             var refused = ProposalCommands.Compose(new(setup.Path, Version, draft,
                 [Step("compose-edit-affix-slot", SlotEdit(setup.Slot)), Step("compose-edit-affix-slot", SlotEdit(second))],
-                null));
+                null), TestActors.Person);
 
             Assert.False(refused.Succeeded);
             Assert.Contains("already edits the same target", refused.Refusal!.Message);
@@ -146,12 +146,12 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         var setup = PrepareSlot();
         Assert.True(ProposalCommands.New(new(setup.Path, Version, "replace", "replace")).Succeeded);
         var first = ProposalCommands.Compose(new(setup.Path, Version, "replace",
-            [Step("compose-edit-affix-slot", SlotEdit(setup.Slot))], null));
+            [Step("compose-edit-affix-slot", SlotEdit(setup.Slot))], null), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
         var firstIds = first.Value!.Intents.Single().Operations.Select(operation => operation.OperationId).ToArray();
 
         var second = ProposalCommands.Compose(new(setup.Path, Version, "replace",
-            [Step("compose-edit-affix-slot", SlotEdit(CanonicalId.FromGuid(setup.SlotGuid, "other-").Value))], null));
+            [Step("compose-edit-affix-slot", SlotEdit(CanonicalId.FromGuid(setup.SlotGuid, "other-").Value))], null), TestActors.Person);
 
         Assert.True(second.Succeeded, second.Refusal?.Message);
         var document = ReadDraft(setup.Path, "replace");
@@ -168,12 +168,12 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         var setup = PrepareSlot();
         Assert.True(ProposalCommands.New(new(setup.Path, Version, "readd", "readd")).Succeeded);
         var first = ProposalCommands.Compose(new(setup.Path, Version, "readd",
-            [Step("compose-edit-affix-slot", SlotEdit(setup.Slot))], null));
+            [Step("compose-edit-affix-slot", SlotEdit(setup.Slot))], null), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
         var removed = first.Value!.Intents.Single().Operations.Select(operation => operation.OperationId).ToArray();
 
         var again = ProposalCommands.Compose(new(setup.Path, Version, "readd",
-            [Step("compose-edit-affix-slot", SlotEdit(setup.Slot))], removed));
+            [Step("compose-edit-affix-slot", SlotEdit(setup.Slot))], removed), TestActors.Person);
 
         Assert.True(again.Succeeded, again.Refusal?.Message);
         var stored = ReadDraft(setup.Path, "readd").Operations.Select(operation => operation.OperationId).ToArray();
@@ -192,7 +192,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         Assert.Equal(2, ReadDraft(path, "provenance").ComposerProvenance.Count);
 
         var done = ProposalCommands.Compose(new(path, Version, "provenance",
-            [Step("compose-author-phoneme", new { name = "y", representations = new[] { "y" } })], removable));
+            [Step("compose-author-phoneme", new { name = "y", representations = new[] { "y" } })], removable), TestActors.Person);
 
         Assert.True(done.Succeeded, done.Refusal?.Message);
         var provenance = ReadDraft(path, "provenance").ComposerProvenance;
@@ -251,7 +251,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
 
         var refused = ProposalCommands.Compose(new(path, Version, "bad-remove",
             [Step("compose-author-phoneme", new { name = "y", representations = new[] { "y" } })],
-            [CanonicalId.Mint().Value]));
+            [CanonicalId.Mint().Value]), TestActors.Person);
 
         Assert.Equal("operation.invalid-id", refused.Refusal?.Code);
         Assert.Equal(before, ReadDraft(path, "bad-remove").Operations.Select(operation => operation.OperationId));
@@ -263,7 +263,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
     {
         var (path, _) = StartDraft("unknown-verb");
 
-        var refused = ProposalCommands.Compose(new(path, Version, "unknown-verb", [Step(verb, new { })], null));
+        var refused = ProposalCommands.Compose(new(path, Version, "unknown-verb", [Step(verb, new { })], null), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
         Assert.Contains(expected, refused.Refusal!.Message);
@@ -275,7 +275,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
     {
         var (path, _) = StartDraft("no-steps");
 
-        var refused = ProposalCommands.Compose(new(path, Version, "no-steps", [], null));
+        var refused = ProposalCommands.Compose(new(path, Version, "no-steps", [], null), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
     }

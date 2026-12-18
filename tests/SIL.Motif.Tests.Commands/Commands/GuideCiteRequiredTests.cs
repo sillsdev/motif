@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
@@ -82,8 +83,9 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
     private static CommandOutcome<object> Erase<T>(CommandOutcome<T> outcome) where T : class =>
         outcome.Succeeded ? CommandOutcome<object>.Success(outcome.Value!) : CommandOutcome<object>.Refused(outcome.Refusal!);
 
-    private static CommandOutcome<object> Stage(string route, World world, string draft, string? guides = null)
+    private static CommandOutcome<object> Stage(string route, World world, string draft, string? guides = null, Actor? actor = null)
     {
+        actor ??= TestActors.Ambient;
         var rowGuides = guides is null ? "" : ",\"guides\":" + JsonSerializer.Serialize(guides.Split(','));
         switch (route)
         {
@@ -91,12 +93,12 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
                 using (var document = JsonDocument.Parse(world.Intent))
                     return Erase(ProposalCommands.Compose(new ComposeRequest(world.Path, Version, draft,
                         [new ComposeStepRequest(Verb, document.RootElement.Clone(),
-                            Guides: guides?.Split(','))])));
+                            Guides: guides?.Split(','))]), actor));
             case "batch":
                 return Erase(ProposalCommands.ComposeBatch(new ComposeBatchRequest(world.Path, Version, draft,
-                    "{\"intents\":[{\"verb\":\"" + Verb + "\",\"intent\":" + world.Intent + rowGuides + "}]}")));
+                    "{\"intents\":[{\"verb\":\"" + Verb + "\",\"intent\":" + world.Intent + rowGuides + "}]}"), actor));
             default:
-                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, Verb, world.Intent)));
+                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, Verb, world.Intent), actor));
         }
     }
 
@@ -213,10 +215,10 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var request = new AddSetGlossRequest(world.Path, Version, draft, world.Sense, "en", "eat (demo)");
         using (var agent = Agent())
         {
-            var refused = ProposalCommands.AddSetGloss(request);
+            var refused = ProposalCommands.AddSetGloss(request, TestActors.Ambient);
             Assert.Equal(RefusalCodes.GuideCiteRequired, refused.Refusal!.Code);
             using var scope = GuideCitation.Enter(["GDR-1"]);
-            Assert.True(ProposalCommands.AddSetGloss(request).Succeeded);
+            Assert.True(ProposalCommands.AddSetGloss(request, TestActors.Ambient).Succeeded);
         }
         Assert.All(Refs(Read(world.Path, draft)), r => Assert.Equal(OperationGuideRefs.Agent, r!.By));
     }
@@ -226,7 +228,59 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
     {
         var world = NewWorld();
         var draft = NewDraft(world);
-        Assert.True(ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)")).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)"), TestActors.Ambient).Succeeded);
+    }
+
+    [Fact]
+    public void ExplicitActorOverridesAmbientIdentityInBothDirectionsForGuideCitations()
+    {
+        var world = NewWorld();
+        var entryId = CanonicalId.Parse(JsonDocument.Parse(world.Intent).RootElement.GetProperty("entry").GetString()!).Value;
+
+        // Agent explicit over Person ambient requires a Guide and records Agent.
+        var agentOverPerson = NewDraft(world);
+        using (TestActors.Enter("person:ambient"))
+        {
+            var glossRefused = ProposalCommands.AddSetGloss(
+                new(world.Path, Version, agentOverPerson, world.Sense, "en", "agent gloss"), TestActors.Agent);
+            Assert.Equal(RefusalCodes.GuideCiteRequired, glossRefused.Refusal!.Code);
+            var delRefused = ProposalCommands.AddDeleteLexemeForm(
+                new(world.Path, Version, agentOverPerson, entryId), TestActors.Agent);
+            Assert.Equal(RefusalCodes.GuideCiteRequired, delRefused.Refusal!.Code);
+
+            using var scope = GuideCitation.Enter(["GDR-1"]);
+            Assert.True(ProposalCommands.AddSetGloss(
+                new(world.Path, Version, agentOverPerson, world.Sense, "en", "agent gloss"), TestActors.Agent).Succeeded);
+        }
+        Assert.All(Refs(Read(world.Path, agentOverPerson)), r => Assert.Equal(OperationGuideRefs.Agent, r!.By));
+
+        // Person explicit over Agent ambient succeeds without a Guide and records no citation.
+        var personOverAgent = NewDraft(world);
+        using (Agent())
+        {
+            Assert.True(ProposalCommands.AddSetGloss(
+                new(world.Path, Version, personOverAgent, world.Sense, "en", "person gloss"), TestActors.Person).Succeeded);
+            Assert.True(ProposalCommands.AddDeleteLexemeForm(
+                new(world.Path, Version, personOverAgent, entryId), TestActors.Person).Succeeded);
+        }
+        Assert.All(Refs(Read(world.Path, personOverAgent)), Assert.Null);
+    }
+
+    [Theory]
+    [InlineData("compose")]
+    [InlineData("batch")]
+    [InlineData("intent")]
+    public void ExplicitAgentActorOverridesPersonAmbientOnEveryBatchRoute(string route)
+    {
+        var world = NewWorld();
+        using var person = TestActors.Enter("person:ambient");
+        var refused = Stage(route, world, NewDraft(world), actor: TestActors.Agent);
+        Assert.Equal(RefusalCodes.GuideCiteRequired, refused.Refusal!.Code);
+        var draft = NewDraft(world);
+        using var scope = GuideCitation.Enter(["GDR-1"]);
+        var staged = Stage(route, world, draft, actor: TestActors.Agent);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.All(Refs(Read(world.Path, draft)), r => Assert.Equal(OperationGuideRefs.Agent, r!.By));
     }
 
     [Fact]
@@ -265,7 +319,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         using var scope = GuideCitation.Enter([section.Value!.Abbreviation]);
         var outcome = route == "intent"
             ? Stage("intent", world, draft)
-            : Erase(ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)")));
+            : Erase(ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)"), TestActors.Ambient));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var staged = CanonicalId.Parse(section.Value.Id).ToGuid();
         Assert.Contains(Refs(Read(world.Path, draft)), r => r is not null && r.Sections.Contains(staged));
@@ -279,7 +333,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         using var agent = Agent();
         using var scope = GuideCitation.Enter(["GDR-77"]);
         Assert.Equal(RefusalCodes.GuideCiteRequired,
-            ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)")).Refusal!.Code);
+            ProposalCommands.AddSetGloss(new(world.Path, Version, draft, world.Sense, "en", "eat (demo)"), TestActors.Ambient).Refusal!.Code);
     }
 
     [Fact]

@@ -39,10 +39,10 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
         var path = NewProject(out var vern);
         Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
         Assert.True(ProposalCommands.New(new(path, "1.0", "b", "B")).Succeeded);
-        var first = ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")));
+        var first = ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
 
-        var second = ProposalCommands.ComposeIntent(new(path, "1.0", "b", Verb, Entry(vern, "twice", "again")));
+        var second = ProposalCommands.ComposeIntent(new(path, "1.0", "b", Verb, Entry(vern, "twice", "again")), TestActors.Person);
 
         Assert.False(second.Succeeded);
         Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, second.Refusal!.Code);
@@ -56,9 +56,9 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
         var path = NewProject(out var vern);
         Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
         Assert.True(ProposalCommands.New(new(path, "1.0", "b", "B")).Succeeded);
-        Assert.True(ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again"))).Succeeded);
+        Assert.True(ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")), TestActors.Person).Succeeded);
 
-        var other = ProposalCommands.ComposeIntent(new(path, "1.0", "b", Verb, Entry(vern, "twice", "other")));
+        var other = ProposalCommands.ComposeIntent(new(path, "1.0", "b", Verb, Entry(vern, "twice", "other")), TestActors.Person);
 
         Assert.True(other.Succeeded, other.Refusal?.Message);
     }
@@ -68,9 +68,9 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
     {
         var path = NewProject(out var vern);
         Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
-        Assert.True(ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again"))).Succeeded);
+        Assert.True(ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")), TestActors.Person).Succeeded);
 
-        var again = ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")));
+        var again = ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "twice", "again")), TestActors.Person);
 
         Assert.False(again.Succeeded);
         Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, again.Refusal!.Code);
@@ -84,7 +84,7 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, "1.0", "a", "A")).Succeeded);
 
         var again = ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb,
-            Entry(vern, SeededProject.FirstForm, SeededProject.FirstGloss)));
+            Entry(vern, SeededProject.FirstForm, SeededProject.FirstGloss)), TestActors.Person);
 
         Assert.False(again.Succeeded);
         Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, again.Refusal!.Code);
@@ -144,7 +144,7 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
     });
 
     private static CommandOutcome<ComposedOperationsResponse> Compose(string path, string draft, string intent) =>
-        ProposalCommands.ComposeIntent(new(path, "1.0", draft, Verb, intent));
+        ProposalCommands.ComposeIntent(new(path, "1.0", draft, Verb, intent), TestActors.Person);
 
     private static void NewDraft(string path, params string[] names)
     {
@@ -243,7 +243,7 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
         var feature = ProposalCommands.ComposeIntent(new(path, "1.0", "a", "compose-author-inflection-feature", JsonSerializer.Serialize(new
         {
             name = "Case", ws = "en", values = new[] { new { name = "NOM" }, new { name = "GEN" } }, categories = new[] { category },
-        })));
+        })), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
         var featureId = feature.Value!.CreatedObjects.Single(item => item.Kind == FsFeatureSystemFeaturesOperationKinds.Create).Id;
         var values = feature.Value.CreatedObjects.Where(item => item.Kind == FsClosedFeatureValuesOperationKinds.Create).Select(item => item.Id).ToArray();
@@ -266,9 +266,9 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
     {
         var path = NewProject(out var vern);
         NewDraft(path, "a", "b");
-        Assert.True(ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "r\u00e9d", "again"))).Succeeded);
+        Assert.True(ProposalCommands.ComposeIntent(new(path, "1.0", "a", Verb, Entry(vern, "r\u00e9d", "again")), TestActors.Person).Succeeded);
 
-        var padded = ProposalCommands.ComposeIntent(new(path, "1.0", "b", Verb, Entry(vern, "re\u0301d", "  again ")));
+        var padded = ProposalCommands.ComposeIntent(new(path, "1.0", "b", Verb, Entry(vern, "re\u0301d", "  again ")), TestActors.Person);
 
         Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, padded.Refusal!.Code);
     }

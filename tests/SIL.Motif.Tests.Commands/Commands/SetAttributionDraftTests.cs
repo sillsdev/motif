@@ -47,7 +47,7 @@ public sealed class SetAttributionDraftTests(PristineProjectFixture pristine)
             .GetObject(pristine.Seed.FirstEntryId).Bibliography.get_String(reopened.DefaultAnalWs).Text ?? string.Empty);
 
         SIL.Motif.Contract.Commands.CommandOutcome<SIL.Motif.Contract.Responses.ComposedOperationsResponse> Compose(string verb, object intent) =>
-            ProposalCommands.ComposeIntent(new(path, "1.0", "attribution", verb, JsonSerializer.Serialize(intent)));
+            ProposalCommands.ComposeIntent(new(path, "1.0", "attribution", verb, JsonSerializer.Serialize(intent)), TestActors.Person);
     }
 
     [Fact]

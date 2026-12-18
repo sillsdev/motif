@@ -76,12 +76,12 @@ public sealed class DerivationalFromStemNameDraftTests(PristineProjectFixture pr
             case "compose":
                 using (var document = JsonDocument.Parse(json))
                     return Erase(ProposalCommands.Compose(new ComposeRequest(world.Path, Version, draft,
-                        [new ComposeStepRequest(Verb, document.RootElement.Clone())], null, autonomous)));
+                        [new ComposeStepRequest(Verb, document.RootElement.Clone())], null, autonomous), TestActors.Person));
             case "batch":
                 return Erase(ProposalCommands.ComposeBatch(new ComposeBatchRequest(world.Path, Version, draft,
-                    "{\"intents\":[{\"verb\":\"" + Verb + "\",\"intent\":" + json + "}]}", null, false, autonomous)));
+                    "{\"intents\":[{\"verb\":\"" + Verb + "\",\"intent\":" + json + "}]}", null, false, autonomous), TestActors.Person));
             default:
-                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, Verb, json, null, autonomous)));
+                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, Verb, json, null, autonomous), TestActors.Person));
         }
     }
 

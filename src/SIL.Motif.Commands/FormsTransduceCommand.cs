@@ -24,9 +24,10 @@ public static class FormsTransduceCommand
     public const int MaxRulesBytes = 256 * 1024;
 
     /// <summary>Counts the conversion, or stages it in the named Draft when the request writes.</summary>
-    public static CommandOutcome<FormsTransduceResponse> Run(FormsTransduceRequest request)
+    public static CommandOutcome<FormsTransduceResponse> Run(FormsTransduceRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(request.ProjectPath) || string.IsNullOrWhiteSpace(request.From) ||
             string.IsNullOrWhiteSpace(request.To) ||
             string.IsNullOrWhiteSpace(request.Converter) == string.IsNullOrWhiteSpace(request.ConverterRules) ||
@@ -115,7 +116,7 @@ public static class FormsTransduceCommand
                     intentFields["kinds"] = string.Join(',', TransduceFormsIntent.KindNames.Where(pair => kinds.Contains(pair.Value)).Select(pair => pair.Key));
                 var intentJson = System.Text.Json.JsonSerializer.Serialize(intentFields);
                 var staged = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
-                    path, MotifProductVersion.CurrentText, request.Draft!, "compose-transduce-forms", intentJson));
+                    path, MotifProductVersion.CurrentText, request.Draft!, "compose-transduce-forms", intentJson), actor);
                 if (!staged.Succeeded) return CommandOutcome<FormsTransduceResponse>.Refused(staged.Refusal!);
                 // The counts above are from one load and the Draft from another; they must agree or the report would lie.
                 var stagedCount = staged.Value!.OperationTotal ?? staged.Value.Operations.Count;

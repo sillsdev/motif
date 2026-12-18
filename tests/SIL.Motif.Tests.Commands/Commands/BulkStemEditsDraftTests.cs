@@ -47,7 +47,7 @@ public sealed class BulkStemEditsDraftTests(PristineProjectFixture pristine)
             }))
             .ToArray();
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, draft, JsonSerializer.Serialize(new { intents })));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, draft, JsonSerializer.Serialize(new { intents })), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Equal(2 * StemCount, batch.Value!.Intents.Count);

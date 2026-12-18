@@ -63,7 +63,7 @@ public sealed class PromoteGlossTests : IDisposable
         string fwDataPath, string productVersion, string draftName, string target, string ws, string text,
         string corpusId, string? documentId = null) =>
         ProposalCommands.PromoteGloss(new PromoteGlossRequest(
-            fwDataPath, productVersion, draftName, target, ws, text, corpusId, documentId));
+            fwDataPath, productVersion, draftName, target, ws, text, corpusId, documentId), TestActors.Person);
 
     private CommandOutcome<ProposalFinalizedResponse> FinalizeDraft(
         string fwDataPath, string productVersion, string draftName) =>
@@ -115,7 +115,7 @@ public sealed class PromoteGlossTests : IDisposable
         var target = CanonicalId.Mint().Value;
         Assert.True(NewDraft(_fwDataPath, ProductVersion, "slot", null).Succeeded);
         var typed = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, "slot", target, "en", "typed"));
+            _fwDataPath, ProductVersion, "slot", target, "en", "typed"), TestActors.Person);
         Assert.True(typed.Succeeded);
         var before = ReadDraftJson("slot");
 

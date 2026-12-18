@@ -129,7 +129,7 @@ public sealed class LookupReferencesTests(PristineProjectFixture pristine)
                     intent = new { entry = "lookup:entry:batchnew|fresh", form = "batchvar", formWs = vern, morphType = stem },
                 },
             },
-        })));
+        })), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
     }
 
@@ -147,7 +147,7 @@ public sealed class LookupReferencesTests(PristineProjectFixture pristine)
         });
         using (var cache = pristine.NewScratch())
             entry = entry.Replace("en-x-vern", cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id);
-        var created = ProposalCommands.ComposeIntent(new(path, "1.0", "homograph", "compose-author-lexical-entry", entry));
+        var created = ProposalCommands.ComposeIntent(new(path, "1.0", "homograph", "compose-author-lexical-entry", entry), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
 
         var variant = JsonSerializer.Serialize(new
@@ -156,10 +156,10 @@ public sealed class LookupReferencesTests(PristineProjectFixture pristine)
             formWs = JsonDocument.Parse(entry).RootElement.GetProperty("formWs").GetString(),
             morphType = Id(MoMorphTypeTags.kguidMorphStem),
         });
-        var named = ProposalCommands.ComposeIntent(new(path, "1.0", "homograph", "compose-author-alternate-form", variant));
+        var named = ProposalCommands.ComposeIntent(new(path, "1.0", "homograph", "compose-author-alternate-form", variant), TestActors.Person);
         Assert.True(named.Succeeded, named.Refusal?.Message);
         var ambiguous = ProposalCommands.ComposeIntent(new(path, "1.0", "homograph", "compose-author-alternate-form",
-            variant.Replace("|turn", "")));
+            variant.Replace("|turn", "")), TestActors.Person);
         Assert.False(ambiguous.Succeeded);
         Assert.Contains("matches 2 objects", ambiguous.Refusal!.Message, StringComparison.Ordinal);
     }

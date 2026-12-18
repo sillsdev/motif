@@ -26,7 +26,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "feature", "Add a feature")).Succeeded);
 
         var staged = ProposalCommands.ComposeIntent(new(path, Version, "feature", "compose-author-exception-feature",
-            Intent(new { name = "Loan stem", ws, abbreviation = "loan" })));
+            Intent(new { name = "Loan stem", ws, abbreviation = "loan" })), TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(["lists/cmPossibilityList/createPossibilities", "lists/cmPossibility/setName",
@@ -45,7 +45,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "same", "Use a new feature")).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "same", "compose-author-exception-feature",
-            Intent(new { name = "Loan stem", ws })));
+            Intent(new { name = "Loan stem", ws })), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
         var featureId = Assert.Single(feature.Value!.Operations,
             item => item.Kind == "lists/cmPossibilityList/createPossibilities").EntityId!;
@@ -59,7 +59,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
             item => item.Kind == "lexical/lexEntry/createMorphoSyntaxAnalyses").EntityId!;
 
         var restricted = ProposalCommands.ComposeIntent(new(path, Version, "same",
-            "compose-edit-derivational-affix-restriction", Intent(new { msa = msaId, fromExceptionFeatures = new[] { featureId } })));
+            "compose-edit-derivational-affix-restriction", Intent(new { msa = msaId, fromExceptionFeatures = new[] { featureId } })), TestActors.Person);
         var stem = ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, "same", Intent(new
         {
             form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
@@ -69,7 +69,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         var stemMsa = Assert.Single(stem.Value!.Operations,
             item => item.Kind == "lexical/lexEntry/createMorphoSyntaxAnalyses").EntityId!;
         var tagged = ProposalCommands.ComposeIntent(new(path, Version, "same", "compose-edit-exception-features",
-            Intent(new { msa = stemMsa, exceptionFeatures = new[] { featureId } })));
+            Intent(new { msa = stemMsa, exceptionFeatures = new[] { featureId } })), TestActors.Person);
 
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "same",
             Intent(new { name = "a", representations = new[] { "a" } })));
@@ -80,12 +80,12 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         {
             name = "insert a", direction = "left-to-right", input = Array.Empty<object>(),
             output = new[] { new { phoneme = phonemeId } }, left = Array.Empty<object>(), right = Array.Empty<object>(),
-        })));
+        })), TestActors.Person);
         Assert.True(rule.Succeeded, rule.Refusal?.Message);
         var ruleId = Assert.Single(rule.Value!.Operations,
             item => item.Kind == "grammar/phPhonData/createPhonRules").EntityId!;
         var skipped = ProposalCommands.ComposeIntent(new(path, Version, "same", "compose-edit-phonological-rule-features",
-            Intent(new { rule = ruleId, excludedFeatures = new[] { featureId } })));
+            Intent(new { rule = ruleId, excludedFeatures = new[] { featureId } })), TestActors.Person);
 
         Assert.True(restricted.Succeeded, restricted.Refusal?.Message);
         Assert.True(tagged.Succeeded, tagged.Refusal?.Message);
@@ -105,7 +105,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
             {
                 msa = CanonicalId.FromGuid(Guid.NewGuid()).Value,
                 exceptionFeatures = new[] { CanonicalId.FromGuid(Guid.NewGuid()).Value },
-            })));
+            })), TestActors.Person);
 
         Assert.False(refused.Succeeded);
     }
@@ -121,7 +121,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "bulk", "Tag stems")).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "bulk", "compose-author-exception-feature",
-            Intent(new { name = "Loan stem", ws })));
+            Intent(new { name = "Loan stem", ws })), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
         var featureId = Assert.Single(feature.Value!.Operations,
             item => item.Kind == "lists/cmPossibilityList/createPossibilities").EntityId!;
@@ -139,7 +139,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         }
 
         var tagged = ProposalCommands.ComposeIntent(new(path, Version, "bulk", "compose-add-exception-features",
-            Intent(new { msas, exceptionFeatures = new[] { featureId } })));
+            Intent(new { msas, exceptionFeatures = new[] { featureId } })), TestActors.Person);
 
         Assert.True(tagged.Succeeded, tagged.Refusal?.Message);
         Assert.Equal(msas.Count, tagged.Value!.Operations.Count(item => item.Kind == MoStemMsaProdRestrictOperationKinds.AddRefProdRestrict));
@@ -158,7 +158,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "query", "Tag by query")).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "query", "compose-author-exception-feature",
-            Intent(new { name = "Keeps n", ws })));
+            Intent(new { name = "Keeps n", ws })), TestActors.Person);
         var featureId = Assert.Single(feature.Value!.Operations,
             item => item.Kind == "lists/cmPossibilityList/createPossibilities").EntityId!;
         foreach (var form in new[] { "kaun", "inum", "tulog" })
@@ -169,7 +169,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
             }))).Succeeded);
 
         var tagged = ProposalCommands.ComposeIntent(new(path, Version, "query", "compose-tag-stems-by-query",
-            Intent(new { query = new { finalLetters = "n" }, exceptionFeature = featureId, gate = "rule" })));
+            Intent(new { query = new { finalLetters = "n" }, exceptionFeature = featureId, gate = "rule" })), TestActors.Person);
 
         Assert.True(tagged.Succeeded, tagged.Refusal?.Message);
         Assert.Equal(1, tagged.Value!.Operations.Count(item => item.Kind == MoStemMsaProdRestrictOperationKinds.AddRefProdRestrict));
@@ -202,7 +202,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
             new { verb = "compose-add-exception-features", intent = new { msas = new[] { "@stem:msa" }, exceptionFeatures = new[] { "@loan" } } },
         ];
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "twice", Intent(new { intents })));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "twice", Intent(new { intents })), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Equal(1, batch.Value!.Intents.SelectMany(intent => intent.Operations)

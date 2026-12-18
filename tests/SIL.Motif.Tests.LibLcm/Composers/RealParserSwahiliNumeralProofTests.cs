@@ -111,7 +111,7 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
             },
         };
         var editors = ProposalCommands.ComposeBatch(new ComposeBatchRequest(projectPath, ProductVersion, draftName,
-            JsonSerializer.Serialize(new { intents = editorBatch })));
+            JsonSerializer.Serialize(new { intents = editorBatch })), TestActors.Person);
         Assert.True(editors.Succeeded, editors.Refusal?.Message);
 
         var zeroPrefix = ProposalCommands.ComposeAuthorLexicalEntry(new ComposeAuthorLexicalEntryRequest(

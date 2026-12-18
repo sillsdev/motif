@@ -616,7 +616,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeIntent(
-                new(c.ProjectPath, c.ProductVersion, a.Required("draft"), "retire-allomorph", a.Required("intent_json"))),
+                new(c.ProjectPath, c.ProductVersion, a.Required("draft"), "retire-allomorph", a.Required("intent_json")), c.Actor),
                 r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize."))) { CitesGuide = true },
         new("motif_retire_redundant_zero_affix",
             ComposerTools.Describe("retire-redundant-zero-affix"),
@@ -629,7 +629,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeIntent(
-                new(c.ProjectPath, c.ProductVersion, a.Required("draft"), "retire-redundant-zero-affix", a.Required("intent_json"))),
+                new(c.ProjectPath, c.ProductVersion, a.Required("draft"), "retire-redundant-zero-affix", a.Required("intent_json")), c.Actor),
                 r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize for a person to Apply."))) { CitesGuide = true },
         new("motif_edit_adhoc_prohibition",
             string.Empty,
@@ -824,7 +824,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), a.Required("sense"), a.Required("ws"),
-                a.Required("text")))))) { Requests = [typeof(AddSetGlossRequest)] },
+                a.Required("text")), c.Actor)))) { Requests = [typeof(AddSetGlossRequest)] },
 
         new("motif_remove_operations",
             string.Empty,
@@ -1358,7 +1358,7 @@ internal static class AgentTools
             throw new ToolArgumentException("tool.invalid-argument", exception.Message);
         }
         return ToolOutcome.From(ProposalCommands.Compose(new(context.ProjectPath, context.ProductVersion,
-                arguments.Required("draft"), parsed, arguments.List("remove"), Autonomous: true)),
+                arguments.Required("draft"), parsed, arguments.List("remove"), Autonomous: true), context.Actor),
             result => $"Draft now has {result.OperationCount} changes from {result.Intents.Count} steps. " +
                 AdvisoryNote(result) + "Dry Run the Draft, then Finalize for a person to Apply.");
     }
@@ -1402,7 +1402,7 @@ internal static class AgentTools
             if (SourceAiGuard.Check(arguments.Required("draft"), intent!["verb"]!.GetValue<string>()) is { } needsProposal)
                 return ToolOutcome.Refused(needsProposal);
         return ToolOutcome.From(ProposalCommands.ComposeBatch(new(context.ProjectPath, context.ProductVersion,
-                arguments.Required("draft"), arguments.IntentJson("intents"), null, arguments.Flag("validate"), Autonomous: true)),
+                arguments.Required("draft"), arguments.IntentJson("intents"), null, arguments.Flag("validate"), Autonomous: true), context.Actor),
             result => result.Validated == true
                 ? $"Validated {result.IntentTotal ?? result.Intents.Count} intents: all compose " +
                 (result.Advisories is { Count: > 0 } ? "but with advisories" : "cleanly") + " and nothing was saved. " + AdvisoryNote(result) +

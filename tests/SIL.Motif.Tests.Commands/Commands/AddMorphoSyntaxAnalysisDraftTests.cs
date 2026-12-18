@@ -45,12 +45,12 @@ public sealed class AddMorphoSyntaxAnalysisDraftTests(PristineProjectFixture pri
         {
             entry = entryId, gloss = "agentive (class 2)", analysisWs = ws,
             msa = new { kind = "derivational", category = verb, toCategory = nounId, fromInflectionClass = classId },
-        })));
+        })), TestActors.Person);
         var topLevel = ProposalCommands.ComposeIntent(new(path, Version, "second", "compose-add-morphosyntax-analysis", Intent(new
         {
             entry = entryId, gloss = "agentive (class 2)", analysisWs = ws, fromInflectionClass = classId,
             msa = new { kind = "derivational", category = verb, toCategory = nounId },
-        })));
+        })), TestActors.Person);
 
         Assert.False(nested.Succeeded);
         Assert.Contains("unknown property 'fromInflectionClass'", nested.Refusal?.Message);
@@ -80,7 +80,7 @@ public sealed class AddMorphoSyntaxAnalysisDraftTests(PristineProjectFixture pri
                 entry = entry.Value,
                 msa = new { kind = "stem", category = category.Value },
                 gloss = "second sense", analysisWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs),
-            })));
+            })), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Contains(staged.Value!.Operations, operation => operation.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         Assert.Contains(staged.Value.Operations, operation => operation.Kind == LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis);

@@ -901,7 +901,7 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
                     morphType = Id(SIL.LCModel.MoMorphTypeTags.kguidMorphStem), gloss = "eat", analysisWs = analysis,
                     msa = new { kind = "stem", category } } },
             },
-        })));
+        })), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Proposal proposal;
         using (var database = ProjectMotifDatabase.Open(path))

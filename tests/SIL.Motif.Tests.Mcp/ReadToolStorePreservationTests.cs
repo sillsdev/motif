@@ -52,7 +52,7 @@ public sealed class ReadToolStorePreservationTests(PristineProjectFixture pristi
 
         var context = new ServerContext(projectPath, "1.0", new NoRunnerLauncher(
             new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(), ToolProfile.Builtin,
-            TextWriter.Null);
+            TextWriter.Null).ForActor(TestActors.Mcp);
         var arguments = Arguments(tool, projectPath, branch);
         var validation = JsonSchema.FromText(tool.InputSchema.ToJsonString())
             .Evaluate(JsonSerializer.SerializeToElement(arguments));

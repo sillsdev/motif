@@ -44,7 +44,7 @@ public sealed class DiscardDraftTests : IDisposable
     private CommandOutcome<SetGlossAddedResponse> AddSetGloss(
         string fwDataPath, string productVersion, string draftName, string target, string ws, string text) =>
         ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            fwDataPath, productVersion, draftName, target, ws, text));
+            fwDataPath, productVersion, draftName, target, ws, text), TestActors.Person);
 
     private CommandOutcome<ProposalFinalizedResponse> FinalizeDraft(
         string fwDataPath, string productVersion, string draftName) =>

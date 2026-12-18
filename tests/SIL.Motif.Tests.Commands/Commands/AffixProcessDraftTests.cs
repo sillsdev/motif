@@ -37,7 +37,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
 
         var composed = ProposalCommands.ComposeIntent(new(path, Version, "process", "compose-author-affix-process",
             ProcessIntent(phonemeId, naturalClassId, analysisWs,
-                CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value)));
+                CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value)), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.True(composed.Value!.OperationCount > 0);
@@ -88,7 +88,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
             ["output"] = new object[] { new { copy = "c" }, new { insert = new[] { phonemeId } }, new { copy = "stem" } },
         };
         var composed = ProposalCommands.ComposeIntent(new(path, Version, "headword", "compose-author-affix-process",
-            JsonSerializer.Serialize(intent)));
+            JsonSerializer.Serialize(intent)), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var draft = ReadDraft(path, "headword");
@@ -101,7 +101,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
 
         intent.Remove("form");
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "headword", "compose-author-affix-process",
-            JsonSerializer.Serialize(intent)));
+            JsonSerializer.Serialize(intent)), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Contains("form", refused.Refusal!.Message);
     }
@@ -140,7 +140,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
             },
         });
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "batch", batchJson));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "batch", batchJson), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var afterBatch = ReadDraft(path, "batch");
@@ -167,7 +167,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
             },
         });
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "batch", invalidBatch));
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, "batch", invalidBatch), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(beforeFailure, ReadDraft(path, "batch").Operations.Select(operation => operation.OperationId));
@@ -190,7 +190,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
         var naturalClassId = Assert.Single(naturalClass.Value!.Operations,
             operation => operation.Kind.EndsWith("/createNaturalClasses", StringComparison.Ordinal)).EntityId!;
         var entry = ProposalCommands.ComposeIntent(new(path, Version, "allomorph", "compose-author-affix-process",
-            ProcessIntent(phonemeId, naturalClassId, analysisWs, CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value)));
+            ProcessIntent(phonemeId, naturalClassId, analysisWs, CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value)), TestActors.Person);
         Assert.True(entry.Succeeded, entry.Refusal?.Message);
         var entryId = Assert.Single(ReadDraft(path, "allomorph").Operations,
             operation => operation.Kind == "lexical/lexDb/createEntries").EntityId!;
@@ -201,7 +201,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
                 entry = entryId,
                 input = new object[] { new { name = "stem", remaining = true } },
                 output = new object[] { new { insert = new[] { phonemeId } }, new { copy = "stem" } },
-            })));
+            })), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var draft = ReadDraft(path, "allomorph");
@@ -241,7 +241,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
 
         var composed = ProposalCommands.ComposeIntent(new(path, Version, "restrict",
             "compose-edit-derivational-affix-restriction",
-            JsonSerializer.Serialize(new { msa = msaId, fromInflectionClass = classId })));
+            JsonSerializer.Serialize(new { msa = msaId, fromInflectionClass = classId })), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var draft = ReadDraft(path, "restrict");

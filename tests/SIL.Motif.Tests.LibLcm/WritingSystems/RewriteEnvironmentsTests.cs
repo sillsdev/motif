@@ -143,7 +143,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
             ("compose-rewrite-environments", $$"""{"from":"{{from}}","to":"ta-Latn"}"""),
         })
         {
-            var composed = ProposalCommands.ComposeIntent(new(path, version, "route", verb, intent));
+            var composed = ProposalCommands.ComposeIntent(new(path, version, "route", verb, intent), TestActors.Person);
             Assert.True(composed.Succeeded, $"{verb}: {composed.Refusal?.Message}");
         }
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, "route"));

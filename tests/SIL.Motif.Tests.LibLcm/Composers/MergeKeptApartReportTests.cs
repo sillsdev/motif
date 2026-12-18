@@ -137,7 +137,7 @@ public sealed class MergeKeptApartReportTests(PristineProjectFixture pristine)
                 new { verb = "compose-merge-lexical-entries", intent = new { entry = suffixEntry.Value, into = prefixEntry.Value } },
             },
         });
-        var outcome = ProposalCommands.ComposeBatch(new(path, Version, "merges", intents, null, true));
+        var outcome = ProposalCommands.ComposeBatch(new(path, Version, "merges", intents, null, true), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.True(outcome.Value!.Validated);

@@ -326,7 +326,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
                 target = CanonicalId.FromGuid(phonemeId).Value,
                 add = new[] { new { representation = "ng" } },
             });
-            var staged = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-edit-phoneme", edit));
+            var staged = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-edit-phoneme", edit), TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             DraftRationale.Author(path, draft, "Add a digraph", "The same sound is also written with two letters.");
             var finalized = ProposalCommands.Finalize(new(path, version, draft));

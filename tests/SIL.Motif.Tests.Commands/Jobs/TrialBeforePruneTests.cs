@@ -85,7 +85,7 @@ public sealed class TrialBeforePruneTests : IDisposable
         var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "busy-prune", null));
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, "1.0", "busy-prune",
-            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"));
+            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", created.Value!.ProposalId,
             Words: [SeededProject.FirstForm, SeededProject.SecondForm]);
@@ -131,7 +131,7 @@ public sealed class TrialBeforePruneTests : IDisposable
         var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "prune", null));
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, "1.0", "prune",
-            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"));
+            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", created.Value!.ProposalId,
             Words: [SeededProject.FirstForm, SeededProject.SecondForm]);

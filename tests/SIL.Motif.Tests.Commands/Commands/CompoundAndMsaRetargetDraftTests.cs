@@ -81,12 +81,12 @@ public sealed class CompoundAndMsaRetargetDraftTests(PristineProjectFixture pris
             case "compose":
                 using (var document = JsonDocument.Parse(json))
                     return Erase(ProposalCommands.Compose(new ComposeRequest(world.Path, Version, draft,
-                        [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous)));
+                        [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous), TestActors.Person));
             case "batch":
                 return Erase(ProposalCommands.ComposeBatch(new ComposeBatchRequest(world.Path, Version, draft,
-                    "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + json + "}]}", null, false, autonomous)));
+                    "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + json + "}]}", null, false, autonomous), TestActors.Person));
             default:
-                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, verb, json, null, autonomous)));
+                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, verb, json, null, autonomous), TestActors.Person));
         }
     }
 
@@ -132,7 +132,7 @@ public sealed class CompoundAndMsaRetargetDraftTests(PristineProjectFixture pris
                 new { verb = "compose-edit-compound-rule", intent = new { target = world.Rule, rightPartOfSpeech = world.Verb } },
                 new { verb = "compose-edit-affix-part-of-speech", intent = new { target = world.Affix, expectedPartOfSpeech = world.Noun, partOfSpeech = world.Verb } },
             },
-        })));
+        })), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Equal(2, batch.Value!.Intents.Count);
         Assert.Equal(2, batch.Value.OperationCount);

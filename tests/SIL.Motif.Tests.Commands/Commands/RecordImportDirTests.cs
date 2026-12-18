@@ -484,7 +484,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         Assert.True(RecordImportCommand.Run(new(seed.Project, file, "single")).Succeeded);
         var gloss = ProposalCommands.Show(new(seed.Project, Version, "single")).Value!.Operations
             .First(operation => operation.Kind == SIL.Motif.Runner.Operations.LexicalSenseOperationKinds.SetGloss);
-        var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(seed.Project, Version, "single", gloss.Target!, ws, text));
+        var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(seed.Project, Version, "single", gloss.Target!, ws, text), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         ApplyDraft(seed, "single");
 

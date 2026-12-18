@@ -47,7 +47,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
         Assert.Contains("already has a feature structure", occupied.Refusal!.Message);
         Assert.Equal(before, ReadDraft(setup.Path, draft).Operations.Select(operation => operation.OperationId));
         var selection = ProposalCommands.ComposeIntent(new(setup.Path, Version, draft, "compose-author-feature-value",
-            JsonSerializer.Serialize(new { featStruc = created.Id, feature = setup.Feature })));
+            JsonSerializer.Serialize(new { featStruc = created.Id, feature = setup.Feature })), TestActors.Person);
         Assert.True(selection.Succeeded, selection.Refusal?.Message);
         var spec = Assert.Single(selection.Value!.CreatedObjects);
         Assert.Equal(FsFeatStrucFeatureSpecsOperationKinds.CreateFeatureSpecs, spec.Kind);
@@ -81,7 +81,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
                     new { verb = "compose-author-feature-structure", intent = new { msa = infl }, citation },
                     new { verb = "compose-author-feature-structure", intent = new { msa = stem }, citation },
                 },
-            })));
+            })), TestActors.Person);
         Assert.True(structureBatch.Succeeded, structureBatch.Refusal?.Message);
         var structures = structureBatch.Value!.Intents.SelectMany(intent => intent.CreatedObjects)
             .ToDictionary(created => created.Kind, created => created.Id);
@@ -95,7 +95,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
                     intent = new { featStruc = id, feature = setup.Feature, value = setup.Value },
                     citation,
                 }).ToArray(),
-            })));
+            })), TestActors.Person);
         Assert.True(valueBatch.Succeeded, valueBatch.Refusal?.Message);
         Assert.All(valueBatch.Value!.Intents, intent =>
         {
@@ -145,12 +145,12 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
         }
         var bytes = File.ReadAllBytes(setup.Path);
         var structure = ProposalCommands.ComposeIntent(new(setup.Path, Version, draft,
-            "compose-author-allomorph-required-features", JsonSerializer.Serialize(new { allomorph = form })));
+            "compose-author-allomorph-required-features", JsonSerializer.Serialize(new { allomorph = form })), TestActors.Person);
         Assert.True(structure.Succeeded, structure.Refusal?.Message);
         var created = Assert.Single(structure.Value!.CreatedObjects);
         Assert.Equal(MoAffixAllomorphMsEnvFeaturesOperationKinds.CreateMsEnvFeatures, created.Kind);
         var selection = ProposalCommands.ComposeIntent(new(setup.Path, Version, draft, "compose-author-feature-value",
-            JsonSerializer.Serialize(new { featStruc = created.Id, feature = setup.Feature, value = setup.Value })));
+            JsonSerializer.Serialize(new { featStruc = created.Id, feature = setup.Feature, value = setup.Value })), TestActors.Person);
         Assert.True(selection.Succeeded, selection.Refusal?.Message);
         var authored = ReadDraft(setup.Path, draft);
         var structureCreate = authored.Operations.Single(operation => operation.EntityId == created.Id);
@@ -159,7 +159,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
         Assert.Contains(structureCreate.OperationId, specCreate.DependsOn);
         var before = authored.Operations.Select(operation => operation.OperationId).ToArray();
         var occupied = ProposalCommands.ComposeIntent(new(setup.Path, Version, draft,
-            "compose-author-allomorph-required-features", JsonSerializer.Serialize(new { allomorph = form })));
+            "compose-author-allomorph-required-features", JsonSerializer.Serialize(new { allomorph = form })), TestActors.Person);
         Assert.False(occupied.Succeeded);
         Assert.Equal(before, ReadDraft(setup.Path, draft).Operations.Select(operation => operation.OperationId));
         Assert.Equal(bytes, File.ReadAllBytes(setup.Path));

@@ -55,7 +55,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
             }))
             .ToArray();
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, draft, Json(new { intents })));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, draft, Json(new { intents })), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Equal(8, batch.Value!.Intents.Count);
@@ -103,21 +103,21 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         var posId = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
 
         var nonEmpty = ProposalCommands.ComposeIntent(new(path, Version, draft, DeleteVerb,
-            Json(new { target = glossedSense, entry = glossedEntry })));
+            Json(new { target = glossedSense, entry = glossedEntry })), TestActors.Person);
         Assert.False(nonEmpty.Succeeded);
         Assert.Contains("not empty", nonEmpty.Refusal!.Message, StringComparison.Ordinal);
 
         var wrongEntry = ProposalCommands.ComposeIntent(new(path, Version, draft, DeleteVerb,
-            Json(new { target = Id(seeds[0].SenseId), entry = Id(pristine.Seed.FirstEntryId) })));
+            Json(new { target = Id(seeds[0].SenseId), entry = Id(pristine.Seed.FirstEntryId) })), TestActors.Person);
         Assert.False(wrongEntry.Succeeded);
         Assert.Contains("different entry", wrongEntry.Refusal!.Message, StringComparison.Ordinal);
 
         var extra = ProposalCommands.ComposeIntent(new(path, Version, draft, DeleteVerb,
-            Json(new { target = Id(seeds[0].SenseId), entry = Id(seeds[0].EntryId), force = true })));
+            Json(new { target = Id(seeds[0].SenseId), entry = Id(seeds[0].EntryId), force = true })), TestActors.Person);
         Assert.False(extra.Succeeded);
 
         var stale = ProposalCommands.ComposeIntent(new(path, Version, draft, PosVerb,
-            Json(new { target = Id(withPos[0].MsaId), expectedPartOfSpeech = posId, partOfSpeech = posId })));
+            Json(new { target = Id(withPos[0].MsaId), expectedPartOfSpeech = posId, partOfSpeech = posId })), TestActors.Person);
         Assert.False(stale.Succeeded);
         Assert.Contains("differs from the expected", stale.Refusal!.Message, StringComparison.Ordinal);
 
@@ -157,17 +157,17 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "variants", "Variants")).Succeeded);
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "variants", DeleteVerb,
-            Json(new { target = Id(unlinked.SenseId), entry = Id(unlinked.EntryId) })));
+            Json(new { target = Id(unlinked.SenseId), entry = Id(unlinked.EntryId) })), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.VariantComponentRequired, refused.Refusal!.Code);
         Assert.Contains("component target", refused.Refusal.Message, StringComparison.Ordinal);
         var content = ProposalCommands.ComposeIntent(new(path, Version, "variants", DeleteVerb,
-            Json(new { target = Id(extra.SenseId), entry = Id(extra.EntryId) })));
+            Json(new { target = Id(extra.SenseId), entry = Id(extra.EntryId) })), TestActors.Person);
         Assert.False(content.Succeeded);
         Assert.Equal(RefusalCodes.SenseAnalysisContent, content.Refusal!.Code);
         Assert.Equal("InflectionClass", content.Refusal.Facts["field"]);
         var accepted = ProposalCommands.ComposeIntent(new(path, Version, "variants", DeleteVerb,
-            Json(new { target = Id(linked.SenseId), entry = Id(linked.EntryId) })));
+            Json(new { target = Id(linked.SenseId), entry = Id(linked.EntryId) })), TestActors.Person);
         Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
     }
 
@@ -210,7 +210,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         Assert.True(authored.Succeeded, authored.Refusal?.Message);
         var created = Assert.Single(authored.Value!.Operations, operation => operation.Kind == "lexical/lexDb/createEntries");
         var linked = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-link-variant",
-            Json(new { target = Id(referenceId), component = created.EntityId, variantType = Id(typeId) })));
+            Json(new { target = Id(referenceId), component = created.EntityId, variantType = Id(typeId) })), TestActors.Person);
         Assert.True(linked.Succeeded, linked.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, draft, "Create an entry and link its variant.").Succeeded);
         var finalized = ProposalCommands.Finalize(new(path, Version, draft));
@@ -245,7 +245,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         Assert.True(category.Succeeded, category.Refusal?.Message);
         var created = Assert.Single(category.Value!.Operations, operation => operation.EntityId is not null);
         var set = ProposalCommands.ComposeIntent(new(path, Version, draft, PosVerb,
-            Json(new { target = Id(seed.MsaId), expectedPartOfSpeech = (string?)null, partOfSpeech = created.EntityId })));
+            Json(new { target = Id(seed.MsaId), expectedPartOfSpeech = (string?)null, partOfSpeech = created.EntityId })), TestActors.Person);
         Assert.True(set.Succeeded, set.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, draft, "Create a category and assign it.").Succeeded);
         var finalized = ProposalCommands.Finalize(new(path, Version, draft));
@@ -294,7 +294,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "link", "Link variant")).Succeeded);
         var self = ProposalCommands.ComposeIntent(new(path, Version, "link", "compose-link-variant",
-            Json(new { target = Id(referenceId), component = Id(seed.EntryId), variantType = Id(typeId) })));
+            Json(new { target = Id(referenceId), component = Id(seed.EntryId), variantType = Id(typeId) })), TestActors.Person);
         Assert.False(self.Succeeded);
         Assert.Equal(RefusalCodes.VariantSelfLink, self.Refusal!.Code);
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "link", Json(new
@@ -305,7 +305,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
                     component = Id(pristine.Seed.FirstEntryId), variantType = Id(typeId) } },
                 new { verb = DeleteVerb, intent = new { target = Id(seed.SenseId), entry = Id(seed.EntryId) } },
             },
-        })));
+        })), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var proposal = ReadDraft(path, "link");
         var link = Assert.Single(proposal.Operations, operation => operation.Kind == VariantLinkOperationKinds.Set);

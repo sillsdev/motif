@@ -33,6 +33,6 @@ public sealed class SetEntryDoNotParseDraftTests(PristineProjectFixture pristine
         SIL.Motif.Contract.Commands.CommandOutcome<SIL.Motif.Contract.Responses.ComposedOperationsResponse> Compose(
             bool expected, bool desired) => ProposalCommands.ComposeIntent(new(path, "1.0", "entry-flag",
                 "compose-set-entry-do-not-parse", JsonSerializer.Serialize(new
-                { target, expectedDoNotParse = expected, doNotParse = desired })));
+                { target, expectedDoNotParse = expected, doNotParse = desired })), TestActors.Person);
     }
 }

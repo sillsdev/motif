@@ -231,7 +231,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
         if (citation is not null)
             step["citation"] = new { source = citation.Source, locator = citation.Locator };
         var outcome = ProposalCommands.ComposeBatch(new ComposeBatchRequest(projectPath, ProductVersion,
-            draftName, JsonSerializer.Serialize(new { intents = new[] { step } })));
+            draftName, JsonSerializer.Serialize(new { intents = new[] { step } })), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return Assert.Single(outcome.Value!.Intents);
     }

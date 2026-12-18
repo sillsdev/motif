@@ -143,7 +143,7 @@ public sealed class TrialLimitsTests
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "bad-config", null));
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "bad-config",
-            CanonicalId.Mint().Value, "en", "a gloss")).Succeeded);
+            CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
         var request = new EnqueueTrialRequest(_fwDataPath, ProductVersion, created.Value!.ProposalId, Words: ["word"]);
 
         var queued = JobCommands.EnqueueTrial(request);
@@ -169,7 +169,7 @@ public sealed class TrialLimitsTests
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null));
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName,
-            CanonicalId.Mint().Value, "en", "a gloss")).Succeeded);
+            CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
         var queued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(_fwDataPath, ProductVersion,
             created.Value!.ProposalId, Words: ["word"], Limits: supplied));
         Assert.True(queued.Succeeded, queued.Refusal?.Message);

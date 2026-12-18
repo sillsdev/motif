@@ -75,7 +75,7 @@ public sealed class ExampleDraftTests(PristineProjectFixture pristine)
             form = "tuig", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "year", analysisWs = analysis,
             msa = new { kind = "stem", category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value },
-        })));
+        })), TestActors.Person);
         Assert.True(authored.Succeeded, authored.Refusal?.Message);
         var newSense = authored.Value!.Operations.Single(op => op.Kind == LexEntrySensesOperationKinds.Create).EntityId!;
 
@@ -84,27 +84,27 @@ public sealed class ExampleDraftTests(PristineProjectFixture pristine)
             sense = newSense,
             text = new[] { new { ws = vernacular, text = "usa ka tuig" } },
             translations = new[] { new { type = "free", text = new[] { new { ws = analysis, text = "one year" } } } },
-        })));
+        })), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var moved = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-move-example", Json(new
         {
             example = Id(exampleId), toSense = newSense,
-        })));
+        })), TestActors.Person);
         Assert.True(moved.Succeeded, moved.Refusal?.Message);
         var sameSense = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-move-example", Json(new
         {
             example = Id(exampleId), toSense = Id(senses[1]),
-        })));
+        })), TestActors.Person);
         Assert.False(sameSense.Succeeded);
         var unknown = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-add-example", Json(new
         {
             sense = Id(Guid.NewGuid()), text = new[] { new { ws = vernacular, text = "x" } },
-        })));
+        })), TestActors.Person);
         Assert.False(unknown.Succeeded);
         var extra = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-move-example", Json(new
         {
             example = Id(exampleId), toSense = newSense, force = true,
-        })));
+        })), TestActors.Person);
         Assert.False(extra.Succeeded);
 
         Assert.True(DraftRationale.Write(path, Version, draft, "tuig gets the examples kept from the duplicate.").Succeeded);
@@ -168,10 +168,10 @@ public sealed class ExampleDraftTests(PristineProjectFixture pristine)
         var moved = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-move-example", Json(new
         {
             example = Id(exampleId), toSense = Id(senses[0]),
-        })));
+        })), TestActors.Person);
         Assert.True(moved.Succeeded, moved.Refusal?.Message);
         var deleted = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-delete-sense",
-            Json(new { target = Id(senses[1]), owner = Id(entryId) })));
+            Json(new { target = Id(senses[1]), owner = Id(entryId) })), TestActors.Person);
         Assert.True(deleted.Succeeded, deleted.Refusal?.Message);
 
         Assert.True(DraftRationale.Write(path, Version, draft, "The folded sense keeps nothing but its example.").Succeeded);

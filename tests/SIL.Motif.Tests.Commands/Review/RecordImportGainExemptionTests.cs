@@ -103,7 +103,7 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
         Assert.True(CapturedAsImport(project, "imported"));
 
         var mixed = ProposalCommands.ComposeBatch(new(project, Version, "imported",
-            """{"intents":[{"verb":"compose-author-phoneme","intent":{"name":"a","representations":["a"]}}]}"""));
+            """{"intents":[{"verb":"compose-author-phoneme","intent":{"name":"a","representations":["a"]}}]}"""), TestActors.Person);
         Assert.True(mixed.Succeeded, mixed.Refusal?.Message);
         Assert.False(CapturedAsImport(project, "imported"));
     }
@@ -115,14 +115,14 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
         Assert.True(ProposalCommands.New(new(project, Version, "plain", "Plain")).Succeeded);
 
         var forged = ProposalCommands.ComposeBatch(new(project, Version, "plain",
-            """{"intents":[{"verb":"RecordImport","intent":{"recordFile":"x"}}]}"""));
+            """{"intents":[{"verb":"RecordImport","intent":{"recordFile":"x"}}]}"""), TestActors.Person);
         Assert.False(forged.Succeeded);
         Assert.Contains("not a verb a batch can run", forged.Refusal!.Message);
         Assert.Contains("discarded", forged.Refusal.Message);
 
         Assert.True(ProposalCommands.New(new(project, Version, "authored", "Authored")).Succeeded);
         var authored = ProposalCommands.ComposeBatch(new(project, Version, "authored",
-            """{"intents":[{"verb":"compose-author-phoneme","intent":{"name":"a","representations":["a"]}}]}"""));
+            """{"intents":[{"verb":"compose-author-phoneme","intent":{"name":"a","representations":["a"]}}]}"""), TestActors.Person);
         Assert.True(authored.Succeeded, authored.Refusal?.Message);
         Assert.False(CapturedAsImport(project, "authored"));
     }
@@ -143,7 +143,7 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
         }
         Assert.True(CapturedAsImport(project, "imported"));
 
-        var edited = ProposalCommands.AddSetGloss(new(project, Version, "imported", sense, "en", "hand written"));
+        var edited = ProposalCommands.AddSetGloss(new(project, Version, "imported", sense, "en", "hand written"), TestActors.Person);
 
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         Assert.True(edited.Value!.ReplacedPriorValue);

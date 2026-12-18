@@ -85,7 +85,7 @@ public sealed class InflectionClassEditorDraftTests(PristineProjectFixture prist
                 },
             },
         });
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, DraftName, batchJson));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, DraftName, batchJson), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var defaultVerb = Assert.Single(batch.Value!.Intents,
             intent => intent.Verb == "compose-edit-part-of-speech-inflection-class-default");
@@ -117,7 +117,7 @@ public sealed class InflectionClassEditorDraftTests(PristineProjectFixture prist
                 target = category,
                 expectedInflectionClass = (string?)null,
                 inflectionClass = (string?)null,
-            })));
+            })), TestActors.Person);
         Assert.False(mismatchDefault.Succeeded);
         Assert.Equal(beforeMismatch, DraftBytes(path, DraftName));
 
@@ -127,7 +127,7 @@ public sealed class InflectionClassEditorDraftTests(PristineProjectFixture prist
                 target = formId,
                 expectedInflectionClasses = Array.Empty<string>(),
                 inflectionClasses = Array.Empty<string>(),
-            })));
+            })), TestActors.Person);
         Assert.False(mismatchAffix.Succeeded);
         Assert.Equal(beforeMismatch, DraftBytes(path, DraftName));
 
@@ -138,7 +138,7 @@ public sealed class InflectionClassEditorDraftTests(PristineProjectFixture prist
                 expectedInflectionClasses = new[] { classId },
                 inflectionClasses = new[] { classId },
                 unsupported = true,
-            })));
+            })), TestActors.Person);
         Assert.False(closedRefusal.Succeeded);
         Assert.Equal(beforeMismatch, DraftBytes(path, DraftName));
 
@@ -149,7 +149,7 @@ public sealed class InflectionClassEditorDraftTests(PristineProjectFixture prist
                 expectedInflectionClass = classId,
                 inflectionClass = classId,
                 unsupported = true,
-            })));
+            })), TestActors.Person);
         Assert.False(closedDefaultRefusal.Succeeded);
         Assert.Equal(beforeMismatch, DraftBytes(path, DraftName));
 
@@ -159,7 +159,7 @@ public sealed class InflectionClassEditorDraftTests(PristineProjectFixture prist
                 target = category,
                 expectedInflectionClass = classId,
                 inflectionClass = classId,
-            })));
+            })), TestActors.Person);
         Assert.True(defaultNoOp.Succeeded, defaultNoOp.Refusal?.Message);
         Assert.Empty(defaultNoOp.Value!.Operations);
         var affixNoOp = ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-edit-affix-inflection-classes",
@@ -168,7 +168,7 @@ public sealed class InflectionClassEditorDraftTests(PristineProjectFixture prist
                 target = formId,
                 expectedInflectionClasses = new[] { classId },
                 inflectionClasses = new[] { classId },
-            })));
+            })), TestActors.Person);
         Assert.True(affixNoOp.Succeeded, affixNoOp.Refusal?.Message);
         Assert.Empty(affixNoOp.Value!.Operations);
         Assert.Equal(beforeMismatch, DraftBytes(path, DraftName));

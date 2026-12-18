@@ -38,7 +38,7 @@ public sealed class AlphaRuleComposeWarningTests(PristineProjectFixture pristine
         var path = cache.ProjectId.Path;
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "alpha", "Alpha")).Succeeded);
-        var composed = ProposalCommands.ComposeBatch(new(path, Version, "alpha", Batch(placeValues)));
+        var composed = ProposalCommands.ComposeBatch(new(path, Version, "alpha", Batch(placeValues)), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         return composed.Value!.Intents[^1].RelatedObjects ?? [];
     }

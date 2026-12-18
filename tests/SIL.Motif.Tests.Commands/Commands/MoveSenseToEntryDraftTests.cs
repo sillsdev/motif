@@ -68,14 +68,14 @@ public sealed class MoveSenseToEntryDraftTests(PristineProjectFixture pristine)
         var refusedExtra = ProposalCommands.ComposeIntent(new(path, Version, draft, Verb, Json(new
         {
             sense = Id(senses[1]), form = "kaayu", formWs = vernacular, morphType, apply = true,
-        })));
+        })), TestActors.Person);
         Assert.False(refusedExtra.Succeeded);
         foreach (var (sense, form) in new[] { (senses[1], "kaayu"), (senses[2], "maayu") })
         {
             var composed = ProposalCommands.ComposeIntent(new(path, Version, draft, Verb, Json(new
             {
                 sense = Id(sense), form, formWs = vernacular, morphType,
-            })));
+            })), TestActors.Person);
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
         }
         Assert.True(DraftRationale.Write(path, Version, draft,

@@ -66,7 +66,7 @@ public sealed class AffixAuthoringDraftTests(PristineProjectFixture pristine)
         {
             intents = new[] { new { verb = "compose-author-alternate-form", intent,
                 citation = new { source = "Synthetic grammar", locator = "Forms" } } },
-        })));
+        })), TestActors.Person);
         Assert.True(good.Succeeded, good.Refusal?.Message);
         var before = Read(path, "alternates");
         Assert.All(before.Operations, operation => Assert.Equal("Synthetic grammar", OperationCitation.FromProvenance(operation.Provenance)!.Source));
@@ -79,7 +79,7 @@ public sealed class AffixAuthoringDraftTests(PristineProjectFixture pristine)
                     morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value, placement = new { after = first } } },
                 new { verb = "compose-author-alternate-form", intent = new { entry, form = "bad", formWs = vern, morphType = "unknown" } },
             },
-        })));
+        })), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal(before.Operations.Select(operation => operation.OperationId),
             Read(path, "alternates").Operations.Select(operation => operation.OperationId));

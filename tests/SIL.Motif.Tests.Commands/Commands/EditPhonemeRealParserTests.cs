@@ -62,7 +62,7 @@ public sealed class EditPhonemeRealParserTests(PristineProjectFixture pristine)
             target = CanonicalId.FromGuid(phonemeId).Value,
             add = new[] { new { representation = "ng" } },
         });
-        var staged = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-edit-phoneme", intent));
+        var staged = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-edit-phoneme", intent), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var stagedReadings = await Parse(path, words);
         Assert.Empty(stagedReadings[0].Analyses);

@@ -50,7 +50,7 @@ public sealed class TrialQueuedWordsTests
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, "1.0", draftName, null));
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, "1.0", draftName,
-            SIL.Motif.Contract.Ids.CanonicalId.Mint().Value, "en", "a gloss")).Succeeded);
+            SIL.Motif.Contract.Ids.CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
         var queued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(_fwDataPath, "1.0",
             created.Value!.ProposalId, Words: words));
         Assert.True(queued.Succeeded, queued.Refusal?.Message);

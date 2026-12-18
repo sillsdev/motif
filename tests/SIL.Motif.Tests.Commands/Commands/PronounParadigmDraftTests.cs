@@ -34,7 +34,7 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
             {
                 name = "Case", ws = anal, values = new[] { new { name = "NOM" }, new { name = "GEN" } },
                 categories = new[] { category },
-            })));
+            })), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
         Assert.Contains(feature.Value!.Operations, operation => operation.Kind == PartOfSpeechInflectableFeatsOperationKinds.AddRefInflectableFeats);
         var featureId = feature.Value.CreatedObjects.Single(item => item.Kind == FsFeatureSystemFeaturesOperationKinds.Create).Id;
@@ -47,13 +47,13 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
             msa = new { kind = "inflectional", category, inflFeats = new[] { new { feature = featureId, value } } },
         };
         var staged = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-lexical-entry",
-            JsonSerializer.Serialize(Suffix(gen))));
+            JsonSerializer.Serialize(Suffix(gen))), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Contains(staged.Value!.Operations, operation => operation.Kind == MoInflAffMsaInflFeatsOperationKinds.CreateInflFeats);
 
         var missing = CanonicalId.FromGuid(Guid.NewGuid()).Value;
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-lexical-entry",
-            JsonSerializer.Serialize(Suffix(missing))));
+            JsonSerializer.Serialize(Suffix(missing))), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.InflectionUnknownFeatureValue, refused.Refusal!.Code);
         Assert.Equal(missing, refused.Refusal.Facts["value"]);
@@ -73,7 +73,7 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
             JsonSerializer.Serialize(new
             {
                 name = "Case", ws = anal, values = new[] { new { name = "NOM" } }, categories = new[] { missing },
-            })));
+            })), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.InflectionUnknownCategory, refused.Refusal!.Code);
@@ -91,20 +91,20 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         Assert.True(ProposalCommands.New(new(path, Version, "case", "Case paradigm")).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-inflection-feature",
-            JsonSerializer.Serialize(new { name = "Case", ws = anal, values = new[] { new { name = "GEN" } }, categories = new[] { category } })));
+            JsonSerializer.Serialize(new { name = "Case", ws = anal, values = new[] { new { name = "GEN" } }, categories = new[] { category } })), TestActors.Person);
         var featureId = feature.Value!.CreatedObjects.Single(item => item.Kind == FsFeatureSystemFeaturesOperationKinds.Create).Id;
         var gen = feature.Value.CreatedObjects.Single(item => item.Kind == FsClosedFeatureValuesOperationKinds.Create).Id;
         var morphStem = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;
         var stem = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-lexical-entry",
             JsonSerializer.Serialize(new { form = "he", formWs = vern, morphType = morphStem, gloss = "it", analysisWs = anal,
-                msa = new { kind = "stem", category } })));
+                msa = new { kind = "stem", category } })), TestActors.Person);
         var entry = stem.Value!.CreatedObjects.Single(item => item.Kind == LexDbEntriesOperationKinds.Create).Id;
         var oblique = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-alternate-form",
-            JsonSerializer.Serialize(new { entry, form = "ob", formWs = vern, morphType = morphStem })));
+            JsonSerializer.Serialize(new { entry, form = "ob", formWs = vern, morphType = morphStem })), TestActors.Person);
         var allomorph = oblique.Value!.CreatedObjects.Single(item => item.Kind == LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms).Id;
         var suffix = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-lexical-entry",
             JsonSerializer.Serialize(new { form = "n", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix).Value,
-                gloss = "gen", analysisWs = anal, msa = new { kind = "inflectional", category } })));
+                gloss = "gen", analysisWs = anal, msa = new { kind = "inflectional", category } })), TestActors.Person);
         var msa = suffix.Value!.CreatedObjects.Single(item => item.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).Id;
         object Choice(string value) => new { feature = featureId, value };
         object Paradigm(string allomorphId) => new
@@ -115,14 +115,14 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         };
 
         var composed = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-stem-name-paradigm",
-            JsonSerializer.Serialize(Paradigm(allomorph))));
+            JsonSerializer.Serialize(Paradigm(allomorph))), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.Contains(composed.Value!.Operations, operation => operation.Kind == MoStemAllomorphStemNameOperationKinds.SetStemName);
         Assert.Contains(composed.Value.Operations, operation => operation.Kind == MoInflAffMsaInflFeatsOperationKinds.CreateInflFeats);
 
         var missing = CanonicalId.FromGuid(Guid.NewGuid()).Value;
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "case", "compose-author-stem-name-paradigm",
-            JsonSerializer.Serialize(Paradigm(missing))));
+            JsonSerializer.Serialize(Paradigm(missing))), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.InflectionUnknownAllomorph, refused.Refusal!.Code);
         Assert.Equal(missing, refused.Refusal.Facts["allomorph"]);
@@ -140,20 +140,20 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "late", "Late refusal")).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "late", "compose-author-inflection-feature",
             JsonSerializer.Serialize(new { name = "Case", ws = anal, values = new[] { new { name = "GEN" }, new { name = "NOM" } },
-                categories = new[] { category } })));
+                categories = new[] { category } })), TestActors.Person);
         var featureId = feature.Value!.CreatedObjects.Single(item => item.Kind == FsFeatureSystemFeaturesOperationKinds.Create).Id;
         var values = feature.Value.CreatedObjects.Where(item => item.Kind == FsClosedFeatureValuesOperationKinds.Create).Select(item => item.Id).ToArray();
         var morphStem = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;
         var stem = ProposalCommands.ComposeIntent(new(path, Version, "late", "compose-author-lexical-entry",
             JsonSerializer.Serialize(new { form = "he", formWs = vern, morphType = morphStem, gloss = "it", analysisWs = anal,
-                msa = new { kind = "stem", category } })));
+                msa = new { kind = "stem", category } })), TestActors.Person);
         var entry = stem.Value!.CreatedObjects.Single(item => item.Kind == LexDbEntriesOperationKinds.Create).Id;
         var oblique = ProposalCommands.ComposeIntent(new(path, Version, "late", "compose-author-alternate-form",
-            JsonSerializer.Serialize(new { entry, form = "ob", formWs = vern, morphType = morphStem })));
+            JsonSerializer.Serialize(new { entry, form = "ob", formWs = vern, morphType = morphStem })), TestActors.Person);
         var allomorph = oblique.Value!.CreatedObjects.Single(item => item.Kind == LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms).Id;
         var suffix = ProposalCommands.ComposeIntent(new(path, Version, "late", "compose-author-lexical-entry",
             JsonSerializer.Serialize(new { form = "n", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix).Value,
-                gloss = "nom", analysisWs = anal, msa = new { kind = "inflectional", category } })));
+                gloss = "nom", analysisWs = anal, msa = new { kind = "inflectional", category } })), TestActors.Person);
         var msa = suffix.Value!.CreatedObjects.Single(item => item.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).Id;
         int Count()
         {
@@ -168,7 +168,7 @@ public sealed class PronounParadigmDraftTests(PristineProjectFixture pristine)
                 category, name = "OBL", ws = anal, regions = new[] { new { choices = new[] { new { feature = featureId, value = values[0] } } } },
                 allomorphs = new[] { allomorph },
                 affixes = new[] { new { msa, inflFeats = new[] { new { feature = featureId, value = values[1] } } } },
-            })));
+            })), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.InflectionAffixOutsideStemName, refused.Refusal!.Code);

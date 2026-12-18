@@ -46,7 +46,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         var pending = ProjectStoreCommand.Run(_fwDataPath, ProductVersion, (database, _) =>
             CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database)))).Value!;
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, pending,
-            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending gloss")).Succeeded);
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending gloss"), TestActors.Person).Succeeded);
         return proposalId;
     }
 

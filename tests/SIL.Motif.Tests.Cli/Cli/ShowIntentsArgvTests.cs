@@ -31,7 +31,7 @@ public sealed class ShowIntentsArgvTests(PristineProjectFixture pristine) : IDis
               {"verb":"compose-author-phoneme","as":"ph","intent":{"name":"zz","representations":["zq"]}},
               {"verb":"compose-author-natural-class","intent":{"name":"back","abbreviation":"B","members":["@ph:phonemes"]}}
             ]}
-            """));
+            """), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         DraftRationale.Author(project, "d", "d", "Two verbs made these.");
         return (project, ProposalCommands.Finalize(new FinalizeRequest(project, version, "d")).Value!.ProposalId);

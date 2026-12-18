@@ -33,7 +33,7 @@ public sealed class ProposalStatusTransitionTests
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null)).Succeeded);
         var target = CanonicalId.Mint().Value;
         Assert.True(ProposalCommands.AddSetGloss(
-            new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName, target, "en", "a gloss")).Succeeded);
+            new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName, target, "en", "a gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(
             _fwDataPath, draftName, "Clarify a lexical analysis", "Record the intended gloss so reviewers can assess the change.");
         var finalize = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));

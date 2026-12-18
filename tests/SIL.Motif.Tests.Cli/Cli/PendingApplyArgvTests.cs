@@ -110,7 +110,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var target = CanonicalId.FromGuid(senseId).Value;
         var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "other", "Other changes"));
         Assert.True(created.Succeeded, created.Refusal?.Message);
-        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "other", target, "en", "new gloss")).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "other", target, "en", "new gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, "other", "Edit a gloss", "Clarify the intended lexical meaning.");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", "other"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
@@ -133,7 +133,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "edit", "Edit a gloss"));
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edit = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "edit",
-            CanonicalId.FromGuid(senseId).Value, "en", gloss));
+            CanonicalId.FromGuid(senseId).Value, "en", gloss), TestActors.Person);
         Assert.True(edit.Succeeded, edit.Refusal?.Message);
         DraftRationale.Author(path, "edit", "Edit a gloss", "Clarify the intended lexical meaning.");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", "edit"));
@@ -285,7 +285,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var later = ProposalCommands.New(new NewDraftRequest(path, "1.0", "later", "A later gloss"));
         Assert.True(later.Succeeded, later.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "later",
-            CanonicalId.FromGuid(senseId).Value, "en", "a later gloss")).Succeeded);
+            CanonicalId.FromGuid(senseId).Value, "en", "a later gloss"), TestActors.Person).Succeeded);
         var laterId = later.Value!.ProposalId;
 
         async Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments)
@@ -363,7 +363,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var later = ProposalCommands.New(new NewDraftRequest(path, "1.0", "later", "A later gloss"));
         Assert.True(later.Succeeded, later.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "later",
-            CanonicalId.FromGuid(senseId).Value, "en", "a later gloss")).Succeeded);
+            CanonicalId.FromGuid(senseId).Value, "en", "a later gloss"), TestActors.Person).Succeeded);
 
         var start = CliProcess.Start(runner.Options, ["trial", "--project", path, later.Value!.ProposalId,
             "--wait", "--json"]);

@@ -528,7 +528,7 @@ try
     CommandOutcome<ComposedOperationsResponse> ComposeWithCitation(string project, string draft, string intent,
         Func<CommandOutcome<ComposedOperationsResponse>> compose) => commandCitation is null
         ? compose()
-        : ProposalCommands.ComposeIntent(new(project, CliProductVersion(), draft, verb, intent, commandCitation, commandPolicy.AutonomousEnabled));
+        : ProposalCommands.ComposeIntent(new(project, CliProductVersion(), draft, verb, intent, commandCitation, commandPolicy.AutonomousEnabled), actor);
 
     switch (verb)
     {
@@ -571,7 +571,7 @@ try
                 return Usage("Usage: motif " + CliVerbCatalog.ComposerUsage(typedVerb), asJson);
             result = RenderProposal(
                 ProposalCommands.ComposeIntent(new(typedProject, CliProductVersion(), typedDraft, typedVerb,
-                    typedIntent, commandCitation, commandPolicy.AutonomousEnabled)));
+                    typedIntent, commandCitation, commandPolicy.AutonomousEnabled), actor));
             break;
 
         case "open":
@@ -662,7 +662,7 @@ try
             result = RenderProposal(
                 ProposalCommands.AddSetGloss(new AddSetGlossRequest(
                     addProject, CliProductVersion(), addDraftName, addTarget, addWs, addText, addDependsOn),
-                    commandCitation),
+                    actor, commandCitation),
                 successAsJson: false);
             break;
 
@@ -678,7 +678,7 @@ try
             result = RenderProposal(
                 ProposalCommands.AddDeleteLexemeForm(
                     new AddDeleteLexemeFormRequest(addDelProject, CliProductVersion(), addDelDraftName, addDelTarget),
-                    commandCitation),
+                    actor, commandCitation),
                 successAsJson: false);
             break;
 
@@ -762,7 +762,7 @@ try
                 return Usage($"The --intents file '{batchFile}' does not exist.", asJson);
             result = RenderProposal(ProposalCommands.ComposeBatch(new ComposeBatchRequest(
                 batchProject, CliProductVersion(), batchDraft, File.ReadAllText(batchFile),
-                Path.GetDirectoryName(MachineScope.FullPath(batchFile)), flags.ContainsKey("validate"), commandPolicy.AutonomousEnabled)));
+                Path.GetDirectoryName(MachineScope.FullPath(batchFile)), flags.ContainsKey("validate"), commandPolicy.AutonomousEnabled), actor));
             break;
 
         case "compose":
@@ -784,7 +784,7 @@ try
                 ? callComposeRemoveText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 : null;
             result = RenderProposal(ProposalCommands.Compose(new ComposeRequest(
-                callComposeProject, CliProductVersion(), callComposeProposal, callComposeSteps, callComposeRemove, commandPolicy.AutonomousEnabled)));
+                callComposeProject, CliProductVersion(), callComposeProposal, callComposeSteps, callComposeRemove, commandPolicy.AutonomousEnabled), actor));
             break;
 
         case "compose-author-feature-structure":
@@ -912,7 +912,7 @@ try
             result = RenderProposal(
                 ProposalCommands.PromoteGloss(new PromoteGlossRequest(
                     promoteProject, CliProductVersion(), promoteDraftName, promoteTarget, promoteWs, promoteText,
-                    promoteCorpus, flags.GetValueOrDefault("document")), commandCitation),
+                    promoteCorpus, flags.GetValueOrDefault("document")), actor, commandCitation),
                 successAsJson: false);
             break;
 
@@ -3535,7 +3535,7 @@ try
                 ? SIL.Motif.Host.GuideCitation.Enter(SIL.Motif.Host.GuideCitation.ParseList(transduceCited)) : null;
             result = RenderCommand(FormsTransduceCommand.Run(new FormsTransduceRequest(transduceProject, transduceFrom, transduceTo,
                 transduceConverter, flags.ContainsKey("overwrite"), flags.ContainsKey("write"), flags.GetValueOrDefault("draft"),
-                transduceRules, flags.GetValueOrDefault("kinds"))));
+                transduceRules, flags.GetValueOrDefault("kinds")), actor));
             break;
         }
 

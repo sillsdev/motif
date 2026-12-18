@@ -23,7 +23,7 @@ public sealed class EditPhonemeDraftTests(PristineProjectFixture pristine)
         var id = Assert.Single(phoneme.Value!.Operations, o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
 
         var edited = ProposalCommands.ComposeIntent(new(path, Version, "sounds", "compose-edit-phoneme",
-            JsonSerializer.Serialize(new { target = id, add = new[] { new { representation = "ng" } } })));
+            JsonSerializer.Serialize(new { target = id, add = new[] { new { representation = "ng" } } })), TestActors.Person);
 
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         Assert.Equal(phoneme.Value.OperationCount + 2, edited.Value!.OperationCount);
@@ -41,7 +41,7 @@ public sealed class EditPhonemeDraftTests(PristineProjectFixture pristine)
         var id = Assert.Single(first.Value!.Operations, o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
 
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "dup", "compose-edit-phoneme",
-            JsonSerializer.Serialize(new { target = id, add = new[] { new { representation = "n" } } })));
+            JsonSerializer.Serialize(new { target = id, add = new[] { new { representation = "n" } } })), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains("phoneme-representation-duplicate", refused.Refusal!.Message);
@@ -62,7 +62,7 @@ public sealed class EditPhonemeDraftTests(PristineProjectFixture pristine)
         var otherId = Assert.Single(other.Value!.Operations, o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
 
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "owner", "compose-edit-phoneme",
-            JsonSerializer.Serialize(new { target = otherId, add = new[] { new { representation = "ng" } } })));
+            JsonSerializer.Serialize(new { target = otherId, add = new[] { new { representation = "ng" } } })), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         var message = refused.Refusal!.Message;

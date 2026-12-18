@@ -98,7 +98,7 @@ public sealed class ComposeBatchEveryVerbTests(PristineProjectFixture pristine)
             .ToDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value));
         var staged = await MotifMcpServer.CallAsync(context, tools, "motif_compose_batch", arguments, CancellationToken.None);
         Assert.False(staged.IsError == true, staged.StructuredContent?.ToString());
-        var cli = ProposalCommands.ComposeBatch(new(path, "1.0", "via-cli", new JsonObject { ["intents"] = intents.DeepClone() }.ToJsonString()));
+        var cli = ProposalCommands.ComposeBatch(new(path, "1.0", "via-cli", new JsonObject { ["intents"] = intents.DeepClone() }.ToJsonString()), TestActors.Person);
         Assert.True(cli.Succeeded, cli.Refusal?.Message);
 
         var mcpDraft = ProposalCommands.DeserializeDraft(ReadDraft("via-mcp"));

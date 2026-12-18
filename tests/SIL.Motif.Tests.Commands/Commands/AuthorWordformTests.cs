@@ -161,7 +161,7 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
                     },
                 },
             },
-        })));
+        })), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var operations = Envelopes(path, draft);
@@ -199,7 +199,7 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
 
     private static CommandOutcome<ComposedBatchResponse> Compose(string path, string draft, string verb, object intent) =>
         ProposalCommands.ComposeBatch(new(path, Version, draft,
-            JsonSerializer.Serialize(new { intents = new object[] { new { verb, intent } } })));
+            JsonSerializer.Serialize(new { intents = new object[] { new { verb, intent } } })), TestActors.Person);
 
     private static Proposal LoadProposal(string path, string name)
     {

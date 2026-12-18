@@ -26,7 +26,7 @@ public sealed class EditMorphTypeDraftTests(PristineProjectFixture pristine)
         Assert.True(created.Succeeded);
         var intent = JsonSerializer.Serialize(new { target = formId,
             morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphEnclitic).Value });
-        var composed = ProposalCommands.ComposeIntent(new(path, "test", "stale-morph", "compose-edit-morph-type", intent));
+        var composed = ProposalCommands.ComposeIntent(new(path, "test", "stale-morph", "compose-edit-morph-type", intent), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => form.MorphTypeRA =
             cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphRoot));
@@ -49,11 +49,11 @@ public sealed class EditMorphTypeDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, "test", "morph", "Morph type")).Succeeded);
         string Input(Guid type) => JsonSerializer.Serialize(new { target, morphType = CanonicalId.FromGuid(type).Value });
         var refused = ProposalCommands.ComposeIntent(new(path, "test", "morph", "compose-edit-morph-type",
-            Input(MoMorphTypeTags.kguidMorphPrefix)));
+            Input(MoMorphTypeTags.kguidMorphPrefix)), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.MorphTypeIncompatibleFamily, refused.Refusal!.Code);
         var accepted = ProposalCommands.ComposeIntent(new(path, "test", "morph", "compose-edit-morph-type",
-            Input(MoMorphTypeTags.kguidMorphEnclitic)));
+            Input(MoMorphTypeTags.kguidMorphEnclitic)), TestActors.Person);
         Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
         Assert.Single(accepted.Value!.Operations);
     }

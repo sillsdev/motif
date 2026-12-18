@@ -20,7 +20,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         foreach (var name in new[] { "orphan-a", "orphan-b", "work" })
             Assert.True(ProposalCommands.New(new(path, Version, name, null)).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "work",
-            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "gloss")).Succeeded);
+            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "gloss"), TestActors.Person).Succeeded);
 
         var outcome = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(path, Version));
 
@@ -168,7 +168,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         Assert.True(created.Succeeded);
         var id = created.Value!.ProposalId;
         Assert.True(ProposalTexts.SetRationale(new(path, Version, id, "Revise the entry.")).Succeeded);
-        var added = ProposalCommands.AddSetGloss(new(path, Version, "reopened", CanonicalId.Mint().Value, "en", "gloss"));
+        var added = ProposalCommands.AddSetGloss(new(path, Version, "reopened", CanonicalId.Mint().Value, "en", "gloss"), TestActors.Person);
         Assert.True(added.Succeeded);
         Assert.True(ProposalCommands.Finalize(new(path, Version, "reopened")).Succeeded);
         Assert.True(ProposalCommands.Withdraw(new(path, Version, id)).Succeeded);
@@ -232,7 +232,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);
         var listed = repository.GetDraft("composing");
-        Assert.True(ProposalCommands.AddSetGloss(new(path, Version, "composing", CanonicalId.Mint().Value, "en", "gloss"))
+        Assert.True(ProposalCommands.AddSetGloss(new(path, Version, "composing", CanonicalId.Mint().Value, "en", "gloss"), TestActors.Person)
             .Succeeded);
 
         Assert.Throws<DraftChangedException>(() => repository.DiscardDraft("composing", listed.ProposalJson,
