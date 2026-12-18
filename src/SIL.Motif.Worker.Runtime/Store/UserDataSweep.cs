@@ -752,12 +752,17 @@ public sealed class UserDataSweep
             {
                 if ((File.GetAttributes(MotifDataPaths.EntryOwners(_root)) & FileAttributes.ReparsePoint) != 0 ||
                     (File.GetAttributes(ownerDirectory) & FileAttributes.ReparsePoint) != 0) continue;
-                foreach (var marker in Directory.EnumerateFiles(ownerDirectory))
+                var markers = new HashSet<string>(PathComparer);
+                foreach (var file in Directory.EnumerateFiles(ownerDirectory))
+                {
+                    if (EntryOwners.TryResolveMarkerPath(file, out var marker))
+                        markers.Add(marker);
+                }
+                foreach (var marker in markers)
                 {
                     try
                     {
-                        if ((File.GetAttributes(marker) & FileAttributes.ReparsePoint) != 0) continue;
-                        foreach (var store in EntryOwners.ReadOwnerLines(marker))
+                        foreach (var store in EntryOwners.ReadOwnersLocked(marker))
                         {
                             if (TryFullPath(store, out var fullStore) && Probe(fullStore) == Presence.Present)
                                 currentStores.Add(fullStore);

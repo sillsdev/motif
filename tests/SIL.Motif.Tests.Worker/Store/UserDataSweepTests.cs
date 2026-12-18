@@ -1128,7 +1128,7 @@ public sealed class UserDataSweepTests : IDisposable
         EntryOwners.Record(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, storeA);
         var marker = SIL.Motif.Host.MotifDataPaths.EntryOwner(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key);
 
-        // Keep FileShare.ReadWrite | FileShare.Delete open while EntryOwners.Record replaces the marker.
+        // Keep FileShare.ReadWrite | FileShare.Delete open; Windows displaces the marker aside before replacing.
         using (new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
             EntryOwners.Record(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, storeB);
