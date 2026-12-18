@@ -46,7 +46,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
             _fwDataPath, ProductVersion, draft, JsonSerializer.Serialize(new
             {
                 decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value,
-            }))).Succeeded));
+            })), TestActors.Person).Succeeded));
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         return proposalId;
     }
@@ -208,7 +208,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
         if (withPersonApproval)
         {
             var composed = ProposalCommands.ComposeEditAnalysisDecision(new(_fwDataPath, ProductVersion, draftName,
-                JsonSerializer.Serialize(new { decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value })));
+                JsonSerializer.Serialize(new { decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value })), TestActors.Person);
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
             return;
         }

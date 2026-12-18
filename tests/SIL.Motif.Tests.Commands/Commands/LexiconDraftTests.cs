@@ -29,13 +29,13 @@ public sealed class LexiconDraftTests(PristineProjectFixture pristine)
         const string draft = "inflection-noun";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Add inflection pieces")).Succeeded);
         var feature = ProposalCommands.ComposeAuthorInflectionFeature(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "Number", ws, values = new[] { new { name = "Plural", abbreviation = "pl" } } })));
+            JsonSerializer.Serialize(new { name = "Number", ws, values = new[] { new { name = "Plural", abbreviation = "pl" } } })), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
         AssertCreatedObjectsMatch(feature.Value!);
         var featureCreate = feature.Value!.Operations.Single(op => op.Kind == "grammar/fsFeatureSystem/createFeatures");
         var valueCreate = feature.Value.Operations.Single(op => op.Kind == "grammar/fsClosedFeature/createValues");
         var cls = ProposalCommands.ComposeAuthorInflectionClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { category = category.Value, name = "Class Seven", ws })));
+            JsonSerializer.Serialize(new { category = category.Value, name = "Class Seven", ws })), TestActors.Person);
         Assert.True(cls.Succeeded, cls.Refusal?.Message);
         AssertCreatedObjectsMatch(cls.Value!);
         var classCreate = cls.Value!.Operations.Single(op => op.Kind == "grammar/partOfSpeech/createInflectionClasses");
@@ -43,14 +43,14 @@ public sealed class LexiconDraftTests(PristineProjectFixture pristine)
         {
             category = category.Value, name = "Plural stem", ws,
             regions = new[] { new[] { new { feature = featureCreate.EntityId, value = valueCreate.EntityId } } },
-        })));
+        })), TestActors.Person);
         Assert.True(stem.Succeeded, stem.Refusal?.Message);
         AssertCreatedObjectsMatch(stem.Value!);
         var entry = ProposalCommands.ComposeAuthorLexicalEntry(new(path, version, draft, JsonSerializer.Serialize(new
         {
             form = "vitabu", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "books", analysisWs = ws, msa = new { kind = "stem", category = category.Value, inflectionClass = classCreate.EntityId },
-        })));
+        })), TestActors.Person);
         Assert.True(entry.Succeeded, entry.Refusal?.Message);
         AssertCreatedObjectsMatch(entry.Value!);
         Assert.Equal(4, entry.Value!.CreatedObjects.Count);
@@ -90,7 +90,7 @@ public sealed class LexiconDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, version, draft, "Add a noun")).Succeeded);
 
         var category = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "Nomino", ws = analysis, abbreviation = "n" })));
+            JsonSerializer.Serialize(new { name = "Nomino", ws = analysis, abbreviation = "n" })), TestActors.Person);
         Assert.True(category.Succeeded, category.Refusal?.Message);
         AssertCreatedObjectsMatch(category.Value!);
         var categoryCreate = category.Value!.Operations.Single(operation => operation.EntityId is not null);
@@ -104,12 +104,12 @@ public sealed class LexiconDraftTests(PristineProjectFixture pristine)
             analysisWs = analysis,
             definition = "a bound set of written pages",
             msa = new { kind = "stem", category = categoryCreate.EntityId },
-        })));
+        })), TestActors.Person);
         Assert.True(entry.Succeeded, entry.Refusal?.Message);
         AssertCreatedObjectsMatch(entry.Value!);
 
         var duplicate = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "Nomino", ws = analysis })));
+            JsonSerializer.Serialize(new { name = "Nomino", ws = analysis })), TestActors.Person);
         Assert.False(duplicate.Succeeded);
         Assert.Contains("already exists", duplicate.Refusal!.Message, StringComparison.Ordinal);
 

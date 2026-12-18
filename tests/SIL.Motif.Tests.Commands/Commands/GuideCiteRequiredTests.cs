@@ -283,6 +283,49 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         Assert.All(Refs(Read(world.Path, draft)), r => Assert.Equal(OperationGuideRefs.Agent, r!.By));
     }
 
+    [Theory]
+    [InlineData("compose")]
+    [InlineData("batch")]
+    [InlineData("intent")]
+    public void ExplicitPersonActorOverridesAgentAmbientOnEveryBatchRoute(string route)
+    {
+        var world = NewWorld();
+        var draft = NewDraft(world);
+        using var agent = Agent();
+        var staged = Stage(route, world, draft, actor: TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.All(Refs(Read(world.Path, draft)), Assert.Null);
+    }
+
+    [Fact]
+    public void ExplicitActorOverridesAmbientIdentityInBothDirectionsForTypedComposer()
+    {
+        var world = NewWorld();
+
+        var agentDraft = NewDraft(world);
+        using (TestActors.Enter("person:ambient"))
+        {
+            var refused = ProposalCommands.ComposeAuthorAlternateForm(
+                new(world.Path, Version, agentDraft, world.Intent), TestActors.Agent);
+            Assert.Equal(RefusalCodes.GuideCiteRequired, refused.Refusal!.Code);
+
+            using var scope = GuideCitation.Enter(["GDR-1"]);
+            var staged = ProposalCommands.ComposeAuthorAlternateForm(
+                new(world.Path, Version, agentDraft, world.Intent), TestActors.Agent);
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        }
+        Assert.All(Refs(Read(world.Path, agentDraft)), r => Assert.Equal(OperationGuideRefs.Agent, r!.By));
+
+        var personDraft = NewDraft(world);
+        using (Agent())
+        {
+            var staged = ProposalCommands.ComposeAuthorAlternateForm(
+                new(world.Path, Version, personDraft, world.Intent), TestActors.Person);
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        }
+        Assert.All(Refs(Read(world.Path, personDraft)), Assert.Null);
+    }
+
     [Fact]
     public void AgentApplyIsRefusedAProposalHoldingAnUncitedAgentOperation()
     {
@@ -314,7 +357,7 @@ public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
         var world = NewWorld();
         var draft = NewDraft(world);
         using var agent = Agent();
-        var section = ProposalCommands.StageGdrSection(world.Path, "Written with the rule", null, null, null, null, draft);
+        var section = ProposalCommands.StageGdrSection(world.Path, "Written with the rule", null, null, null, null, draft, TestActors.Ambient);
         Assert.True(section.Succeeded, section.Refusal?.Message);
         using var scope = GuideCitation.Enter([section.Value!.Abbreviation]);
         var outcome = route == "intent"

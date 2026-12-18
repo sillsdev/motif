@@ -107,7 +107,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         var before = Directory.EnumerateFiles(Path.GetDirectoryName(project)!, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
             .Select(path => path + ":" + new FileInfo(path).Length).ToList();
 
-        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var response = outcome.Value!;
@@ -128,7 +128,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     {
         var (project, file, _) = Fixture();
 
-        var outcome = RecordImportCommand.Run(new(project, file, "create-draft"));
+        var outcome = RecordImportCommand.Run(new(project, file, "create-draft"), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(1, DraftCount(project));
@@ -139,7 +139,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     {
         var (project, file, _) = Fixture(repeatsExisting: true);
 
-        var outcome = RecordImportCommand.Run(new(project, file, "create-draft"));
+        var outcome = RecordImportCommand.Run(new(project, file, "create-draft"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Contains("already has the form 'zzword'", outcome.Refusal!.Message);
@@ -158,13 +158,13 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         });
         Assert.True(saved.Succeeded, saved.Refusal?.Message);
 
-        var outcome = RecordImportCommand.Run(new(project, file, "later"));
+        var outcome = RecordImportCommand.Run(new(project, file, "later"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportGuidPending, outcome.Refusal!.Code);
         Assert.Equal("earlier", outcome.Refusal.Facts["proposal"]);
         // The dry run does not look at pending work: only a stage can collide with it.
-        Assert.True(RecordImportCommand.Run(new(project, file)).Succeeded);
+        Assert.True(RecordImportCommand.Run(new(project, file), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         begin.CommandText = "BEGIN EXCLUSIVE";
         begin.ExecuteNonQuery();
 
-        var outcome = RecordImportCommand.Run(new(project, file, "later"));
+        var outcome = RecordImportCommand.Run(new(project, file, "later"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("project.busy", outcome.Refusal!.Code);
@@ -189,7 +189,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         begin.ExecuteNonQuery();
         holder.Close();
         Assert.Equal(1, DraftCount(project));
-        var retried = RecordImportCommand.Run(new(project, file, "later"));
+        var retried = RecordImportCommand.Run(new(project, file, "later"), TestActors.Person);
         Assert.True(retried.Succeeded, retried.Refusal?.Code + " " + retried.Refusal?.Message);
         Assert.Equal(2, DraftCount(project));
     }
@@ -224,7 +224,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         Assert.True(ProposalCommands.New(new(project, "0.1.0", "seed", null)).Succeeded);
         var proposalId = DamageSeedDraft(project);
 
-        var outcome = RecordImportCommand.Run(new(project, file, "later"));
+        var outcome = RecordImportCommand.Run(new(project, file, "later"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
@@ -242,7 +242,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         Assert.True(ProposalCommands.New(new(project, "0.1.0", "seed", null)).Succeeded);
         DamageStore(project, damage);
 
-        var outcome = RecordImportCommand.Run(new(project, file, "later"));
+        var outcome = RecordImportCommand.Run(new(project, file, "later"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal!.Code);
@@ -254,7 +254,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     {
         var (project, file, _) = Fixture(Guid.Parse("0a1b2c3d-4e5f-1a7b-8c9d-0e1f2a3b4c5d"));
 
-        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportGuidInvalid, outcome.Refusal!.Code);
@@ -266,7 +266,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         var (project, file, _) = Fixture(withBase: true);
         // The file keeps its base, so it is an edit of a record the project does not have.
 
-        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportRecordGone, outcome.Refusal!.Code);
@@ -283,7 +283,7 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
         var file = Path.Combine(_folder, "item.md");
         File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
 
-        var outcome = RecordImportCommand.Run(new(cache.ProjectId.Path, file));
+        var outcome = RecordImportCommand.Run(new(cache.ProjectId.Path, file), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportCreateKindNotCreatable, outcome.Refusal!.Code);

@@ -98,7 +98,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         var path = Project();
         var added = Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
         // The source is only staged, and the link in the same pending changes already finds it by title.
-        var linked = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214")));
+        var linked = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214"), TestActors.Person));
         Assert.Equal("staged", linked.Result);
         Assert.Equal(added.Id, linked.Source);
         Assert.Equal("GDR-2", linked.Abbreviation);
@@ -121,13 +121,13 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     {
         var path = Project();
         Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
-        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214")));
+        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214"), TestActors.Person));
         Applied(path);
 
-        var again = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214")));
+        var again = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214"), TestActors.Person));
         Assert.Equal("unchanged", again.Result);
         Assert.Null(again.DraftName);
-        var other = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 300")));
+        var other = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 300"), TestActors.Person));
         Assert.Equal("staged", other.Result);
         Applied(path);
 
@@ -166,13 +166,13 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "article", "Shared title", Url: "https://example.org/a"), TestActors.Person));
         Applied(path);
 
-        Assert.Equal(RefusalCodes.GdrNotFound, GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-99", "Shared title")).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GuideSourceNotFound, GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "No such")).Refusal!.Code);
-        var ambiguous = GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Shared title"));
+        Assert.Equal(RefusalCodes.GdrNotFound, GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-99", "Shared title"), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GuideSourceNotFound, GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "No such"), TestActors.Person).Refusal!.Code);
+        var ambiguous = GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Shared title"), TestActors.Person);
         Assert.Equal(RefusalCodes.GuideSourceAmbiguous, ambiguous.Refusal!.Code);
         Assert.NotNull(RefusalCatalog.Specs[RefusalCodes.GuideSourceAmbiguous].Next);
         var id = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path, Kind: "article"))).Items.Single().Id;
-        Assert.Equal("staged", Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", id))).Result);
+        Assert.Equal("staged", Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", id), TestActors.Person)).Result);
         Assert.Equal(RefusalCodes.GuideSourceNotFound, GuideSourceCommands.List(new GuideSourceListRequest(path, Source: "No such")).Refusal!.Code);
         Assert.Equal(RefusalCodes.PagingInvalid, GuideSourceCommands.List(new GuideSourceListRequest(path, Cursor: "zz!")).Refusal!.Code);
     }
@@ -184,7 +184,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         using (TestActors.Enter(CallerIdentity.McpPrefix + "agent-a"))
         {
             Staged(GuideSourceCommands.Add(Grammar(path), TestActors.McpAs("agent-a")));
-            Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro")));
+            Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro"), TestActors.McpAs("agent-a")));
         }
         Applied(path);
         var source = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Single();
@@ -213,7 +213,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         var item = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Single();
         Assert.Equal(("grammar", "Hand-made", null), (item.Kind, item.Title, item.By));
         Assert.NotNull(item.Problem);
-        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Hand-made")));
+        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Hand-made"), TestActors.Person));
         Applied(path);
     }
 
@@ -353,7 +353,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         Assert.Contains("move the items", warning, StringComparison.Ordinal);
 
         Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "dictionary", "A Dictionary", Citation: "c"), TestActors.Person));
-        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Second")));
+        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Second"), TestActors.Person));
         Applied(path);
 
         using var reader = BaselineReadCache.Open(BaselineFile(path));
@@ -375,7 +375,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
             SeedSourcesList(cache, Earlier, "Held");
         });
 
-        var refusal = GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Held")).Refusal;
+        var refusal = GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "Held"), TestActors.Person).Refusal;
         Assert.Equal(RefusalCodes.GdrAmbiguous, refusal!.Code);
     }
 

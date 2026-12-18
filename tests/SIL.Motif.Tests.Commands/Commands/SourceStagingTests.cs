@@ -35,7 +35,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
         var path = Project();
 
         var folder = Directory.CreateTempSubdirectory("source-staging-").FullName;
-        var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "World English Bible", "English", "MAT-JHN; PSA 1-50", Folder: folder));
+        var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "World English Bible", "English", "MAT-JHN; PSA 1-50", Folder: folder), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.Equal(folder, added.Value!.Folder);
         Assert.Empty(Read(path));
@@ -74,7 +74,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     {
         var path = Project();
 
-        var refused = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "STORIES", "Stories", Kind: "corpus", Path: "doc.txt", Bundle: Bundle("other")));
+        var refused = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "STORIES", "Stories", Kind: "corpus", Path: "doc.txt", Bundle: Bundle("other")), TestActors.Person);
 
         Assert.Equal("corpus.bundle-invalid", refused.Refusal!.Code);
         Assert.Equal("other", refused.Refusal.Facts!["corpusId"]);
@@ -85,9 +85,9 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     public void ABundleOnACorpusTheStoreAlreadyHoldsIsRefusedNotIgnored()
     {
         var path = Project();
-        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "STORIES", "Stories", Kind: "corpus", Path: "doc.txt")).Succeeded);
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "STORIES", "Stories", Kind: "corpus", Path: "doc.txt"), TestActors.Person).Succeeded);
 
-        var refused = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "STORIES", "Stories", Kind: "corpus", Path: "doc.txt", Bundle: Bundle("STORIES")));
+        var refused = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "STORIES", "Stories", Kind: "corpus", Path: "doc.txt", Bundle: Bundle("STORIES")), TestActors.Person);
 
         Assert.Equal(RefusalCodes.SourceBundleOnExisting, refused.Refusal!.Code);
         Assert.Contains("new id", refused.Refusal.Message);
@@ -98,11 +98,11 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     public void AnEditStagedAfterAnAddInTheSameDraftSeesTheStagedSourceAndEditsApplyInOrder()
     {
         var path = Project();
-        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT")).Succeeded);
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT"), TestActors.Person).Succeeded);
 
-        Assert.True(ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "web", "World English Bible")).Succeeded);
-        Assert.True(ProposalCommands.StageSourceSetContext(new SourceSetContextRequest(path, "WEB", "MAT-MRK")).Succeeded);
-        Assert.True(ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "WEB", "WEB final")).Succeeded);
+        Assert.True(ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "web", "World English Bible"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.StageSourceSetContext(new SourceSetContextRequest(path, "WEB", "MAT-MRK"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "WEB", "WEB final"), TestActors.Person).Succeeded);
 
         Assert.Equal(["source-add", "source-set-context", "source-set-name"],
             Pending(path).Changes.Select(change => change.Kind).Order(StringComparer.Ordinal));
@@ -115,16 +115,16 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     public void RemoveKeepsTheItemAndItsIdAndRestoreBringsItBack()
     {
         var path = Project();
-        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT")).Succeeded);
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT"), TestActors.Person).Succeeded);
         Assert.True(Apply(path).Value!.Applied);
 
-        Assert.True(ProposalCommands.StageSourceRemove(new SourceRemoveRequest(path, "WEB")).Succeeded);
+        Assert.True(ProposalCommands.StageSourceRemove(new SourceRemoveRequest(path, "WEB"), TestActors.Person).Succeeded);
         Assert.True(Apply(path).Value!.Applied);
         Assert.Equal(SourceStatus.Removed, Assert.Single(Read(path)).Status);
         Assert.Equal(RefusalCodes.SourceIdRemoved,
-            ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Again", "English", "MAT")).Refusal!.Code);
+            ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Again", "English", "MAT"), TestActors.Person).Refusal!.Code);
 
-        Assert.True(ProposalCommands.StageSourceRestore(new SourceRestoreRequest(path, "WEB")).Succeeded);
+        Assert.True(ProposalCommands.StageSourceRestore(new SourceRestoreRequest(path, "WEB"), TestActors.Person).Succeeded);
         Assert.True(Apply(path).Value!.Applied);
         Assert.Equal(SourceStatus.Active, Assert.Single(Read(path)).Status);
     }
@@ -146,18 +146,18 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     public void ARefusedStagingLeavesTheDraftAlone()
     {
         var path = Project();
-        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT")).Succeeded);
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT"), TestActors.Person).Succeeded);
 
         Assert.Equal(RefusalCodes.SourceIdInUse,
-            ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Again", "English", "MAT")).Refusal!.Code);
+            ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Again", "English", "MAT"), TestActors.Person).Refusal!.Code);
         Assert.Equal(RefusalCodes.SourceNotFound,
-            ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "NOPE", "x")).Refusal!.Code);
+            ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "NOPE", "x"), TestActors.Person).Refusal!.Code);
         Assert.Equal(RefusalCodes.SourceVersificationUnknown,
-            ProposalCommands.StageSourceSetVersification(new SourceSetVersificationRequest(path, "WEB", "No such")).Refusal!.Code);
+            ProposalCommands.StageSourceSetVersification(new SourceSetVersificationRequest(path, "WEB", "No such"), TestActors.Person).Refusal!.Code);
         Assert.Equal(RefusalCodes.SourceContextInvalid,
-            ProposalCommands.StageSourceSetContext(new SourceSetContextRequest(path, "WEB", "ZZZ 99")).Refusal!.Code);
+            ProposalCommands.StageSourceSetContext(new SourceSetContextRequest(path, "WEB", "ZZZ 99"), TestActors.Person).Refusal!.Code);
         Assert.Equal(RefusalCodes.SourceFolderMissing,
-            ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "CEB", "Cebuano", "English", "NT", Folder: path + ".absent")).Refusal!.Code);
+            ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "CEB", "Cebuano", "English", "NT", Folder: path + ".absent"), TestActors.Person).Refusal!.Code);
 
         Assert.Equal("source-add", Assert.Single(Pending(path).Changes).Kind);
     }
@@ -166,7 +166,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     public void AStagedAddNoLongerFitsOnceTheIdIsTakenInTheProjectAndApplyWritesNothing()
     {
         var path = Project();
-        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT")).Succeeded);
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT"), TestActors.Person).Succeeded);
         using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
         using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
         {
@@ -199,7 +199,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
         var read = SIL.Motif.Commands.Queries.ProjectSources.Resolve(null, path);
         Assert.Equal(RefusalCodes.CorpusNoSource, read.Refusal?.Code);
 
-        var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "OLD", "Old corpus", "", "", Kind: "corpus", Path: "old"));
+        var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "OLD", "Old corpus", "", "", Kind: "corpus", Path: "old"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Code + ": " + added.Refusal?.Message);
         Assert.Single(Pending(path).Changes);
     }
@@ -209,7 +209,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     {
         var path = Project();
 
-        var refused = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "CRP", "Corpus", "", "", Kind: "corpus", Path: "c", Filter: "form ~ \"a.*\""));
+        var refused = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "CRP", "Corpus", "", "", Kind: "corpus", Path: "c", Filter: "form ~ \"a.*\""), TestActors.Person);
 
         Assert.Equal(RefusalCodes.SourceFilterNotApplied, refused.Refusal?.Code);
         Assert.Empty(Pending(path).Changes);
@@ -221,8 +221,8 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
         var path = Project();
         var absolute = MachineScope.Scratch("elsewhere", "words.txt");
 
-        var local = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LOC", "Local", "", "", Kind: "word-list", Path: absolute));
-        var relative = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "REL", "Relative", "", "", Kind: "word-list", Path: "words.txt"));
+        var local = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LOC", "Local", "", "", Kind: "word-list", Path: absolute), TestActors.Person);
+        var relative = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "REL", "Relative", "", "", Kind: "word-list", Path: "words.txt"), TestActors.Person);
 
         var note = Assert.Single(local.Value!.Diagnostics!);
         Assert.Equal("source.machine-local-path", note.Code);
@@ -239,7 +239,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     {
         var path = Project();
         var given = absolute ? MachineScope.Scratch("elsewhere-" + Guid.NewGuid().ToString("N"), "words.txt") : "words.txt";
-        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LST", "List", "", "", Kind: "word-list", Path: given)).Succeeded);
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LST", "List", "", "", Kind: "word-list", Path: given), TestActors.Person).Succeeded);
         Assert.True(Apply(path).Value!.Applied);
 
         var read = SIL.Motif.Commands.Queries.ProjectSources.Resolve(null, path);

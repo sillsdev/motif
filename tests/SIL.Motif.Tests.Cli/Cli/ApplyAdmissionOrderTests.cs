@@ -42,7 +42,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
             _fwDataPath, ProductVersion, draft, JsonSerializer.Serialize(new
             {
                 decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value,
-            }))).Succeeded));
+            })), TestActors.Person).Succeeded));
         var pending = ProjectStoreCommand.Run(_fwDataPath, ProductVersion, (database, _) =>
             CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database)))).Value!;
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, pending,
@@ -112,7 +112,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
             _fwDataPath, ProductVersion, draft, JsonSerializer.Serialize(new
             {
                 decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value,
-            }))).Succeeded)),
+            })), TestActors.Person).Succeeded)),
         "uncited" => AgentProposalCiting([]),
         "missing-guide" => AgentProposalCiting([Guid.NewGuid()]),
         _ => throw new ArgumentOutOfRangeException(nameof(rule)),

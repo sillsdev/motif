@@ -7,6 +7,7 @@ using SIL.Motif.Worker.Store;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Composers;
@@ -24,8 +25,10 @@ public static partial class ProposalCommands
     /// An edit that changes and removes nothing takes the field's earlier edit out of the Draft.
     /// The same target and field is the same edit.
     /// </remarks>
-    public static CommandOutcome<ComposedOperationsResponse> StageTextParagraphs(StageTextParagraphsRequest request) =>
-        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion ?? MotifProductVersion.CurrentText, (database, project) =>
+    public static CommandOutcome<ComposedOperationsResponse> StageTextParagraphs(StageTextParagraphsRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion ?? MotifProductVersion.CurrentText, (database, project) =>
         {
             var draftName = PendingChanges.DraftName;
             try
@@ -49,7 +52,7 @@ public static partial class ProposalCommands
                             return (input, SetTextParagraphsComposer.Build(cache, intent));
                         },
                         ReplacePrevious: SameField, Authored: authored),
-                ]));
+                ], actor));
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -60,13 +63,16 @@ public static partial class ProposalCommands
                 return CommandOutcome<ComposedOperationsResponse>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
             }
         });
+    }
 
     /// <summary>
     /// Takes the pending-changes Draft's edit of one rich-text field out of it, whatever that edit holds; the Draft
     /// is unchanged when it holds none, and is not created.
     /// </summary>
-    public static CommandOutcome<ComposedOperationsResponse> DiscardTextParagraphs(TextParagraphsFieldRequest request) =>
-        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion ?? MotifProductVersion.CurrentText, (database, project) =>
+    public static CommandOutcome<ComposedOperationsResponse> DiscardTextParagraphs(TextParagraphsFieldRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion ?? MotifProductVersion.CurrentText, (database, project) =>
         {
             var repository = new ProposalRepository(database);
             if (repository.FindPendingChangesDraft() is not { DraftName: { } draftName })
@@ -80,7 +86,7 @@ public static partial class ProposalCommands
                     new ComposeStep(null, SetTextParagraphsComposer.Name,
                         (_, _) => (authored, Array.Empty<SIL.Motif.Contract.Model.OperationEnvelope>()),
                         ReplacePrevious: (_, operation) => IsFieldEdit(operation, target, request.Field), Authored: authored),
-                ]));
+                ], actor));
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -91,6 +97,7 @@ public static partial class ProposalCommands
                 return CommandOutcome<ComposedOperationsResponse>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
             }
         });
+    }
 
     /// <summary>The pending-changes Draft's edit of one rich-text field, or null when it holds none.</summary>
     public static CommandOutcome<PendingTextParagraphsResponse> PendingTextParagraphs(TextParagraphsFieldRequest request) =>

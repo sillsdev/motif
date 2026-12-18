@@ -125,12 +125,12 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
         var name = Edit("CmPossibility.Name", title, "new title");
         var abstractEdit = Edit("CmPossibility.Description", description, "new abstract");
 
-        var staged = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [name, abstractEdit], null));
+        var staged = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [name, abstractEdit], null), TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(2, staged.Value![^1].OperationCount);
         var invalid = abstractEdit with { Runs = [new TextRun("bad", "en", "No Such Style")] };
-        var refused = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [name with { Runs = [new TextRun("other", "en")] }, invalid], null));
+        var refused = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [name with { Runs = [new TextRun("other", "en")] }, invalid], null), TestActors.Person);
         Assert.False(refused.Succeeded);
         var pending = ProposalCommands.PendingGdrTitle(new TextRichStringFieldRequest(path, shown.Record.Id, "CmPossibility.Name", "en"));
         Assert.Equal("new title", pending.Value!.RichString!.Text);

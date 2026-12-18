@@ -31,12 +31,12 @@ public sealed class MinimalSwahiliSurfaceRedTests(PristineProjectFixture pristin
         Assert.True(ProposalCommands.New(new(path, version, draft, "Author a conditioned prefix")).Succeeded);
 
         var inflectionClass = ProposalCommands.ComposeAuthorInflectionClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { category, name = "1/2", ws = analysisWs })));
+            JsonSerializer.Serialize(new { category, name = "1/2", ws = analysisWs })), TestActors.Person);
         Assert.True(inflectionClass.Succeeded, inflectionClass.Refusal?.Message);
         var classId = inflectionClass.Value!.Operations.Single(operation => operation.EntityId is not null).EntityId!;
 
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })));
+            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var phonemeId = phoneme.Value!.Operations.Single(operation =>
             operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
@@ -46,7 +46,7 @@ public sealed class MinimalSwahiliSurfaceRedTests(PristineProjectFixture pristin
                 name = "after a",
                 left = new[] { new { phoneme = phonemeId } },
                 right = Array.Empty<object>(),
-            })));
+            })), TestActors.Person);
         Assert.True(environment.Succeeded, environment.Refusal?.Message);
         var environmentId = environment.Value!.Operations.Single(operation =>
             operation.Kind.EndsWith("/createEnvironments", StringComparison.Ordinal)).EntityId!;
@@ -62,7 +62,7 @@ public sealed class MinimalSwahiliSurfaceRedTests(PristineProjectFixture pristin
                 msa = new { kind = "inflectional", category },
                 inflectionClasses = new[] { classId },
                 environments = new[] { environmentId },
-            })));
+            })), TestActors.Person);
 
         Assert.True(entry.Succeeded, entry.Refusal?.Message);
         var operations = entry.Value!.Operations;

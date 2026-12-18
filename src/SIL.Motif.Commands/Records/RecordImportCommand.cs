@@ -34,12 +34,13 @@ public static partial class RecordImportCommand
     ];
 
     /// <summary>Runs the import described by <paramref name="request"/>.</summary>
-    public static CommandOutcome<RecordImportResponse> Run(RecordImportRequest request)
+    public static CommandOutcome<RecordImportResponse> Run(RecordImportRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if ((request.FilePath is null) == (request.DirPath is null))
             return Refused(RefusalCodes.RecordImportFileOrDir, FailureReason.InvalidArgument, "Give --file or --dir, not both.");
-        if (request.DirPath is not null) return SplitDirResponse(RunDir(request), request);
+        if (request.DirPath is not null) return SplitDirResponse(RunDir(request, actor), request);
         if (PagingRefusal(request, RecordImportPaging.PageSize) is { } paging) return CommandOutcome<RecordImportResponse>.Refused(paging);
         if (request.Strict && request.DraftName is null)
             return Refused(RefusalCodes.RecordImportStrictNeedsDraft, FailureReason.InvalidArgument,
@@ -124,7 +125,7 @@ public static partial class RecordImportCommand
                 if (Plan(cache, text, validate: false) is not { } again || again.Digest != found.Digest)
                     throw new RecordImportChangedException();
                 return found.Lowering;
-            }, found.Plan.Kind == RecordImportProvenance.LexiconKind, RecordedEntry(Path.GetFileName(request.FilePath!), text, found), request.Autonomous);
+            }, found.Plan.Kind == RecordImportProvenance.LexiconKind, actor, RecordedEntry(Path.GetFileName(request.FilePath!), text, found), request.Autonomous);
         if (!staged.Succeeded)
         {
             // A Draft this command made and could not fill is not left behind.

@@ -58,7 +58,7 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
             pending.Revision, changeIds[0]), TestActors.McpAs("lane/agent/session"));
         Assert.Equal(RefusalCodes.AgentHumanOnly, removed.Refusal?.Code);
         var again = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 2:1#2",
-            Analysis: world.LampA.Value));
+            Analysis: world.LampA.Value), TestActors.McpAs("lane/agent/session"));
         Assert.Equal("compose.approve-person-only", again.Refusal?.Code);
     }
 
@@ -69,7 +69,7 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
         Stage(world, "MAT 1:1#2", world.LampA);
         Stage(world, "MAT 2:1#2", world.LampA);
         Applied(world.Path);
-        var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(world.Path, "WEB2", "Second", "English", "MAT", Folder: world.Folder));
+        var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(world.Path, "WEB2", "Second", "English", "MAT", Folder: world.Folder), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Applied(world.Path);
 
@@ -232,7 +232,7 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
     {
         var world = World_(analyses: false);
         Assert.True(ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2",
-            Wordform: world.LampWordform.Value, Reading: Reading(world.Path))).Succeeded);
+            Wordform: world.LampWordform.Value, Reading: Reading(world.Path)), TestActors.Person).Succeeded);
         using (var cacheLease = ProjectApplyLease.TryAcquire(world.Path)!)
         using (var cache = new FwDataProjectLoader().LoadCacheForWrite(world.Path, cacheLease))
         {
@@ -263,7 +263,7 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
         Assert.Equal((ApprovalState.Stale, "The verse text changed."), (approval.State, approval.Reason));
 
         var bulk = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:2#2",
-            Analysis: world.LampA.Value, Bulk: true));
+            Analysis: world.LampA.Value, Bulk: true), TestActors.Person);
         Assert.True(bulk.Succeeded, bulk.Refusal?.Message);
         Assert.Equal(1, bulk.Value!.Stale);
         Assert.DoesNotContain("MAT 1:1#2", bulk.Value.Operations.Select(operation => operation.Kind));
@@ -443,11 +443,11 @@ public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine) : 
         var reading = Reading(world.Path);
 
         var staged = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2",
-            Wordform: world.LampWordform.Value, Reading: reading));
+            Wordform: world.LampWordform.Value, Reading: reading), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Contains(staged.Value!.Operations, operation => operation.Kind == "analysis/wfiWordform/createAnalyses");
         Assert.True(ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2",
-            Wordform: world.LampWordform.Value, Reading: reading)).Succeeded);
+            Wordform: world.LampWordform.Value, Reading: reading), TestActors.Person).Succeeded);
         Assert.Equal(0, Analyses(world.Path, world.LampWordform));
 
         Applied(world.Path);
@@ -455,7 +455,7 @@ public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine) : 
         Assert.Equal(1, Analyses(world.Path, world.LampWordform));
         Assert.Single(Approvals(world));
         var again = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2",
-            Wordform: world.LampWordform.Value, Reading: reading));
+            Wordform: world.LampWordform.Value, Reading: reading), TestActors.Person);
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.Equal(0, again.Value!.Approved);
                 Assert.Equal(1, Analyses(world.Path, world.LampWordform));
@@ -473,14 +473,14 @@ public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine) : 
         Applied(world.Path);
         Assert.Equal(world.LampB.ToGuid(), Assert.Single(Approvals(world)).Analysis);
 
-        var cleared = ProposalCommands.StageSourceClearApproval(new SourceClearApprovalRequest(world.Path, "WEB", "MAT 1:1#2"));
+        var cleared = ProposalCommands.StageSourceClearApproval(new SourceClearApprovalRequest(world.Path, "WEB", "MAT 1:1#2"), TestActors.Person);
         Assert.True(cleared.Succeeded, cleared.Refusal?.Message);
         Assert.Equal(1, cleared.Value!.Cleared);
         Applied(world.Path);
         Assert.Empty(Approvals(world));
         Assert.Equal(Opinions.approves, Opinion(world.Path, world.LampB));
 
-        var nothing = ProposalCommands.StageSourceClearApproval(new SourceClearApprovalRequest(world.Path, "WEB", "MAT 1:1#2"));
+        var nothing = ProposalCommands.StageSourceClearApproval(new SourceClearApprovalRequest(world.Path, "WEB", "MAT 1:1#2"), TestActors.Person);
         Assert.True(nothing.Succeeded, nothing.Refusal?.Message);
         Assert.Equal(0, nothing.Value!.Cleared);
     }
@@ -503,10 +503,10 @@ public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine) : 
     public void ARemovedSourceRefusesApprovalWithItsOwnCodeAndStagesNothing()
     {
         var world = World_();
-        Assert.True(ProposalCommands.StageSourceRemove(new SourceRemoveRequest(world.Path, "WEB")).Succeeded);
+        Assert.True(ProposalCommands.StageSourceRemove(new SourceRemoveRequest(world.Path, "WEB"), TestActors.Person).Succeeded);
         Applied(world.Path);
 
-        var refused = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2", Analysis: world.LampA.Value));
+        var refused = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2", Analysis: world.LampA.Value), TestActors.Person);
 
         Assert.Equal(RefusalCodes.SourceIdRemoved, refused.Refusal?.Code);
         Assert.Empty(Pending(world.Path).Changes);
@@ -546,15 +546,15 @@ public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine) : 
             Assert.Equal(status, shown.Value!.Source.Status);
         }
 
-        Step(() => ProposalCommands.StageSourceSetName(new SourceSetNameRequest(world.Path, "WEB", "Renamed")).Succeeded, "Active", "Renamed");
+        Step(() => ProposalCommands.StageSourceSetName(new SourceSetNameRequest(world.Path, "WEB", "Renamed"), TestActors.Person).Succeeded, "Active", "Renamed");
         Assert.Equal(((int?)2, "available"), Progress(world));
 
-        Step(() => ProposalCommands.StageSourceRemove(new SourceRemoveRequest(world.Path, "WEB")).Succeeded, "Removed", "Renamed");
+        Step(() => ProposalCommands.StageSourceRemove(new SourceRemoveRequest(world.Path, "WEB"), TestActors.Person).Succeeded, "Removed", "Renamed");
         Assert.Equal(RefusalCodes.SourceIndexStale, ProgressRefusal(world));
-        var refused = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 3:1#2", Analysis: world.LampA.Value));
+        var refused = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 3:1#2", Analysis: world.LampA.Value), TestActors.Person);
         Assert.Equal(RefusalCodes.SourceIdRemoved, refused.Refusal?.Code);
 
-        Step(() => ProposalCommands.StageSourceRestore(new SourceRestoreRequest(world.Path, "WEB")).Succeeded, "Active", "Renamed");
+        Step(() => ProposalCommands.StageSourceRestore(new SourceRestoreRequest(world.Path, "WEB"), TestActors.Person).Succeeded, "Active", "Renamed");
         Assert.Equal(((int?)2, "available"), Progress(world));
         Assert.Equal(1, Stage(world, "MAT 3:1#2", world.LampA).Approved);
     }
@@ -598,7 +598,7 @@ public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine) : 
         WithoutObject(world.Path, ScriptureApprovalFields.ItemGuid(source, "MAT 1", two.TheirsId));
         var partial = File.ReadAllBytes(world.Path);
         var cleared = two.Side(partial, "cleared", () => Assert.Equal(1, ProposalCommands.StageSourceClearApproval(
-            new SourceClearApprovalRequest(world.Path, "WEB", "MAT 1:1#2")).Value!.Cleared));
+            new SourceClearApprovalRequest(world.Path, "WEB", "MAT 1:1#2"), TestActors.Person).Value!.Cleared));
         two.Merge(partial, cleared, settled);
 
         Assert.Empty(Approvals(world));
@@ -622,7 +622,7 @@ public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine) : 
         string Staged()
         {
             var staged = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2",
-                Wordform: world.LampWordform.Value, Reading: reading));
+                Wordform: world.LampWordform.Value, Reading: reading), TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             return staged.Value!.Operations.Single(operation => operation.Kind == "analysis/wfiWordform/createAnalyses").EntityId!;
         }
@@ -678,7 +678,7 @@ public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine) : 
     public void BadRequestsAreRefusedWithTheirOwnCodesAndStageNothing()
     {
         var world = World_();
-        string? Code(SourceApproveRequest request) => ProposalCommands.StageSourceApprove(request).Refusal?.Code;
+        string? Code(SourceApproveRequest request) => ProposalCommands.StageSourceApprove(request, TestActors.Person).Refusal?.Code;
 
         Assert.Equal(RefusalCodes.SourceRefInvalid, Code(new(world.Path, "WEB", "MAT 1:1", Analysis: world.LampA.Value)));
         Assert.Equal(RefusalCodes.SourceOccurrenceNotFound, Code(new(world.Path, "WEB", "MAT 1:1#99", Analysis: world.LampA.Value)));
@@ -827,7 +827,7 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine) : 
         SetOpinion(world.Path, world.LampA, Opinions.approves);
 
         var bulk = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2",
-            Analysis: world.LampA.Value, Bulk: true));
+            Analysis: world.LampA.Value, Bulk: true), TestActors.Person);
 
         Assert.True(bulk.Succeeded, bulk.Refusal?.Message);
         Assert.Equal(1, bulk.Value!.ApprovedOtherwise);
@@ -840,7 +840,7 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine) : 
         Assert.Equal(5, after.Count(approval => approval.Analysis == world.LampA.ToGuid()));
 
         var again = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2",
-            Analysis: world.LampA.Value, Bulk: true));
+            Analysis: world.LampA.Value, Bulk: true), TestActors.Person);
         Assert.Equal((0, 5, 1), (again.Value!.Approved, again.Value.AlreadyApproved, again.Value.ApprovedOtherwise));
     }
 
@@ -890,7 +890,7 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine) : 
         var world = World_();
         SetOpinion(world.Path, world.LampB, Opinions.approves);
         SourceApprovalStageResponse Bulk() => ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB",
-            "MAT 1:1#2", Wordform: world.LampWordform.Value, Reading: Reading(world.Path), Bulk: true)).Value!;
+            "MAT 1:1#2", Wordform: world.LampWordform.Value, Reading: Reading(world.Path), Bulk: true), TestActors.Person).Value!;
 
         // The reading is analysis A; FieldWorks guesses the approved B at the other Occurrences.
         Assert.Equal(1, Bulk().Approved);

@@ -30,7 +30,7 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
         {
             title = "Hadithi", ws,
             paragraphs = new[] { new { segments = new[] { new[] { "sita", "kitu" } } } },
-        })));
+        })), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
         Assert.Equal([LangProjectWordformsOperationKinds.Create, LangProjectTextsOperationKinds.Create],
             first.Value!.CreatedObjects.Select(created => created.Kind));
@@ -40,12 +40,12 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
         {
             title = "Pili", ws,
             paragraphs = new[] { new { segments = new[] { new[] { "kitu", "sita" } } } },
-        })));
+        })), TestActors.Person);
         Assert.True(second.Succeeded, second.Refusal?.Message);
         Assert.Equal([LangProjectTextsOperationKinds.Create], second.Value!.CreatedObjects.Select(created => created.Kind));
 
         var decision = ProposalCommands.ComposeEditAnalysisDecision(new(path, Version, draft,
-            JsonSerializer.Serialize(new { decision = "approve", analysis })));
+            JsonSerializer.Serialize(new { decision = "approve", analysis })), TestActors.Person);
         Assert.True(decision.Succeeded, decision.Refusal?.Message);
         var batched = ProposalCommands.ComposeBatch(new(path, Version, draft, JsonSerializer.Serialize(new
         {
@@ -78,13 +78,13 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
         }
 
         var added = ProposalCommands.ComposeEditAnalysisDecision(new(path, Version, draft, JsonSerializer.Serialize(
-            new { decision = "add-reading", wordform, morphs = new[] { new { form, msa } } })));
+            new { decision = "add-reading", wordform, morphs = new[] { new { form, msa } } })), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var created = Assert.Single(added.Value!.CreatedObjects);
         Assert.Equal(WfiAnalysisOperationKinds.CreateAnalysis, created.Kind);
 
         var approved = ProposalCommands.ComposeEditAnalysisDecision(new(path, Version, draft,
-            JsonSerializer.Serialize(new { decision = "approve", analysis = created.Id })));
+            JsonSerializer.Serialize(new { decision = "approve", analysis = created.Id })), TestActors.Person);
         Assert.True(approved.Succeeded, approved.Refusal?.Message);
 
         var operations = ReadDraft(path, draft).Operations;
@@ -106,7 +106,7 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
             {
                 new { text = "sita.", freeTranslation = "lookup:entry:ordinary prose", literalTranslation = "lookup:sense:ordinary prose" },
             } } },
-        })));
+        })), TestActors.Person);
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var after = ReadDraft(path, draft).Operations.Single(op => op.Kind == LangProjectTextsOperationKinds.Create).After!;
         var segment = after["paragraphs"][0].GetProperty("segments")[0];
@@ -123,9 +123,9 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
         var before = ReadDraft(path, draft).Operations.Count;
 
         var unknownProperty = ProposalCommands.ComposeAuthorText(new(path, Version, draft,
-            $$"""{"title":"T","ws":"{{ws}}","paragraphs":[{"segments":[["a"]]}],"extra":1}"""));
+            $$"""{"title":"T","ws":"{{ws}}","paragraphs":[{"segments":[["a"]]}],"extra":1}"""), TestActors.Person);
         var badDecision = ProposalCommands.ComposeEditAnalysisDecision(new(path, Version, draft,
-            """{"decision":"approve"}"""));
+            """{"decision":"approve"}"""), TestActors.Person);
 
         Assert.False(unknownProperty.Succeeded);
         Assert.False(badDecision.Succeeded);

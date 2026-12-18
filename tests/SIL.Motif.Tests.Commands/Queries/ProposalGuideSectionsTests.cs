@@ -117,7 +117,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
     {
         var (project, cache) = Seeded(withBaseline: true);
         cache.Dispose();
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "replaced body"));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "replaced body"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
 
         var shown = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName));
@@ -224,8 +224,8 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
     {
         var (project, cache) = Seeded(withBaseline: true);
         cache.Dispose();
-        Assert.True(GdrEditCommands.Edit(new GdrEditRequest(project, "GDR-1", "first body")).Succeeded);
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "second body"));
+        Assert.True(GdrEditCommands.Edit(new GdrEditRequest(project, "GDR-1", "first body"), TestActors.Person).Succeeded);
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "second body"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var proposal = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName)).Value!.ProposalId;
 
@@ -249,7 +249,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         var (project, cache) = Seeded(withBaseline: true);
         cache.Dispose();
         var root = Path.Combine(Path.GetDirectoryName(project)!, "guide-affected-root");
-        Assert.True(GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "dry run body")).Succeeded);
+        Assert.True(GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "dry run body"), TestActors.Person).Succeeded);
         var version = MotifProductVersion.CurrentText;
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(project, version, PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);

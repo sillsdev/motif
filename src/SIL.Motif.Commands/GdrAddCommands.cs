@@ -13,9 +13,10 @@ namespace SIL.Motif.Commands;
 public static class GdrAddCommands
 {
     /// <summary>Stages the item, with its body when one is given, in the pending changes or a named Draft.</summary>
-    public static CommandOutcome<GdrAddResponse> Add(GdrAddRequest request)
+    public static CommandOutcome<GdrAddResponse> Add(GdrAddRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Contains('\n') || request.Title.Contains('\r'))
             return CommandOutcome<GdrAddResponse>.Refused(new Refusal(RefusalCodes.GdrTitleInvalid, FailureReason.InvalidArgument,
                 "Give the section a title on one line."));
@@ -34,7 +35,7 @@ public static class GdrAddCommands
             return CommandOutcome<GdrAddResponse>.Refused(new Refusal(RefusalCodes.GdrListNotWritable, FailureReason.Refused,
                 "The Guide list is still named 'Grammar Design Records', which Motif reads but does not add to. Rename it 'Grammar Guide' in FieldWorks first."));
         var staged = ProposalCommands.StageGdrSection(request.ProjectPath, request.Title, request.Parent, request.After,
-            request.Markdown, request.WritingSystem, string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
+            request.Markdown, request.WritingSystem, string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim(), actor);
         return staged.Succeeded
             ? CommandOutcome<GdrAddResponse>.Success(new GdrAddResponse(staged.Value!.DraftName, staged.Value.Id, staged.Value.Abbreviation,
                 staged.Value.ParentId, staged.Value.ListCreated, staged.Value.Fields, staged.Value.OperationCount, [.. staged.Value.Warnings, .. GuideWordingRefusal.WarningLines(wordingHits)]) { StylesCreated = staged.Value.StylesCreated ?? [] })

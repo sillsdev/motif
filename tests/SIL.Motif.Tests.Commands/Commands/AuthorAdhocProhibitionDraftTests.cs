@@ -133,7 +133,7 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
             form, formWs = vernacular, morphType = Id(MoMorphTypeTags.kguidMorphStem),
             gloss = "meaning " + form, analysisWs = analysis,
             msa = new { kind = "stem", category = Id(pristine.Seed.PartOfSpeechId) },
-        })));
+        })), TestActors.Person);
         Assert.True(authored.Succeeded, authored.Refusal?.Message);
         var formOperation = Assert.Single(authored.Value!.Operations, operation => operation.Kind == LexEntryLexemeFormOperationKinds.CreateLexemeForm);
         var msaOperation = Assert.Single(authored.Value.Operations, operation => operation.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create);

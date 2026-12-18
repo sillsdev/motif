@@ -37,7 +37,7 @@ public sealed class InflectionClassEditorDraftTests(PristineProjectFixture prist
         Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Edit inflection classes")).Succeeded);
         var category = categoryId.Value;
         var classResult = ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, DraftName,
-            JsonSerializer.Serialize(new { category, name = "Class Seven", ws = analysis })));
+            JsonSerializer.Serialize(new { category, name = "Class Seven", ws = analysis })), TestActors.Person);
         Assert.True(classResult.Succeeded, classResult.Refusal?.Message);
         var classCreate = Assert.Single(classResult.Value!.Operations, operation => operation.EntityId is not null);
         var classId = Assert.IsType<string>(classCreate.EntityId);
@@ -51,7 +51,7 @@ public sealed class InflectionClassEditorDraftTests(PristineProjectFixture prist
                 gloss = "one",
                 analysisWs = analysis,
                 msa = new { kind = "inflectional", category },
-            })));
+            })), TestActors.Person);
         Assert.True(entryResult.Succeeded, entryResult.Refusal?.Message);
         var formCreate = Assert.Single(entryResult.Value!.Operations,
             operation => operation.Kind == LexEntryLexemeFormOperationKinds.CreateLexemeForm);

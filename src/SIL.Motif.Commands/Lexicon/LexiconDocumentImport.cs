@@ -34,8 +34,10 @@ public static class LexiconDocumentImport
     private const int PageSize = 25;
 
     /// <summary>Reads the document and reports, or with a Draft name stages, one entry creation per stem.</summary>
-    public static CommandOutcome<LexiconDocumentImportResponse> Run(LexiconDocumentImportRequest request)
+    public static CommandOutcome<LexiconDocumentImportResponse> Run(LexiconDocumentImportRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         LexiconDocument document;
         try
         {
@@ -93,7 +95,7 @@ public static class LexiconDocumentImport
                 return again.Entries.SelectMany(entry => AuthorLexicalEntryComposer.Build(cache, entry.Intent,
                     new NewEntryIds(CanonicalId.FromGuid(entry.Guid), CanonicalId.Mint(), CanonicalId.Mint(), CanonicalId.Mint()),
                     () => CanonicalId.Mint())).ToList();
-            }, request.Autonomous);
+            }, actor, request.Autonomous);
         if (!staged.Succeeded)
         {
             // A Draft this command made and could not fill is not left behind.

@@ -366,7 +366,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var intent = Text(ws, "Held title", "novaform kitu", "a note");
         Assert.True(Compose(path, draft, TextVerb, intent).Succeeded);
 
-        var again = ProposalCommands.ComposeAuthorText(new(path, Version, draft, JsonSerializer.Serialize(intent)));
+        var again = ProposalCommands.ComposeAuthorText(new(path, Version, draft, JsonSerializer.Serialize(intent)), TestActors.Person);
 
         Assert.True(again.Succeeded, again.Refusal?.Message);
         var held = Assert.Single(again.Value!.RelatedObjects!);
@@ -424,7 +424,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         }
 
         Assert.True(ProposalCommands.New(new(path, Version, "later", "Synthetic later")).Succeeded);
-        var refused = ProposalCommands.ComposeAuthorText(new(path, Version, "later", JsonSerializer.Serialize(intent)));
+        var refused = ProposalCommands.ComposeAuthorText(new(path, Version, "later", JsonSerializer.Serialize(intent)), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Contains("Held title", refused.Refusal!.Message, StringComparison.Ordinal);
         Assert.Contains(expected, refused.Refusal.Message, StringComparison.Ordinal);

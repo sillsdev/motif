@@ -310,7 +310,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
                     target = fixture.SourceClass.Value,
                     expectedMembers = fixture.InitialMembers.Select(item => item.Value),
                     members = fixture.ProductiveMembers.Select(item => item.Value),
-                }))));
+                })), TestActors.Person));
 
         Assert.Equal(RecipeVerificationStatus.Pass, result.Verification.Status);
         Assert.Equal(0, result.Verification.LostApprovedReadings);
@@ -354,7 +354,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
                         name = "Selected bilabial triggers",
                         abbreviation = "BIL",
                         members = fixture.ProductiveMembers.Select(item => item.Value),
-                    })));
+                    })), TestActors.Person);
                 Assert.True(created.Succeeded, created.Refusal?.Message);
                 var creation = Assert.Single(created.Value!.Operations,
                     operation => operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create);
@@ -368,7 +368,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
                         replacementCreationOperation = replacementCreation.Value,
                         environments = Array.Empty<object>(),
                         ruleContexts = new[] { fixture.TargetRuleContext.Value },
-                    })));
+                    })), TestActors.Person);
             });
 
         Assert.Equal(RecipeVerificationStatus.Pass, result.Verification.Status);
@@ -473,7 +473,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
             target = slot,
             expectedOptional = false,
             optional = true,
-        })));
+        })), TestActors.Person);
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeEditTemplate(string path, string draft,
         string template, string firstSlot, string secondSlot, bool reverse) =>
@@ -485,7 +485,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
                 prefixSlots = Array.Empty<string>(),
                 expectedSuffixSlots = new[] { firstSlot, secondSlot },
                 suffixSlots = reverse ? new[] { secondSlot, firstSlot } : new[] { firstSlot, secondSlot },
-            })));
+            })), TestActors.Person);
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeAlternativeTemplate(string path, string draft,
         string category, string firstSlot, string secondSlot) =>
@@ -498,12 +498,12 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
                 prefixSlots = Array.Empty<string>(),
                 suffixSlots = new[] { secondSlot, firstSlot },
                 final = true,
-            })));
+            })), TestActors.Person);
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeAffixAssignment(string path, string draft,
         string msa, string slot) => ProposalCommands.ComposeEditInflectionalAffix(
         new ComposeEditInflectionalAffixRequest(path, ProductVersion, draft,
-            JsonSerializer.Serialize(new { target = msa, expectedSlots = Array.Empty<string>(), slots = new[] { slot } })));
+            JsonSerializer.Serialize(new { target = msa, expectedSlots = Array.Empty<string>(), slots = new[] { slot } })), TestActors.Person);
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeDisableProhibition(string path, string draft,
         string prohibition) => ProposalCommands.ComposeEditAdhocProhibition(new ComposeEditAdhocProhibitionRequest(
@@ -512,7 +512,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
             target = prohibition,
             expectedDisabled = false,
             disabled = true,
-        })));
+        })), TestActors.Person);
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeAdhocSlotOrderReplacement(string path, string draft,
         AdhocSlotOrderFixture fixture)
@@ -529,7 +529,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
                     target = prohibition,
                     expectedDisabled = false,
                     disabled = true,
-                })));
+                })), TestActors.Person);
             if (!last.Succeeded) return last;
         }
         return last;

@@ -19,7 +19,7 @@ public sealed class RemoveOperationsContractGroupTests(PristineProjectFixture pr
     {
         var path = NewDraft();
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(path, Version, DraftName,
-            JsonSerializer.Serialize(new { name = "ɸ", representations = new[] { "ɸ" } })));
+            JsonSerializer.Serialize(new { name = "ɸ", representations = new[] { "ɸ" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var gloss = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, DraftName,
             SIL.Motif.Contract.Ids.CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person);

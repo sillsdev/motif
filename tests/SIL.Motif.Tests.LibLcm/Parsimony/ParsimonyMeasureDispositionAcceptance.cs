@@ -116,7 +116,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
         Assert.Equal(report.Inputs.BaselineToken, currentBaseline.Value!.Token);
         var composed = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
             projectPath, ProductVersion, report.ReportId, finding.FindingId,
-            route.Disposition, recordType.Id, draft, route.Reason, route.Question));
+            route.Disposition, recordType.Id, draft, route.Reason, route.Question), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var expectedEffects = NotebookEffects(route.Reason);
         Assert.Equal(expectedEffects.Length, composed.Value!.Operations.Count);

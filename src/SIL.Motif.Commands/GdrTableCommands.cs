@@ -20,10 +20,11 @@ public static class GdrTableCommands
     /// Refreshes the saved table of each <c>motif query words</c> block of the section (or of every section) from a live run.
     /// A block whose query is refused, has no built parse index or is another kind of line keeps the table it has, and is named in the answer.
     /// </summary>
-    public static CommandOutcome<GdrRefreshTablesResponse> Refresh(GdrRefreshTablesRequest request, string? parserPath = null,
+    public static CommandOutcome<GdrRefreshTablesResponse> Refresh(GdrRefreshTablesRequest request, Actor actor, string? parserPath = null,
         CancellationToken cancellationToken = default, DateOnly? today = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         var ids = new List<string>();
         if (string.IsNullOrWhiteSpace(request.Id))
         {
@@ -64,7 +65,7 @@ public static class GdrTableCommands
             if (tables.Count == 0) continue;
             var edits = GdrMarkdownImport.FromParagraphs(shown.Value, projectName, GdrSavedTables.Replace(paragraphs, tables));
             if (edits is null) continue;
-            var staged = ProposalCommands.StageGdrMarkdown(request.ProjectPath, edits, named, created, wordingChecked: true);
+            var staged = ProposalCommands.StageGdrMarkdown(request.ProjectPath, edits, actor, named, created, wordingChecked: true);
             if (!staged.Succeeded) return CommandOutcome<GdrRefreshTablesResponse>.Refused(staged.Refusal!);
             draftName = staged.Value!.LastOrDefault()?.DraftName ?? draftName ?? named ?? PendingChanges.DraftName;
             operations += staged.Value!.Sum(item => item.Operations.Count);

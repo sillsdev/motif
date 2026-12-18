@@ -43,7 +43,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         var digest = Show(path, "GDR-2").Baseline!.BundleDigest;
         var before = Fingerprint(path);
 
-        var refreshed = GdrTableCommands.Refresh(new GdrRefreshTablesRequest(path, "GDR-2"), today: Day);
+        var refreshed = GdrTableCommands.Refresh(new GdrRefreshTablesRequest(path, "GDR-2"), TestActors.Person, today: Day);
 
         Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
         var table = Assert.Single(Assert.Single(refreshed.Value!.Sections).Tables);
@@ -64,12 +64,12 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
 
         var markdown = Markdown(path, "GDR-2");
         Assert.Contains(caption + "\n\n| form | tokens |", markdown.Replace("\\", "", StringComparison.Ordinal), StringComparison.Ordinal);
-        var same = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown));
+        var same = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown), TestActors.Person);
         Assert.True(same.Succeeded, same.Refusal?.Message + "\n---\n" + markdown);
         Assert.Equal(0, same.Value!.OperationCount);
         Assert.Empty(same.Value.Warnings);
 
-        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown.TrimEnd() + "\n\nA closing paragraph.\n"));
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown.TrimEnd() + "\n\nA closing paragraph.\n"), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         Apply(path);
         Capture(path);
@@ -86,13 +86,13 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         Apply(path);
         Capture(path);
 
-        var same = GdrTableCommands.Refresh(new GdrRefreshTablesRequest(path, "GDR-2"), today: Day.AddDays(1));
+        var same = GdrTableCommands.Refresh(new GdrRefreshTablesRequest(path, "GDR-2"), TestActors.Person, today: Day.AddDays(1));
         Assert.True(same.Succeeded, same.Refusal?.Message);
         Assert.Equal("unchanged", Assert.Single(Assert.Single(same.Value!.Sections).Tables).Outcome);
         Assert.Null(same.Value.DraftName);
 
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, "words.tsv"), Words(2));
-        var again = GdrTableCommands.Refresh(new GdrRefreshTablesRequest(path, "GDR-2"), today: Day.AddDays(1));
+        var again = GdrTableCommands.Refresh(new GdrRefreshTablesRequest(path, "GDR-2"), TestActors.Person, today: Day.AddDays(1));
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.Equal("saved", Assert.Single(Assert.Single(again.Value!.Sections).Tables).Outcome);
         Assert.Contains("2 rows in all", Texts(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: again.Value.DraftName)).Value!).Single(text => text.StartsWith("Saved ", StringComparison.Ordinal)));
@@ -104,7 +104,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         var path = ProjectWithBlock(3, seeded: ["Saved 2026-01-01 from Baseline 000000000000; 2 rows in all; Motif recomputes this when shown.", "form\ttokens", "typed by hand\t99"]);
         var markdown = Markdown(path, "GDR-2");
 
-        var edit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown.Replace("typed by hand", "typed again", StringComparison.Ordinal)));
+        var edit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown.Replace("typed by hand", "typed again", StringComparison.Ordinal)), TestActors.Person);
         Assert.True(edit.Succeeded, edit.Refusal?.Message);
         Assert.Equal(0, edit.Value!.OperationCount);
         Assert.Contains("not authored text", Assert.Single(edit.Value.Warnings), StringComparison.Ordinal);
@@ -125,7 +125,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         var markdown = Markdown(path, "GDR-2");
         Assert.Contains("```motif-query", markdown, StringComparison.Ordinal);
 
-        var edit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "Only prose now.\n"));
+        var edit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "Only prose now.\n"), TestActors.Person);
 
         Assert.True(edit.Succeeded, edit.Refusal?.Message + "\n---\n" + markdown);
         Assert.Equal(["Only prose now."], Texts(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: edit.Value!.DraftName)).Value!));
@@ -240,7 +240,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         var close = markdown.IndexOf("```\n", fence + 3, StringComparison.Ordinal) + 4;
         var typed = markdown[..close] + "\nA sentence typed after the block.\n" + markdown[close..];
 
-        var edit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", typed));
+        var edit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", typed), TestActors.Person);
 
         Assert.True(edit.Succeeded, edit.Refusal?.Message + "\n---\n" + typed);
         Assert.Contains("must follow its block directly", Assert.Single(edit.Value!.Warnings), StringComparison.Ordinal);
@@ -257,7 +257,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
 
     private GdrRefreshedSection Refresh(string path)
     {
-        var refreshed = GdrTableCommands.Refresh(new GdrRefreshTablesRequest(path, "GDR-2"), today: Day);
+        var refreshed = GdrTableCommands.Refresh(new GdrRefreshTablesRequest(path, "GDR-2"), TestActors.Person, today: Day);
         Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
         return Assert.Single(refreshed.Value!.Sections);
     }

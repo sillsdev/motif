@@ -155,7 +155,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     {
         var folder = Path.Combine(root, "words.txt");
         File.WriteAllText(folder, "alpha\n");
-        var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", Kind: "word-list", Path: folder));
+        var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", Kind: "word-list", Path: folder), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         return [.. staged.Value!.Operations.Select(operation => operation.OperationId)];
     }
@@ -169,7 +169,8 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
             var folder = Path.Combine(_root, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
             using var caller = agent ? TestActors.EnterAutonomousCli() : null;
-            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
+            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder),
+                agent ? TestActors.Agent : TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             return PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
                 .Single(change => change.Word == id).ChangeId;
@@ -226,7 +227,8 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
             var folder = Path.Combine(_root, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
             using var caller = agent ? TestActors.EnterAutonomousCli() : null;
-            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
+            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder),
+                agent ? TestActors.Agent : TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             return PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
                 .Single(change => change.Word == id).ChangeId;
@@ -282,7 +284,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         {
             var folder = Path.Combine(_root, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
-            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
+            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder), TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             return PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
                 .Single(change => change.Word == id).ChangeId;
@@ -312,7 +314,8 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
             var folder = Path.Combine(_root, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
             using var caller = agent ? TestActors.EnterAutonomousCli() : null;
-            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder));
+            var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder),
+                agent ? TestActors.Agent : TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             ids[id] = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes
                 .Single(change => change.Word == id).ChangeId;
@@ -529,19 +532,18 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     public void EverySourceStagingRouteStampsAnMcpCallerAndItRemovesItsOwnButNotAPersons()
     {
         var path = ProjectWithBaseline();
-        var mcp = CallerIdentity.McpPrefix + "lane/agent/session";
+        var sessionActor = TestActors.McpAs("lane/agent/session");
         void AsMcp(Func<CommandOutcome<SourceStageResponse>> stage)
         {
-            using var caller = TestActors.Enter(mcp);
             var staged = stage();
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
         }
-        AsMcp(() => ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", "English", "MAT-JHN")));
-        AsMcp(() => ProposalCommands.StageSourceRemove(new SourceRemoveRequest(path, "LIST")));
-        AsMcp(() => ProposalCommands.StageSourceRestore(new SourceRestoreRequest(path, "LIST")));
-        AsMcp(() => ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "LIST", "Words two")));
-        AsMcp(() => ProposalCommands.StageSourceSetContext(new SourceSetContextRequest(path, "LIST", "MAT-ACT")));
-        AsMcp(() => ProposalCommands.StageSourceSetVersification(new SourceSetVersificationRequest(path, "LIST", "Original")));
+        AsMcp(() => ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", "English", "MAT-JHN"), sessionActor));
+        AsMcp(() => ProposalCommands.StageSourceRemove(new SourceRemoveRequest(path, "LIST"), sessionActor));
+        AsMcp(() => ProposalCommands.StageSourceRestore(new SourceRestoreRequest(path, "LIST"), sessionActor));
+        AsMcp(() => ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "LIST", "Words two"), sessionActor));
+        AsMcp(() => ProposalCommands.StageSourceSetContext(new SourceSetContextRequest(path, "LIST", "MAT-ACT"), sessionActor));
+        AsMcp(() => ProposalCommands.StageSourceSetVersification(new SourceSetVersificationRequest(path, "LIST", "Original"), sessionActor));
 
         using (var database = ProjectMotifDatabase.Open(path))
         {
@@ -563,7 +565,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var path = ProjectWithBaseline();
         var folder = Path.Combine(_root, "words.txt");
         File.WriteAllText(folder, "alpha\n");
-        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", Kind: "word-list", Path: folder)).Succeeded);
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", Kind: "word-list", Path: folder), TestActors.Person).Succeeded);
         var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!;
 
         var refused = PendingChanges.Remove(new RemovePendingChangeRequest(path, "1.0", pending.Revision,
@@ -574,6 +576,30 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Assert.EndsWith("Ask the person to remove it.", refused.Refusal.Message);
         Assert.DoesNotContain("--autonomous", refused.Refusal.Message);
         Assert.Equal(NextStep.AskPerson, RefusalCatalog.Specs[RefusalCodes.AgentHumanOnly].Next?.Command);
+    }
+
+    [Fact]
+    public void ExplicitActorOverridesAmbientIdentityWhenStagingSources()
+    {
+        var path = ProjectWithBaseline();
+        var explicitAgent = TestActors.McpAs("explicit-agent");
+        var explicitPerson = TestActors.PersonAs("explicit-person");
+
+        using (TestActors.Enter("cli:ambient-person"))
+            Assert.True(ProposalCommands.StageSourceAdd(
+                new SourceAddRequest(path, "AGNT", "Agent list", "English", "MAT-JHN"), explicitAgent).Succeeded);
+        using (TestActors.EnterAutonomousCli())
+            Assert.True(ProposalCommands.StageSourceAdd(
+                new SourceAddRequest(path, "PRSN", "Person list", "English", "MAT-JHN"), explicitPerson).Succeeded);
+
+        using var database = ProjectMotifDatabase.Open(path);
+        var stored = JsonNode.Parse(new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalJson!)!;
+        var byWord = stored["composerProvenance"]!.AsArray()
+            .Where(entry => entry!["word"] is not null)
+            .ToDictionary(entry => entry!["word"]!.GetValue<string>(),
+                entry => (By: entry!["stagedBy"]!.GetValue<string>(), Agent: entry!["stagedByAgent"]!.GetValue<bool>()));
+        Assert.Equal((explicitAgent.Identity, true), byWord["AGNT"]);
+        Assert.Equal((explicitPerson.Identity, false), byWord["PRSN"]);
     }
 
     [Fact]

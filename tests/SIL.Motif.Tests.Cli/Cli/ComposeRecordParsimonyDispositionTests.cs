@@ -431,7 +431,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
         var result = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
             _projectPath, ProductVersion, reportId, "P-allo-duplicate-form:other", "keep",
-            _recordTypeId.Value, "missing-finding"));
+            _recordTypeId.Value, "missing-finding"), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("parsimony.finding-not-in-report", result.Refusal!.Code);
@@ -449,7 +449,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
         var result = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
             _projectPath, ProductVersion, reportId, "P-allo-duplicate-form:exact-finding", "keep",
-            _recordTypeId.Value, "ambiguous-finding"));
+            _recordTypeId.Value, "ambiguous-finding"), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("parsimony.finding-ambiguous", result.Refusal!.Code);
@@ -460,9 +460,9 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     public void AnIdenticalDecisionAlreadyStagedIsRefused()
     {
         var reportId = StageReportAndDraft("staged-twice");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "staged-twice", "keep")).Succeeded);
+        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "staged-twice", "keep"), TestActors.Person).Succeeded);
 
-        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "staged-twice", "keep"));
+        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "staged-twice", "keep"), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("parsimony.decision-already-staged", result.Refusal!.Code);
@@ -473,7 +473,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     public void AnIdenticalDecisionAlreadyAppliedReturnsAlreadyRecorded()
     {
         var reportId = StageReportAndDraft("applied-first");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-first", "keep")).Succeeded);
+        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-first", "keep"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, "applied-first",
             "Record the exact Parsimony finding.").Succeeded);
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "applied-first"));
@@ -486,7 +486,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "applied-again",
             "Record the same decision again")).Succeeded);
 
-        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-again", "keep"));
+        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-again", "keep"), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal("already-recorded", result.Value!.Outcome);
@@ -500,7 +500,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     public void AChangedDecisionFromAReportMeasuredBeforeAnApplyIsRefusedAsStale()
     {
         var reportId = StageReportAndDraft("applied-stale");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-stale", "keep")).Succeeded);
+        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-stale", "keep"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, "applied-stale",
             "Record the exact Parsimony finding.").Succeeded);
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "applied-stale"));
@@ -511,7 +511,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "stale-change",
             "Change the decision from the old Report")).Succeeded);
 
-        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "stale-change", "fix"));
+        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "stale-change", "fix"), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("parsimony.report-baseline-mismatch", result.Refusal!.Code);
@@ -521,9 +521,9 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     public void AChangedDecisionIsStagedAsANewDecision()
     {
         var reportId = StageReportAndDraft("changed");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "changed", "keep")).Succeeded);
+        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "changed", "keep"), TestActors.Person).Succeeded);
 
-        var changed = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "changed", "fix"));
+        var changed = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "changed", "fix"), TestActors.Person);
 
         Assert.True(changed.Succeeded, changed.Refusal?.Message);
         Assert.Equal(7 + 2 * HumanJudgmentCodec.ReasonParagraphs("This choice is intentional.").Count, changed.Value!.Operations.Count);
@@ -534,7 +534,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     public void AnIdenticalDecisionFromALaterReportIsAlreadyRecorded()
     {
         var earlierReportId = StageReportAndDraft("earlier-report");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "earlier-report", "keep")).Succeeded);
+        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "earlier-report", "keep"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, "earlier-report",
             "Record the exact Parsimony finding.").Succeeded);
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "earlier-report"));
@@ -551,7 +551,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "later-report",
             "Record the same decision from a later Report")).Succeeded);
 
-        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(laterReportId, "later-report", "keep"));
+        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(laterReportId, "later-report", "keep"), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal("already-recorded", result.Value!.Outcome);
@@ -562,13 +562,13 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     public void AnIdenticalDecisionFromALaterReportIsAlreadyStaged()
     {
         var earlierReportId = StageReportAndDraft("staged-earlier");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "staged-earlier", "keep")).Succeeded);
+        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "staged-earlier", "keep"), TestActors.Person).Succeeded);
         var refreshed = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
         Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
         var laterReportId = SaveReport(refreshed.Value!.Token);
         Assert.NotEqual(earlierReportId, laterReportId);
 
-        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(laterReportId, "staged-earlier", "keep"));
+        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(laterReportId, "staged-earlier", "keep"), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("parsimony.decision-already-staged", result.Refusal!.Code);
@@ -607,7 +607,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
         var result = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
             _projectPath, ProductVersion, reportId, "P-allo-duplicate-form:exact-finding", "keep",
-            _recordTypeId.Value, "wrong-baseline"));
+            _recordTypeId.Value, "wrong-baseline"), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("parsimony.report-baseline-mismatch", result.Refusal!.Code);
@@ -913,12 +913,12 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             "Record one exact Parsimony finding")).Succeeded);
         var composed = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
             _projectPath, ProductVersion, reportId, "P-allo-duplicate-form:exact-finding", "keep",
-            _recordTypeId.Value, draft, "This choice is intentional."));
+            _recordTypeId.Value, draft, "This choice is intentional."), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         if (includeGrammar)
         {
             var grammar = ProposalCommands.ComposeAuthorFeatureStructure(new ComposeAuthorFeatureStructureRequest(
-                _projectPath, ProductVersion, draft, JsonSerializer.Serialize(new { msa = _msaId })));
+                _projectPath, ProductVersion, draft, JsonSerializer.Serialize(new { msa = _msaId })), TestActors.Person);
             Assert.True(grammar.Succeeded, grammar.Refusal?.Message);
         }
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, draft,

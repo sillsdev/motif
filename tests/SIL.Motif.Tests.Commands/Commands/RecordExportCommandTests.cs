@@ -73,7 +73,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         Assert.Equal(exported.Value.UnexportedCount, exported.Value.Unexported.Sum(item => item.Count));
         Assert.Equal(before, Hash(project));
 
-        var imported = RecordImportCommand.Run(new(project, file));
+        var imported = RecordImportCommand.Run(new(project, file), TestActors.Person);
         Assert.True(imported.Succeeded, imported.Refusal?.Message);
         Assert.Equal("fresh", imported.Value!.BaseVerdict);
         Assert.Equal(0, imported.Value.ChangeCount);
@@ -98,7 +98,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         Assert.All(files, file => Assert.Matches(@"^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}\.md$", Path.GetFileName(file)));
         foreach (var file in files)
         {
-            var imported = RecordImportCommand.Run(new(project, file));
+            var imported = RecordImportCommand.Run(new(project, file), TestActors.Person);
             Assert.True(imported.Succeeded, imported.Refusal?.Message);
             Assert.Equal(0, imported.Value!.ChangeCount);
         }
@@ -140,7 +140,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
             new FwDataProjectLoader().Save(cache);
         }
 
-        var imported = RecordImportCommand.Run(new(project, file));
+        var imported = RecordImportCommand.Run(new(project, file), TestActors.Person);
 
         Assert.Equal(RefusalCodes.RecordImportPlanRefused, imported.Refusal!.Code);
         Assert.Equal("stale", imported.Refusal.Facts["baseVerdict"]);

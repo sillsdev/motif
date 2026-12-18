@@ -3,6 +3,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
@@ -20,8 +21,10 @@ public static partial class ProposalCommands
     /// Draft, or updates the edit the Draft already holds for that field and writing system, creating the Draft when
     /// there is none (ADR 0006 decision 4). An edit back to the text it began from takes the earlier edit out.
     /// </summary>
-    public static CommandOutcome<ComposedOperationsResponse> StageTextRichString(StageTextRichStringRequest request) =>
-        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion ?? MotifProductVersion.CurrentText, (database, project) =>
+    public static CommandOutcome<ComposedOperationsResponse> StageTextRichString(StageTextRichStringRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion ?? MotifProductVersion.CurrentText, (database, project) =>
         {
             var draftName = PendingChanges.DraftName;
             try
@@ -36,7 +39,7 @@ public static partial class ProposalCommands
                         (cache, _) => (authored, SetTextRichStringComposer.Build(cache, intent)),
                         ReplacePrevious: (_, operation) => IsRichStringEdit(operation, target, request.RichString.Field, request.RichString.Ws),
                         Authored: authored, Independent: true),
-                ]));
+                ], actor));
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -47,13 +50,16 @@ public static partial class ProposalCommands
                 return CommandOutcome<ComposedOperationsResponse>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
             }
         });
+    }
 
     /// <summary>
     /// Takes the pending-changes Draft's edit of one String field, or one alternative of a MultiString field, out of
     /// it; the Draft is unchanged when it holds none, and is not created.
     /// </summary>
-    public static CommandOutcome<ComposedOperationsResponse> DiscardTextRichString(TextRichStringFieldRequest request) =>
-        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion ?? MotifProductVersion.CurrentText, (database, project) =>
+    public static CommandOutcome<ComposedOperationsResponse> DiscardTextRichString(TextRichStringFieldRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion ?? MotifProductVersion.CurrentText, (database, project) =>
         {
             var repository = new ProposalRepository(database);
             if (repository.FindPendingChangesDraft() is not { DraftName: { } draftName })
@@ -68,7 +74,7 @@ public static partial class ProposalCommands
                     new ComposeStep(null, SetTextRichStringComposer.Name,
                         (_, _) => (authored, Array.Empty<OperationEnvelope>()),
                         ReplacePrevious: (_, operation) => IsRichStringEdit(operation, target, request.Field, request.Ws), Authored: authored, Independent: true),
-                ]));
+                ], actor));
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -79,6 +85,7 @@ public static partial class ProposalCommands
                 return CommandOutcome<ComposedOperationsResponse>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
             }
         });
+    }
 
     /// <summary>The pending-changes Draft's edit of one String field or MultiString alternative, or null when it holds none.</summary>
     public static CommandOutcome<PendingTextRichStringResponse> PendingTextRichString(TextRichStringFieldRequest request) =>

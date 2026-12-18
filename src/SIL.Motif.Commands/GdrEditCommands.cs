@@ -23,22 +23,24 @@ public static class GdrEditCommands
     /// Reads the Markdown against the Baseline's section, or the section the Draft adds, and stages every field it changes in one Draft save. When the Draft
     /// already holds staged edits of the section, the Markdown must come from the previewed text, so no staged work is lost.
     /// </summary>
-    public static CommandOutcome<GdrEditResponse> Edit(GdrEditRequest request)
+    public static CommandOutcome<GdrEditResponse> Edit(GdrEditRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         var resolved = Resolve(request.ProjectPath, request.Id, request.Draft);
         if (!resolved.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(resolved.Refusal!);
         var existing = new GdrMarkdownView(resolved.Value!.Current ?? resolved.Value.Base, Path.GetFileNameWithoutExtension(request.ProjectPath)).Text;
         var wordingHits = GuideWording.Added(request.Markdown, existing, GuideWording.GlossaryAllowlist(request.ProjectPath));
         if (GuideWordingRefusal.For(wordingHits) is { } wording)
             return CommandOutcome<GdrEditResponse>.Refused(wording);
-        return WithWordingWarnings(Stage(request.ProjectPath, resolved.Value!.Base, request.Markdown, request.Draft, resolved.Value.Current, wordingChecked: true), wordingHits);
+        return WithWordingWarnings(Stage(request.ProjectPath, resolved.Value!.Base, request.Markdown, request.Draft, resolved.Value.Current, actor, wordingChecked: true), wordingHits);
     }
 
     /// <summary>Appends "A or B, I am choosing A, because ..." under the section's Decisions heading and stages the result.</summary>
-    public static CommandOutcome<GdrEditResponse> Decide(GdrDecideRequest request)
+    public static CommandOutcome<GdrEditResponse> Decide(GdrDecideRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         request = Normalized(request);
         if (Entry(request) is not { } entry)
             return CommandOutcome<GdrEditResponse>.Refused(new Refusal(RefusalCodes.GdrDecisionInvalid, FailureReason.InvalidArgument,
@@ -55,7 +57,7 @@ public static class GdrEditCommands
         var section = resolved.Value.Current ?? shown;
         var body = new GdrMarkdownView(section, Path.GetFileNameWithoutExtension(request.ProjectPath)).Fields
             .Single(field => field.Name == "discussion").Body;
-        var staged = WithWordingWarnings(Stage(request.ProjectPath, shown, WithDecision(body, entry), request.Draft, null, wordingChecked: true), wordingHits);
+        var staged = WithWordingWarnings(Stage(request.ProjectPath, shown, WithDecision(body, entry), request.Draft, null, actor, wordingChecked: true), wordingHits);
         if (!staged.Succeeded) return staged;
         var unlinked = GdrDecisionLinks.Unlinked(section, resolved.Value.Operations, guids => GdrQuery.LinkTargets(request.ProjectPath, guids));
         return CommandOutcome<GdrEditResponse>.Success(staged.Value! with
@@ -120,9 +122,10 @@ public static class GdrEditCommands
     /// rows before it in place, before anything is staged; a bad row fails the batch, names its line and stages nothing. A dry run
     /// stops after that check.
     /// </summary>
-    public static CommandOutcome<GdrDecideBatchResponse> DecideBatch(GdrDecideBatchRequest request)
+    public static CommandOutcome<GdrDecideBatchResponse> DecideBatch(GdrDecideBatchRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (request.Rows.Count == 0)
             return CommandOutcome<GdrDecideBatchResponse>.Refused(RowRefusal(0, "The batch holds no decisions."));
         var project = Path.GetFileNameWithoutExtension(request.ProjectPath);
@@ -190,7 +193,7 @@ public static class GdrEditCommands
         if (request.DryRun)
             return CommandOutcome<GdrDecideBatchResponse>.Success(new GdrDecideBatchResponse(draftName, false, decided, 0, [], GuideWordingRefusal.WarningLines(worded)));
         var created = new List<string>();
-        var result = ProposalCommands.StageGdrMarkdownBatch(request.ProjectPath, edits, named, created, wordingChecked: true);
+        var result = ProposalCommands.StageGdrMarkdownBatch(request.ProjectPath, edits, actor, named, created, wordingChecked: true);
         if (!result.Succeeded)
             return CommandOutcome<GdrDecideBatchResponse>.Refused(new Refusal(result.Refusal!.Code, result.Refusal.Reason,
                 result.Refusal.Message + " The batch is staged in one save, so nothing was staged.", result.Refusal.Facts));
@@ -403,7 +406,7 @@ public static class GdrEditCommands
             : outcome;
 
     private static CommandOutcome<GdrEditResponse> Stage(string projectPath, GdrShowResponse shown, string markdown, string? draft,
-        GdrShowResponse? staged, bool wordingChecked = false)
+        GdrShowResponse? staged, Actor actor, bool wordingChecked = false)
     {
         var read = GdrMarkdownImport.Read(shown, Path.GetFileNameWithoutExtension(projectPath), markdown, staged);
         if (read.HasErrors)
@@ -414,7 +417,7 @@ public static class GdrEditCommands
                     : "")));
         var draftName = string.IsNullOrWhiteSpace(draft) ? null : draft.Trim();
         var stylesCreated = new List<string>();
-        var result = ProposalCommands.StageGdrMarkdown(projectPath, read.Edits!, draftName, stylesCreated, wordingChecked);
+        var result = ProposalCommands.StageGdrMarkdown(projectPath, read.Edits!, actor, draftName, stylesCreated, wordingChecked);
         if (!result.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(result.Refusal!);
         var response = result.Value!.LastOrDefault();
         return CommandOutcome<GdrEditResponse>.Success(new GdrEditResponse(response?.DraftName ?? draftName ?? PendingChanges.DraftName,

@@ -34,7 +34,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
         var path = ProjectWithGdrs();
         var body = "Before the example.\n\n" + block + "\n\nAfter the example.";
 
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", body));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", body), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var preview = DiscussionBody(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-9", AsOf: staged.Value!.DraftName)).Value!, path);
         var parsed = Assert.Single(GuideInterlinear.Parse(preview).Blocks);
@@ -58,7 +58,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
 
         var markdown = Markdown(path, "GDR-9");
         Assert.True(markdown.Contains("::: {.interlinear}", StringComparison.Ordinal), markdown);
-        var again = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", markdown));
+        var again = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", markdown), TestActors.Person);
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.Empty(again.Value!.Fields);
         Assert.Equal(markdown, Markdown(path, "GDR-9"));
@@ -69,12 +69,12 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
     {
         var path = ProjectWithGdrs();
         var block = Examples.First(item => (string)item[0] == "swahili")[1]!.ToString()!;
-        Assert.True(GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", block)).Succeeded);
+        Assert.True(GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", block), TestActors.Person).Succeeded);
         Assert.True(Apply(path).Succeeded);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         var markdown = Markdown(path, "GDR-9");
 
-        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", markdown.Replace("I read a book.", "I was reading a book.", StringComparison.Ordinal)));
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", markdown.Replace("I read a book.", "I was reading a book.", StringComparison.Ordinal)), TestActors.Person);
 
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         Assert.Equal(["discussion"], edited.Value!.Fields);
@@ -89,7 +89,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
         var path = ProjectWithGdrs();
         var block = Examples.First(item => (string)item[0] == "swahili")[1]!.ToString()!;
         var body = "Before.\n\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query forms\n```\n\n" + block + "\n\nAfter.";
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", body));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", body), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.True(Apply(path).Succeeded);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
@@ -97,7 +97,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
         var markdown = Markdown(path, "GDR-9");
         Assert.Contains("```motif-query\nid: forms\ntitle: Forms\nrun: motif query forms\n```", markdown, StringComparison.Ordinal);
         Assert.Contains(block, markdown, StringComparison.Ordinal);
-        var again = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", markdown));
+        var again = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", markdown), TestActors.Person);
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.Empty(again.Value!.Fields);
         Assert.Equal(markdown, Markdown(path, "GDR-9"));
@@ -107,7 +107,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
     public void AQueryBlockIsShownWithoutAnEmptyCustomStyleDivAndTheExportReadsBack()
     {
         var path = ProjectWithGdrs();
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", "Before.\n\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query forms\n```\n\nAfter."));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", "Before.\n\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query forms\n```\n\nAfter."), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.True(Apply(path).Succeeded);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
@@ -116,13 +116,13 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
 
         Assert.DoesNotContain("custom-style=\"\"", markdown, StringComparison.Ordinal);
         Assert.Contains("\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query forms\n```\n", markdown, StringComparison.Ordinal);
-        var again = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", markdown));
+        var again = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", markdown), TestActors.Person);
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.Empty(again.Value!.Fields);
         // An older export with the fence in an empty-named div still reads.
         var old = markdown.Replace("```motif-query", "::: {custom-style=\"\"}\n```motif-query", StringComparison.Ordinal)
             .Replace("run: motif query forms\n```", "run: motif query forms\n```\n:::", StringComparison.Ordinal);
-        var legacy = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", old));
+        var legacy = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", old), TestActors.Person);
         Assert.True(legacy.Succeeded, legacy.Refusal?.Message);
     }
 
@@ -131,7 +131,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
     {
         var path = ProjectWithGdrs();
 
-        var refused = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", "::: {.interlinear}\nword: a\nnonsense\n:::"));
+        var refused = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", "::: {.interlinear}\nword: a\nnonsense\n:::"), TestActors.Person);
 
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, refused.Refusal!.Code);
     }

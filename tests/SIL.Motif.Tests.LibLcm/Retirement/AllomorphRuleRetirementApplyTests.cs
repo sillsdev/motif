@@ -88,7 +88,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
             item => item.Name == "Motif human judgment");
         var binding = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
             projectPath, productVersion, sourceReport.Value.ReportId, boundFinding.FindingId,
-            "fix", recordType.Id, draftName, "Stage the rule that replaces this alternation."));
+            "fix", recordType.Id, draftName, "Stage the rule that replaces this alternation."), TestActors.Person);
         Assert.True(binding.Succeeded, binding.Refusal?.Message);
         var composition = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
             projectPath, productVersion, draftName, "retire-allomorph", AllomorphRetirementCodec.ToJson(retirement)), TestActors.Person);

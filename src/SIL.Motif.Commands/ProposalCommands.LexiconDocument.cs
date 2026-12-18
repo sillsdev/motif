@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Contract.Responses;
@@ -13,8 +14,10 @@ public static partial class ProposalCommands
 {
     /// <summary>Stages the operations <paramref name="lower"/> returns for the scratch project as one step of an existing Draft.</summary>
     internal static CommandOutcome<ComposedOperationsResponse[]> StageLexiconDocument(string projectPath, string draftName, string file,
-        int entries, Func<LcmCache, IReadOnlyList<OperationEnvelope>> lower, bool agent = false) =>
-        ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
+        int entries, Func<LcmCache, IReadOnlyList<OperationEnvelope>> lower, Actor actor, bool autonomous = false)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             try
             {
@@ -25,11 +28,12 @@ public static partial class ProposalCommands
                     // The empty step makes the batch validate the last operation against the scratch project.
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
-                return ComposeStepsIntoDraft(database, project, draftName, steps, agent: agent);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, actor, autonomous: autonomous);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(ProjectStoreCommand.BusyBeforeSave(projectPath));
             }
         });
+    }
 }

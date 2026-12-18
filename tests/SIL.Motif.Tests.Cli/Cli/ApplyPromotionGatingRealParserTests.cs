@@ -128,7 +128,7 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
                 decision = "misspelled", wordform,
                 intendedForm = new { form = "motifmisspelled", writingSystem = tag },
                 note = "The Bible text spells it this way throughout",
-            }))).Succeeded));
+            })), TestActors.Person).Succeeded));
         RecordAssessment(mark, GetRecord(mark).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(mark, "green");
         var marked = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, mark, TestActors.Person,
@@ -148,7 +148,7 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
             ProposalCommands.ComposeEditAnalysisDecision(new(_fwDataPath, ProductVersion, draft, JsonSerializer.Serialize(new
             {
                 decision = "clear-misspelled", wordform, note = "The form is attested in the lexicon",
-            }))).Succeeded));
+            })), TestActors.Person).Succeeded));
         RecordAssessment(clear, GetRecord(clear).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(clear, "green");
         var cleared = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, clear, TestActors.Person,

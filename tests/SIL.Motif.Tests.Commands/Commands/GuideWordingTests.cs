@@ -88,7 +88,7 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
         Assert.Contains(hits, hit => hit.Text == "cl7" && hit.Severity == GuideWording.Warn);
         Assert.Null(GuideWordingRefusal.For(hits));
         var path = ProjectWithGdrs();
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Noun classes", Markdown: "### How it works\n\n" + prose));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Noun classes", Markdown: "### How it works\n\n" + prose), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.Contains(added.Value!.Warnings, line => line.Contains("cl7", StringComparison.Ordinal));
     }
@@ -101,8 +101,8 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
         var project = Path.GetFileNameWithoutExtension(path);
         var bad = GdrMarkdownImport.Read(shown, project, "### How it works\n\nThe gate cycle decides it.").Edits!;
 
-        var refused = ProposalCommands.StageGdrMarkdown(path, bad);
-        var judged = ProposalCommands.StageGdrMarkdown(path, bad, wordingChecked: true);
+        var refused = ProposalCommands.StageGdrMarkdown(path, bad, TestActors.Person);
+        var judged = ProposalCommands.StageGdrMarkdown(path, bad, TestActors.Person, wordingChecked: true);
 
         Assert.Equal(RefusalCodes.GuideWording, refused.Refusal?.Code);
         Assert.True(judged.Succeeded, judged.Refusal?.Message);
@@ -207,10 +207,10 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs();
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural by the gate cycle", Markdown: "### How it works\n\nThe lane scripts use the GDR."));
-        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "### How it works\n\nThe pinned build for the gate cycle and 3f9a1c7e2b."));
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "the gate cycle", "the lane scripts", "it was the pinned build"));
-        var batch = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, [new GdrDecisionRow(3, "GDR-2", "a", "b", "the gate cycle"), new GdrDecisionRow(7, "GDR-2", "c", "d", "a pinned build")], null));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural by the gate cycle", Markdown: "### How it works\n\nThe lane scripts use the GDR."), TestActors.Person);
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "### How it works\n\nThe pinned build for the gate cycle and 3f9a1c7e2b."), TestActors.Person);
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "the gate cycle", "the lane scripts", "it was the pinned build"), TestActors.Person);
+        var batch = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, [new GdrDecisionRow(3, "GDR-2", "a", "b", "the gate cycle"), new GdrDecisionRow(7, "GDR-2", "c", "d", "a pinned build")], null), TestActors.Person);
 
         Assert.All(new[] { added.Refusal, edited.Refusal, decided.Refusal, batch.Refusal }, refusal => Assert.Equal(RefusalCodes.GuideWording, refusal?.Code));
         Assert.Equal(["GDR", "gate cycle", "lane scripts"], Enumerable.Range(1, 3).Select(i => added.Refusal!.Facts[$"hit{i}.text"]).Order(StringComparer.Ordinal));
@@ -226,8 +226,8 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs();
         var rows = new[] { new GdrDecisionRow(2, "GDR-2", "cl7 agreement", "none", "the trial reading shows it") };
 
-        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, null, DryRun: true));
-        var staged = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, null));
+        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, null, DryRun: true), TestActors.Person);
+        var staged = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, null), TestActors.Person);
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
@@ -242,10 +242,10 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs(cache => SeedLines(cache, "GDR-2", "The old gate cycle stays."));
         var markdown = new GdrMarkdownView(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2")).Value!, Path.GetFileNameWithoutExtension(path)).Text;
 
-        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown.Replace("stays.", "stays here.", StringComparison.Ordinal)));
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown.Replace("stays.", "stays here.", StringComparison.Ordinal)), TestActors.Person);
 
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
-        Assert.Equal(RefusalCodes.GuideWording, GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown.Replace("stays.", "stays at the gate cycle.", StringComparison.Ordinal))).Refusal?.Code);
+        Assert.Equal(RefusalCodes.GuideWording, GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown.Replace("stays.", "stays at the gate cycle.", StringComparison.Ordinal)), TestActors.Person).Refusal?.Code);
     }
 
     [Fact]
@@ -253,7 +253,7 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs();
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural nouns", Markdown: "### How it works\n\nThe suffix -ma follows a vowel-final stem."));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural nouns", Markdown: "### How it works\n\nThe suffix -ma follows a vowel-final stem."), TestActors.Person);
 
         Assert.True(added.Succeeded, added.Refusal?.Message);
     }

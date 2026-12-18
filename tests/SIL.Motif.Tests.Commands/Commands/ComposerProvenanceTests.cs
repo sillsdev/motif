@@ -23,7 +23,7 @@ public sealed class ComposerProvenanceTests(PristineProjectFixture pristine)
 
         var composed = ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(
             projectPath, "1.0", draftName,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })));
+            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.Equal(composed.Value!.Operations.Where(operation => operation.EntityId is not null)

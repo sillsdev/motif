@@ -155,7 +155,7 @@ public sealed partial class RecordImportScaleTests(PristineProjectFixture pristi
 
         var dryAllocated = GC.GetTotalAllocatedBytes(precise: true);
         var dry = Stopwatch.StartNew();
-        var preview = RecordImportCommand.Run(new(project, null, DirPath: folder));
+        var preview = RecordImportCommand.Run(new(project, null, DirPath: folder), TestActors.Person);
         dry.Stop();
         Assert.True(preview.Succeeded, preview.Refusal?.Message);
         process.Refresh();
@@ -167,7 +167,7 @@ public sealed partial class RecordImportScaleTests(PristineProjectFixture pristi
 
         var stageAllocated = GC.GetTotalAllocatedBytes(precise: true);
         var stage = Stopwatch.StartNew();
-        var staged = RecordImportCommand.Run(new(project, null, "scale", DirPath: folder));
+        var staged = RecordImportCommand.Run(new(project, null, "scale", DirPath: folder), TestActors.Person);
         stage.Stop();
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         process.Refresh();

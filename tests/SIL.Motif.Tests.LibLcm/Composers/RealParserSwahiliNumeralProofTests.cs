@@ -130,7 +130,7 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
                     slots = new[] { fixture.Slot.Value },
                 },
                 inflectionClasses = new[] { invarClass.Value },
-            })));
+            })), TestActors.Person);
         Assert.True(zeroPrefix.Succeeded, zeroPrefix.Refusal?.Message);
         var zero = MorphFrom(zeroPrefix.Value!, fixture.Invariable);
 
@@ -200,7 +200,7 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
     {
         var response = ProposalCommands.ComposeAuthorInflectionClass(new ComposeAuthorInflectionClassRequest(
             projectPath, ProductVersion, draftName,
-            JsonSerializer.Serialize(new { category = category.Value, name, ws = analysisWs, abbreviation })));
+            JsonSerializer.Serialize(new { category = category.Value, name, ws = analysisWs, abbreviation })), TestActors.Person);
         Assert.True(response.Succeeded, response.Refusal?.Message);
         return CanonicalId.Parse(Assert.Single(response.Value!.Operations,
             operation => operation.Kind == PartOfSpeechInflectionClassesOperationKinds.Create).EntityId!);

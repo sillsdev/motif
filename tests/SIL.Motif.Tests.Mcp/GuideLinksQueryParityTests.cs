@@ -65,7 +65,7 @@ public sealed class GuideLinksQueryParityTests(PristineProjectFixture pristine)
         var root = Path.Combine(Path.GetDirectoryName(path)!, "mcp-root");
         Directory.CreateDirectory(root);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, SeededGdrs.LinksRecord, "replaced body"));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, SeededGdrs.LinksRecord, "replaced body"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var proposal = ProposalCommands.Show(new ShowProposalRequest(path, "test", staged.Value!.DraftName)).Value!.ProposalId;
 

@@ -57,7 +57,7 @@ public sealed class ComposeAuthorLexemeFormTests
     private CommandOutcome<ComposedOperationsResponse> ComposeAuthorLexemeForm(
         string fwDataPath, string productVersion, string draftName, string intentJson) =>
         ProposalCommands.ComposeAuthorLexemeForm(
-            new ComposeAuthorLexemeFormRequest(fwDataPath, productVersion, draftName, intentJson));
+            new ComposeAuthorLexemeFormRequest(fwDataPath, productVersion, draftName, intentJson), TestActors.Person);
 
     private CommandOutcome<ProposalDetailProjection> ShowProposal(
         string fwDataPath, string productVersion, string proposalId) =>

@@ -128,7 +128,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
 
     private static string StageFinalizeApply(string project, string file)
     {
-        var staged = RecordImportCommand.Run(new(project, file, DraftName));
+        var staged = RecordImportCommand.Run(new(project, file, DraftName), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(project, DraftName, "Create an entry", "The record file describes a new entry.");
         var finalized = ProposalCommands.Finalize(new(project, Version, DraftName));
@@ -187,7 +187,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         var file = NewFile(seed, affixVariant);
         Assert.Contains("zzclass", File.ReadAllText(file), StringComparison.Ordinal);
 
-        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName));
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportCreateShape, outcome.Refusal!.Code);
@@ -246,13 +246,13 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
             : shape.StartsWith("complex", StringComparison.Ordinal) ? seed.Complex : seed.Main;
         var file = NewFile(seed, template, Break(shape));
 
-        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName));
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
 
         Assert.False(outcome.Succeeded, shape);
         Assert.Equal(RefusalCodes.RecordImportCreateShape, outcome.Refusal!.Code);
         Assert.Contains("FieldWorks", outcome.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal(0, ProposalCommands.List(new(seed.Project, Version)).Value?.Proposals.Count ?? 0);
-        Assert.Equal(RefusalCodes.RecordImportCreateShape, RecordImportCommand.Run(new(seed.Project, file)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.RecordImportCreateShape, RecordImportCommand.Run(new(seed.Project, file), TestActors.Person).Refusal!.Code);
     }
 
     [Fact]
@@ -292,7 +292,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
     {
         var seed = Seeded();
         var file = NewFile(seed, seed.Main);
-        Assert.True(RecordImportCommand.Run(new(seed.Project, file, DraftName)).Succeeded);
+        Assert.True(RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person).Succeeded);
         DraftRationale.Author(seed.Project, DraftName, "Create an entry", "The record file describes a new entry.");
         var finalized = ProposalCommands.Finalize(new(seed.Project, Version, DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
@@ -320,7 +320,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         var read = RecordFileReader.Read(text, schema.Schema.Schema, default);
         File.WriteAllText(file, text.Replace(Sense(read.Document!).Guid!.Value.ToString("D"), taken.ToString("D"), StringComparison.OrdinalIgnoreCase));
 
-        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName));
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportCreateShape, outcome.Refusal!.Code);
@@ -333,7 +333,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         var seed = Seeded();
         var file = NewFile(seed, seed.Main, document => document.Data["head-word"] = new RecordScalar("zzword"));
 
-        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName));
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportCreateComputedField, outcome.Refusal!.Code);
@@ -356,7 +356,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
             File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
         }
 
-        var dry = RecordImportCommand.Run(new(seed.Project, file, null, null, Limit: 25));
+        var dry = RecordImportCommand.Run(new(seed.Project, file, null, null, Limit: 25), TestActors.Person);
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.True(dry.Value!.RefusalCount == 0, string.Join("; ", dry.Value.Refusals?.Select(row => row.Code + " " + row.Field + " " + row.Reason) ?? []));

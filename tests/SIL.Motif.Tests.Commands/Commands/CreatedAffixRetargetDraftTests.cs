@@ -73,7 +73,7 @@ public sealed class CreatedAffixRetargetDraftTests(PristineProjectFixture pristi
         {
             entry = Id(entry.Guid), form = "ta", formWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs),
             morphType = Id(MoMorphTypeTags.kguidMorphPrefix), placement = new { after = Id(retired.Guid) }
-        })));
+        })), TestActors.Person);
         Assert.True(authored.Succeeded, authored.Refusal?.Message);
         var create = Assert.Single(authored.Value!.Operations, item => item.Kind == LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms);
         var createdId = CanonicalId.Parse(create.EntityId!).ToGuid();

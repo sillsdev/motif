@@ -393,7 +393,7 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
             Assert.NotEmpty(plan.ChangeSet.Changes);
 
             Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Record import")).Succeeded);
-            var staged = ProposalCommands.StageRecordImport(path, DraftName, schema, plan);
+            var staged = ProposalCommands.StageRecordImport(path, DraftName, schema, plan, TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             Assert.Empty(staged.Value!.Lowering.Refusals);
             Assert.Equal(kind, Assert.Single(staged.Value.Lowering.Operations).Kind);
@@ -473,7 +473,7 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
             var plan = new ProjectRecordImporter(exporter)
                 .Plan(RecordFileWriter.Write(read.Document!, schema.Schema), new CatalogWritableFields(schema));
             Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Record import")).Succeeded);
-            Assert.True(ProposalCommands.StageRecordImport(path, DraftName, schema, plan).Succeeded);
+            Assert.True(ProposalCommands.StageRecordImport(path, DraftName, schema, plan, TestActors.Person).Succeeded);
         }
 
         DraftRationale.Author(path, DraftName, "Imported record", "The record file was edited and imported.");

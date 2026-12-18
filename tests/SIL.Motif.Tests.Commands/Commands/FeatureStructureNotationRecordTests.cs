@@ -282,7 +282,7 @@ public sealed class FeatureStructureNotationRecordTests(PristineProjectFixture p
             Assert.Empty(plan.ChangeSet.Refusals);
             Assert.Equal(2, plan.ChangeSet.Changes.Count);
             Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Record import")).Succeeded);
-            var staged = ProposalCommands.StageRecordImport(path, DraftName, schema, plan);
+            var staged = ProposalCommands.StageRecordImport(path, DraftName, schema, plan, TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             Assert.Empty(staged.Value!.Lowering.Refusals);
             Assert.Contains(staged.Value.Lowering.Operations, operation => operation.Kind == MoStemMsaMsFeaturesOperationKinds.CreateMsFeatures);

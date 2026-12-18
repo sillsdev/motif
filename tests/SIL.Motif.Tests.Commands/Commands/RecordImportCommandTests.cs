@@ -78,7 +78,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         var (project, file, _, _, _) = Fixture(1, EditGloss);
         var before = Hashes(project);
 
-        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var response = outcome.Value!;
@@ -121,7 +121,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         File.WriteAllText(file, RecordFileWriter.Write(read.Document!, schema.Schema));
         var before = Hashes(path);
 
-        var outcome = RecordImportCommand.Run(new(path, file, null, null, Limit: 25));
+        var outcome = RecordImportCommand.Run(new(path, file, null, null, Limit: 25), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("customField/setInteger", Assert.Single(outcome.Value!.Operations).Kind);
@@ -167,7 +167,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         File.WriteAllText(file, RecordFileWriter.Write(read.Document!, schema.Schema));
         var before = Hashes(path);
 
-        var outcome = RecordImportCommand.Run(new(path, file, null, null, Limit: 25));
+        var outcome = RecordImportCommand.Run(new(path, file, null, null, Limit: 25), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(kind, Assert.Single(outcome.Value!.Operations).Kind);
@@ -221,7 +221,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         File.WriteAllText(file, RecordFileWriter.Write(read.Document!, schema.Schema));
         var before = Hashes(path);
 
-        var outcome = RecordImportCommand.Run(new(path, file, null, null, Limit: 25));
+        var outcome = RecordImportCommand.Run(new(path, file, null, null, Limit: 25), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(kind, Assert.Single(outcome.Value!.Operations).Kind);
@@ -234,7 +234,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         var (project, file, entry, _, _) = Fixture(1, EditGloss);
         var projectBytes = SHA256.HashData(File.ReadAllBytes(project));
 
-        var outcome = RecordImportCommand.Run(new(project, file, "import-one", null, Limit: 25));
+        var outcome = RecordImportCommand.Run(new(project, file, "import-one", null, Limit: 25), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("draft", outcome.Value!.Mode);
@@ -266,7 +266,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
 
         foreach (var draft in new string?[] { null, "import-stale" })
         {
-            var outcome = RecordImportCommand.Run(new(project, file, draft));
+            var outcome = RecordImportCommand.Run(new(project, file, draft), TestActors.Person);
             Assert.False(outcome.Succeeded);
             Assert.Equal(RefusalCodes.RecordImportPlanRefused, outcome.Refusal!.Code);
             Assert.Equal("stale", outcome.Refusal.Facts["baseVerdict"]);
@@ -280,11 +280,11 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _, _, _) = Fixture(1);
 
-        var dry = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
+        var dry = RecordImportCommand.Run(new(project, file, null, null, Limit: 25), TestActors.Person);
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.Equal(0, dry.Value!.OperationCount);
 
-        var staged = RecordImportCommand.Run(new(project, file, "import-empty"));
+        var staged = RecordImportCommand.Run(new(project, file, "import-empty"), TestActors.Person);
         Assert.False(staged.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportNothingToStage, staged.Refusal!.Code);
         var listed = ProposalCommands.List(new(project, "0.1.0"));
@@ -296,11 +296,11 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _, _, _) = Fixture(1, EditGloss);
 
-        var missing = RecordImportCommand.Run(new(project, Path.Combine(_folder, "absent.md")));
+        var missing = RecordImportCommand.Run(new(project, Path.Combine(_folder, "absent.md")), TestActors.Person);
         Assert.Equal(RefusalCodes.RecordImportFileUnreadable, missing.Refusal!.Code);
         Assert.Equal(FailureReason.InvalidArgument, missing.Refusal.Reason);
 
-        var page = RecordImportCommand.Run(new(project, file, null, "0"));
+        var page = RecordImportCommand.Run(new(project, file, null, "0"), TestActors.Person);
         Assert.Equal(RefusalCodes.PagingInvalid, page.Refusal!.Code);
 
         foreach (var code in new[]
@@ -317,7 +317,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         var (project, file, _, _, _) = Fixture(7, EditGloss);
         var seen = new List<string>();
 
-        var summary = RecordImportCommand.Run(new(project, file));
+        var summary = RecordImportCommand.Run(new(project, file), TestActors.Person);
         Assert.Empty(summary.Value!.Operations);
         Assert.True(Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(summary.Value)) <= RecordImportPaging.SummaryBytes);
 
@@ -325,7 +325,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         var pages = 0;
         do
         {
-            var outcome = RecordImportCommand.Run(new(project, file, null, cursor, Limit: 4));
+            var outcome = RecordImportCommand.Run(new(project, file, null, cursor, Limit: 4), TestActors.Person);
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             Assert.Equal(7, outcome.Value!.OperationCount);
             seen.AddRange(outcome.Value.Operations.Select(operation => operation.OperationId));
@@ -336,7 +336,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         Assert.Equal(2, pages);
         Assert.Equal(7, seen.Count);
         Assert.Equal(7, seen.Distinct().Count());
-        var past = RecordImportCommand.Run(new(project, file, null, ResultPaging.Cursor(12)));
+        var past = RecordImportCommand.Run(new(project, file, null, ResultPaging.Cursor(12)), TestActors.Person);
         Assert.True(past.Succeeded);
         Assert.Empty(past.Value!.Operations);
         Assert.Null(past.Value.NextCursor);
@@ -362,7 +362,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
             File.WriteAllText(file, RecordFileWriter.Write(read.Document!, schema.Schema));
         }
 
-        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25));
+        var outcome = RecordImportCommand.Run(new(project, file, null, null, Limit: 25), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var response = outcome.Value!;
@@ -373,7 +373,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
 
         var unknown = Path.Combine(_folder, "unknown.md");
         File.WriteAllText(unknown, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(file), "(?m)^record:.*$", "record: no/such-kind"));
-        var refused = RecordImportCommand.Run(new(project, unknown));
+        var refused = RecordImportCommand.Run(new(project, unknown), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Contains(refused.Refusal!.Code, new[] { RefusalCodes.RecordImportPlanRefused });
 
@@ -381,11 +381,11 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         {
             var odd = Path.Combine(_folder, "odd.md");
             File.WriteAllText(odd, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(file), "(?m)^record:.*$", "record: " + value));
-            Assert.Equal(RefusalCodes.RecordImportPlanRefused, RecordImportCommand.Run(new(project, odd)).Refusal?.Code);
+            Assert.Equal(RefusalCodes.RecordImportPlanRefused, RecordImportCommand.Run(new(project, odd), TestActors.Person).Refusal?.Code);
         }
         var none = Path.Combine(_folder, "none.md");
         File.WriteAllText(none, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(file), "(?m)^record:.*\n", ""));
-        Assert.Equal(RefusalCodes.RecordImportPlanRefused, RecordImportCommand.Run(new(project, none)).Refusal?.Code);
+        Assert.Equal(RefusalCodes.RecordImportPlanRefused, RecordImportCommand.Run(new(project, none), TestActors.Person).Refusal?.Code);
 
         static string KindOf(string path) =>
             File.ReadLines(path).First(line => line.StartsWith("record:")).Substring("record:".Length).Trim().Trim('"', '\'');

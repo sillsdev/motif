@@ -357,10 +357,10 @@ public static partial class ProposalCommands
     /// <see cref="AuthorLexemeFormIntentParser"/> for the exact closed schema.
     /// </remarks>
     public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorLexemeForm(
-        ComposeAuthorLexemeFormRequest request)
+        ComposeAuthorLexemeFormRequest request, Actor actor)
     {
         return ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-lexeme-form"]);
+            DraftComposers["compose-author-lexeme-form"], actor);
     }
 
     /// <summary>
@@ -376,10 +376,10 @@ public static partial class ProposalCommands
     /// kind and structure identity to use in <see cref="ComposeIntent"/> with the <c>compose-author-feature-value</c> verb.
     /// </remarks>
     public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorFeatureStructure(
-        ComposeAuthorFeatureStructureRequest request)
+        ComposeAuthorFeatureStructureRequest request, Actor actor)
     {
         return ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-feature-structure"]);
+            DraftComposers["compose-author-feature-structure"], actor);
     }
 
     /// <summary>

@@ -294,7 +294,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorLexemeForm(
                 new ComposeAuthorLexemeFormRequest(c.ProjectPath, c.ProductVersion, a.Required("draft"),
-                    LexemeFormIntent(a))),
+                    LexemeFormIntent(a)), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Check them with motif_dry_run before Finalize."))) { Requests = [typeof(ComposeAuthorLexemeFormRequest)] },
 
         new("motif_add_feature_structure",
@@ -310,7 +310,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(
                 ProposalCommands.ComposeAuthorFeatureStructure(new ComposeAuthorFeatureStructureRequest(
                     c.ProjectPath, c.ProductVersion, a.Required("draft"),
-                    FeatureStructureIntent(a))),
+                    FeatureStructureIntent(a)), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Read motif_guide(topic=feature-conditioned-slots) before adding any feature values."))) { Requests = [typeof(ComposeAuthorFeatureStructureRequest)] },
 
         new("motif_add_phoneme",
@@ -325,7 +325,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorPhoneme(
-                new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "representations", "features"))),
+                new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "representations", "features")), c.Actor),
                 r => "Use a createdObjects[].id from this response in motif_add_natural_class or motif_add_environment."))) { Requests = [typeof(ComposeAuthorPhonemeRequest)] },
 
         new("motif_add_natural_class",
@@ -339,7 +339,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorNaturalClass(
-                new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "abbreviation", "members", "features"))),
+                new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "abbreviation", "members", "features")), c.Actor),
                 r => "Use a createdObjects[].id from this response in motif_add_environment."))) { Requests = [typeof(ComposeAuthorNaturalClassRequest)] },
 
         new("motif_edit_natural_class",
@@ -357,7 +357,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditNaturalClass(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
-                a.IntentJson("target", "expectedMembers", "members"))),
+                a.IntentJson("target", "expectedMembers", "members")), c.Actor),
                 r => $"Draft now has {r.OperationCount} member changes. Review RelatedObjects before Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditNaturalClassRequest)] },
 
         new("motif_relink_natural_class",
@@ -379,7 +379,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeRelinkNaturalClass(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
-                a.IntentJson("source", "replacement", "replacementCreationOperation", "environments", "ruleContexts"))),
+                a.IntentJson("source", "replacement", "replacementCreationOperation", "environments", "ruleContexts")), c.Actor),
                 r => $"Draft now has {r.OperationCount} relinks. Review RelatedObjects against the declared scope; only a person can Apply."))) { Requests = [typeof(ComposeRelinkNaturalClassRequest)] },
 
         new("motif_add_environment",
@@ -392,7 +392,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorEnvironment(
-                new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "left", "right"))),
+                new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "left", "right")), c.Actor),
                 r => "Run motif_dry_run and motif_trial on positive and negative words, revise, then Finalize."))) { Requests = [typeof(ComposeAuthorEnvironmentRequest)] },
 
         new("motif_add_phonological_rule",
@@ -405,7 +405,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorPhonologicalRule(
                 new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "direction", "input",
-                    "output", "left", "right", "placement", "rightHandSides", "inputCategories"))),
+                    "output", "left", "right", "placement", "rightHandSides", "inputCategories")), c.Actor),
                 r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize."))) { Requests = [typeof(ComposeAuthorPhonologicalRuleRequest)] },
 
         new("motif_add_metathesis_rule",
@@ -418,7 +418,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorMetathesisRule(
                 new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "direction", "left",
-                    "leftSwitch", "middle", "middleWith", "rightSwitch", "right", "placement"))),
+                    "leftSwitch", "middle", "middleWith", "rightSwitch", "right", "placement")), c.Actor),
                 r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize."))) { Requests = [typeof(ComposeAuthorMetathesisRuleRequest)] },
 
         new("motif_add_affix_slot",
@@ -438,7 +438,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAffixSlot(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
-                a.IntentJson("category", "name", "ws", "optional", "assignments", "copyAssignmentsFrom"))),
+                a.IntentJson("category", "name", "ws", "optional", "assignments", "copyAssignmentsFrom")), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorAffixSlotRequest)] },
 
         new("motif_add_inflection_feature",
@@ -454,7 +454,7 @@ internal static class AgentTools
                     ("abbreviation", Schema.String("Optional short value label."), false))), true)),
             false, false, false, true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorInflectionFeature(new(
-                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "ws", "abbreviation", "values"))),
+                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "ws", "abbreviation", "values")), c.Actor),
                 r => "Use the feature and value createdObjects[].id values in later composer calls; Dry Run and Trial before Finalize.")))
             { Requests = [typeof(ComposeAuthorInflectionFeatureRequest)] },
 
@@ -470,7 +470,7 @@ internal static class AgentTools
                 ("parent", Schema.String("Optional existing parent class in the declared category."), false)),
             false, false, false, true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorInflectionClass(new(
-                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("category", "name", "ws", "abbreviation", "parent"))),
+                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("category", "name", "ws", "abbreviation", "parent")), c.Actor),
                 r => "Use a createdObjects[].id from this response when authoring a stem; Dry Run and Trial before Finalize.")))
             { Requests = [typeof(ComposeAuthorInflectionClassRequest)] },
 
@@ -489,7 +489,7 @@ internal static class AgentTools
                         ("value", Schema.String("Value id belonging to that feature."), true)))), true)),
             false, false, false, true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorStemName(new(
-                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("category", "name", "ws", "abbreviation", "regions"))),
+                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("category", "name", "ws", "abbreviation", "regions")), c.Actor),
                 r => "Attaching the created stem name to an allomorph is separate; Dry Run and Trial before Finalize.")))
             { Requests = [typeof(ComposeAuthorStemNameRequest)] },
 
@@ -521,7 +521,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorLexicalEntry(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("form", "formWs", "morphType", "gloss", "analysisWs", "definition", "msa", "inflectionClasses",
-                    "environments"))),
+                    "environments")), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Dry Run, try the new word with motif_explain, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorLexicalEntryRequest)] },
 
         new("motif_add_alternate_form",
@@ -544,7 +544,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAlternateForm(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
-                a.IntentJson("entry", "form", "formWs", "morphType", "environments", "inflectionClasses", "placement"))),
+                a.IntentJson("entry", "form", "formWs", "morphType", "environments", "inflectionClasses", "placement")), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Dry Run, try the affected words with motif_explain, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorAlternateFormRequest)] },
 
         new("motif_add_part_of_speech",
@@ -562,7 +562,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorPartOfSpeech(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
-                a.IntentJson("name", "ws", "abbreviation", "parent"))),
+                a.IntentJson("name", "ws", "abbreviation", "parent")), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Use a createdObjects[].id as the category of new entries, slots and affixes; Dry Run, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorPartOfSpeechRequest)] },
 
         new("motif_add_affix_template",
@@ -581,7 +581,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAffixTemplate(new(
-                c.ProjectPath, c.ProductVersion, a.Required("draft"), AuthorAffixTemplateIntent(a))),
+                c.ProjectPath, c.ProductVersion, a.Required("draft"), AuthorAffixTemplateIntent(a)), c.Actor),
                 r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorAffixTemplateRequest)] },
 
         new("motif_compose_batch",
@@ -645,7 +645,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(
                 ProposalCommands.ComposeEditAdhocProhibition(new(c.ProjectPath, c.ProductVersion,
-                    a.Required("draft"), EditAdhocProhibitionIntent(a))),
+                    a.Required("draft"), EditAdhocProhibitionIntent(a)), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAdhocProhibitionRequest)] },
 
         new("motif_edit_affix_slot",
@@ -664,7 +664,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAffixSlot(new(
-                c.ProjectPath, c.ProductVersion, a.Required("draft"), EditAffixSlotIntent(a))),
+                c.ProjectPath, c.ProductVersion, a.Required("draft"), EditAffixSlotIntent(a)), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAffixSlotRequest)] },
         new("motif_edit_affix_template",
             string.Empty,
@@ -681,7 +681,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAffixTemplate(new(
-                c.ProjectPath, c.ProductVersion, a.Required("draft"), EditAffixTemplateIntent(a))),
+                c.ProjectPath, c.ProductVersion, a.Required("draft"), EditAffixTemplateIntent(a)), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAffixTemplateRequest)] },
         new("motif_edit_inflectional_affix",
             string.Empty,
@@ -696,7 +696,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditInflectionalAffix(new(
-                c.ProjectPath, c.ProductVersion, a.Required("draft"), EditInflectionalAffixIntent(a))),
+                c.ProjectPath, c.ProductVersion, a.Required("draft"), EditInflectionalAffixIntent(a)), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditInflectionalAffixRequest)] },
         new("motif_edit_allomorph_condition",
             string.Empty,
@@ -713,7 +713,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAllomorphCondition(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
-                a.IntentJson("target", "field", "expectedEnvironments", "environments"))),
+                a.IntentJson("target", "field", "expectedEnvironments", "environments")), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAllomorphConditionRequest)] },
         new("motif_order_allomorphs",
             string.Empty,
@@ -729,7 +729,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeOrderAllomorphs(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
-                a.IntentJson("target", "expectedAlternates", "alternates"))),
+                a.IntentJson("target", "expectedAlternates", "alternates")), c.Actor),
                 r => $"Draft now has {r.OperationCount} moves. Run motif_dry_run and motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeOrderAllomorphsRequest)] },
         new("motif_add_text",
             string.Empty,
@@ -747,7 +747,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorText(new(
-                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("title", "ws", "analysisWs", "paragraphs"))),
+                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("title", "ws", "analysisWs", "paragraphs")), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Created ids are listed in createdObjects. Run motif_dry_run, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorTextRequest)] },
         new("motif_decide_analysis",
             string.Empty,
@@ -776,7 +776,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAnalysisDecision(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("decision", "wordform", "morphs", "intendedForm", "note", "change", "group", "rationale"),
-                Autonomous: true)),
+                Autonomous: true), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAnalysisDecisionRequest)] },
         new("motif_parsimony_record_types",
             string.Empty,
@@ -808,7 +808,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ParsimonyCommands.RecordDisposition(
                 new(c.ProjectPath, c.ProductVersion, a.Required("report_id"), a.Required("finding_id"),
                     a.Required("disposition"), a.Required("record_type_id"), a.Required("draft"),
-                    a.Optional("reason"), a.Optional("question"))),
+                    a.Optional("reason"), a.Optional("question")), c.Actor),
                 r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run on the Draft, revise, then Finalize."))) { Requests = [typeof(RecordParsimonyDispositionFromFindingRequest)] },
 
         new("motif_set_gloss",
@@ -1537,7 +1537,7 @@ internal static class AgentTools
             context.ProjectPath, file, args.Optional("draft"), args.Optional("cursor"),
             args.OptionalBoolean("strict") ?? false, dir, dir is not null && (args.Has("cursor") || args.OptionalBoolean("rows") == true) ? true : null,
             args.OptionalBoolean("refused_only") == true ? true : null, null, args.Optional("source"),
-            args.Optional("revision"), args.Optional("licence"), args.OptionalInt("limit"), Autonomous: true)));
+            args.Optional("revision"), args.Optional("licence"), args.OptionalInt("limit"), Autonomous: true), context.Actor));
     }
 
     private static ToolOutcome StartProposal(ServerContext context, ToolArgs args)

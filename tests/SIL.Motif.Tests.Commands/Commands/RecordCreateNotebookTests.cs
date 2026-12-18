@@ -102,7 +102,7 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
 
     private static string StageFinalizeApply(string project, string file)
     {
-        var staged = RecordImportCommand.Run(new(project, file, DraftName));
+        var staged = RecordImportCommand.Run(new(project, file, DraftName), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(project, DraftName, "Create a record", "The record file describes a new notebook record.");
         var finalized = ProposalCommands.Finalize(new(project, Version, DraftName));
@@ -164,13 +164,13 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
         var seed = Seeded();
         var file = NewFile(seed, seed.Record, (document, _) => document.Data["title"] = null);
 
-        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName));
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportCreateShape, outcome.Refusal!.Code);
         Assert.Contains("FieldWorks", outcome.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal(0, Drafts(seed.Project));
-        Assert.Equal(RefusalCodes.RecordImportCreateShape, RecordImportCommand.Run(new(seed.Project, file)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.RecordImportCreateShape, RecordImportCommand.Run(new(seed.Project, file), TestActors.Person).Refusal!.Code);
     }
 
     [Theory]
@@ -186,7 +186,7 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
             document.Data[key] = new RecordScalar("zzreserved");
         });
 
-        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName));
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportCreateReservedField, outcome.Refusal!.Code);
@@ -208,7 +208,7 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
             File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
         }
 
-        var dry = RecordImportCommand.Run(new(seed.Project, file, null, null, Limit: 25));
+        var dry = RecordImportCommand.Run(new(seed.Project, file, null, null, Limit: 25), TestActors.Person);
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.NotEqual("new", dry.Value!.BaseVerdict);
@@ -223,7 +223,7 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
         var seed = Seeded(withoutObservation: true);
         var file = NewFile(seed, seed.Record, (document, _) => document.Data["type"] = null);
 
-        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName));
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.RecordImportCreateShape, outcome.Refusal!.Code);
@@ -253,7 +253,7 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
         }
         File.WriteAllText(file, File.ReadAllText(file).Replace(renamed.ToString("D"), root.ToString("D"), StringComparison.OrdinalIgnoreCase));
 
-        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName));
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(0, Drafts(seed.Project));

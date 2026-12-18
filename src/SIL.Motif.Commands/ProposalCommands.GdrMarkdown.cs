@@ -34,16 +34,17 @@ public static partial class ProposalCommands
     /// <paramref name="namedDraft"/> the edit joins the pending changes; a named Draft must already exist.
     /// </summary>
     public static CommandOutcome<ComposedOperationsResponse[]> StageGdrMarkdown(string projectPath, GdrMarkdownEdits edits,
-        string? namedDraft = null, List<string>? stylesCreated = null, bool wordingChecked = false) =>
-        StageGdrMarkdownBatch(projectPath, [edits], namedDraft, stylesCreated, wordingChecked);
+        Actor actor, string? namedDraft = null, List<string>? stylesCreated = null, bool wordingChecked = false) =>
+        StageGdrMarkdownBatch(projectPath, [edits], actor, namedDraft, stylesCreated, wordingChecked);
 
     /// <summary>
     /// Stages the edits of several records in one Draft save: when any step fails, none of them is staged. The changed text
     /// is checked against the wording rules unless the caller already judged it (<paramref name="wordingChecked"/>).
     /// </summary>
     public static CommandOutcome<ComposedOperationsResponse[]> StageGdrMarkdownBatch(string projectPath, IReadOnlyList<GdrMarkdownEdits> editList,
-        string? namedDraft = null, List<string>? stylesCreated = null, bool wordingChecked = false)
+        Actor actor, string? namedDraft = null, List<string>? stylesCreated = null, bool wordingChecked = false)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         if (!wordingChecked)
         {
             var changed = string.Join("\n", editList.SelectMany(edits => edits.RichStrings.SelectMany(payload => payload.Runs)
@@ -51,11 +52,11 @@ public static partial class ProposalCommands
             if (GuideWordingRefusal.For(GuideWording.Scan(changed, GuideWording.GlossaryAllowlist(projectPath))) is { } wording)
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(wording);
         }
-        return StageGdrMarkdownChecked(projectPath, editList, namedDraft, stylesCreated);
+        return StageGdrMarkdownChecked(projectPath, editList, namedDraft, stylesCreated, actor);
     }
 
     private static CommandOutcome<ComposedOperationsResponse[]> StageGdrMarkdownChecked(string projectPath, IReadOnlyList<GdrMarkdownEdits> editList,
-        string? namedDraft, List<string>? stylesCreated) =>
+        string? namedDraft, List<string>? stylesCreated, Actor actor) =>
         ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             var draftName = namedDraft ?? PendingChanges.DraftName;
@@ -132,7 +133,7 @@ public static partial class ProposalCommands
                 steps.Add(new ComposeStep(null, "Validate", (_, _) =>
                     (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())));
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
