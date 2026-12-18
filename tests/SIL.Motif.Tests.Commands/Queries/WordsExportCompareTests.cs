@@ -424,8 +424,9 @@ public sealed class WordsExportCompareTests : IDisposable
                 new WordReading([
                     new ReadingMorph("f1", "m1", "pla", new MorphPlace.Placed([new MorphSpan(0, 3)]), "infl", "e-allomorph"),
                     new ReadingMorph("f2", "m2", "", new MorphPlace.Unplaced("span_lost_by_rule")),
+                    new ReadingMorph("f0", "m0", "", new MorphPlace.Placed([])),
                 ], "sig-1", "id-allomorphs"),
-                "id-morphs", ["e-owner", null])]),
+                "id-morphs", ["e-owner", null, "e-zero"])]),
             new("unrec", 1, ReadingStates.Parsed, [new WordsExportReading(
                 new WordReading([new ReadingMorph("f3", "m3", "unrec", MorphPlace.NotRecorded)], null, "id-2"),
                 "id-2-morphs", ["e-3"])]),
@@ -436,12 +437,59 @@ public sealed class WordsExportCompareTests : IDisposable
         Assert.Equal(WordsExportFormat.Version, read.Header.Version);
         var placedReading = Assert.Single(read.Words["placed"].Readings);
         Assert.Equal("id-morphs", placedReading.IdentityByMorphs);
-        Assert.Equal(["e-owner", null], placedReading.EntryByMorphs);
+        Assert.Equal(["e-owner", null, "e-zero"], placedReading.EntryByMorphs);
         Assert.Equal([new MorphSpan(0, 3)], Assert.IsType<MorphPlace.Placed>(placedReading.Reading.Morphs[0].Place).Spans);
         Assert.Equal("span_lost_by_rule", Assert.IsType<MorphPlace.Unplaced>(placedReading.Reading.Morphs[1].Place).Reason);
+        Assert.Empty(Assert.IsType<MorphPlace.Placed>(placedReading.Reading.Morphs[2].Place).Spans);
         Assert.Equal(MorphPlace.NotRecorded, read.Words["unrec"].Readings[0].Reading.Morphs[0].Place);
         var byMorphs = new ExportReadings(read, SignatureForm.Morphs).Get("placed")!;
         Assert.Equal(("id-morphs", "e-owner"), (byMorphs.Readings[0].Identity, byMorphs.Readings[0].Morphs[0].Entry));
+    }
+
+    [Fact]
+    public void ANonIntegerExportVersionIsRefusedWithQueryExportVersion()
+    {
+        var corpus = Corpus(Words);
+        var export = Edited(Export(corpus, "base"), lines =>
+        {
+            var header = JsonNode.Parse(lines[0])!.AsObject();
+            header["version"] = 2.5;
+            header["build"] = "0.0.1-frac";
+            lines[0] = header.ToJsonString();
+            return lines;
+        });
+        var outcome = Run(corpus, "now", "export:" + export);
+        RefusedWith(outcome, "query.export-version", "0.0.1-frac", "version 2.5");
+    }
+
+    [Fact]
+    public void OutOfOrderPlaceDiscriminatorReadsAndIncompletePlaceIsRefused()
+    {
+        var corpus = Corpus("lose");
+        var source = Export(corpus, "base");
+        var reordered = Edited(source, lines =>
+        {
+            var word = JsonNode.Parse(lines[1])!.AsObject();
+            var morph = word["readings"]![0]!["reading"]!["morphs"]![0]!.AsObject();
+            morph["place"] = new JsonObject { ["spans"] = new JsonArray(new JsonObject { ["start"] = 0, ["end"] = 1 }), ["kind"] = "placed" };
+            lines[1] = word.ToJsonString();
+            return lines;
+        });
+        var spans = Assert.IsType<MorphPlace.Placed>(WordsExportFile.Read(reordered).Words["lose"].Readings[0].Reading.Morphs[0].Place).Spans;
+        Assert.Equal([new MorphSpan(0, 1)], spans);
+
+        foreach (var corrupt in new[] { new JsonObject { ["kind"] = "placed" }, new JsonObject { ["kind"] = "unplaced" } })
+        {
+            var path = Path.Combine(_folder, "corrupt-" + corrupt["kind"]!.GetValue<string>() + ".export");
+            var lines = File.ReadAllLines(source);
+            var word = JsonNode.Parse(lines[1])!.AsObject();
+            word["readings"]![0]!["reading"]!["morphs"]![0]!["place"] = corrupt.DeepClone();
+            lines[1] = word.ToJsonString();
+            File.WriteAllLines(path, lines);
+            var refused = Assert.Throws<QueryRefusalException>(() => WordsExportFile.Read(path));
+            Assert.Equal("query.export-unreadable", refused.Refusal.Code);
+            Assert.Contains("place", refused.Refusal.Message);
+        }
     }
 
     [Fact]

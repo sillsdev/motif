@@ -15,6 +15,7 @@ internal static class WordsExportFile
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
+        AllowOutOfOrderMetadataProperties = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
@@ -63,7 +64,7 @@ internal static class WordsExportFile
         catch (JsonException) { throw NotAnExport(path); }
         if (head.ValueKind != JsonValueKind.Object || !head.TryGetProperty("export", out var marker) || marker.GetString() != WordsExportFormat.Marker) throw NotAnExport(path);
         var build = head.TryGetProperty("build", out var buildValue) && buildValue.ValueKind == JsonValueKind.String ? buildValue.GetString()! : "an unnamed build";
-        if (!head.TryGetProperty("version", out var versionValue) || versionValue.ValueKind != JsonValueKind.Number || versionValue.GetInt32() != WordsExportFormat.Version)
+        if (!head.TryGetProperty("version", out var versionValue) || versionValue.ValueKind != JsonValueKind.Number || !versionValue.TryGetInt32(out var version) || version != WordsExportFormat.Version)
             throw new QueryRefusalException(new Refusal(RefusalCodes.QueryExportVersion, FailureReason.InvalidArgument,
                 $"The export '{path}' was written by {build} in layout version {(versionValue.ValueKind == JsonValueKind.Number ? versionValue.GetRawText() : "none")}; this build reads version {WordsExportFormat.Version}. " +
                 $"Re-export the words file (`query words --format export`) with this build, or read it with {build}.",
@@ -90,7 +91,7 @@ internal static class WordsExportFile
                     throw Missing(path, build, $"a reading's morphs or identity digests on line {index + 1}");
                 if (reading.EntryByMorphs.Count != reading.Reading.Morphs.Count)
                     throw Missing(path, build, $"a reading's entryByMorphs on line {index + 1}");
-                if (reading.Reading.Morphs.Any(morph => morph is null || morph.Form is null || morph.Msa is null || morph.Text is null || morph.Place is null))
+                if (reading.Reading.Morphs.Any(morph => morph is null || morph.Form is null || morph.Msa is null || morph.Text is null || !ValidPlace(morph.Place)))
                     throw Missing(path, build, $"a morph's form, msa, text or place on line {index + 1}");
             }
             if (!words.TryAdd(word.Form, word)) throw Unreadable($"Line {index + 1} of the export '{path}' (written by {build}) repeats the word '{word.Form}'.", build);
@@ -99,6 +100,14 @@ internal static class WordsExportFile
             throw Missing(path, build, $"words: the header counts {header.Words} and the file holds {words.Count}, so it was cut short");
         return new Content(header, words);
     }
+
+    private static bool ValidPlace(MorphPlace? place) => place switch
+    {
+        MorphPlace.Placed placed => placed.Spans is not null,
+        MorphPlace.Unplaced unplaced => unplaced.Reason is not null,
+        MorphPlace.Unrecorded => true,
+        _ => false,
+    };
 
     private const string WriteCommand = "motif query words --project <fwdata> --at <state> --out <file> --format export";
 
