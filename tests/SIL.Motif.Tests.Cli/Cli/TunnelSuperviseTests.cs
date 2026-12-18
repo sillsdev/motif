@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Globalization;
 using SIL.Motif.Contract.Settings;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class TunnelSuperviseTests : IDisposable
 {
     private static readonly TimeSpan BoundedWait = Wait.Scaled(TimeSpan.FromSeconds(30));
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "motif-tunnel-test-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = MachineScope.UniqueScratch("motif-tunnel-test-");
     private readonly string _stateDir;
 
     public TunnelSuperviseTests()

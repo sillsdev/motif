@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -20,7 +21,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class ReadOnlyProjectOwnershipTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-read-ownership-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-read-ownership-");
 
     [Theory]
     [InlineData(false)]

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
@@ -16,7 +17,7 @@ public sealed class EditLexicalTextCliTests(PristineProjectFixture pristine)
     {
         var project = pristine.CopyProjectFile();
         var bytes = File.ReadAllBytes(project);
-        var root = Path.Combine(Path.GetTempPath(), "motif-lexical-text-cli-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-lexical-text-cli-");
         Directory.CreateDirectory(root);
         try
         {
@@ -56,7 +57,7 @@ public sealed class EditLexicalTextCliTests(PristineProjectFixture pristine)
                     .Definition.set_String(cache.DefaultAnalWs, "lookup:not-a-reference"));
             loader.Save(cache);
         }
-        var root = Path.Combine(Path.GetTempPath(), "motif-literal-cli-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-literal-cli-");
         Directory.CreateDirectory(root);
         try
         {

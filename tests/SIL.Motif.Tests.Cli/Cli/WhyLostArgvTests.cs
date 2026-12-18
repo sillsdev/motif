@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
@@ -8,7 +9,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary><c>proposal why-lost</c> through the released executable and its text rendering.</summary>
 public sealed class WhyLostArgvTests : IDisposable
 {
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-why-lost-worker-" + Guid.NewGuid().ToString("N"));
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-why-lost-worker-");
 
     public WhyLostArgvTests() => Directory.CreateDirectory(_workerRoot);
 

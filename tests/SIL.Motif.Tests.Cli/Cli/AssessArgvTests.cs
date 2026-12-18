@@ -24,7 +24,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class AssessArgvTests : IDisposable
 {
     private readonly string _workerRoot =
-        Path.Combine(Path.GetTempPath(), "motif-assess-argv-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-assess-argv-");
 
     public AssessArgvTests()
     {

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -53,8 +54,8 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
         _ => [],
     };
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-read-verbs-" + Guid.NewGuid().ToString("N"));
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-read-verbs-worker-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-read-verbs-");
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-read-verbs-worker-");
     private readonly string _project;
     private readonly SeededProject _seed;
     private readonly string _assessmentId = CanonicalId.Mint("assessment/").Value;

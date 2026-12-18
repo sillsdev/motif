@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Commands.Baselines;
 using System.Diagnostics;
 using System.Text.Json;
@@ -19,8 +20,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class ParsimonyArgvTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(ParsimonyArgvTests),
-        Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch(nameof(ParsimonyArgvTests), Guid.NewGuid().ToString("N"));
     private readonly string _workerRoot;
     private readonly string _project;
 

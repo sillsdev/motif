@@ -137,6 +137,7 @@ public sealed class TestHygieneTests
     [InlineData("tests/SIL.Motif.Tests.RecordStore/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.Mcp/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.LibLcm/SampleTests.cs", "var root = Path.GetTempPath();", true)]
+    [InlineData("tests/SIL.Motif.Tests.Cli/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.Support/SampleFixture.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.Worker/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.ListCrdt/SampleTests.cs", "var root = Path.GetTempPath();", true)]

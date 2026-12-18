@@ -40,7 +40,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
     {
         var samples = Path.GetFullPath(Environment.GetEnvironmentVariable("MOTIF_PANGLOSS_SAMPLES")!);
         var parser = PanGlossExecutable.TryLocate()!;
-        var root = Path.Combine(Path.GetTempPath(), "motif-indonesian-morphotactics-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-indonesian-morphotactics-");
         var projectRoot = Path.Combine(root, "project");
         var workerRoot = Path.Combine(root, "worker");
         Directory.CreateDirectory(projectRoot);
@@ -163,7 +163,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
         var sourceWritingSystems = Path.Combine(samples, "WritingSystemStore");
         var sourceProjectDigest = FileDigest(sourceProject);
         var sourceWritingSystemsDigest = DirectoryDigest(sourceWritingSystems);
-        var root = Path.Combine(Path.GetTempPath(), "motif-mbugwe-author-affix-slot-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-mbugwe-author-affix-slot-");
         var projectRoot = Path.Combine(root, "project");
         var workerRoot = Path.Combine(root, "worker");
         Directory.CreateDirectory(projectRoot);
@@ -302,7 +302,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
         var sourceWritingSystems = Path.Combine(samples, "WritingSystemStore");
         var sourceProjectDigest = FileDigest(sourceProject);
         var sourceWritingSystemsDigest = DirectoryDigest(sourceWritingSystems);
-        var root = Path.Combine(Path.GetTempPath(), "motif-mbugwe-author-affix-template-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-mbugwe-author-affix-template-");
         var projectRoot = Path.Combine(root, "project");
         var workerRoot = Path.Combine(root, "worker");
         Directory.CreateDirectory(projectRoot);

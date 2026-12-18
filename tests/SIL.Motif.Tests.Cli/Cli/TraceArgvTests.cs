@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Baselines;
@@ -18,8 +19,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _managedRoot = Path.Combine(
-        Path.GetTempPath(), "motif-trace-argv-" + Guid.NewGuid().ToString("N"));
+    private readonly string _managedRoot = MachineScope.UniqueScratch("motif-trace-argv-");
 
     [Fact]
     public async Task TraceRenderer_UsesCapturedRuleNamesAndExplainsRecordedFailureCodes()

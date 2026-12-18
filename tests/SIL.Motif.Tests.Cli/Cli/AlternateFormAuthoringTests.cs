@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -61,7 +62,7 @@ public sealed class AlternateFormAuthoringTests(PristineProjectFixture pristine)
 
     private static string CreateWorkerRoot()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-alternate-form-cli-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-alternate-form-cli-");
         Directory.CreateDirectory(root);
         return root;
     }

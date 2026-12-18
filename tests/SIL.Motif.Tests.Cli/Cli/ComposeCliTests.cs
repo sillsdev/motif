@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.IO;
 using System.Linq;
@@ -12,7 +13,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class ComposeCliTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-compose-cli-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-compose-cli-");
     private readonly string _project;
 
     public ComposeCliTests(PristineProjectFixture pristine)

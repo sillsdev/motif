@@ -23,9 +23,9 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class StoreDerivedFromProjectTests : IDisposable
 {
     private readonly string _projectDir =
-        Path.Combine(Path.GetTempPath(), "motif-store-location-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-store-location-");
     private readonly string _workerRoot =
-        Path.Combine(Path.GetTempPath(), "motif-store-worker-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-store-worker-");
     private readonly string _fwDataPath;
     private readonly string _cwdA;
     private readonly string _cwdB;

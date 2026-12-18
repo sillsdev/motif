@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -31,7 +32,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     private const int StubStems = 12;
     private const int DraftOperations = 40;
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-read-budget-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-read-budget-");
 
     // Default-flag arguments per measured verb; {p} is the project, {in} an input file.
     private static readonly (string Verb, string Arguments)[] Measured =

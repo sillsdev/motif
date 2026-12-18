@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class UnresolvedScriptWordsCliTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-unresolved-words-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-unresolved-words-");
 
     [Fact]
     public async Task AssessRefusesAScriptWordWhoseWordformHasNoDefaultSpellingAndNamesIt()

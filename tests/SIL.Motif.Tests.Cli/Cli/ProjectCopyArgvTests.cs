@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
@@ -8,7 +9,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ProjectCopyArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-project-copy-cli-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-project-copy-cli-");
     private string Project => NewLangProjFixture.FwDataPath(_root);
     private string WorkerRoot => Path.Combine(_root, "worker");
 

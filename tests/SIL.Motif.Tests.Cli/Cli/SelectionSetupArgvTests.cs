@@ -10,8 +10,8 @@ namespace SIL.Motif.Tests.Cli;
 
 public sealed class SelectionSetupArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-selection-setup-" + Guid.NewGuid().ToString("N"));
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-selection-setup-worker-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-selection-setup-");
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-selection-setup-worker-");
 
     public SelectionSetupArgvTests()
     {

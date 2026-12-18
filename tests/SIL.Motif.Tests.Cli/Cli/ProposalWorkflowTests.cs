@@ -55,8 +55,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
     private readonly SeededProject _seed;
     private readonly string _fwDataPath;
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(),
-        "motif-proposal-workflow-worker-" + Guid.NewGuid().ToString("N"));
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-proposal-workflow-worker-");
 
     public ProposalWorkflowTests(PristineProjectFixture pristine)
     {
@@ -724,8 +723,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         foreach (var argument in new[]
                  { "apply", "--proposal", proposalId, "--project", _fwDataPath, "--force", "--json" })
             start.ArgumentList.Add(argument);
-        var runner = IsolatedRunner.Options(Path.Combine(Path.GetTempPath(),
-            "motif-reconciliation-worker-" + Guid.NewGuid().ToString("N")));
+        var runner = IsolatedRunner.Options(MachineScope.UniqueScratch("motif-reconciliation-worker-"));
         start.Environment[MotifSettings.WorkerRoot] = runner.Root;
         start.Environment[RunnerOptions.NamespaceVariable] = runner.OwnerNamespace;
         start.Environment[RunnerOptions.IdleVariable] = "1";

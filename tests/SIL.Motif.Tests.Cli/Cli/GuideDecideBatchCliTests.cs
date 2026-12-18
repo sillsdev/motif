@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -21,7 +22,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class GuideDecideBatchCliTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Row = "{\"section\":\"GDR-2\",\"choosing\":\"a\",\"over\":\"b\",\"because\":\"c\"}\n";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-guide-batch-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-guide-batch-");
 
     public void Dispose()
     {

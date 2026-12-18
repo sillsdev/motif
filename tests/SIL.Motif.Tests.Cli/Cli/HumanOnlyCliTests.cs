@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary>A HumanOnly verb is refused to an agent and runs for a person.</summary>
 public sealed class HumanOnlyCliTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-humanonly-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-humanonly-");
 
     public HumanOnlyCliTests() => Directory.CreateDirectory(_root);
 

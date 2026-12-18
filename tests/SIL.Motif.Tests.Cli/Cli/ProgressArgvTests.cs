@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Requests;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-progress-argv", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-progress-argv", Guid.NewGuid().ToString("N"));
 
     [Theory]
     [InlineData(false)]

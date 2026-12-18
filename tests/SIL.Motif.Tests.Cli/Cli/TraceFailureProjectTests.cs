@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
@@ -23,7 +24,7 @@ namespace SIL.Motif.Tests.Cli;
 [Trait("MotifTestLevel", "System")]
 public sealed class TraceFailureProjectTests(PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-trace-failures-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-trace-failures-");
 
     [RealParserFact]
     public async Task EmptyLexiconNamesTheRequestedShapeAndFrozenEntryCount()

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Text;
 using SIL.LCModel;
@@ -23,7 +24,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary>What the split GdrScriptsRoundTripTests classes share; it holds no test.</summary>
 public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) : IDisposable
 {
-    protected readonly string _root = Path.Combine(Path.GetTempPath(), "motif-gdr-scripts-" + Guid.NewGuid().ToString("N"));
+    protected readonly string _root = MachineScope.UniqueScratch("motif-gdr-scripts-");
 
     protected const string TamilTitle = "வினைச்சொல் இணைப்பு";
     protected const string Conjuncts = "க்ஷ ஸ்ரீ";

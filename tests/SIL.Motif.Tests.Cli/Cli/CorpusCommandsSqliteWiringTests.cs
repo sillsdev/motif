@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.IO;
 using System.Linq;
@@ -19,7 +20,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class CorpusCommandsSqliteWiringTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-cli-corpus-wiring-tests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("motif-cli-corpus-wiring-tests", Guid.NewGuid().ToString("N"));
     private readonly string _fwDataPath;
 
     public CorpusCommandsSqliteWiringTests()

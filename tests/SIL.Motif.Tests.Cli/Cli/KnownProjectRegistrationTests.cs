@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class KnownProjectRegistrationTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-known-project-tests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("motif-known-project-tests", Guid.NewGuid().ToString("N"));
     private readonly string _fwDataPath;
     private readonly string _workerRoot;
 

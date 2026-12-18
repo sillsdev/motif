@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.IO;
 using System.Linq;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary>Pins the <c>find-composer</c> verb through the in-process CLI.</summary>
 public sealed class FindComposerCliTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-find-composer-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-find-composer-");
 
     public FindComposerCliTests() => Directory.CreateDirectory(_root);
 

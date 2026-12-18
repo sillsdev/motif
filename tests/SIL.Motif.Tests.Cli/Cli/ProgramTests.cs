@@ -17,7 +17,7 @@ public sealed class ProgramTests
     {
         var key = MotifSettings.DeveloperCommands;
         var original = Environment.GetEnvironmentVariable(key);
-        var workerRoot = Path.Combine(Path.GetTempPath(), "motif-program-tests", Guid.NewGuid().ToString("N"));
+        var workerRoot = MachineScope.Scratch("motif-program-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workerRoot);
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
@@ -48,7 +48,7 @@ public sealed class ProgramTests
     [Fact]
     public void RunWritesHelpToTheSuppliedOutputWriter()
     {
-        var workerRoot = Path.Combine(Path.GetTempPath(), "motif-program-tests", Guid.NewGuid().ToString("N"));
+        var workerRoot = MachineScope.Scratch("motif-program-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workerRoot);
         using var output = new StringWriter();
         using var error = new StringWriter();

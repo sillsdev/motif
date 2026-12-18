@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
@@ -10,7 +11,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary>Pins how the CLI gates the Autonomous audience: by the environment variable, the flag, or neither.</summary>
 public sealed class AutonomousAudienceArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-autonomous-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-autonomous-");
 
     public AutonomousAudienceArgvTests() => Directory.CreateDirectory(_root);
 

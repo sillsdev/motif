@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Cli;
 
 public sealed class ReadVerbScopeWiringTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-read-scope-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-read-scope-");
 
     public void Dispose()
     {

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using System;
 using System.IO;
@@ -32,7 +33,7 @@ public sealed class PromoteGlossTests : IDisposable
     private const string ProductVersion = "1.0";
 
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-promote-gloss-tests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("motif-promote-gloss-tests", Guid.NewGuid().ToString("N"));
     private readonly string _workerRoot;
     private readonly string _fwDataPath;
 

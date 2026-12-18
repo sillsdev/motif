@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
@@ -12,7 +13,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class FormsTransduceGuideTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-transduce-guide-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-transduce-guide-tests", Guid.NewGuid().ToString("N"));
     private readonly string _project;
     private readonly string _vern;
 

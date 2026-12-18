@@ -18,9 +18,9 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary><c>store backup</c> and <c>store restore</c> through the CLI: JSON receipt, round trip and usage lines.</summary>
 public sealed class StoreBackupArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-store-backup-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-store-backup-");
     private readonly string _workerRoot =
-        Path.Combine(Path.GetTempPath(), "motif-store-backup-worker-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-store-backup-worker-");
 
     public StoreBackupArgvTests()
     {

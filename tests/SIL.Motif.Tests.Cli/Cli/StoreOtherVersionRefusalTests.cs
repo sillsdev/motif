@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Cli;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
@@ -15,7 +16,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class StoreOtherVersionRefusalTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-store-version-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-store-version-");
 
     public StoreOtherVersionRefusalTests() => Directory.CreateDirectory(_root);
 

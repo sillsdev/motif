@@ -31,8 +31,7 @@ public sealed class CommandsRefusalsTests : IDisposable
     private const string ProductVersion = "1.0";
 
     private readonly string _fwDataPath;
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(),
-        "motif-command-refusals-worker-" + Guid.NewGuid().ToString("N"));
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-command-refusals-worker-");
     private readonly string _target;
 
     public CommandsRefusalsTests(PristineProjectFixture pristine)

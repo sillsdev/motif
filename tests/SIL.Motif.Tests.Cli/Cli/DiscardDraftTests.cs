@@ -27,7 +27,7 @@ public sealed class DiscardDraftTests : IDisposable
 {
     private const string ProductVersion = "1.0";
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-discard-draft-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-discard-draft-");
 
     public DiscardDraftTests()
     {

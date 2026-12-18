@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.Analysis;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(LcmCacheParallelCollections.Group0)]
 public sealed class AgentApprovalCliTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-agent-approval-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-agent-approval-");
     private readonly string _workerRoot;
     private readonly PristineProjectFixture _pristine;
 

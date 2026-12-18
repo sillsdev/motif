@@ -120,7 +120,7 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
     public void AJsonCallPutsEveryNoticeInTheOneEnvelopeOnStandardError(string source)
     {
         var (path, proposalId) = CreateProposal();
-        var workerRoot = Path.Combine(Path.GetTempPath(), "motif-cli-notices-" + Guid.NewGuid().ToString("N"));
+        var workerRoot = MachineScope.UniqueScratch("motif-cli-notices-");
         Directory.CreateDirectory(workerRoot);
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal) { [MotifSettings.WorkerRoot] = workerRoot };
         using var output = new StringWriter();
@@ -183,7 +183,7 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
 
     private static CliProcessResult Run(string path, string proposalId, bool asJson, Exception failure)
     {
-        var workerRoot = Path.Combine(Path.GetTempPath(), "motif-cli-unexpected-" + Guid.NewGuid().ToString("N"));
+        var workerRoot = MachineScope.UniqueScratch("motif-cli-unexpected-");
         Directory.CreateDirectory(workerRoot);
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {

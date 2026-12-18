@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -6,7 +7,7 @@ namespace SIL.Motif.Tests.Cli;
 
 public sealed class ProjectTagArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-project-tag-cli-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-project-tag-cli-");
     private readonly string _workerRoot;
 
     public static TheoryData<string[]> ForwardedSetterCannotSupplyMissingValueCases => new()

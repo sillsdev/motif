@@ -22,8 +22,7 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
     [Fact]
     public async Task PortablePackageRunsCliAndSiblingWorkerWithTheRuntimeLibrary()
     {
-        var workspacePath = Path.GetFullPath(Path.Combine(Path.GetTempPath(),
-            "motif-portable-worker-" + Guid.NewGuid().ToString("N")));
+        var workspacePath = Path.GetFullPath(MachineScope.UniqueScratch("motif-portable-worker-"));
         var package = Path.Combine(workspacePath, "package");
         var suffix = HostPlatform.IsWindows ? ".exe" : "";
         var workerHost = Path.Combine(package, "SIL.Motif.Worker" + suffix);
@@ -318,7 +317,7 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
 
     private static void DeleteTemporaryDirectory(string path)
     {
-        var temp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
+        var temp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(MachineScope.TempRoot));
         var root = Path.GetFullPath(path);
         var prefix = temp + Path.DirectorySeparatorChar;
         var comparison = HostPaths.Comparison;

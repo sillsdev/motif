@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Responses;
@@ -14,8 +15,8 @@ public sealed class CoverageArgvTests : IDisposable
     private const string Header = "word\ttokens\tstate\texpected_readings\tclass\tevidence\tprovenance\tgrammar_revision";
     private const string Alpha = "11111111-0000-0000-0000-000000000001";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-coverage-argv-" + Guid.NewGuid().ToString("N"));
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-coverage-worker-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-coverage-argv-");
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-coverage-worker-");
     private readonly string _project;
     private readonly string _ledger;
     private readonly string _sidecar;

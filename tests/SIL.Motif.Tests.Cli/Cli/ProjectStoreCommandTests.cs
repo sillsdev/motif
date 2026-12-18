@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
@@ -16,7 +17,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class ProjectStoreCommandTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-store-command-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-store-command-");
 
     public ProjectStoreCommandTests() => Directory.CreateDirectory(_root);
 

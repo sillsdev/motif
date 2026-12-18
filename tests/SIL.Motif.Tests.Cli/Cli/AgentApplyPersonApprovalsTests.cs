@@ -249,7 +249,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
 
     private sealed class IdleRunnerLauncher : IJobRunnerLauncher
     {
-        public JobRunnerLaunchOptions Options { get; } = new(Path.GetTempPath(), null);
+        public JobRunnerLaunchOptions Options { get; } = new(MachineScope.TempRoot, null);
 
         public void Start(string projectPath, Action<string>? reportWarning = null) { }
     }

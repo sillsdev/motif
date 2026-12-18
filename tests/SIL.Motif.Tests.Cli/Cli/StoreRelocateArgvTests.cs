@@ -16,9 +16,9 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary><c>store relocate</c> through the CLI: confirmation by <c>--confirm</c>, JSON result, and its usage line.</summary>
 public sealed class StoreRelocateArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-store-relocate-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-store-relocate-");
     private readonly string _workerRoot =
-        Path.Combine(Path.GetTempPath(), "motif-store-relocate-worker-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-store-relocate-worker-");
 
     public StoreRelocateArgvTests()
     {

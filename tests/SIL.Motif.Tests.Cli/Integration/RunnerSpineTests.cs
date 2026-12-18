@@ -27,7 +27,7 @@ public sealed class RunnerSpineTests : IDisposable
 {
     private readonly PristineProjectFixture _projects;
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-spine-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-spine-");
     private readonly string _ownerNamespace = "motif-spine-" + Guid.NewGuid().ToString("N");
     private readonly List<Process> _started = new();
     private readonly System.Collections.Concurrent.ConcurrentBag<string> _log = new();
