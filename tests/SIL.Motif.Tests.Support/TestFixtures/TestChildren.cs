@@ -39,13 +39,18 @@ public static class TestChildren
         };
     }
 
-    /// <summary>Starts a child that outlives the call; stop it with <see cref="TestChild.Stop"/> or by disposing it, and <paramref name="keepInput"/> leaves its input open.</summary>
-    public static TestChild Start(ProcessStartInfo start, bool keepInput = false) => StartResident(start, keepInput);
+    /// <summary>Starts a child that outlives the call; stop it with <see cref="TestChild.Stop"/> or by disposing it, <paramref name="keepInput"/> leaves its input open, and <paramref name="interruptible"/> allows <see cref="TestChild.Interrupt"/>.</summary>
+    public static TestChild Start(ProcessStartInfo start, bool keepInput = false, bool interruptible = false) =>
+        StartResident(start, keepInput, interruptible);
 
-    internal static TestChild StartResident(ProcessStartInfo start, bool keepInput = false)
+    internal static TestChild StartResident(ProcessStartInfo start, bool keepInput = false, bool interruptible = false)
     {
         var job = PanGlossContainment.CreateJob(memoryLimitBytes: null);
-        try { return new TestChild(job, new ChildProcesses(job).Start(Describe(start)), keepInput); }
+        try
+        {
+            var spec = Describe(start) with { Interruptible = interruptible };
+            return new TestChild(job, new ChildProcesses(job).Start(spec), keepInput, spec.StreamEncoding);
+        }
         catch
         {
             job.Dispose();
@@ -167,14 +172,14 @@ public sealed class TestChild : IDisposable
     private readonly Task<string> _error;
     private readonly bool _keepInput;
 
-    internal TestChild(PanGlossContainmentJob job, ResidentChild child, bool keepInput)
+    internal TestChild(PanGlossContainmentJob job, ResidentChild child, bool keepInput, Encoding? outputEncoding = null)
     {
         _job = job;
         _child = child;
         // A tool or test host reads an empty standard input of its own, never the caller's.
         if (!keepInput) child.Input.Dispose();
         _keepInput = keepInput;
-        _output = new StreamReader(child.Output, Encoding.UTF8).ReadToEndAsync();
+        _output = new StreamReader(child.Output, outputEncoding ?? Encoding.UTF8).ReadToEndAsync();
         _error = child.ReadStandardErrorAsync();
     }
 
@@ -196,6 +201,9 @@ public sealed class TestChild : IDisposable
     public Task Exited => _child.Exited;
 
     public Task WaitForExitAsync() => _child.Exited;
+
+    /// <summary>Sends an interrupt signal (<c>SIGINT</c> on Unix, <c>Ctrl+Break</c> on Windows) to the running child; returns false when already exited or disposed.</summary>
+    public bool Interrupt() => _child.Interrupt();
 
     /// <summary>Stops the child and its whole group; false when either outlived the grace period.</summary>
     public bool Stop() => _child.StopAsync(Grace).GetAwaiter().GetResult();

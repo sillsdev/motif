@@ -13,6 +13,7 @@ internal sealed class ResidentChild : IDisposable
     private Task<bool>? _stop;
     private Task? _exited;
     private int _unconfirmed;
+    private bool _disposed;
     private static readonly TimeSpan ContainmentWait = TimeSpan.FromSeconds(5);
 
     internal ResidentChild(PanGlossContainmentJob job, PanGlossChildProcess process)
@@ -92,8 +93,32 @@ internal sealed class ResidentChild : IDisposable
         catch (OperationCanceledException) { return false; }
     }
 
+    /// <summary>Sends an interrupt signal (<c>SIGINT</c> on Unix, <c>Ctrl+Break</c> on Windows) to the running child; returns false when already exited or disposed.</summary>
+    internal bool Interrupt()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return false;
+            try
+            {
+                if (_process.HasExited) return false;
+                return _job.Interrupt(_process);
+            }
+            catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException
+                or System.ComponentModel.Win32Exception or IOException)
+            {
+                return false;
+            }
+        }
+    }
+
     public void Dispose()
     {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+        }
         _tracked.Dispose();
         _process.Dispose();
     }

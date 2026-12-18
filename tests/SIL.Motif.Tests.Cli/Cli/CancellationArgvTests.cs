@@ -85,14 +85,17 @@ public sealed class CancellationArgvTests : IDisposable
 
     private async Task<int> WaitForParser(InterruptibleCli launched, string heartbeat, string processIdPath)
     {
-        var process = launched.Process;
-        await Wait.ForAsync(() => (File.Exists(heartbeat) && File.Exists(processIdPath)) || process.HasExited,
+        await Wait.ForAsync(() => (File.Exists(heartbeat) && File.Exists(processIdPath)) || launched.HasExited,
             TimeSpan.FromSeconds(30));
 
-        Assert.True(File.Exists(heartbeat) && File.Exists(processIdPath),
-            $"The fake parser did not start.{Environment.NewLine}" +
-            launched.ReadStderr() + launched.ReadStdout());
-        Assert.False(process.HasExited, "The CLI exited before cancellation was sent.");
+        if (!File.Exists(heartbeat) || !File.Exists(processIdPath))
+        {
+            if (!launched.HasExited) launched.Stop();
+            await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1)));
+            Assert.Fail($"The fake parser did not start.{Environment.NewLine}" +
+                launched.ReadStderr() + launched.ReadStdout());
+        }
+        Assert.False(launched.HasExited, "The CLI exited before cancellation was sent.");
         return int.Parse(File.ReadAllText(processIdPath));
     }
 

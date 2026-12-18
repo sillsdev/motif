@@ -28,6 +28,9 @@ public abstract class PanGlossContainmentJob : IDisposable
     /// <summary>Stops the process and the descendants covered by this job's controls.</summary>
     public abstract void Terminate(PanGlossChildProcess process);
 
+    /// <summary>Sends a soft interrupt signal (<c>SIGINT</c> on Unix, <c>Ctrl+Break</c> on Windows) to <paramref name="process"/>.</summary>
+    internal virtual bool Interrupt(PanGlossChildProcess process) => false;
+
     /// <summary>Where this job's deadlines run; a test steps its own lane.</summary>
     internal ITimingLane Lane { get; set; } = TimingLanes.Current;
 
