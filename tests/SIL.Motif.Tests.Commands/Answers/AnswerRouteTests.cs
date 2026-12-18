@@ -407,11 +407,10 @@ public sealed class AnswerRouteTests : IDisposable
     [InlineData("batch")]
     [InlineData("intent")]
     [InlineData("verb")]
-    public void ExplicitAgentActorOverridesPersonAmbientOnEveryBatchComposeRoute(string route)
+    public void ExplicitAgentActorMarksAssistantOnEveryBatchComposeRoute(string route)
     {
         var (_, draft) = Setup();
 
-        using var person = TestActors.Enter("person:test");
         var result = Route(route, draft, Intent("approve"), autonomous: false, TestActors.Agent);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
@@ -424,11 +423,10 @@ public sealed class AnswerRouteTests : IDisposable
     [InlineData("batch")]
     [InlineData("intent")]
     [InlineData("verb")]
-    public void ExplicitPersonActorOverridesAgentAmbientOnEveryComposeRoute(string route)
+    public void ExplicitPersonActorMarksPersonOnEveryComposeRoute(string route)
     {
         var (_, draft) = Setup();
 
-        using var agent = TestActors.Enter(CallerIdentity.McpPrefix + "ambient");
         var result = Route(route, draft, Intent("approve"), autonomous: false, TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);

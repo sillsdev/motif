@@ -169,7 +169,6 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         {
             var folder = Path.Combine(_root, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
-            using var caller = agent ? TestActors.EnterAutonomousCli() : null;
             var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder),
                 agent ? TestActors.Agent : TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
@@ -227,7 +226,6 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         {
             var folder = Path.Combine(_root, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
-            using var caller = agent ? TestActors.EnterAutonomousCli() : null;
             var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder),
                 agent ? TestActors.Agent : TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
@@ -314,7 +312,6 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         {
             var folder = Path.Combine(_root, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
-            using var caller = agent ? TestActors.EnterAutonomousCli() : null;
             var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder),
                 agent ? TestActors.Agent : TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
@@ -580,18 +577,16 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     }
 
     [Fact]
-    public void ExplicitActorOverridesAmbientIdentityWhenStagingSources()
+    public void ExplicitActorControlsAuthorshipWhenStagingSources()
     {
         var path = ProjectWithBaseline();
         var explicitAgent = TestActors.McpAs("explicit-agent");
         var explicitPerson = TestActors.PersonAs("explicit-person");
 
-        using (TestActors.Enter("cli:ambient-person"))
-            Assert.True(ProposalCommands.StageSourceAdd(
-                new SourceAddRequest(path, "AGNT", "Agent list", "English", "MAT-JHN"), explicitAgent).Succeeded);
-        using (TestActors.EnterAutonomousCli())
-            Assert.True(ProposalCommands.StageSourceAdd(
-                new SourceAddRequest(path, "PRSN", "Person list", "English", "MAT-JHN"), explicitPerson).Succeeded);
+        Assert.True(ProposalCommands.StageSourceAdd(
+            new SourceAddRequest(path, "AGNT", "Agent list", "English", "MAT-JHN"), explicitAgent).Succeeded);
+        Assert.True(ProposalCommands.StageSourceAdd(
+            new SourceAddRequest(path, "PRSN", "Person list", "English", "MAT-JHN"), explicitPerson).Succeeded);
 
         using var database = ProjectMotifDatabase.Open(path);
         var stored = JsonNode.Parse(new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalJson!)!;

@@ -181,11 +181,8 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     public void AnAgentMayStageASourceAndALinkAndTheyAreRecordedAsAgentRows()
     {
         var path = Project();
-        using (TestActors.Enter(CallerIdentity.McpPrefix + "agent-a"))
-        {
-            Staged(GuideSourceCommands.Add(Grammar(path), TestActors.McpAs("agent-a")));
-            Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro"), TestActors.McpAs("agent-a")));
-        }
+        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.McpAs("agent-a")));
+        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro"), TestActors.McpAs("agent-a")));
         Applied(path);
         var source = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Single();
         Assert.Equal(GuidePatternBlock.AgentClass, source.Class);
@@ -264,10 +261,8 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         new(CmPossibilityListPossibilitiesOperationKinds.Create, new { @class = "CmPossibility" }),
     ];
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void NoGenericWriteRouteCreatesChangesOrDeletesASourceItsKindOrTheList(bool agent)
+    [Fact]
+    public void NoGenericWriteRouteCreatesChangesOrDeletesASourceItsKindOrTheList()
     {
         var path = Project();
         Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
@@ -277,7 +272,6 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         var kind = list.PossibilitiesOS.Single();
         var source = kind.SubPossibilitiesOS.Single();
         var before = source.DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents.Text).ToArray();
-        using var identity = agent ? TestActors.Enter(CallerIdentity.McpPrefix + "agent-a") : TestActors.Enter(CallerIdentity.CliPrefix + "person");
 
         foreach (var target in new ICmObject[] { source, kind, list })
             foreach (var route in GenericRoutes())

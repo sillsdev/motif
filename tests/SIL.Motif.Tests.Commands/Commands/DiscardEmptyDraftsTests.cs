@@ -22,7 +22,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "work",
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "gloss"), TestActors.Person).Succeeded);
 
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(path, Version));
+        var outcome = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(path, Version), TestActors.Person);
 
         Assert.True(outcome.Succeeded);
         Assert.Equal(["orphan-a", "orphan-b"], outcome.Value!.Discarded.Order(StringComparer.Ordinal));
@@ -39,7 +39,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         foreach (var name in new[] { "chain-1", "other" })
             Assert.True(ProposalCommands.New(new(path, Version, name, null), TestActors.Person).Succeeded);
 
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(path, Version, "chain-"));
+        var outcome = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(path, Version, "chain-"), TestActors.Person);
 
         Assert.Equal(["chain-1"], outcome.Value!.Discarded);
         Assert.Equal("draft.name-collision", ProposalCommands.New(new(path, Version, "other", null), TestActors.Person).Refusal?.Code);
@@ -50,7 +50,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
     {
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(path, Version));
+        var outcome = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(path, Version), TestActors.Person);
         Assert.True(outcome.Succeeded);
         Assert.Empty(outcome.Value!.Discarded);
     }
@@ -74,7 +74,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
             Assert.True(ProposalComments.Add(new(path, Version, id, "Keep the source citations.", "Alex", authorLabel))
                 .Succeeded);
 
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new(path, Version));
+        var outcome = ProposalCommands.DiscardEmptyDrafts(new(path, Version), TestActors.Person);
 
         Assert.True(outcome.Succeeded);
         Assert.Empty(outcome.Value!.Discarded);
@@ -120,7 +120,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         Assert.True(before.Succeeded, before.Refusal?.Message);
         var storedBytes = Convert.FromBase64String(Assert.IsType<string>(before.Value!.DataBase64));
 
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new(path, Version));
+        var outcome = ProposalCommands.DiscardEmptyDrafts(new(path, Version), TestActors.Person);
 
         Assert.True(outcome.Succeeded);
         Assert.Empty(outcome.Value!.Discarded);
@@ -171,14 +171,14 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         var added = ProposalCommands.AddSetGloss(new(path, Version, "reopened", CanonicalId.Mint().Value, "en", "gloss"), TestActors.Person);
         Assert.True(added.Succeeded);
         Assert.True(ProposalCommands.Finalize(new(path, Version, "reopened")).Succeeded);
-        Assert.True(ProposalCommands.Withdraw(new(path, Version, id)).Succeeded);
+        Assert.True(ProposalCommands.Withdraw(new(path, Version, id), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.Reopen(new(path, Version, "reopened", id), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.RemoveOperations(new(path, Version, "reopened", [added.Value!.OperationId], false)).Succeeded);
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);
         var before = repository.GetDraft("reopened");
 
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new(path, Version));
+        var outcome = ProposalCommands.DiscardEmptyDrafts(new(path, Version), TestActors.Person);
 
         Assert.True(outcome.Succeeded);
         Assert.Empty(outcome.Value!.Discarded);

@@ -1,5 +1,4 @@
 using SIL.Motif.Contract.Requests;
-using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -8,38 +7,58 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class ActorEntryTests
 {
     [Fact]
-    public void AnEnteredAgentIsTheAmbientAgentAndRecordsUnderItsOwnIdentity()
+    public void AnAutonomousCliAgentRecordsUnderItsOwnIdentityAndIsNotAnMcpCaller()
     {
         var actor = Actor.Agent("cli:lane");
-        using var entered = CallerIdentity.Enter(actor);
 
-        Assert.Equal(actor, CallerIdentity.Current);
-        Assert.True(CallerIdentity.Current.IsAgent);
-        Assert.Equal("cli:lane", CallerIdentity.Current.Identity);
-        Assert.Null(CallerIdentity.McpCaller);
+        Assert.True(actor.IsAgent);
+        Assert.Equal("cli:lane", actor.Identity);
+        Assert.Null(actor.McpCaller);
+        Assert.True(actor.MayChange("mcp:other"));
+        Assert.True(actor.MayChange(null));
     }
 
     [Fact]
-    public void AnEnteredPersonIsNeverAnAgent()
+    public void APersonIsNeverAnAgentAndMayChangeAnyCreatorsWork()
     {
-        using var entered = CallerIdentity.Enter(Actor.Person("cli:jo"));
+        var actor = Actor.Person("cli:jo");
 
-        Assert.False(CallerIdentity.Current.IsAgent);
-        Assert.Equal("cli:jo", CallerIdentity.Current.Identity);
+        Assert.False(actor.IsAgent);
+        Assert.Equal("cli:jo", actor.Identity);
+        Assert.Null(actor.McpCaller);
+        Assert.True(actor.MayChange("mcp:other"));
+        Assert.True(actor.MayChange(null));
     }
 
     [Fact]
-    public void AnMcpAgentIsTheMcpCaller()
+    public void AnMcpAgentIsTheMcpCallerAndMayChangeOnlyItsOwnWork()
     {
-        using var entered = CallerIdentity.Enter(TestActors.Mcp);
+        var actor = TestActors.Mcp;
 
-        Assert.True(CallerIdentity.Current.IsAgent);
-        Assert.Equal(TestActors.Mcp.Identity, CallerIdentity.McpCaller);
+        Assert.True(actor.IsAgent);
+        Assert.Equal(actor.Identity, actor.McpCaller);
+        Assert.True(Actor.IsMcp(actor.Identity));
+        Assert.False(Actor.IsMcp("cli:jo"));
+        Assert.False(Actor.IsMcp(null));
+        Assert.True(actor.MayChange(actor.Identity));
+        Assert.False(actor.MayChange("mcp:other"));
+        Assert.False(actor.MayChange(null));
+    }
+
+    [Fact]
+    public void APersonWithAnMcpLikeIdentityStillIsNotAnMcpCaller()
+    {
+        var actor = Actor.Person(Actor.McpPrefix + "spoofed");
+
+        Assert.False(actor.IsAgent);
+        Assert.Null(actor.McpCaller);
+        Assert.True(actor.MayChange("mcp:other"));
     }
 
     [Fact]
     public void AnActorNeedsAnIdentity()
     {
         Assert.Throws<ArgumentException>(() => Actor.Agent(" "));
+        Assert.Throws<ArgumentException>(() => Actor.Person(" "));
     }
 }

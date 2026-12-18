@@ -36,16 +36,16 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         switch (status)
         {
             case "declined":
-                Assert.True(ProposalCommands.Reject(new RejectRequest(projectPath, "1.0", proposalId)).Succeeded);
+                Assert.True(ProposalCommands.Reject(new RejectRequest(projectPath, "1.0", proposalId), TestActors.Person).Succeeded);
                 break;
             case "withdrawn":
-                Assert.True(ProposalCommands.Withdraw(new RejectRequest(projectPath, "1.0", proposalId)).Succeeded);
+                Assert.True(ProposalCommands.Withdraw(new RejectRequest(projectPath, "1.0", proposalId), TestActors.Person).Succeeded);
                 break;
             case "superseded":
                 replacementId = CreateMeasuredProposal(projectPath, "replacement",
                     CanonicalId.FromGuid(seed.FirstSenseId).Value, SeededProject.FirstGloss + " replacement");
                 Assert.True(ProposalCommands.Supersede(new SupersedeRequest(
-                    projectPath, "1.0", proposalId, replacementId)).Succeeded);
+                    projectPath, "1.0", proposalId, replacementId), TestActors.Person).Succeeded);
                 break;
         }
 
@@ -76,7 +76,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         var gloss = SeededProject.FirstGloss + " deferred";
         var proposalId = CreateMeasuredProposal(projectPath, "deferred-apply",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
-        Assert.True(ProposalCommands.Defer(new DeferRequest(projectPath, "1.0", proposalId)).Succeeded);
+        Assert.True(ProposalCommands.Defer(new DeferRequest(projectPath, "1.0", proposalId), TestActors.Person).Succeeded);
 
         var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 

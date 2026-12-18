@@ -90,17 +90,19 @@ public static class ProposalLifecycleCommand
     }
 
     /// <summary>Declines a Proposal, finalizing it first when it is a Draft, and keeps it with its Trials.</summary>
-    public static CommandOutcome<ProposalStatusChangedResponse> Decline(DeclineProposalRequest request)
+    public static CommandOutcome<ProposalStatusChangedResponse> Decline(DeclineProposalRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Close(request.ProjectPath, request.ProposalId, ManifestStatus.Rejected, request.Reason);
+        ArgumentNullException.ThrowIfNull(actor);
+        return Close(request.ProjectPath, request.ProposalId, ManifestStatus.Rejected, actor, request.Reason);
     }
 
     /// <summary>Withdraws a Proposal, finalizing a nonempty Draft and discarding an empty one first.</summary>
-    public static CommandOutcome<ProposalStatusChangedResponse> Withdraw(WithdrawProposalRequest request)
+    public static CommandOutcome<ProposalStatusChangedResponse> Withdraw(WithdrawProposalRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Close(request.ProjectPath, request.ProposalId, ManifestStatus.Withdrawn);
+        ArgumentNullException.ThrowIfNull(actor);
+        return Close(request.ProjectPath, request.ProposalId, ManifestStatus.Withdrawn, actor);
     }
 
     /// <summary>
@@ -130,9 +132,9 @@ public static class ProposalLifecycleCommand
     internal const string ReviewDraftPrefix = "review/";
 
     private static CommandOutcome<ProposalStatusChangedResponse> Close(string projectPath, string proposalId,
-        string status, string? reason = null)
+        string status, Actor actor, string? reason = null)
     {
-        var closed = CloseCore(projectPath, proposalId, status, reason);
+        var closed = CloseCore(projectPath, proposalId, status, actor, reason);
         if (!closed.Succeeded) return closed;
         var jobs = CancelOpenJobs(projectPath, closed.Value!.ProposalId, request => JobCommands.Cancel(request));
         return jobs.IsEmpty ? closed : CommandOutcome<ProposalStatusChangedResponse>.Success(closed.Value with
@@ -203,7 +205,7 @@ public static class ProposalLifecycleCommand
     }
 
     private static CommandOutcome<ProposalStatusChangedResponse> CloseCore(string projectPath, string proposalId,
-        string status, string? reason = null)
+        string status, Actor actor, string? reason = null)
     {
         var version = MotifProductVersion.CurrentText;
         var read = ReadRecord(projectPath, proposalId);
@@ -214,14 +216,14 @@ public static class ProposalLifecycleCommand
             return Refuse<ProposalStatusChangedResponse>("proposal.pending-changes", id,
                 "These are your own changes. Undo them on Review changes instead.");
         if (status is ManifestStatus.Rejected or ManifestStatus.Withdrawn &&
-            ProposalCommands.RefusalIfNotYours(projectPath, version, record.ProposalId, id) is { } notYours)
+            ProposalCommands.RefusalIfNotYours(projectPath, version, record.ProposalId, id, actor) is { } notYours)
             return CommandOutcome<ProposalStatusChangedResponse>.Refused(notYours);
         if (record.DraftName is { } draftName)
         {
             if (status == ManifestStatus.Withdrawn && IsNeverFinalizedEmptyDraft(record))
             {
                 var discarded = ProposalCommands.DiscardDraft(new DiscardDraftRequest(projectPath, version, draftName,
-                    DraftRevision.Compute(record.ProposalJson)));
+                    DraftRevision.Compute(record.ProposalJson)), actor);
                 if (!discarded.Succeeded) return CommandOutcome<ProposalStatusChangedResponse>.Refused(discarded.Refusal!);
                 return CommandOutcome<ProposalStatusChangedResponse>.Success(
                     new ProposalStatusChangedResponse(id, ManifestStatus.Withdrawn, null));
@@ -241,9 +243,9 @@ public static class ProposalLifecycleCommand
         }
         var rejectRequest = new RejectRequest(projectPath, version, id);
         return status == ManifestStatus.Rejected
-            ? string.IsNullOrWhiteSpace(reason) ? ProposalCommands.Reject(rejectRequest)
-                : ProposalCommands.RejectWithComment(rejectRequest, reason.Trim())
-            : ProposalCommands.Withdraw(rejectRequest);
+            ? string.IsNullOrWhiteSpace(reason) ? ProposalCommands.Reject(rejectRequest, actor)
+                : ProposalCommands.RejectWithComment(rejectRequest, reason.Trim(), actor)
+            : ProposalCommands.Withdraw(rejectRequest, actor);
     }
 
     internal static bool IsNeverFinalizedEmptyDraft(ProposalRecord record)

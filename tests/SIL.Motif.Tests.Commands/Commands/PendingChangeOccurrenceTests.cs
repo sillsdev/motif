@@ -133,7 +133,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             Assert.Equal(frozenProposalJson, DryRunJobInput.Parse(queuedAfterEdit.InputJson).Proposal.ProposalJson);
         }
         var discarded = ProposalCommands.DiscardDraft(new DiscardDraftRequest(project.Path, ProductVersion,
-            "edited-after-enqueue"));
+            "edited-after-enqueue"), TestActors.Person);
         Assert.True(discarded.Succeeded, discarded.Refusal?.Message);
 
         runner.Start(project.Path);

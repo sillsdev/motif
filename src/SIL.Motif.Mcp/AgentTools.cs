@@ -975,7 +975,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalLifecycleCommand.Withdraw(
-                new WithdrawProposalRequest(c.ProjectPath, a.Required("proposal"))),
+                new WithdrawProposalRequest(c.ProjectPath, a.Required("proposal")), c.Actor),
                 r => $"Proposal {r.ProposalId} is withdrawn. The linguist sees it as withdrawn and may reopen it."))) { Requests = [typeof(WithdrawProposalRequest)] },
 
         new("motif_set_rationale",

@@ -266,7 +266,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var onReady = ProposalComments.Add(new AddCommentRequest(path, Version, id, MissingLink, "person-1"));
         Assert.True(onReady.Succeeded, onReady.Refusal?.Message);
         Assert.NotEmpty(onReady.Value!.Findings);
-        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id), TestActors.Person).Succeeded);
         var decided = Show(path, id);
         Assert.NotEmpty(decided.Comments![0].Findings!);
         Assert.Equal("fwmd.link.not-found", Assert.Single(decided.Comments[1].Findings!).Id);
@@ -314,8 +314,8 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, withdrawn, MissingLink)).Succeeded);
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, declined, MissingLink)).Succeeded);
 
-        var withdraw = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, withdrawn));
-        var decline = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, declined));
+        var withdraw = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, withdrawn), TestActors.Person);
+        var decline = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, declined), TestActors.Person);
 
         Assert.True(withdraw.Succeeded, withdraw.Refusal?.Message);
         Assert.True(decline.Succeeded, decline.Refusal?.Message);
@@ -542,7 +542,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
     {
         var path = ProjectWithBaseline();
         var id = Finalized(path, "deferred");
-        Assert.True(ProposalCommands.Defer(new DeferRequest(path, Version, id)).Succeeded);
+        Assert.True(ProposalCommands.Defer(new DeferRequest(path, Version, id), TestActors.Person).Succeeded);
         var before = Show(path, id).Rationale!.Markdown;
 
         var refused = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, MissingLink));
@@ -610,8 +610,8 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var (_, draft) = Draft(path, "decline-draft-reason");
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, draft, Clean)).Succeeded);
 
-        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, ready, "Not yet.\r\nLater.\r\n")).Succeeded);
-        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, draft, "Some <b>raw</b> reason.")).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, ready, "Not yet.\r\nLater.\r\n"), TestActors.Person).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, draft, "Some <b>raw</b> reason."), TestActors.Person).Succeeded);
 
         Assert.Equal("Not yet.\nLater.", Assert.Single(Show(path, ready).Comments!).Markdown);
         Assert.Equal("Some \\<b>raw\\</b> reason.", Assert.Single(Show(path, draft).Comments!).Markdown);

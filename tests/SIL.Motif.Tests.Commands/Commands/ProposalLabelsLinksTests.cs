@@ -64,7 +64,10 @@ public sealed class ProposalLabelsLinksTests : IDisposable
     }
 
     private static CommandOutcome<ProposalMetaResponse> Label(string project, string proposal, params string[] labels) =>
-        BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(project, V, proposal, labels));
+        Label(project, proposal, TestActors.Person, labels);
+
+    private static CommandOutcome<ProposalMetaResponse> Label(string project, string proposal, Actor actor, params string[] labels) =>
+        BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(project, V, proposal, labels), actor);
 
     private static CommandOutcome<ProposalMetaResponse> Link(string project, string proposal, string? resolves = null, string? blockedBy = null,
         string? foundDuring = null, string? followUpOf = null, string? guide = null, string? needsDecision = null, string? ask = null,
@@ -80,7 +83,7 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         Define(project, "area:noun", "lane:swh");
 
         Assert.Equal(["area:noun", "lane:swh"], Meta(Label(project, "plural", "area:noun,lane:swh")).Labels);
-        Assert.Equal(["lane:swh"], Meta(BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(project, V, id, ["area:noun"]))).Labels);
+        Assert.Equal(["lane:swh"], Meta(BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(project, V, id, ["area:noun"]), TestActors.Person)).Labels);
         Assert.Equal(id, Meta(Label(project, id, "lane:swh")).ProposalId);
     }
 
@@ -92,7 +95,7 @@ public sealed class ProposalLabelsLinksTests : IDisposable
 
         Assert.Equal("backlog.label-unknown", Code(Label(project, "plural", "nope")));
         Assert.Equal("proposal.not-found", Code(Label(project, "missing", "nope")));
-        Assert.Equal("backlog.invalid", Code(BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(project, V, "plural", []))));
+        Assert.Equal("backlog.invalid", Code(BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(project, V, "plural", []), TestActors.Person)));
     }
 
     [Fact]
@@ -145,13 +148,13 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         Link(project, "plural", resolves: "BI-1");
         Link(project, "plural", needsDecision: "owner", ask: "Keep it?");
 
-        var gone = Meta(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, "plural", Resolves: "bi-1")));
+        var gone = Meta(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, "plural", Resolves: "bi-1"), TestActors.Person));
         Assert.DoesNotContain(gone.Links, l => l.Kind == "resolves");
-        var decided = Meta(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, "plural", NeedsDecision: "owner", Answer: "yes")));
+        var decided = Meta(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, "plural", NeedsDecision: "owner", Answer: "yes"), TestActors.Person));
         var decision = decided.Links.Single();
         Assert.True(decision.Cleared);
         Assert.Equal("yes", decision.Answer);
-        Assert.Equal("backlog.not-found", Code(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, "plural", Guide: "GDR-9"))));
+        Assert.Equal("backlog.not-found", Code(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, "plural", Guide: "GDR-9"), TestActors.Person)));
     }
 
     [Fact]
@@ -191,18 +194,15 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         var person = Draft(project, "person");
         Define(project, "area:noun");
         AddItem(project, "a person's item");
-        using (TestActors.Enter(CallerIdentity.McpPrefix + "tam/agent/s1"))
-        {
-            var agent = TestActors.McpAs("tam/agent/s1");
-            Assert.Equal("proposal.not-yours", Code(Label(project, person, "area:noun")));
-            Assert.Equal("proposal.not-yours", Code(Link(project, person, guide: "GDR-1", actor: agent)));
-            var mine = Draft(project, "mine", actor: agent);
-            Assert.True(Label(project, mine, "area:noun").Succeeded);
-            Assert.Equal("proposal.not-yours", Code(BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(project, V, person, ["area:noun"]))));
-            Assert.Equal("proposal.not-yours", Code(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, person, Guide: "GDR-1"))));
-            // The item is the person's, so the agent may not decide when it reads Done.
-            Assert.Equal("backlog.not-yours", Code(Link(project, mine, resolves: "BI-1", actor: agent)));
-        }
+        var agent = TestActors.McpAs("tam/agent/s1");
+        Assert.Equal("proposal.not-yours", Code(Label(project, person, agent, "area:noun")));
+        Assert.Equal("proposal.not-yours", Code(Link(project, person, guide: "GDR-1", actor: agent)));
+        var mine = Draft(project, "mine", actor: agent);
+        Assert.True(Label(project, mine, agent, "area:noun").Succeeded);
+        Assert.Equal("proposal.not-yours", Code(BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(project, V, person, ["area:noun"]), agent)));
+        Assert.Equal("proposal.not-yours", Code(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, person, Guide: "GDR-1"), agent)));
+        // The item is the person's, so the agent may not decide when it reads Done.
+        Assert.Equal("backlog.not-yours", Code(Link(project, mine, resolves: "BI-1", actor: agent)));
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         Draft(project, "plural");
         Define(project, "area:noun");
         AddItem(project, "an item");
-        BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-1", ["area:noun"]));
+        BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-1", ["area:noun"]), TestActors.Person);
         Label(project, "plural", "area:noun");
 
         var count = BacklogCommands.ListLabels(new ListBacklogLabelsRequest(project, V)).Value!.Labels.Single();
@@ -268,7 +268,7 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         var id = Draft(project, "plural", "withdrawn");
         Define(project, "area:noun");
         AddItem(project, "an item");
-        BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-1", ["area:noun"]));
+        BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-1", ["area:noun"]), TestActors.Person);
         Assert.True(Link(project, id, guide: "GDR-2").Succeeded);
         Assert.True(Label(project, id, "area:noun").Succeeded);
         using (var database = ProjectMotifDatabase.Open(project))
@@ -306,7 +306,7 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         Define(project, "area:noun");
         AddItem(project, "an item");
 
-        Assert.True(BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "bi-1", ["area:noun"])).Succeeded);
+        Assert.True(BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "bi-1", ["area:noun"]), TestActors.Person).Succeeded);
 
         using var database = ProjectMotifDatabase.Open(project);
         Assert.Equal(["area:noun"], new BacklogRepository(database).LabelsOf("BI-1"));

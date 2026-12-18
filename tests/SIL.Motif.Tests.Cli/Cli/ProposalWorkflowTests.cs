@@ -144,7 +144,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         }
         var open = Finalized("open-one");
         var declined = Finalized("declined-one");
-        Assert.True(ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, declined)).Succeeded);
+        Assert.True(ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, declined), TestActors.Person).Succeeded);
 
         IReadOnlyList<string> Listed(bool all = false, string? status = null) => ProposalCommands.List(
             new ListProposalsRequest(_fwDataPath, ProductVersion, all, status)).Value!.Proposals

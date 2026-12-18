@@ -123,8 +123,8 @@ public sealed class ReopenAmendTests
         var proposalId = finalized.Value!.ProposalId;
         var committedDigest = finalized.Value.IntentDigest;
         var closed = status == "rejected"
-            ? ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, proposalId))
-            : ProposalCommands.Withdraw(new RejectRequest(_fwDataPath, ProductVersion, proposalId));
+            ? ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person)
+            : ProposalCommands.Withdraw(new RejectRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person);
         Assert.True(closed.Succeeded, closed.Refusal?.Message);
 
         var closedDetail = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person);

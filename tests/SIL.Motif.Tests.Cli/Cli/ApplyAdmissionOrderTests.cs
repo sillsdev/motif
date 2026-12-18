@@ -23,7 +23,6 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
 {
-    private const string McpCaller = CallerIdentity.McpPrefix + "lane/agent/session";
     private readonly SeededText _text;
 
     public ApplyAdmissionOrderTests(PristineProjectFixture pristine) : base(pristine)
@@ -55,7 +54,6 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
     {
         var proposalId = ProposalWithApprovalBesidePendingChanges("order-core");
 
-        using var mcp = TestActors.Enter(McpCaller);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
         var result = ProposalCommands.BuildApplyProjection(database, project, proposalId, TestActors.Mcp, lease: null, attribution: new ApplyAttribution("Apply"));
@@ -68,7 +66,6 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
     {
         var proposalId = ProposalWithApprovalBesidePendingChanges("order-workflow");
 
-        using var mcp = TestActors.Enter(McpCaller);
         var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Mcp, new ApplyAttribution("Apply"), NoTrial: true));
 
         Assert.Equal(RefusalCodes.ApplyPendingChanges, result.Refusal?.Code);
@@ -136,7 +133,6 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
     {
         var proposalId = ProposalFor(rule, "both-doors-" + rule);
 
-        using var mcp = TestActors.Enter(McpCaller);
         Refusal? core;
         using (var database = ProjectMotifDatabase.Open(_fwDataPath))
             core = ProposalCommands.BuildApplyProjection(database,

@@ -115,7 +115,7 @@ public sealed class DiscardTrialedDraftTests : IDisposable
     }
 
     private static CommandOutcome<DraftDiscardedResponse> Discard(TrialsTests.ProjectFixture fixture, string name) =>
-        ProposalCommands.DiscardDraft(new DiscardDraftRequest(fixture.Project.FullFwDataPath, "1.0", name));
+        ProposalCommands.DiscardDraft(new DiscardDraftRequest(fixture.Project.FullFwDataPath, "1.0", name), TestActors.Person);
 
     private static TrialsTests.SavedProposal Trialed(TrialsTests.ProjectFixture fixture, string name, string jobId,
         string assessmentId)

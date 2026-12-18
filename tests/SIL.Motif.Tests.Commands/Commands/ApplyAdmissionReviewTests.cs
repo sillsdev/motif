@@ -56,7 +56,6 @@ public sealed class ApplyAdmissionReviewTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposalId = TriedProposal(fixture, []);
 
-        using var agent = TestActors.EnterAutonomousCli();
         var review = ProposalReview.Read(fixture.Database, fixture.Project, proposalId, TestActors.Agent, FakeParser.ExecutablePath).Value!;
 
         Assert.NotNull(review.Readiness);

@@ -257,26 +257,20 @@ public sealed class OutFileGuardTests : IDisposable
     }
 
     [Fact]
-    public void ExplicitActorOverridesAmbientCallerIdentityInBothDirections()
+    public void ExplicitActorEnforcesAgentRootConfinementAndAllowsPersonAccess()
     {
         var outsideFile = Path.Combine(_outside, "explicit-override.json");
         var outsideDir = Path.Combine(_outside, "dir");
 
-        using (CallerIdentity.Enter(TestActors.Person))
-        {
-            Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.Check(outsideFile, false, null, TestActors.Agent)!.Code);
-            Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.WriteFile(outsideFile, [1], false, null, TestActors.Mcp)!.Code);
-            Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.CheckDirectory(outsideDir, null, TestActors.Agent)!.Code);
-            Assert.False(File.Exists(outsideFile));
-        }
+        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.Check(outsideFile, false, null, TestActors.Agent)!.Code);
+        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.WriteFile(outsideFile, [1], false, null, TestActors.Mcp)!.Code);
+        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.CheckDirectory(outsideDir, null, TestActors.Agent)!.Code);
+        Assert.False(File.Exists(outsideFile));
 
         Directory.CreateDirectory(_outside);
-        using (CallerIdentity.Enter(TestActors.Mcp))
-        {
-            Assert.Null(OutFileGuard.Check(outsideFile, false, null, TestActors.Person));
-            Assert.Null(OutFileGuard.CheckDirectory(outsideDir, null, TestActors.Person));
-            Assert.Null(OutFileGuard.WriteFile(outsideFile, [1], false, null, TestActors.Person));
-            Assert.True(File.Exists(outsideFile));
-        }
+        Assert.Null(OutFileGuard.Check(outsideFile, false, null, TestActors.Person));
+        Assert.Null(OutFileGuard.CheckDirectory(outsideDir, null, TestActors.Person));
+        Assert.Null(OutFileGuard.WriteFile(outsideFile, [1], false, null, TestActors.Person));
+        Assert.True(File.Exists(outsideFile));
     }
 }

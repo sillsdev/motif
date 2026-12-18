@@ -56,7 +56,7 @@ public sealed class DiscardDraftTests : IDisposable
 
     private CommandOutcome<DraftDiscardedResponse> DiscardDraft(
         string fwDataPath, string productVersion, string draftName) =>
-        ProposalCommands.DiscardDraft(new DiscardDraftRequest(fwDataPath, productVersion, draftName));
+        ProposalCommands.DiscardDraft(new DiscardDraftRequest(fwDataPath, productVersion, draftName), TestActors.Person);
 
     private CommandOutcome<ProposalDetailProjection> ShowProposal(
         string fwDataPath, string productVersion, string proposalId) =>

@@ -202,10 +202,13 @@ var commandPolicy = CommandSurfacePolicy.FromEnvironment(
     environment.GetValueOrDefault(MotifSettings.DeveloperCommands),
     autonomousValue: environment.GetValueOrDefault(CommandSurfacePolicy.AutonomousEnvironmentVariable),
     autonomousFlag: autonomousFlag);
+var cliIdentity = SIL.Motif.Contract.Requests.Actor.CliPrefix + (
+    MotifSettings.Text(MotifSettings.Agent) is { Length: > 0 } agent ? agent
+    : MotifSettings.Text(MotifSettings.Lane) is { Length: > 0 } lane ? lane
+    : Environment.UserName).Trim();
 var actor = commandPolicy.AutonomousEnabled
-    ? SIL.Motif.Contract.Requests.Actor.Agent(SIL.Motif.Host.CallerIdentity.CliIdentity)
-    : SIL.Motif.Contract.Requests.Actor.Person(SIL.Motif.Host.CallerIdentity.CliIdentity);
-using var actorScope = SIL.Motif.Host.CallerIdentity.Enter(actor);
+    ? SIL.Motif.Contract.Requests.Actor.Agent(cliIdentity)
+    : SIL.Motif.Contract.Requests.Actor.Person(cliIdentity);
 
 if (args.Length > 0 && args[0] == "help")
     return HelpCommand.Run(args[1..], commandPolicy, output, error);
@@ -941,7 +944,7 @@ try
             result = RenderProposal(
                 ProposalCommands.DiscardNamedDraft(
                     new DiscardDraftRequest(discardProject, CliProductVersion(), discardDraftName,
-                        flags.GetValueOrDefault("revision"))),
+                        flags.GetValueOrDefault("revision")), actor),
                 successAsJson: false);
             break;
 
@@ -950,7 +953,7 @@ try
                 return Usage("Usage: motif discard-empty-drafts --project <fwdata> [--prefix <text>]", asJson);
             result = RenderProposal(
                 ProposalCommands.DiscardEmptyDrafts(
-                    new DiscardEmptyDraftsRequest(emptyDraftsProject, CliProductVersion(), flags.GetValueOrDefault("prefix"))),
+                    new DiscardEmptyDraftsRequest(emptyDraftsProject, CliProductVersion(), flags.GetValueOrDefault("prefix")), actor),
                 successAsJson: false);
             break;
 
@@ -969,7 +972,7 @@ try
                 string.IsNullOrWhiteSpace(flags["proposal"]))
                 return Usage(UsageLineFor("reject --proposal"), asJson);
             result = RenderCommand(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(declineProject,
-                flags["proposal"])));
+                flags["proposal"]), actor));
             break;
 
         case "withdraw":
@@ -977,7 +980,7 @@ try
                 !flags.TryGetValue("proposal", out var withdrawProposal) || string.IsNullOrWhiteSpace(withdrawProposal))
                 return Usage(UsageLineFor("withdraw"), asJson);
             result = RenderCommand(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(withdrawProject,
-                withdrawProposal)));
+                withdrawProposal), actor));
             break;
 
         case "duplicate":
@@ -1037,7 +1040,7 @@ try
             if (!flags.TryGetValue("project", out var deferProject) || positionals.Count != 1)
                 return Usage("Usage: motif defer --project <fwdata> <proposalId>", asJson);
             result = RenderProposal(
-                ProposalCommands.Defer(new DeferRequest(deferProject, CliProductVersion(), positionals[0])),
+                ProposalCommands.Defer(new DeferRequest(deferProject, CliProductVersion(), positionals[0]), actor),
                 successAsJson: false);
             break;
 
@@ -1045,7 +1048,7 @@ try
             if (!flags.TryGetValue("project", out var undeferProject) || positionals.Count != 1)
                 return Usage("Usage: motif " + UsageLineFor("undefer"), asJson);
             result = RenderProposal(
-                ProposalCommands.Undefer(new UndeferRequest(undeferProject, CliProductVersion(), positionals[0])),
+                ProposalCommands.Undefer(new UndeferRequest(undeferProject, CliProductVersion(), positionals[0]), actor),
                 successAsJson: false);
             break;
 
@@ -1054,7 +1057,7 @@ try
                 return Usage("Usage: motif supersede --project <fwdata> <proposalId> <supersededByProposalId>", asJson);
             result = RenderProposal(
                 ProposalCommands.Supersede(new SupersedeRequest(
-                    supersedeProject, CliProductVersion(), positionals[0], positionals[1])),
+                    supersedeProject, CliProductVersion(), positionals[0], positionals[1]), actor),
                 successAsJson: false);
             break;
 
@@ -2189,7 +2192,7 @@ try
                 flags.TryGetValue("project", out var proposalReviewProject))
             {
                 result = RenderCommand(ProposalReview.Read(new ProposalReviewRequest(
-                    proposalReviewProject, flags.GetValueOrDefault("proposal"))));
+                    proposalReviewProject, flags.GetValueOrDefault("proposal")), actor));
                 break;
             }
             if (positionals.Count == 1 && positionals[0] == "review")
@@ -2308,8 +2311,8 @@ try
                         if (positionals.Count != 4) return Usage(metaUsage, asJson);
                         var metaLabels = positionals[3].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                         result = RenderCommand(metaName.EndsWith("add", StringComparison.Ordinal)
-                            ? BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(metaProject, CliProductVersion(), positionals[2], metaLabels))
-                            : BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(metaProject, CliProductVersion(), positionals[2], metaLabels)));
+                            ? BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(metaProject, CliProductVersion(), positionals[2], metaLabels), actor)
+                            : BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(metaProject, CliProductVersion(), positionals[2], metaLabels), actor));
                         break;
                     case "proposal link":
                         if (positionals.Count != 2) return Usage(metaUsage, asJson);
@@ -2323,7 +2326,7 @@ try
                         result = RenderCommand(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(metaProject, CliProductVersion(), positionals[1],
                             flags.GetValueOrDefault("resolves"), flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"),
                             flags.GetValueOrDefault("follow-up-of"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
-                            flags.GetValueOrDefault("answer"))));
+                            flags.GetValueOrDefault("answer")), actor));
                         break;
                     default:
                         return Usage(metaUsage, asJson);
@@ -3145,8 +3148,8 @@ try
                     if (positionals.Count != 4 || Names(positionals[3]) is not { Length: > 0 } labelNames)
                         return Usage(UsageLineFor(backlogName), asJson);
                     result = RenderCommand(labelSub == "add"
-                        ? BacklogCommands.AddLabels(new AddBacklogLabelRequest(backlogProject, CliProductVersion(), positionals[2], labelNames))
-                        : BacklogCommands.RemoveLabels(new RemoveBacklogLabelRequest(backlogProject, CliProductVersion(), positionals[2], labelNames)));
+                        ? BacklogCommands.AddLabels(new AddBacklogLabelRequest(backlogProject, CliProductVersion(), positionals[2], labelNames), actor)
+                        : BacklogCommands.RemoveLabels(new RemoveBacklogLabelRequest(backlogProject, CliProductVersion(), positionals[2], labelNames), actor));
                     break;
                 case "backlog label define":
                     if (positionals.Count != 3 || !flags.TryGetValue("description", out var labelDescription))
@@ -3170,7 +3173,7 @@ try
                     result = RenderCommand(BacklogCommands.Unlink(new UnlinkBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
                         flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"), flags.GetValueOrDefault("follow-up-of"),
                         flags.GetValueOrDefault("resolved-by"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
-                        flags.GetValueOrDefault("answer"))));
+                        flags.GetValueOrDefault("answer")), actor));
                     break;
                 case "backlog export":
                     if (positionals.Count != 1) return Usage(UsageLineFor(backlogName), asJson);

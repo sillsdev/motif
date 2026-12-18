@@ -380,7 +380,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             ReviewInputArtifacts.Sweep(database);
             Assert.Single(Directory.GetFiles(directory, "*.json"));
             jobs.CancelActive(second.Value!.JobId);
-            var discarded = SIL.Motif.Commands.ProposalCommands.DiscardDraft(new(path, "1.0", "retention"));
+            var discarded = SIL.Motif.Commands.ProposalCommands.DiscardDraft(new(path, "1.0", "retention"), TestActors.Person);
             Assert.True(discarded.Succeeded, discarded.Refusal?.Message);
             Assert.Empty(Directory.GetFiles(directory, "*.json"));
 

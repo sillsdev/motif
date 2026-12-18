@@ -115,7 +115,7 @@ public sealed class ProposalCommandOutcomeTests
     {
         var proposalId = CommitOneOperationProposal("d");
 
-        var outcome = ProposalCommands.Defer(new DeferRequest(_fwDataPath, ProductVersion, proposalId));
+        var outcome = ProposalCommands.Defer(new DeferRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person);
 
         Assert.True(outcome.Succeeded);
         Assert.Equal(proposalId, outcome.Value!.ProposalId);
@@ -130,7 +130,7 @@ public sealed class ProposalCommandOutcomeTests
         var replacementId = CommitOneOperationProposal("d2");
 
         var outcome = ProposalCommands.Supersede(
-            new SupersedeRequest(_fwDataPath, ProductVersion, supersededId, replacementId));
+            new SupersedeRequest(_fwDataPath, ProductVersion, supersededId, replacementId), TestActors.Person);
 
         Assert.True(outcome.Succeeded);
         Assert.Equal(replacementId, outcome.Value!.RelatedProposalId);

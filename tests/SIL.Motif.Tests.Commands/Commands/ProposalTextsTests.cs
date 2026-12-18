@@ -99,7 +99,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, "Rewritten while ready.")).Succeeded);
         Assert.Equal("Rewritten while ready.", Show(path, id).Rationale!.Markdown);
 
-        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id), TestActors.Person).Succeeded);
 
         var rationale = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, "Too late."));
         var note = ProposalComments.Add(new AddCommentRequest(path, Version, id, "Too late.", "John"));
@@ -210,7 +210,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
     {
         var (path, id) = Finalized("freeze");
         var comment = ProposalComments.Add(new AddCommentRequest(path, Version, id, "Open.", "John")).Value!.CommentId;
-        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id), TestActors.Person).Succeeded);
 
         Assert.Equal("proposal.closed", ProposalComments.Add(new AddCommentRequest(path, Version, id, "Late.", "John")).Refusal?.Code);
         Assert.Equal("proposal.closed", ProposalComments.Edit(new EditCommentRequest(path, Version, id, comment, "Late.")).Refusal?.Code);
@@ -229,7 +229,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
         var (path, id) = Finalized("deleting");
         Assert.True(ProposalComments.Add(new AddCommentRequest(path, Version, id, "Gone soon.", "John")).Succeeded);
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, "Revised.")).Succeeded);
-        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id), TestActors.Person).Succeeded);
 
         var deleted = ProposalLifecycleCommand.Delete(new DeleteProposalRequest(path, id));
 
@@ -268,15 +268,15 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
 
     private bool Decide(string path, string id, string decision) => decision switch
     {
-        "withdraw" => ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id)).Succeeded,
-        "decline" => ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id)).Succeeded,
+        "withdraw" => ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id), TestActors.Person).Succeeded,
+        "decline" => ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id), TestActors.Person).Succeeded,
         _ => Supersede(path, id),
     };
 
     private bool Supersede(string path, string id)
     {
         var other = Finalized("replacement", path).Id;
-        return ProposalCommands.Supersede(new SupersedeRequest(path, Version, id, other)).Succeeded;
+        return ProposalCommands.Supersede(new SupersedeRequest(path, Version, id, other), TestActors.Person).Succeeded;
     }
 
     private static IReadOnlyList<RationaleRevisionRecord> Revisions(string path, string id) =>
