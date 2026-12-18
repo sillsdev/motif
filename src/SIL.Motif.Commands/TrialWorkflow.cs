@@ -82,7 +82,7 @@ public static class TrialWorkflow
                 (words, limits, writingSystem, onPartial, earlier, onDispatched) =>
                     TrialBaselines.Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken,
                         limits, admission, writingSystem, onPartial, earlier, onDispatched, requireExplicitRefresh,
-                        request.NoBackground),
+                        request.NoBackground, includeWordRows: false),
                 mode, parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), admission, cancellationToken);
             if (waitedMs is { } waited && enqueued.Succeeded)
                 enqueued = CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Job = enqueued.Value.Job with { WaitedMs = waited } });

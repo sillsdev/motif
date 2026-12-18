@@ -50,6 +50,15 @@ public sealed class BaselineReadScope : IDisposable
         return new BaselineReadLease(_cache, owned: false);
     }
 
+    /// <summary>Releases any cached project copy held by the active scope so a later stage does not hold two caches at once.</summary>
+    internal static void ReleaseActiveCache()
+    {
+        if (CurrentScope.Value is not { } scope) return;
+        scope._cache?.Dispose();
+        scope._cache = null;
+        scope._path = null;
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

@@ -55,9 +55,20 @@ public static class ApprovedMorphologyReader
     /// The filter for reading only <paramref name="words"/>: each as given and decomposed, since the analysis readers
     /// key by the decomposed form and the spelling reader by the stored text.
     /// </summary>
-    public static IReadOnlySet<string> FormsOf(IEnumerable<string> words) =>
-        words.SelectMany(word => new[] { word, word.Normalize(System.Text.NormalizationForm.FormD) })
-            .ToHashSet(StringComparer.Ordinal);
+    public static IReadOnlySet<string> FormsOf(IEnumerable<string> words)
+    {
+        var set = words is ICollection<string> collection
+            ? new HashSet<string>(collection.Count, StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+        foreach (var word in words)
+        {
+            set.Add(word);
+            var normalized = word.Normalize(System.Text.NormalizationForm.FormD);
+            if (!string.Equals(normalized, word, StringComparison.Ordinal))
+                set.Add(normalized);
+        }
+        return set;
+    }
 
     // SpellingStatus's Incorrect member (0 = Undecided, 1 = Correct, 2 = Incorrect).
     private const int IncorrectSpellingStatus = 2;

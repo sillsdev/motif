@@ -158,10 +158,12 @@ public sealed class TrialExportCapture
         _after.FreezeReadings(_candidatePath);
     }
 
+    internal bool FrozeAfterReadings => _after.FrozeReadings;
+
     internal ParseWordEvidence? Morphology(bool before, string? writingSystem, string word) =>
         (before ? _before : _after).Read(writingSystem, word)?.Morphology;
 
-    internal void Publish(MotifDatabase database, string jobId, string? token = null)
+    internal void Publish(MotifDatabase database, string jobId, string? token = null, bool releaseAfter = true)
     {
         if (_published || _input.Baseline is not { } baseline) return;
         FreezeReadings(null);
@@ -238,7 +240,11 @@ public sealed class TrialExportCapture
             new(cases.Count, expanded, afterFinished, new(beforeDispatched, beforeFinished), new(afterDispatched, afterFinished)),
             provenance, interruption, cases.Select(Project), token, secondPass);
         _published = true;
+        _before.ReleaseObservations();
+        if (releaseAfter) _after.ReleaseObservations();
     }
+
+    internal void ReleaseAfterObservations() => _after.ReleaseObservations();
 
     private int CountSettledReparses(IReadOnlyList<ReviewPlannedCase> cases)
     {
@@ -499,10 +505,19 @@ public sealed class TrialExportCapture
             forms.Add(form);
         }
 
+        internal bool FrozeReadings { get; private set; }
+
+        internal void ReleaseObservations()
+        {
+            _observations.Clear();
+            _freshRows.Clear();
+        }
+
         internal void FreezeReadings(string? path)
         {
             var pending = _observations.Where(pair => pair.Value.Morphology?.Analyses?.Any(NeedsCapture) == true).ToArray();
             if (pending.Length == 0) return;
+            FrozeReadings = true;
             using var project = path is not null && File.Exists(path) ? BaselineReadCache.Open(path) : null;
             var reader = new ReadingSignatureReader(project?.Cache);
             foreach (var (key, word) in pending)
@@ -519,6 +534,6 @@ public sealed class TrialExportCapture
         }
 
         private static bool NeedsCapture(ParseAnalysis analysis) => HasMorphemes(analysis) &&
-            analysis.MorphemeAcceptance is null;
+            (analysis.Signature is null || analysis.MorphemeAcceptance is null);
     }
 }

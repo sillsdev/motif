@@ -39,12 +39,13 @@ public static class TrialBaselines
         ProjectParseLease? admission = null, string? writingSystemId = null,
         Action<IReadOnlyList<ParseWordEvidence>>? onPartial = null, IReadOnlyCollection<string>? alsoProtect = null,
         Action<IReadOnlyList<string>, string?>? onDispatched = null, bool requireExplicitRefresh = false,
-        bool noBackground = false) =>
+        bool noBackground = false, bool includeWordRows = true) =>
         AssessCommand.AssessWithLimits(new AssessRequest(projectPath,
             words.Count == 0 ? null : new SelectionRequest(false, [], words, false, null), NoBackground: noBackground),
             managedRoot, parserPath ?? PanGlossExecutable.TryLocate(), null, cancellationToken, limits, recordBudgetStop: false,
             admission: admission, reuseBefore: true, writingSystemId: writingSystemId, onPartial: onPartial,
-            alsoProtect: alsoProtect, onDispatched: onDispatched, requireExplicitRefresh: requireExplicitRefresh);
+            alsoProtect: alsoProtect, onDispatched: onDispatched, requireExplicitRefresh: requireExplicitRefresh,
+            includeWordRows: includeWordRows);
 
     /// <summary>
     /// Takes the project's parse admission for a Trial's before-side measurement, queuing behind a running parse for up to
@@ -109,7 +110,7 @@ public static class TrialBaselines
             }
             return EnqueueWithBaseline(request,
                 (words, limits, writingSystem, onPartial, earlier, onDispatched) =>
-                    Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken, limits, admission, writingSystem, onPartial, earlier, onDispatched, request.NoBackground),
+                    Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken, limits, admission, writingSystem, onPartial, earlier, onDispatched, request.NoBackground, includeWordRows: false),
                 onBaselineUnavailable, parserPath ?? PanGlossExecutable.TryLocate(), admission, cancellationToken);
         }, cancellationToken: cancellationToken);
 
