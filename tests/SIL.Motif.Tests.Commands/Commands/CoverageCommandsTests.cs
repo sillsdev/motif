@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Corpus.Ledger;
 using Xunit;
 
@@ -18,7 +19,7 @@ public sealed class CoverageCommandsTests : IDisposable
     private const string Revision = "rev-a";
     private const string Pin = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-coverage", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-coverage", Guid.NewGuid().ToString("N"));
     private readonly string _project;
 
     private readonly IDisposable _openProjector;

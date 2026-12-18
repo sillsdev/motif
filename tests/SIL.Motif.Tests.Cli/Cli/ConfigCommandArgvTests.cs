@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class ConfigCommandArgvTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-config-argv-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-config-argv-");
 
     public ConfigCommandArgvTests()
     {

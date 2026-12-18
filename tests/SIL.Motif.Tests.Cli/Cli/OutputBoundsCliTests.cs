@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Tests.TestFixtures;
@@ -12,7 +13,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class OutputBoundsCliTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-output-bounds-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-output-bounds-");
     private readonly string _project;
 
     public OutputBoundsCliTests(PristineProjectFixture pristine)

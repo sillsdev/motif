@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
@@ -19,7 +20,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>A never-finalized Draft that was tried leaves Assessments and jobs behind; discarding it must not trip a key.</summary>
 public sealed class DiscardTrialedDraftTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.DiscardTrialedDraftTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.DiscardTrialedDraftTests",
         Guid.NewGuid().ToString("N"));
 
     public DiscardTrialedDraftTests() => Directory.CreateDirectory(_root);

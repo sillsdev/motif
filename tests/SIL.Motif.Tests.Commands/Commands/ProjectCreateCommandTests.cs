@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ProjectCreateCommandTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-project-create-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-project-create-");
 
     public ProjectCreateCommandTests() => Directory.CreateDirectory(_root);
 

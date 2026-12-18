@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -31,7 +32,7 @@ public sealed class PanGlossStreamEncodingTests
     public async Task BothParserStreamsPreserveNonLatinFormsFromALegacyConsole(bool legacyConsole)
     {
         const string text = "Allomorph 'ŋ(k)' — العربية 中文 e\u0301 𐐀";
-        var root = Path.Combine(Path.GetTempPath(), "motif-stream-encoding-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-stream-encoding-");
         try
         {
             var executable = legacyConsole

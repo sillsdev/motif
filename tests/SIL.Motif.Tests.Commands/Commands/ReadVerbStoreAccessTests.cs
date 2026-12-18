@@ -1,5 +1,6 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using Xunit;
 
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Commands.Commands;
 
 public sealed class ReadVerbStoreAccessTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-read-choke-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-read-choke-");
     private readonly string _project;
 
     public ReadVerbStoreAccessTests()

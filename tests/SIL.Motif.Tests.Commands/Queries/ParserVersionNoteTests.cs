@@ -2,6 +2,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Phon;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -10,7 +11,7 @@ namespace SIL.Motif.Tests.Commands.Queries;
 
 public sealed class ParserVersionNoteTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-version-note-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-version-note-");
 
     public void Dispose()
     {

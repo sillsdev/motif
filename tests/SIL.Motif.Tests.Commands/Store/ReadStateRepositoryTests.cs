@@ -1,6 +1,7 @@
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using Xunit;
 
@@ -8,7 +9,7 @@ namespace SIL.Motif.Tests.Commands.Store;
 
 public sealed class ReadStateRepositoryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-read-state-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-read-state-");
 
     public ReadStateRepositoryTests() => Directory.CreateDirectory(_root);
 

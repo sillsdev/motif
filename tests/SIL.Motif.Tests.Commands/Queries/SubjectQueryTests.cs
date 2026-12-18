@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
@@ -125,7 +126,7 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
     [Fact]
     public void OutWritesRowsWithAReceiptAndRefusesToOverwrite()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tsv");
+        var path = MachineScope.UniqueScratch("", ".tsv");
         try
         {
             var request = new SubjectQueryRequest(null, "senses", "file:" + _file, Select: "id,gloss", Out: path);

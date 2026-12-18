@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using Xunit;
@@ -10,7 +11,7 @@ namespace SIL.Motif.Tests.PanGloss;
 /// <summary>Per-word work is read wherever PanGloss provides it, and its absence is never an error.</summary>
 public sealed class ParserWorkReadingTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-parser work-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-parser work-");
 
     public ParserWorkReadingTests() => Directory.CreateDirectory(_root);
 

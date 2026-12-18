@@ -6,6 +6,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -15,7 +16,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary><c>open</c> brings an older Motif store to the current schema and says what it did.</summary>
 public sealed class OpenUpgradesStoreTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-open-upgrade-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-open-upgrade-");
 
     public OpenUpgradesStoreTests() => Directory.CreateDirectory(_root);
 

@@ -1,6 +1,7 @@
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Texts;
 using Xunit;
@@ -10,7 +11,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class OverviewAmbiguityTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.OverviewAmbiguityTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.OverviewAmbiguityTests",
         Guid.NewGuid().ToString("N"));
 
     public OverviewAmbiguityTests() => Directory.CreateDirectory(_root);

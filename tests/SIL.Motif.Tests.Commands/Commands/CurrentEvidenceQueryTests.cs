@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
@@ -27,7 +28,7 @@ namespace SIL.Motif.Tests.Commands;
 [Trait("MotifTestLevel", "Unit")]
 public sealed class CurrentEvidenceQueryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.CurrentEvidenceQueryTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.CurrentEvidenceQueryTests",
         Guid.NewGuid().ToString("N"));
 
     public CurrentEvidenceQueryTests() => Directory.CreateDirectory(_root);

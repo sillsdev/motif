@@ -22,7 +22,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "motif-create-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = MachineScope.UniqueScratch("motif-create-");
 
     public void Dispose()
     {

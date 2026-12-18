@@ -1,5 +1,6 @@
 using Microsoft.Win32.SafeHandles;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Worker;
 
 public sealed class FileIdentityTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-file-identity-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-file-identity-");
 
     public FileIdentityTests() => Directory.CreateDirectory(_root);
 

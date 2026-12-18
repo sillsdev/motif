@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text;
 using System.Text.Json.Nodes;
 using SIL.Motif.Tests.Scripture.Fixtures;
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class GroupCCliSerializedOutputTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-group-c-cli-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-group-c-cli-");
 
     private (int Bytes, JsonNode Answer) Run(params string[] arguments)
     {

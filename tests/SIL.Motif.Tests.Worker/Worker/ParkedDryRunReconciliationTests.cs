@@ -2,6 +2,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
@@ -22,7 +23,7 @@ public sealed class ParkedDryRunReconciliationTests : IDisposable
 {
     private const string BaselineRefreshKind = "baseline-refresh";
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-parked-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-parked-");
     private readonly DateTimeOffset _now = new(2026, 8, 28, 12, 0, 0, TimeSpan.Zero);
 
     public ParkedDryRunReconciliationTests() => Directory.CreateDirectory(_root);

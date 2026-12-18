@@ -10,6 +10,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -25,7 +26,7 @@ namespace SIL.Motif.Tests.Worker.Review;
 public sealed class TrialReviewLimitRuleTests : IDisposable
 {
     private const string Executable = "sha256:executable";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-review-limits-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-review-limits-");
 
     public TrialReviewLimitRuleTests() => Directory.CreateDirectory(_root);
 

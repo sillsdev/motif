@@ -88,7 +88,7 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
 
     private async Task AssertBaselineReusesIndex(Func<Cli, string, Task<string>> authorProposal)
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-post-apply-index-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-post-apply-index-");
         var projectRoot = Path.Combine(root, "project");
         Directory.CreateDirectory(projectRoot);
         var corpus = Path.Combine(root, "words.tsv");

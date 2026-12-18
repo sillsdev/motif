@@ -68,7 +68,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
     [Fact]
     public void EveryRunnerSettingTravelsAsALaunchArgumentAndTheExecutableDoesNot()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "motif-launch-arguments-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-launch-arguments-");
         Directory.CreateDirectory(directory);
         try
         {
@@ -102,7 +102,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
     [Fact]
     public void AConfiguredRunnerThatDoesNotExistIsNotStartedAndSaysSo()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-missing-runner-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-missing-runner-");
         var launcher = new ProcessRunnerLauncher(IsolatedRunner.Options(root) with
         {
             WorkerExecutable = Path.Combine(root, "absent",
@@ -120,7 +120,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
     [Fact]
     public void ALiveRunnerFromAnotherBuildIsNamedAndWarnedAboutWhenAnotherLaunchFindsIt()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-stale-runner-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-stale-runner-");
         Directory.CreateDirectory(root);
         try
         {
@@ -147,7 +147,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
     [Fact]
     public void ARunnerOfTheSameBuildOrOneThatIsGoneRaisesNoWarning()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-same-runner-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-same-runner-");
         Directory.CreateDirectory(root);
         try
         {
@@ -169,7 +169,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
     {
         if (HostPlatform.IsWindows)
             return;
-        var directory = Path.Combine(Path.GetTempPath(), "motif-fd-leak-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-fd-leak-");
         Directory.CreateDirectory(directory);
         var lockFile = Path.Combine(directory, "caller.lock");
         File.WriteAllText(lockFile, "");
@@ -214,7 +214,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
     {
         if (HostPlatform.IsWindows)
             return;
-        var directory = Path.Combine(Path.GetTempPath(), "motif-fd-control-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-fd-control-");
         Directory.CreateDirectory(directory);
         var lockFile = Path.Combine(directory, "caller.lock");
         File.WriteAllText(lockFile, "");

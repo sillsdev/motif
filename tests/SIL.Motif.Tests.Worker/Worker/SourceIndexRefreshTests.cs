@@ -22,7 +22,7 @@ namespace SIL.Motif.Tests.Worker;
 
 public sealed class SourceIndexRefreshTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-source-refresh-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-source-refresh-");
     private readonly TinyProject _source = TinyProject.Create();
     private readonly MotifDatabase _database;
     private readonly IDisposable _environment;
@@ -546,7 +546,7 @@ public sealed class SourceIndexRefreshTests : IDisposable
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class SourceIndexRunTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-source-run-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-source-run-");
 
     [Fact]
     public void UnreadableSourceLeavesHealthyIndexesReadyAndReconciliationDetectsChanges()

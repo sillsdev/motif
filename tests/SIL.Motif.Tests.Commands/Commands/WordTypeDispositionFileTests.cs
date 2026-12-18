@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -15,7 +16,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class WordTypeDispositionFileTests : IDisposable
 {
     private const string LedgerHeader = "word\ttokens\tstate\texpected_readings\tclass\tevidence\tprovenance\tgrammar_revision";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-disposition-files", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-disposition-files", Guid.NewGuid().ToString("N"));
     private readonly string _project;
 
     public WordTypeDispositionFileTests()

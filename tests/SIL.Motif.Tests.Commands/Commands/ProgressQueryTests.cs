@@ -22,7 +22,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-progress-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-progress-tests", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {

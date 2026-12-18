@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class ApplyMessageValidationTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-apply-message-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-apply-message-");
 
     [Fact]
     public void InvalidMessageIsRefusedBeforeApplyCreatesProjectSidecarsOrBackups()

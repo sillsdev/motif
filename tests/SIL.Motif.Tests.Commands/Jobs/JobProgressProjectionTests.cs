@@ -39,7 +39,7 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
     public void ShowWithInvocationsPagesTheJobsPanGlossRunsAndRefusesABadCursor()
     {
         var jobId = CreateRunningTrial(out var fwDataPath);
-        var directory = Path.Combine(Path.GetTempPath(), "motif-show-invocations-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("motif-show-invocations-");
         try
         {
             using var relocated = SIL.Motif.Host.PanGloss.PanGlossInvocationStore.RelocateForTest(directory);
@@ -548,8 +548,8 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
             "sha256:" + new string('b', 64));
         new SIL.Motif.Worker.Baselines.BaselineRepository(database).Record(
             SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(project),
-            new SIL.Motif.Worker.Baselines.BaselinePublication(Path.GetTempPath(),
-                Path.Combine(Path.GetTempPath(), "baseline.zip"), token),
+            new SIL.Motif.Worker.Baselines.BaselinePublication(MachineScope.TempRoot,
+                MachineScope.Scratch("baseline.zip"), token),
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, TestTextWords.Empty);
     }
 

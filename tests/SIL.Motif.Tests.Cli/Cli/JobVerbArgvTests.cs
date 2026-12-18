@@ -25,7 +25,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class JobVerbArgvTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-job-verbs-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-job-verbs-");
 
     public JobVerbArgvTests()
     {

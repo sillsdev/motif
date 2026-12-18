@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using Xunit;
 using static SIL.Motif.Tests.Commands.OlderStoreFixture;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>An older project store is replaced by a fresh one that keeps what people wrote, and the old store is kept beside it.</summary>
 public sealed class ProjectStoreUpgradeTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-project-upgrade", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-project-upgrade", Guid.NewGuid().ToString("N"));
     private string Store => Path.Combine(_root, "project.motif.db");
     private ProjectLocator Project => new(Path.Combine(_root, "project.fwdata"), "project");
 

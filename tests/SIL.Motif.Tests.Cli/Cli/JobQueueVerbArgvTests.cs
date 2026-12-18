@@ -37,7 +37,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class JobQueueVerbArgvTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-job-queue-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-job-queue-");
 
     public JobQueueVerbArgvTests()
     {

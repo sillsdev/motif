@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -26,7 +27,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class EvidenceSetReadsTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.EvidenceSetReadsTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.EvidenceSetReadsTests",
         Guid.NewGuid().ToString("N"));
 
     public EvidenceSetReadsTests() => Directory.CreateDirectory(_root);

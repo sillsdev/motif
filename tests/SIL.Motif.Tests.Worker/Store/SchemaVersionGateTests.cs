@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using Xunit;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.Store;
 
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Store;
 public sealed class SchemaVersionGateTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-gate-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-gate-");
 
     public SchemaVersionGateTests() => Directory.CreateDirectory(_root);
 

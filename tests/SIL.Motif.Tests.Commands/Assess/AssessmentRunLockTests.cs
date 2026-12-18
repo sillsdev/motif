@@ -10,7 +10,7 @@ namespace SIL.Motif.Tests.Assess;
 
 public sealed class AssessmentRunLockTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
 
     public AssessmentRunLockTests() => Directory.CreateDirectory(_root);
 

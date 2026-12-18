@@ -39,7 +39,7 @@ public sealed class MachineScopeFullPathTests
     [Fact]
     public void ARelativePathResolvesAgainstTheScopedWorkingDirectoryAnAbsoluteOneIsKeptAndABaseWins()
     {
-        var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "fullpath-scope"));
+        var root = Path.GetFullPath(MachineScope.Scratch("fullpath-scope"));
         using (MachineScope.UseCurrentDirectory(root))
         {
             Assert.Equal(Path.Combine(root, "a", "b.txt"), MachineScope.FullPath(Path.Combine("a", "b.txt")));
@@ -52,7 +52,7 @@ public sealed class MachineScopeFullPathTests
     [Fact]
     public void AFullyQualifiedPathNeverConsultsTheBase()
     {
-        var absolute = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "fullpath-absolute", "x.txt"));
+        var absolute = Path.GetFullPath(MachineScope.Scratch("fullpath-absolute", "x.txt"));
         Assert.Equal(absolute, MachineScope.FullPath(absolute, "not-an-absolute-base"));
     }
 }

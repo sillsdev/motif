@@ -26,7 +26,7 @@ public sealed class ReviewScaleBudgetTests : IDisposable
     private const long Headroom = 640L << 20;
     private const long PageHeadroom = 48L << 20;
     private const string Job = "job/review";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-review-scale-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-review-scale-");
     private readonly MotifDatabase _database;
     private readonly CanonicalId _proposal = CanonicalId.Mint("proposal/");
 

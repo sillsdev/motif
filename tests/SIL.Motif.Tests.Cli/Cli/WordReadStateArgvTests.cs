@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class WordReadStateArgvTests : IDisposable
 {
     private readonly string _workerRoot =
-        Path.Combine(Path.GetTempPath(), "motif-word-read-state-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-word-read-state-");
     private string Project => Path.Combine(_workerRoot, "project.fwdata");
 
     public WordReadStateArgvTests()

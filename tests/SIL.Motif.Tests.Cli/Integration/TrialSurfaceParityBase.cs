@@ -18,7 +18,7 @@ public abstract partial class TrialSurfaceParityBase
     [GeneratedRegex(@"^(sha256:[0-9a-f]+|[0-9a-f]{32,64}|revision-[A-Za-z0-9_-]+|review-report/.+|proposal/.+|job/.+|\d{4}-\d\d-\d\dT.+|motif://.+|[0-9a-f]{8}-[0-9a-f]{4}-.+|[A-Za-z0-9_-]{22})$")]
     protected static partial Regex Volatile();
 
-    protected static readonly string[] TempRoots = [Path.GetTempPath(), Canonical(Path.GetTempPath())];
+    protected static readonly string[] TempRoots = [MachineScope.TempRoot, Canonical(MachineScope.TempRoot)];
 
     // Resolves every symlink on the path, so macOS /var and /private/var compare equal.
     protected static string Canonical(string path)

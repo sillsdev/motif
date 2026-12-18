@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -11,7 +12,7 @@ public sealed class ProgressSourceIdentityTests(ITestOutputHelper output)
     [Fact]
     public void ContentHashFindsSameLengthChangeWithRestoredTimestamp()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-source-identity", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-source-identity", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(root, "WritingSystemStore"));
         try
         {

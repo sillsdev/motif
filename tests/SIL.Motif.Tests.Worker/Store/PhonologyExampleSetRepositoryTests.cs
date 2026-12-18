@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -12,7 +13,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class PhonologyExampleSetRepositoryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-phonology-sets-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-phonology-sets-");
 
     public PhonologyExampleSetRepositoryTests() => Directory.CreateDirectory(_root);
 

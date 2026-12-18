@@ -1,6 +1,7 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -10,7 +11,7 @@ public sealed class ReadWholeTests : IDisposable
 {
     private sealed record Answer(IReadOnlyList<string> Rows, OutReceipt? Out = null);
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-read-whole-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-read-whole-");
 
     public void Dispose()
     {

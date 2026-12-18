@@ -5,6 +5,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Assess;
@@ -25,7 +26,7 @@ namespace SIL.Motif.Tests.Commands.Queries;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class QueryInTextsSelectionTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-query-in-texts", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-query-in-texts", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {

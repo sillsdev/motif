@@ -3,6 +3,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Parsimony.RuleAttempts;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class RuleAttemptLedgerTests : IDisposable
 {
     private const string Optin = "P-variant-same-shape";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-attempt-ledger", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-attempt-ledger", Guid.NewGuid().ToString("N"));
     private readonly string _project;
 
     public RuleAttemptLedgerTests()

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -6,7 +7,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class FieldWorksSimulatorTests : IDisposable
 {
     private readonly string _directory =
-        Path.Combine(Path.GetTempPath(), "motif-fw-simulator-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-fw-simulator-");
 
     public FieldWorksSimulatorTests() => Directory.CreateDirectory(_directory);
 

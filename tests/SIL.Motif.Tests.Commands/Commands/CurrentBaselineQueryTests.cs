@@ -20,7 +20,7 @@ public sealed class CurrentBaselineQueryTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.CurrentBaselineQueryTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.CurrentBaselineQueryTests", Guid.NewGuid().ToString("N"));
 
     public CurrentBaselineQueryTests(PristineProjectFixture pristine)
     {

@@ -8,6 +8,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Responses;
 using System.Linq;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
@@ -20,7 +21,7 @@ namespace SIL.Motif.Tests.Commands.Store;
 /// <summary>Pins that a large Assessment reads back with its words and analyses in the order they were recorded.</summary>
 public sealed class AssessmentRecordOrderTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-record-order-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-record-order-");
 
     public AssessmentRecordOrderTests() => Directory.CreateDirectory(_root);
 

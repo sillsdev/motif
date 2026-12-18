@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Text.RegularExpressions;
 using System.Text.Json;
@@ -26,7 +27,7 @@ public sealed class PanGlossInvokerTests : IDisposable
 {
     private readonly ITestOutputHelper _output;
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-invoker-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-invoker-");
 
     public PanGlossInvokerTests(ITestOutputHelper output)
     {

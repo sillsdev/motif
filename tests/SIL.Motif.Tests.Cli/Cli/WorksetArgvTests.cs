@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -5,7 +6,7 @@ namespace SIL.Motif.Tests.Cli;
 
 public sealed class WorksetArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-workset-argv-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-workset-argv-");
 
     public void Dispose()
     {

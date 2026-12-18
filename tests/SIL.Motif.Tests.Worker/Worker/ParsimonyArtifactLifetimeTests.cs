@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -22,8 +23,7 @@ namespace SIL.Motif.Tests.Worker;
 
 public sealed class ParsimonyArtifactLifetimeTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(ParsimonyArtifactLifetimeTests),
-        Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch(nameof(ParsimonyArtifactLifetimeTests), Guid.NewGuid().ToString("N"));
     private readonly ProjectLocator _project;
     private readonly string _projectKey;
     private readonly string _workerRoot;
@@ -79,7 +79,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
     [Fact]
     public void EvidenceBundlePathsStayBelowWindowsMaxPathFromADeepWorkerRoot()
     {
-        var prefix = Path.Combine(Path.GetTempPath(), "p");
+        var prefix = MachineScope.Scratch("p");
         const int workerRootLength = 140;
         var workerRoot = Path.Combine(prefix, new string('w', workerRootLength - prefix.Length - 1));
         Assert.Equal(workerRootLength, workerRoot.Length);
@@ -1028,7 +1028,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
     {
         var build = CreateFiles(_publisher, "spelled", "material-spelled");
         var relative = Path.GetRelativePath(_workerRoot, build.FinalDirectory);
-        var alias = Path.Combine(Path.GetTempPath(), "motif-alias-root", relative);
+        var alias = MachineScope.Scratch("motif-alias-root", relative);
         _artifacts.Publish(build.Bundle, build.Report);
         using (var connection = _database.OpenConnection())
         using (var respell = connection.CreateCommand())

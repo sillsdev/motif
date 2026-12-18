@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
 using Xunit;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.Worker;
 
@@ -18,7 +19,7 @@ public sealed class GrammarFactsReaderTests : IDisposable
         "compiled_mappings", "parser_config", "stats",
     ];
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-facts-reader-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-facts-reader-");
 
     public GrammarFactsReaderTests() => Directory.CreateDirectory(_root);
 

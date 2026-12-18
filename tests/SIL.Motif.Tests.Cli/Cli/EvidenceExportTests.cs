@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -19,7 +20,7 @@ public sealed class EvidenceExportTests : IDisposable
         typeof(WfiAnalysisOperationKinds).Module.ModuleHandle);
 
     private readonly string _fwDataPath = PlaceholderProject.Create("SIL.Motif.Tests.EvidenceExport");
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-evidence-export-" + Guid.NewGuid().ToString("N"));
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-evidence-export-");
     private string OutDirectory => Path.Combine(_workerRoot, "out");
 
     public EvidenceExportTests() => Directory.CreateDirectory(OutDirectory);

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json.Nodes;
 using SIL.Motif.Cli;
 using Xunit;
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Cli;
 [Trait("MotifTestLevel", "Unit")]
 public sealed class CliCallLogTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "motif-cli-call-log-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = MachineScope.UniqueScratch("motif-cli-call-log-");
 
     public void Dispose()
     {

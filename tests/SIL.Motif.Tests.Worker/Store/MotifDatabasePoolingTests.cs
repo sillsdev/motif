@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -8,7 +9,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class MotifDatabasePoolingTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-database-pooling-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-database-pooling-");
 
     public MotifDatabasePoolingTests() => Directory.CreateDirectory(_root);
 

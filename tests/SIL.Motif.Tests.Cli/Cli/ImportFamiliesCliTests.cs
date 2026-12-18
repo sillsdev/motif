@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -21,7 +22,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-import-families-cli-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-import-families-cli-");
 
     public void Dispose()
     {

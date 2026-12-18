@@ -118,7 +118,7 @@ internal static class TestHygiene
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Store/|src/SIL.Motif.Host/LcmUtils/|src/SIL.Motif.Worker.Runtime/Jobs/|src/SIL.Motif.Worker.Runtime/Scheduling/";
 
     private const string TempPathScope =
-        "src/|tests/SIL.Motif.Tests.Contract/|tests/SIL.Motif.Tests.Scripture/|tests/SIL.Motif.Tests.RecordStore/|tests/SIL.Motif.Tests.Mcp/|tests/SIL.Motif.Tests.Support/|tests/SIL.Motif.Tests.LibLcm/|tests/SIL.Motif.Tests.ListCrdt/|tests/SIL.Motif.Tests.ListCrdt.Loro/|tests/Shared/|tests/FaultHost/|tests/InvocationWriter/|tests/LockHolder/";
+        "src/|tests/SIL.Motif.Tests.Commands/|tests/SIL.Motif.Tests.Contract/|tests/SIL.Motif.Tests.Scripture/|tests/SIL.Motif.Tests.RecordStore/|tests/SIL.Motif.Tests.Mcp/|tests/SIL.Motif.Tests.Support/|tests/SIL.Motif.Tests.LibLcm/|tests/SIL.Motif.Tests.Worker/|tests/SIL.Motif.Tests.Cli/|tests/SIL.Motif.Tests.ListCrdt/|tests/SIL.Motif.Tests.ListCrdt.Loro/|tests/Shared/|tests/FaultHost/|tests/InvocationWriter/|tests/LockHolder/";
 
     private const string SetEverywhereToken = ".SetEverywhere(";
 
@@ -389,6 +389,8 @@ internal static class TestHygiene
             "verifies TestTempDirectory redirected the process's own Path.GetTempPath() to RunRoot"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/TestTempDirectory.cs", "OriginalTempPath = Path.GetFullPath(Path.GetTempPath());",
             "captures the real OS temp path before TestTempDirectory redirects TMPDIR/MOTIF_TEMP_ROOT to RunRoot, so dead-root sweep and outside-leak checks inspect the system temp folder"),
+        new("tests/SIL.Motif.Tests.Worker/Worker/MachineScopeTempRootTests.cs", "Assert.Equal(Path.GetTempPath(), MachineScope.TempRoot);",
+            "verifies MachineScope.TempRoot falls back to the OS temp path when MOTIF_TEMP_ROOT is unset or blank"),
         new("src/SIL.Motif.Host/PanGloss/WorkerMutexOwner.cs", "new Mutex(false, name)",
             "the Windows owner of a MachineScope lock name, where a named mutex is the machine-wide lock"),
         new("tests/SIL.Motif.Tests.Mcp/McpRoundTripTests.cs", "Command = BuildOutput.Cli,",

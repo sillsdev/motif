@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Dispositions;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -12,7 +13,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>Word type dispositions in Motif's store: no-op, contradiction refusal, replace, provenance and history.</summary>
 public sealed class WordTypeDispositionCommandsTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-dispositions", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-dispositions", Guid.NewGuid().ToString("N"));
     private readonly string _project;
 
     public WordTypeDispositionCommandsTests()

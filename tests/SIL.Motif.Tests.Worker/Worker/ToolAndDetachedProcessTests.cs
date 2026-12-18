@@ -1,6 +1,7 @@
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Processes;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using System.Diagnostics;
 using System.Runtime.Versioning;
@@ -57,7 +58,7 @@ public sealed class ToolAndDetachedProcessTests
     [RequiresUnixFact]
     public void AToolPastItsDeadlineIsStoppedWithItsGrandchildAndReportedAsTimedOut()
     {
-        var pidPath = Path.Combine(Path.GetTempPath(), "motif-tool-" + Guid.NewGuid().ToString("N"));
+        var pidPath = MachineScope.UniqueScratch("motif-tool-");
         try
         {
             var spec = new ProcessSpec("/bin/sh", ["-c", "sleep 120 & printf '%s' $! > \"$1\"; wait", "tool", pidPath])
@@ -112,7 +113,7 @@ public sealed class ToolAndDetachedProcessTests
     [Fact]
     public void ADetachedChildThatCannotStartSaysWhy()
     {
-        var failure = DetachedChild.Start(new ProcessSpec(Path.Combine(Path.GetTempPath(), "motif-no-such-program"), [])
+        var failure = DetachedChild.Start(new ProcessSpec(MachineScope.Scratch("motif-no-such-program"), [])
         {
             Environment = ProcessEnvironment.Inherit,
         });

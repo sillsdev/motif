@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.PanGloss;
@@ -31,7 +32,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class TrialsTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.TrialsTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.TrialsTests",
         Guid.NewGuid().ToString("N"));
 
     public TrialsTests() => Directory.CreateDirectory(_root);

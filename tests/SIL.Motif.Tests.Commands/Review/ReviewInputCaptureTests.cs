@@ -1,6 +1,7 @@
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Projection.Review;
 using SIL.Motif.Contract.Projects;
@@ -208,7 +209,7 @@ public sealed class ReviewInputCaptureTests
     [Fact]
     public async Task ManagedArtifactRetainsSourceBytesAndRejectsTampering()
     {
-        var root = Path.Combine(Path.GetTempPath(), nameof(ReviewInputCaptureTests), Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch(nameof(ReviewInputCaptureTests), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {

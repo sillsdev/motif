@@ -17,7 +17,7 @@ public sealed class RunnerKickRaceTests : IDisposable
 {
     private readonly PristineProjectFixture _projects;
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-kick-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-kick-");
     private readonly string _ownerNamespace = "motif-kick-" + Guid.NewGuid().ToString("N");
 
     public RunnerKickRaceTests(PristineProjectFixture projects)

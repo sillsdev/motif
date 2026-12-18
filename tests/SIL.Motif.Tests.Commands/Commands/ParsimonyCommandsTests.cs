@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -21,7 +22,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class ParsimonyCommandsTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(ParsimonyCommandsTests),
+    private readonly string _root = MachineScope.Scratch(nameof(ParsimonyCommandsTests),
         Guid.NewGuid().ToString("N"));
 
     /// <summary>Keeps this test's Known projects out of the registry other tests scan.</summary>

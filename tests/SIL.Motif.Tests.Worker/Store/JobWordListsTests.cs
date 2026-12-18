@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
 
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class JobWordListsTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-job-words-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-job-words-");
 
     public JobWordListsTests() => Directory.CreateDirectory(_root);
 

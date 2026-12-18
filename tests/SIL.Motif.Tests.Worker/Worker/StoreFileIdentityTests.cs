@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Projects;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Tests.TestFixtures;
@@ -76,7 +77,7 @@ public sealed class StoreFileIdentityTests
     [Fact]
     public void AStoreRecreatedAtAReusedInodeOnAFileSystemWithoutBirthTimeIsAReplacement()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-store-id-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-store-id-");
         Directory.CreateDirectory(root);
         try
         {
@@ -103,7 +104,7 @@ public sealed class StoreFileIdentityTests
     [Fact]
     public void AStoreMadeBeforeTheIdExistedGainsOneOnItsNextWritableOpenWithoutAnUpgrade()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-store-id-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-store-id-");
         Directory.CreateDirectory(root);
         try
         {
@@ -135,7 +136,7 @@ public sealed class StoreFileIdentityTests
     [Fact]
     public void AStoreWhoseWriteLockIsHeldOpensWithoutAnIdInsteadOfFailing()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-store-id-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-store-id-");
         Directory.CreateDirectory(root);
         try
         {
@@ -165,7 +166,7 @@ public sealed class StoreFileIdentityTests
     [Fact]
     public void AReadOnlyOpenOfAStoreWithoutAnIdLeavesTheFileByteForByteUnwritten()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-store-id-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-store-id-");
         Directory.CreateDirectory(root);
         try
         {

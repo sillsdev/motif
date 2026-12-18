@@ -644,7 +644,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void TheSameProposalRunTwiceWithFreshIdsWritesByteIdenticalManifests()
     {
-        var root = Path.Combine(Path.GetTempPath(), "manifest-runs-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("manifest-runs-");
         try
         {
             var first = ManifestsOfOneRun(root, "one", salt: 0x1111);

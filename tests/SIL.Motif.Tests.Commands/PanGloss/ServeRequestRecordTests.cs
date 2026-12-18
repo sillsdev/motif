@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.PanGloss;
 public sealed class ServeRequestRecordTests : IDisposable
 {
     private readonly ITestOutputHelper _output;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-serve-records-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-serve-records-");
 
     public ServeRequestRecordTests(ITestOutputHelper output)
     {

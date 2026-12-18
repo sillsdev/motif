@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -17,7 +18,7 @@ public sealed class GrammarProgressLaunchTests : IDisposable
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-09-25T10:45:00Z");
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.GrammarProgressLaunchTests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.GrammarProgressLaunchTests", Guid.NewGuid().ToString("N"));
 
     public GrammarProgressLaunchTests() => Directory.CreateDirectory(_root);
 

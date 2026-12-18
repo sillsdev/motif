@@ -1,6 +1,7 @@
 using SIL.LCModel.Core.WritingSystems;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -19,7 +20,7 @@ namespace SIL.Motif.Tests.Assess;
 public sealed class PanGlossAssessorLowercasePassTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-lowercase-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-lowercase-");
     private readonly string _candidate;
     private readonly AssessmentRunStore _paths;
 

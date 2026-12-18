@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using System.Text;
 using System.Text.Json;
@@ -20,7 +21,7 @@ namespace SIL.Motif.Tests.Cli;
 [Trait("MotifTestLevel", "Integration")]
 public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-released-executable-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-released-executable-");
 
     [Fact]
     public async Task ReleasedOpenReadsTheSeededProjectSummaryAndReleasesItWithoutSaving()

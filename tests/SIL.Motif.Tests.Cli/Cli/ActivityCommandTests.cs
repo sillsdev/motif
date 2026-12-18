@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Cli;
 using SIL.Motif.Commands.Catalog;
@@ -8,7 +9,7 @@ namespace SIL.Motif.Tests.Cli;
 
 public sealed class ActivityCommandTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-activity-cli-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-activity-cli-");
 
     public ActivityCommandTests() => Directory.CreateDirectory(_root);
 

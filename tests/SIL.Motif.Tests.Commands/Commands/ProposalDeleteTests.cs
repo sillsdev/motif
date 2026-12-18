@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Responses;
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class ProposalDeleteTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.ProposalDeleteTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.ProposalDeleteTests",
         Guid.NewGuid().ToString("N"));
 
     public ProposalDeleteTests() => Directory.CreateDirectory(_root);

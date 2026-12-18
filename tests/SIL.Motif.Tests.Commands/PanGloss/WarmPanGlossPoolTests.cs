@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Contract.Assess;
@@ -16,7 +17,7 @@ namespace SIL.Motif.Tests.PanGloss;
 /// </summary>
 public sealed class WarmPanGlossPoolTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-warm-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-warm-");
     private readonly List<IDisposable> _disposables = [];
 
     public WarmPanGlossPoolTests() => Directory.CreateDirectory(_root);

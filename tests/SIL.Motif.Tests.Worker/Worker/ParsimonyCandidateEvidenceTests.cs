@@ -18,6 +18,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
+using SIL.Motif.Host;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Runner.AppliedLog;
@@ -38,8 +39,7 @@ namespace SIL.Motif.Tests.Worker;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class ParsimonyCandidateEvidenceTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(ParsimonyCandidateEvidenceTests),
-        Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch(nameof(ParsimonyCandidateEvidenceTests), Guid.NewGuid().ToString("N"));
     private readonly PristineProjectFixture _pristine;
     private readonly SeededProject _seed;
     private readonly ProjectLocator _project;

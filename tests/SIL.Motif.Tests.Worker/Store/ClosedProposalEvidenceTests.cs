@@ -4,6 +4,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Store;
 /// <summary>Closed Proposals lose their Trial evidence; live Proposals and the last applied keep theirs.</summary>
 public sealed class ClosedProposalEvidenceTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-closed-evidence-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-closed-evidence-");
     private readonly MotifDatabase _database;
     private readonly AssessmentRepository _repository;
     private int _next;

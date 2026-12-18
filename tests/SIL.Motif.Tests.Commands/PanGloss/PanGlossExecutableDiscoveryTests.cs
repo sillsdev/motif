@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using Xunit;
 
@@ -5,7 +6,7 @@ namespace SIL.Motif.Tests.Commands.PanGloss;
 
 public sealed class PanGlossExecutableDiscoveryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-pangloss-discovery-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-pangloss-discovery-");
     private readonly string _repository;
     private readonly string _application;
     private const string FileName = "pangloss-test";

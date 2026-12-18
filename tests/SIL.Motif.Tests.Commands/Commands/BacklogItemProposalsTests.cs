@@ -2,6 +2,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class BacklogItemProposalsTests : IDisposable
 {
     private const string V = "1.0";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-backlog-proposals", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-backlog-proposals", Guid.NewGuid().ToString("N"));
 
     public BacklogItemProposalsTests() => Directory.CreateDirectory(_root);
 

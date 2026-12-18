@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Tests.TestFixtures;
@@ -23,7 +24,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class ExcludedTextsConsumerTests : IDisposable
 {
     private static readonly SelectionParsingLimits Limits = new(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null);
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-excluded-consumers", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-excluded-consumers", Guid.NewGuid().ToString("N"));
     private readonly Guid _kept = Guid.Parse("aaaaaaaa-0000-0000-0000-00000000000a");
     private readonly Guid _excluded = Guid.Parse("bbbbbbbb-0000-0000-0000-00000000000b");
     private readonly MotifDatabase _database;

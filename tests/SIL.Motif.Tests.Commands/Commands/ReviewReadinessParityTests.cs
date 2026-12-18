@@ -33,7 +33,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
 {
     private static readonly string[] ReadinessRefusals = ["apply.not-ready", "apply.regression", "apply.dry-run-missing", "apply.dropped-grammar"];
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.ReviewReadinessParityTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.ReviewReadinessParityTests",
         Guid.NewGuid().ToString("N"));
 
     public ReviewReadinessParityTests() => Directory.CreateDirectory(_root);

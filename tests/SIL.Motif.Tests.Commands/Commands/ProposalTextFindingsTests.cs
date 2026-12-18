@@ -28,7 +28,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
     private const string MissingLink = "Glosses [entry-9](/lexicon/entry-9){.name} as the corpus does.";
     private static string Version => MotifProductVersion.CurrentText;
     private Guid _entry1;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.ProposalTextFindings", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.ProposalTextFindings", Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void ADraftRationaleWithFindingsSavesAsWrittenAndReturnsThem()

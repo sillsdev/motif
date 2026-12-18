@@ -21,8 +21,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _managedRoot = Path.Combine(
-        Path.GetTempPath(), "motif-grammar-check-argv-" + Guid.NewGuid().ToString("N"));
+    private readonly string _managedRoot = MachineScope.UniqueScratch("motif-grammar-check-argv-");
 
     [Fact]
     public void GrammarCheckWritesTheFindingsReadByWarnings()

@@ -1,12 +1,13 @@
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
 public sealed class ActivityQueryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-activity-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-activity-");
 
     public ActivityQueryTests() => Directory.CreateDirectory(_root);
 

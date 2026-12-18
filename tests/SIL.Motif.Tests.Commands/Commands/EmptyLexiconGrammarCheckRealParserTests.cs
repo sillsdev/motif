@@ -5,6 +5,7 @@ using SIL.LCModel;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class EmptyLexiconGrammarCheckRealParserTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(),
+    private readonly string _root = MachineScope.Scratch(
         "SIL.Motif.EmptyLexiconGrammarCheckRealParserTests", Guid.NewGuid().ToString("N"));
 
     [SIL.Motif.Tests.Parser.RealParserFact]

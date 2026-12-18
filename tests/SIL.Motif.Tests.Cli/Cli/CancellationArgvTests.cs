@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -12,7 +13,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class CancellationArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-cli-cancellation-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-cli-cancellation-");
     private readonly string _workerRoot;
     private readonly PristineProjectFixture _pristine;
 

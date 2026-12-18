@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Host.Store;
@@ -9,7 +10,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ProjectCreateArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-project-create-cli-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-project-create-cli-");
     private string WorkerRoot => Path.Combine(_root, "worker");
     private string Projects => Path.Combine(_root, "projects");
 

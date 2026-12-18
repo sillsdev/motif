@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Generator;
@@ -14,8 +15,7 @@ namespace SIL.Motif.Tests.PanGloss;
 public sealed class FakePanGlossSurfaceTests
     : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(), "motif-pangloss-surface-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-pangloss-surface-");
 
     public FakePanGlossSurfaceTests() => Directory.CreateDirectory(_root);
 

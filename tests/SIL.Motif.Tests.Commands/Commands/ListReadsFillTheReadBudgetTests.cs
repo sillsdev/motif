@@ -2,6 +2,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class ListReadsFillTheReadBudgetTests : IDisposable
 {
     private const int Rows = 60;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-list-budget", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-list-budget", Guid.NewGuid().ToString("N"));
     private readonly string _project;
 
     public ListReadsFillTheReadBudgetTests()

@@ -219,7 +219,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     public void AnAbsolutePathIsStagedWithAMachineLocalDiagnosticAndARelativeOneWithNone()
     {
         var path = Project();
-        var absolute = Path.Combine(Path.GetTempPath(), "elsewhere", "words.txt");
+        var absolute = MachineScope.Scratch("elsewhere", "words.txt");
 
         var local = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LOC", "Local", "", "", Kind: "word-list", Path: absolute));
         var relative = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "REL", "Relative", "", "", Kind: "word-list", Path: "words.txt"));
@@ -238,7 +238,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     public void AMissingSourceFileIsRefusedWithItsIdItsPathAndWhetherItIsMachineLocal(bool absolute)
     {
         var path = Project();
-        var given = absolute ? Path.Combine(Path.GetTempPath(), "elsewhere-" + Guid.NewGuid().ToString("N"), "words.txt") : "words.txt";
+        var given = absolute ? MachineScope.Scratch("elsewhere-" + Guid.NewGuid().ToString("N"), "words.txt") : "words.txt";
         Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LST", "List", "", "", Kind: "word-list", Path: given)).Succeeded);
         Assert.True(Apply(path).Value!.Applied);
 

@@ -18,7 +18,7 @@ public sealed class ProposalCreatorTests : IDisposable
     private const string Version = "1.0";
     private const string Mine = "mcp:lane/agent/session-a";
     private const string Theirs = "mcp:lane/agent/session-b";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-creator-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-creator-");
 
     public ProposalCreatorTests()
     {

@@ -24,7 +24,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class SourcePassageQueryTests(ITestOutputHelper output) : IDisposable
 {
     private IDisposable? _environment;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-passage-query-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-passage-query-");
 
     [Fact]
     public void ReadOfAnAbsentStoreDoesNotCreateAnything()

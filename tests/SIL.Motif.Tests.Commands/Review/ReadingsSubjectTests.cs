@@ -353,7 +353,7 @@ public sealed class ReadingsSubjectTests
 
     private sealed class TempDirectory : IDisposable
     {
-        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "motif-readings-" + Guid.NewGuid().ToString("N"));
+        public string Path { get; } = MachineScope.UniqueScratch("motif-readings-");
         public TempDirectory() => Directory.CreateDirectory(Path);
         public void Dispose() { try { Directory.Delete(Path, true); } catch (IOException) { } }
     }

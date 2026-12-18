@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Baselines;
@@ -8,7 +9,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>Pins the after-grammar cache's caps, atomic publish, hold-while-in-use and key.</summary>
 public sealed class AfterGrammarCacheTests : IDisposable
 {
-    private readonly string _managed = Path.Combine(Path.GetTempPath(), "SIL.Motif.AfterGrammarCacheTests", Guid.NewGuid().ToString("N"));
+    private readonly string _managed = MachineScope.Scratch("SIL.Motif.AfterGrammarCacheTests", Guid.NewGuid().ToString("N"));
     private readonly SteppedClock _clock = new(new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero), readStep: TimeSpan.FromSeconds(1));
 
     public void Dispose()

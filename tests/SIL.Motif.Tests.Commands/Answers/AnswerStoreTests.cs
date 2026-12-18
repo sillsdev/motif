@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Host;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class AnswerStoreTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.AnswerStoreTests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.AnswerStoreTests", Guid.NewGuid().ToString("N"));
     private readonly TrialsTests.ProjectFixture _fixture;
     private readonly TrialsTests.SavedProposal _proposal;
 

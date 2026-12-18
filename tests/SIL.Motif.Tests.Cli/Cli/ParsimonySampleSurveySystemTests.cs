@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Linq;
 using System.Security.Cryptography;
@@ -58,7 +59,7 @@ public sealed class ParsimonySampleSurveySystemTests
     {
         var samplesPath = RequiredPath("MOTIF_PANGLOSS_SAMPLES");
         var parserPath = RequiredPath(PanGlossExecutable.PathVariable);
-        var scratch = Path.Combine(Path.GetTempPath(), "motif-parsimony-survey-" + Guid.NewGuid().ToString("N"));
+        var scratch = MachineScope.UniqueScratch("motif-parsimony-survey-");
         Directory.CreateDirectory(scratch);
 
         try

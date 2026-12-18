@@ -5,6 +5,7 @@ using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 using SIL.Motif.Tests.TestFixtures;
@@ -16,7 +17,7 @@ namespace SIL.Motif.Tests.Store;
 public sealed class UserDataSweepTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-user-data-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-user-data-");
     private readonly MachineDatabase _machine;
     private readonly KnownProjectRegistry _registry;
 
@@ -803,7 +804,7 @@ public sealed class UserDataSweepTests : IDisposable
     [Fact]
     public void ReleasingACandidateNeverCreatesTheMachineStore()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-release-nostore-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-release-nostore-");
         try
         {
             var digest = new string('f', 64);

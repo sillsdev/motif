@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -9,7 +10,7 @@ namespace SIL.Motif.Tests.Cli;
 /// </summary>
 public sealed class CliProcessSmokeTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-cli-smoke-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-cli-smoke-");
 
     public CliProcessSmokeTests() => Directory.CreateDirectory(_root);
 

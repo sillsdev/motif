@@ -1,5 +1,6 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Store;
@@ -14,7 +15,7 @@ public sealed class WorkerStopCommandTests : IDisposable
     private static readonly DateTimeOffset StartedAt = DateTimeOffset.Parse(Started);
 
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-worker-stop-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-worker-stop-");
 
     public WorkerStopCommandTests() => Directory.CreateDirectory(_root);
 

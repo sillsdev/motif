@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
@@ -12,7 +13,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>The GDR sync check reads example words from stored Assessment rows and never parses (ADR 0005).</summary>
 public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-gdr-evidence", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-gdr-evidence", Guid.NewGuid().ToString("N"));
     private readonly MotifDatabase _database;
     private long _word;
 

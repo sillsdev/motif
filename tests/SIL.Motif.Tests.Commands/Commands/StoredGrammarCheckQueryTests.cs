@@ -29,7 +29,7 @@ public sealed class StoredGrammarCheckQueryTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.StoredGrammarCheckQueryTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.StoredGrammarCheckQueryTests", Guid.NewGuid().ToString("N"));
 
     public StoredGrammarCheckQueryTests(PristineProjectFixture pristine)
     {

@@ -30,7 +30,7 @@ public sealed class TrialReviewArgvTests
     [Fact]
     public async Task NoTrialReturnsTheTypedResultAndAnExplicitStartTarget()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-cli-review-");
         Directory.CreateDirectory(root);
         try
         {
@@ -55,7 +55,7 @@ public sealed class TrialReviewArgvTests
     [Fact]
     public async Task ExpectLossOnASavedTrialNeedsRefreshReport()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-expect-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-cli-review-expect-");
         Directory.CreateDirectory(root);
         try
         {
@@ -80,7 +80,7 @@ public sealed class TrialReviewArgvTests
     [Fact]
     public async Task TheSavedReportReadsWithoutDeveloperCommands()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-user-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-cli-review-user-");
         Directory.CreateDirectory(root);
         try
         {
@@ -333,7 +333,7 @@ public sealed class TrialReviewArgvTests
 
     private static JsonElement SavedReport(string project, string proposal)
     {
-        var file = Path.Combine(Path.GetTempPath(), "motif-report-" + Guid.NewGuid().ToString("N") + ".jsonl");
+        var file = MachineScope.UniqueScratch("motif-report-", ".jsonl");
         try
         {
             using var output = new StringWriter();
@@ -375,7 +375,7 @@ public sealed class TrialReviewArgvTests
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
         IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null)
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-cli-review-job-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-cli-review-job-");
         Directory.CreateDirectory(root);
         var project = Path.Combine(root, "project.fwdata");
         File.WriteAllText(project, "");
@@ -1524,7 +1524,7 @@ public sealed class TrialReviewArgvTests
     [Fact]
     public void ExpectGoldDoubledNeedsWaitAndEveryLineNeedsAReason()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "motif-gold-doubled-" + Guid.NewGuid().ToString("N"));
+        var dir = MachineScope.UniqueScratch("motif-gold-doubled-");
         Directory.CreateDirectory(dir);
         try
         {
@@ -1847,7 +1847,7 @@ public sealed class TrialReviewArgvTests
     [Fact]
     public void TheExpectLossFileIgnoresBlankLinesAndAMissingFileIsRefused()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "motif-expect-loss-" + Guid.NewGuid().ToString("N"));
+        var dir = MachineScope.UniqueScratch("motif-expect-loss-");
         Directory.CreateDirectory(dir);
         try
         {

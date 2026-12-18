@@ -54,7 +54,7 @@ public sealed class JsonStdoutPurityTests
     [MemberData(nameof(JsonVerbs))]
     public void EveryJsonVerbPrintsOnlyJsonToStdoutWhenItRefuses(string commandName)
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-json-purity", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-json-purity", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
@@ -77,7 +77,7 @@ public sealed class JsonStdoutPurityTests
     [Fact]
     public void ASuccessfulJsonVerbPrintsExactlyOneDocumentAndPickKeepsTheNamedFields()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-json-purity", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-json-purity", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {

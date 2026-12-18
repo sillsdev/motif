@@ -2,13 +2,14 @@ using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
 public sealed class WordListFileCountsTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-word-counts", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-word-counts", Guid.NewGuid().ToString("N"));
 
     public WordListFileCountsTests() => Directory.CreateDirectory(_root);
 

@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -16,7 +17,7 @@ public sealed class AssessmentSweepIndexTests : IDisposable
     private const int Runs = 25;
     private const int WordsPerRun = 40;
     private const int Keep = 20;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-sweep-index-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-sweep-index-");
     private readonly MotifDatabase _database;
 
     public AssessmentSweepIndexTests()

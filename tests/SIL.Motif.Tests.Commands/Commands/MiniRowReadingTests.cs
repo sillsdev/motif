@@ -28,7 +28,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class MiniRowReadingTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
-    private readonly string _managedRootsParent = Path.Combine(Path.GetTempPath(), nameof(MiniRowReadingTests),
+    private readonly string _managedRootsParent = MachineScope.Scratch(nameof(MiniRowReadingTests),
         Guid.NewGuid().ToString("N"));
 
     public MiniRowReadingTests(PristineProjectFixture pristine)

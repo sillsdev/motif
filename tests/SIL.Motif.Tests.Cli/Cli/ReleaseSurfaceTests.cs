@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary>Pins catalog dispatch and release policy through the in-process CLI.</summary>
 public sealed class ReleaseSurfaceTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-release-surface-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-release-surface-");
 
     public ReleaseSurfaceTests() => Directory.CreateDirectory(_root);
 

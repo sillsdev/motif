@@ -2,6 +2,7 @@ using System.Linq;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
 
@@ -19,7 +20,7 @@ namespace SIL.Motif.Tests.Worker;
 public sealed class JobLeaseTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-lease-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-lease-");
     private readonly MotifDatabase _database;
     private const string Project = "project-key";
 

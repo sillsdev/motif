@@ -16,8 +16,8 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary><c>wordform dispose</c>, <c>wordform undispose</c> and <c>disposition show|list</c> through the CLI.</summary>
 public sealed class WordformDisposeArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-dispose-argv-" + Guid.NewGuid().ToString("N"));
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-dispose-worker-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-dispose-argv-");
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-dispose-worker-");
     private readonly string _project;
 
     public WordformDisposeArgvTests()

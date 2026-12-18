@@ -11,7 +11,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class TrialDryRunExemptionTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.TrialDryRunTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.TrialDryRunTests",
         Guid.NewGuid().ToString("N"));
 
     public TrialDryRunExemptionTests() => Directory.CreateDirectory(_root);

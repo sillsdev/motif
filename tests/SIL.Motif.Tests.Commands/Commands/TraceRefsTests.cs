@@ -12,6 +12,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -30,7 +31,7 @@ public sealed class TraceRefsTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRoot =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.TraceRefsTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.TraceRefsTests", Guid.NewGuid().ToString("N"));
 
     public TraceRefsTests(PristineProjectFixture pristine)
     {

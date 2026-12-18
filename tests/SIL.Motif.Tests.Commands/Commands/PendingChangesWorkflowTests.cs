@@ -366,7 +366,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public void ACancelledLockWaitEndsAtOnceAndAReleasedLeaseLeavesNoHolderFile()
     {
-        var path = Path.Combine(Path.GetTempPath(), "motif-lease-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        var path = MachineScope.UniqueScratch("motif-lease-", ".fwdata");
         try
         {
             var holder = ProjectApplyLease.TryAcquire(path);
@@ -389,7 +389,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task ALockWaitTakesTheLeaseAsSoonAsTheHolderReleasesIt()
     {
-        var path = Path.Combine(Path.GetTempPath(), "motif-lease-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        var path = MachineScope.UniqueScratch("motif-lease-", ".fwdata");
         try
         {
             var holder = ProjectApplyLease.TryAcquire(path);
@@ -652,7 +652,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         const string composed = "caf\u00E9";
 
         await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(
-            Path.Combine(Path.GetTempPath(), "motif-no-such-project.fwdata"), null, null,
+            MachineScope.Scratch("motif-no-such-project.fwdata"), null, null,
             [composed, composed.Normalize(System.Text.NormalizationForm.FormD)]), progress, cancellation.Token,
             TimeSpan.FromMilliseconds(1)), "Measure returns once its first report cancels it");
 

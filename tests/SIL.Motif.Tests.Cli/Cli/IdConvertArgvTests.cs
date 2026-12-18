@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -9,7 +10,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class IdConvertArgvTests
 {
     private static readonly Guid Sample = Guid.Parse("3f2a8c10-5b7e-4d21-9a63-0c1e2f3a4b5c");
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-id-convert-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-id-convert-");
 
     [Fact]
     public async Task EachFormConvertsToBothWithNoProjectAndJsonIsAnArray()

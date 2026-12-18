@@ -34,7 +34,7 @@ public sealed class TextWordsReadNoProjectFileTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.TextWordsReadNoProjectFileTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.TextWordsReadNoProjectFileTests", Guid.NewGuid().ToString("N"));
 
     public TextWordsReadNoProjectFileTests(PristineProjectFixture pristine)
     {

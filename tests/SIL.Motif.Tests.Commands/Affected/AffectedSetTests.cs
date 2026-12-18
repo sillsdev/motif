@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
@@ -328,7 +329,7 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
     [Fact]
     public void TheBudgetOfAStoredBaselineParseReadsBackThroughTheStore()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-budget-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-budget-");
         Directory.CreateDirectory(root);
         try
         {

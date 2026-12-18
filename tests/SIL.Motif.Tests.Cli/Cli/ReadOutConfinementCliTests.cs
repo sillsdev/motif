@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -6,7 +7,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary>The CLI with <c>--autonomous</c> is an agent: its <c>--out</c> stays inside the allowed roots; without the flag it is a person.</summary>
 public sealed class ReadOutConfinementCliTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-out", "motif-out-cli-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-out", "motif-out-cli-" + Guid.NewGuid().ToString("N"));
     private readonly string _outside = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "motif-out-cli-" + Guid.NewGuid().ToString("N"));
 
     public ReadOutConfinementCliTests() => Directory.CreateDirectory(_root);

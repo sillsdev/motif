@@ -4,6 +4,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.Tests.TestFixtures;
@@ -19,7 +20,7 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
 {
     private const string Version = "0.1.0";
     private const string DraftName = "create-record";
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "motif-create-record-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = MachineScope.UniqueScratch("motif-create-record-");
 
     public void Dispose()
     {

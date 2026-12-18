@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using Xunit;
 
@@ -6,7 +7,7 @@ namespace SIL.Motif.Tests.PanGloss;
 
 public sealed class SavedProjectNavigationTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.NavigationTests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.NavigationTests", Guid.NewGuid().ToString("N"));
     private static readonly Guid ProjectId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid EntryId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 

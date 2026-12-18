@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
@@ -39,7 +40,7 @@ public sealed class ComposeUnderlyingFormsTests(PristineProjectFixture pristine)
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, "0.1.0", "underlying", "Restore underlying form")).Succeeded);
         var bytes = File.ReadAllBytes(path);
-        var root = Path.Combine(Path.GetTempPath(), "motif-underlying-cli-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-underlying-cli-");
         Directory.CreateDirectory(root);
         try
         {

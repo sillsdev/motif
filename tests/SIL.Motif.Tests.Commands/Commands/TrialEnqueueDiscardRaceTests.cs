@@ -1,6 +1,7 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
@@ -17,7 +18,7 @@ public sealed class TrialEnqueueDiscardRaceTests : IDisposable
 {
     private const string Created = "2026-09-24T12:00:00Z";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.TrialEnqueueDiscardRaceTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.TrialEnqueueDiscardRaceTests",
         Guid.NewGuid().ToString("N"));
 
     public TrialEnqueueDiscardRaceTests() => Directory.CreateDirectory(_root);

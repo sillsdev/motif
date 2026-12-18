@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using Xunit;
@@ -16,8 +17,7 @@ namespace SIL.Motif.Tests.Worker;
 
 public sealed class BaselineRecordWriteLockTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(BaselineRecordWriteLockTests),
-        Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch(nameof(BaselineRecordWriteLockTests), Guid.NewGuid().ToString("N"));
     private static readonly DateTimeOffset Captured = new(2026, 10, 24, 0, 0, 0, TimeSpan.Zero);
 
     public BaselineRecordWriteLockTests() => Directory.CreateDirectory(_root);

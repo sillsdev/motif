@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class ComposeEditAdhocProhibitionTests : IDisposable
 {
     private const string ProductVersion = "0.1.0";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-edit-adhoc-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-edit-adhoc-");
     private readonly string _projectPath;
     private readonly string _workerRoot;
     private readonly CanonicalId _target;

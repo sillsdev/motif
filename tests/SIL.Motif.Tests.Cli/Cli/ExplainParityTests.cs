@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using SIL.Motif.Commands.Baselines;
@@ -16,7 +17,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class ExplainParityTests : IDisposable
 {
     private ConformanceProject? _project;
-    private readonly string _work = Path.Combine(Path.GetTempPath(), "motif-explain-parity-" + Guid.NewGuid().ToString("N"));
+    private readonly string _work = MachineScope.UniqueScratch("motif-explain-parity-");
 
     public void Dispose()
     {

@@ -1,6 +1,7 @@
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using Xunit;
 using static SIL.Motif.Tests.Commands.StoredWords;
@@ -9,7 +10,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class OverviewUnparsedWordsTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.OverviewUnparsedWordsTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.OverviewUnparsedWordsTests",
         Guid.NewGuid().ToString("N"));
 
     public OverviewUnparsedWordsTests() => Directory.CreateDirectory(_root);

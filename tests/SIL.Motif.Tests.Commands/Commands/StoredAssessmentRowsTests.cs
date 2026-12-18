@@ -11,6 +11,7 @@ using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
@@ -33,7 +34,7 @@ public sealed class StoredAssessmentRowsTests : IDisposable
 
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.StoredAssessmentRowsTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.StoredAssessmentRowsTests", Guid.NewGuid().ToString("N"));
 
     public StoredAssessmentRowsTests(PristineProjectFixture pristine)
     {

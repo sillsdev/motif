@@ -21,7 +21,7 @@ namespace SIL.Motif.Tests.Commands;
 /// </summary>
 public sealed class StoreBackupCommandTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-backup-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-backup-");
 
     public StoreBackupCommandTests()
     {

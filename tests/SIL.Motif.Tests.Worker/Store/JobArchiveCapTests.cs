@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Contract.Jobs;
@@ -178,7 +179,7 @@ public sealed class JobArchiveCapTests
 
     private sealed class Fixture : IDisposable
     {
-        private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-job-cap-" + Guid.NewGuid().ToString("N"));
+        private readonly string _root = MachineScope.UniqueScratch("motif-job-cap-");
         public MotifDatabase Database { get; }
         public JobRepository Jobs { get; }
 

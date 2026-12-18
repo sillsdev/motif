@@ -12,8 +12,8 @@ namespace SIL.Motif.Tests.Cli;
 
 public sealed class StorePruneForgetMissingTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-forget-missing-" + Guid.NewGuid().ToString("N"));
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-forget-missing-machine-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-forget-missing-");
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-forget-missing-machine-");
     private readonly string _project;
     private readonly string _gone;
     private readonly string _alsoGone;

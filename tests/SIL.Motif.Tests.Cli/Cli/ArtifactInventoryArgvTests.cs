@@ -30,8 +30,8 @@ namespace SIL.Motif.Tests.Cli;
 
 public sealed class ArtifactInventoryArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-artifact-inventory-" + Guid.NewGuid().ToString("N"));
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-artifact-inventory-machine-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-artifact-inventory-");
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-artifact-inventory-machine-");
     private readonly string _project;
     private readonly string _store;
 

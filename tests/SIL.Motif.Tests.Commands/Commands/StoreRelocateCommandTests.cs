@@ -19,7 +19,7 @@ public sealed class StoreRelocateCommandTests : IDisposable
     private const string ProjectGuid = "0d1f9e4a-5b3c-4a8e-9f10-2c3d4e5f6a7b";
     private const string OtherGuid = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-relocate-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-relocate-");
 
     public StoreRelocateCommandTests() => Directory.CreateDirectory(_root);
 

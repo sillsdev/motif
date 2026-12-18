@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class FailureContractTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-failure-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-failure-");
     private readonly string _fwDataPath;
 
     public FailureContractTests()

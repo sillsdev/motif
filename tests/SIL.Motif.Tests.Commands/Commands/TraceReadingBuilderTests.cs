@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -349,7 +350,7 @@ public sealed class TraceReadingBuilderTests
     public void SavingAndLoadingKeepsEveryStepIdAndItsOriginalTreeLocation()
     {
         var response = WordTraceQuery.LoadDiagnostic(ReadFixture()).Value!;
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".trace.json");
+        var path = MachineScope.UniqueScratch("", ".trace.json");
         try
         {
             File.WriteAllText(path, response.DiagnosticJson);

@@ -3,6 +3,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
@@ -17,7 +18,7 @@ public sealed class JobParserPinTests : IDisposable
 {
     private const string Project = "project-key";
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
     private readonly MotifDatabase _database;
     private readonly string _oldParser;
     private readonly string _newParser;

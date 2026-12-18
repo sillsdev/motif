@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -6,7 +7,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class ComposeSetEntryAttributionFileTests : IDisposable
 {
     private const string Tag = "lang-sme@9ba7be7 GPL-3.0";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-entries-file-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-entries-file-");
 
     public ComposeSetEntryAttributionFileTests() => Directory.CreateDirectory(_root);
 

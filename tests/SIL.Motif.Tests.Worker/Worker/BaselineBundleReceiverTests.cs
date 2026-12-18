@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using Xunit;
@@ -13,8 +14,7 @@ namespace SIL.Motif.Tests.Worker;
 
 public sealed class BaselineBundleReceiverTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.BaselineReceiverTests",
-        Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.BaselineReceiverTests", Guid.NewGuid().ToString("N"));
 
     public BaselineBundleReceiverTests() => Directory.CreateDirectory(_root);
 

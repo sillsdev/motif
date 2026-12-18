@@ -10,7 +10,7 @@ namespace SIL.Motif.Tests.Store;
 /// <summary>Covers the machine store: one database per logged-in user, holding Known projects.</summary>
 public sealed class MachineStoreTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-machine-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-machine-");
 
     public MachineStoreTests() => Directory.CreateDirectory(_root);
 

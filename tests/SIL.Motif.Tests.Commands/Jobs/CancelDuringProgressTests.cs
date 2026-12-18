@@ -2,6 +2,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
@@ -15,7 +16,7 @@ public sealed class CancelDuringProgressTests
     [Fact]
     public async Task AppCancelCommandSurvivesProgressWritesOnEveryFreshJob()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-cancel-command-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-cancel-command-");
         Directory.CreateDirectory(root);
         var writer = Task.CompletedTask;
         try

@@ -41,7 +41,7 @@ public sealed class RewriteRuleSampleTrialTests(ITestOutputHelper output)
     public async Task EnabledRuleComposerChangesSampleReadingsAndCompletesBoundedTrial()
     {
         var sourceRoot = Path.GetFullPath(Environment.GetEnvironmentVariable("MOTIF_PANGLOSS_SAMPLES")!);
-        var root = Path.Combine(Path.GetTempPath(), "motif-rewrite-rule-sample-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-rewrite-rule-sample-");
         var projectRoot = Path.Combine(root, "project-copy");
         var workerRoot = Path.Combine(root, "worker");
         Directory.CreateDirectory(projectRoot);

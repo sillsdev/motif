@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.IO;
 using System.Reflection;
@@ -27,7 +28,7 @@ public sealed class InflectionClassEditorCliTests
         Assert.NotNull(typeof(CommandDescriptor).GetProperty(nameof(CommandDescriptor.ExposeAsAgentTool))?
             .GetCustomAttribute<JsonIgnoreAttribute>());
 
-        var root = Path.Combine(Path.GetTempPath(), "motif-inflection-editor-cli", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-inflection-editor-cli", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
@@ -64,7 +65,7 @@ public sealed class InflectionClassEditorCliTests
         Assert.True(descriptor.ExposeAsAgentTool);
         Assert.True(descriptor.IsAgentTool);
 
-        var root = Path.Combine(Path.GetTempPath(), "motif-inflection-editor-cli", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-inflection-editor-cli", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {

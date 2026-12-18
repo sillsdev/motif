@@ -1,6 +1,7 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.Commands;
 using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
@@ -22,7 +23,7 @@ public sealed class FormsQueryCommandTests
     [Fact]
     public void ExcessiveGroupingReturnsARegisteredRefusalNamingTheColumns()
     {
-        var root = Path.Combine(Path.GetTempPath(), nameof(FormsQueryCommandTests), Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch(nameof(FormsQueryCommandTests), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "project.fwdata");
         try
@@ -48,7 +49,7 @@ public sealed class FormsQueryCommandTests
     [Fact]
     public void AnExplicitLimitNamesTheRowsItLeftOut()
     {
-        var root = Path.Combine(Path.GetTempPath(), nameof(FormsQueryCommandTests), Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch(nameof(FormsQueryCommandTests), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "project.fwdata");
         try
@@ -79,7 +80,7 @@ public sealed class FormsQueryCommandTests
     [Fact]
     public void AQuerySnapshotIsSupersededOnlyByANewerTrialOfItsOwnProposal()
     {
-        using var fixture = new TrialsTests.ProjectFixture(Path.GetTempPath());
+        using var fixture = new TrialsTests.ProjectFixture(MachineScope.TempRoot);
         var proposal = fixture.SaveProposal();
         var other = fixture.SaveProposal();
         var before = fixture.RecordPinnedAssessmentPair(proposal, "after", AssessmentKinds.Correctness);
@@ -106,7 +107,7 @@ public sealed class FormsQueryCommandTests
     [Fact]
     public void RefusesAbsentRowsReplacesCachedTrialAndReportsStaleness()
     {
-        var root = Path.Combine(Path.GetTempPath(), nameof(FormsQueryCommandTests), Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch(nameof(FormsQueryCommandTests), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "project.fwdata");
         try

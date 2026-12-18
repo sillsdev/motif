@@ -61,7 +61,7 @@ public sealed class UnixWorkerMutexTests
             }
         }
 
-        var scratch = Path.Combine(Path.GetTempPath(), "MotifWorkerLockCleanup-" + Guid.NewGuid().ToString("N"));
+        var scratch = MachineScope.UniqueScratch("MotifWorkerLockCleanup-");
         Directory.CreateDirectory(scratch);
         var readyPath = Path.Combine(scratch, "ready");
         var startPath = Path.Combine(scratch, "start");
@@ -122,7 +122,7 @@ public sealed class UnixWorkerMutexTests
 
         var lockName = "MotifWorkerLockRegistryRaceTest-" + Guid.NewGuid().ToString("N");
         var lockPath = UnixFileLock.GetLockPath(lockName, machineWide: true);
-        var scratch = Path.Combine(Path.GetTempPath(), "MotifWorkerLockRegistryRace-" + Guid.NewGuid().ToString("N"));
+        var scratch = MachineScope.UniqueScratch("MotifWorkerLockRegistryRace-");
         Directory.CreateDirectory(scratch);
         var startPath = Path.Combine(scratch, "start");
         const int childCount = 3;

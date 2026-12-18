@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class ReportRepositoryLatestTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-report-latest-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-report-latest-");
 
     public ReportRepositoryLatestTests() => Directory.CreateDirectory(_root);
 

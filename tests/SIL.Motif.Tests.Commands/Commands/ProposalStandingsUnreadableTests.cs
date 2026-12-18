@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -22,7 +23,7 @@ public sealed class ProposalStandingsUnreadableTests : IDisposable
         PropertyNameCaseInsensitive = true,
     };
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.ProposalStandingsUnreadableTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.ProposalStandingsUnreadableTests",
         Guid.NewGuid().ToString("N"));
 
     public ProposalStandingsUnreadableTests() => Directory.CreateDirectory(_root);

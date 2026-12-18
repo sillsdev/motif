@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Sources;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Sources;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -144,7 +145,7 @@ public sealed class TypedStoreRowTests
     [Fact]
     public void EachSourceIndexAndCorpusColumnHoldsTheValueWrittenForItsName()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-typed-rows-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-typed-rows-");
         Directory.CreateDirectory(root);
         try
         {

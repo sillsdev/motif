@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Parsimony;
 using Xunit;
 
@@ -8,7 +9,7 @@ public sealed class FileDigestCacheTests
     [Fact]
     public void RememberedSourceDigestsStayAtTheCapAndTheOldestIsForgotten()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "fdc-" + Guid.NewGuid().ToString("N"));
+        var directory = MachineScope.UniqueScratch("fdc-");
         Directory.CreateDirectory(directory);
         try
         {

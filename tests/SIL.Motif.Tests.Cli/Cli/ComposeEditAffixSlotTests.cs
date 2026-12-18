@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Threading.Tasks;
 using SIL.LCModel;
@@ -16,8 +17,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class ComposeEditAffixSlotTests : IDisposable
 {
     private const string ProductVersion = "0.1.0";
-    private readonly string _root = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
-        "motif-edit-affix-slot-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-edit-affix-slot-");
     private readonly string _projectPath;
     private readonly string _workerRoot;
     private readonly CanonicalId _slotId;

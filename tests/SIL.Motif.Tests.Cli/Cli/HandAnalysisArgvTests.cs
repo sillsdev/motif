@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Cli;
 using SIL.Motif.Contract.HandAnalyses;
 using SIL.Motif.Contract.Responses;
@@ -53,7 +54,7 @@ public sealed class HandAnalysisArgvTests(PristineProjectFixture pristine)
     [InlineData(true)]
     public void MissingOrMalformedJsonFileIsAnArgumentFailure(bool malformed)
     {
-        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".json");
+        var file = MachineScope.UniqueScratch("", ".json");
         try
         {
             if (malformed) File.WriteAllText(file, "{");
@@ -70,7 +71,7 @@ public sealed class HandAnalysisArgvTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ValidJsonFileMatchesSharedCheckWithoutChangingProjectFiles()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-hand-analysis-cli", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-hand-analysis-cli", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
@@ -103,7 +104,7 @@ public sealed class HandAnalysisArgvTests(PristineProjectFixture pristine)
     [InlineData("saving", "change.project-saving", FailureReason.Busy)]
     public void ProjectFailuresMatchThePublishedFailureSchema(string scenario, string expectedCode, FailureReason reason)
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-hand-analysis-failures", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-hand-analysis-failures", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {

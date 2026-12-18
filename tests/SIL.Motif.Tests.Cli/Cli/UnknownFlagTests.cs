@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Cli;
 using SIL.Motif.Commands.Catalog;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class UnknownFlagTests : IDisposable
 {
     private const string Bogus = "zz-bogus-flag";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-unknown-flag-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-unknown-flag-");
 
     public UnknownFlagTests() => Directory.CreateDirectory(_root);
 

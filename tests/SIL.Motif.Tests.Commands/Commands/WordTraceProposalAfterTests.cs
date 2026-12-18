@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Execution;
 using SIL.Motif.Worker.Baselines;
@@ -33,7 +34,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
 {
     private const string Marker = "zyxqword";
     private const string Version = "0.1.0";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.WordTraceProposalAfterTests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.WordTraceProposalAfterTests", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {
@@ -354,7 +355,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
     {
         var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
         var facts = ReadFacts(path, proposalId);
-        var root = Path.Combine(Path.GetTempPath(), "SIL.Motif.TraceAfter");
+        var root = MachineScope.Scratch("SIL.Motif.TraceAfter");
         var before = Directory.Exists(root) ? Directory.GetDirectories(root).Length : 0;
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
@@ -385,7 +386,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class WordTraceProposalAfterParserTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.WordTraceProposalAfterParserTests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.WordTraceProposalAfterParserTests", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {

@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
@@ -21,7 +22,7 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
 {
     private const int Findings = 200;
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(ParsimonyReportBudgetTests),
+    private readonly string _root = MachineScope.Scratch(nameof(ParsimonyReportBudgetTests),
         Guid.NewGuid().ToString("N"));
 
     private readonly IDisposable _privateRoot;

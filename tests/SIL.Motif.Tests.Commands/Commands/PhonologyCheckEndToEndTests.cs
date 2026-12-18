@@ -23,7 +23,7 @@ public abstract class PhonologyCheckEndToEndBase : IDisposable
 {
     protected const string SwahiliCopyVariable = "MOTIF_T18_SWH_COPY";
     protected const string RuleFourGuid = "01a137f6-eaa6-cc60-97db-a0de419276f9";
-    protected readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.PhonologyCheckEndToEnd",
+    protected readonly string _root = MachineScope.Scratch("SIL.Motif.PhonologyCheckEndToEnd",
         Guid.NewGuid().ToString("N"));
 
     protected async Task<(string AssessmentId, PhonologyResultsPageResponse Page)> Check(

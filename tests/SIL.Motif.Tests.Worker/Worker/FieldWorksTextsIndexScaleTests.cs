@@ -30,7 +30,7 @@ public sealed class FieldWorksTextsIndexScaleTests(ITestOutputHelper output)
             output.WriteLine("MOTIF_CEB_PROJECT_DIR is not set to a project folder; nothing measured.");
             return;
         }
-        var root = Path.Combine(Path.GetTempPath(), "motif-fw-texts-scale-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-fw-texts-scale-");
         var project = Path.Combine(root, "proj");
         try
         {

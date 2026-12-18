@@ -2,12 +2,13 @@ using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Host.Corpus;
 using Xunit;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.Store;
 
 public sealed class CorpusFileServiceTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-corpus-files", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-corpus-files", Guid.NewGuid().ToString("N"));
     public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, true); GC.SuppressFinalize(this); }
 
     [Theory]

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Affected;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.Commands.Review;
 using Xunit;
 using Xunit.Abstractions;
@@ -27,7 +28,7 @@ public sealed class AffectedScaleBudgetTests(ITestOutputHelper output)
         Assert.True(plan.Succeeded);
         var result = SubjectEngine.Run(plan.Value!, rows);
         Assert.True(result.Succeeded);
-        var path = Path.Combine(Path.GetTempPath(), "affected-scale-" + Guid.NewGuid().ToString("N") + ".tsv");
+        var path = MachineScope.UniqueScratch("affected-scale-", ".tsv");
         var start = GC.GetTotalMemory(true);
         try
         {

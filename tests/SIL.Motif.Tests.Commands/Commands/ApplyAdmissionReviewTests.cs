@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>Review readiness runs the Apply admission rules, and an unreadable saved project only drops the rules that need it.</summary>
 public sealed class ApplyAdmissionReviewTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "apply-admission-review-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("apply-admission-review-");
 
     private static string TriedProposal(TrialsTests.ProjectFixture fixture, Guid[] cited)
     {

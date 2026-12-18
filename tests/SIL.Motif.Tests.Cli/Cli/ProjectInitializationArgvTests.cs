@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
@@ -10,8 +11,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class ProjectInitializationArgvTests : IDisposable
 {
     private const string Confirmation = "Initialize this project to work with Motif Proposals?";
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(), "motif-project-initialization-cli-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-project-initialization-cli-");
     private string Project => NewLangProjFixture.FwDataPath(_root);
     private string WorkerRoot => Path.Combine(_root, "worker");
 

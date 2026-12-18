@@ -23,7 +23,7 @@ public sealed class RunnerSweepTests : IDisposable
 {
     private const string OwnerId = "sweep-test-runner";
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-sweep-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-sweep-");
     private readonly ProjectRuntimeRegistry _runtimes;
     private readonly ProjectLaneRegistry _lanes =
         new(_ => throw new InvalidOperationException("No Dry Run handler runs in this suite."));

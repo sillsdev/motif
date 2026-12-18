@@ -1,12 +1,13 @@
 using SIL.Motif.Host.LcmUtils;
 using Xunit;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.Worker;
 
 public sealed class ProjectStartupGateTests : IDisposable
 {
     private static readonly TimeSpan ShortBudget = TimeSpan.FromMilliseconds(150);
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "motif-startup-gate-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = MachineScope.UniqueScratch("motif-startup-gate-");
     private readonly string _project;
 
     public ProjectStartupGateTests()

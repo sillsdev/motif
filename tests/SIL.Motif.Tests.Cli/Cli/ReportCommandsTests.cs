@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Assess;
 using System;
@@ -29,7 +30,7 @@ public sealed class ReportCommandsTests : IDisposable
     private const string GrammarSha = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-report-cmd-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-report-cmd-");
     private readonly string _project;
 
     public ReportCommandsTests()

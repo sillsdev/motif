@@ -5,6 +5,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
@@ -72,7 +73,7 @@ public sealed class ParsimonyGroupEnqueueTests : IDisposable
     [Fact]
     public void ARefusalForAMissingParsimonySelectionCapturesNothing()
     {
-        var path = Path.Combine(Path.GetTempPath(), "group-refusal-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        var path = MachineScope.UniqueScratch("group-refusal-", ".fwdata");
         File.WriteAllText(path, "not a project");
 
         var queued = ParsimonyCommands.EnqueueGroup(new EnqueueParsimonyGroupRequest(path, "1.0", "text"));

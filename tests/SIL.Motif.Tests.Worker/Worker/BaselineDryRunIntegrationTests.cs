@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Model.Effects;
 using SIL.Motif.Runner.AppliedLog;
@@ -31,7 +32,7 @@ namespace SIL.Motif.Tests.Worker;
 public sealed class BaselineDryRunIntegrationTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.BaselineDryRunIntegrationTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.BaselineDryRunIntegrationTests", Guid.NewGuid().ToString("N"));
     private readonly string _publishedRoot;
     private readonly SeededProject _seed;
     private readonly CountingFwDataProjectLoader _loader = new();
@@ -300,7 +301,7 @@ internal static class DryRunJobTestHarness
 /// </summary>
 public sealed class BaselineDryRunSchedulingTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-dryrun-job-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-dryrun-job-");
 
     public BaselineDryRunSchedulingTests() => Directory.CreateDirectory(_root);
 

@@ -1,5 +1,6 @@
 using SIL.Motif.Host.Baselines;
 using Xunit;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.Worker;
 
@@ -9,7 +10,7 @@ public sealed class BaselineReadScopeTests
     [Fact]
     public void WithoutAScopeEveryReadOpensItsOwnCopy()
     {
-        var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "none.fwdata");
+        var missing = MachineScope.Scratch(Guid.NewGuid().ToString("N"), "none.fwdata");
         Assert.ThrowsAny<Exception>(() => BaselineReadScope.Open(missing));
     }
 
@@ -18,7 +19,7 @@ public sealed class BaselineReadScopeTests
     {
         using var outer = BaselineReadScope.Begin();
         using (BaselineReadScope.Begin()) { }
-        var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "none.fwdata");
+        var missing = MachineScope.Scratch(Guid.NewGuid().ToString("N"), "none.fwdata");
         Assert.ThrowsAny<Exception>(() => BaselineReadScope.Open(missing));
     }
 }

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker.Jobs;
@@ -30,7 +31,7 @@ public sealed class ArchivePolicyTests
     [Fact]
     public void AnAppliedProposalArchivesImmediatelyAndIsFinal()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-archive-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-archive-");
         Directory.CreateDirectory(root);
         try
         {
@@ -55,7 +56,7 @@ public sealed class ArchivePolicyTests
     [Fact]
     public void ARejectedProposalWithAnOpenDraftIsNeitherListedForPurgeNorDeletable()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-proposal-archive-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-proposal-archive-");
         Directory.CreateDirectory(root);
         try
         {
@@ -83,7 +84,7 @@ public sealed class ArchivePolicyTests
     [Fact]
     public void AllTerminalProposalStatesLeaveActiveListsImmediatelyAndRespectRetention()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-proposal-archive-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-proposal-archive-");
         Directory.CreateDirectory(root);
         try
         {
@@ -124,7 +125,7 @@ public sealed class ArchivePolicyTests
     [Fact]
     public void ReadyRetryComparisonUsesUtcInstantsAndNotBeforeFollowsCreatedUtc()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-job-ready-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-job-ready-");
         Directory.CreateDirectory(root);
         try
         {

@@ -35,7 +35,7 @@ public sealed class BaselineCaptureCommandTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.BaselineCaptureCommandTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.BaselineCaptureCommandTests", Guid.NewGuid().ToString("N"));
 
     public BaselineCaptureCommandTests(PristineProjectFixture pristine)
     {

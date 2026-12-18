@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
@@ -25,8 +26,7 @@ namespace SIL.Motif.Tests.Worker;
 public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.BaselineRefreshTextWordsProjectionTests",
-        Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.BaselineRefreshTextWordsProjectionTests", Guid.NewGuid().ToString("N"));
 
     public BaselineRefreshTextWordsProjectionTests(PristineProjectFixture pristine)
     {

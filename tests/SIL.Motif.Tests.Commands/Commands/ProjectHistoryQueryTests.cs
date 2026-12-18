@@ -6,6 +6,7 @@ using System.Threading;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -25,7 +26,7 @@ public sealed class ProjectHistoryQueryTests : IDisposable
 
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.ProjectHistoryQueryTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.ProjectHistoryQueryTests", Guid.NewGuid().ToString("N"));
 
     public ProjectHistoryQueryTests(PristineProjectFixture pristine)
     {

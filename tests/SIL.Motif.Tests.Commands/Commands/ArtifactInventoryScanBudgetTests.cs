@@ -14,8 +14,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class ArtifactInventoryScanBudgetTests : IDisposable
 {
     private const int ScanBudget = 3;
-    private readonly string _root = Path.Combine(Path.GetTempPath(),
-        "motif-artifact-scan-budget-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-artifact-scan-budget-");
     private readonly string _manifest;
 
     public ArtifactInventoryScanBudgetTests()

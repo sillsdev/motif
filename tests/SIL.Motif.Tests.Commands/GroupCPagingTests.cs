@@ -3,6 +3,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -60,7 +61,7 @@ public sealed class GroupCPagingTests
     [Fact]
     public void ActivityPagesEveryListAndTableRowOnce()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "activity-" + Guid.NewGuid().ToString("N"));
+        var folder = MachineScope.UniqueScratch("activity-");
         Directory.CreateDirectory(folder);
         try
         {

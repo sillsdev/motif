@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
@@ -35,7 +36,7 @@ public sealed class ComposeAllomorphRequiredFeaturesTests(PristineProjectFixture
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, "0.1.0", "required-features", "Select prefix forms")).Succeeded);
         var bytes = File.ReadAllBytes(path);
-        var root = Path.Combine(Path.GetTempPath(), "motif-allomorph-cli-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-allomorph-cli-");
         Directory.CreateDirectory(root);
         try
         {

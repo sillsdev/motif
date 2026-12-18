@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -48,7 +49,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClassFixture<ComposeRecordParsimonyDispositionTests.ProjectFixture>
 {
     private const string ProductVersion = "0.1.0";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-record-disposition-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-record-disposition-");
     private readonly string _projectPath;
     private readonly string _workerRoot;
     private readonly CanonicalId _recordTypeId;

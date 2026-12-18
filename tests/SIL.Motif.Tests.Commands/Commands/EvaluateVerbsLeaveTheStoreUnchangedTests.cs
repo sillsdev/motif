@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -17,7 +18,7 @@ public sealed class EvaluateVerbsLeaveTheStoreUnchangedTests : IDisposable
     private const string Word = "sagd";
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRoot =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.EvaluateVerbs", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.EvaluateVerbs", Guid.NewGuid().ToString("N"));
 
     public EvaluateVerbsLeaveTheStoreUnchangedTests(PristineProjectFixture pristine)
     {

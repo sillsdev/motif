@@ -3,6 +3,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.Commands;
 using Xunit;
 
@@ -44,7 +45,7 @@ public sealed class TrialCleanTests
 
 public sealed class TrialDroppedGrammarByAssessmentTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.DroppedGrammarByAssessment",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.DroppedGrammarByAssessment",
         Guid.NewGuid().ToString("N"));
 
     public TrialDroppedGrammarByAssessmentTests() => Directory.CreateDirectory(_root);

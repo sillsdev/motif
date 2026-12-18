@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Store;
 using Xunit;
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>The cap on pre-upgrade backups: by count and by bytes, oldest first, never the newest or just-made one.</summary>
 public sealed class StoreBackupRetentionTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-backup-retention", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-backup-retention", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {
@@ -211,7 +212,7 @@ public sealed class StoreBackupRetentionTests : IDisposable
 /// <summary>A real project-store upgrade prunes its older pre-upgrade backups after it succeeds.</summary>
 public sealed class ProjectUpgradeBackupRetentionTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-upgrade-retention", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-upgrade-retention", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {

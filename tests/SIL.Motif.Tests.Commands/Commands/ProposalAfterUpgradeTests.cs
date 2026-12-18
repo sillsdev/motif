@@ -3,6 +3,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using Xunit;
 
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>A Proposal whose Trial an upgrade dropped still shows, and says it has no Trial.</summary>
 public sealed class ProposalAfterUpgradeTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-proposal-after-upgrade", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-proposal-after-upgrade", Guid.NewGuid().ToString("N"));
 
     public ProposalAfterUpgradeTests() => Directory.CreateDirectory(_root);
 

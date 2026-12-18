@@ -9,6 +9,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Contract.Projects;
@@ -31,7 +32,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class ScriptWordLookupTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-script-lookup-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-script-lookup-");
 
     [Fact]
     public void AWhyNotInASingleVernacularProjectOpensNoBaselineCopyAndAsksTheParserTheWordAsTyped()

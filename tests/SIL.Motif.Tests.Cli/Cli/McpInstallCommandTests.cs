@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Cli;
 
 public sealed class McpInstallCommandTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "motif-mcp-install-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = MachineScope.UniqueScratch("motif-mcp-install-");
     private static readonly IReadOnlyDictionary<string, string?> NoEnvironment = new Dictionary<string, string?>();
 
     public McpInstallCommandTests() => Directory.CreateDirectory(_directory);

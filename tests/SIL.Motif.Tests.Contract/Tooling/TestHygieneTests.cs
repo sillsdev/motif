@@ -132,18 +132,20 @@ public sealed class TestHygieneTests
     [Theory]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("src/SIL.Motif.Cli/Sample.cs", "var root = System.IO.Path.GetTempPath();", true)]
+    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.Contract/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.Scripture/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.RecordStore/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.Mcp/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.LibLcm/SampleTests.cs", "var root = Path.GetTempPath();", true)]
+    [InlineData("tests/SIL.Motif.Tests.Cli/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.Support/SampleFixture.cs", "var root = Path.GetTempPath();", true)]
+    [InlineData("tests/SIL.Motif.Tests.Worker/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.ListCrdt/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.ListCrdt.Loro/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/Shared/Sample.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/FaultHost/Program.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/SIL.Motif.Tests.Scripture/SampleTests.cs", "var root = MachineScope.TempRoot;", false)]
-    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "var root = Path.GetTempPath();", false)]
     public void ARawTempPathFailsWhereBannedAndPassesElsewhere(string path, string line, bool refused) =>
         Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 

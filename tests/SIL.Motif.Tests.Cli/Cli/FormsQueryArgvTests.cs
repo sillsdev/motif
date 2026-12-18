@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
@@ -13,7 +14,7 @@ public sealed class FormsQueryArgvTests
     [Fact]
     public async Task MalformedSelectorReturnsUsageInsteadOfUnexpectedError()
     {
-        var result = await CliProcess.RunAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+        var result = await CliProcess.RunAsync(MachineScope.UniqueScratch(""),
             null, false, "query", "forms", "--project", "unused.fwdata", "--where", "malformed");
         Assert.True(result.ExitCode == 1, result.FailureDetails);
         Assert.DoesNotContain("cli.unexpected", result.Output + result.Error, StringComparison.Ordinal);
@@ -24,7 +25,7 @@ public sealed class FormsQueryArgvTests
     [InlineData(true)]
     public async Task RepeatedSelectorsAndGroupingReachTheReleasedExecutable(bool idsOnly)
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-query-argv", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-query-argv", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "project.fwdata");
         try
@@ -67,7 +68,7 @@ public sealed class FormsQueryArgvTests
     [Fact]
     public async Task ASwitchBeforeTheSourceEatsItAsItsValueAndGivesUsage()
     {
-        var result = await CliProcess.RunAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+        var result = await CliProcess.RunAsync(MachineScope.UniqueScratch(""),
             null, false, "query", "--ids", "forms", "--project", "unused.fwdata");
         Assert.True(result.ExitCode == 1, result.FailureDetails);
         Assert.Contains("query forms", result.Output + result.Error, StringComparison.Ordinal);
@@ -76,7 +77,7 @@ public sealed class FormsQueryArgvTests
     [Fact]
     public async Task WordsAfterADoubleDashAreForwardedAndDoNotBreakTheQuery()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-query-argv", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-query-argv", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "project.fwdata");
         try
@@ -108,7 +109,7 @@ public sealed class FormsQueryArgvTests
     [InlineData("query", "saved", "P-msa-no-category", "--project", "unused.fwdata")]
     public async Task ScorerFlagsEvidenceAndSavedAreRefusedNamingTheHypothesisTestDocument(params string[] args)
     {
-        var result = await CliProcess.RunAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), null, false, args);
+        var result = await CliProcess.RunAsync(MachineScope.UniqueScratch(""), null, false, args);
         var text = result.Output + result.Error;
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("hypothesis test", text, StringComparison.Ordinal);
@@ -117,7 +118,7 @@ public sealed class FormsQueryArgvTests
     [Fact]
     public async Task ScorerFlagsAreUnknownFlagsOfQueryForms()
     {
-        var result = await CliProcess.RunAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), null, false,
+        var result = await CliProcess.RunAsync(MachineScope.UniqueScratch(""), null, false,
             "query", "forms", "--project", "unused.fwdata", "--score", "size", "--json");
 
         Assert.NotEqual(0, result.ExitCode);

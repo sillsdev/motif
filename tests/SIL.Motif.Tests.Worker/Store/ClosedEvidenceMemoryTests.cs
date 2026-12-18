@@ -1,6 +1,7 @@
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -10,7 +11,7 @@ namespace SIL.Motif.Tests.Store;
 /// <summary>Eviction of closed-Proposal Trial evidence must not read the Trial jobs' large inputs (#1170).</summary>
 public sealed class ClosedEvidenceMemoryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-closed-memory-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-closed-memory-");
 
     public ClosedEvidenceMemoryTests() => Directory.CreateDirectory(_root);
 

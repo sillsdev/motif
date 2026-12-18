@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Commands.Store;
 
 public sealed class CorpusScreenSummaryRepositoryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-screen-repo-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-screen-repo-");
 
     public void Dispose()
     {

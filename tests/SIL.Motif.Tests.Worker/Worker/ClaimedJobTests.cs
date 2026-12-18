@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.Worker;
 public sealed class ClaimedJobTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-claimed-job-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-claimed-job-");
     private readonly MotifDatabase _database;
     private const string Project = "project-key";
 

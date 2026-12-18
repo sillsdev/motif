@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Contract.Responses;
@@ -9,7 +10,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary><c>why-not</c> through the released executable and its text rendering.</summary>
 public sealed class WhyNotArgvTests : IDisposable
 {
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-why-not-worker-" + Guid.NewGuid().ToString("N"));
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-why-not-worker-");
 
     public WhyNotArgvTests() => Directory.CreateDirectory(_workerRoot);
 

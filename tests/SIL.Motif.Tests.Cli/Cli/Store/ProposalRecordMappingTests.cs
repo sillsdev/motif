@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.IO;
 using System.Linq;
@@ -21,7 +22,7 @@ namespace SIL.Motif.Tests.Cli.Store;
 /// </summary>
 public sealed class ProposalRecordMappingTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-record-mapping-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-record-mapping-");
 
     public ProposalRecordMappingTests() => Directory.CreateDirectory(_root);
 

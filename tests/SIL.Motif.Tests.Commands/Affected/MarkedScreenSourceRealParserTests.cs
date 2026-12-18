@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.Motif.Commands.Affected;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.Parser;
@@ -27,7 +28,7 @@ public sealed class MarkedScreenSourceRealParserTests
         var path = PanGlossExecutableLocator();
 
         using var invoker = new PanGlossInvoker(path);
-        var copy = Path.Combine(Path.GetTempPath(), "SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        var copy = MachineScope.Scratch("SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
         try
         {
             CopyDirectory(Path.GetDirectoryName(project.FwDataPath)!, copy);
@@ -51,7 +52,7 @@ public sealed class MarkedScreenSourceRealParserTests
     {
         const string used = "aaaaaaaa-0000-4000-8000-000000000001", unused = "aaaaaaaa-0000-4000-8000-000000000002";
         using var project = new ConformanceProject();
-        var copy = Path.Combine(Path.GetTempPath(), "SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        var copy = MachineScope.Scratch("SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
         try
         {
             CopyDirectory(Path.GetDirectoryName(project.FwDataPath)!, copy);
@@ -96,7 +97,7 @@ public sealed class MarkedScreenSourceRealParserTests
         const string kept = "aaaaaaaa-0000-4000-8000-000000000011", removed = "aaaaaaaa-0000-4000-8000-000000000012", added = "aaaaaaaa-0000-4000-8000-000000000013";
         string[] all = [kept, removed, added];
         using var project = new ConformanceProject();
-        var copy = Path.Combine(Path.GetTempPath(), "SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        var copy = MachineScope.Scratch("SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
         var afterCopy = copy + "-after";
         try
         {
@@ -143,7 +144,7 @@ public sealed class MarkedScreenSourceRealParserTests
     {
         const string feature = "aaaaaaaa-0000-4000-8000-000000000011", msaId = "d71a9c35-5dd1-4659-997a-b3ad043e06f2";
         using var project = new ConformanceProject();
-        var copy = Path.Combine(Path.GetTempPath(), "SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        var copy = MachineScope.Scratch("SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
         var afterCopy = copy + "-after";
         try
         {

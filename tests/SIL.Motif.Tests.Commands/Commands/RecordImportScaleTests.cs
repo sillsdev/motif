@@ -7,6 +7,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
@@ -37,7 +38,7 @@ public sealed partial class RecordImportScaleTests(PristineProjectFixture pristi
     private static int Variants => Entries / 10;
     private const int FilesPerFolder = 1000;
     private static readonly Guid Namespace = new("5f1d8c1e-3b8a-4f0e-9c52-0d6a7b2e41aa");
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-record-scale-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-record-scale-");
 
     public void Dispose()
     {

@@ -16,8 +16,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class UnreadableProposalRefusalCliTests : IDisposable
 {
     private readonly UnreadableProposalProject _project = UnreadableProposalProject.Create();
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(),
-        "motif-cli-unreadable-" + Guid.NewGuid().ToString("N"));
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-cli-unreadable-");
 
     public void Dispose()
     {

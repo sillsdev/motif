@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Model.AppliedLog;
 using SIL.Motif.Model.Effects;
 using SIL.Motif.Model.Receipts;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Store;
 public sealed class ProposalDiscussionRepositoryTests : IDisposable
 {
     private static readonly string Digest = "sha256:" + new string('a', 64);
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-discussion-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-discussion-");
     private readonly MotifDatabase _database;
     private readonly ProposalRepository _proposals;
     private readonly ProposalDiscussionRepository _discussion;

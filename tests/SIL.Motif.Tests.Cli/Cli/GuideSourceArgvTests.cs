@@ -13,8 +13,8 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary><c>guide source</c> through the CLI: the argument shapes and the refusals that need no Baseline.</summary>
 public sealed class GuideSourceArgvTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-source-argv-" + Guid.NewGuid().ToString("N"));
-    private readonly string _workerRoot = Path.Combine(Path.GetTempPath(), "motif-source-worker-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-source-argv-");
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-source-worker-");
     private readonly string _project;
 
     public GuideSourceArgvTests()

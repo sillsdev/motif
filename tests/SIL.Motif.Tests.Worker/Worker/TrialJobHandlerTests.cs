@@ -65,7 +65,7 @@ namespace SIL.Motif.Tests.Worker;
 public sealed class TrialJobHandlerTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.TrialJobHandlerTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.TrialJobHandlerTests", Guid.NewGuid().ToString("N"));
     private readonly string _publishedRoot;
     private readonly CountingFwDataProjectLoader _loader = new();
     private readonly ProjectLocator _project;

@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Runtime.Review;
@@ -22,7 +23,7 @@ namespace SIL.Motif.Tests.Commands.Review;
 
 public sealed class TrialReviewCommandsTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-trial-review-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-trial-review-");
     private readonly MotifDatabase _database;
     private readonly CanonicalId _proposal = CanonicalId.Mint("proposal/");
     private const string Job = "job/review";

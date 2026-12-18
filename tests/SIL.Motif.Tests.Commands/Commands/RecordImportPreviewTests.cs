@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Records;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.TextEditing.Markdown.Records;
@@ -18,7 +19,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "motif-import-preview-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = MachineScope.UniqueScratch("motif-import-preview-");
 
     public void Dispose()
     {

@@ -1,6 +1,7 @@
 using SIL.LCModel;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ProjectWordFormingCommandTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-word-forming-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-word-forming-");
     private readonly PristineProjectFixture _pristine;
 
     public ProjectWordFormingCommandTests(PristineProjectFixture pristine)

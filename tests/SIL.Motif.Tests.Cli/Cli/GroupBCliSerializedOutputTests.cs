@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class GroupBCliSerializedOutputTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-group-b-cli-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-group-b-cli-");
 
     private (int Bytes, JsonNode Answer) Run(params string[] arguments)
     {

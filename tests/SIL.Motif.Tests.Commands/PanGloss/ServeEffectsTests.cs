@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -15,7 +16,7 @@ public sealed class ServeEffectsTests : IDisposable
     private const string Entry = "00000000-0000-0000-0000-000000000030";
     private const string Msa = "00000000-0000-0000-0000-000000000032";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-effects-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-effects-");
 
     public ServeEffectsTests() => Directory.CreateDirectory(_root);
 

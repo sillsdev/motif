@@ -3,6 +3,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -13,7 +14,7 @@ public sealed class ExpectedContextExcludedTextsTests : IDisposable
 {
     private static readonly Guid Kept = Guid.Parse("aaaaaaaa-0000-0000-0000-00000000000a");
     private static readonly Guid Excluded = Guid.Parse("bbbbbbbb-0000-0000-0000-00000000000b");
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-expected-excluded-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-expected-excluded-");
     private readonly MotifDatabase _database;
     private readonly BaselineToken _baseline = new("project", "sha256:" + new string('a', 64), "1",
         "2026-08-29T00:00:00Z", "sha256:" + new string('b', 64));

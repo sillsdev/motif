@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
@@ -17,7 +18,7 @@ public sealed class ProjectRuntimeTests : IDisposable
     // These waits are for the thread pool to hand out a thread, not for anything under test; be patient.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-runtime-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-runtime-");
     private readonly SteppedClock _clock = new(DateTimeOffset.Parse("2026-08-23T12:00:00Z"));
 
     public ProjectRuntimeTests() => Directory.CreateDirectory(_root);

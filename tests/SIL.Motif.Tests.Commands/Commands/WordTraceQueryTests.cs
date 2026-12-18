@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Contract.Responses;
 using SIL.LCModel;
@@ -45,7 +46,7 @@ public sealed class WordTraceQueryTests : IDisposable
 
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.WordTraceQueryTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.WordTraceQueryTests", Guid.NewGuid().ToString("N"));
 
     public WordTraceQueryTests(PristineProjectFixture pristine)
     {

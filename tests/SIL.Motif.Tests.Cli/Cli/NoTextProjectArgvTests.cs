@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -8,8 +9,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class NoTextProjectArgvTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
-    private readonly string _workerRoot = Path.Combine(
-        Path.GetTempPath(), "motif-no-text-project-" + Guid.NewGuid().ToString("N"));
+    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-no-text-project-");
 
     public NoTextProjectArgvTests(PristineProjectFixture pristine)
     {

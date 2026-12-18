@@ -1,12 +1,13 @@
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Parsimony;
 using Xunit;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.Worker;
 
 public sealed class ParsimonySqlitePathTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-sqlite-path-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-sqlite-path-");
 
     public void Dispose()
     {

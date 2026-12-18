@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -13,7 +14,7 @@ public sealed class ProposalStandingsScaleTests(ITestOutputHelper output) : IDis
 {
     private const int BaselineWords = 400;
     private const int TrialWords = 20;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.ProposalStandingsScale",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.ProposalStandingsScale",
         Guid.NewGuid().ToString("N"));
 
     [Fact]

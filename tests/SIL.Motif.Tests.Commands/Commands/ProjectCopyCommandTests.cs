@@ -23,7 +23,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ProjectCopyCommandTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-project-copy-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-project-copy-");
     private readonly string _managedRoot;
     private readonly string _source;
     private readonly PristineProjectFixture _pristine;

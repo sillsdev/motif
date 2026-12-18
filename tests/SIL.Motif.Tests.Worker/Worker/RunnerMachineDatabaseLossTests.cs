@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.Worker;
 public sealed class RunnerMachineDatabaseLossTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-runner-db-loss-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-runner-db-loss-");
     private TestChild? _runner;
 
     [Fact]

@@ -32,7 +32,7 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
     public async Task CreatedProjectIsAssessedThenTrialsItsFirstPhonemeProposal()
     {
         var parser = PanGlossExecutable.TryLocate()!;
-        var root = Path.Combine(Path.GetTempPath(), "motif-blank-first-proposal-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-blank-first-proposal-");
         var projectRoot = Path.Combine(root, "project");
         var workerRoot = Path.Combine(root, "worker");
         Directory.CreateDirectory(projectRoot);

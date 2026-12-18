@@ -88,7 +88,7 @@ public sealed class PhonologyVerbArgvTests(PristineProjectFixture pristine)
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        var root = Path.Combine(Path.GetTempPath(), "motif-phonology-cli-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-phonology-cli-");
         start.Environment[MotifSettings.WorkerRoot] = root;
         try
         {

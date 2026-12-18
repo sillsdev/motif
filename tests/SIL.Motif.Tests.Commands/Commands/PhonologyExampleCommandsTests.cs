@@ -5,6 +5,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -107,7 +108,7 @@ public sealed class PhonologyExampleCommandsTests(PristineProjectFixture pristin
     public void AnUnreadableBaselineFileDoesNotStopSaveAndReportsTheEntriesWereNotVerified()
     {
         var projectPath = pristine.CopyProjectFile();
-        var managedRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.PhonologySaveVerify", Guid.NewGuid().ToString("N"));
+        var managedRoot = MachineScope.Scratch("SIL.Motif.PhonologySaveVerify", Guid.NewGuid().ToString("N"));
         try
         {
             var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
@@ -129,7 +130,7 @@ public sealed class PhonologyExampleCommandsTests(PristineProjectFixture pristin
 
     private static void WithBaseline(string projectPath, Action body)
     {
-        var managedRoot = Path.Combine(Path.GetTempPath(), "SIL.Motif.PhonologySaveVerify", Guid.NewGuid().ToString("N"));
+        var managedRoot = MachineScope.Scratch("SIL.Motif.PhonologySaveVerify", Guid.NewGuid().ToString("N"));
         try
         {
             var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);

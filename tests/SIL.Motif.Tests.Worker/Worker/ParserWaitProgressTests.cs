@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Worker;
 public sealed class ParserWaitProgressTests : IDisposable
 {
     private const string Project = "parser-wait-progress-project";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-parser-wait-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-parser-wait-");
     private readonly MotifDatabase _database;
     private readonly JobRepository _jobs;
 
