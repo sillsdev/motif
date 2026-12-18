@@ -193,11 +193,11 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var project = new ProjectLocator(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, MotifProductVersion.Current)
             .OpenOwned(project);
-        // Twenty-one newer standalone Assessments of each kind push the earlier ones past the count cap.
+        // Seed newer standalone Assessments after reusableIds; clean-by-definition already released oldIds inline.
         var kinds = new SortedSet<string>(StringComparer.Ordinal);
         var saved = DateTimeOffset.MinValue;
         using (var connection = database.OpenConnection())
-            foreach (var id in oldIds.Concat(reusableIds))
+            foreach (var id in reusableIds)
             {
                 using var read = connection.CreateCommand();
                 read.CommandText = "SELECT Kind, SavedUtc FROM Assessments WHERE AssessmentId = $id;";
