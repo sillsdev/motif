@@ -703,9 +703,10 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var proposalId = FinalizeAndTrial("older-ready", "older ready gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));
-        var olderReadyId = RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
-        System.Threading.Thread.Sleep(30);
-        var newerRegressingId = RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", false));
+        var firstSavedUtc = DateTimeOffset.UtcNow.AddSeconds(-10);
+        var olderReadyId = RecordAssessmentAt(proposalId, intentDigest, "Correctness", firstSavedUtc, ("alpha", true));
+        var newerRegressingId = RecordAssessmentAt(proposalId, intentDigest, "Correctness",
+            firstSavedUtc.AddSeconds(1), ("alpha", false));
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
 
@@ -726,9 +727,10 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var proposalId = FinalizeAndTrial("both-ready", "both ready gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));
-        RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
-        System.Threading.Thread.Sleep(30);
-        var newerId = RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
+        var firstSavedUtc = DateTimeOffset.UtcNow.AddSeconds(-10);
+        RecordAssessmentAt(proposalId, intentDigest, "Correctness", firstSavedUtc, ("alpha", true));
+        var newerId = RecordAssessmentAt(proposalId, intentDigest, "Correctness",
+            firstSavedUtc.AddSeconds(1), ("alpha", true));
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
 
@@ -743,9 +745,10 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var proposalId = FinalizeAndTrial("none-ready", "none ready gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));
-        RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", false));
-        System.Threading.Thread.Sleep(30);
-        var newestId = RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", false));
+        var firstSavedUtc = DateTimeOffset.UtcNow.AddSeconds(-10);
+        RecordAssessmentAt(proposalId, intentDigest, "Correctness", firstSavedUtc, ("alpha", false));
+        var newestId = RecordAssessmentAt(proposalId, intentDigest, "Correctness",
+            firstSavedUtc.AddSeconds(1), ("alpha", false));
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
 
@@ -1035,5 +1038,20 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Contains("FieldWorks data changed", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("motif baseline capture --project", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    private string RecordAssessmentAt(string proposalId, string intentDigest, string kind, DateTimeOffset savedUtc,
+        params (string Word, bool Analysed)[] words)
+    {
+        var assessmentId = RecordAssessment(proposalId, intentDigest, kind, words);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Assessments SET SavedUtc = $savedUtc WHERE AssessmentId = $assessmentId;";
+        command.Parameters.AddWithValue("$savedUtc",
+            savedUtc.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$assessmentId", assessmentId);
+        command.ExecuteNonQuery();
+        return assessmentId;
     }
 }

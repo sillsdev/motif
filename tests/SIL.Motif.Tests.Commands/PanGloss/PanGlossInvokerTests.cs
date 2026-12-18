@@ -1220,7 +1220,8 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var project = Project("hang");
         var heartbeat = Path.Combine(_root, "heartbeat.txt");
-        FakeParser.Behave(_root, new { heartbeatPath = heartbeat });
+        var processIdPath = Path.Combine(_root, "parser.pid");
+        FakeParser.Behave(_root, new { heartbeatPath = heartbeat, processIdPath });
         using var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
@@ -1229,7 +1230,7 @@ public sealed class PanGlossInvokerTests : IDisposable
 
         var timedOut = Assert.IsType<PanGlossOutcome.TimedOut>(outcome);
         Assert.Equal(TimeSpan.FromSeconds(3), timedOut.Cap);
-        await AssertStoppedTicking(heartbeat);
+        await AssertStoppedTicking(heartbeat, processIdPath);
     }
 
     [Fact]
@@ -1237,18 +1238,20 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var project = Project("cancel");
         var heartbeat = Path.Combine(_root, "heartbeat.txt");
-        FakeParser.Behave(_root, new { heartbeatPath = heartbeat });
+        var processIdPath = Path.Combine(_root, "parser.pid");
+        FakeParser.Behave(_root, new { heartbeatPath = heartbeat, processIdPath });
         using var invoker = Invoker();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
         var run = invoker.RunAsync(
             new PanGlossRequest.Import(project, Path.Combine(_root, "g.json")), "test:cancel", cts.Token);
-        await Wait.ForAsync(() => File.Exists(heartbeat) || run.IsCompleted, TimeSpan.FromSeconds(10));
+        await Wait.ForAsync(() => (File.Exists(heartbeat) && File.Exists(processIdPath)) || run.IsCompleted,
+            TimeSpan.FromSeconds(10));
         await cts.CancelAsync();
         var outcome = await run;
 
         Assert.IsType<PanGlossOutcome.Cancelled>(outcome);
-        await AssertStoppedTicking(heartbeat);
+        await AssertStoppedTicking(heartbeat, processIdPath);
     }
 
     [Fact]
@@ -1290,7 +1293,8 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var project = Project("batch-without-time-limit");
         var heartbeat = Path.Combine(_root, "unlimited-batch-heartbeat.txt");
-        FakeParser.Behave(_root, new { heartbeatPath = heartbeat });
+        var processIdPath = Path.Combine(_root, "unlimited-batch.pid");
+        FakeParser.Behave(_root, new { heartbeatPath = heartbeat, processIdPath });
         var request = new PanGlossRequest.Batch(project, ["motifa"], PerWordLimit: null);
         using var invoker = Invoker();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -1299,13 +1303,14 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Equal(PanGlossInvoker.DefaultWallClockCap + TimeSpan.FromSeconds(1),
             PanGlossInvoker.ResolveWallClockCap(new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromSeconds(1)), null));
         var run = invoker.RunAsync(request, "test:unlimited-batch", cancellation.Token);
-        await Wait.ForAsync(() => File.Exists(heartbeat) || run.IsCompleted, TimeSpan.FromSeconds(10));
+        await Wait.ForAsync(() => (File.Exists(heartbeat) && File.Exists(processIdPath)) || run.IsCompleted,
+            TimeSpan.FromSeconds(10));
         Assert.True(File.Exists(heartbeat));
 
         await cancellation.CancelAsync();
 
         Assert.IsType<PanGlossOutcome.Cancelled>(await run);
-        await AssertStoppedTicking(heartbeat);
+        await AssertStoppedTicking(heartbeat, processIdPath);
     }
 
     [Fact]
@@ -1739,12 +1744,16 @@ public sealed class PanGlossInvokerTests : IDisposable
         JsonSerializer.Deserialize<string[]>(
             File.ReadAllText(Path.Combine(Path.GetDirectoryName(besidePath)!, "_pangloss-environment.json")))!;
 
-    private static async Task AssertStoppedTicking(string heartbeat)
+    private static async Task AssertStoppedTicking(string heartbeat, string processIdPath)
     {
-        Assert.True(File.Exists(heartbeat), "The fake parser never started ticking.");
-        await Task.Delay(200);
-        var before = File.ReadAllText(heartbeat);
-        await Task.Delay(250);
-        Assert.Equal(before, File.ReadAllText(heartbeat));
+        Assert.True(File.Exists(heartbeat) && File.Exists(processIdPath), "The fake parser never started ticking.");
+        var processId = int.Parse(File.ReadAllText(processIdPath), CultureInfo.InvariantCulture);
+        try
+        {
+            using var parser = Process.GetProcessById(processId);
+            await Wait.Bound(parser.WaitForExitAsync(), "the fake parser process exited");
+            Assert.True(parser.HasExited);
+        }
+        catch (ArgumentException) { }
     }
 }

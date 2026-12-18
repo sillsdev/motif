@@ -191,10 +191,7 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
 
             launcher.Start(Path.Combine(directory, "project.fwdata"));
 
-            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-            while (!File.Exists(pidFile) && DateTime.UtcNow < deadline)
-                Thread.Sleep(20);
-            Assert.True(File.Exists(pidFile), "The fake runner never started.");
+            Wait.Until(() => File.Exists(pidFile), "The fake runner never started.", TimeSpan.FromSeconds(30));
             var runnerId = int.Parse(File.ReadAllText(pidFile).Trim(), CultureInfo.InvariantCulture);
             runnerProcess = Process.GetProcessById(runnerId);
             Assert.False(HoldsFile(runnerId, lockFile), "The runner inherited the caller's descriptor. Holders:\n" + HoldersOf(lockFile));

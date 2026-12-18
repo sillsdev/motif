@@ -62,9 +62,22 @@ public sealed class WaitTests
     public async Task TheAsynchronousWaitEndsWhenAnotherTaskMakesTheConditionHold()
     {
         var done = false;
-        _ = Task.Run(async () => { await Task.Delay(40); done = true; });
-
-        await Wait.UntilAsync(() => Volatile.Read(ref done), "the other task", TimeSpan.FromMinutes(5));
+        using var polling = new ManualResetEventSlim();
+        var setter = Task.Run(() =>
+        {
+            Wait.Bound(polling, "Wait.UntilAsync began polling");
+            Volatile.Write(ref done, true);
+        });
+        try
+        {
+            await Wait.UntilAsync(() => Volatile.Read(ref done), "the other task", TimeSpan.FromMinutes(5),
+                between: polling.Set);
+        }
+        finally
+        {
+            polling.Set();
+            await Wait.Bound(setter, "the background setter task completed");
+        }
     }
 
     [Fact]

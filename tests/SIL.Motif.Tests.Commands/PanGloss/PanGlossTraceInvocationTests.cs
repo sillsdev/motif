@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -99,7 +101,8 @@ public sealed class PanGlossTraceInvocationTests : IDisposable
     {
         var grammar = Project("trace-hang");
         var heartbeat = Path.Combine(_root, "heartbeat.txt");
-        FakeParser.Behave(_root, new { heartbeatPath = heartbeat });
+        var processIdPath = Path.Combine(_root, "parser.pid");
+        FakeParser.Behave(_root, new { heartbeatPath = heartbeat, processIdPath });
         using var invoker = Invoker();
         var tracer = new PanGlossTracer(invoker);
 
@@ -109,7 +112,7 @@ public sealed class PanGlossTraceInvocationTests : IDisposable
         var incomplete = Assert.IsType<PanGlossTraceOutcome.Incomplete>(outcome);
         Assert.Null(incomplete.Tree);
         Assert.Contains("did not finish", incomplete.Reason, StringComparison.Ordinal);
-        await AssertStoppedTicking(heartbeat);
+        await AssertStoppedTicking(heartbeat, processIdPath);
     }
 
     [Fact]
@@ -117,18 +120,20 @@ public sealed class PanGlossTraceInvocationTests : IDisposable
     {
         var grammar = Project("trace-cancel");
         var heartbeat = Path.Combine(_root, "heartbeat.txt");
-        FakeParser.Behave(_root, new { heartbeatPath = heartbeat });
+        var processIdPath = Path.Combine(_root, "parser.pid");
+        FakeParser.Behave(_root, new { heartbeatPath = heartbeat, processIdPath });
         using var invoker = Invoker();
         var tracer = new PanGlossTracer(invoker);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
         var run = tracer.TraceAsync(grammar, "sagd", cts.Token);
-        await Wait.ForAsync(() => File.Exists(heartbeat) || run.IsCompleted, TimeSpan.FromSeconds(10));
+        await Wait.ForAsync(() => (File.Exists(heartbeat) && File.Exists(processIdPath)) || run.IsCompleted,
+            TimeSpan.FromSeconds(10));
         await cts.CancelAsync();
         var outcome = await run;
 
         Assert.IsType<PanGlossTraceOutcome.Cancelled>(outcome);
-        await AssertStoppedTicking(heartbeat);
+        await AssertStoppedTicking(heartbeat, processIdPath);
     }
 
     private PanGlossInvoker Invoker() => new(FakeParser.ExecutablePath, NewQueue());
@@ -150,12 +155,16 @@ public sealed class PanGlossTraceInvocationTests : IDisposable
         System.Text.Json.JsonSerializer.Deserialize<string[]>(
             File.ReadAllText(Path.Combine(Path.GetDirectoryName(besidePath)!, "_pangloss-argv.json")))!;
 
-    private static async Task AssertStoppedTicking(string heartbeat)
+    private static async Task AssertStoppedTicking(string heartbeat, string processIdPath)
     {
-        Assert.True(File.Exists(heartbeat), "The fake parser never started ticking.");
-        await Task.Delay(200);
-        var before = File.ReadAllText(heartbeat);
-        await Task.Delay(250);
-        Assert.Equal(before, File.ReadAllText(heartbeat));
+        Assert.True(File.Exists(heartbeat) && File.Exists(processIdPath), "The fake parser never started ticking.");
+        var processId = int.Parse(File.ReadAllText(processIdPath), CultureInfo.InvariantCulture);
+        try
+        {
+            using var parser = Process.GetProcessById(processId);
+            await Wait.Bound(parser.WaitForExitAsync(), "the fake parser process exited");
+            Assert.True(parser.HasExited);
+        }
+        catch (ArgumentException) { }
     }
 }

@@ -502,17 +502,20 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
 
     private static async Task<FileStream> AcquireCacheLockAsync(string path)
     {
-        while (true)
+        FileStream? lockStream = null;
+        await Wait.UntilAsync(() =>
         {
             try
             {
-                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                lockStream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return true;
             }
             catch (IOException)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(25));
+                return false;
             }
-        }
+        }, $"the sample cache lock '{path}' to be released", TimeSpan.FromMinutes(2));
+        return lockStream!;
     }
 
     private static async Task<JsonDocument> BuildAsync(string root)
