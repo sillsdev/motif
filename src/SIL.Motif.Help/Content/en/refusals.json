@@ -739,5 +739,185 @@
   "backlog.label-unknown": {"why": "That label is not defined in this project. Define it with backlog label define, then put it on the item.", "source": "Hand-written from the Backlog design."},
   "backlog.id-conflict": {"why": "The file holds an item with an id this store already uses for different content. Ids are never reused: export the other store's items under their own ids, or add the file's item as a new one.", "source": "Hand-written from the Backlog design."},
   "backlog.file-invalid": {"why": "The file is not Backlog JSONL: a header line, label lines, then item lines, as backlog export writes it. Export again and repeat the call.", "source": "Hand-written from the Backlog design."},
-  "author-lexical-entry.duplicate": {"why": "Add a sense to the existing entry with compose-add-sense, or change the gloss, slot, inflection class, feature or environment if this is a different morpheme; the refusal names each existing entry and whether it is in the project, a Draft or a Proposal.", "source": "Hand-written from the duplicate entry check."}
+  "author-lexical-entry.duplicate": {"why": "Add a sense to the existing entry with compose-add-sense, or change the gloss, slot, inflection class, feature or environment if this is a different morpheme; the refusal names each existing entry and whether it is in the project, a Draft or a Proposal.", "source": "Hand-written from the duplicate entry check."},
+  "cli.store-busy": {
+    "why": "Another process held a Motif store locked past the busy timeout, so the command did not finish. Wait a moment.",
+    "source": "Hand-written from Refusals.Host.cs."
+  },
+  "coverage.no-corpus-source": {
+    "why": "The project has no active corpus or word-list Source, or its Sources hold no words, so there is nothing to parse.",
+    "source": "Hand-written from Refusals.Coverage.cs and CoverageParse."
+  },
+  "coverage.parse-unavailable": {
+    "why": "The live grammar's parse could not be built or loaded because PanGloss is missing or failing, or the project is unreadable. Ask the person to check the PanGloss installation and project file, then try again.",
+    "source": "Hand-written from Refusals.Coverage.cs and CoverageParse."
+  },
+  "difference.invalid-reference": {
+    "why": "The reference for a Difference must be human or source-validated.",
+    "source": "Hand-written from Refusals.Difference.cs and ProposalDifferenceCommands."
+  },
+  "difference.superseded": {
+    "why": "The Difference this cursor came from has since been made again, so the page position no longer names the same words. Read again from the start without the cursor.",
+    "source": "Hand-written from Refusals.Difference.cs and ProposalDifferenceCommands."
+  },
+  "difference.word-not-found": {
+    "why": "That word is not in this Difference. Read the Difference without a word filter to list the words it holds.",
+    "source": "Hand-written from Refusals.Difference.cs and ProposalDifferenceCommands."
+  },
+  "evidence.unknown-tier": {
+    "why": "The named tier is not one of the decision evidence tiers. Use one of the tiers listed in the refusal message.",
+    "source": "Hand-written from ProposalCommands.Evidence."
+  },
+  "grammar-duplication.no-parse": {
+    "why": "No stored parse of the default Selection matches the current Baseline, so there are no doubled words to count.",
+    "source": "Hand-written from Refusals.GrammarDuplication.cs."
+  },
+  "guide.decisions-invalid": {
+    "why": "A row of the judgement-call batch could not be read or staged, so nothing was staged. Fix the row named in the message.",
+    "source": "Hand-written from Refusals.Guide.cs and GdrEditCommands."
+  },
+  "guide.move-cycle": {
+    "why": "The new parent is the section itself or one of its own descendants, which would put a section inside itself. Choose a parent outside its subtree.",
+    "source": "Hand-written from Refusals.Guide.cs and ProposalCommands.GdrMove."
+  },
+  "guide.move-position": {
+    "why": "The move gave both --after and --before, or named a sibling that is not under the new parent. Give at most one sibling under the target parent.",
+    "source": "Hand-written from Refusals.Guide.cs and ProposalCommands.GdrMove."
+  },
+  "guide.move-stale": {
+    "why": "The Draft already holds a move of this section, or the section is no longer under the parent the move expected. Inspect the section in the Draft, then stage the move again if still needed.",
+    "source": "Hand-written from Refusals.Guide.cs and GdrSectionOperations."
+  },
+  "guide.not-found": {
+    "why": "No Grammar Guide section has that id or number in this project. List the Grammar Guide sections to see the ids.",
+    "source": "Hand-written from Refusals.Guide.cs."
+  },
+  "guide.wording": {
+    "why": "The text uses wording that the Grammar Guide's wording rules disallow, so nothing was staged. Replace every item listed in the refusal facts with its suggested alternative.",
+    "source": "Hand-written from Refusals.Guide.cs and GuideWordingRefusal."
+  },
+  "hypothesis.not-found": {
+    "why": "No hypothesis in the project store has that id. List the hypotheses to see the ids.",
+    "source": "Hand-written from HypothesisCommands."
+  },
+  "paging.invalid": {
+    "why": "The cursor is not the nextCursor of an earlier page of the same read, or the limit is out of range. Fix the limit or start again from the first page without a cursor.",
+    "source": "Hand-written from Refusals.Paging.cs."
+  },
+  "phoneme.not-in-inventory": {
+    "why": "The named phoneme is not in the project's first phoneme set, so nothing was staged. Read the sound inventory to find the phoneme's id.",
+    "source": "Hand-written from Refusals.Phoneme.cs and RetirePhonemeComposer."
+  },
+  "phoneme.retire-drop-refused": {
+    "why": "Removing the phoneme's references would leave a rule, environment or natural class empty, or touches a use that cannot be dropped automatically, so nothing was staged. Edit or delete each blocking object listed in the refusal first.",
+    "source": "Hand-written from Refusals.Phoneme.cs and RetirePhonemeComposer."
+  },
+  "phoneme.retire-in-use": {
+    "why": "Rules, environments or natural classes still use this phoneme, so it was not retired. Repoint or remove those users, merge the phoneme with compose-merge-phoneme, or pass dropReferences to stage removing the references.",
+    "source": "Hand-written from Refusals.Phoneme.cs and RetirePhonemeComposer."
+  },
+  "phonology-examples.entry-not-found": {
+    "why": "An example names a FieldWorks entry or stem analysis that is not in the current Baseline, so nothing was saved. Check the entry and analysis GUIDs against the Baseline, or capture a fresh Baseline if the entry was just added.",
+    "source": "Hand-written from PhonologyExampleCommands."
+  },
+  "phonology-examples.no-baseline": {
+    "why": "No Baseline is recorded for this project, so the phonology examples cannot be checked against a grammar yet.",
+    "source": "Hand-written from PhonologyExampleCommands."
+  },
+  "project.copy-not-registered": {
+    "why": "Motif could not choose or record a project tag in the machine store for the copy, so no copy was kept. Ask the person to free or assign a tag with motif project tag --set, or check access to the machine store.",
+    "source": "Hand-written from Refusals.Project.cs and ProjectCopyCommand."
+  },
+  "project.store-in-use": {
+    "why": "Another process holds the project's store or its SQLite -wal or -shm file open, so nothing was changed. Close other Motif sessions and wait a moment.",
+    "source": "Hand-written from Refusals.Project.cs and StoreBackupCommand."
+  },
+  "project.tag-invalid": {
+    "why": "The project tag does not follow the tag rules: it must start with a lowercase letter, use only lowercase letters, digits and '-', and be at most 10 characters long.",
+    "source": "Hand-written from ProjectTagCommands and ProjectTags."
+  },
+  "project.tag-taken": {
+    "why": "That project tag is already assigned to another Known project on this machine. Choose a different tag for this project.",
+    "source": "Hand-written from ProjectTagCommands and ProjectTags."
+  },
+  "project.tag-unavailable": {
+    "why": "This project has no recorded tag yet and Motif could not assign one automatically from its vernacular language code or machine store. Set a tag explicitly.",
+    "source": "Hand-written from ProjectTagCommands and ProjectTags."
+  },
+  "proposal.rationale-empty": {
+    "why": "A Proposal needs a non-empty Rationale explaining what it changes and why before it can be saved or finalized.",
+    "source": "Hand-written from ProposalCommands and ProposalTexts."
+  },
+  "proposal.rationale-findings": {
+    "why": "The Rationale has issues a reader would find wrong (broken links, unknown writing systems or disallowed markup), so it was not accepted. Fix each finding listed in the refusal.",
+    "source": "Hand-written from ProposalCommands and ProposalTexts."
+  },
+  "proposal.rationale-stale": {
+    "why": "The Proposal or its Rationale changed after it was checked, so the change was not saved or finalized. Read the current Rationale first.",
+    "source": "Hand-written from ProposalCommands and ProposalTexts."
+  },
+  "proposal.rationale-unchecked": {
+    "why": "The Rationale links to the project, but the current Baseline could not be read to verify those links, so nothing was saved. Capture a Baseline or wait until the project file is readable.",
+    "source": "Hand-written from ProposalCommands and ProposalTexts."
+  },
+  "query.text-not-found": {
+    "why": "A Text GUID named by --in texts: or by the default Selection is not a Text in this project. List the project's Texts to find valid ids.",
+    "source": "Hand-written from Refusals.Query.cs and QueryTexts."
+  },
+  "read.out-is-directory": {
+    "why": "The --out path points to an existing directory, and no command replaces a directory with an output file. Name a file path instead.",
+    "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
+  },
+  "read.out-ledger-unwritable": {
+    "why": "Motif could not update the output folder's .motif-out-receipts.json ledger, so nothing was written. Check write access to that folder or choose another allowed output folder.",
+    "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
+  },
+  "read.out-not-motif-file": {
+    "why": "The --out path points to a file Motif did not write (or that changed since Motif wrote it), or to a folder containing non-Motif files, so nothing was written. Choose an empty folder or a new file path instead.",
+    "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
+  },
+  "read.out-outside-allowed-roots": {
+    "why": "An agent may write --out only inside the worker root, the motif-out folder in the system temp directory, or the project's trial-exports folder. Choose a path inside one of the allowed roots named in the refusal.",
+    "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
+  },
+  "read.out-reserved-name": {
+    "why": "The --out path names Motif's own .motif-out-receipts.json ledger file or a Windows NTFS alternate data stream (a ':' after the drive), and no command may write there. Choose a plain file name.",
+    "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
+  },
+  "request.not-found": {
+    "why": "No Request in this project's store has that id. List the Requests to see the ids.",
+    "source": "Hand-written from RequestCommands and ProposalCommands."
+  },
+  "request.not-open": {
+    "why": "That Request is no longer open, so it cannot be withdrawn or answered by a new Proposal. List the Requests to see which ones are open.",
+    "source": "Hand-written from RequestCommands and ProposalCommands."
+  },
+  "selection.excluded-not-text": {
+    "why": "A GUID named to be excluded is empty or is not a Text in the current Baseline, so nothing was saved. List the project's Texts to find valid ids.",
+    "source": "Hand-written from Refusals.Selection.cs and SelectionCommands."
+  },
+  "selection.excluded-unresolved": {
+    "why": "The default Selection excludes Texts, but no current Baseline is recorded (or no Text remains) to say which words belong to the remaining Texts.",
+    "source": "Hand-written from Refusals.Selection.cs and JobCommands."
+  },
+  "store.relocate-identity-unproven": {
+    "why": "Motif cannot verify that the target project is the same project the store belongs to because the store has no Baseline and the old project file is missing or unreadable. Ask the person to confirm it is the same project and rerun store relocate with --match-by-name.",
+    "source": "Hand-written from Refusals.Store.cs and StoreRelocateCommand."
+  },
+  "store.restore-checksum-mismatch": {
+    "why": "A file in the backup does not match the sha256 checksum in its receipt, so the backup is damaged or modified and nothing was changed. Tell the person; do not retry with this backup.",
+    "source": "Hand-written from Refusals.Store.cs and StoreBackupCommand."
+  },
+  "store.restore-newer-schema": {
+    "why": "This backup uses a newer store schema than this build of Motif understands, so nothing was changed. Ask the person to install a newer version of Motif before restoring it.",
+    "source": "Hand-written from Refusals.Store.cs and StoreBackupCommand."
+  },
+  "store.restore-other-project": {
+    "why": "This backup belongs to a different project, so nothing was changed. Ask the person to restore it onto the project it came from, or pass --force if they intend to restore it here.",
+    "source": "Hand-written from Refusals.Store.cs and StoreBackupCommand."
+  },
+  "worker.stop-failed": {
+    "why": "The runner process could not be verified or did not exit within the wait, so its record was kept. Ask the person to check the process id named in the message and stop it from the operating system if it is still running.",
+    "source": "Hand-written from Refusals.Worker.cs and WorkerStopCommand."
+  }
 }
