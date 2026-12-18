@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Cli;
+using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
@@ -63,8 +64,8 @@ public sealed class RecordExportCliTests : IDisposable
     [Fact]
     public void TheVerbIsCataloguedAndItsHelpSaysToExportAgainWhenTheProjectChanged()
     {
-        var verb = Assert.Single(CliVerbCatalog.All, item => item.CommandName == "record export");
-        Assert.Equal("record export", verb.Verb);
+        var verb = Assert.Single(CommandCatalog.CliCommands, item => item.Name == "record export");
+        Assert.Equal("record export", verb.Cli!.Verb);
         var help = Run("help", "record export");
         Assert.True(help.ExitCode == 0, help.Error);
         var text = help.Output + help.Error;

@@ -71,13 +71,13 @@ public sealed class HelpCommandTests : HelpTestBase
     public void EveryCatalogFormAppearsOnItsVerbsHelp()
     {
         // A second form is catalogued as "<verb> --<flag>"; the verb's help lists it.
-        var missing = CliVerbCatalog.All
-            .Where(verb => verb.UsageLines.Count > 0)
-            .Select(verb => (verb, page: verb.CommandName.Contains(" --", StringComparison.Ordinal)
-                ? verb.CommandName[..verb.CommandName.IndexOf(" --", StringComparison.Ordinal)]
-                : verb.CommandName))
-            .Where(item => CommandCatalog.All.Any(command => command.Name == item.page))
-            .SelectMany(item => item.verb.UsageLines
+        var missing = CommandCatalog.CliCommands
+            .Where(command => command.Cli!.UsageLines.Count > 0)
+            .Select(command => (command, page: command.Name.Contains(" --", StringComparison.Ordinal)
+                ? command.Name[..command.Name.IndexOf(" --", StringComparison.Ordinal)]
+                : command.Name))
+            .Where(item => CommandCatalog.Find(item.page) is not null)
+            .SelectMany(item => item.command.Cli!.UsageLines
                 .SelectMany(line => line.Split(" OR ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 .Select(line => (item.page, line)))
             .Where(item => item.line.StartsWith(item.page + " ", StringComparison.Ordinal))
@@ -98,9 +98,8 @@ public sealed class HelpCommandTests : HelpTestBase
     [Fact]
     public void EveryAutonomousVerbHelpMentionsTheAutonomousFlag()
     {
-        var failures = CommandCatalog.All.Where(command => command.Surface == CommandSurface.Autonomous)
+        var failures = CommandCatalog.CliCommands.Where(command => command.Surface == CommandSurface.Autonomous)
             .Select(command => command.Name)
-            .Where(name => CliVerbCatalog.All.Any(verb => verb.CommandName == name))
             .Where(name => !Run(["help", .. name.Split(' '), "--autonomous"]).Output.Contains("--autonomous", StringComparison.Ordinal))
             .ToArray();
         Assert.Empty(failures);
@@ -488,9 +487,9 @@ public sealed class HelpCommandTests : HelpTestBase
     [InlineData("trial --wait")]
     public void JobWaitUsageIncludesTheWaitTimeoutOption(string command)
     {
-        var descriptor = Assert.Single(CliVerbCatalog.All, item => item.CommandName == command);
+        var descriptor = Assert.Single(CommandCatalog.CliCommands, item => item.Name == command);
 
-        Assert.Contains("--wait-timeout-ms <ms>", Assert.Single(descriptor.UsageLines), StringComparison.Ordinal);
+        Assert.Contains("--wait-timeout-ms <ms>", Assert.Single(descriptor.Cli!.UsageLines), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -750,10 +749,9 @@ public sealed class HelpCommandTests : HelpTestBase
         throw new DirectoryNotFoundException("Could not find the repository root from the test output directory.");
     }
 
-    private static string[] CommandsForSurface(CommandSurface surface) => CliVerbCatalog.All
-        .Where(verb => CommandCatalog.All.Any(command =>
-            command.Name == verb.CommandName && command.Surface == surface))
-        .Select(verb => verb.CommandName)
+    private static string[] CommandsForSurface(CommandSurface surface) => CommandCatalog.CliCommands
+        .Where(command => command.Surface == surface)
+        .Select(command => command.Name)
         .Distinct(StringComparer.Ordinal)
         .Order(StringComparer.Ordinal)
         .ToArray();

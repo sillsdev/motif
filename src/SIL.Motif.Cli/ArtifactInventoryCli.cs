@@ -8,8 +8,9 @@ namespace SIL.Motif.Cli;
 
 internal static class ArtifactInventoryCli
 {
-    private const string UsageLine =
-        "Usage: motif store artifacts --root <worker-root> --stores <stores.json> --json";
+    private static string UsageLine => "Usage: motif " + Descriptor.Cli!.UsageLines[0];
+
+    private static CommandDescriptor Descriptor => CommandCatalog.Find("store artifacts")!;
 
     internal static bool IsInvocation(IReadOnlyList<string> args) =>
         args.Count >= 2 && args[0] == "store" && args[1] == "artifacts";
@@ -17,7 +18,7 @@ internal static class ArtifactInventoryCli
     internal static int Run(string[] args, TextWriter output, TextWriter error, string? developerCommands)
     {
         var asJson = args.Contains("--json", StringComparer.Ordinal);
-        var descriptor = CommandCatalog.All.Single(command => command.Name == "store artifacts");
+        var descriptor = Descriptor;
         var policy = CommandSurfacePolicy.FromEnvironment(developerCommands);
         if (!policy.IsAvailable(descriptor))
         {

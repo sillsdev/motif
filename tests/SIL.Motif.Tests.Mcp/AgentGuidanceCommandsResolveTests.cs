@@ -38,7 +38,7 @@ public sealed class AgentGuidanceCommandsResolveTests
     public void EveryCliCommandNamedInShippedGuidanceResolvesAgainstTheCatalogWithKnownFlags()
     {
         var commandNames = CommandCatalog.All.Select(command => command.Name).ToHashSet(StringComparer.Ordinal);
-        var usageVerbs = CliVerbCatalog.All.Select(descriptor => descriptor.Verb.Split(' ')[0]).ToHashSet(StringComparer.Ordinal);
+        var usageVerbs = CommandCatalog.CliCommands.Select(command => command.Cli!.Verb.Split(' ')[0]).ToHashSet(StringComparer.Ordinal);
         // evidence, project and record dispatch through CommandCatalog, with no usage line.
         var verbs = usageVerbs.Concat(commandNames.Select(name => name.Split(' ')[0])).ToHashSet(StringComparer.Ordinal);
         var subjects = ReadSubjects.All.Select(subject => subject.Name).ToHashSet(StringComparer.Ordinal);
@@ -67,9 +67,9 @@ public sealed class AgentGuidanceCommandsResolveTests
                     }
                     if (!usageVerbs.Contains(verb)) continue;
                     // `proposal trial` is its own catalogued verb; use its usage lines when present.
-                    var owned = CliVerbCatalog.All.Where(descriptor => descriptor.Verb == verb || descriptor.Verb.StartsWith(verb + " ", StringComparison.Ordinal)).ToArray();
-                    var narrowed = owned.Where(descriptor => descriptor.CommandName == matched || descriptor.CommandName.StartsWith(matched + " ", StringComparison.Ordinal)).ToArray();
-                    var usage = string.Join(' ', (narrowed.Length > 0 ? narrowed : owned).SelectMany(descriptor => descriptor.UsageLines));
+                    var owned = CommandCatalog.CliCommands.Where(command => command.Cli!.Verb == verb || command.Cli.Verb.StartsWith(verb + " ", StringComparison.Ordinal)).ToArray();
+                    var narrowed = owned.Where(command => command.Name == matched || command.Name.StartsWith(matched + " ", StringComparison.Ordinal)).ToArray();
+                    var usage = string.Join(' ', (narrowed.Length > 0 ? narrowed : owned).SelectMany(command => command.Cli!.UsageLines));
                     var known = Flag.Matches(usage).Select(flag => flag.Value).Concat(GlobalFlags).ToHashSet(StringComparer.Ordinal);
                     problems.AddRange(Flag.Matches(call.Groups[2].Value.Split(" -- ")[0]).Select(flag => flag.Value).Distinct(StringComparer.Ordinal)
                         .Where(flag => !known.Contains(flag)).Select(flag => $"{where} (unknown flag {flag})"));

@@ -177,11 +177,11 @@ public static class HelpCommand
     }
 
     /// <summary>
-    /// The verb groups, derived from <see cref="CliVerbCatalog"/>: a first word that heads at least one command whose
+    /// The verb groups, derived from <see cref="CommandCatalog.CliCommands"/>: a first word that heads at least one command whose
     /// next word is a verb rather than a flag (<c>guide list</c>, <c>query forms</c>), mapped to those commands.
     /// </summary>
-    public static IReadOnlyDictionary<string, IReadOnlyList<string>> VerbGroups { get; } = CliVerbCatalog.All
-        .Select(verb => string.Join(' ', verb.CommandName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> VerbGroups { get; } = CommandCatalog.CliCommands
+        .Select(command => string.Join(' ', command.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .TakeWhile(word => !word.StartsWith('-'))))
         .Where(name => name.Contains(' ', StringComparison.Ordinal))
         .Distinct(StringComparer.Ordinal)
@@ -249,8 +249,7 @@ public static class HelpCommand
         if (string.IsNullOrWhiteSpace(text)) text = entry?.Title;
         if (string.IsNullOrWhiteSpace(text))
         {
-            var usage = CliVerbCatalog.All.Where(verb => verb.CommandName == name)
-                .SelectMany(verb => verb.UsageLines).FirstOrDefault();
+            var usage = CommandCatalog.Find(name)?.Cli?.UsageLines.FirstOrDefault();
             text = usage is null ? name : "Usage: " + usage.Split(" OR ", StringSplitOptions.TrimEntries)[0];
         }
         var end = text.IndexOf(". ", StringComparison.Ordinal);
@@ -314,10 +313,9 @@ public static class HelpCommand
     private static void PrintDiscoverySection(
         TextWriter output, string title, CommandSurface surface, CommandSurfacePolicy policy)
     {
-        var commands = CliVerbCatalog.All
-            .Where(verb => CommandCatalog.All.Any(command =>
-                command.Name == verb.CommandName && command.Surface == surface))
-            .Select(verb => verb.CommandName)
+        var commands = CommandCatalog.CliCommands
+            .Where(command => command.Surface == surface)
+            .Select(command => command.Name)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal);
         var enabled = surface switch
@@ -345,9 +343,9 @@ public static class HelpCommand
         output.WriteLine("The same switch makes Apply an Autonomous-mode Apply, which needs --message.");
         output.WriteLine();
         output.WriteLine("Commands:");
-        var names = CliVerbCatalog.All
-            .Select(verb => verb.CommandName)
-            .Where(name => CommandCatalog.All.Any(command => command.Name == name && command.Surface == CommandSurface.Autonomous))
+        var names = CommandCatalog.CliCommands
+            .Where(command => command.Surface == CommandSurface.Autonomous)
+            .Select(command => command.Name)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal);
         foreach (var name in names) output.WriteLine("  " + name);
@@ -435,14 +433,14 @@ public static class HelpCommand
         if (SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.SingleOrDefault(composer => composer.Verb == commandName)?.CliRoute is { } route)
             return UsageLines(route);
         // A second form is catalogued as "<verb> --<flag>"; its usage line shows on the verb's page too.
-        var exact = CliVerbCatalog.All.Where(verb => verb.CommandName == commandName
-            || verb.CommandName.StartsWith(commandName + " --", StringComparison.Ordinal)).ToArray();
-        var source = exact.Where(verb => verb.UsageLines.Count > 0).ToArray();
+        var exact = CommandCatalog.CliCommands.Where(command => command.Name == commandName
+            || command.Name.StartsWith(commandName + " --", StringComparison.Ordinal)).ToArray();
+        var source = exact.Where(command => command.Cli!.UsageLines.Count > 0).ToArray();
         if (source.Length == 0)
-            source = CliVerbCatalog.All.Where(verb => exact.Any(item => item.Verb == verb.Verb)
-                && verb.UsageLines.Count > 0).ToArray();
+            source = CommandCatalog.CliCommands.Where(command => exact.Any(item => item.Cli!.Verb == command.Cli!.Verb)
+                && command.Cli!.UsageLines.Count > 0).ToArray();
 
-        var lines = source.SelectMany(verb => verb.UsageLines)
+        var lines = source.SelectMany(command => command.Cli!.UsageLines)
             .SelectMany(line => line.Split(" OR ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             .Where(line => NamesCommand(line, commandName))
             .Distinct(StringComparer.Ordinal)

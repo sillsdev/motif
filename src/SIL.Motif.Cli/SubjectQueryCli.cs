@@ -14,10 +14,8 @@ namespace SIL.Motif.Cli;
 /// <summary>The CLI side of <c>motif query &lt;subject&gt;</c>: reads the flags, runs the shared read and renders it.</summary>
 internal static class SubjectQueryCli
 {
-    private static readonly string[] Names =
-    [
-        "project", "at", "vs", "in", "where", "select", "group", "having", "examples", "sort", "limit", "cursor", "out", "format", "force", "fold-case", "twin", "no-wait", "sample", "signature", "pair", "x", "with", "max-x", "segments", "split-hyphens", "affected", "budget-ms", "expect-loss", "expect-changed", "expect-gold-doubled", "batch", "schema", "json",
-    ];
+    private static readonly IReadOnlyList<string> Names =
+        CliFlagCheck.DeclaredFlags("query subject") ?? [];
 
     /// <summary>Whether <paramref name="positionals"/> name a subject this reader serves.</summary>
     internal static bool Handles(IReadOnlyList<string> positionals) =>

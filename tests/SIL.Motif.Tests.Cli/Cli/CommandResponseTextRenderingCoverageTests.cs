@@ -26,14 +26,12 @@ public sealed class CommandResponseTextRenderingCoverageTests
     [Fact]
     public void EveryCliCommandResponseHasATextRenderer()
     {
-        var verbs = CliVerbCatalog.All;
-        var commands = CommandCatalog.All;
-        Assert.NotEmpty(verbs);
+        var commands = CommandCatalog.CliCommands;
         Assert.NotEmpty(commands);
 
         // A subject read and an explain print their own text, so their JSON object answer has no registered renderer.
-        var responseTypes = verbs.Where(verb => verb.CommandName is not ("query subject" or "explain"))
-            .Select(verb => commands.Single(command => command.Name == verb.CommandName).ResponseType)
+        var responseTypes = commands.Where(command => command.Name is not ("query subject" or "explain"))
+            .Select(command => command.ResponseType)
             .SelectMany(ConcreteResponseTypes)
             .Distinct()
             .ToArray();

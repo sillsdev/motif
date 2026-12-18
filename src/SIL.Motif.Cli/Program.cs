@@ -192,7 +192,7 @@ var resolvedUsageCommand = args.Length > 0
     ? CliCommandNames.Resolve(usageVerb, usageArguments.Item1, usageArguments.Item2)
     : usageVerb;
 var usageCommand = resolvedUsageCommand == "help" ||
-    CommandCatalog.All.Any(command => command.Name == resolvedUsageCommand)
+    CommandCatalog.Find(resolvedUsageCommand) is not null
         ? resolvedUsageCommand
         : "unknown";
 CliCallNote.Current?.Name(usageCommand, usageArguments.Item1, usageArguments.Item2);
@@ -276,7 +276,7 @@ try
         : verb == "open" && positionals.Count == 1 ? positionals[0] : null;
     if (named is not null) named.Path = namedProject;
     var commandName = CliCommandNames.Resolve(verb, flags, positionals);
-    var command = CommandCatalog.All.FirstOrDefault(item => item.Name == commandName);
+    var command = CommandCatalog.Find(commandName);
     // A Read verb runs inside a read-only store scope.
     using var readVerbStores = ReadVerbScope(command);
     // A switch that promises nothing commits after the command returns must never be ignored or half-read.
@@ -571,7 +571,7 @@ try
             if (!flags.TryGetValue("draft", out var typedDraft) ||
                 !flags.TryGetValue("project", out var typedProject) ||
                 !flags.TryGetValue("intent", out var typedIntent))
-                return Usage("Usage: motif " + CliVerbCatalog.ComposerUsage(typedVerb), asJson);
+                return Usage("Usage: motif " + CommandCatalog.ComposerUsage(typedVerb), asJson);
             result = RenderProposal(
                 ProposalCommands.ComposeIntent(new(typedProject, CliProductVersion(), typedDraft, typedVerb,
                     typedIntent, commandCitation, commandPolicy.AutonomousEnabled), actor));
@@ -2571,7 +2571,7 @@ try
                     flags.Keys.Any(key => key is not ("project" or "from" or "draft" or "dry-run" or "json" or "autonomous")) ||
                     flags.GetValueOrDefault("dry-run", "true") != "true" ||
                     flags.TryGetValue("draft", out var gdrBatchDraft) && (gdrBatchDraft == "true" || draftAt + 1 >= args.Length || args[draftAt + 1].StartsWith("--", StringComparison.Ordinal)))
-                    return Usage(string.Join(" OR ", CliVerbCatalog.All.First(verb => verb.CommandName == "guide decide").UsageLines), asJson);
+                    return Usage(string.Join(" OR ", CommandCatalog.Find("guide decide")!.Cli!.UsageLines), asJson);
                 string gdrBatchText;
                 try
                 {
@@ -4326,14 +4326,11 @@ static bool TryReadCheckCeiling(IReadOnlyDictionary<string, string> flags, strin
         ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 }
 
-/// <summary>The one printed usage line CliVerbCatalog holds for a catalogued command name.</summary>
+/// <summary>The printed usage line <see cref="CommandCatalog"/> holds for a command name.</summary>
 static string UsageLineFor(string commandName)
 {
-    foreach (var verb in CliVerbCatalog.All)
-    {
-        if (verb.CommandName == commandName && verb.UsageLines.Count > 0)
-            return verb.UsageLines[0];
-    }
+    if (CommandCatalog.Find(commandName)?.Cli is { UsageLines.Count: > 0 } cli)
+        return cli.UsageLines[0];
     throw new InvalidOperationException($"No usage line catalogued for '{commandName}'.");
 }
 
@@ -4377,10 +4374,10 @@ static void PrintUsage(TextWriter writer, CommandSurfacePolicy policy)
         "Trace (one word through the Baseline grammar, attempt by attempt, as Why This Analysis? reads it):", policy);
     PrintSection(
         writer, "Jobs", "Jobs (the durable queue; --project selects which project's queue, except list --all):", policy);
-    var jsonVerbs = CliVerbCatalog.All
-        .Where(verb => verb.UsageLines.Any(line => line.Contains("[--json]", StringComparison.Ordinal)))
-        .Where(verb => policy.IsAvailable(CommandCatalog.All.Single(command => command.Name == verb.CommandName)))
-        .Select(verb => verb.Verb)
+    var jsonVerbs = CommandCatalog.CliCommands
+        .Where(command => command.Cli!.UsageLines.Any(line => line.Contains("[--json]", StringComparison.Ordinal)))
+        .Where(policy.IsAvailable)
+        .Select(command => command.Cli!.Verb)
         .Distinct(StringComparer.Ordinal);
     writer.WriteLine("Global options: --json  (structured output; supported by " +
         string.Join('/', jsonVerbs) + ")");
@@ -4389,16 +4386,16 @@ static void PrintUsage(TextWriter writer, CommandSurfacePolicy policy)
 /// <summary>Prints one usage banner section: its header, then every catalogued verb's usage line(s).</summary>
 static void PrintSection(TextWriter writer, string section, string header, CommandSurfacePolicy policy)
 {
-    var verbs = CliVerbCatalog.All
-        .Where(verb => verb.Section == section)
-        .Where(verb => policy.IsAvailable(CommandCatalog.All.Single(command => command.Name == verb.CommandName)))
+    var verbs = CommandCatalog.CliCommands
+        .Where(command => command.Cli!.Section == section)
+        .Where(policy.IsAvailable)
         .ToList();
     if (verbs.Count == 0) return;
 
     writer.WriteLine(header);
     foreach (var verb in verbs)
     {
-        foreach (var line in verb.UsageLines)
+        foreach (var line in verb.Cli!.UsageLines)
             writer.WriteLine("  " + line);
     }
     writer.WriteLine();

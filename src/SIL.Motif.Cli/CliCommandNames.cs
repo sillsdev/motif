@@ -6,91 +6,77 @@ namespace SIL.Motif.Cli;
 /// <summary>Maps a verb with its flags and positionals to the catalog command name the surface gate checks.</summary>
 internal static class CliCommandNames
 {
+    private static readonly Lazy<(HashSet<string> CommandPrefixes, HashSet<string> IntermediatePrefixes,
+        HashSet<string> FlagVariantPrefixes)> TableLazy = new(BuildTable);
+
+    private static (HashSet<string>, HashSet<string>, HashSet<string>) BuildTable()
+    {
+        var commandPrefixes = new HashSet<string>(StringComparer.Ordinal);
+        var intermediatePrefixes = new HashSet<string>(StringComparer.Ordinal);
+        var flagVariantPrefixes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var command in CommandCatalog.CliCommands)
+        {
+            if (command.Name == "query subject") continue;
+            var prefix = WordPrefix(command.Name);
+            commandPrefixes.Add(prefix);
+            if (command.Name.Contains(" --", StringComparison.Ordinal))
+                flagVariantPrefixes.Add(prefix);
+            var words = prefix.Split(' ');
+            for (var length = 1; length <= words.Length; length++)
+                intermediatePrefixes.Add(string.Join(' ', words.Take(length)));
+        }
+        return (commandPrefixes, intermediatePrefixes, flagVariantPrefixes);
+    }
+
+    private static string WordPrefix(string commandName)
+    {
+        var cut = commandName.IndexOf(" --", StringComparison.Ordinal);
+        return cut < 0 ? commandName : commandName[..cut];
+    }
+
     internal static string Resolve(string verb, IReadOnlyDictionary<string, string> flags,
         IReadOnlyList<string> positionals)
     {
-        if (verb == "proposal" && positionals.Count >= 2 && positionals[0] == "picture" &&
-            positionals[1] is "add" or "remove" or "show")
-            return "proposal picture " + positionals[1];
-        if (verb == "proposal" && positionals.Count >= 2 && positionals[0] == "comment" &&
-            positionals[1] is "add" or "edit" or "delete")
-            return "proposal comment " + positionals[1];
-        if (verb == "import" && positionals is ["lexicon-document"])
-            return "import lexicon-document";
-        if (verb == "record" && positionals is ["export"])
-            return "record export";
-        if (verb == "proposal" && positionals.Count >= 2 && positionals[0] == "label" && positionals[1] is "add" or "remove")
-            return "proposal label " + positionals[1];
-        if (verb == "proposal" && positionals.FirstOrDefault() is "link" or "unlink") return "proposal " + positionals[0];
-        if (verb == "proposal" && positionals.FirstOrDefault() is "trial" or "review" or "looked-at" or "rationale" or "note")
-            return "proposal " + positionals[0];
-        if (verb == "query" && SubjectQueryCli.Handles(positionals)) return "query subject";
-        if (verb == "forms" && positionals.FirstOrDefault() == "transduce") return "forms transduce";
-        if (verb == "query" && (positionals.FirstOrDefault() is "forms" or "wordforms" or "saved" or "evidence" ||
-                                flags.ContainsKey("schema") || flags.ContainsKey("query-json"))) return "query forms";
-        if (verb == "parsimony")
+        if (verb == "query")
         {
-            if (positionals.SequenceEqual(new[] { "expectations" })) return "parsimony expectations";
-            if (positionals.Count == 2 && positionals[0] == "negative" && positionals[1] == "confirm")
-                return "parsimony negative confirm";
-            if (positionals.Count == 2 && positionals[0] == "negative" && positionals[1] == "retract")
-                return "parsimony negative retract";
-            if (positionals.Count == 2 && positionals[0] == "revise") return "parsimony revise";
-            if (positionals.Count == 2 && positionals[0] == "retract") return "parsimony retract";
-            if (positionals.FirstOrDefault() == "status") return "parsimony status";
-            if (positionals.FirstOrDefault() == "show") return "parsimony show";
-            if (positionals.FirstOrDefault() == "latest") return "parsimony latest";
-            if (positionals.FirstOrDefault() == "retirement-review") return "parsimony retirement-review";
-            if (positionals.FirstOrDefault() == "measures") return "parsimony measures";
-            if (positionals.FirstOrDefault() == "view") return "parsimony view";
-            if (positionals.FirstOrDefault() == "record-types") return "parsimony record-types";
-            if (positionals.FirstOrDefault() == "dispose") return "parsimony dispose";
-            if (flags.ContainsKey("rule-attempts")) return "parsimony --rule-attempts";
-            if (flags.ContainsKey("group") && !flags.ContainsKey("dry-run")) return "parsimony --group";
-            if (flags.ContainsKey("wait"))
-                return flags.GetValueOrDefault("measure") == ParsimonyAdmission.AllMeasures && !flags.ContainsKey("dry-run")
-                    ? "parsimony --measure all --wait" : "parsimony --wait";
-            return "parsimony";
-        }
-        if (verb == "apply" && flags.ContainsKey("all-pending"))
-            return "apply --all-pending";
-        if (verb == "delete") return "delete --proposal";
-        if (verb == "list" && positionals.SequenceEqual(new[] { "requests" })) return "list requests";
-        if (verb == "list" && positionals.SequenceEqual(new[] { "hypotheses" })) return "list hypotheses";
-        if (verb == "workset" && positionals.Count > 0) return "workset " + positionals[0];
-        if (verb == "hypothesis" && positionals.Count > 0) return "hypothesis " + positionals[0];
-        if (verb == "backlog" && positionals.Count > 1 && positionals[0] == "label") return "backlog label " + positionals[1];
-        if (verb == "backlog" && positionals.Count > 0) return "backlog " + positionals[0];
-        if (verb == "wordform" && positionals.FirstOrDefault() == "dispose" && flags.ContainsKey("from-file"))
-            return "wordform dispose --from-file";
-        if (verb is "wordform" or "disposition" && positionals.Count > 0)
-        {
-            var candidate = verb + " " + positionals[0];
-            if (CommandCatalog.All.Any(command => command.Name == candidate)) return candidate;
-        }
-        if (verb == "request" && positionals.Count > 0) return "request " + positionals[0];
-        if (verb is "reject" or "reopen") return verb + " --proposal";
-        if (verb == "apply") return "apply --proposal";
-        if (verb == "trial" && flags.ContainsKey("pending"))
-            return "trial --pending";
-        if (verb == "phonology-examples" && positionals.FirstOrDefault() is "save" or "list" or "show" or "check" or "results")
-            return verb + " " + positionals[0];
-        if (verb == "project" && positionals.SequenceEqual(new[] { "tag" }) && flags.ContainsKey("set"))
-            return "project tag --set";
-        if (verb == "current" && positionals.SequenceEqual(new[] { "set" }) && flags.ContainsKey("clear"))
-            return "current set --clear";
-        if (verb == "guide" && positionals.Count > 1 && positionals[0] is "source" or "pattern") return "guide " + positionals[0] + " " + positionals[1];
-        if (verb is "hand-analysis" or "config" or "baseline" or "guide" or "source" or "current" or "grammar" or "jobs" or "project" or "selection" or "texts" or "setup" or "store" or "word" or "difference" or "evidence" or "worker" or "id")
-        {
-            var candidate = positionals.Count > 0 ? verb + " " + positionals[0] : verb;
-            if (CommandCatalog.All.Any(command => command.Name == candidate)) return candidate;
-            return verb;
+            if (SubjectQueryCli.Handles(positionals)) return "query subject";
+            if (positionals.FirstOrDefault() is "forms" or "wordforms" or "saved" or "evidence" ||
+                flags.ContainsKey("schema") || flags.ContainsKey("query-json"))
+                return "query forms";
+            return "query";
         }
 
-        if (verb == "report" && flags.ContainsKey("list-kinds"))
-            return "report --list-kinds";
-        if (verb is "dry-run" or "trial" && flags.ContainsKey("wait"))
-            return verb + " --wait";
-        return verb;
+        var (commandPrefixes, intermediatePrefixes, flagVariantPrefixes) = TableLazy.Value;
+        var matched = verb;
+        var candidate = verb;
+        foreach (var word in positionals)
+        {
+            candidate = candidate + " " + word;
+            if (!intermediatePrefixes.Contains(candidate)) break;
+            if (commandPrefixes.Contains(candidate)) matched = candidate;
+        }
+        return flagVariantPrefixes.Contains(matched) ? ResolveFlagVariant(matched, flags) : matched;
     }
+
+    private static string ResolveFlagVariant(string prefix, IReadOnlyDictionary<string, string> flags) => prefix switch
+    {
+        "apply" => flags.ContainsKey("all-pending") ? "apply --all-pending" : "apply --proposal",
+        "delete" or "reject" or "reopen" => prefix + " --proposal",
+        "wordform dispose" => flags.ContainsKey("from-file") ? "wordform dispose --from-file" : prefix,
+        "project tag" => flags.ContainsKey("set") ? "project tag --set" : prefix,
+        "current set" => flags.ContainsKey("clear") ? "current set --clear" : prefix,
+        "report" => flags.ContainsKey("list-kinds") ? "report --list-kinds" : prefix,
+        "dry-run" => flags.ContainsKey("wait") ? "dry-run --wait" : prefix,
+        "trial" => flags.ContainsKey("pending") ? "trial --pending"
+            : flags.ContainsKey("wait") ? "trial --wait" : prefix,
+        "parsimony" => flags.ContainsKey("rule-attempts") ? "parsimony --rule-attempts"
+            : flags.ContainsKey("dry-run")
+                ? (flags.ContainsKey("wait") ? "parsimony --dry-run --wait" : "parsimony --dry-run")
+            : flags.ContainsKey("group") ? "parsimony --group"
+            : flags.ContainsKey("wait")
+                ? (flags.GetValueOrDefault("measure") == ParsimonyAdmission.AllMeasures
+                    ? "parsimony --measure all --wait" : "parsimony --wait")
+            : prefix,
+        _ => prefix,
+    };
 }
