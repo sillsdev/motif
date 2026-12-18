@@ -330,7 +330,11 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         {
                             stagedSource = isFwData ? AssessmentSourceFolders.Publish(sharedDirectory, batch.ProjectFilePath)
                                 : SharedAssessmentArtifacts.Publish(sharedDirectory, batch.ProjectFilePath);
-                            if (isFwData) batch.OnSourcePublished?.Invoke(Path.GetFileName(Path.GetDirectoryName(stagedSource)!));
+                            var publishedKey = isFwData
+                                ? Path.GetFileName(Path.GetDirectoryName(stagedSource)!)
+                                : Path.GetFileNameWithoutExtension(stagedSource);
+                            if (isFwData) batch.OnSourcePublished?.Invoke(publishedKey);
+                            batch.OnSharedArtifactPublished?.Invoke(publishedKey);
                         }
                         catch (InvalidDataException) { CopySource(batch.ProjectFilePath, stagedSource, isFwData); }
                     }
@@ -343,8 +347,12 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         var stagedSnapshot = Path.Combine(scratch, "grammar-snapshot.json");
                         if (batch.SharedArtifactDirectory is { } snapshotDirectory)
                         {
-                            try { stagedSnapshot = SharedAssessmentArtifacts.Publish(snapshotDirectory, importedSnapshot.Path,
-                                importedSnapshot.TransferOwnership); }
+                            try
+                            {
+                                stagedSnapshot = SharedAssessmentArtifacts.Publish(snapshotDirectory, importedSnapshot.Path,
+                                    importedSnapshot.TransferOwnership);
+                                batch.OnSharedArtifactPublished?.Invoke(Path.GetFileNameWithoutExtension(stagedSnapshot));
+                            }
                             catch (InvalidDataException) { File.Copy(importedSnapshot.Path, stagedSnapshot, overwrite: false); }
                         }
                         else File.Copy(importedSnapshot.Path, stagedSnapshot, overwrite: false);

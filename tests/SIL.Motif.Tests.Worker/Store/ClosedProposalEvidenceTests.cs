@@ -250,6 +250,53 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         Assert.Equal((0, 0), SupersededTrialRetention.Run(_database, lease, Path.Combine(_root, "worker-root")));
     }
 
+    [Fact]
+    public void ClosedProposalEvictionSweepsReviewReadingsAndJobInputsAndIncludesThemInSidecarSize()
+    {
+        var closed = Seed("withdrawn");
+        var live = Seed("proposed");
+        Execute($"UPDATE ReviewReports SET DetailAvailable = 1 WHERE ProposalId = '{live.Proposal.Value}';");
+
+        var closedReadingsDir = ReviewRowArtifacts.DirectoryFor(_database, $"review-{closed.Job.Split('-')[1]}");
+        var liveReadingsDir = ReviewRowArtifacts.DirectoryFor(_database, $"review-{live.Job.Split('-')[1]}");
+        Directory.CreateDirectory(closedReadingsDir);
+        Directory.CreateDirectory(liveReadingsDir);
+        File.WriteAllBytes(Path.Combine(closedReadingsDir, new string('a', 64) + ".json"), new byte[120]);
+        File.WriteAllBytes(Path.Combine(liveReadingsDir, new string('b', 64) + ".json"), new byte[150]);
+
+        var closedWordList = JobWordLists.Store(_database, ["closedword"]);
+        var liveWordList = JobWordLists.Store(_database, ["liveword"]);
+        var jobInputsDir = SIL.Motif.Host.MotifDataPaths.JobInputs(_database.FullPath);
+        var closedJobInputPath = Path.Combine(jobInputsDir, closedWordList.Sha256 + ".words.json");
+        var liveJobInputPath = Path.Combine(jobInputsDir, liveWordList.Sha256 + ".words.json");
+        var aged = DateTime.UtcNow - JobWordLists.UnreferencedGrace - TimeSpan.FromMinutes(10);
+        File.SetLastWriteTimeUtc(closedJobInputPath, aged);
+        File.SetLastWriteTimeUtc(liveJobInputPath, aged);
+        var liveProposalJson = System.Text.Json.JsonSerializer.Serialize(new { proposalId = live.Proposal.Value });
+        var liveInputJson = System.Text.Json.JsonSerializer.Serialize(new { proposalJson = liveProposalJson, wordList = liveWordList });
+        using (var connection = _database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE JobPayloads SET InputJson = $input WHERE JobId = $job;";
+            command.Parameters.AddWithValue("$input", liveInputJson);
+            command.Parameters.AddWithValue("$job", live.Job);
+            command.ExecuteNonQuery();
+        }
+
+        var sizeBefore = ClosedProposalEvidence.Size(_database);
+        Assert.True(sizeBefore >= 120 + 150 + new FileInfo(closedJobInputPath).Length + new FileInfo(liveJobInputPath).Length);
+
+        var eviction = Evict();
+        var sweep = ClosedProposalEvidence.SweepFiles(_database, evictedReviewReportIds: eviction.EvictedReviewReportIds);
+
+        Assert.False(Directory.Exists(closedReadingsDir));
+        Assert.True(Directory.Exists(liveReadingsDir));
+        Assert.False(File.Exists(closedJobInputPath));
+        Assert.True(File.Exists(liveJobInputPath));
+        Assert.True(sweep.BytesRemoved > 0);
+        Assert.True(sweep.BytesKept < sizeBefore);
+    }
+
     private ClosedEvidenceEviction Evict(bool fullPass = false)
     {
         using var lease = ProjectParseLease.TryAcquire(_database)!;

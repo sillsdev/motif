@@ -49,7 +49,8 @@ public sealed class BaselineRefresh
     private readonly ConditionalWeakTable<LcmCache, CopiedSource> _copies = new();
 
     // The copy folder and what was seen of its source before the copy.
-    private sealed record CopiedSource(string Directory, ProgressFileStamp[] Metadata, DateTimeOffset SavedUtc);
+    private sealed record CopiedSource(string Directory, ProgressFileStamp[] Metadata, DateTimeOffset SavedUtc,
+        SIL.Motif.Host.PanGloss.WorkerMutexOwner? CaptureLease);
 
     /// <summary>Creates a refresh that publishes into one runner-owned Baseline root.</summary>
     internal BaselineRefresh(BaselineRepository baselines, string root, TimeProvider? clock = null)
@@ -69,17 +70,20 @@ public sealed class BaselineRefresh
         var staging = SIL.Motif.Host.MotifDataPaths.Captures(_root);
         Directory.CreateDirectory(staging);
         var copyDirectory = Path.Combine(staging, Guid.NewGuid().ToString("N"));
+        var captureLease = SIL.Motif.Host.PanGloss.AssessmentRunLock.Create(copyDirectory);
+        _ = captureLease.TryAcquire();
         try
         {
             var copy = new SavedProjectFileCopier()
                 .CopyAsync(project.FullFwDataPath, copyDirectory, CancellationToken.None).GetAwaiter().GetResult();
             var cache = new FwDataProjectLoader().LoadScratchCache(copy.Copy);
-            _copies.Add(cache, new CopiedSource(copyDirectory, metadata, copy.SourceLastWriteUtc));
+            _copies.Add(cache, new CopiedSource(copyDirectory, metadata, copy.SourceLastWriteUtc, captureLease));
             if (sidecars?.Current(project.FullFwDataPath) == true) _loadedSidecars.Add(cache, sidecars);
             return cache;
         }
         catch
         {
+            captureLease.Dispose();
             DeleteQuietly(copyDirectory);
             throw;
         }
@@ -88,7 +92,11 @@ public sealed class BaselineRefresh
     // Called after the cache from LoadProject is disposed, so the copy's files can go.
     internal void Release(LcmCache cache)
     {
-        if (_copies.TryGetValue(cache, out var copied)) DeleteQuietly(copied.Directory);
+        if (_copies.TryGetValue(cache, out var copied))
+        {
+            copied.CaptureLease?.Dispose();
+            DeleteQuietly(copied.Directory);
+        }
     }
 
     private static void DeleteQuietly(string directory)
@@ -116,7 +124,10 @@ public sealed class BaselineRefresh
         var textWords = TextWordsProjectionBuilder.Build(savedCache, cancellationToken, includeCoverage: true);
         var staging = SIL.Motif.Host.MotifDataPaths.Captures(_root);
         Directory.CreateDirectory(staging);
-        var bundlePath = Path.Combine(staging, Guid.NewGuid().ToString("N") + ".zip");
+        var bundleBase = Path.Combine(staging, Guid.NewGuid().ToString("N"));
+        var bundlePath = bundleBase + ".zip";
+        using var bundleLease = SIL.Motif.Host.PanGloss.AssessmentRunLock.Create(bundleBase);
+        _ = bundleLease.TryAcquire();
         try
         {
             var token = await WriteAsync(savedCache, bundlePath, cancellationToken).ConfigureAwait(false);
@@ -147,6 +158,8 @@ public sealed class BaselineRefresh
                     source?.SidecarDigest == loaded.Digest ? source.Serialize() : null;
                 previousDigest = _baselines.GetLatestCaptured(workspaceKey)?.Token.BundleDigest;
                 BaselineSupersede.MarkReplacement(_root, workspaceKey, previousDigest, publication.Token.BundleDigest);
+                EntryOwners.Record(_root, SIL.Motif.Host.MotifDataPaths.BaselinesFolder,
+                    publication.Token.BundleDigest, _baselines.Database.FullPath);
                 recorded = _baselines.Record(workspaceKey, publication, _clock.GetUtcNow(), savedUtc,
                     textWords, summary, sourceIdentity);
             }

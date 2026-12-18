@@ -85,6 +85,8 @@ public sealed class BaselineCapturePublisher
             }
             previousDigest = baselines.GetLatestCaptured(workspaceKey)?.Token.BundleDigest;
             BaselineSupersede.MarkReplacement(_managedRoot, workspaceKey, previousDigest, outcome.Publication.Token.BundleDigest);
+            EntryOwners.Record(_managedRoot, SIL.Motif.Host.MotifDataPaths.BaselinesFolder,
+                outcome.Publication.Token.BundleDigest, _database.FullPath);
             recorded = baselines.Record(
                 workspaceKey, outcome.Publication, _clock.GetUtcNow(), sourceLastWriteUtc, textWordsProjection, projectSummary,
                 progressSourceIdentity);

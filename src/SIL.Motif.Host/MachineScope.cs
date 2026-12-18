@@ -162,7 +162,7 @@ public static class MachineScope
         return kind switch
         {
             LockKind.AssessmentRun or LockKind.ParseLease or LockKind.JobExecution or LockKind.ProjectStartup
-                or LockKind.ProjectStartupOpening or LockKind.ProjectStartupIndexing => WorkerMutexOwner.ForTransientRoot(name),
+                or LockKind.ProjectStartupOpening or LockKind.ProjectStartupIndexing or LockKind.EntryOwner => WorkerMutexOwner.ForTransientRoot(name),
             LockKind.ReviewInputs or LockKind.ReviewReading or LockKind.TrialScratch => WorkerMutexOwner.ForRoot(name),
             LockKind.AssessmentSources => new WorkerMutexOwner(name, machineWide: true, access),
             LockKind.BaselinePublication or LockKind.WritingSystemRepository => new WorkerMutexOwner(name),
@@ -190,6 +190,7 @@ public static class MachineScope
         LockKind.ProjectStartup => "Global\\Motif.ProjectStartup." + Sha256Lower(key),
         LockKind.ProjectStartupOpening => "Global\\Motif.ProjectStartup.Opening." + Sha256Lower(key),
         LockKind.ProjectStartupIndexing => "Global\\Motif.ProjectStartup.Indexing." + Sha256Lower(key),
+        LockKind.EntryOwner => "Global\\Motif.EntryOwner." + Sha256Lower(FoldCase(Path.GetFullPath(key))),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -295,4 +296,7 @@ internal enum LockKind
 
     /// <summary>Marks the holder of a project's startup as indexing a Source.</summary>
     ProjectStartupIndexing,
+
+    /// <summary>One shared worker-root entry's owner marker file.</summary>
+    EntryOwner,
 }

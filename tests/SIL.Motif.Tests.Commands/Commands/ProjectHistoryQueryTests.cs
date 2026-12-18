@@ -60,6 +60,18 @@ public sealed class ProjectHistoryQueryTests : IDisposable
             new AssessRequest(fwDataPath, PastedWord), managedRoot, NewAssessor(), NewInvoker(),
             onProgress: null, CancellationToken.None);
         Assert.True(first.Succeeded, first.Refusal?.Message);
+        // Pin the first run so clean-by-definition inline pruning does not remove it before history is queried.
+        var pinned = SIL.Motif.Commands.ProjectStoreCommand.Run<string>(fwDataPath, SIL.Motif.Host.MotifProductVersion.CurrentText,
+            (database, _) =>
+            {
+                using var connection = database.OpenConnection();
+                using var command = connection.CreateCommand();
+                command.CommandText = "INSERT INTO AssessmentPins VALUES ($id, 'history-test', '2026-01-01T00:00:00Z');";
+                command.Parameters.AddWithValue("$id", first.Value!.AssessmentIds[0]);
+                command.ExecuteNonQuery();
+                return SIL.Motif.Contract.Commands.CommandOutcome<string>.Success("pinned");
+            });
+        Assert.True(pinned.Succeeded, pinned.Refusal?.Message);
 
         var second = AssessCommand.Run(
             new AssessRequest(fwDataPath, PastedWord), managedRoot, NewAssessor(), NewInvoker(),

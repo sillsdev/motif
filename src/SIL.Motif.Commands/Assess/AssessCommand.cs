@@ -399,8 +399,8 @@ public static class AssessCommand
                     try
                     {
                         var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!,
-                            AssessmentRetention.StandalonePerKind, managedRoot, cancellationToken,
-                            protectedAssessments: [reused, .. alsoProtect ?? []]);
+                            AssessmentRetention.StandaloneRetainedPerKind, managedRoot, cancellationToken,
+                            protectedAssessments: [reused, .. alsoProtect ?? []], releaseSupersededSources: true);
                         if (!pruned.Succeeded)
                             ProjectDiagnosticLog.Append(request.ProjectPath, "Assess reused evidence but could not prune old evidence.",
                                 new InvalidOperationException(pruned.Refusal!.Message));
@@ -461,8 +461,8 @@ public static class AssessCommand
                             try
                             {
                                 var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!,
-                                    AssessmentRetention.StandalonePerKind, managedRoot, cancellationToken,
-                                    protectedAssessments: [.. servedIds, .. alsoProtect ?? []]);
+                                    AssessmentRetention.StandaloneRetainedPerKind, managedRoot, cancellationToken,
+                                    protectedAssessments: [.. servedIds, .. alsoProtect ?? []], releaseSupersededSources: true);
                                 if (!pruned.Succeeded)
                                     ProjectDiagnosticLog.Append(request.ProjectPath, "Assess reused evidence but could not prune old evidence.",
                                         new InvalidOperationException(pruned.Refusal!.Message));
@@ -807,9 +807,10 @@ public static class AssessCommand
                 foreach (var lease in artifactLeases) lease.Retain();
                 try
                 {
-                    var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!, AssessmentRetention.StandalonePerKind, managedRoot,
-                        cancellationToken,
-                        protectedAssessments: [.. assessmentIds, .. servedIds, .. alsoProtect ?? []]);
+                    var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!,
+                        AssessmentRetention.StandaloneRetainedPerKind, managedRoot, cancellationToken,
+                        protectedAssessments: [.. assessmentIds, .. servedIds, .. alsoProtect ?? []],
+                        releaseSupersededSources: true);
                     if (!pruned.Succeeded)
                         ProjectDiagnosticLog.Append(request.ProjectPath, "Assess saved its Assessment but could not prune old evidence.",
                             new InvalidOperationException(pruned.Refusal!.Message));

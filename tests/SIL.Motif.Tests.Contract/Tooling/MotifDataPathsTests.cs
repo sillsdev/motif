@@ -117,6 +117,9 @@ public sealed class MotifDataPathsTests
         Assert.Equal(Path.Combine(workerRoot, "pangloss-invocations"), MotifDataPaths.PanGlossInvocations(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "pending-release"), MotifDataPaths.PendingRelease(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "missing-projects"), MotifDataPaths.MissingProjects(workerRoot));
+        Assert.Equal(Path.Combine(workerRoot, "entry-owners"), MotifDataPaths.EntryOwners(workerRoot));
+        Assert.Equal(Path.Combine(workerRoot, "entry-owners", "baselines", "abc"),
+            MotifDataPaths.EntryOwner(workerRoot, MotifDataPaths.BaselinesFolder, "abc"));
         Assert.Equal(Path.Combine(workerRoot, "p"), MotifDataPaths.Parsimony(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "calls"), MotifDataPaths.Calls(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "motif.db"), MotifDataPaths.MachineDatabase(workerRoot));
