@@ -325,11 +325,24 @@ public sealed class ParallelReadTests : IDisposable
         {
             await using var store = new Store(path) { Workers = 4, DecodeChunkSize = 2, CertifiedAcquisitionAllowed = false };
             using var cancel = new CancellationTokenSource();
-            var failed = new ManualResetEventSlim();
+            using var failed = new ManualResetEventSlim();
+            using var cancelled = new ManualResetEventSlim();
             store.DecodeChunkStarted = chunk =>
             {
-                if (chunk == 3) { failed.Set(); Thread.Sleep(200); }
-                if (chunk == 0) { _ = failed.Wait(Wait.Scaled(TimeSpan.FromSeconds(3))); Thread.Sleep(100); cancel.Cancel(); }
+                if (chunk == 3)
+                {
+                    failed.Set();
+                    _ = cancelled.Wait(Wait.Scaled(TimeSpan.FromSeconds(3)));
+                }
+                if (chunk == 0)
+                {
+                    try
+                    {
+                        _ = failed.Wait(Wait.Scaled(TimeSpan.FromSeconds(3)));
+                        cancel.Cancel();
+                    }
+                    finally { cancelled.Set(); }
+                }
             };
             var error = await Assert.ThrowsAnyAsync<Exception>(() => store.VerifiedPointAsync(cancel.Token));
             Assert.True(error is OperationCanceledException || error is InvalidDataException, error.GetType() + ": " + error.Message);
