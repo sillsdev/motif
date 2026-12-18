@@ -145,6 +145,8 @@ public sealed class TestHygieneTests
     [InlineData("tests/SIL.Motif.Tests.ListCrdt.Loro/SampleTests.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/Shared/Sample.cs", "var root = Path.GetTempPath();", true)]
     [InlineData("tests/FaultHost/Program.cs", "var root = Path.GetTempPath();", true)]
+    [InlineData("tests/FakePanGloss/Program.cs", "var root = Path.GetTempPath();", true)]
+    [InlineData("tools/Sample/sample.cs", "var root = Path.GetTempPath();", false)]
     [InlineData("tests/SIL.Motif.Tests.Scripture/SampleTests.cs", "var root = MachineScope.TempRoot;", false)]
     public void ARawTempPathFailsWhereBannedAndPassesElsewhere(string path, string line, bool refused) =>
         Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());

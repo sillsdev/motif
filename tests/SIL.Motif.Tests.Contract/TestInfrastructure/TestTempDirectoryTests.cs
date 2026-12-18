@@ -11,12 +11,23 @@ public sealed class TestTempDirectoryTests
     public void TheProcessTemporaryDirectoryIsTheOneRunRoot()
     {
         Assert.Equal(Path.TrimEndingDirectorySeparator(TestTempDirectory.RunRoot),
-            Path.TrimEndingDirectorySeparator(Path.GetTempPath()));
-        Assert.Equal(Path.TrimEndingDirectorySeparator(TestTempDirectory.RunRoot),
             Path.TrimEndingDirectorySeparator(MachineScope.TempRoot));
         Assert.Equal(TestTempDirectory.RunRoot, Environment.GetEnvironmentVariable(MotifSettings.TempRoot));
         Assert.StartsWith(TestTempDirectory.OriginalTempPath, TestTempDirectory.RunRoot, StringComparison.Ordinal);
         Assert.StartsWith("motif-tests-" + Environment.ProcessId + "-", Path.GetFileName(TestTempDirectory.RunRoot), StringComparison.Ordinal);
+
+        var systemTemp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ShardedTestFramework.CoverageMapVariable)))
+        {
+            Assert.Equal(Path.TrimEndingDirectorySeparator(TestTempDirectory.OriginalTempPath), systemTemp);
+            Assert.NotEqual(Path.TrimEndingDirectorySeparator(TestTempDirectory.RunRoot), systemTemp);
+            foreach (var variable in new[] { "TMPDIR", "TMP", "TEMP" })
+                Assert.NotEqual(TestTempDirectory.RunRoot, Environment.GetEnvironmentVariable(variable));
+        }
+        else
+        {
+            Assert.Equal(Path.TrimEndingDirectorySeparator(TestTempDirectory.RunRoot), systemTemp);
+        }
     }
 
     [Fact]
