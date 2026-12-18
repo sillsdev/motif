@@ -98,17 +98,16 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         Assert.Equal((QuerySideNames.At, QuerySideNames.Ready, "baseline"), (state.Side, state.Status, state.Source));
         Assert.Equal(QuerySideNames.At, response.Sides.Mode);
         var alternate = Row(response, "kaonan").At!;
-        Assert.Equal(("alternate", "kaon", ReadingStates.Parsed, 3), (alternate.Form.Kind, alternate.Form.Base, alternate.Parse.State, alternate.Parse.Tokens));
-        Assert.Equal(3, alternate.Form.Tokens);
+        Assert.Equal(("alternate", "kaon", ReadingStates.Parsed, 3L), (alternate.Form.Kind, alternate.Form.Base, alternate.Parse.State, alternate.Form.Tokens));
         var morph = Assert.Single(Assert.Single(alternate.Parse.Readings).Morphs);
-        Assert.Equal("kaonan", morph.Form);
-        Assert.NotEmpty(alternate.Parse.Signature);
-        Assert.Equal(alternate.Parse.Readings[0].Signature, alternate.Parse.Signature);
+        Assert.Equal(("573d0f58-2271-409c-ba66-dac1d356373a", "kaonan"), (morph.Form, morph.Text));
+        Assert.IsType<MorphPlace.Placed>(morph.Place);
+        Assert.NotEmpty(BaselineSet.SignatureText(new WordReadings(alternate.Parse.State, alternate.Parse.Readings)));
         Assert.Null(Row(response, "kaonan").Vs);
         var lexeme = Row(response, "kaon").At!;
-        Assert.Equal(("lexeme", QuerySideNames.Absent, 0), (lexeme.Form.Kind, lexeme.Parse.State, lexeme.Parse.Tokens));
+        Assert.Equal(("lexeme", RowParse.Absent, (long?)null), (lexeme.Form.Kind, lexeme.Parse.State, lexeme.Form.Tokens));
         Assert.Empty(lexeme.Parse.Readings);
-        Assert.Equal("", lexeme.Parse.Signature);
+        Assert.Equal("", BaselineSet.SignatureText(new WordReadings(lexeme.Parse.State, lexeme.Parse.Readings)));
         Assert.Equal(response.Sides.Rows.Count, response.Result.Rows.Count);
     }
 
@@ -168,7 +167,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
             var baha = Row(response, "baha").At!;
             Assert.Equal(("lexeme", "parsed"), (baha.Form.Kind, baha.Parse.State));
             Assert.Single(baha.Parse.Readings);
-            Assert.Equal("baha", Assert.Single(Assert.Single(baha.Parse.Readings).Morphs).Form);
+            Assert.Equal("baha", Assert.Single(Assert.Single(baha.Parse.Readings).Morphs).Text);
             Assert.Contains("this grammar's own parse", state.Note);
             Assert.Null(Row(response, "baha").Vs);
         }
@@ -190,8 +189,8 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
             Assert.Equal([QuerySideNames.LabelTrialCopy, QuerySideNames.LabelExact], both.Sides.States.Select(state => state.Label));
             var kaonan = Row(both, "kaonan");
             Assert.Equal(kaonan.At!.Form.Id, kaonan.Vs!.Form.Id);
-            Assert.Equal(("parsed", "kaonan"), (kaonan.Vs.Parse.State, kaonan.Vs.Parse.Readings[0].Morphs[0].Form));
-            Assert.Equal(("parsed", "kaonan"), (kaonan.At.Parse.State, kaonan.At.Parse.Readings[0].Morphs[0].Form));
+            Assert.Equal(("parsed", "kaonan"), (kaonan.Vs.Parse.State, kaonan.Vs.Parse.Readings[0].Morphs[0].Text));
+            Assert.Equal(("parsed", "kaonan"), (kaonan.At.Parse.State, kaonan.At.Parse.Readings[0].Morphs[0].Text));
             var baha = Row(both, "baha");
             Assert.Null(baha.Vs);
             Assert.Equal("parsed", baha.At!.Parse.State);
@@ -219,7 +218,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
             foreach (var side in new[] { "at", "vs" })
             {
                 Assert.Equal(["form", "parse"], row.GetProperty(side).EnumerateObject().Select(property => property.Name));
-                Assert.Equal(["state", "tokens", "signature", "readings"], row.GetProperty(side).GetProperty("parse").EnumerateObject().Select(property => property.Name));
+                Assert.Equal(["state", "surface", "readings", "complete"], row.GetProperty(side).GetProperty("parse").EnumerateObject().Select(property => property.Name));
             }
         }
         finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
@@ -298,7 +297,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         var retired = Run(fixture, Forms("retire:form:573d0f58-2271-409c-ba66-dac1d356373a"));
         Assert.Equal(QuerySideNames.LabelEstimate, retired.Sides!.States[0].Label);
         var kaonan = Row(retired, "kaonan").At!;
-        Assert.Equal((ReadingStates.None, ""), (kaonan.Parse.State, kaonan.Parse.Signature));
+        Assert.Equal((ReadingStates.None, ""), (kaonan.Parse.State, BaselineSet.SignatureText(new WordReadings(kaonan.Parse.State, kaonan.Parse.Readings))));
         Assert.Empty(kaonan.Parse.Readings);
         var draft = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", Forms("draft:anything")), TestActors.Person).Refusal!;
         Assert.Equal(RefusalCodes.QueryStateInvalid, draft.Code);
@@ -459,6 +458,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         try
         {
             var both = Run(fixture, Forms(proposal.Id.Value, "baseline"));
+            Assert.Equal(4, QuerySidesResult.CurrentVersion);
             Assert.Equal(QuerySidesResult.CurrentVersion, both.Sides!.Version);
             Assert.All(both.Sides.States, state =>
             {

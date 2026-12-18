@@ -142,17 +142,15 @@ internal static class FormsQuerySides
         return new ReadSide(new QuerySideState(name, QuerySideNames.Ready, note.State, trialId, note.Label, note.Note is null ? cost : note.Note + "; " + cost), rows, read.Graphemes);
     }
 
-    private static QueryWordParse ParseOf(SideCacheReader.SideForm row, ParsedReadings? parsed, IReadOnlyList<ReadingTarget> retire)
+    private static RowParse ParseOf(SideCacheReader.SideForm row, ParsedReadings? parsed, IReadOnlyList<ReadingTarget> retire)
     {
-        if (!row.IsWord) return new QueryWordParse(QuerySideNames.Absent, 0, "", []);
+        if (!row.IsWord) return RowParse.Of(row.Form.Form, null);
         if (parsed?.Get(row.Form.Form.Normalize(NormalizationForm.FormC)) is not { } word)
-            return new QueryWordParse(ReadingStates.Failed, row.Tokens, "", []);
+            return RowParse.Of(row.Form.Form, new WordReadings(ReadingStates.Failed, []));
         var kept = retire.Count == 0 ? word.Readings
             : [.. word.Readings.Where(reading => !reading.Morphs.Any(morph => retire.Any(target => target.Matches(morph))))];
         var state = kept.Count == 0 && word.Readings.Count > 0 ? ReadingStates.None : word.State;
-        var readings = kept.Select(reading => new QueryReading(BaselineSet.SignatureText(new WordReadings(word.State, [reading])),
-            [.. reading.Morphs.Select(morph => new QueryMorph(morph.Text, morph.Lexicon?.Gloss ?? "", morph.KindId ?? "", morph.EntryId ?? ""))])).ToList();
-        return new QueryWordParse(state, row.Tokens, BaselineSet.SignatureText(new WordReadings(state, kept)), readings);
+        return new RowParse(state, RowParse.SurfaceOf(row.Form.Form), kept);
     }
 
     private static List<ReadingTarget> Targets(IReadOnlyList<string> ids, MorphCatalog? catalog, string? failure)
@@ -203,24 +201,26 @@ internal static class FormsQuerySides
     {
         var parseConditions = conditions.Where(condition => IsParseColumn(condition.Col)).ToList();
         var formConditions = conditions.Where(condition => !IsParseColumn(condition.Col)).ToList();
-        var rows = side.Rows.Where(row => parseConditions.All(condition => ParseMatches(row.Parse, condition)))
+        var rows = side.Rows.Where(row => parseConditions.All(condition => ParseMatches(row, condition)))
             .Select(row => row.Form).ToList();
         return FormQuery.Run(template with { Where = formConditions }, rows, side.Graphemes);
     }
 
-    private static bool ParseMatches(QueryWordParse parse, QueryCondition condition)
+    private static bool ParseMatches(QuerySideRow row, QueryCondition condition)
     {
         if (condition.Col == QuerySideNames.ParseTokens || CorpusFormsQuery.IsNumeric(condition.Col))
         {
             if (!long.TryParse(condition.Value, out var number)) throw new ArgumentException($"{condition.Col} compares with a whole number.");
-            long have = condition.Col == CorpusFormsQuery.ReadingsColumn ? parse.Readings.Count : parse.Tokens;
+            long have = condition.Col == CorpusFormsQuery.ReadingsColumn ? row.Parse.Readings.Count : row.Form.Tokens ?? 0;
             return condition.Op switch
             {
                 "is" => have == number, "not" => have != number, "<" => have < number, ">" => have > number,
                 _ => throw new ArgumentException($"{condition.Col} takes =, not, < or >."),
             };
         }
-        var text = condition.Col == CorpusFormsQuery.SignatureColumn ? parse.Signature : parse.State;
+        var text = condition.Col == CorpusFormsQuery.SignatureColumn
+            ? BaselineSet.SignatureText(new WordReadings(row.Parse.State, row.Parse.Readings))
+            : row.Parse.State;
         var values = condition.Value.Split(',', StringSplitOptions.TrimEntries);
         return condition.Op switch
         {
@@ -253,9 +253,10 @@ internal static class FormsQuerySides
         "morph-type" => row.Form.MorphType, "variant-type" => row.Form.VariantType,
         "environments" => string.Join(",", row.Form.Environments), "category" => string.Join(",", row.Form.Category),
         "tokens" => (row.Form.Tokens ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture),
-        CorpusFormsQuery.ParseStateColumn => row.Parse.State, QuerySideNames.ParseTokens => row.Parse.Tokens.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        CorpusFormsQuery.ParseStateColumn => row.Parse.State,
+        QuerySideNames.ParseTokens => (row.Form.Tokens ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture),
         CorpusFormsQuery.ReadingsColumn => row.Parse.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        CorpusFormsQuery.SignatureColumn => row.Parse.Signature,
+        CorpusFormsQuery.SignatureColumn => BaselineSet.SignatureText(new WordReadings(row.Parse.State, row.Parse.Readings)),
         _ => "",
     };
 

@@ -571,14 +571,14 @@ public static class CorpusQueryCommand
     }
 
     // One corpus word as the export holds it, each reading under both signatures.
-    private static ExportWord ExportWordOf(string form, long tokens, ParsedReadings byAllomorphs, ParsedReadings byMorphs)
+    private static WordsExportWord ExportWordOf(string form, long tokens, ParsedReadings byAllomorphs, ParsedReadings byMorphs)
     {
         var allomorphs = byAllomorphs.Get(form);
         var morphs = byMorphs.Get(form);
-        if (allomorphs is null || morphs is null) return new ExportWord(form, tokens, ReadingStates.Failed, []);
-        return new ExportWord(form, tokens, allomorphs.State, [.. allomorphs.Readings.Select((reading, index) => new ExportReading(
-            [.. reading.Morphs.Select((morph, at) => new ExportMorph(morph.Form, morph.Msa, morph.InflType, morph.Entry, morphs.Readings[index].Morphs[at].Entry, morph.Text))],
-            reading.Signature, reading.Identity ?? "", morphs.Readings[index].Identity ?? ""))]);
+        if (allomorphs is null || morphs is null) return new WordsExportWord(form, tokens, ReadingStates.Failed, []);
+        return new WordsExportWord(form, tokens, allomorphs.State, [.. allomorphs.Readings.Select((reading, index) =>
+            new WordsExportReading(reading, morphs.Readings[index].Identity ?? "",
+                [.. morphs.Readings[index].Morphs.Select(morph => morph.Entry)]))]);
     }
 
     // Pairs the sides by wordform when spellings or the default writing system changed, else by form.
