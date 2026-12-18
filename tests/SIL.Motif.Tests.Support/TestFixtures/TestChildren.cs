@@ -39,17 +39,19 @@ public static class TestChildren
         };
     }
 
-    /// <summary>Starts a child that outlives the call; stop it with <see cref="TestChild.Stop"/> or by disposing it, <paramref name="keepInput"/> leaves its input open, and <paramref name="interruptible"/> allows <see cref="TestChild.Interrupt"/>.</summary>
-    public static TestChild Start(ProcessStartInfo start, bool keepInput = false, bool interruptible = false) =>
-        StartResident(start, keepInput, interruptible);
+    /// <summary>Starts a child that outlives the call; stop it with <see cref="TestChild.Stop"/> or by disposing it, <paramref name="keepInput"/> leaves its input open, <paramref name="interruptible"/> allows <see cref="TestChild.Interrupt"/>, and <paramref name="keepOutput"/> leaves its standard output undrained so the caller can stream it.</summary>
+    public static TestChild Start(
+        ProcessStartInfo start, bool keepInput = false, bool interruptible = false, bool keepOutput = false) =>
+        StartResident(start, keepInput, interruptible, keepOutput);
 
-    internal static TestChild StartResident(ProcessStartInfo start, bool keepInput = false, bool interruptible = false)
+    internal static TestChild StartResident(
+        ProcessStartInfo start, bool keepInput = false, bool interruptible = false, bool keepOutput = false)
     {
         var job = PanGlossContainment.CreateJob(memoryLimitBytes: null);
         try
         {
             var spec = Describe(start) with { Interruptible = interruptible };
-            return new TestChild(job, new ChildProcesses(job).Start(spec), keepInput, spec.StreamEncoding);
+            return new TestChild(job, new ChildProcesses(job).Start(spec), keepInput, keepOutput, spec.StreamEncoding);
         }
         catch
         {
@@ -168,18 +170,29 @@ public sealed class TestChild : IDisposable
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(10);
     private readonly PanGlossContainmentJob _job;
     private readonly ResidentChild _child;
-    private readonly Task<string> _output;
+    private readonly Task<string>? _output;
     private readonly Task<string> _error;
+    private readonly Encoding _outputEncoding;
     private readonly bool _keepInput;
+    private readonly bool _keepOutput;
+    private StreamReader? _outputReader;
+    private bool _outputStreamTaken;
 
-    internal TestChild(PanGlossContainmentJob job, ResidentChild child, bool keepInput, Encoding? outputEncoding = null)
+    internal TestChild(
+        PanGlossContainmentJob job,
+        ResidentChild child,
+        bool keepInput,
+        bool keepOutput = false,
+        Encoding? outputEncoding = null)
     {
         _job = job;
         _child = child;
         // A tool or test host reads an empty standard input of its own, never the caller's.
         if (!keepInput) child.Input.Dispose();
         _keepInput = keepInput;
-        _output = new StreamReader(child.Output, outputEncoding ?? Encoding.UTF8).ReadToEndAsync();
+        _keepOutput = keepOutput;
+        _outputEncoding = outputEncoding ?? Encoding.UTF8;
+        _output = keepOutput ? null : new StreamReader(child.Output, _outputEncoding).ReadToEndAsync();
         _error = child.ReadStandardErrorAsync();
     }
 
@@ -189,13 +202,50 @@ public sealed class TestChild : IDisposable
     /// <summary>The child's standard input, open only when the child was started with keepInput.</summary>
     public Stream Input => _keepInput ? _child.Input : throw new InvalidOperationException("The child was started without keepInput, so its standard input is closed.");
 
+    /// <summary>The child's raw standard output stream, open only when the child was started with keepOutput.</summary>
+    public Stream OutputStream
+    {
+        get
+        {
+            if (!_keepOutput)
+                throw new InvalidOperationException("The child was started without keepOutput, so its standard output is already being drained.");
+            if (_outputReader is not null)
+                throw new InvalidOperationException("Standard output is already being read through ReadOutputLineAsync or ReadOutputToEndAsync.");
+            _outputStreamTaken = true;
+            return _child.Output;
+        }
+    }
+
     public bool HasExited => _child.HasExited;
 
     public int ExitCode => _child.ExitCode;
 
-    public Task<string> Output => _output;
+    public Task<string> Output => _output ?? throw new InvalidOperationException("The child was started with keepOutput, so its standard output is read by the caller.");
 
     public Task<string> Error => _error;
+
+    /// <summary>Reads one line from standard output when the child was started with keepOutput.</summary>
+    public Task<string?> ReadOutputLineAsync(CancellationToken cancellationToken = default)
+    {
+        var reader = GetOutputReader();
+        return cancellationToken.CanBeCanceled ? reader.ReadLineAsync(cancellationToken).AsTask() : reader.ReadLineAsync();
+    }
+
+    /// <summary>Reads the rest of standard output to the end when the child was started with keepOutput.</summary>
+    public Task<string> ReadOutputToEndAsync(CancellationToken cancellationToken = default)
+    {
+        var reader = GetOutputReader();
+        return cancellationToken.CanBeCanceled ? reader.ReadToEndAsync(cancellationToken) : reader.ReadToEndAsync();
+    }
+
+    private StreamReader GetOutputReader()
+    {
+        if (!_keepOutput)
+            throw new InvalidOperationException("The child was started without keepOutput, so its standard output is already being drained.");
+        if (_outputStreamTaken)
+            throw new InvalidOperationException("Standard output was already taken through OutputStream.");
+        return _outputReader ??= new StreamReader(_child.Output, _outputEncoding, detectEncodingFromByteOrderMarks: true, bufferSize: -1, leaveOpen: true);
+    }
 
     /// <summary>Completes when the root has exited and its group is gone.</summary>
     public Task Exited => _child.Exited;

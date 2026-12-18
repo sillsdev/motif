@@ -62,7 +62,7 @@ internal sealed class LockHolderProcess : IDisposable
             "The lock holder exited with code " + _process.ExitCode + ". stdout: " + await _output + " stderr: " + await _error);
     }
 
-    internal void Kill() => _process.Stop();
+    internal void Stop() => _process.Stop();
 
     public void Dispose() => _process.Dispose();
 }

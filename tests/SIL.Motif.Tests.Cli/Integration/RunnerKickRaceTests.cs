@@ -62,7 +62,7 @@ public sealed class RunnerKickRaceTests : IDisposable
         try
         {
             var first = await Task.WhenAll(runners.Select(runner => Wait.Bound(
-                runner.StandardOutput.ReadLineAsync(), "a runner printed its first line", TimeSpan.FromSeconds(60))));
+                runner.ReadOutputLineAsync(), "a runner printed its first line", TimeSpan.FromSeconds(60))));
 
             Assert.Equal(1, first.Count(line => line is not null && line.StartsWith("existing runner:", StringComparison.Ordinal)));
             Assert.Equal(1, first.Count(line => !string.IsNullOrWhiteSpace(line) &&
@@ -70,17 +70,12 @@ public sealed class RunnerKickRaceTests : IDisposable
         }
         finally
         {
-            foreach (var runner in runners)
-            {
-                try { if (!runner.HasExited) runner.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) { }
-                runner.Dispose();
-            }
+            foreach (var runner in runners) runner.Dispose();
         }
     }
 
     // Starts a runner with the arguments the launcher gives one, so two launches race as two commands would.
-    private static Process StartRunner(JobRunnerLaunchOptions options, string wakeProject)
+    private static TestChild StartRunner(JobRunnerLaunchOptions options, string wakeProject)
     {
         var start = new ProcessStartInfo(options.WorkerExecutable!)
         {
@@ -90,7 +85,7 @@ public sealed class RunnerKickRaceTests : IDisposable
         foreach (var argument in ProcessRunnerLauncher.LaunchArguments(options)) start.ArgumentList.Add(argument);
         start.ArgumentList.Add(RunnerOptions.WakeProjectArgument);
         start.ArgumentList.Add(wakeProject);
-        return Process.Start(start)!;
+        return TestChildren.Start(start, keepOutput: true);
     }
 
     [Fact]

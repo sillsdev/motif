@@ -95,14 +95,14 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
 
     private sealed class McpProcessSession : IAsyncDisposable
     {
-        private readonly Process _process;
+        private readonly TestChild _process;
         private readonly Task<string> _stderr;
 
-        private McpProcessSession(Process process, McpClient client)
+        private McpProcessSession(TestChild process, McpClient client)
         {
             _process = process;
             Client = client;
-            _stderr = process.StandardError.ReadToEndAsync();
+            _stderr = process.Error;
         }
 
         public McpClient Client { get; }
@@ -126,16 +126,15 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
                 CliProcess.UnderFaultHost(start, "--worker-exe", workerExecutable);
             start.Environment.Remove("ICU_DATA");
 
-            var process = Process.Start(start) ?? throw new InvalidOperationException("motif mcp did not start.");
+            var process = TestChildren.Start(start, keepInput: true, keepOutput: true);
             try
             {
                 var client = await McpClient.CreateAsync(new StreamClientTransport(
-                    process.StandardInput.BaseStream, process.StandardOutput.BaseStream));
+                    process.Input, process.OutputStream));
                 return new McpProcessSession(process, client);
             }
             catch
             {
-                process.Kill(entireProcessTree: true);
                 process.Dispose();
                 throw;
             }
@@ -152,11 +151,11 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
         public async ValueTask DisposeAsync()
         {
             await Client.DisposeAsync();
-            _process.StandardInput.Close();
+            _process.Input.Dispose();
             try { await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15)); }
             catch (TimeoutException)
             {
-                _process.Kill(entireProcessTree: true);
+                _process.Stop();
                 await _process.WaitForExitAsync();
             }
             var stderr = await _stderr;
@@ -165,9 +164,9 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
         }
     }
 
-    private sealed class RunningOwner(Process process) : IAsyncDisposable
+    private sealed class RunningOwner(TestChild process) : IAsyncDisposable
     {
-        public Process Process { get; } = process;
+        public TestChild Process { get; } = process;
 
         public static async Task<RunningOwner> StartAsync(string root, string ownerNamespace)
         {
@@ -187,28 +186,25 @@ public sealed class McpJobExecutionTests(PristineProjectFixture pristine)
             start.ArgumentList.Add(RunnerOptions.NoParserArgument);
             start.ArgumentList.Add(RunnerOptions.IdleArgument);
             start.ArgumentList.Add("300000");
-            var process = Process.Start(start) ?? throw new InvalidOperationException("The Worker did not start.");
+            var process = TestChildren.Start(start, keepOutput: true);
             try
             {
-                var owner = await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
+                var owner = await process.ReadOutputLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
                 Assert.False(string.IsNullOrWhiteSpace(owner), "The Worker did not report acquiring ownership.");
-                _ = process.StandardOutput.ReadToEndAsync();
-                _ = process.StandardError.ReadToEndAsync();
+                _ = process.ReadOutputToEndAsync();
                 return new RunningOwner(process);
             }
             catch
             {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
                 process.Dispose();
                 throw;
             }
         }
 
-        public async ValueTask DisposeAsync()
+        public ValueTask DisposeAsync()
         {
-            if (!Process.HasExited) Process.Kill(entireProcessTree: true);
-            await Process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
             Process.Dispose();
+            return ValueTask.CompletedTask;
         }
     }
 }

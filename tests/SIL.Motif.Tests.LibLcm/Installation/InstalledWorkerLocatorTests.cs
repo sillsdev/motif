@@ -30,18 +30,13 @@ public sealed class InstalledWorkerLocatorTests : IDisposable
 {
     private readonly string _scratch =
         MachineScope.UniqueScratch("MotifWorkerLocator-");
-    private readonly List<Process> _started = [];
+    private readonly List<TestChild> _started = [];
 
     public InstalledWorkerLocatorTests() => Directory.CreateDirectory(_scratch);
 
     public void Dispose()
     {
-        foreach (var process in _started)
-        {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) { }
-            process.Dispose();
-        }
+        foreach (var process in _started) process.Dispose();
         try { Directory.Delete(_scratch, recursive: true); }
         catch (IOException) { }
     }
@@ -77,7 +72,7 @@ public sealed class InstalledWorkerLocatorTests : IDisposable
             MotifUpdateGate.RetireIdleWorkers(gate, install, Wait.Scaled(TimeSpan.FromSeconds(30)),
                 directory => [.. InstalledWorkerLocator.Find(directory).Where(info => info.ProcessId == worker.Id)]);
 
-        Assert.True(worker.WaitForExit(Wait.Scaled(TimeSpan.FromSeconds(10))), "The Worker did not exit after retirement.");
+        await Wait.Bound(worker.Exited, "The Worker did not exit after retirement.", TimeSpan.FromSeconds(10));
         Assert.DoesNotContain(InstalledWorkerLocator.Find(install), info => info.ProcessId == worker.Id);
     }
 
@@ -94,7 +89,7 @@ public sealed class InstalledWorkerLocatorTests : IDisposable
             info => info.ProcessId == worker.Id);
     }
 
-    private async Task<Process> StartWorkerAsync(string executable, string gate)
+    private async Task<TestChild> StartWorkerAsync(string executable, string gate)
     {
         var start = new ProcessStartInfo(executable)
         {
@@ -108,11 +103,11 @@ public sealed class InstalledWorkerLocatorTests : IDisposable
             start.ArgumentList.Add(argument);
         start.Environment.Remove("ICU_DATA");
         start.Environment[MotifSettings.MachineScope] = gate["SIL.Motif.UpdateActivity.Test.".Length..];
-        var process = Process.Start(start) ?? throw new InvalidOperationException("The Worker did not start.");
+        var process = TestChildren.Start(start, keepOutput: true);
         _started.Add(process);
-        var error = process.StandardError.ReadToEndAsync();
+        var error = process.Error;
         // The owner name is the first line a Worker writes once it holds ownership and is idling.
-        var line = process.StandardOutput.ReadLineAsync();
+        var line = process.ReadOutputLineAsync();
         if (await Task.WhenAny(line, Task.Delay(Wait.Scaled(TimeSpan.FromSeconds(60)))) != line ||
             string.IsNullOrEmpty(await line))
             throw new InvalidOperationException("The Worker never reported ready. " +

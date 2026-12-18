@@ -150,7 +150,7 @@ public sealed class JobRunnerHostOwnershipTests
         {
             if (!child.HasExited)
             {
-                child.Kill();
+                child.Stop();
                 await child.WaitForExitAsync();
             }
             Directory.Delete(baseRoot, recursive: true);

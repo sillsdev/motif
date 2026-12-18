@@ -100,7 +100,7 @@ public sealed class UnixWorkerMutexTests
                 }
                 catch (TimeoutException)
                 {
-                    child.Kill();
+                    child.Stop();
                     await child.WaitForExitAsync();
                 }
             }
@@ -170,7 +170,7 @@ public sealed class UnixWorkerMutexTests
                     try { await child.Process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
                     catch (TimeoutException)
                     {
-                        child.Process.Kill();
+                        child.Process.Stop();
                         await child.Process.WaitForExitAsync();
                     }
                 }

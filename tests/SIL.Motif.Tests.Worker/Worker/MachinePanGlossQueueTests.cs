@@ -372,7 +372,7 @@ public sealed class MachinePanGlossQueueTests
             // A batch is not held by the small lock.
             Assert.Equal(4, await Wait.Bound(queue.RunAsync("batch", (_, _) => Task.FromResult(4), CancellationToken.None), "the batch run finished"));
 
-            holder.Kill();
+            holder.Stop();
             await StepUntilAsync(lane, small, "the small job took the lock after its owner process died");
             Assert.Equal(9, await Wait.Bound(small, "the small run settled"));
         }
