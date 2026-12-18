@@ -1,4 +1,3 @@
-using SIL.Motif.Contract.Settings;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -262,7 +261,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         const string draftName = "receipt-boundary-demo";
         var proposalId = CreateMeasuredProposal(projectPath, draftName,
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
-        using (MotifSettings.Push((MotifSettings.TestFailReceiptWriteFor, projectPath)))
+        using (TestPoints.FailReceiptWriteFor.Set(projectPath))
         {
             var outcome = ProposalCommands.Apply(new ApplyRequest(
                 projectPath, "1.0", proposalId, TestActors.Person, Force: true));
@@ -361,7 +360,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
 
         var proposalId = CreateMeasuredProposal(projectPath, "busy-receipt-demo",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
-        using (MotifSettings.Push((MotifSettings.TestBusyReceiptWriteFor, projectPath)))
+        using (TestPoints.BusyReceiptWriteFor.Set(projectPath))
         {
             var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 
@@ -630,7 +629,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
 
         var proposalId = CreateMeasuredProposal(projectPath, "post-receipt-demo",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
-        using (MotifSettings.Push((MotifSettings.TestFailAfterReceiptFor, projectPath)))
+        using (TestPoints.FailAfterReceiptFor.Set(projectPath))
         {
             var outcome = ProposalCommands.Apply(new ApplyRequest(
                 projectPath, "1.0", proposalId, TestActors.Person, Force: true));
@@ -666,7 +665,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
 
         var proposalId = CreateMeasuredProposal(projectPath, "dispose-failure-demo",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
-        using (MotifSettings.Push((MotifSettings.TestFailCacheDisposeFor, projectPath)))
+        using (TestPoints.FailCacheDisposeFor.Set(projectPath))
         {
             var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 

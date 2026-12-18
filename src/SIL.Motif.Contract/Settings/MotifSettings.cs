@@ -4,7 +4,7 @@ namespace SIL.Motif.Contract.Settings;
 
 /// <summary>One <c>MOTIF_*</c> environment variable: its name, who sets it and what it does.</summary>
 /// <param name="Name">The variable's name, which always starts with <c>MOTIF_</c>.</param>
-/// <param name="Kind">Whether an operator sets it or only a test does.</param>
+/// <param name="Kind">Who a setting is for.</param>
 /// <param name="Summary">One sentence for the generated settings table.</param>
 public sealed record Setting(string Name, SettingKind Kind, string Summary)
 {
@@ -20,9 +20,6 @@ public enum SettingKind
 {
     /// <summary>An operator or agent sets it in the environment.</summary>
     Operator,
-
-    /// <summary>Only a test sets it, to make a failure or a pause happen on cue.</summary>
-    Test,
 }
 
 /// <summary>
@@ -39,8 +36,6 @@ public static class MotifSettings
     private static readonly List<Setting> Registered = [];
 
     private static Setting Operator(string name, string summary) => Add(new(name, SettingKind.Operator, summary));
-
-    private static Setting Test(string name, string summary) => Add(new(name, SettingKind.Test, summary));
 
     private static Setting Add(Setting setting)
     {
@@ -114,33 +109,6 @@ public static class MotifSettings
     public static readonly Setting RunnerMaxJobs = Operator("MOTIF_RUNNER_MAX_JOBS",
         "How many jobs one runner works at once; raise it only on a machine with room, lower it to 1 to run one at a time.");
 
-    public static readonly Setting TestHoldApplyLeaseFor = Test("MOTIF_TEST_HOLD_APPLY_LEASE_FOR",
-        "A project path whose Apply holds the lease forever, so a test can kill it.");
-
-    public static readonly Setting TestFailBindFor = Test("MOTIF_TEST_FAIL_BIND_FOR",
-        "A project path whose Apply bind fails.");
-
-    public static readonly Setting TestFailLiveApplyWritingSystemFor = Test("MOTIF_TEST_FAIL_LIVE_APPLY_WRITING_SYSTEM_FOR",
-        "A project path whose live Apply fails to load a writing system.");
-
-    public static readonly Setting TestBusyReceiptWriteFor = Test("MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR",
-        "A project path whose receipt write fails as a locked database does.");
-
-    public static readonly Setting TestFailReceiptWriteFor = Test("MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR",
-        "A project path whose receipt write fails.");
-
-    public static readonly Setting TestFailCacheDisposeFor = Test("MOTIF_TEST_FAIL_CACHE_DISPOSE_FOR",
-        "A project path whose cache disposal fails after Apply.");
-
-    public static readonly Setting TestFailAfterReceiptFor = Test("MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR",
-        "A project path whose Apply fails after its receipt is written.");
-
-    public static readonly Setting TestHoldProjectFileFor = Test("MOTIF_TEST_HOLD_PROJECT_FILE_FOR",
-        "A project file path whose every open fails as a file another process holds does.");
-
-    public static readonly Setting TestFailWritingSystemFor = Test("MOTIF_TEST_FAIL_WRITING_SYSTEM_FOR",
-        "A .fwdata file name whose every open fails as a missing writing system does.");
-
     /// <summary>Every registered setting, in declaration order.</summary>
     public static IReadOnlyList<Setting> All => Registered;
 
@@ -173,7 +141,7 @@ public static class MotifSettings
         var text = new StringBuilder();
         text.Append("| Variable | For | What it does |\n| --- | --- | --- |\n");
         foreach (var setting in Registered.OrderBy(s => s.Kind).ThenBy(s => s.Name, StringComparer.Ordinal))
-            text.Append($"| `{setting.Name}` | {(setting.Kind == SettingKind.Test ? "tests" : "operators")} | {setting.Summary} |\n");
+            text.Append($"| `{setting.Name}` | operators | {setting.Summary} |\n");
         return text.ToString();
     }
 }

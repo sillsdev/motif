@@ -20,7 +20,8 @@ public sealed class MotifSettingsTests
         {
             Assert.StartsWith("MOTIF_", setting.Name, StringComparison.Ordinal);
             Assert.False(string.IsNullOrWhiteSpace(setting.Summary), setting.Name);
-            Assert.Equal(setting.Kind == SettingKind.Test, setting.Name.StartsWith("MOTIF_TEST_", StringComparison.Ordinal));
+            Assert.Equal(SettingKind.Operator, setting.Kind);
+            Assert.False(setting.Name.StartsWith("MOTIF_TEST_", StringComparison.Ordinal));
         });
         Assert.Equal(MotifSettings.All.Count, MotifSettings.All.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count());
     }
@@ -28,7 +29,7 @@ public sealed class MotifSettingsTests
     [Fact]
     public async Task ConcurrentFlowsPushingOneSettingEachSeeOnlyTheirOwnValueAndRestoreTheOuterOne()
     {
-        var setting = MotifSettings.TestFailBindFor;
+        var setting = MotifSettings.Session;
         var bothPushed = new[] { new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
         var bothRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -61,7 +62,7 @@ public sealed class MotifSettingsTests
     [Fact]
     public void APushedValueWinsAndAPushedNullHidesTheProcessValue()
     {
-        var setting = MotifSettings.TestHoldProjectFileFor;
+        var setting = MotifSettings.Lane;
         Assert.Null(MotifSettings.Text(setting));
         using (AmbientEnvironment.Push(new Dictionary<string, string?> { [setting.Name] = "pushed" }))
         {

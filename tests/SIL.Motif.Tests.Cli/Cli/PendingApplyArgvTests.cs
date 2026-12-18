@@ -608,8 +608,8 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         using (var database = ProjectMotifDatabase.Open(path))
             databasePath = database.FullPath;
         var apply = CliProcess.Start(runner.Options, "apply", "--all-pending", "--project", path, "--json");
-        CliProcess.UnderFaultHost(apply, "--no-runner");
-        apply.Environment[failAfterReceipt ? "MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR" : "MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR"] = path;
+        CliProcess.UnderFaultHost(apply, "--no-runner",
+            failAfterReceipt ? "--fail-after-receipt" : "--fail-receipt-write", path);
         using var process = TestChildren.Start(apply);
         TestChild? worker = null;
         try

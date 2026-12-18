@@ -8,7 +8,7 @@ namespace SIL.Motif.FaultHost;
 /// test reaches a fault point without the product reading a test switch from its environment.
 /// </summary>
 /// <remarks>
-/// As the CLI: <c>fault-host [--no-runner] [--worker-exe path] [--cleanup-ms n] [--source-index-read-marker path] -- cli arguments</c>.
+/// As the CLI: <c>fault-host [--no-runner] [--worker-exe path] [--cleanup-ms n] [--source-index-read-marker path] [--hold-apply-lease path] [--fail-live-apply-writing-system path] [--fail-receipt-write path] [--fail-after-receipt path] [--fail-writing-system name] -- cli arguments</c>.
 /// As the runner the CLI starts (its <c>--worker-exe</c> names this program): the same faults, one per line, in
 /// <see cref="WorkerFaultsVariable"/>, which only this program reads; the arguments are the runner's own.
 /// </remarks>
@@ -40,6 +40,21 @@ internal static class Program
                         break;
                     case "--source-index-read-marker":
                         scopes.Add(TestPoints.SourceIndexReadMarker.Set(Value(faults, ref index)));
+                        break;
+                    case "--hold-apply-lease":
+                        scopes.Add(TestPoints.HoldApplyLeaseFor.Set(Value(faults, ref index)));
+                        break;
+                    case "--fail-live-apply-writing-system":
+                        scopes.Add(TestPoints.FailLiveApplyWritingSystemFor.Set(Value(faults, ref index)));
+                        break;
+                    case "--fail-receipt-write":
+                        scopes.Add(TestPoints.FailReceiptWriteFor.Set(Value(faults, ref index)));
+                        break;
+                    case "--fail-after-receipt":
+                        scopes.Add(TestPoints.FailAfterReceiptFor.Set(Value(faults, ref index)));
+                        break;
+                    case "--fail-writing-system":
+                        scopes.Add(TestPoints.FailWritingSystemFor.Set(Value(faults, ref index)));
                         break;
                     default:
                         InvocationOutput.Notice(NoticeKinds.Error, "fault-host: unknown fault '" + faults[index] + "'.");

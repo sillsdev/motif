@@ -62,15 +62,6 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_WARM_PARSER` | operators | Set to 0 to keep Try a Word on the cold parser path in a long-lived host. |
 | `MOTIF_WORKER_ROOT` | operators | Moves everything the runner owns (jobs, invocation records, scratch); an operator running two installations sets it. |
 | `MOTIF_WRITING_SYSTEM_REPOSITORY_PATH` | operators | Selects the shared writing-system repository folder in place of the one FieldWorks keeps. |
-| `MOTIF_TEST_BUSY_RECEIPT_WRITE_FOR` | tests | A project path whose receipt write fails as a locked database does. |
-| `MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR` | tests | A project path whose Apply fails after its receipt is written. |
-| `MOTIF_TEST_FAIL_BIND_FOR` | tests | A project path whose Apply bind fails. |
-| `MOTIF_TEST_FAIL_CACHE_DISPOSE_FOR` | tests | A project path whose cache disposal fails after Apply. |
-| `MOTIF_TEST_FAIL_LIVE_APPLY_WRITING_SYSTEM_FOR` | tests | A project path whose live Apply fails to load a writing system. |
-| `MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR` | tests | A project path whose receipt write fails. |
-| `MOTIF_TEST_FAIL_WRITING_SYSTEM_FOR` | tests | A .fwdata file name whose every open fails as a missing writing system does. |
-| `MOTIF_TEST_HOLD_APPLY_LEASE_FOR` | tests | A project path whose Apply holds the lease forever, so a test can kill it. |
-| `MOTIF_TEST_HOLD_PROJECT_FILE_FOR` | tests | A project file path whose every open fails as a file another process holds does. |
 <!-- motif-settings:end -->
 
 ## The corpus is a Source

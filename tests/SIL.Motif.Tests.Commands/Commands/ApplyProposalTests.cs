@@ -1,4 +1,3 @@
-using SIL.Motif.Contract.Settings;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -205,7 +204,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     public async Task AFailedBeforeEvidenceBindingDoesNotFailTheApplyAndIsReported()
     {
         var (path, pending) = await TriedPendingChange("bind-failure");
-        using (MotifSettings.Push((MotifSettings.TestFailBindFor, path)))
+        using (TestPoints.FailBindFor.Set(path))
         {
             var applied = await Task.Run(() => PendingChangesWorkflow.Apply(
                 new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath))

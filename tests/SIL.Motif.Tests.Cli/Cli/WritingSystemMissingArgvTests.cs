@@ -31,13 +31,11 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristine)
 {
-    private const string SeamVariable = "MOTIF_TEST_FAIL_WRITING_SYSTEM_FOR";
-
     // The second seam lets Preflight and the copies open and fails only Apply's own open of the project.
     [Theory]
-    [InlineData(SeamVariable)]
-    [InlineData("MOTIF_TEST_FAIL_LIVE_APPLY_WRITING_SYSTEM_FOR")]
-    public async Task ApplyRefusesAsASetupProblemAndLeavesTheProjectAndReceiptsAlone(string seam)
+    [InlineData("--fail-writing-system", true)]
+    [InlineData("--fail-live-apply-writing-system", false)]
+    public async Task ApplyRefusesAsASetupProblemAndLeavesTheProjectAndReceiptsAlone(string faultFlag, bool byFileName)
     {
         var path = UniquelyNamedProject();
         const string draftName = "writing-system-missing-apply";
@@ -53,9 +51,8 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
 
         var root = Path.Combine(Path.GetDirectoryName(path)!, "writing-system-worker");
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--proposal", proposalId, "--project", path, "--force", "--json");
-        CliProcess.UnderFaultHost(start, "--no-runner");
+        CliProcess.UnderFaultHost(start, "--no-runner", faultFlag, byFileName ? Path.GetFileName(path) : path);
         start.Environment[MotifSettings.DeveloperCommands] = "1";
-        start.Environment[seam] = seam == SeamVariable ? Path.GetFileName(path) : path;
         var (exitCode, output, error) = await CliProcess.RunAsync(start);
 
         Assert.True(exitCode == 2, $"exit {exitCode}; stderr: {error}; stdout: {output}");
@@ -73,7 +70,7 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
         var root = Path.Combine(Path.GetDirectoryName(path)!, "writing-system-capture-worker");
 
         var start = CliProcess.Start(IsolatedRunner.Options(root), "baseline", "capture", "--project", path, "--json");
-        start.Environment[SeamVariable] = Path.GetFileName(path);
+        CliProcess.UnderFaultHost(start, "--fail-writing-system", Path.GetFileName(path));
         var (exitCode, output, error) = await CliProcess.RunAsync(start);
 
         Assert.True(exitCode == 2, $"exit {exitCode}; stderr: {error}; stdout: {output}");
@@ -104,8 +101,7 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
         var receiptsBefore = ReceiptCount(path);
 
         var start = CliProcess.Start(runner.Options, "apply", "--all-pending", "--project", path, "--json");
-        CliProcess.UnderFaultHost(start, "--no-runner");
-        start.Environment[SeamVariable] = Path.GetFileName(path);
+        CliProcess.UnderFaultHost(start, "--no-runner", "--fail-writing-system", Path.GetFileName(path));
         var (exitCode, output, error) = await CliProcess.RunAsync(start);
 
         Assert.True(exitCode == 2, $"exit {exitCode}; stderr: {error}; stdout: {output}");
@@ -123,9 +119,8 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
         var path = UniquelyNamedProject();
         var root = Path.Combine(Path.GetDirectoryName(path)!, "writing-system-read-worker");
         var start = CliProcess.Start(IsolatedRunner.Options(root), verb, "--project", path, "--json");
-        CliProcess.UnderFaultHost(start, "--no-runner");
+        CliProcess.UnderFaultHost(start, "--no-runner", "--fail-writing-system", Path.GetFileName(path));
         start.Environment[MotifSettings.DeveloperCommands] = "1";
-        start.Environment[SeamVariable] = Path.GetFileName(path);
         var (exitCode, output, error) = await CliProcess.RunAsync(start);
 
         Assert.True(exitCode == 2, $"exit {exitCode}; stderr: {error}; stdout: {output}");

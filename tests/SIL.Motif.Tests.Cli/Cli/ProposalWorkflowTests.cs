@@ -728,7 +728,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         start.Environment[RunnerOptions.NamespaceVariable] = runner.OwnerNamespace;
         start.Environment[RunnerOptions.IdleVariable] = "1";
         start.Environment[MotifSettings.DeveloperCommands] = "1";
-        start.Environment["MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR"] = _fwDataPath;
+        CliProcess.UnderFaultHost(start, "--fail-receipt-write", _fwDataPath);
         var run = CliProcess.Run(start);
 
         Assert.Equal(4, run.ExitCode);
