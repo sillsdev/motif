@@ -418,6 +418,7 @@ public sealed class WordsColumnsTests
         Assert.Equal((null, "changeKind"), SubjectNaming.Path("change.kind"));
 
         Assert.Equal("twin2.inCorpus", WordsAnswer.EngineColumn("twin2.in-corpus"));
+        Assert.Equal("vs.inCorpus", WordsAnswer.EngineColumn("vs.in-corpus"));
         Assert.Equal("inCorpus", WordsAnswer.EngineColumn("in-corpus"));
         Assert.Equal("twin2.inCorpus is true and twin.inCorpus is \"twin.in-corpus\"",
             WordsAnswer.EngineWhere("twin2.in-corpus is true and twin.in-corpus is \"twin.in-corpus\""));
@@ -442,6 +443,31 @@ public sealed class WordsColumnsTests
         var firstTwinRow = multiTwin["rows"]!.AsArray().First()!.AsObject();
         Assert.True(firstTwinRow.ContainsKey("twin2"));
         Assert.True(firstTwinRow["twin2"]!.AsObject().ContainsKey("inCorpus"));
+    }
+
+    [Theory]
+    [InlineData("readings:desc", "dupe", "nothing")]
+    [InlineData("parse.state:desc", "dupe", "cappedw")]
+    [InlineData("parse.state:asc", "cappedw", "tofauti")]
+    public void SortingByAParseColumnWithDirectionSuffixTriggersParseReadEvenWhenNotSelected(string sort, string expectedFirst, string expectedLast)
+    {
+        using var f = new CorpusParityFixture();
+        bool? readParse = null;
+        var request = Request(f, at: "file:" + f.Grammar("now")) with { Sort = sort };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms =>
+        {
+            readParse = forms.ReadParse;
+            return f.Forms(forms with
+            {
+                At = null, Vs = null, GrammarPath = QueryState.FilePathOf(forms.At), BaselineGrammarPath = QueryState.FilePathOf(forms.Vs),
+            });
+        });
+        var answer = Ok(outcome);
+        Assert.True(readParse);
+        Assert.NotNull(answer["parseLimits"]);
+        var forms = answer["rows"]!.AsArray().Select(row => (string)row!["form"]!).ToList();
+        Assert.Equal(expectedFirst, forms[0]);
+        Assert.Equal(expectedLast, forms[^1]);
     }
 }
 

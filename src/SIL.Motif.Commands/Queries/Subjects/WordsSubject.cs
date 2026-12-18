@@ -464,9 +464,13 @@ internal static class WordsSubject
     }
 
     // True when a parse column is selected or sorted on.
-    private static bool NamesParse(SubjectQueryRequest request) =>
-        new[] { request.Select, request.Sort }.Any(text =>
+    private static bool NamesParse(SubjectQueryRequest request)
+    {
+        var sort = request.Sort is null ? null : string.Join(',', SubjectEngine.SplitList(request.Sort)
+            .Select(item => item.Replace(":desc", "", StringComparison.Ordinal).Replace(":asc", "", StringComparison.Ordinal)));
+        return new[] { request.Select, sort }.Any(text =>
             WordsAnswer.Names(text, CorpusFormsQuery.ParseStateColumn) || WordsAnswer.Names(text, CorpusFormsQuery.ReadingsColumn));
+    }
 
     // The rows written one line each in the requested format, then the answer without them and with the receipt.
     private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output, int offset, WordsExportBody? export, string source, Actor actor)
