@@ -138,7 +138,7 @@ public static class CorpusQueryCommand
         if (request.Out is { } existing && !request.Force)
         {
             bool taken;
-            try { taken = File.Exists(Path.GetFullPath(existing)); }
+            try { taken = File.Exists(MachineScope.FullPath(existing)); }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
             { return Invalid($"out: '{existing}' is not a usable file name: {exception.Message}"); }
             if (taken) return OutExists(existing);
@@ -593,7 +593,7 @@ public static class CorpusQueryCommand
     }
 
     private static bool SameFile(string first, string second) =>
-        string.Equals(Path.GetFullPath(first), Path.GetFullPath(second), HostPaths.Comparison);
+        string.Equals(MachineScope.FullPath(first), MachineScope.FullPath(second), HostPaths.Comparison);
 
     // The target report, incomplete when the baseline has a word that did not finish.
     private static ReadingsReport WithBaseline(ReadingsReport target, ReadingsReport baseline, int unknownWords)

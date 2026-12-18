@@ -116,7 +116,7 @@ public static partial class RecordImportCommand
         var located = ProjectStoreCommand.LocateProject(request.ProjectPath);
         if (!located.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(located.Refusal!);
         if (request.ReportPath is { } report && (File.Exists(report) || Directory.Exists(report) ||
-            !Directory.Exists(Path.GetDirectoryName(Path.GetFullPath(report)))))
+            !Directory.Exists(Path.GetDirectoryName(MachineScope.FullPath(report)))))
             return Refused(RefusalCodes.RecordExportOutputUnwritable, FailureReason.InvalidArgument,
                 "The report file cannot be written at the path given, or a file is already there.",
                 ("file", Path.GetFileName(report)));
@@ -664,7 +664,7 @@ public static partial class RecordImportCommand
         {
             if (!Directory.Exists(dir)) return DirUnreadable("The folder does not exist.");
             var pending = new Stack<(string Full, string Relative)>();
-            pending.Push((Path.GetFullPath(dir), ""));
+            pending.Push((MachineScope.FullPath(dir), ""));
             while (pending.Count > 0)
             {
                 var (full, relative) = pending.Pop();

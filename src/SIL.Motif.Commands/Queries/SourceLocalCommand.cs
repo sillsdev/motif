@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -22,7 +23,7 @@ public static class SourceLocalCommand
             return FolderMissing(request.Path);
         return Change(request.ProjectPath, request.Source, (store, key, entry) =>
         {
-            var folder = Path.GetFullPath(request.Path);
+            var folder = MachineScope.FullPath(request.Path);
             store.SetSourcePath(key, entry.Id, folder);
             QueueIndex(request.ProjectPath, entry);
             return new SourceLocalResponse(entry.Id, folder, null);

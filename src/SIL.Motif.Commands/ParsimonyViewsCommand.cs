@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Projection;
 using System.Text.Json;
 using SIL.Motif.Commands.Requests;
@@ -219,10 +220,10 @@ public static class ParsimonyViewsCommand
     private static void ValidateBundlePaths(ParsimonyBundleRecord bundle, WorkspaceOwnership ownership,
         string projectKey)
     {
-        var directory = Path.GetFullPath(bundle.EvidenceDirectory);
-        var evidence = Path.GetFullPath(bundle.EvidencePath);
+        var directory = MachineScope.FullPath(bundle.EvidenceDirectory);
+        var evidence = MachineScope.FullPath(bundle.EvidencePath);
         var expectedRoot = ParsimonyArtifactPath.ProjectRoot(ownership.WorkerRoot, projectKey);
-        var expectedDirectory = Path.GetFullPath(ParsimonyArtifactPath.BundleDirectory(ownership.WorkerRoot,
+        var expectedDirectory = MachineScope.FullPath(ParsimonyArtifactPath.BundleDirectory(ownership.WorkerRoot,
             projectKey, bundle.BaselineDigest, bundle.ModelFingerprint, bundle.MaterialKey, bundle.InputKind,
             bundle.CandidateIdentity, bundle.BundleId));
         var relative = Path.GetRelativePath(expectedRoot, directory);

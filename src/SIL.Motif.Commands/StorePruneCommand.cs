@@ -95,7 +95,7 @@ public static class StorePruneCommand
         var known = KnownProjectRegistry.ListExisting(root).Select(project => project.FullFwDataPath).ToArray();
         foreach (var path in selection.Paths)
         {
-            var full = Path.GetFullPath(path);
+            var full = MachineScope.FullPath(path);
             var isMissing = known.Any(item => HostPaths.Comparer.Equals(item, full)) &&
                 !File.Exists(Path.ChangeExtension(full, ".motif.db")) && !Directory.Exists(Path.GetDirectoryName(full));
             if (!isMissing) return path;

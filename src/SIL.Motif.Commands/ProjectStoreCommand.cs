@@ -617,7 +617,7 @@ public static class ProjectStoreCommand
 
     internal static ProjectLocator Locate(string fwDataPath)
     {
-        var full = Path.GetFullPath(fwDataPath);
+        var full = MachineScope.FullPath(fwDataPath);
         if (!File.Exists(full))
             throw new FileNotFoundException("Project file not found: '" + Path.GetFileName(full) + "'.", full);
         return new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));

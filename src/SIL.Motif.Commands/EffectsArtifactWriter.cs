@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -23,13 +24,13 @@ public static class EffectsArtifactWriter
     private static string Write(string workerRoot, string projectPath, string kind, string identity,
         IReadOnlyList<EffectView> effects)
     {
-        var fullProjectPath = Path.GetFullPath(projectPath);
+        var fullProjectPath = MachineScope.FullPath(projectPath);
         var workspaceKey = ProjectWorkspaceKey.Compute(new ProjectLocator(fullProjectPath,
             Path.GetFileNameWithoutExtension(fullProjectPath)));
         var projectSegment = ProjectWorkspaceKey.StorageSegment(workspaceKey);
         var identityHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))
             .ToLowerInvariant()[..16];
-        var directory = Path.Combine(Path.GetFullPath(workerRoot), projectSegment, "artifacts", "effects");
+        var directory = Path.Combine(MachineScope.FullPath(workerRoot), projectSegment, "artifacts", "effects");
         var ownership = WorkspaceOwnership.Bootstrap(workerRoot);
         if (!ownership.IsOwned(directory)) throw new IOException("The effects directory is not worker-owned.");
         Directory.CreateDirectory(directory);

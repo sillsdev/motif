@@ -142,7 +142,7 @@ public static class RecordExportCommand
     {
         var names = new HashSet<string>(paths.Select(path => System.IO.Path.GetFileName(path)), StringComparer.Ordinal);
         var found = new List<string>();
-        foreach (var folder in paths.Select(path => System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!).Distinct())
+        foreach (var folder in paths.Select(path => System.IO.Path.GetDirectoryName(MachineScope.FullPath(path))!).Distinct())
         {
             if (!Directory.Exists(folder)) continue;
             foreach (var file in Directory.EnumerateFiles(folder, "*.bak"))

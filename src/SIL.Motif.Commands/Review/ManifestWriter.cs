@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text;
 using SIL.Motif.Contract.Review;
 
@@ -46,7 +47,7 @@ internal static class ManifestWriter
     {
         Directory.CreateDirectory(directory);
         var (rows, readings, digest) = RemappedRows(forms, aliases, keepCase);
-        var path = Path.GetFullPath(Path.Combine(directory, ReadingManifestFormat.RemappedFile));
+        var path = MachineScope.FullPath(Path.Combine(directory, ReadingManifestFormat.RemappedFile));
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -104,7 +105,7 @@ internal static class ManifestWriter
                     }
             }
         }
-        var path = Path.GetFullPath(Path.Combine(directory, file));
+        var path = MachineScope.FullPath(Path.Combine(directory, file));
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {

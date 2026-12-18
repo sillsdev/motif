@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract.Canonicalization;
@@ -363,7 +364,7 @@ public static class TrialReadingDelta
             // The receipt is not written yet, so the vetted result carries one of the size it will have.
             var placeholder = new string('0', 64);
             var provisional = new ReadingDelta(ReadingDelta.Version, receipt.JobId, receipt.ProposalRevision, counts, shown, manifests,
-                [.. limitations], held, receiptPath is null ? null : new TrialReceiptSummary(Path.GetFullPath(receiptPath),
+                [.. limitations], held, receiptPath is null ? null : new TrialReceiptSummary(MachineScope.FullPath(receiptPath),
                     "sha256:" + placeholder, "sha256:" + placeholder), groups, remapped, GainTargetsOf(forms, job.GainTargets));
             if (vet(provisional) is { } tooBig) return CommandOutcome<ReadingDelta>.Refused(tooBig);
         }
@@ -380,7 +381,7 @@ public static class TrialReadingDelta
                 var issued = IssueReceipt(database, receipt, expectations, counts, held, resolved, job.GoldDoubled, forms, aliases, options.KeepCase);
                 if (issued.Refusal is not null) return CommandOutcome<ReadingDelta>.Refused(issued.Refusal);
                 if (TrialReceiptFile.Write(receiptPath, issued.Receipt!, request.ProjectPath) is { } unwritable) return CommandOutcome<ReadingDelta>.Refused(unwritable);
-                written = new TrialReceiptSummary(Path.GetFullPath(receiptPath), issued.Receipt!.ReceiptDigest, issued.Receipt.GateCodeDigest);
+                written = new TrialReceiptSummary(MachineScope.FullPath(receiptPath), issued.Receipt!.ReceiptDigest, issued.Receipt.GateCodeDigest);
             }
         }
         return CommandOutcome<ReadingDelta>.Success(new ReadingDelta(ReadingDelta.Version, receipt.JobId,
@@ -486,7 +487,7 @@ public static class TrialReadingDelta
     internal const string DraftPrefix = "draft-";
 
     /// <summary>The draft file of <paramref name="name"/> in <paramref name="directory"/>.</summary>
-    internal static string DraftPath(string directory, string name) => Path.GetFullPath(Path.Combine(directory, DraftPrefix + name));
+    internal static string DraftPath(string directory, string name) => MachineScope.FullPath(Path.Combine(directory, DraftPrefix + name));
 
     // Draft manifests of the whole measured delta, kept only when passing them back would make this delta green.
     private static (ReadingDraftManifests? Drafts, Refusal? Refusal) Draft(string directory, IReadOnlyList<ReadingDeltaForm> forms,

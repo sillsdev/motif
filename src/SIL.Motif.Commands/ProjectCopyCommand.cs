@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
@@ -56,7 +57,7 @@ public static class ProjectCopyCommand
         var source = located.Value!.FullFwDataPath;
 
         string destination;
-        try { destination = Path.GetFullPath(request.To); }
+        try { destination = MachineScope.FullPath(request.To); }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or IOException)
         {
             return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument, "The destination path is invalid.",
@@ -266,8 +267,8 @@ public static class ProjectCopyCommand
                 ("projectPath", source), ("to", destination));
             return found;
         }
-        var sourceFolder = Path.GetFullPath(Path.GetDirectoryName(sourceConfig)!);
-        var destinationFolder = Path.GetFullPath(Path.GetDirectoryName(destinationConfig)!);
+        var sourceFolder = MachineScope.FullPath(Path.GetDirectoryName(sourceConfig)!);
+        var destinationFolder = MachineScope.FullPath(Path.GetDirectoryName(destinationConfig)!);
         foreach (var set in sets.Where(set => set.Manifest is not null))
         {
             if (Path.IsPathRooted(set.Manifest)) continue;
@@ -371,7 +372,7 @@ public static class ProjectCopyCommand
         if (!entries.Succeeded)
             return Refused(RefusalCodes.ProjectCopySourcesUnreadable, FailureReason.Refused,
                 $"The copy's Sources could not be read ({entries.Refusal!.Code}: {entries.Refusal.Message}), so the copy cannot be checked for missing files.", facts);
-        var sourceCorpora = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "corpora"));
+        var sourceCorpora = MachineScope.FullPath(Path.Combine(Path.GetDirectoryName(source)!, "corpora"));
         foreach (var entry in entries.Value!.Where(entry => entry.Status == SourceStatus.Active && entry.Kind != SourceKind.Paratext))
         {
             if (entry.Error is not null)
@@ -426,7 +427,7 @@ public static class ProjectCopyCommand
         public void NoteNewFolders(string folder)
         {
             var missing = new List<string>();
-            for (var at = Path.GetFullPath(folder); !string.IsNullOrEmpty(at) && !Directory.Exists(at); at = Path.GetDirectoryName(at)!)
+            for (var at = MachineScope.FullPath(folder); !string.IsNullOrEmpty(at) && !Directory.Exists(at); at = Path.GetDirectoryName(at)!)
                 missing.Add(at);
             _newFolders.AddRange(missing.AsEnumerable().Reverse());
         }

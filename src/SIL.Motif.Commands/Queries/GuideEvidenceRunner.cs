@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Query;
@@ -84,7 +85,7 @@ public static class GuideEvidenceRunner
     public static string BaseDirectoryOf(string projectPath)
     {
         ArgumentNullException.ThrowIfNull(projectPath);
-        return Directory.Exists(projectPath) ? projectPath : Path.GetDirectoryName(Path.GetFullPath(projectPath)) ?? ".";
+        return Directory.Exists(projectPath) ? projectPath : Path.GetDirectoryName(MachineScope.FullPath(projectPath)) ?? ".";
     }
 
     /// <summary>The project's current Baseline id (the bundle digest of its recorded Baseline token), or null when it has none; read-only.</summary>

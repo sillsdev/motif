@@ -186,7 +186,7 @@ internal static class PhonMatchers
         if (!File.Exists(grammarPath))
             return CommandOutcome<IPhonMatcher>.Refused(new Refusal(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument,
                 $"The grammar '{grammarPath}' is not a file."));
-        var full = Path.GetFullPath(grammarPath);
+        var full = MachineScope.FullPath(grammarPath);
         var (version, versionWarning) = ParserVersionNote.Read(executable);
         return CommandOutcome<IPhonMatcher>.Success(Resolving(new ResidentPhonMatcher(TryWordSessions.PoolFor(executable), full,
             BatchInvocationEvidence.DigestSource(full), full, version, versionWarning)));

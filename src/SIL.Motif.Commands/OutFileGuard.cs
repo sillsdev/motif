@@ -28,7 +28,7 @@ public static class OutFileGuard
         {
             var bytes = ReadFile.JsonBytes(whole);
             if (WriteFile(path, bytes, force, project) is { } refusal) return (null, refusal);
-            var full = Path.GetFullPath(path);
+            var full = MachineScope.FullPath(path);
             return (new OutReceipt(full, "json", rows, Digest(bytes)), null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -45,7 +45,7 @@ public static class OutFileGuard
         {
             var bytes = new UTF8Encoding(false).GetBytes(text);
             if (WriteFile(path, bytes, force, project) is { } refusal) return (null, refusal);
-            return (new OutReceipt(Path.GetFullPath(path), "md", rows, Digest(bytes)), null);
+            return (new OutReceipt(MachineScope.FullPath(path), "md", rows, Digest(bytes)), null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -122,7 +122,7 @@ public static class OutFileGuard
     public static Refusal? CheckDirectory(string path, string? project, bool motifOnly = false)
     {
         if (!CallerIdentity.IsAgent) return null;
-        var full = Path.GetFullPath(path);
+        var full = MachineScope.FullPath(path);
         var roots = AllowedRoots(project);
         var real = RealPath(full);
         if (!Inside(real, roots)) return Confined(full, real, roots);
@@ -144,7 +144,7 @@ public static class OutFileGuard
     /// <summary>As <see cref="Prepare"/>, and says whether the refusal is only that the file exists without <paramref name="force"/>.</summary>
     public static (string Full, Refusal? Refusal, bool ExistsWithoutForce) PrepareWithCause(string path, bool force, string? project)
     {
-        var full = Path.GetFullPath(path);
+        var full = MachineScope.FullPath(path);
         if (Directory.Exists(full))
             return (full, new Refusal(RefusalCodes.ReadOutIsDirectory, FailureReason.InvalidArgument,
                 $"--out '{full}' is a directory. Name a file inside it.", Facts(("out", full))), false);
@@ -177,9 +177,9 @@ public static class OutFileGuard
     /// <summary>The folders an agent may write to: the worker root, the <c>motif-out</c> folder of the system temp folder and, when a project is named, its trial-exports folder.</summary>
     public static IReadOnlyList<string> AllowedRoots(string? project)
     {
-        var roots = new List<string> { RealPath(Path.GetFullPath(RunnerOptions.ResolveRoot())), RealPath(Path.Combine(Path.GetFullPath(MachineScope.TempRoot), "motif-out")) };
+        var roots = new List<string> { RealPath(MachineScope.FullPath(RunnerOptions.ResolveRoot())), RealPath(Path.Combine(MachineScope.FullPath(MachineScope.TempRoot), "motif-out")) };
         if (!string.IsNullOrWhiteSpace(project))
-            roots.Add(RealPath(Path.GetFullPath(MotifDatabase.TrialExportDirectory(Path.ChangeExtension(Path.GetFullPath(project), ".motif.db")))));
+            roots.Add(RealPath(MachineScope.FullPath(MotifDatabase.TrialExportDirectory(Path.ChangeExtension(MachineScope.FullPath(project), ".motif.db")))));
         return roots.Distinct(HostPaths.Comparer).ToList();
     }
 
@@ -249,8 +249,8 @@ public static class OutFileGuard
     /// </summary>
     internal static string RealPath(string path)
     {
-        var pending = new Stack<string>(Path.GetFullPath(path).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Reverse());
-        var current = Path.GetPathRoot(Path.GetFullPath(path))!;
+        var pending = new Stack<string>(MachineScope.FullPath(path).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Reverse());
+        var current = Path.GetPathRoot(MachineScope.FullPath(path))!;
         var hops = 0;
         while (pending.Count > 0)
         {
@@ -261,7 +261,7 @@ public static class OutFileGuard
             catch (IOException) { }
             if (target is null) { current = next; continue; }
             if (++hops > 40) return Path.Combine(Path.GetPathRoot(next)!, "unresolved-link-chain");
-            var full = Path.GetFullPath(Path.IsPathRooted(target) ? target : Path.Combine(current, target));
+            var full = MachineScope.FullPath(Path.IsPathRooted(target) ? target : Path.Combine(current, target));
             current = Path.GetPathRoot(full)!;
             foreach (var part in full.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Reverse()) pending.Push(part);
         }

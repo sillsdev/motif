@@ -38,7 +38,7 @@ public static partial class ProposalCommands
             var problem = CheckBundle(request.Bundle, id) ?? BundleOnExisting(request.ProjectPath, id);
             if (problem is not null) return CommandOutcome<SourceStageResponse>.Refused(problem);
         }
-        var folder = request.Folder is null ? null : Path.GetFullPath(request.Folder);
+        var folder = request.Folder is null ? null : MachineScope.FullPath(request.Folder);
         var staged = StageSource(request.ProjectPath, new AddSourceDefinition(), id, "source-add", $"Add Source {id}",
             new
             {

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
@@ -55,7 +56,7 @@ public static class ProjectTagCommands
                 FailureReason.InvalidArgument, $"Project file not found: '{Path.GetFileName(projectPath)}'.",
                 new Dictionary<string, string> { ["projectPath"] = projectPath }));
 
-        var fullPath = Path.GetFullPath(projectPath);
+        var fullPath = MachineScope.FullPath(projectPath);
         var project = new ProjectLocator(fullPath, Path.GetFileNameWithoutExtension(fullPath));
         try
         {

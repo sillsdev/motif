@@ -45,7 +45,7 @@ public static class FormsTransduceCommand
         {
             try
             {
-                var rulesPath = Path.GetFullPath(request.ConverterRules);
+                var rulesPath = MachineScope.FullPath(request.ConverterRules);
                 var size = new FileInfo(rulesPath).Length;
                 if (size > MaxRulesBytes)
                     return Refused(RefusalCodes.FormsTransduceRulesInvalid, FailureReason.InvalidArgument,
@@ -66,7 +66,7 @@ public static class FormsTransduceCommand
         if (request.Write && string.IsNullOrWhiteSpace(request.Draft))
             return Refused(RefusalCodes.FormsTransduceRequestInvalid, FailureReason.InvalidArgument,
                 "--write needs --draft <name>, the Draft that receives the writes.");
-        var path = Path.GetFullPath(request.ProjectPath);
+        var path = MachineScope.FullPath(request.ProjectPath);
         if (!File.Exists(path))
             return Refused("project.not-found", FailureReason.NotFound, $"Project file not found: '{Path.GetFileName(path)}'.");
 

@@ -55,7 +55,7 @@ public static class KnownProjectsQuery
         foreach (var known in KnownProjectRegistry.ListExisting(managedRoot).OrderByDescending(project => project.LastSeenUtc))
         {
             // An unavailable file can return, so browsing Recent never forgets its registry entry.
-            if (!File.Exists(known.FullFwDataPath) || !listedPaths.Add(Path.GetFullPath(known.FullFwDataPath))) continue;
+            if (!File.Exists(known.FullFwDataPath) || !listedPaths.Add(MachineScope.FullPath(known.FullFwDataPath))) continue;
             var summary = new KnownProjectSummary(known.FullFwDataPath, known.LastSeenUtc)
             {
                 ProjectTag = known.ProjectTag,
@@ -82,7 +82,7 @@ public static class KnownProjectsQuery
     private static KnownProjectSummary ReadProjectStoreSummary(KnownProjectSummary known, out bool blocked)
     {
         blocked = false;
-        var fullPath = Path.GetFullPath(known.FullFwDataPath);
+        var fullPath = MachineScope.FullPath(known.FullFwDataPath);
         var project = new ProjectLocator(fullPath, Path.GetFileNameWithoutExtension(fullPath));
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(project);
         if (!File.Exists(databasePath)) return known;
@@ -166,7 +166,7 @@ internal static class ProjectFileIdentityReader
     {
         try
         {
-            path = Path.GetFullPath(path);
+            path = MachineScope.FullPath(path);
             var before = new FileInfo(path);
             if (!before.Exists) return null;
             var size = before.Length;

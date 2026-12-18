@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Projection;
 using System.Globalization;
 using System.Text;
@@ -79,7 +80,7 @@ public static class ProjectCreateCommand
         string fwDataPath;
         try
         {
-            parentFolder = Path.GetFullPath(request.ParentFolder);
+            parentFolder = MachineScope.FullPath(request.ParentFolder);
             projectFolder = Path.Combine(parentFolder, request.Name);
             fwDataPath = Path.Combine(projectFolder, request.Name + ".fwdata");
         }

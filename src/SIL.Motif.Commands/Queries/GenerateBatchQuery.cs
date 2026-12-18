@@ -129,7 +129,7 @@ public static class GenerateBatchQuery
         string parserVersion, string grammarPath, string grammarHash, string tracedAgainst, Planned planned,
         CancellationToken cancellationToken)
     {
-        var outPath = Path.GetFullPath(request.OutPath);
+        var outPath = MachineScope.FullPath(request.OutPath);
         var tally = new Tally();
         string? stopReason = null, stopMessage = null;
         GenerateBatchArtifact.Writer writer;

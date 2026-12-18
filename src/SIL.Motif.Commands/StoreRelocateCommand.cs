@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.RegularExpressions;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
@@ -140,7 +141,7 @@ public static partial class StoreRelocateCommand
         // The GUIDs of the project the store has measured, then of the file it was registered to if that still exists.
         var known = registration.BaselineProjectGuids.ToList();
         if (known.Count == 0 && File.Exists(registered.FullFwDataPath) &&
-            !StringComparer.OrdinalIgnoreCase.Equals(Path.GetFullPath(registered.FullFwDataPath), project.FullFwDataPath) &&
+            !StringComparer.OrdinalIgnoreCase.Equals(MachineScope.FullPath(registered.FullFwDataPath), project.FullFwDataPath) &&
             FwDataProjectGuid.TryRead(registered.FullFwDataPath) is { } oldGuid)
             known.Add(oldGuid);
         if (known.Count == 0)

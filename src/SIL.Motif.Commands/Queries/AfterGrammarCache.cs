@@ -39,7 +39,7 @@ internal sealed class AfterGrammarCache
 
     internal AfterGrammarCache(string root, long maxBytes, int maxEntries, TimeProvider? clock = null)
     {
-        _root = Path.GetFullPath(root);
+        _root = MachineScope.FullPath(root);
         MaxBytes = maxBytes;
         MaxEntries = maxEntries;
         _clock = clock ?? TimeProvider.System;
@@ -52,7 +52,7 @@ internal sealed class AfterGrammarCache
     /// <summary>The cache a Baseline's managed root holds, or null when the Baseline is not under a <c>baselines</c> folder.</summary>
     internal static AfterGrammarCache? ForBaseline(string baselineRootDirectory, long maxBytes, int maxEntries, TimeProvider? clock)
     {
-        for (var directory = new DirectoryInfo(Path.GetFullPath(baselineRootDirectory)); directory is not null;
+        for (var directory = new DirectoryInfo(MachineScope.FullPath(baselineRootDirectory)); directory is not null;
              directory = directory.Parent)
             if (directory.Name == MotifDataPaths.BaselinesFolder && directory.Parent is { } managed)
                 return new AfterGrammarCache(Path.Combine(managed.FullName, FolderName), maxBytes, maxEntries, clock);

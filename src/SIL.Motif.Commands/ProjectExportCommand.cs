@@ -26,7 +26,7 @@ public static class ProjectExportCommand
         var source = located.Value!.FullFwDataPath;
 
         string target;
-        try { target = Path.GetFullPath(request.Out); }
+        try { target = MachineScope.FullPath(request.Out); }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or IOException)
         {
             return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument, "The --out path is invalid.",

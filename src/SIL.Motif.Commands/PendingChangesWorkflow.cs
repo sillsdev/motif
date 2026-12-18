@@ -159,7 +159,7 @@ public static class PendingChangesWorkflow
     {
         var requested = MotifSettings.Text(MotifSettings.TestHoldApplyLeaseFor);
         var comparison = HostPaths.Comparison;
-        if (requested is null || !string.Equals(Path.GetFullPath(requested), Path.GetFullPath(projectPath), comparison))
+        if (requested is null || !string.Equals(MachineScope.FullPath(requested), MachineScope.FullPath(projectPath), comparison))
             return;
         File.WriteAllText(ProjectApplyLease.PathFor(projectPath) + ".held", "held");
         Thread.Sleep(Timeout.Infinite);

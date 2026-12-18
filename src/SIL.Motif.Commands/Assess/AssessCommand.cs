@@ -108,7 +108,7 @@ public static class AssessCommand
         var ownership = WorkspaceOwnership.Bootstrap(managedRoot);
         using var invoker = new PanGlossInvoker(parserPath);
         var assessor = new LazyPanGlossAssessor(() => new PanGlossAssessor(
-            new AssessmentRunStore(ownership, Path.ChangeExtension(Path.GetFullPath(request.ProjectPath), ".motif.db"),
+            new AssessmentRunStore(ownership, Path.ChangeExtension(MachineScope.FullPath(request.ProjectPath), ".motif.db"),
                 line => ProjectDiagnosticLog.AppendLine(request.ProjectPath, line)),
             invoker, line => ProjectDiagnosticLog.AppendLine(request.ProjectPath, line)),
             onPartial, onDispatched);
@@ -871,7 +871,7 @@ public static class AssessCommand
     private static void ClearParserRefusal(MotifDatabase database, string projectPath, SIL.Motif.Contract.Baselines.BaselineToken token)
     {
         if (TestPoints.ParserRefusalClearBusy.Value is { } busyFor &&
-            string.Equals(Path.GetFullPath(busyFor), Path.GetFullPath(projectPath), HostPaths.Comparison))
+            string.Equals(MachineScope.FullPath(busyFor), MachineScope.FullPath(projectPath), HostPaths.Comparison))
             throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
         new ParserRefusalRepository(database).Clear(token);
     }

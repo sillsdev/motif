@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -44,7 +45,7 @@ public static class ExplainOutput
     /// <summary>Writes the full document to a file and returns its receipt.</summary>
     public static (JsonObject? Receipt, Refusal? Refusal) WriteFull(JsonObject document, string path, bool force, string? project = null)
     {
-        var existing = Path.GetFullPath(path);
+        var existing = MachineScope.FullPath(path);
         if (File.Exists(existing) && !force)
             return (null, new Refusal(RefusalCodes.ExplainRequestInvalid, FailureReason.InvalidArgument,
                 $"'{existing}' exists. Add --force to overwrite it or choose another --out. Next: repeat the call with --force.",

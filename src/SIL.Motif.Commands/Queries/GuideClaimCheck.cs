@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -151,7 +152,7 @@ public static partial class GuideClaimCheck
         var baseDirectory = GuideEvidenceRunner.BaseDirectoryOf(projectPath);
         if (!CorpusRunLine.TryResolve(corpus, baseDirectory, out var request, out var outside))
             return Failed(GdrQueryBlockStatus.Refused, outside.Code, outside.Message);
-        var approved = approvedPath is null ? null : Path.GetFullPath(approvedPath);
+        var approved = approvedPath is null ? null : MachineScope.FullPath(approvedPath);
         if (approved is not null && !File.Exists(approved))
             return Failed(GdrQueryBlockStatus.Refused, GdrSyncCodes.ClaimInvalid, "The --approved file does not exist.");
         if (atGrammar is not null)
