@@ -853,8 +853,8 @@
     "source": "Hand-written from ProposalCommands and ProposalTexts."
   },
   "proposal.rationale-stale": {
-    "why": "The Proposal or its Rationale changed while this edit was being checked, so nothing was saved. Read the current Rationale first.",
-    "source": "Hand-written from ProposalTexts."
+    "why": "The Proposal or its Rationale changed after it was checked, so the change was not saved or finalized. Read the current Rationale first.",
+    "source": "Hand-written from ProposalCommands and ProposalTexts."
   },
   "proposal.rationale-unchecked": {
     "why": "The Rationale links to the project, but the current Baseline could not be read to verify those links, so nothing was saved. Capture a Baseline or wait until the project file is readable.",
@@ -873,7 +873,7 @@
     "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
   },
   "read.out-not-motif-file": {
-    "why": "The --out file already exists and was not written by Motif (or was edited since Motif wrote it), so --force will not overwrite it. Write to a new file path instead.",
+    "why": "The --out path points to a file Motif did not write (or that changed since Motif wrote it), or to a folder containing non-Motif files, so nothing was written. Choose an empty folder or a new file path instead.",
     "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
   },
   "read.out-outside-allowed-roots": {
@@ -881,7 +881,7 @@
     "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
   },
   "read.out-reserved-name": {
-    "why": "The --out path names Motif's own .motif-out-receipts.json ledger file, which no command may overwrite. Choose another file name.",
+    "why": "The --out path names Motif's own .motif-out-receipts.json ledger file or a Windows NTFS alternate data stream (a ':' after the drive), and no command may write there. Choose a plain file name.",
     "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
   },
   "request.not-found": {
