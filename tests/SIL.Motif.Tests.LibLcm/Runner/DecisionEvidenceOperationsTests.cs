@@ -40,7 +40,7 @@ public sealed class DecisionEvidenceOperationsTests : IDisposable
         var effect = Assert.Single(dryRun.ExpectedEffects);
         Assert.Equal(effect.Before, effect.After);
         Assert.Equal("WfiWordform", effect.After["target"]);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Single(receipt.ActualEffects);
         Assert.Equal(spelling, wordform.SpellingStatus);

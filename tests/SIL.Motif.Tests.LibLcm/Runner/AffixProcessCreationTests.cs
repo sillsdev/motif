@@ -237,7 +237,7 @@ public sealed class AffixProcessCreationTests(PristineProjectFixture pristine)
                     ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs), text = "ordinary",
                 }))]);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        SIL.Motif.Runner.Apply.ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "affix-core-tests");
+        SIL.Motif.Runner.Apply.ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.IsAssignableFrom<IMoAffixAllomorph>(entry.LexemeFormOA);
         Assert.Equal(alternate.Guid, Assert.Single(entry.AlternateFormsOS).Guid);
     }

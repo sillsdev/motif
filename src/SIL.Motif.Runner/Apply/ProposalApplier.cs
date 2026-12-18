@@ -57,7 +57,7 @@ public static class ProposalApplier
     /// <param name="description">
     /// Free single-line human-facing text for the applied-log entry. May contain <c>|</c>; must not
     /// contain a control character or exceed <see cref="AppliedLogFormat.MaxDescriptionLength"/>
-    /// characters. Defaults to empty.
+    /// characters.
     /// </param>
     /// <remarks>
     /// The whole Proposal runs inside one outer, undoable unit of work — the only rollback left in
@@ -68,7 +68,7 @@ public static class ProposalApplier
     /// discards the non-undoable schema phase (ADR 0017) rollback cannot reach (ADR 0017).
     /// </remarks>
     /// <param name="mode">
-    /// <c>person</c> (the default) or <c>autonomous</c>, recorded in the applied-log entry and so in the Receipt.
+    /// <c>person</c> or <c>autonomous</c>, recorded in the applied-log entry and so in the Receipt.
     /// </param>
     /// <param name="dryRunEffects">
     /// The bound Dry Run's effects, used only to name the first differing effect in an effect-drift message.
@@ -86,8 +86,8 @@ public static class ProposalApplier
         Proposal proposal,
         BoundDryRunAnchor anchor,
         string applierIdentity,
-        string description = "",
-        string mode = ApplyModes.Person,
+        string description,
+        string mode,
         ApplyNote? note = null,
         IReadOnlyList<ExpectedEffect>? dryRunEffects = null,
         Action<LcmCache>? checkAfterState = null) =>
@@ -100,8 +100,9 @@ public static class ProposalApplier
         BoundDryRunAnchor anchor,
         string applierIdentity,
         string description,
+        string mode,
         Action<int, OperationEnvelope>? afterOperation) =>
-        Apply(cache, proposal, anchor, applierIdentity, description, ApplyModes.Person, null, afterOperation, null, null);
+        Apply(cache, proposal, anchor, applierIdentity, description, mode, null, afterOperation, null, null);
 
     private static Receipt Apply(
         LcmCache cache,

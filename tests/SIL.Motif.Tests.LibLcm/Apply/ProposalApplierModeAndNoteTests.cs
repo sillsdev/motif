@@ -44,20 +44,23 @@ public sealed class ProposalApplierModeAndNoteTests : IDisposable
     }
 
     [Fact]
-    public void TheDefaultModeIsPerson()
+    public void ExplicitPersonModeIsRecordedOnReceiptAndLog()
     {
         var proposal = SetGloss("person gloss");
-        var receipt = ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "", "label");
+        var receipt = ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "", "label",
+            ApplyModes.Person);
         Assert.Equal(ApplyModes.Person, receipt.Mode);
+        var logged = Assert.Single(ProjectAppliedLog.ReadAll(_cache), e => e.ProposalId == proposal.ProposalId.ToGuid());
+        Assert.Equal(ApplyModes.Person, logged.Mode);
     }
 
     [Fact]
-    public void AFormat1LogEntryReadsAsPerson_AndANewEntryRoundTripsItsMode()
+    public void AFormat1LogEntryReadsAsUnknown_AndANewEntryRoundTripsItsMode()
     {
         var digest = new string('a', 64);
         Assert.True(AppliedLogFormat.TryParse($"Motif|1|20260724T055701Z||{digest}|old | label", Guid.NewGuid(),
             out var old, out _, out _));
-        Assert.Equal((ApplyModes.Person, "old | label"), (old!.Mode, old.Description));
+        Assert.Equal(("unknown", "old | label"), (old!.Mode, old.Description));
 
         var entry = new AppliedLogEntry(Guid.NewGuid(), AppliedLogFormat.CurrentFormatVersion, "20260724T055701Z", "",
             digest, "why | here", ApplyModes.Autonomous);
@@ -72,7 +75,8 @@ public sealed class ProposalApplierModeAndNoteTests : IDisposable
     {
         var plain = SetGloss("plain gloss");
         var withNote = SetGloss("noted gloss");
-        var plainReceipt = ProposalApplier.Apply(_cache, plain, ScratchDryRun.Of(_cache, plain).Anchor, "", "m");
+        var plainReceipt = ProposalApplier.Apply(_cache, plain, ScratchDryRun.Of(_cache, plain).Anchor, "", "m",
+            ApplyModes.Person);
         var recordsBefore = _cache.LangProject.ResearchNotebookOA.RecordsOC.Count;
 
         var receipt = ProposalApplier.Apply(_cache, withNote, ScratchDryRun.Of(_cache, withNote).Anchor, "",

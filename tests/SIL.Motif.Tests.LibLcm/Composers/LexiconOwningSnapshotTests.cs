@@ -28,7 +28,7 @@ public sealed class LexiconOwningSnapshotTests(PristineProjectFixture pristine)
                 new(LexicalEntryMsaKind.Stem, CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId))));
         var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0", ["grammar"] = "1.0" },
             CanonicalId.Mint(), null, operations);
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "lexicon-snapshot-tests");
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "lexicon-snapshot-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var created = operations.Single(op => op.Kind == "lexical/lexDb/createEntries").EntityId!.Value;
         var entry = (ILexEntry)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(created.ToGuid());
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

@@ -116,7 +116,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     private static void StageGatedChangeInPendingChanges(string path)
     {
         ProjectStoreCommand.Run(path, "1.0", (database, _) =>
-            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database))));
+            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), TestActors.Person)));
         var composed = ProposalCommands.Compose(new(path, "1.0", PendingChanges.DraftName,
         [
             new("compose-add-vernacular-writing-system", JsonSerializer.SerializeToElement(new { ws = "ta-Latn" }), "add", null),

@@ -47,7 +47,7 @@ public sealed class LangProjectWordformsOperationsTests : IDisposable
         Assert.Equal("sita\u0301", effect.After["form:" + _ws]);
         Assert.Equal(count, Wordforms().Count);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var created = Assert.Single(Wordforms(), word => word.Guid == identity.ToGuid());
         Assert.Equal("sita\u0301", created.Form.get_String(_cache.WritingSystemFactory.GetWsFromStr(_ws)).Text);
@@ -61,7 +61,7 @@ public sealed class LangProjectWordformsOperationsTests : IDisposable
         var first = CanonicalId.Mint();
         var proposal = Create(first, "mutu");
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var failure = Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(_cache, Create(CanonicalId.Mint(), "mutu")));
 
@@ -167,7 +167,7 @@ public sealed class LangProjectWordformsOperationsTests : IDisposable
         Seed("beta");
         var count = Wordforms().Count;
 
-        var failure = Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester"));
+        var failure = Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains("Dry Run", failure.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(count, Wordforms().Count);
@@ -182,7 +182,7 @@ public sealed class LangProjectWordformsOperationsTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         var before = WordformOwningSnapshots.Read(_cache, identity);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var after = WordformOwningSnapshots.Read(_cache, identity);
         Assert.Empty(before.AlternativesFields);

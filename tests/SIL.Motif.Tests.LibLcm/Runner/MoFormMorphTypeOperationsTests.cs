@@ -58,7 +58,7 @@ public sealed class MoFormMorphTypeOperationsTests : IDisposable
         Assert.Equal(newMorphTypeGuid, CanonicalId.Parse(effect.After[RefKey]).ToGuid());
 
         // No dispose/reload needed: the DryRun ran on a throwaway copy, so this cache never saw it.
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(receipt.AlreadyApplied);
 
         var reloadedForm = _cache.ServiceLocator.GetInstance<IMoFormRepository>().GetObject(formGuid);
@@ -81,7 +81,7 @@ public sealed class MoFormMorphTypeOperationsTests : IDisposable
         Assert.Empty(effect.After);
 
         // No dispose/reload needed: the DryRun ran on a throwaway copy, so this cache never saw it.
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(receipt.AlreadyApplied);
 
         var reloadedForm = _cache.ServiceLocator.GetInstance<IMoFormRepository>().GetObject(formGuid);
@@ -113,7 +113,7 @@ public sealed class MoFormMorphTypeOperationsTests : IDisposable
         var anchor = DummyAnchor(proposal) with { FootprintDigest = footprintDigest };
 
         var originalMorphTypeGuid = form.MorphTypeRA.Guid;
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "motif-tests"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Equal(originalMorphTypeGuid, form.MorphTypeRA.Guid); // op1 rolled back too
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));

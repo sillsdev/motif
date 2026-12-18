@@ -153,7 +153,7 @@ internal sealed class ProcessReplacementProof(PristineProjectFixture pristine, I
         Assert.Contains("Delete affix process", text);
         Assert.Contains("Retarget ad hoc prohibition", text);
         Assert.Contains("Keep the entry, senses, grammatical analyses", text);
-        ProposalApplier.Apply(cache, shuffled, dryRun.Anchor, "process-proof");
+        ProposalApplier.Apply(cache, shuffled, dryRun.Anchor, "process-proof", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.All(graph, id => Assert.False(cache.ServiceLocator.ObjectRepository.IsValidObjectId(id.ToGuid())));
         Assert.Equal(senses, entry.SensesOS.Select(Id));
         Assert.Equal(analyses, entry.MorphoSyntaxAnalysesOC.Select(Id));

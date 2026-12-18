@@ -42,7 +42,7 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
             }
         });
         var digest = BaselineSemanticDigest.Compute(cache);
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "prerequisite-tests"));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "prerequisite-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(digest, BaselineSemanticDigest.Compute(cache));
         Assert.False(Exists(cache, Created(proposal, LexDbEntriesOperationKinds.Create)));
         ApplyOps(cache, operations);
@@ -60,7 +60,7 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
         var dryRun = ScratchDryRun.Of(cache, proposal);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             Get<ILexEntry>(cache, other).LexemeFormOA.Form.set_String(cache.DefaultVernWs, "new"));
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "prerequisite-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "prerequisite-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal("new", Get<ILexEntry>(cache, other).LexemeFormOA.Form.get_String(cache.DefaultVernWs).Text);
     }
     [Theory]
@@ -121,7 +121,7 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
                     break;
             }
         });
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "sound-prerequisite-tests"));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "sound-prerequisite-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Empty(Get<ILexEntry>(cache, entry).AlternateFormsOS);
     }
 
@@ -151,14 +151,14 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
         ChangeClosedValue(cache, Get<IPhNCFeatures>(cache, naturalClass).FeaturesOA!, selected.Feature, otherValue);
         var beforeExistingRefusal = BaselineSemanticDigest.Compute(cache);
         Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, existingProposal,
-            existingDryRun.Anchor, "feature-prerequisite-tests"));
+            existingDryRun.Anchor, "feature-prerequisite-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(beforeExistingRefusal, BaselineSemanticDigest.Compute(cache));
         Assert.False(Exists(cache, existingForm));
         Assert.Empty(Get<ILexEntry>(cache, existingEntry).AlternateFormsOS);
         var freshExistingDryRun = ScratchDryRun.Of(cache, existingProposal);
         Assert.Equal(beforeExistingRefusal, BaselineSemanticDigest.Compute(cache));
         Assert.False(ProposalApplier.Apply(cache, existingProposal, freshExistingDryRun.Anchor,
-            "feature-prerequisite-tests").AlreadyApplied);
+            "feature-prerequisite-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person).AlreadyApplied);
         AssertAlternateReadback(cache, existingEntry, existingForm, existingEnvironment, "mw");
         AssertClosedValue(Get<IPhNCFeatures>(cache, naturalClass).FeaturesOA!, selected.Feature, otherValue);
 
@@ -183,7 +183,7 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
         ChangeClosedValue(cache, Get<IPhPhoneme>(cache, phoneme).FeaturesOA!, selected.Feature, otherValue);
         var beforeStagedRefusal = BaselineSemanticDigest.Compute(cache);
         Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, stagedProposal,
-            stagedDryRun.Anchor, "feature-prerequisite-tests"));
+            stagedDryRun.Anchor, "feature-prerequisite-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(beforeStagedRefusal, BaselineSemanticDigest.Compute(cache));
         Assert.False(Exists(cache, stagedEnvironment));
         Assert.False(Exists(cache, stagedForm));
@@ -191,7 +191,7 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
         var freshStagedDryRun = ScratchDryRun.Of(cache, stagedProposal);
         Assert.Equal(beforeStagedRefusal, BaselineSemanticDigest.Compute(cache));
         Assert.False(ProposalApplier.Apply(cache, stagedProposal, freshStagedDryRun.Anchor,
-            "feature-prerequisite-tests").AlreadyApplied);
+            "feature-prerequisite-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person).AlreadyApplied);
         AssertAlternateReadback(cache, stagedEntry, stagedForm, stagedEnvironment, "nw");
         Assert.Equal("/ [V] _", Get<IPhEnvironment>(cache, stagedEnvironment).StringRepresentation.Text);
         AssertClosedValue(Get<IPhPhoneme>(cache, phoneme).FeaturesOA!, selected.Feature, otherValue);
@@ -211,7 +211,7 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
         var dryRun = ScratchDryRun.Of(cache, proposal);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             Get<IMoInflClass>(cache, cls).Name.set_String(cache.DefaultAnalWs, "changed"));
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "incumbent-tests"));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "incumbent-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Empty(Get<ILexEntry>(cache, entry).AlternateFormsOS);
     }
 

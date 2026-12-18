@@ -97,7 +97,8 @@ public sealed class ProposalDiscussionRepositoryTests : IDisposable
         _proposals.SetRationale(id, "two");
 
         _proposals.RecordAppliedReceipt(new Receipt(id, Digest, false, "baseline", "applied", Array.Empty<ExpectedEffect>(),
-            "sha256:effect", new AppliedLogEntry(id.ToGuid(), 1, "2026-09-25T00:00:00Z", "tester", Digest[7..], "test")));
+            "sha256:effect", new AppliedLogEntry(id.ToGuid(), 1, "2026-09-25T00:00:00Z", "tester", Digest[7..], "test",
+                SIL.Motif.Contract.Requests.ApplyModes.Unknown)));
 
         Assert.Empty(_discussion.ListRationaleRevisions(id));
         Assert.Equal("two", _proposals.Get(id).Rationale);
@@ -138,7 +139,7 @@ public sealed class ProposalDiscussionRepositoryTests : IDisposable
     public void ADraftsRevisionsAndCommentsTakeTheDigestItIsFinalizedWith()
     {
         var id = CanonicalId.Mint("proposal/");
-        _proposals.CreateDraft("working", id, "{}");
+        _proposals.CreateDraft("working", id, "{}", SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
         _proposals.SetRationale(id, "why");
         _discussion.AddComment(id, "note", new DiscussionAuthor(null, "John"));
         Assert.Null(Assert.Single(_discussion.ListComments(id)).IntentDigest);
@@ -278,7 +279,7 @@ public sealed class ProposalDiscussionRepositoryTests : IDisposable
     private CanonicalId Open()
     {
         var id = CanonicalId.Mint("proposal/");
-        _proposals.SaveRevision(new ProposalRevisionRecord(id, Digest, "{}", "proposed", null, null, "{}"));
+        _proposals.SaveRevision(new ProposalRevisionRecord(id, Digest, "{}", "proposed", null, null, "{}"), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
         return id;
     }
 

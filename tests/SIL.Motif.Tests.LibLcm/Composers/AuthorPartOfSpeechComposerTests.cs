@@ -56,7 +56,7 @@ public sealed class AuthorPartOfSpeechComposerTests : IDisposable
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.CanonicalId == categoryId &&
             effect.Field == SnapshotFields.CmPossibilityAbbreviation);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-part-of-speech-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-part-of-speech-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var created = Assert.IsAssignableFrom<IPartOfSpeech>(Repository(_cache).GetObject(categoryId.ToGuid()));
         Assert.Equal(list.Guid, created.Owner?.Guid);
         Assert.Equal("Nomino", created.Name.get_String(_cache.DefaultAnalWs)?.Text);
@@ -87,7 +87,7 @@ public sealed class AuthorPartOfSpeechComposerTests : IDisposable
 
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-part-of-speech-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-part-of-speech-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var child = Assert.IsAssignableFrom<IPartOfSpeech>(Repository(_cache).GetObject(create.EntityId!.Value.ToGuid()));
         Assert.Equal(parent.Guid, child.Owner?.Guid);
@@ -160,7 +160,7 @@ public sealed class AuthorPartOfSpeechComposerTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
 
         var exception = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(
-            _cache, proposal, dryRun.Anchor, "author-part-of-speech-tests", string.Empty,
+            _cache, proposal, dryRun.Anchor, "author-part-of-speech-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person,
             afterOperation: (_, operation) =>
             {
                 if (operation.Kind == CmPossibilityNameOperationKinds.SetName)
@@ -230,7 +230,7 @@ public sealed class AuthorPartOfSpeechComposerTests : IDisposable
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.CanonicalId == Id(category) &&
             effect.Field == SnapshotFields.CmPossibilityName);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-part-of-speech-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-part-of-speech-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.True(string.IsNullOrEmpty(category.Name.get_String(_cache.DefaultAnalWs)?.Text));
         var after = new Dictionary<CanonicalId, ObjectSnapshot>
@@ -250,12 +250,12 @@ public sealed class AuthorPartOfSpeechComposerTests : IDisposable
         var count = list.PossibilitiesOS.Count;
 
         var exception = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(
-            _cache, proposal, dryRun.Anchor, "author-part-of-speech-tests"));
+            _cache, proposal, dryRun.Anchor, "author-part-of-speech-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains("Footprint drift detected", exception.Message, StringComparison.Ordinal);
         Assert.Equal(count, list.PossibilitiesOS.Count);
         var rerun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, rerun.Anchor, "author-part-of-speech-tests");
+        ProposalApplier.Apply(_cache, proposal, rerun.Anchor, "author-part-of-speech-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(count + 1, list.PossibilitiesOS.Count);
     }
 
@@ -267,7 +267,7 @@ public sealed class AuthorPartOfSpeechComposerTests : IDisposable
         var stale = dryRun.Anchor with { ProjectionVersion = "4" };
 
         var exception = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(
-            _cache, proposal, stale, "author-part-of-speech-tests"));
+            _cache, proposal, stale, "author-part-of-speech-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains("projection version 4", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Run a fresh Dry Run", exception.Message, StringComparison.Ordinal);
@@ -281,7 +281,7 @@ public sealed class AuthorPartOfSpeechComposerTests : IDisposable
         var parent = CreateCategory(_cache, "Parent");
         var proposal = Proposal(AuthorPartOfSpeechComposer.Build(_cache,
             new AuthorPartOfSpeechIntent("Interjección", Ws(_cache), Parent: Id(parent))));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "category-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "category-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Throws<InvalidOperationException>(() => AuthorPartOfSpeechComposer.Build(_cache,
             new AuthorPartOfSpeechIntent("Interjeccio\u0301n", Ws(_cache))));
     }

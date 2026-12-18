@@ -29,7 +29,7 @@ namespace SIL.Motif.Model.AppliedLog;
 /// </param>
 /// <param name="Mode">
 /// How the Proposal was applied: <c>person</c> or <c>autonomous</c>. Entries written before the mode was
-/// recorded (format 1) read as <c>person</c>.
+/// recorded (format 1) read as <c>unknown</c>.
 /// </param>
 public sealed record AppliedLogEntry(
     Guid ProposalId,
@@ -38,4 +38,4 @@ public sealed record AppliedLogEntry(
     string User,
     string IntentDigest,
     string Description,
-    string Mode = SIL.Motif.Contract.Requests.ApplyModes.Person);
+    string Mode);

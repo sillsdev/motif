@@ -51,7 +51,7 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         Assert.Contains(statements, text => text!.StartsWith("endocentric:", StringComparison.Ordinal));
         Assert.Contains(statements, text => text!.StartsWith("exocentric:", StringComparison.Ordinal));
 
-        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var rules = cache.LangProject.MorphologicalDataOA.CompoundRulesOS;
         Assert.Equal(2, rules.Count);
         Assert.IsAssignableFrom<IMoEndoCompound>(rules[0]);
@@ -124,7 +124,7 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         var proposal = ReadFinal(path, "staged");
         using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), "staged compound");
         var dry = ProposalDryRunner.Run(scratch, proposal);
-        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var applied = Assert.IsAssignableFrom<IMoEndoCompound>(Assert.Single(cache.LangProject.MorphologicalDataOA.CompoundRulesOS));
         Assert.Equal(CanonicalId.Parse(featureId).ToGuid(), Assert.Single(applied.LeftMsaOA.ProdRestrictRC).Guid);
     }

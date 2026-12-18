@@ -78,7 +78,7 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
         Assert.Equal(create.EntityId!.Value.Value, Assert.Single(effect.After).Value);
         Assert.Null(Slot(Get<IMoDerivAffMsa>(_cache, msa), kind));
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "deriv-features-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "deriv-features-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(create.EntityId.Value.ToGuid(), Slot(Get<IMoDerivAffMsa>(_cache, msa), kind)!.Guid);
         new FwDataProjectLoader().SavePrivate(_cache);
@@ -197,7 +197,7 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         ApplyOps(_cache, [Create(kind, msa)]);
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "deriv-features-tests"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "deriv-features-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(1, _cache.ServiceLocator.GetInstance<IFsFeatStrucRepository>().AllInstances()
             .Count(structure => structure.Owner?.Guid == msa.ToGuid()));
     }
@@ -213,7 +213,7 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
         var digest = BaselineSemanticDigest.Compute(_cache);
 
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-            "deriv-features-tests", string.Empty,
+            "deriv-features-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person,
             afterOperation: (_, _) => throw new InvalidOperationException("injected after the create")));
 
         Assert.Null(Slot(Get<IMoDerivAffMsa>(_cache, msa), kind));

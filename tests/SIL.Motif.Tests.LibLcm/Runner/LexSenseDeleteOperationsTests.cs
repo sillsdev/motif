@@ -38,7 +38,7 @@ public sealed class LexSenseDeleteOperationsTests : IDisposable
         Assert.All(dryRun.ExpectedEffects, effect => Assert.Empty(effect.After));
         Assert.True(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(seed.SenseId));
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.EntryId);
         Assert.Empty(entry.SensesOS);
@@ -68,7 +68,7 @@ public sealed class LexSenseDeleteOperationsTests : IDisposable
 
         var proposal = Proposal(seed.SenseId, new { msa = (string?)null });
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.EntryId);
         Assert.Single(entry.SensesOS);
@@ -98,7 +98,7 @@ public sealed class LexSenseDeleteOperationsTests : IDisposable
             new(CanonicalId.FromGuid(seed.SenseId), CanonicalId.FromGuid(seed.EntryId)));
         var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null, operations);
         var dry = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Single(entry.SensesOS);
         Assert.Equal(seed.MsaId, Assert.Single(entry.MorphoSyntaxAnalysesOC).Guid);
         Assert.Equal(seed.MsaId, entry.SensesOS[0].MorphoSyntaxAnalysisRA.Guid);
@@ -120,7 +120,7 @@ public sealed class LexSenseDeleteOperationsTests : IDisposable
         var deletion = Proposal(seed.SenseId, new { msa = Id(seed.MsaId) });
         var dryRun = ScratchDryRun.Of(_cache, deletion);
         var recorded = dryRun.ExpectedEffects.First().Preview!.Value;
-        ProposalApplier.Apply(_cache, deletion, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, deletion, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var repository = _cache.ServiceLocator.ObjectRepository;
         Assert.False(repository.IsValidObjectId(seed.SenseId));
         Assert.False(repository.IsValidObjectId(seed.MsaId));
@@ -144,7 +144,7 @@ public sealed class LexSenseDeleteOperationsTests : IDisposable
                 null, senseId, link.RootElement.Clone()),
         ]);
         var reverseRun = ScratchDryRun.Of(_cache, reversal);
-        ProposalApplier.Apply(_cache, reversal, reverseRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, reversal, reverseRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var restoredEntry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.EntryId);
         var restoredSense = Assert.Single(restoredEntry.SensesOS);
@@ -210,7 +210,7 @@ public sealed class LexSenseDeleteOperationsTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         var recorded = dryRun.ExpectedEffects.First().Preview!.Value.GetProperty("deletedAnalysis");
         Assert.Equal(Id(posId), recorded.GetProperty("partOfSpeech").GetString());
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(seed.SenseId));
         Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(seed.MsaId));
         using var empty = JsonDocument.Parse("{}");
@@ -229,7 +229,7 @@ public sealed class LexSenseDeleteOperationsTests : IDisposable
                 null, CanonicalId.FromGuid(seed.SenseId), link.RootElement.Clone()),
         ]);
         var reverseRun = ScratchDryRun.Of(_cache, reversal);
-        ProposalApplier.Apply(_cache, reversal, reverseRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, reversal, reverseRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var restored = (IMoStemMsa)_cache.ServiceLocator.GetInstance<IMoMorphSynAnalysisRepository>().GetObject(seed.MsaId);
         Assert.Equal(posId, restored.PartOfSpeechRA.Guid);
     }
@@ -259,7 +259,7 @@ public sealed class LexSenseDeleteOperationsTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Equal(Id(posId), dryRun.ExpectedEffects.First().Preview!.Value.GetProperty("deletedAnalysis")
             .GetProperty("partOfSpeech").GetString());
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(analysisId));
     }
 

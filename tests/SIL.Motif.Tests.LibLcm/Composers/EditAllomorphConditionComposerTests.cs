@@ -157,7 +157,7 @@ public sealed class EditAllomorphConditionComposerTests : IDisposable
         Assert.StartsWith("environment/", operation.After!.Value.GetProperty("member").GetString(), StringComparison.Ordinal);
         var proposal = AffixTestSupport.Proposal([operation]);
         ProposalOperationSlotValidator.Validate(proposal);
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "allomorph composer tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "allomorph composer tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal([_secondEnvironment.Guid, _firstEnvironment.Guid], affix.PositionRS.Select(item => item.Guid));
     }

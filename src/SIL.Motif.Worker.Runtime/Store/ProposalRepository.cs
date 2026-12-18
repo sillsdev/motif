@@ -58,19 +58,19 @@ public interface IProposalRepository
     /// <summary>Lists current Proposals, optionally restricted to one workflow status; drafts are included, marked by <see cref="ProposalRecord.DraftName"/>.</summary>
     IReadOnlyList<ProposalRecord> List(ProposalListFilter filter);
     /// <summary>Stores one immutable revision and moves its Proposal pointer to that revision.</summary>
-    void SaveRevision(ProposalRevisionRecord revision);
+    void SaveRevision(ProposalRevisionRecord revision, string createdBy);
     /// <summary>
     /// Creates a Draft: a Proposal identified by <paramref name="proposalId"/> with <c>DraftName</c> set and
     /// no committed revision yet — <c>CurrentIntentDigest</c> stays <c>NULL</c> until <see cref="Finalize"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">A draft already exists under <paramref name="draftName"/>.</exception>
-    void CreateDraft(string draftName, CanonicalId proposalId, string draftJson, string? role = null);
+    void CreateDraft(string draftName, CanonicalId proposalId, string draftJson, string createdBy, string? role = null);
     /// <summary>Replaces a Draft's in-progress content. The Draft keeps its identity and name.</summary>
     void SaveDraft(string draftName, string draftJson);
     /// <summary>Replaces a Draft only if its stored bytes still equal the caller's read.</summary>
     bool TrySaveDraft(string draftName, string expectedJson, string draftJson);
     /// <summary>Creates a Draft only if its name is still free, carrying <paramref name="role"/> when given.</summary>
-    bool TryCreateDraft(string draftName, CanonicalId proposalId, string draftJson, string? role = null);
+    bool TryCreateDraft(string draftName, CanonicalId proposalId, string draftJson, string createdBy, string? role = null);
     /// <summary>Gets the Draft that holds the pending changes, or <see langword="null"/> when none is open.</summary>
     ProposalRecord? FindPendingChangesDraft();
     /// <summary>Reads one named Draft and its prior committed identity in one snapshot.</summary>
@@ -328,8 +328,10 @@ public sealed class ProposalRepository : IProposalRepository
     }
 
     /// <inheritdoc />
-    public void SaveRevision(ProposalRevisionRecord revision)
+    public void SaveRevision(ProposalRevisionRecord revision, string createdBy)
     {
+        ArgumentNullException.ThrowIfNull(revision);
+        ArgumentException.ThrowIfNullOrWhiteSpace(createdBy);
         _ = revision.ProposalId.Value;
         if (string.IsNullOrWhiteSpace(revision.IntentDigest) || revision.ProposalJson is null ||
             string.IsNullOrWhiteSpace(revision.Status))
@@ -359,7 +361,7 @@ public sealed class ProposalRepository : IProposalRepository
                         THEN COALESCE(Proposals.ArchivedUtc, excluded.ArchivedUtc) ELSE NULL END;
                 """;
             AddParameters(parent, revision, bytes, created);
-            parent.Parameters.AddWithValue("$creator", CallerIdentity.Creator);
+            parent.Parameters.AddWithValue("$creator", createdBy);
             parent.Parameters.AddWithValue("$superseded", (object?)revision.SupersededBy ?? DBNull.Value);
             parent.Parameters.AddWithValue("$archived", (object?)archived ?? DBNull.Value);
             parent.ExecuteNonQuery();
@@ -433,10 +435,11 @@ public sealed class ProposalRepository : IProposalRepository
     }
 
     /// <inheritdoc />
-    public void CreateDraft(string draftName, CanonicalId proposalId, string draftJson, string? role = null)
+    public void CreateDraft(string draftName, CanonicalId proposalId, string draftJson, string createdBy, string? role = null)
     {
         if (string.IsNullOrWhiteSpace(draftName)) throw new ArgumentException("A draft name is required.", nameof(draftName));
         if (string.IsNullOrWhiteSpace(draftJson)) throw new ArgumentException("Draft content is required.", nameof(draftJson));
+        ArgumentException.ThrowIfNullOrWhiteSpace(createdBy);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
         RequireDraftNameFree(connection, transaction, draftName);
@@ -446,7 +449,7 @@ public sealed class ProposalRepository : IProposalRepository
             INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status, DraftName, DraftJson, Role, CreatedBy)
             VALUES ($id, NULL, $status, $name, $json, $role, $creator);
             """;
-        insert.Parameters.AddWithValue("$creator", CallerIdentity.Creator);
+        insert.Parameters.AddWithValue("$creator", createdBy);
         insert.Parameters.AddWithValue("$role", (object?)role ?? DBNull.Value);
         insert.Parameters.AddWithValue("$id", proposalId.Value);
         insert.Parameters.AddWithValue("$status", DraftStatus);
@@ -529,8 +532,9 @@ public sealed class ProposalRepository : IProposalRepository
         return saved;
     }
 
-    public bool TryCreateDraft(string draftName, CanonicalId proposalId, string draftJson, string? role = null)
+    public bool TryCreateDraft(string draftName, CanonicalId proposalId, string draftJson, string createdBy, string? role = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(createdBy);
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -538,7 +542,7 @@ public sealed class ProposalRepository : IProposalRepository
             VALUES ($id, NULL, $status, $name, $json, $role, $creator)
             ON CONFLICT DO NOTHING;
             """;
-        command.Parameters.AddWithValue("$creator", CallerIdentity.Creator);
+        command.Parameters.AddWithValue("$creator", createdBy);
         command.Parameters.AddWithValue("$role", (object?)role ?? DBNull.Value);
         command.Parameters.AddWithValue("$id", proposalId.Value);
         command.Parameters.AddWithValue("$status", DraftStatus);
@@ -549,14 +553,15 @@ public sealed class ProposalRepository : IProposalRepository
 
     /// <summary>Creates a Draft only while the expected Baseline remains current.</summary>
     public bool TryCreateDraftForBaseline(string draftName, CanonicalId proposalId, string draftJson,
-        string projectKey, BaselineToken expectedBaseline)
+        string projectKey, BaselineToken expectedBaseline, string createdBy)
         => TryCreateDraftForExpectedContext(draftName, proposalId, draftJson, projectKey,
-            new ExpectedContext(expectedBaseline));
+            new ExpectedContext(expectedBaseline), createdBy);
 
     /// <summary>Creates a Draft only while the full expected Selection evidence remains current.</summary>
     public bool TryCreateDraftForExpectedContext(string draftName, CanonicalId proposalId, string draftJson,
-        string projectKey, ExpectedContext expectedContext, string? role = null)
+        string projectKey, ExpectedContext expectedContext, string createdBy, string? role = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(createdBy);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
         if (!ExpectedContextRepository.IsCurrentSelectionEvidence(_database, connection, transaction,
@@ -579,7 +584,7 @@ public sealed class ProposalRepository : IProposalRepository
                     AND b.CapturedEditGeneration IS $editGeneration)
             ON CONFLICT DO NOTHING;
             """;
-        command.Parameters.AddWithValue("$creator", CallerIdentity.Creator);
+        command.Parameters.AddWithValue("$creator", createdBy);
         command.Parameters.AddWithValue("$role", (object?)role ?? DBNull.Value);
         command.Parameters.AddWithValue("$id", proposalId.Value);
         command.Parameters.AddWithValue("$status", DraftStatus);

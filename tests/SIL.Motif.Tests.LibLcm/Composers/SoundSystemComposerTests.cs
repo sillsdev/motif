@@ -42,7 +42,7 @@ public sealed class SoundSystemComposerTests(PristineProjectFixture pristine)
             effect.Field == SnapshotFields.PhPhonemeSetBoundaryMarkers &&
             effect.After.Values.Contains(wordBoundary.Value));
         Assert.Empty(SoundSystemSnapshots.Compare(before, SoundSystemSnapshots.Read(live)));
-        var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "sound-system tests", "Create sound system");
+        var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "sound-system tests", "Create sound system", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(receipt.AlreadyApplied);
         var after = SoundSystemSnapshots.Read(live);
         var differences = SoundSystemSnapshots.Compare(before, after);
@@ -297,7 +297,7 @@ public sealed class SoundSystemComposerTests(PristineProjectFixture pristine)
         var run = ProposalDryRunner.Run(scratch, proposal);
         NonUndoableUnitOfWorkHelper.Do(live.ActionHandlerAccessor, () =>
             live.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(live.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create()));
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(live, proposal, run.Anchor, "test", "must refuse"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(live, proposal, run.Anchor, "test", "must refuse", SIL.Motif.Contract.Requests.ApplyModes.Person));
         var collision = new OperationEnvelope(CanonicalId.Mint(), PhPhonemeSetPhonemesOperationKinds.Create,
             entityId: a, target: CanonicalId.FromGuid(live.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].Guid),
             after: JsonSerializer.SerializeToElement(new { }));

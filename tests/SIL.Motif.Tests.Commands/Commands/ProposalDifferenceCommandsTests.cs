@@ -231,7 +231,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
         using var fixture = new Fixture(_root);
         var other = CanonicalId.Mint("proposal/");
         var proposals = new ProposalRepository(fixture.Database);
-        proposals.SaveRevision(new ProposalRevisionRecord(other, "sha256:" + new string('4', 64), "{}", "proposed", null, null, null));
+        proposals.SaveRevision(new ProposalRevisionRecord(other, "sha256:" + new string('4', 64), "{}", "proposed", null, null, null), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
         var summary = produced.Summary with { DifferenceId = "difference/doomed", ProposalId = other.Value };
         var facts = Assert.Single(produced.Words, word => word.Word == "mutu").Facts;
@@ -693,7 +693,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
                 ],
             });
             var digest = IntentDigest.Compute(ProposalJsonParser.Parse(json));
-            proposals.SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", null, null, null));
+            proposals.SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", null, null, null), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
             ProposalId = id.Value;
 
             var assessments = new AssessmentRepository(Database);

@@ -47,7 +47,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
 
         var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, plan.Operations);
         var run = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, run.Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, proposal, run.Anchor, "motif-tests", "", ApplyModes.Person);
 
         var again = TransduceFormsComposer.Plan(cache, intent, text => text.ToUpperInvariant());
         Assert.Empty(again.Operations);
@@ -60,7 +60,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var (cache, from) = ProjectWithTarget();
         var first = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "x", false), text => text + "1");
         var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, first.Operations);
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests", "", ApplyModes.Person);
 
         var kept = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "x", false), text => text + "2");
         var replaced = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "x", true), text => text + "2");
@@ -108,7 +108,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         Assert.True(plan.Examples.Count(example => example.Kind == "wordforms") <= TransduceFormsComposer.ExamplesPerKind);
         Assert.All(plan.Operations, operation => Assert.Null(operation.Rationale));
         var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, plan.Operations);
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests", "", ApplyModes.Person);
 
         Assert.Equal("TAMIL", seeded.Wordforms[0].Form.get_String(to).Text);
         Assert.Equal("KADAL", seeded.Wordforms[1].Form.get_String(to).Text);
@@ -206,7 +206,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         Assert.True(bytesPerOperation < 350, $"{bytesPerOperation} bytes per operation");
         Assert.Equal(written.Value.Filled, stored.Operations.Count);
         Assert.All(stored.Operations, operation => Assert.Null(operation.Rationale));
-        ProposalApplier.Apply(cache, stored, ScratchDryRun.Of(cache, stored).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, stored, ScratchDryRun.Of(cache, stored).Anchor, "motif-tests", "", ApplyModes.Person);
         Assert.Equal("TAMIL", seeded.Wordforms[0].Form.get_String(cache.WritingSystemFactory.GetWsFromStr("ta-Latn")).Text);
     }
 
@@ -300,7 +300,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         Proposal stored;
         using (var database = ProjectMotifDatabase.Open(path))
             stored = new ProposalRepository(database).GetFinalized(CanonicalId.Parse(finalized.Value!.ProposalId)).Item2;
-        ProposalApplier.Apply(cache, stored, ScratchDryRun.Of(cache, stored).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, stored, ScratchDryRun.Of(cache, stored).Anchor, "motif-tests", "", ApplyModes.Person);
         Assert.Equal("KA", seeded.Code.Representation.get_String(cache.WritingSystemFactory.GetWsFromStr("ta-Latn")).Text);
     }
 
@@ -374,7 +374,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
             target: CanonicalId.FromGuid(word.Guid), after: System.Text.Json.JsonSerializer.SerializeToElement(new { ws = "ta-latn", text = "y" }));
         Assert.Equal(("ta-Latn", "y"), SIL.Motif.Runner.Operations.WfiWordformFormSetPayload.Parse(write.After!.Value));
         var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, [write]);
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests", "", ApplyModes.Person);
         Assert.Equal("y", word.Form.get_String(cache.WritingSystemFactory.GetWsFromStr("ta-Latn")).Text);
     }
 
@@ -426,7 +426,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var from = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
         var add = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
             AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", null)));
-        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests", "", ApplyModes.Person);
         return (cache, from);
     }
 }

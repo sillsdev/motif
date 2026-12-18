@@ -103,7 +103,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
         Assert.Equal("U+2018=punctuation/punctuation U+2019=punctuation/punctuation", effect.After[ws]);
         Assert.True(Vernacular(cache).get_IsWordForming(Open[0]), "a Dry Run leaves the project alone");
 
-        ProposalApplier.Apply(cache, toPunctuation, dryRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, toPunctuation, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         new FwDataProjectLoader().SavePrivate(cache);
         Assert.False(Vernacular(cache).get_IsWordForming(Open[0]));
         Assert.False(Vernacular(cache).get_IsWordForming(Close[0]));
@@ -121,7 +121,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
         var back = Propose(Compose(cache, WritingSystemCharacterClass.WordForming));
         var backRun = ScratchDryRun.Of(cache, back);
         Assert.Equal("U+2018=wordForming/main U+2019=wordForming/main", backRun.ExpectedEffects.Single().After[ws]);
-        ProposalApplier.Apply(cache, back, backRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, back, backRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.True(Vernacular(cache).get_IsWordForming(Open[0]));
         Assert.False(Vernacular(cache).CharacterSets.TryGet("punctuation", out _));
     }
@@ -166,7 +166,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
 
         var proposal = Propose(PunctuationFor(cache));
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(["baba", "ug"], Words(cache, paragraph));
         Assert.Equal(2, paragraph.SegmentsOS.SelectMany(segment => segment.AnalysesRS).OfType<IPunctuationForm>()
@@ -192,7 +192,7 @@ public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pris
 
         var proposal = Propose(PunctuationFor(cache));
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Contains("baba", Words(cache, paragraph));
         Assert.DoesNotContain($"{Open}baba{Close}", Words(cache, paragraph));

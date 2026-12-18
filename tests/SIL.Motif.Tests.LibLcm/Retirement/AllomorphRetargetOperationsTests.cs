@@ -124,7 +124,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         Assert.Equal("ta", text.Before[_cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultVernWs)]);
         Assert.Equal("ra", text.After[_cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultVernWs)]);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(2, receipt.ActualEffects.Count);
         Assert.Equal(_replacement.Guid, _bundle.MorphRA!.Guid);
@@ -169,7 +169,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         var authorProposal = Proposal(author);
         using var staged = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var authorDryRun = ScratchDryRun.Of(staged, authorProposal);
-        ProposalApplier.Apply(staged, authorProposal, authorDryRun.Anchor, "staging");
+        ProposalApplier.Apply(staged, authorProposal, authorDryRun.Anchor, "staging", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var created = (IMoAffixAllomorph)staged.ServiceLocator.GetInstance<IMoFormRepository>()
             .GetObject(create.EntityId!.Value.ToGuid());
         var retarget = AllomorphRetargetComposer.Build(staged, Intent(created, staged), () => CanonicalId.Mint())
@@ -181,7 +181,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
             Assert.Contains(retarget, operation => operation.Kind == AllomorphRetargetOperationKinds.RetargetAdhocReferences);
         var proposal = Proposal(author.Concat(retarget).ToArray());
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(create.EntityId.Value.ToGuid(), _bundle.MorphRA!.Guid);
         if (includeAdhoc) Assert.Equal(create.EntityId.Value.ToGuid(), rule!.FirstAllomorphRA!.Guid);
     }
@@ -299,7 +299,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
             item.Before["0000000001"] == CanonicalId.FromGuid(_retired.Guid).Value &&
             item.After["0000000001"] == CanonicalId.FromGuid(_replacement.Guid).Value);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(_replacement.Guid, firstRule.FirstAllomorphRA!.Guid);
         Assert.Equal(new[] { untouched.Guid, _replacement.Guid }, sequenceRule.RestOfAllosRS.Select(item => item.Guid));
@@ -412,7 +412,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         var beforeForm = _bundle.Form.get_String(_cache.DefaultVernWs)?.Text;
 
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-            "retirement-tests", string.Empty, afterOperation: (index, _) =>
+            "retirement-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person, afterOperation: (index, _) =>
             {
                 if (index == 2) throw new InvalidOperationException("injected after the ad hoc reference write");
             }));
@@ -427,7 +427,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     {
         var proposal = Proposal();
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         new FwDataProjectLoader().SavePrivate(_cache);
         var root = MachineScope.UniqueScratch("motif-retarget-save-open-");
 
@@ -478,7 +478,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.Field == "lexical/lexEntry/alternateForms");
         Assert.Contains(_retired, _cache.ServiceLocator.GetInstance<ILexEntryRepository>()
             .GetObject(_seed.FirstEntryId).AlternateFormsOS);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
         Assert.DoesNotContain(_retired, entry.AlternateFormsOS);
@@ -574,7 +574,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
 
         Assert.Equal(1, dryRun.ExpectedEffects.Count(item => item.Field == SnapshotFields.WfiMorphBundleMorph));
         Assert.Contains(dryRun.ExpectedEffects, item => item.Field == SnapshotFields.LexEntryAlternateForms);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "rule-backed-retirement-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "rule-backed-retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.DoesNotContain(_retired, _cache.ServiceLocator.GetInstance<ILexEntryRepository>()
             .GetObject(_seed.FirstEntryId).AlternateFormsOS);
@@ -672,7 +672,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         Assert.Contains(dryRun.ExpectedEffects, item => item.Field == SnapshotFields.PhPhonDataNaturalClasses);
         Assert.Contains(dryRun.ExpectedEffects, item => item.Field == SnapshotFields.PhPhonDataPhonRules);
         Assert.Contains(dryRun.ExpectedEffects, item => item.Field == SnapshotFields.LexEntryAlternateForms);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "rule-backed-retirement-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "rule-backed-retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.DoesNotContain(_retired, _cache.ServiceLocator.GetInstance<ILexEntryRepository>()
             .GetObject(_seed.FirstEntryId).AlternateFormsOS);
@@ -699,7 +699,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         foreach (var failingIndex in Enumerable.Range(1, operations.Count))
         {
             Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-                "retirement-tests", string.Empty, afterOperation: (index, _) =>
+                "retirement-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person, afterOperation: (index, _) =>
                 {
                     if (index == failingIndex) throw new InvalidOperationException("injected retirement fault");
                 }));
@@ -818,7 +818,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             _replacement.Form.set_String(_cache.DefaultVernWs, "changed-after-dry-run"));
         var replacementDrift = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, replacementProposal, replacementDryRun.Anchor, "retirement-tests"));
+            ProposalApplier.Apply(_cache, replacementProposal, replacementDryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("Footprint drift detected", replacementDrift.Message, StringComparison.Ordinal);
         Assert.Equal(_retired.Guid, _bundle.MorphRA!.Guid);
 
@@ -829,7 +829,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             _cache.LangProject.DefaultUserAgent.SetEvaluation(_analysis, Opinions.disapproves));
         var opinionDrift = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, opinionProposal, opinionDryRun.Anchor, "retirement-tests"));
+            ProposalApplier.Apply(_cache, opinionProposal, opinionDryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("Footprint drift detected", opinionDrift.Message, StringComparison.Ordinal);
 
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
@@ -838,7 +838,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         var msaDryRun = ScratchDryRun.Of(_cache, msaProposal);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => _bundle.MsaRA = null);
         var msaDrift = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, msaProposal, msaDryRun.Anchor, "retirement-tests"));
+            ProposalApplier.Apply(_cache, msaProposal, msaDryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("Footprint drift detected", msaDrift.Message, StringComparison.Ordinal);
         Assert.Equal(_retired.Guid, _bundle.MorphRA!.Guid);
 
@@ -847,7 +847,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         var textUseDryRun = ScratchDryRun.Of(_cache, textUseProposal);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => _textUse.AnalysesRS[1] = _textUse.AnalysesRS[0]);
         var textUseDrift = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, textUseProposal, textUseDryRun.Anchor, "retirement-tests"));
+            ProposalApplier.Apply(_cache, textUseProposal, textUseDryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("Footprint drift detected", textUseDrift.Message, StringComparison.Ordinal);
         Assert.Equal(_retired.Guid, _bundle.MorphRA!.Guid);
     }
@@ -870,7 +870,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     {
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "rule-backed-retirement-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "rule-backed-retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     private CanonicalId AddPhoneme(string representation)

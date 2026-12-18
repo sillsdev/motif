@@ -65,7 +65,7 @@ public sealed class EditAdhocProhibitionComposerTests : IDisposable
                 loader.Save(scratch.PeekCache());
                 candidatePath = scratch.PeekCache().ProjectId.Path;
             }
-            ProposalApplier.Apply(_cache, proposal, anchor, "motif-tests");
+            ProposalApplier.Apply(_cache, proposal, anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
             loader.Save(_cache);
             using var candidate = loader.LoadScratchCopy(candidatePath);
             Assert.Equal(allomorph.Disabled, candidate.ServiceLocator.GetInstance<IMoAlloAdhocProhibRepository>()
@@ -168,7 +168,7 @@ public sealed class EditAdhocProhibitionComposerTests : IDisposable
         Assert.Equal(SnapshotFields.MoAdhocProhibDisabled, effect.Field);
         Assert.Equal("false", effect.Before[BooleanFieldAlternatives.Key]);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.True(rule.Disabled);
@@ -185,7 +185,7 @@ public sealed class EditAdhocProhibitionComposerTests : IDisposable
             "sha256:" + new string('0', 64), "test", "test", SnapshotFields.ProjectionVersion, "20260101T000000Z");
 
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, anchor,
-            "motif-tests", "", (_, _) => throw new InvalidOperationException("stop after the field write")));
+            "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person, (_, _) => throw new InvalidOperationException("stop after the field write")));
 
         Assert.False(rule.Disabled);
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));

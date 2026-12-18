@@ -57,7 +57,7 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
             .Select(effect => effect.Preview!.Value.GetProperty("prohibits").GetString()).ToArray();
         Assert.Contains("morpheme 'pamil' cannot occur immediately to the left of ya (the first comes before the rest in the word)", statements);
         Assert.Contains("allomorph 'pamil' cannot occur in the same word as ya", statements);
-        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var created = cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC;
         Assert.Equal(2, created.Count);
         var morph = Assert.IsAssignableFrom<IMoMorphAdhocProhib>(created.Single(item => item is IMoMorphAdhocProhib));

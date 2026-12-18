@@ -243,7 +243,7 @@ public sealed class PrerequisitePlannerTests : IDisposable
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         var digest = IntentDigest.Compute(proposal);
         repository.SaveRevision(new ProposalRevisionRecord(
-            proposal.ProposalId, digest, json, "proposed", null, null, null));
+            proposal.ProposalId, digest, json, "proposed", null, null, null), TestActors.Person.Identity);
     }
 
     /// <summary>A committed row whose revision cannot be read, proving an applied/cut-off id is unread.</summary>

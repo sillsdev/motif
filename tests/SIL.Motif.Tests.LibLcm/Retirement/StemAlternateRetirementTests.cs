@@ -53,7 +53,7 @@ public sealed class StemAlternateRetirementTests : IDisposable
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.Field == "lexical/lexEntry/alternateForms");
         Assert.Contains(_retired, _entry.AlternateFormsOS);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.DoesNotContain(_retired.Guid, _entry.AlternateFormsOS.Select(item => item.Guid));
         Assert.Equal(_survivor.Guid, Assert.Single(_entry.AlternateFormsOS).Guid);
@@ -147,7 +147,7 @@ public sealed class StemAlternateRetirementTests : IDisposable
             bundle.MorphRA = _retired;
         });
 
-        var refusal = Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests"));
+        var refusal = Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains("still has an incoming reference", refusal.ToString(), StringComparison.Ordinal);
 

@@ -403,7 +403,7 @@ public sealed class TrialReviewArgvTests
                     kind = "lexical/lexDb/createEntries", entityId = CanonicalId.Mint("x/").Value, after = new { } } } : Array.Empty<object>() });
             var revision = FrozenProposalRevision.Create(proposalJson);
             new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(CanonicalId.Parse(proposal),
-                revision.IntentDigest, revision.ProposalJson, "proposed", null, null, null));
+                revision.IntentDigest, revision.ProposalJson, "proposed", null, null, null), TestActors.Person.Identity);
             var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
             var inputNode = JsonSerializer.SerializeToNode(input, MotifJson.CreateOptions())!.AsObject();
             inputNode["expectedLosses"] = JsonSerializer.SerializeToNode(expectedLosses);

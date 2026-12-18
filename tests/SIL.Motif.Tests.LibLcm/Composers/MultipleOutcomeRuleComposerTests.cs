@@ -212,7 +212,7 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
         if (bound)
         {
             Assert.NotEqual(anchor!.FootprintDigest, FootprintProbe.ComputeCurrentFootprintDigest(cache, proposal));
-            var refusal = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, anchor, "outcome-tests"));
+            var refusal = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, anchor, "outcome-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
             Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         }
         Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(cache, proposal));

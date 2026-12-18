@@ -52,7 +52,7 @@ public sealed class FsFeatStrucFeatureSpecsOperationsTests : IDisposable
         Assert.Empty(effect.Before);
         Assert.Equal(newSpecId.Value, effect.After[ReferenceFieldAlternativesKey]);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(receipt.AlreadyApplied);
 
         var featStruc = (IFsFeatStruc)_cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(featStrucGuid);
@@ -95,7 +95,7 @@ public sealed class FsFeatStrucFeatureSpecsOperationsTests : IDisposable
         Assert.Equal(specGuid, CanonicalId.Parse(effect.Before[ReferenceFieldAlternativesKey]).ToGuid());
         Assert.Empty(effect.After);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(receipt.AlreadyApplied);
 
         var featStruc = (IFsFeatStruc)_cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(featStrucGuid);

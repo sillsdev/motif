@@ -53,7 +53,7 @@ public sealed class MergeSensesTests : IDisposable
         JsonAssert.HasMember(effect.Preview!.Value.GetRawText(), "duplicate", true);
         Assert.Equal(2, Get<ILexEntry>(_cache, entry).SensesOS.Count);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-senses-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-senses-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var survivor = Assert.Single(Get<ILexEntry>(_cache, entry).SensesOS);
         Assert.Equal(kept.ToGuid(), survivor.Guid);
@@ -99,7 +99,7 @@ public sealed class MergeSensesTests : IDisposable
         Assert.Contains("Definition", preview, StringComparison.Ordinal);
         var recorded = Assert.Single(dryRun.ExpectedEffects, e => e.Field == SnapshotFields.LexEntrySenses).Recorded!.Value;
         Assert.Empty(recorded.GetProperty("senses").EnumerateObject());
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-senses-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-senses-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Single(Get<ILexEntry>(_cache, entry).SensesOS);
     }
 
@@ -133,7 +133,7 @@ public sealed class MergeSensesTests : IDisposable
         Assert.Equal(CanonicalId.FromGuid(kept).Value,
             recorded.Single(item => item.GetProperty("senses").EnumerateObject().Any()).GetProperty("senses")
                 .GetProperty(CanonicalId.FromGuid(gone).Value).GetString());
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-senses-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-senses-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(Exists(_cache, retired.Entry));
         Assert.Equal(kept, Assert.Single(Get<ILexEntry>(_cache, survivor.Entry).SensesOS).Guid);
@@ -227,7 +227,7 @@ public sealed class MergeSensesTests : IDisposable
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Single(dryRun.ExpectedEffects, e => e.Field == SnapshotFields.LexSenseSubsenses);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-senses-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-senses-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(kept.ToGuid(), Assert.Single(parent.SensesOS).Guid);
     }

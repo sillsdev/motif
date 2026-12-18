@@ -165,7 +165,7 @@ public sealed class TrialsTests : IDisposable
         var beforeJson = ProposalCommands.BuildProposalJson(before);
         var digest = IntentDigest.Compute(ProposalJsonParser.Parse(beforeJson));
         var proposals = new ProposalRepository(fixture.Database);
-        proposals.CreateDraft("draft", id, JsonSerializer.Serialize(before, DraftOptions));
+        proposals.CreateDraft("draft", id, JsonSerializer.Serialize(before, DraftOptions), TestActors.Person.Identity);
         fixture.CreateJob(beforeJson, "2026-09-24T11:00:00Z", "trial", []);
         proposals.SaveDraft("draft", JsonSerializer.Serialize(Draft(id, "after"), DraftOptions));
 
@@ -328,7 +328,7 @@ public sealed class TrialsTests : IDisposable
         var id = CanonicalId.Mint("proposal/");
         var beforeJson = ProposalCommands.BuildProposalJson(Draft(id, "before"));
         var proposals = new ProposalRepository(fixture.Database);
-        proposals.CreateDraft("draft", id, JsonSerializer.Serialize(Draft(id, "before"), DraftOptions));
+        proposals.CreateDraft("draft", id, JsonSerializer.Serialize(Draft(id, "before"), DraftOptions), TestActors.Person.Identity);
         fixture.CreateJob(beforeJson, "2026-09-24T11:00:00Z", "gate", []);
         proposals.SaveDraft("draft", JsonSerializer.Serialize(Draft(id, "after"), DraftOptions));
         fixture.CreateJob(ProposalCommands.BuildProposalJson(Draft(id, "after")), "2026-09-24T12:00:00Z", "ws", [],
@@ -861,7 +861,7 @@ public sealed class TrialsTests : IDisposable
             var id = CanonicalId.Mint("proposal/");
             var json = ProposalCommands.BuildProposalJson(Draft(id, "proposal"));
             var digest = IntentDigest.Compute(ProposalJsonParser.Parse(json));
-            _proposals.SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", null, null, null));
+            _proposals.SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", null, null, null), TestActors.Person.Identity);
             return new SavedProposal(id, json, digest);
         }
 

@@ -57,7 +57,7 @@ public sealed class MoInflAffMsaInflFeatsOperationsTests : IDisposable
         Assert.Equal(create.EntityId!.Value.Value, Assert.Single(effect.After).Value);
         Assert.Null(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "inflection-features-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "inflection-features-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(create.EntityId.Value.ToGuid(), Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.Guid);
         Assert.Empty(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.FeatureSpecsOC);
@@ -151,7 +151,7 @@ public sealed class MoInflAffMsaInflFeatsOperationsTests : IDisposable
         var digest = BaselineSemanticDigest.Compute(_cache);
 
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-            "inflection-features-tests", string.Empty,
+            "inflection-features-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person,
             afterOperation: (_, _) => throw new InvalidOperationException("injected after the create")));
 
         Assert.Null(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA);

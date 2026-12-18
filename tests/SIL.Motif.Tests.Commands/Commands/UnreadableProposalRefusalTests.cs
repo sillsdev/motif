@@ -185,7 +185,7 @@ public sealed class UnreadableProposalRefusalTests : IDisposable
             var proposals = new ProposalRepository(database);
             var jobs = new JobRepository(database);
             var key = ProjectWorkspaceKey.Compute(locator);
-            proposals.CreateDraft("tried", bad, JsonSerializer.Serialize(GlossDraft(bad), DraftOptions));
+            proposals.CreateDraft("tried", bad, JsonSerializer.Serialize(GlossDraft(bad), DraftOptions), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
             var seedJob = jobs.Create("job/seed", key, TrialJobHandler.TrialKind, TrialInput(bad), "2026-09-24T11:00:00Z");
             jobs.Transition(seedJob.JobId, JobStatus.Running);
             var wrongKind = GlossDraft(bad);
@@ -194,7 +194,7 @@ public sealed class UnreadableProposalRefusalTests : IDisposable
             proposals.SaveDraft("tried", unreadableJson);
             var goodJson = ProposalCommands.BuildProposalJson(GlossDraft(good));
             proposals.SaveRevision(new ProposalRevisionRecord(good, IntentDigest.Compute(ProposalJsonParser.Parse(goodJson)),
-                goodJson, "proposed", null, null, null));
+                goodJson, "proposed", null, null, null), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
             return CommandOutcome<string>.Success("seeded");
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);

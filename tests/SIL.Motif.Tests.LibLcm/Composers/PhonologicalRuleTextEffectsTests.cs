@@ -89,7 +89,7 @@ public sealed class PhonologicalRuleTextEffectsTests(PristineProjectFixture pris
             new(rule, new PhonologicalRuleParts(Output: [Seg(cache, "t")], Right: []))).ToArray());
         var dryRun = ScratchDryRun.Of(cache, proposal);
 
-        var receipt = SIL.Motif.Runner.Apply.ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rule-effect-tests");
+        var receipt = SIL.Motif.Runner.Apply.ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rule-effect-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var planned = dryRun.ExpectedEffects.Where(item => item.Field == PhonologicalRuleTextEffects.Field).ToArray();
         var applied = receipt.ActualEffects.Where(item => item.Field == PhonologicalRuleTextEffects.Field).ToArray();

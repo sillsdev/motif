@@ -56,7 +56,7 @@ public sealed class LexEntryAlternateFormsCreateOperationsTests : IDisposable
         Assert.Equal(SnapshotFields.LexEntryAlternateForms, effect.Field);
         Assert.Empty(effect.Before);
         Assert.Equal(create.EntityId!.Value.Value, Assert.Single(effect.After).Value);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "alternate-form-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "alternate-form-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var form = Assert.IsAssignableFrom<IMoAffixAllomorph>(Assert.Single(Get<ILexEntry>(_cache, entry).AlternateFormsOS));
         Assert.Equal(create.EntityId.Value.ToGuid(), form.Guid);
@@ -190,7 +190,7 @@ public sealed class LexEntryAlternateFormsCreateOperationsTests : IDisposable
         var digest = BaselineSemanticDigest.Compute(_cache);
 
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-            "alternate-form-tests", string.Empty,
+            "alternate-form-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person,
             afterOperation: (_, _) => throw new InvalidOperationException("injected after the create")));
 
         Assert.Empty(Get<ILexEntry>(_cache, entry).AlternateFormsOS);

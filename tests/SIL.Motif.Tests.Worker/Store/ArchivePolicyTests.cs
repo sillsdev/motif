@@ -42,7 +42,7 @@ public sealed class ArchivePolicyTests
             var repository = new ProposalRepository(database,
                 new SteppedClock(DateTimeOffset.Parse("2026-08-23T12:00:00Z")));
             repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:archive",
-                "{\"proposalId\":\"" + id.Value + "\"}", "applied", null, null, null));
+                "{\"proposalId\":\"" + id.Value + "\"}", "applied", null, null, null), TestActors.Person.Identity);
             Assert.Equal("2026-08-23T12:00:00.0000000+00:00", repository.Get(id).ArchivedUtc);
             Assert.Throws<InvalidOperationException>(() => repository.DeleteArchived(id));
             Assert.Equal("applied", repository.Get(id).Status);
@@ -65,7 +65,7 @@ public sealed class ArchivePolicyTests
                 MotifSchema.CurrentSchema, new Version(1, 0));
             var repository = new ProposalRepository(database, new SteppedClock(DateTimeOffset.Parse("2020-01-01T00:00:00Z")));
             var id = CanonicalId.Mint("proposal/");
-            repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:rejected", "{}", "rejected", null, null, null));
+            repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:rejected", "{}", "rejected", null, null, null), TestActors.Person.Identity);
             var now = DateTimeOffset.Parse("2026-08-23T12:00:00Z");
             Assert.Single(repository.ListArchived(now));
 
@@ -99,11 +99,11 @@ public sealed class ArchivePolicyTests
                 var id = CanonicalId.Mint("proposal/");
                 archived.Add(id);
                 repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:" + status,
-                    "{}", status, null, null, null));
+                    "{}", status, null, null, null), TestActors.Person.Identity);
             }
             var stale = CanonicalId.Mint("proposal/");
             repository.SaveRevision(new ProposalRevisionRecord(stale, "sha256:stale", "{}", "proposed",
-                null, null, null, "2020-01-01T00:00:00Z"));
+                null, null, null, "2020-01-01T00:00:00Z"), TestActors.Person.Identity);
 
             var active = repository.List(new ProposalListFilter());
             Assert.Single(active);

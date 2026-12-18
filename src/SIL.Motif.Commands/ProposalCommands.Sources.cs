@@ -145,7 +145,7 @@ public static partial class ProposalCommands
             var draftName = PendingChanges.DraftName;
             try
             {
-                draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
+                draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), actor);
                 var authored = JsonSerializer.SerializeToElement(authoredInput);
                 var step = ComposeStep.From(definition, authored) with
                 {
@@ -232,7 +232,7 @@ public static partial class ProposalCommands
             var draftName = PendingChanges.DraftName;
             try
             {
-                draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
+                draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), actor);
                 using var scopeHandle = ComposeProjectScope.Ensure(database, project);
                 var scope = ComposeProjectScope.Current!;
                 var id = source.Trim();

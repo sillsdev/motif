@@ -31,7 +31,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
             paragraphs = baselines.Select(text => new { segments = new[] { new { text } } }).ToArray() }));
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var textId = operations.Last().EntityId!.Value.ToGuid();
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
@@ -77,7 +77,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
             paragraphs = baselines.Select(text => new { segments = new[] { new { text } } }).ToArray() }));
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var text = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         var paragraphs = text.ContentsOA.ParagraphsOS.Cast<IStTxtPara>().ToArray();
         Assert.Equal(baselines, paragraphs.Select(p => p.Contents.Text));
@@ -102,7 +102,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
             paragraphs = baselines.Select(text => new { segments = new[] { new { text } } }).ToArray() }));
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var text = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         Assert.Equal(baselines, text.ContentsOA.ParagraphsOS.Cast<IStTxtPara>().Select(p => p.Contents.Text));
         if (input == "kay|Kay|Kay|a Kay")
@@ -138,7 +138,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
                     new { text = "Kay.", freeTranslation = "second", notes = Array.Empty<string>() } } } } }));
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var text = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         var paragraphs = text.ContentsOA.ParagraphsOS.Cast<IStTxtPara>().ToArray();
         Assert.Equal(new[] { "kay", initial, "a? Kay." }, paragraphs.Select(p => p.Contents.Text));
@@ -172,7 +172,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
         Assert.Empty(cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances());
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var textId = operations.Last().EntityId!.Value.ToGuid();
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
@@ -248,7 +248,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
         Assert.Empty(cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances());
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var authored = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         var para = Assert.Single(authored.ContentsOA.ParagraphsOS.OfType<IStTxtPara>());
         IStTxtPara expected = null!;
@@ -292,7 +292,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
         }));
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var textId = operations.Last().EntityId!.Value.ToGuid();
         var text = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(textId);
         var before = TextOwningSnapshots.Summary(cache, text);
@@ -321,7 +321,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
             paragraphs = new[] { new { segments = new[] { new { text = "one.", freeTranslation = "a", literalTranslation = "b" } } } } }));
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var text = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         var segment = Assert.Single(((IStTxtPara)text.ContentsOA.ParagraphsOS[0]).SegmentsOS);
         var field = "literal:" + CanonicalId.FromGuid(segment.Guid).Value + ":" + cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
@@ -349,7 +349,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
         Assert.Single(operations);
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var text = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         Assert.IsAssignableFrom<IPunctuationForm>(Assert.Single(Assert.Single(((IStTxtPara)text.ContentsOA.ParagraphsOS[0]).SegmentsOS).AnalysesRS));
         Assert.Equal("0", dryRun.ExpectedEffects.Last().After["words"]);

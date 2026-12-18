@@ -42,7 +42,7 @@ public sealed class AuthorCircumfixComposerTests : IDisposable
         var intent = Circumfix(new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _category), [beforeVowel], [afterVowel], [class12]);
         var proposal = Proposal(AuthorCircumfixComposer.Build(_cache, intent).Reverse().ToArray());
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "circumfix-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "circumfix-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var entry = Get<ILexEntry>(_cache, Created(proposal, LexDbEntriesOperationKinds.Create));
         var lexeme = Assert.IsAssignableFrom<IMoAffixAllomorph>(entry.LexemeFormOA);

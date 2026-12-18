@@ -1,6 +1,7 @@
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
@@ -43,9 +44,10 @@ public static partial class BacklogCommands
     }
 
     /// <summary>Links a Draft or Proposal to an item it resolves, a blocker, what it was found during, an item it follows up, a Guide section or a role that must decide.</summary>
-    public static CommandOutcome<ProposalMetaResponse> LinkProposal(LinkProposalRequest request)
+    public static CommandOutcome<ProposalMetaResponse> LinkProposal(LinkProposalRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var given = ProposalGiven(request.Resolves, request.BlockedBy, request.FoundDuring, request.FollowUpOf, request.Guide, request.NeedsDecision);
@@ -55,7 +57,7 @@ public static partial class BacklogCommands
             if (OwnProposal(database, repository, request.ProposalId, out var id) is { } refusal) return refusal.As<ProposalMetaResponse>();
             var (kind, value) = given[0];
             value = value.Trim();
-            var by = CallerIdentity.Creator;
+            var by = actor.Identity;
             var world = World.Read(repository);
             switch (kind)
             {

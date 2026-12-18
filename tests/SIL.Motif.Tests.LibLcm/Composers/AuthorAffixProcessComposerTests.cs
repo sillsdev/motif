@@ -74,7 +74,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         Assert.False(Repository.IsValidObjectId(processId.ToGuid()));
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.CanonicalId == processId && effect.Field == "class");
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.CanonicalId == processId && effect.Field == "owner");
-        var receipt = ProposalApplier.Apply(_cache, shuffled, dryRun.Anchor, "affix-core-tests");
+        var receipt = ProposalApplier.Apply(_cache, shuffled, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(dryRun.EffectDigest, receipt.EffectDigest);
         var process = Assert.IsAssignableFrom<IMoAffixProcess>(Repository.GetObject(processId.ToGuid()));
         Assert.False(process.IsAbstract);
@@ -108,7 +108,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-headword-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-headword-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var process = Process(proposal);
         Assert.Equal("in", process.Form.get_String(_cache.DefaultVernWs).Text);
@@ -126,7 +126,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
     {
         var intent = Intent() with { Input = [new("stem", Remaining: true)], Output = [new(Copy: "stem"), new(Copy: "stem")] };
         var proposal = Proposal(AuthorAffixProcessComposer.Build(_cache, intent));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var process = Process(proposal);
         Assert.IsAssignableFrom<IPhVariable>(Assert.Single(process.InputOS));
         Assert.Equal(2, process.OutputOS.Count);
@@ -142,7 +142,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
             Output = [new(Insert: [Id(_insert)]), new(Insert: [Id(_vowel)]), new(Copy: "rest")],
         };
         var proposal = Proposal(AuthorAffixProcessComposer.Build(_cache, intent));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var process = Process(proposal);
         Assert.Equal(new[] { "PhSimpleContextSeg", "PhVariable" }, process.InputOS.Select(part => part.ClassName));
         Assert.Equal(new[] { "MoInsertPhones", "MoInsertPhones", "MoCopyFromInput" }, process.OutputOS.Select(item => item.ClassName));
@@ -189,7 +189,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
             if (change == "insert-code") _insert.CodesOS[0].Representation.set_String(_cache.DefaultVernWs, "j");
             if (change == "input-code") _onset.CodesOS[0].Representation.set_String(_cache.DefaultVernWs, "q");
         });
-        var failure = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests"));
+        var failure = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("Footprint drift", failure.Message, StringComparison.Ordinal);
         Assert.False(Repository.IsValidObjectId(Created(proposal.Operations, LexDbEntriesOperationKinds.Create).ToGuid()));
     }
@@ -230,7 +230,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         var proposal = Proposal(AuthorAffixProcessComposer.Build(_cache, intent));
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Setup(() => (candidateChanged ? phoneValue : classValue).ValueRA = alternateValue);
-        var exception = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests"));
+        var exception = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("Footprint drift", exception.Message, StringComparison.Ordinal);
     }
 
@@ -247,7 +247,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
             otherClass.SegmentsRC.Add(_unrelated);
         });
         Assert.Equal(dryRun.Anchor.FootprintDigest, FootprintProbe.ComputeCurrentFootprintDigest(_cache, proposal));
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     [Theory]
@@ -259,7 +259,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         var proposal = Proposal(AuthorAffixProcessComposer.Build(_cache, Intent()));
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-            "affix-core-tests", string.Empty, afterOperation: (index, operation) =>
+            "affix-core-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person, afterOperation: (index, operation) =>
             {
                 if (!finalValidation && operation.Kind == MoAffixProcessOutputOperationKinds.Create)
                     throw new InvalidOperationException("Injected operation failure");
@@ -276,7 +276,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
     public void LayerZeroCrossProcessCopyAndDestructiveOutputAreRefused()
     {
         var first = Proposal(AuthorAffixProcessComposer.Build(_cache, Intent()));
-        ProposalApplier.Apply(_cache, first, ScratchDryRun.Of(_cache, first).Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, first, ScratchDryRun.Of(_cache, first).Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var foreign = CanonicalId.FromGuid(Process(first).InputOS[0].Guid);
         var operations = AuthorAffixProcessComposer.Build(_cache, Intent());
         var changed = false;
@@ -409,7 +409,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
             target: Id(sense), after: JsonSerializer.SerializeToElement(new
             { ws = _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultAnalWs), text = "after" }))]);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal("after", sense.Gloss.get_String(_cache.DefaultAnalWs).Text);
     }
 
@@ -436,7 +436,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Equal("before", form.Form.get_String(_cache.DefaultVernWs).Text);
         Setup(() => _insert.CodesOS[0].Representation.set_String(_cache.DefaultVernWs, "unrelated-change"));
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(clear ? null : "after", form.Form.get_String(_cache.DefaultVernWs).Text);
         Assert.IsAssignableFrom<IPhSequenceContext>(Assert.Single(alternate.InputOS));
     }
@@ -476,7 +476,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         if (switchDefault)
         {
             var failure = Assert.Throws<PreconditionRefusal>(() =>
-                ProposalApplier.Apply(reopened, proposal, dryRun.Anchor, "affix-core-tests"));
+                ProposalApplier.Apply(reopened, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
             Assert.Contains("Footprint drift", failure.Message, StringComparison.Ordinal);
             Assert.False(reopened.ServiceLocator.GetInstance<ICmObjectRepository>().IsValidObjectId(
                 Created(proposal.Operations, LexDbEntriesOperationKinds.Create).ToGuid()));
@@ -484,7 +484,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         else
         {
             Assert.Equal(dryRun.Anchor.FootprintDigest, FootprintProbe.ComputeCurrentFootprintDigest(reopened, proposal));
-            ProposalApplier.Apply(reopened, proposal, dryRun.Anchor, "affix-core-tests");
+            ProposalApplier.Apply(reopened, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         }
     }
 
@@ -495,7 +495,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
     public void TouchedProcessAloneIsValidatedBesideNestedAlternate(string field)
     {
         var create = Proposal(AuthorAffixProcessComposer.Build(_cache, Intent()));
-        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var process = Process(create);
         Setup(() => AddNestedAlternate((ILexEntry)process.Owner));
         var context = process.InputOS.OfType<IPhSimpleContextSeg>().Single();
@@ -514,10 +514,10 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         var original = copy.ContentRA;
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-            "affix-core-tests", string.Empty, afterOperation: (_, _) => copy.ContentRA = null));
+            "affix-core-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person, afterOperation: (_, _) => copy.ContentRA = null));
         Assert.Equal(original.Guid, copy.ContentRA?.Guid);
         Assert.DoesNotContain(ProjectAppliedLog.ReadAll(_cache), record => record.ProposalId == proposal.ProposalId.ToGuid());
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Setup(() => copy.ContentRA = null);
         var probe = new OperationEnvelope(CanonicalId.Mint(), MoFormFormOperationKinds.SetForm,
             target: Id(process), after: JsonSerializer.SerializeToElement(new
@@ -551,7 +551,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
     public void ExistingProcessChildCreationBindsItsPhonemePrerequisite(string change)
     {
         var create = Proposal(AuthorAffixProcessComposer.Build(_cache, Intent()));
-        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var process = Process(create);
         var outside = Phone("outside");
         var child = CanonicalId.Mint();
@@ -572,14 +572,14 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         if (change == "referenced-code")
         {
             var failure = Assert.Throws<PreconditionRefusal>(() =>
-                ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests"));
+                ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
             Assert.Contains("Footprint drift", failure.Message, StringComparison.Ordinal);
             Assert.False(Repository.IsValidObjectId(child.ToGuid()));
         }
         else
         {
             Assert.Equal(dryRun.Anchor.FootprintDigest, FootprintProbe.ComputeCurrentFootprintDigest(_cache, proposal));
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests");
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
             Assert.Equal(child.ToGuid(), process.OutputOS.Last().Guid);
             Assert.Equal(_unrelated.Guid, Assert.Single(((IMoInsertPhones)process.OutputOS.Last()).ContentRS).Guid);
         }
@@ -591,7 +591,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
     public void ExistingProcessReferenceEditBindsTheNewPhoneme(bool changed)
     {
         var create = Proposal(AuthorAffixProcessComposer.Build(_cache, Intent()));
-        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var context = Process(create).InputOS.OfType<IPhSimpleContextSeg>().Single();
         var proposal = Proposal([new OperationEnvelope(CanonicalId.Mint(),
             PhSimpleContextSegFeatureStructureOperationKinds.SetFeatureStructure, target: Id(context),
@@ -601,13 +601,13 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         {
             Setup(() => _unrelated.CodesOS[0].Representation.set_String(_cache.DefaultVernWs, "changed"));
             var failure = Assert.Throws<PreconditionRefusal>(() =>
-                ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests"));
+                ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
             Assert.Contains("Footprint drift", failure.Message, StringComparison.Ordinal);
             Assert.Equal(_vowel.Guid, context.FeatureStructureRA.Guid);
         }
         else
         {
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests");
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
             Assert.Equal(_unrelated.Guid, context.FeatureStructureRA.Guid);
         }
     }
@@ -643,14 +643,14 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         if (change == "member-code")
         {
             var failure = Assert.Throws<PreconditionRefusal>(() =>
-                ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests"));
+                ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
             Assert.Contains("Footprint drift", failure.Message, StringComparison.Ordinal);
             Assert.False(Repository.IsValidObjectId(classId.ToGuid()));
         }
         else
         {
             Assert.Equal(dryRun.Anchor.FootprintDigest, FootprintProbe.ComputeCurrentFootprintDigest(_cache, proposal));
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests");
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
             var naturalClass = Assert.IsAssignableFrom<IPhNCSegments>(Repository.GetObject(classId.ToGuid()));
             Assert.Equal(_unrelated.Guid, Assert.Single(naturalClass.SegmentsRC).Guid);
         }
@@ -685,7 +685,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
             var rewritten = operations.ToArray();
             rewritten[index] = changed;
             Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache,
-                new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires, rewritten), anchor, "affix-core-tests"));
+                new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires, rewritten), anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         }
     }
 
@@ -693,7 +693,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
     public void ExistingProcessMsaOnlyChangesReceiveFinalValidationInBothEngines()
     {
         var create = Proposal(AuthorAffixProcessComposer.Build(_cache, Intent()));
-        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var msa = Assert.IsAssignableFrom<IMoUnclassifiedAffixMsa>(Repository.GetObject(
             Created(create.Operations, LexEntryMorphoSyntaxAnalysesOperationKinds.Create).ToGuid()));
         var clear = Proposal([new OperationEnvelope(CanonicalId.Mint(),
@@ -705,7 +705,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
             after: JsonSerializer.SerializeToElement(new { @ref = Id(_category).Value }))]);
         var anchor = ScratchDryRun.Of(_cache, set).Anchor;
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, set, anchor, "affix-core-tests",
-            string.Empty, afterOperation: (_, _) => msa.PartOfSpeechRA = null));
+            string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person, afterOperation: (_, _) => msa.PartOfSpeechRA = null));
         Assert.Equal(_category.Guid, msa.PartOfSpeechRA?.Guid);
         Assert.DoesNotContain(ProjectAppliedLog.ReadAll(_cache), record => record.ProposalId == set.ProposalId.ToGuid());
     }
@@ -714,7 +714,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
     public void PrerequisitesOfAnExistingProcessAreBoundWhateverPrefixSpellsItsIdentity()
     {
         var create = Proposal(AuthorAffixProcessComposer.Build(_cache, Intent()));
-        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var process = Process(create);
         Proposal Edit(CanonicalId target)
         {
@@ -743,7 +743,7 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         var error = Assert.ThrowsAny<Exception>(() => AuthorAffixProcessComposer.Build(_cache, intent));
         Assert.IsNotType<KeyNotFoundException>(error);
         var create = Proposal(AuthorAffixProcessComposer.Build(_cache, Intent()));
-        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests");
+        ProposalApplier.Apply(_cache, create, ScratchDryRun.Of(_cache, create).Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var edit = Proposal([
             new OperationEnvelope(CanonicalId.Mint(), MoAffixProcessInputOperationKinds.Create,
                 target: Id(Process(create)), entityId: CanonicalId.Mint(),

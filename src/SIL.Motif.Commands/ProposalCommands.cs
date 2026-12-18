@@ -164,6 +164,7 @@ public static partial class ProposalCommands
 
                 // The pending changes' name is reserved for their role, which is what then identifies them.
                 repository.CreateDraft(request.DraftName, proposalId, SerializeDraft(draft),
+                    CallerIdentity.Creator, // #1761 slice 3b: thread explicit Actor into ProposalCommands.New.
                     request.DraftName == PendingChanges.DraftName ? ProposalRoles.PendingChanges : null);
 
                 if (request.RequestId is { } requestId)
@@ -1129,7 +1130,7 @@ public static partial class ProposalCommands
                     PromotionProvenance = ExtractPromotionProvenance(envelope.Extensions),
                 };
 
-                repository.CreateDraft(request.NewDraftName, newProposalId, SerializeDraft(draft));
+                repository.CreateDraft(request.NewDraftName, newProposalId, SerializeDraft(draft), actor.Identity);
                 if (manifest.Rationale is not null) repository.SetRationale(newProposalId, manifest.Rationale);
 
                 return CommandOutcome<DuplicatedResponse>.Success(new DuplicatedResponse(
@@ -1466,7 +1467,7 @@ public static partial class ProposalCommands
                         ComposerProvenance = CarryRecordImportMarks(envelope.Extensions,
                             groupOperations.Select(o => o.OperationId).ToHashSet(StringComparer.Ordinal)),
                     };
-                    repository.CreateDraft(group.DraftName, newProposalId, SerializeDraft(draft));
+                    repository.CreateDraft(group.DraftName, newProposalId, SerializeDraft(draft), actor.Identity);
                     if (manifest.Rationale is not null) repository.SetRationale(newProposalId, manifest.Rationale);
 
                     results.Add(new SplitDraftResult(group.DraftName, draft.ProposalId, draft.Operations.Count));

@@ -633,7 +633,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         SIL.Motif.Model.DryRun.DryRun dryRun, PanGlossInvoker invoker, IReadOnlyList<string> words,
         string artifactRoot, OwnerFixture fixture, RetirementExpectationTranslation translated)
     {
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "allomorph-rule-acceptance-system-test");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "allomorph-rule-acceptance-system-test", "", ApplyModes.Person);
         Assert.Equal(Opinions.approves, fixture.TargetAnalysis.GetAgentOpinion(cache.LangProject.DefaultUserAgent));
         Assert.Equal("ata", fixture.TargetWord.Form.get_String(cache.DefaultVernWs)?.Text);
         Assert.Equal("ra", fixture.TargetSuffixBundle.Form.get_String(cache.DefaultVernWs)?.Text);
@@ -1044,7 +1044,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             { ["analysis"] = "1.0", ["lexical"] = "1.0", ["phonology"] = "1.0" },
             CanonicalId.Mint(), null, operations.Reverse().ToArray());
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "r5-word-boundary-prefix-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "r5-word-boundary-prefix-tests", "", ApplyModes.Person);
         Assert.False(Assert.IsAssignableFrom<IPhRegularRule>(cache.ServiceLocator.ObjectRepository
             .GetObject(ruleId.ToGuid())).Disabled);
         new FwDataProjectLoader().SavePrivate(cache);
@@ -1273,7 +1273,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         var proposal = new Proposal(new Dictionary<string, string>
             { ["phonology"] = "1.0", ["lexical"] = "1.0" }, CanonicalId.Mint(), null, operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "allomorph-rule-fixture-builder");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "allomorph-rule-fixture-builder", "", ApplyModes.Person);
     }
 
     private static ToolProcessResult Run(string executable, params string[] arguments)

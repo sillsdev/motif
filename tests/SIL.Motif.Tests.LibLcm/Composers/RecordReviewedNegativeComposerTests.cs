@@ -95,7 +95,7 @@ public sealed class RecordReviewedNegativeComposerTests : IDisposable
         var proposal = new Proposal(versions, proposalId, null, operations);
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(proposalId, receipt.ProposalId);
         var saved = Assert.Single(HumanJudgmentReader.Read(_cache).Judgments,

@@ -4,15 +4,18 @@ using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Model.AppliedLog;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Model.Effects;
 using SIL.Motif.Model.Receipts;
@@ -1875,11 +1878,7 @@ internal static class GeneratedArtifactReferences
                 RequireObjectShape(logEntry, "Receipt AppliedLogEntry",
                     ["ProposalId", "Format", "TimestampUtc", "User", "IntentDigest", "Description", "Mode"],
                     ["ProposalId", "Format", "TimestampUtc", "User", "IntentDigest", "Description"]);
-                var parsed = JsonSerializer.Deserialize<Receipt>(json, StrictJsonOptions)
-                    ?? throw new InvalidDataException("The Receipt is null.");
-                if (parsed.ActualEffects is null || parsed.ActualEffects.Any(effect => effect is null) ||
-                    parsed.AppliedLogEntry is null)
-                    throw new InvalidDataException("The Receipt contains a null typed reference node.");
+                _ = DeserializeReceipt(json);
                 builder.Retain(ArtifactReferenceFamily.WorkflowRecords, store.StoreIdentity, recordId,
                     "typed-receipt-has-no-artifact-binding");
             }
@@ -2421,6 +2420,68 @@ internal static class GeneratedArtifactReferences
         ArtifactStoreKind.ParsimonyEvidence => [ArtifactReferenceFamily.ParsimonyEvidence, ArtifactReferenceFamily.Baselines],
         _ => Enum.GetValues<ArtifactReferenceFamily>(),
     };
+
+    internal static Receipt DeserializeReceipt(string json)
+    {
+        var parsed = JsonSerializer.Deserialize<AppliedReceiptShape>(json, StrictJsonOptions)
+            ?? throw new InvalidDataException("The Receipt is null.");
+        if (parsed.ActualEffects is null || parsed.ActualEffects.Any(effect => effect is null) ||
+            parsed.AppliedLogEntry is null)
+            throw new InvalidDataException("The Receipt contains a null typed reference node.");
+        var log = parsed.AppliedLogEntry;
+        var mode = string.IsNullOrEmpty(log.Mode) ? ApplyModes.Unknown : log.Mode;
+        return new Receipt(
+            parsed.ProposalId,
+            parsed.IntentDigest,
+            parsed.AlreadyApplied,
+            parsed.BaselineNote,
+            parsed.ResultNote,
+            parsed.ActualEffects,
+            parsed.EffectDigest,
+            new AppliedLogEntry(
+                log.ProposalId,
+                log.Format,
+                log.TimestampUtc,
+                log.User,
+                log.IntentDigest,
+                log.Description,
+                mode))
+        {
+            RecordFiles = parsed.RecordFiles,
+            Composers = parsed.Composers,
+            TrialGateWaiver = parsed.TrialGateWaiver,
+            FirstTrialUtc = parsed.FirstTrialUtc,
+        };
+    }
+
+    private sealed record AppliedReceiptShape(
+        CanonicalId ProposalId,
+        string IntentDigest,
+        bool AlreadyApplied,
+        string BaselineNote,
+        string ResultNote,
+        IReadOnlyList<ExpectedEffect> ActualEffects,
+        string EffectDigest,
+        AppliedReceiptLogEntryShape AppliedLogEntry)
+    {
+        [JsonPropertyName("recordFiles")]
+        public IReadOnlyList<AppliedRecordFile>? RecordFiles { get; init; }
+        public IReadOnlyList<AppliedComposer>? Composers { get; init; }
+        public TrialGateWaiver? TrialGateWaiver { get; init; }
+        [JsonPropertyName("firstTrialUtc")]
+        public string? FirstTrialUtc { get; init; }
+        public string? Mode { get; init; }
+        public string? Message { get; init; }
+    }
+
+    private sealed record AppliedReceiptLogEntryShape(
+        Guid ProposalId,
+        int Format,
+        string TimestampUtc,
+        string User,
+        string IntentDigest,
+        string Description,
+        string Mode = ApplyModes.Unknown);
 
     private sealed record TrialJobReferenceCompletion(
         [property: JsonPropertyName("baselineToken")] BaselineToken BaselineToken,

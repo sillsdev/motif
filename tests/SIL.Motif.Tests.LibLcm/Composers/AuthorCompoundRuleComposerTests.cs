@@ -50,7 +50,7 @@ public sealed class AuthorCompoundRuleComposerTests : IDisposable
         Assert.Empty(_cache.LangProject.MorphologicalDataOA.CompoundRulesOS);
 
         Assert.StartsWith("Compound rule: endocentric:", Assert.Single(proposal.Operations).Rationale, StringComparison.Ordinal);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Contains(ProjectAppliedLog.ReadAll(_cache), record => record.ProposalId == proposal.ProposalId.ToGuid());
 
         var rule = Assert.IsAssignableFrom<IMoEndoCompound>(Assert.Single(_cache.LangProject.MorphologicalDataOA.CompoundRulesOS));
@@ -74,7 +74,7 @@ public sealed class AuthorCompoundRuleComposerTests : IDisposable
         var dry = ScratchDryRun.Of(_cache, proposal);
         Assert.Equal("endocentric: Verb + Noun makes a Noun (overriding the head's category); the left member is the head",
             Assert.Single(dry.ExpectedEffects).Preview!.Value.GetProperty("compounds").GetString());
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var rule = Assert.IsAssignableFrom<IMoEndoCompound>(Assert.Single(_cache.LangProject.MorphologicalDataOA.CompoundRulesOS));
         Assert.False(rule.HeadLast);
         Assert.Equal(_verb.Guid, rule.LeftMsaOA.PartOfSpeechRA.Guid);
@@ -93,7 +93,7 @@ public sealed class AuthorCompoundRuleComposerTests : IDisposable
         var dry = ScratchDryRun.Of(_cache, proposal);
         Assert.Equal("exocentric: Verb + Noun makes a Noun; neither member is the head",
             Assert.Single(dry.ExpectedEffects).Preview!.Value.GetProperty("compounds").GetString());
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var rules = _cache.LangProject.MorphologicalDataOA.CompoundRulesOS;
         Assert.Equal(2, rules.Count);
         var exo = Assert.IsAssignableFrom<IMoExoCompound>(rules[1]);
@@ -141,7 +141,7 @@ public sealed class AuthorCompoundRuleComposerTests : IDisposable
         var dry = ScratchDryRun.Of(_cache, proposal);
         Apply(AuthorCompoundRuleComposer.Build(_cache,
             new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun), true, null)));
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public sealed class AuthorCompoundRuleComposerTests : IDisposable
         Assert.Equal("endocentric: Noun + Noun makes a Noun (the head's category); the right member is the head; a left stem " +
             "needs one of the exception features 'Compoundable'; a right stem needs one of the exception features 'Other'; " +
             "the compound takes inflection class 'Class A'", preview.GetProperty("compounds").GetString());
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var rule = Assert.IsAssignableFrom<IMoEndoCompound>(Assert.Single(_cache.LangProject.MorphologicalDataOA.CompoundRulesOS));
         Assert.Equal(first.Guid, Assert.Single(rule.LeftMsaOA.ProdRestrictRC).Guid);
         Assert.Equal(second.Guid, Assert.Single(rule.RightMsaOA.ProdRestrictRC).Guid);
@@ -330,7 +330,7 @@ public sealed class AuthorCompoundRuleComposerTests : IDisposable
     private void Apply(IReadOnlyList<OperationEnvelope> operations)
     {
         var proposal = Proposal(operations);
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     private static string Code(Action action) => Assert.ThrowsAny<ProposalRefusalException>(action).Code;

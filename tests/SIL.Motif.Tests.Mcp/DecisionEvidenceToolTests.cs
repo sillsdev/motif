@@ -279,7 +279,7 @@ public sealed class DecisionEvidenceToolTests
         {
             var repository = new ProposalRepository(database);
             repository.SaveRevision(new ProposalRevisionRecord(
-                proposalId, IntentDigest.Compute(proposal), json, "proposed", null, null, null));
+                proposalId, IntentDigest.Compute(proposal), json, "proposed", null, null, null), TestActors.Person.Identity);
             repository.SetStatus(proposalId, "applied", null);
             return CommandOutcome<string>.Success("seeded");
         });

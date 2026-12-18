@@ -44,7 +44,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
                 decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value,
             })), TestActors.Person).Succeeded));
         var pending = ProjectStoreCommand.Run(_fwDataPath, ProductVersion, (database, _) =>
-            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database)))).Value!;
+            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), TestActors.Person))).Value!;
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, pending,
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending gloss"), TestActors.Person).Succeeded);
         return proposalId;
@@ -58,7 +58,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         using var mcp = TestActors.Enter(McpCaller);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
-        var result = ProposalCommands.BuildApplyProjection(database, project, proposalId, TestActors.Ambient, lease: null, attribution: new ApplyAttribution("Apply"));
+        var result = ProposalCommands.BuildApplyProjection(database, project, proposalId, TestActors.Mcp, lease: null, attribution: new ApplyAttribution("Apply"));
 
         Assert.Equal(RefusalCodes.ApplyPendingChanges, result.Refusal?.Code);
     }
@@ -69,7 +69,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         var proposalId = ProposalWithApprovalBesidePendingChanges("order-workflow");
 
         using var mcp = TestActors.Enter(McpCaller);
-        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient, new ApplyAttribution("Apply"), NoTrial: true));
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Mcp, new ApplyAttribution("Apply"), NoTrial: true));
 
         Assert.Equal(RefusalCodes.ApplyPendingChanges, result.Refusal?.Code);
     }
@@ -101,7 +101,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         var json = ProposalCommands.BuildProposalJson(draft);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(id,
-            IntentDigest.Compute(ProposalJsonParser.Parse(json)), json, "proposed", null, null, null));
+            IntentDigest.Compute(ProposalJsonParser.Parse(json)), json, "proposed", null, null, null), TestActors.Person.Identity);
         return id.Value;
     }
 
@@ -140,9 +140,9 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         Refusal? core;
         using (var database = ProjectMotifDatabase.Open(_fwDataPath))
             core = ProposalCommands.BuildApplyProjection(database,
-                new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)), proposalId, TestActors.Ambient, lease: null, attribution: new ApplyAttribution("Apply")).Refusal;
+                new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)), proposalId, TestActors.Mcp, lease: null, attribution: new ApplyAttribution("Apply")).Refusal;
         // With a Trial required, a door that skipped its rules would refuse for the missing Trial first.
-        var workflow = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Ambient, new ApplyAttribution("Apply"))).Refusal;
+        var workflow = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Mcp, new ApplyAttribution("Apply"))).Refusal;
 
         Assert.Equal(CodeOf(rule), core?.Code);
         Assert.Equal(core?.Code, workflow?.Code);

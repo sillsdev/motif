@@ -71,7 +71,7 @@ public sealed class EvidenceSetsTests : IDisposable
         var repository = new AssessmentRepository(fixture.Database);
         var proposalId = CanonicalId.FromGuid(Guid.NewGuid());
         new ProposalRepository(fixture.Database).SaveRevision(new ProposalRevisionRecord(proposalId,
-            "sha256:" + new string('2', 64), "{}", "proposed", null, null, null));
+            "sha256:" + new string('2', 64), "{}", "proposed", null, null, null), TestActors.Person.Identity);
         repository.Record(fixture.Assessment("project-root", AssessmentKinds.Coverage, ["cat", "dog"],
             "2026-09-24T11:00:00Z"));
         repository.Record(fixture.Assessment("trial-root", AssessmentKinds.Coverage, ["cat", "dog"],

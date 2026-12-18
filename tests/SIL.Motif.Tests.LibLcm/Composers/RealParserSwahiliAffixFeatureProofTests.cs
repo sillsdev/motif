@@ -323,7 +323,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
             Assert.Equal(baselineDigest, BaselineSemanticDigest.Compute(replay));
             dryRun = ScratchDryRun.Of(replay, proposal);
             receipt = ProposalApplier.Apply(replay, proposal, dryRun.Anchor,
-                $"swahili-affix-features-{replayName}");
+                $"swahili-affix-features-{replayName}", "", ApplyModes.Person);
             Assert.False(receipt.AlreadyApplied);
             Assert.Equal(dryRun.EffectDigest, receipt.EffectDigest);
             new FwDataProjectLoader().SavePrivate(replay);
@@ -360,7 +360,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
                     Assert.Single(Get<ILexEntry>(moved, fixture.FixedMa.Entry).MorphoSyntaxAnalysesOC).Guid);
                 var dryRun = ScratchDryRun.Of(moved, proposal);
                 var receipt = ProposalApplier.Apply(moved, proposal, dryRun.Anchor,
-                    "swahili-affix-features-owner-moved-before-dry-run");
+                    "swahili-affix-features-owner-moved-before-dry-run", "", ApplyModes.Person);
                 Assert.False(receipt.AlreadyApplied);
                 Assert.Equal(dryRun.EffectDigest, receipt.EffectDigest);
                 new FwDataProjectLoader().SavePrivate(moved);
@@ -400,7 +400,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
                 var driftedDigest = BaselineSemanticDigest.Compute(drifted);
                 Assert.NotEqual(originalDigest, driftedDigest);
                 var exception = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(drifted,
-                    proposal, anchor, "swahili-affix-features-occupied-slot-drift"));
+                    proposal, anchor, "swahili-affix-features-occupied-slot-drift", "", ApplyModes.Person));
                 Assert.Contains("Footprint drift detected", exception.Message, StringComparison.Ordinal);
                 Assert.Same(occupied, msa.InflFeatsOA);
                 Assert.Equal(driftedDigest, BaselineSemanticDigest.Compute(drifted));

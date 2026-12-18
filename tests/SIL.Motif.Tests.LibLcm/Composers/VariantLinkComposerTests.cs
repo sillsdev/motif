@@ -30,7 +30,7 @@ public sealed class VariantLinkComposerTests : IDisposable
             dry.ExpectedEffects.Select(e => e.Field));
         Assert.Equal(Id(source), dry.ExpectedEffects[2].CanonicalId);
         Assert.Empty(reference.ComponentLexemesRS);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(target.Guid, Assert.Single(reference.ComponentLexemesRS).Guid);
         Assert.Equal(type.Guid, Assert.Single(reference.VariantEntryTypesRS).Guid);
         Assert.Same(source, reference.Owner);
@@ -54,7 +54,7 @@ public sealed class VariantLinkComposerTests : IDisposable
         var dry = ScratchDryRun.Of(_cache, proposal);
         Assert.Equal(Id(oldTarget).Value, Assert.Single(dry.ExpectedEffects[0].Before).Value);
         Assert.Equal(Id(oldType).Value, Assert.Single(dry.ExpectedEffects[1].Before).Value);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(target.Guid, Assert.Single(reference.ComponentLexemesRS).Guid);
         Assert.Equal(type.Guid, Assert.Single(reference.VariantEntryTypesRS).Guid);
     }
@@ -72,7 +72,7 @@ public sealed class VariantLinkComposerTests : IDisposable
             if (changeType) reference.VariantEntryTypesRS.Add(type);
             else reference.ComponentLexemesRS.Add(target);
         });
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester"));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
     }
 
     [Fact]

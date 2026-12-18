@@ -61,7 +61,7 @@ public sealed class LexEntryReferenceCollectionOperationsTests : IDisposable
         Assert.DoesNotContain(memberId.Value, addEffect.Before.Values);
         Assert.Contains(memberId.Value, addEffect.After.Values);
 
-        var addReceipt = ProposalApplier.Apply(_cache, addProposal, addDryRun.Anchor, "motif-tests");
+        var addReceipt = ProposalApplier.Apply(_cache, addProposal, addDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(addReceipt.AlreadyApplied);
         Assert.Contains(member, CurrentMembers(entry, field));
 
@@ -72,7 +72,7 @@ public sealed class LexEntryReferenceCollectionOperationsTests : IDisposable
         Assert.Contains(memberId.Value, removeEffect.Before.Values);
         Assert.DoesNotContain(memberId.Value, removeEffect.After.Values);
 
-        var removeReceipt = ProposalApplier.Apply(_cache, removeProposal, removeDryRun.Anchor, "motif-tests");
+        var removeReceipt = ProposalApplier.Apply(_cache, removeProposal, removeDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(removeReceipt.AlreadyApplied);
         Assert.DoesNotContain(member, CurrentMembers(entry, field));
     }
@@ -87,14 +87,14 @@ public sealed class LexEntryReferenceCollectionOperationsTests : IDisposable
 
         var proposal = BuildProposal(LexEntryDoNotPublishInOperationKinds.AddRefDoNotPublishIn, target, memberId);
         var dryRun1 = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun1.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun1.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Single(entry.DoNotPublishInRC, m => m.Guid == member.Guid);
 
         // A second, distinct addRef of the SAME member must not duplicate it.
         var secondProposal = BuildProposal(
             LexEntryDoNotPublishInOperationKinds.AddRefDoNotPublishIn, target, memberId, CanonicalId.Mint());
         var dryRun2 = ScratchDryRun.Of(_cache, secondProposal);
-        ProposalApplier.Apply(_cache, secondProposal, dryRun2.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, secondProposal, dryRun2.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Single(entry.DoNotPublishInRC, m => m.Guid == member.Guid);
     }
 
@@ -109,7 +109,7 @@ public sealed class LexEntryReferenceCollectionOperationsTests : IDisposable
         var proposal = BuildProposal(LexEntryDoNotShowMainEntryInOperationKinds.RemoveRefDoNotShowMainEntryIn, target, memberId);
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.DoesNotContain(member, entry.DoNotShowMainEntryInRC);
@@ -141,7 +141,7 @@ public sealed class LexEntryReferenceCollectionOperationsTests : IDisposable
         var footprintDigest = FootprintProbe.ComputeCurrentFootprintDigest(_cache, proposal);
         var anchor = DummyAnchor(proposal) with { FootprintDigest = footprintDigest };
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "motif-tests"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.DoesNotContain(member, entry.DialectLabelsRS); // op1's addRef rolled back too
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));

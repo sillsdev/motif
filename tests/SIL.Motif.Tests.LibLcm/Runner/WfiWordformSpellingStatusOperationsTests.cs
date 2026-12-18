@@ -84,7 +84,7 @@ public sealed class WfiWordformSpellingStatusOperationsTests : IDisposable
 
         var proposal = BuildProposal(WfiWordformSpellingStatusOperationKinds.SetSpellingStatus, target, new { value = 2 });
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.Equal(2, wordform.SpellingStatus);
@@ -117,7 +117,7 @@ public sealed class WfiWordformSpellingStatusOperationsTests : IDisposable
         Assert.Equal("0", expected.After["value"]);
         Assert.Equal(2, wordform.SpellingStatus); // the dry run left the live cache alone (ADR 0017)
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.Equal(0, wordform.SpellingStatus);

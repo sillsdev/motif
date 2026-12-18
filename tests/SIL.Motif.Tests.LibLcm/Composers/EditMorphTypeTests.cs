@@ -46,7 +46,7 @@ public sealed class EditMorphTypeTests : IDisposable
         Assert.Equal(original, CanonicalId.Parse(effect.Before["ref"]).ToGuid());
         Assert.Equal(MoMorphTypeTags.kguidMorphEnclitic, CanonicalId.Parse(effect.After["ref"]).ToGuid());
         Assert.Equal(original, form.MorphTypeRA.Guid);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(MoMorphTypeTags.kguidMorphEnclitic, form.MorphTypeRA.Guid);
         Assert.Equal(original, alternate.MorphTypeRA.Guid);
         Assert.Equal(form.Guid, entry.LexemeFormOA.Guid);

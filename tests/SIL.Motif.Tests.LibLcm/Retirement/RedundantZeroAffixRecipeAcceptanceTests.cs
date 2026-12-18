@@ -139,7 +139,7 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
         Assert.Equal("no-analysis", Assert.Single(afterAssessment.Assessment.Words,
             word => word.Word == "to").Outcome);
 
-        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "zero-affix-zero-affix-recipe-acceptance");
+        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "zero-affix-zero-affix-recipe-acceptance", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(2, receipt.ActualEffects.Count);
         new FwDataProjectLoader().SavePrivate(cache);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();

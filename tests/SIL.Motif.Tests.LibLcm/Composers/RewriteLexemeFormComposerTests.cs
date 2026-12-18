@@ -54,7 +54,7 @@ public sealed class RewriteLexemeFormComposerTests(PristineProjectFixture pristi
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Equal(Marked.Normalize(NormalizationForm.FormD), LexemeForm(entry));
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal("bago", LexemeForm(entry));
     }

@@ -36,7 +36,7 @@ public sealed class SetProjectAttributionComposerTests(PristineProjectFixture pr
     {
         var proposal = new Proposal(new Dictionary<string, string> { ["project"] = "1.0" }, CanonicalId.Mint(), null, operations);
         var dry = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public sealed class SetProjectAttributionComposerTests(PristineProjectFixture pr
         var effect = Assert.Single(dry.ExpectedEffects);
         Assert.Equal(SnapshotFields.LangProjectDescription, effect.Field);
         Assert.Equal(Notice, effect.After["en"]);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(Notice, Description());
     }

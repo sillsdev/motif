@@ -252,7 +252,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             effect.Before.Count == 0 && effect.After.ContainsKey("text"));
         Assert.Empty(HumanJudgmentReader.Read(live).Judgments);
 
-        var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "reviewer");
+        var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "reviewer", "", ApplyModes.Person);
         Assert.False(receipt.AlreadyApplied);
         var judgment = Assert.Single(HumanJudgmentReader.Read(live).Judgments).Judgment;
         Assert.Equal(JudgmentActorKind.Agent, judgment.Actor!.Kind);
@@ -352,7 +352,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
                 dryRun.ExpectedEffects.Select(item => item.Field).Order(StringComparer.Ordinal));
             Assert.Empty(effect.Before);
             Assert.Contains("text", effect.After.Keys);
-            var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "reviewer");
+            var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "reviewer", "", ApplyModes.Person);
             Assert.False(receipt.AlreadyApplied);
             var judgment = Assert.Single(HumanJudgmentReader.Read(live).Judgments,
                 item => item.Judgment.Body is DispositionJudgment).Judgment;
@@ -630,7 +630,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             var appliedOperations = 0;
 
             var failure = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(
-                cache, proposal, dryRun.Anchor, "reviewer", description: "",
+                cache, proposal, dryRun.Anchor, "reviewer", "", ApplyModes.Person,
                 afterOperation: (index, _) =>
                 {
                     appliedOperations = index;

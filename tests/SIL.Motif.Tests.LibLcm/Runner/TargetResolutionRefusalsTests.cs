@@ -44,7 +44,7 @@ public sealed class TargetResolutionRefusalsTests : IDisposable
         var proposal = BuildProposal(operation);
 
         var ex = Assert.Throws<InvalidOperationException>(
-            () => ProposalApplier.Apply(_cache, proposal, DummyAnchor(proposal), "motif-tests"));
+            () => ProposalApplier.Apply(_cache, proposal, DummyAnchor(proposal), "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains($"Operation '{operationId.Value}'", ex.Message);
         Assert.Contains($"kind '{LexicalSenseOperationKinds.SetGloss}'", ex.Message);
@@ -63,7 +63,7 @@ public sealed class TargetResolutionRefusalsTests : IDisposable
         var proposal = BuildProposal(operation);
 
         var ex = Assert.Throws<InvalidOperationException>(
-            () => ProposalApplier.Apply(_cache, proposal, DummyAnchor(proposal), "motif-tests"));
+            () => ProposalApplier.Apply(_cache, proposal, DummyAnchor(proposal), "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains($"Target '{wrongTypeTarget.Value}'", ex.Message);
         Assert.Contains("is not a LexSense", ex.Message);

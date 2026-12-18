@@ -252,12 +252,12 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
             }
         });
         var before = BaselineSemanticDigest.Compute(cache);
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "class-editor-tests"));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "class-editor-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
         Assert.Equal(cls.ToGuid(), Assert.Single(Get<IMoAffixAllomorph>(cache, form).InflectionClassesRC).Guid);
         if (drift is not ("mixedMsa" or "process"))
         {
-            ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "class-editor-tests");
+            ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "class-editor-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
             Assert.Empty(Get<IMoAffixAllomorph>(cache, form).InflectionClassesRC);
         }
     }
@@ -280,9 +280,9 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             Get<IMoInflClass>(cache, inherited).Name.set_String(cache.DefaultAnalWs, "changed"));
         var before = BaselineSemanticDigest.Compute(cache);
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "class-editor-tests"));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "class-editor-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "class-editor-tests");
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "class-editor-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(clear ? null : (Guid?)cls.ToGuid(), Get<IPartOfSpeech>(cache, child).DefaultInflectionClassRA?.Guid);
     }
 
@@ -299,7 +299,7 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
         var dryRun = ScratchDryRun.Of(cache, proposal);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             Get<IMoStemAllomorph>(cache, stem).Form.set_String(cache.DefaultVernWs, "changed"));
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "class-editor-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "class-editor-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal("changed", Get<IMoStemAllomorph>(cache, stem).Form.get_String(cache.DefaultVernWs).Text);
     }
 
@@ -318,7 +318,7 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
         Assert.Equal(baseline, BaselineSemanticDigest.Compute(cache));
         foreach (var field in new[] { SnapshotFields.MoAffixFormInflectionClasses, SnapshotFields.PartOfSpeechDefaultInflectionClass })
             Assert.Contains(dryRun.ExpectedEffects, effect => effect.Field == field && effect.After.Values.Contains(cls.Value));
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "class-editor-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "class-editor-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var diff = SoundSystemSnapshots.Compare(before, Snapshots(cache, category, form));
         Assert.Equal(2, diff.Count);
         Assert.All(diff, effect => Assert.Contains(cls.Value, effect.After.Values));
@@ -345,7 +345,7 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
         var before = BaselineSemanticDigest.Compute(cache);
         var reachedBothWrites = false;
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(cache, valid, dryRun.Anchor,
-            "class-editor-tests", "", (index, _) =>
+            "class-editor-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person, (index, _) =>
             {
                 if (index != 2) return;
                 Assert.Equal(cls.ToGuid(), Get<IPartOfSpeech>(cache, category).DefaultInflectionClassRA.Guid);
@@ -374,7 +374,7 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
         var dryRun = ScratchDryRun.Of(cache, proposal);
         foreach (var field in new[] { SnapshotFields.MoAffixFormInflectionClasses, SnapshotFields.PartOfSpeechDefaultInflectionClass })
             Assert.Contains(dryRun.ExpectedEffects, effect => effect.Field == field && effect.Before.Values.Contains(cls.Value) && effect.After.Count == 0);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "class-editor-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "class-editor-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var diff = SoundSystemSnapshots.Compare(before, Snapshots(cache, category, form));
         Assert.Equal(2, diff.Count);
         Assert.All(diff, effect => { Assert.Contains(cls.Value, effect.Before.Values); Assert.Empty(effect.After); });

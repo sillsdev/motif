@@ -102,7 +102,7 @@ public sealed class AuthorAffixTemplateComposerTests : IDisposable
         Assert.Equal(suffixIds, suffixEffect.After.OrderBy(pair => int.Parse(pair.Key))
             .Select(pair => CanonicalId.Parse(pair.Value)));
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-affix-template-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-affix-template-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var created = Assert.IsAssignableFrom<IMoInflAffixTemplate>(
             _cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(templateId.ToGuid()));
         Assert.Equal([existing.Guid, templateId.ToGuid()], category.AffixTemplatesOS.Select(template => template.Guid));
@@ -226,7 +226,7 @@ public sealed class AuthorAffixTemplateComposerTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
 
         var exception = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(
-            _cache, proposal, dryRun.Anchor, "author-affix-template-tests", string.Empty,
+            _cache, proposal, dryRun.Anchor, "author-affix-template-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person,
             afterOperation: (_, operation) =>
             {
                 if (operation.Kind == MoInflAffixTemplatePrefixSlotsOperationKinds.AddRefPrefixSlots)

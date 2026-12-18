@@ -2,6 +2,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
@@ -30,10 +31,10 @@ public sealed class BacklogCommandsTests : IDisposable
     }
 
     private static BacklogItemView Add(string project, string title, string? parent = null, bool question = false,
-        IReadOnlyList<string>? labels = null, IReadOnlyList<string>? blockedBy = null)
+        IReadOnlyList<string>? labels = null, IReadOnlyList<string>? blockedBy = null, Actor? actor = null)
     {
         var outcome = BacklogCommands.Add(new AddBacklogItemRequest(project, V, title, Parent: parent, Question: question,
-            Labels: labels, BlockedBy: blockedBy));
+            Labels: labels, BlockedBy: blockedBy), actor ?? TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!.Item;
     }
@@ -53,11 +54,11 @@ public sealed class BacklogCommandsTests : IDisposable
 
     private static CommandOutcome<BacklogItemResponse> Close(string project, string id, bool done = false, string? answer = null,
         string? drop = null, string? supersededBy = null, string? mergedInto = null, bool cascade = false, string? guide = null) =>
-        BacklogCommands.Close(new CloseBacklogItemRequest(project, V, id, done, answer, guide, drop, supersededBy, mergedInto, cascade));
+        BacklogCommands.Close(new CloseBacklogItemRequest(project, V, id, done, answer, guide, drop, supersededBy, mergedInto, cascade), TestActors.Person);
 
     private static CommandOutcome<BacklogItemResponse> Link(string project, string id, string? blockedBy = null, string? foundDuring = null,
         string? followUpOf = null, string? resolvedBy = null, string? guide = null, string? needsDecision = null, string? ask = null) =>
-        BacklogCommands.Link(new LinkBacklogItemRequest(project, V, id, blockedBy, foundDuring, followUpOf, resolvedBy, guide, needsDecision, ask));
+        BacklogCommands.Link(new LinkBacklogItemRequest(project, V, id, blockedBy, foundDuring, followUpOf, resolvedBy, guide, needsDecision, ask), TestActors.Person);
 
     // A Proposal for an item to be resolved by, in the given stored status ("draft" is a Draft).
     private static string Proposal(string project, string name, string status)
@@ -65,7 +66,8 @@ public sealed class BacklogCommandsTests : IDisposable
         var id = CanonicalId.Mint();
         using var database = ProjectMotifDatabase.Open(project);
         var repository = new ProposalRepository(database);
-        repository.CreateDraft(name, id, $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""");
+        repository.CreateDraft(name, id, $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""",
+            TestActors.Person.Identity);
         if (status != "draft") repository.SetStatus(id, status, null);
         return id.Value;
     }
@@ -299,7 +301,7 @@ public sealed class BacklogCommandsTests : IDisposable
         {
             for (var n = 0; n < 15; n++)
             {
-                var outcome = BacklogCommands.Add(new AddBacklogItemRequest(project, V, $"w{writer}-{n}"));
+                var outcome = BacklogCommands.Add(new AddBacklogItemRequest(project, V, $"w{writer}-{n}"), TestActors.Person);
                 if (outcome.Succeeded) ids.Add(outcome.Value!.Item.Id);
                 else failures.Add(outcome.Refusal?.Message ?? "refused");
             }
@@ -540,8 +542,8 @@ public sealed class BacklogCommandsTests : IDisposable
         Add(project, "a");
         Add(project, "b", parent: "BI-1");
 
-        Assert.Equal("backlog.cycle", Code(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", Parent: "BI-2"))));
-        Assert.Equal("backlog.cycle", Code(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", Parent: "BI-1"))));
+        Assert.Equal("backlog.cycle", Code(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", Parent: "BI-2"), TestActors.Person)));
+        Assert.Equal("backlog.cycle", Code(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", Parent: "BI-1"), TestActors.Person)));
     }
 
     [Fact]
@@ -565,7 +567,7 @@ public sealed class BacklogCommandsTests : IDisposable
         Assert.Equal("backlog.not-found", Code(BacklogCommands.Show(new ShowBacklogItemRequest(project, V, "BI-9"))));
         Assert.Equal("backlog.not-found", Code(Link(project, "BI-1", blockedBy: "BI-9")));
         Assert.Equal("backlog.label-unknown", Code(BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-1", ["nope"]))));
-        Assert.Equal("backlog.invalid", Code(BacklogCommands.Add(new AddBacklogItemRequest(project, V, " "))));
+        Assert.Equal("backlog.invalid", Code(BacklogCommands.Add(new AddBacklogItemRequest(project, V, " "), TestActors.Person)));
     }
 
     [Fact]
@@ -609,13 +611,14 @@ public sealed class BacklogCommandsTests : IDisposable
         BacklogItemView mine;
         using (TestActors.Enter(CallerIdentity.McpPrefix + "tam/agent/s42"))
         {
-            mine = Add(project, "an agent's item");
-            Assert.Equal("backlog.not-yours", Code(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", Title: "x"))));
-            Assert.True(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-2", Title: "y")).Succeeded);
+            var agent = TestActors.McpAs("tam/agent/s42");
+            mine = Add(project, "an agent's item", actor: agent);
+            Assert.Equal("backlog.not-yours", Code(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", Title: "x"), agent)));
+            Assert.True(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-2", Title: "y"), agent).Succeeded);
         }
 
         Assert.Equal(("s42", CallerIdentity.McpPrefix + "tam/agent/s42"), (mine.CreatedSession, mine.CreatedBy));
-        Assert.True(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-2", Title: "z")).Succeeded);
+        Assert.True(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-2", Title: "z"), TestActors.Person).Succeeded);
     }
 
     [Fact]

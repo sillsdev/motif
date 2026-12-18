@@ -86,7 +86,7 @@ public sealed class AuthorAffixSlotComposerTests : IDisposable
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.CanonicalId == msaId &&
             effect.Field == SnapshotFields.MoInflAffMsaSlots);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-affix-slot-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-affix-slot-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var repository = _cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var created = Assert.IsAssignableFrom<IMoInflAffixSlot>(repository.GetObject(slotId.ToGuid()));
         Assert.Equal(category.Guid, created.Owner?.Guid);
@@ -257,7 +257,7 @@ public sealed class AuthorAffixSlotComposerTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
 
         var exception = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(
-            _cache, proposal, dryRun.Anchor, "author-affix-slot-tests", string.Empty,
+            _cache, proposal, dryRun.Anchor, "author-affix-slot-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person,
             afterOperation: (_, operation) =>
             {
                 if (operation.Kind == MoInflAffMsaSlotsOperationKinds.AddRefSlots)

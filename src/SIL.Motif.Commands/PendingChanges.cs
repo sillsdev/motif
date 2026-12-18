@@ -265,7 +265,7 @@ public static class PendingChanges
                     operationIds = new[] { addition.Operation.OperationId.Value },
                 });
             }
-            var saved = SaveDraft(database, repository, target, draft);
+            var saved = SaveDraft(database, repository, target, draft, actor);
             if (!saved)
                 return Refuse("change.revision-conflict", "The pending Draft changed. Reload it and try again.",
                     ("expectedRevision", request.ExpectedRevision));
@@ -454,7 +454,7 @@ public static class PendingChanges
                     operationIds = group.Select(item => item.Operation.OperationId.Value).ToArray(),
                 });
             }
-            var saved = SaveDraft(database, repository, target, draft);
+            var saved = SaveDraft(database, repository, target, draft, actor);
             if (!saved)
                 return Refuse("change.revision-conflict", "The pending Draft changed. Reload it and try again.",
                     ("assessmentId", request.AssessmentId), ("expectedRevision", request.ExpectedRevision));
@@ -676,7 +676,7 @@ public static class PendingChanges
                     baseline.FwDataPath), wordform, change, reading),
                 operationIds = operations.Select(operation => operation.OperationId.Value).ToArray(),
             });
-        var saved = SaveDraft(database, repository, target, draft, expectedContext,
+        var saved = SaveDraft(database, repository, target, draft, actor, expectedContext,
             expectedContext is null ? null : ProjectWorkspaceKey.Compute(project));
         if (!saved)
         {
@@ -1165,8 +1165,9 @@ public static class PendingChanges
         : ParseDraft(current.ProposalJson!);
 
     private static bool SaveDraft(MotifDatabase database, ProposalRepository repository, DraftTarget target, DraftDocument draft,
-        ExpectedContext? expectedContext = null, string? projectKey = null)
+        Actor actor, ExpectedContext? expectedContext = null, string? projectKey = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var current = target.Current;
         var json = JsonSerializer.Serialize(draft, JsonOptions);
         var saved = WithPendingLease(database, target, () => WithReopen(repository, target, name =>
@@ -1176,12 +1177,12 @@ public static class PendingChanges
                 ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
                 return current is null
                     ? repository.TryCreateDraftForExpectedContext(name, CanonicalId.Parse(draft.ProposalId), json,
-                        projectKey, expectedContext, target.Role)
+                        projectKey, expectedContext, actor.Identity, target.Role)
                     : repository.TrySaveDraftForExpectedContext(name, current.ProposalJson!, json,
                         projectKey, expectedContext);
             }
             return current is null
-                ? repository.TryCreateDraft(name, CanonicalId.Parse(draft.ProposalId), json, target.Role)
+                ? repository.TryCreateDraft(name, CanonicalId.Parse(draft.ProposalId), json, actor.Identity, target.Role)
                 : repository.TrySaveDraft(name, current.ProposalJson!, json);
         }));
         // The person's own changes start with a standing Rationale, because finalizing a Proposal needs one.
@@ -1194,10 +1195,11 @@ public static class PendingChanges
     /// The pending-changes Draft's name, creating the Draft as <see cref="Put"/> does when there is none, so another
     /// command can compose into it.
     /// </summary>
-    internal static string EnsurePendingDraft(MotifDatabase database, ProposalRepository repository)
+    internal static string EnsurePendingDraft(MotifDatabase database, ProposalRepository repository, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         TryResolve(repository, null, out var target, out _);
-        if (target.Current is null) SaveDraft(database, repository, target, LoadDraft(null));
+        if (target.Current is null) SaveDraft(database, repository, target, LoadDraft(null), actor);
         return repository.FindPendingChangesDraft()?.DraftName
             ?? throw new InvalidOperationException("The pending-changes Draft could not be created.");
     }

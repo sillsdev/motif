@@ -46,7 +46,7 @@ public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) 
                    MotifSchema.CurrentSchema, new Version(1, 0)))
         {
             new ProposalRepository(database).CreateDraft("ordinary", draftId, "{\"proposalId\":\"" +
-                draftId.Value + "\",\"operations\":[],\"contractVersions\":{},\"requires\":[]}");
+                draftId.Value + "\",\"operations\":[],\"contractVersions\":{},\"requires\":[]}", TestActors.Person.Identity);
         }
 
         var result = ParsimonyCommands.ReadRetirementReview(new ReadRetirementReviewRequest(
@@ -74,7 +74,7 @@ public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) 
                    MotifSchema.CurrentSchema, new Version(1, 0)))
         {
             new ProposalRepository(database).CreateDraft("retirement", draftId,
-                JsonSerializer.Serialize(current, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+                JsonSerializer.Serialize(current, new JsonSerializerOptions(JsonSerializerDefaults.Web)), TestActors.Person.Identity);
             var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
                 FrozenProposalRevision.Create(previousJson), [], null);
             new JobRepository(database).Create(CanonicalId.Mint("job/").Value,
@@ -109,7 +109,7 @@ public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) 
                    MotifSchema.CurrentSchema, new Version(1, 0)))
         {
             new ProposalRepository(database).CreateDraft("retirement", draftId,
-                JsonSerializer.Serialize(Draft(draftId, intent), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+                JsonSerializer.Serialize(Draft(draftId, intent), new JsonSerializerOptions(JsonSerializerDefaults.Web)), TestActors.Person.Identity);
             var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
                 FrozenProposalRevision.Create(DraftProposalJson(draftId, intent, "earlier gloss")), [], source);
             new JobRepository(database).Create(CanonicalId.Mint("job/").Value,
@@ -163,7 +163,7 @@ public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) 
                    MotifSchema.CurrentSchema, new Version(1, 0)))
         {
             new ProposalRepository(database).CreateDraft("retirement", draftId,
-                JsonSerializer.Serialize(draft, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+                JsonSerializer.Serialize(draft, new JsonSerializerOptions(JsonSerializerDefaults.Web)), TestActors.Person.Identity);
             var projectKey = ProjectWorkspaceKey.Compute(project);
             var now = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
             var jobs = new JobRepository(database);

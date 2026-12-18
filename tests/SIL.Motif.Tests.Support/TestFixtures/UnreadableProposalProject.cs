@@ -61,7 +61,7 @@ public sealed class UnreadableProposalProject : IDisposable
         });
         var seeded = ProjectStoreCommand.Run(projectPath, "1.0", (database, locator) =>
         {
-            new ProposalRepository(database).CreateDraft("unreadable", CanonicalId.Parse(proposalId), draftJson);
+            new ProposalRepository(database).CreateDraft("unreadable", CanonicalId.Parse(proposalId), draftJson, TestActors.Person.Identity);
             var jobs = new JobRepository(database);
             var seedJob = jobs.Create("job/seed", ProjectWorkspaceKey.Compute(locator), JobCommands.TrialKind, jobInput,
                 "2026-09-24T11:00:00Z");

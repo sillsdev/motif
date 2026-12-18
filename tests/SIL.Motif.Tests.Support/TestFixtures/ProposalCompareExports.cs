@@ -137,7 +137,7 @@ public static class ProposalCompareExports
         var revision = FrozenProposalRevision.Create(proposalJson);
         var repository = new SIL.Motif.Worker.Store.ProposalRepository(database);
         repository.SaveRevision(new SIL.Motif.Worker.Store.ProposalRevisionRecord(
-            CanonicalId.Parse(proposalId), revision.IntentDigest, revision.ProposalJson, "proposed", null, null, null));
+            CanonicalId.Parse(proposalId), revision.IntentDigest, revision.ProposalJson, "proposed", null, null, null), TestActors.Person.Identity);
         if (supersededBy is null) return;
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();

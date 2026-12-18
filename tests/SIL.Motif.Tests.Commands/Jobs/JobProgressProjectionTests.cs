@@ -587,7 +587,7 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
         using (var database = catalog.OpenOwned(project))
         {
             new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(proposalId, digest,
-                proposalJson, "proposed", null, null, null));
+                proposalJson, "proposed", null, null, null), TestActors.Person.Identity);
         }
 
         var enqueued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(fwDataPath,

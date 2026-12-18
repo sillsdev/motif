@@ -54,7 +54,7 @@ public sealed class OrderedGrammarSampleTests
                 Assert.Equal(expectedOrder.Select(guid => CanonicalId.FromGuid(guid).Value),
                     expectedEffect.After.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value));
 
-                var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "motif-sample-check");
+                var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "motif-sample-check", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
                 Assert.False(receipt.AlreadyApplied);
                 Assert.Equal(expectedOrder, template.PrefixSlotsRS.Select(slot => slot.Guid));
                 loader.Save(cache);

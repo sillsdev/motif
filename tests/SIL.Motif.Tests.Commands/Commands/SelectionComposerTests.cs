@@ -300,7 +300,7 @@ public sealed class SelectionComposerTests : IDisposable
         var repository = new AssessmentRepository(database);
         var proposalId = CanonicalId.Mint("proposal/");
         new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(
-            proposalId, "sha256:" + new string('2', 64), "{}", "proposed", null, null, null));
+            proposalId, "sha256:" + new string('2', 64), "{}", "proposed", null, null, null), TestActors.Person.Identity);
         RecordRetryCandidate(repository, "wrong-kind", "2020-01-01T00:00:00Z", CurrentBaselineToken,
             "Correctness", null, ("word", WordOutcome.NoAnalysis, 0));
         RecordRetryCandidate(repository, "proposal", "2020-01-02T00:00:00Z", CurrentBaselineToken,

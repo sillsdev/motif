@@ -260,7 +260,7 @@ public sealed class ProjectionRenderingTests
                 new AppliedLogEntryView(
                     "8f14e45f-ceea-467e-9432-a0eb92c2a92a", "20260101T000000Z", "an-agent",
                     "deadbeef00112233445566778899aabbccddeeff0011223344556677889900",
-                    "revised the gloss"),
+                    "revised the gloss", "person"),
             },
             Diagnostics: System.Array.Empty<string>());
 
@@ -283,8 +283,8 @@ public sealed class ProjectionRenderingTests
             "p", 2,
             new[]
             {
-                new AppliedLogEntryView("a", "t", "u", "d", "x"),
-                new AppliedLogEntryView("b", "t", "u", "d", "x"),
+                new AppliedLogEntryView("a", "t", "u", "d", "x", "person"),
+                new AppliedLogEntryView("b", "t", "u", "d", "x", "person"),
             },
             System.Array.Empty<string>());
 
@@ -343,7 +343,7 @@ public sealed class ProjectionRenderingTests
             EffectDigest: "sha256:" + new string('4', 64),
             AppliedLogEntry: new AppliedLogEntrySummary(
                 "8f14e45f-ceea-467e-9432-a0eb92c2a92a", "20260101T000000Z", "an-agent",
-                "deadbeef00112233445566778899aabbccddeeff0011223344556677889900"));
+                "deadbeef00112233445566778899aabbccddeeff0011223344556677889900", "person", ""));
 
         var text = CommandTextRenderer.Render(projection, includeEffects: true);
         var json = ProjectionJson.Serialize(projection);
@@ -370,7 +370,7 @@ public sealed class ProjectionRenderingTests
             EffectDigest: "sha256:" + new string('5', 64),
             AppliedLogEntry: new AppliedLogEntrySummary(
                 "8f14e45f-ceea-467e-9432-a0eb92c2a92a", "20260101T000000Z", "an-agent",
-                "deadbeef00112233445566778899aabbccddeeff0011223344556677889900"));
+                "deadbeef00112233445566778899aabbccddeeff0011223344556677889900", "person", ""));
 
         var text = CommandTextRenderer.Render(projection, includeEffects: true);
         var json = ProjectionJson.Serialize(projection);
@@ -388,7 +388,7 @@ public sealed class ProjectionRenderingTests
             "agent_AAECAwQFBgcICQoLDA0ODw", false, "note",
             new[] { new EffectView("agent_id", "field", System.Array.Empty<EffectChange>()) },
             "sha256:" + new string('5', 64),
-            new AppliedLogEntrySummary("id", "ts", "user", "digest"));
+            new AppliedLogEntrySummary("id", "ts", "user", "digest", "person", ""));
 
         Assert.Equal(CommandTextRenderer.Render(projection), CommandTextRenderer.Render(projection));
     }

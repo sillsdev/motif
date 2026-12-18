@@ -126,7 +126,7 @@ public sealed class TrialJobHandlerTests : IDisposable
     internal async Task AssertProhibitionTrialParityAsync()
     {
         var (proposalId, json, targets) = PrepareDisabledProhibitions();
-        _proposals.CreateDraft("working", proposalId, json);
+        _proposals.CreateDraft("working", proposalId, json, TestActors.Person.Identity);
         var source = Directory.GetFiles(_publishedRoot, "*.fwdata", SearchOption.AllDirectories).Single();
         using var invoker = new PanGlossInvoker();
         var baseline = Assert.IsType<PanGlossOutcome.Completed>(await invoker.RunAsync(
@@ -157,7 +157,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         {
             var proposal = ProposalJsonParser.Parse(json);
             var dryRun = ScratchDryRun.Of(applied, proposal);
-            SIL.Motif.Runner.Apply.ProposalApplier.Apply(applied, proposal, dryRun.Anchor, "motif-tests");
+            SIL.Motif.Runner.Apply.ProposalApplier.Apply(applied, proposal, dryRun.Anchor, "motif-tests", "", ApplyModes.Person);
             new FwDataProjectLoader().SavePrivate(applied);
             foreach (var target in targets)
                 Assert.False(applied.ServiceLocator.GetInstance<IMoAdhocProhibRepository>().GetObject(target).Disabled);
@@ -1716,7 +1716,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]));
         var proposalId = CanonicalId.Mint("proposal/");
         var draftJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "draft text");
-        _proposals.CreateDraft("working", proposalId, draftJson);
+        _proposals.CreateDraft("working", proposalId, draftJson, TestActors.Person.Identity);
         var expectedDigest = IntentDigest.Compute(ProposalJsonParser.Parse(draftJson));
 
         var job = CreateTrialJob(draftJson);
@@ -2116,7 +2116,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         using (var live = new ScratchCacheFactory(loader).CreateFromFileCopy(source, liveRoot))
         {
             var dryRun = ScratchDryRun.Of(live, applied);
-            SIL.Motif.Runner.Apply.ProposalApplier.Apply(live, applied, dryRun.Anchor, "export-reading-identity");
+            SIL.Motif.Runner.Apply.ProposalApplier.Apply(live, applied, dryRun.Anchor, "export-reading-identity", "", ApplyModes.Person);
             loader.Save(live);
             appliedSource = live.ProjectId.Path;
             projection = TextWordsProjectionBuilder.Build(live, CancellationToken.None);
@@ -2209,7 +2209,8 @@ public sealed class TrialJobHandlerTests : IDisposable
         if (apply)
         {
             var receipt = new Receipt(id, digest, false, "baseline", "applied", Array.Empty<ExpectedEffect>(),
-                "sha256:effect", new AppliedLogEntry(id.ToGuid(), 1, "2026-09-25T00:00:00Z", "tester", digest[7..], "test"));
+                "sha256:effect", new AppliedLogEntry(id.ToGuid(), 1, "2026-09-25T00:00:00Z", "tester", digest[7..], "test",
+                    SIL.Motif.Contract.Requests.ApplyModes.Unknown));
             _proposals.RecordAppliedReceipt(receipt);
         }
         else _proposals.DiscardDraft("discarded");
@@ -2248,7 +2249,7 @@ public sealed class TrialJobHandlerTests : IDisposable
     {
         var id = CanonicalId.Mint("proposal/");
         var json = BuildSetGlossProposalJson(id, _seed.FirstSenseId, "discard draft");
-        _proposals.CreateDraft("new-draft", id, json);
+        _proposals.CreateDraft("new-draft", id, json, TestActors.Person.Identity);
         var job = CreateTrialJob(json, startRunning: false);
         var path = TrialScratchPath.ForJob(job.JobId);
         Directory.CreateDirectory(path);
@@ -2922,7 +2923,7 @@ public sealed class TrialJobHandlerTests : IDisposable
     {
         var digest = IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson));
         _proposals.SaveRevision(new ProposalRevisionRecord(proposalId, digest, proposalJson, "proposed",
-            null, null, null));
+            null, null, null), TestActors.Person.Identity);
     }
 
     private JobRecord CreateTrialJob(string proposalJson, IReadOnlyList<string>? words = null, bool allWords = false,

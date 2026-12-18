@@ -42,7 +42,7 @@ public sealed class ApplyAdmissionReviewTests : IDisposable
         };
         var json = ProposalCommands.BuildProposalJson(draft);
         var digest = IntentDigest.Compute(ProposalJsonParser.Parse(json));
-        new ProposalRepository(fixture.Database).SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", null, null, null));
+        new ProposalRepository(fixture.Database).SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", null, null, null), TestActors.Person.Identity);
         var proposal = new TrialsTests.SavedProposal(id, json, digest);
         var before = fixture.RecordPinnedAssessmentPair(proposal, "first", SIL.Motif.Contract.Responses.AssessmentKinds.Coverage);
         fixture.CreateJob(json, "2026-09-24T11:00:00Z", "first-job", ["first"], baselineAssessmentIds: [before]);
@@ -57,7 +57,7 @@ public sealed class ApplyAdmissionReviewTests : IDisposable
         var proposalId = TriedProposal(fixture, []);
 
         using var agent = TestActors.EnterAutonomousCli();
-        var review = ProposalReview.Read(fixture.Database, fixture.Project, proposalId, TestActors.Ambient, FakeParser.ExecutablePath).Value!;
+        var review = ProposalReview.Read(fixture.Database, fixture.Project, proposalId, TestActors.Agent, FakeParser.ExecutablePath).Value!;
 
         Assert.NotNull(review.Readiness);
         Assert.False(review.Readiness!.IsReady);
@@ -72,7 +72,7 @@ public sealed class ApplyAdmissionReviewTests : IDisposable
         var proposalId = TriedProposal(fixture, [Guid.NewGuid()]);
         File.WriteAllBytes(fixture.Project.FullFwDataPath, File.ReadAllBytes(fixture.Project.FullFwDataPath)[..4]);
 
-        var outcome = ProposalReview.Read(fixture.Database, fixture.Project, proposalId, TestActors.Ambient, FakeParser.ExecutablePath);
+        var outcome = ProposalReview.Read(fixture.Database, fixture.Project, proposalId, TestActors.Person, FakeParser.ExecutablePath);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         Assert.NotNull(outcome.Value!.SavedProjectNotice);

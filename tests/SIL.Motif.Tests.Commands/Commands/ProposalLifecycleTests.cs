@@ -257,7 +257,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         var id = CanonicalId.Mint();
         using (var database = ProjectMotifDatabase.Open(path))
             new ProposalRepository(database).CreateDraft(PendingChanges.DraftName, id,
-                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""",
+                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""", TestActors.Person.Identity,
                 ProposalRoles.PendingChanges);
 
         Assert.Equal("proposal.pending-changes",
@@ -273,7 +273,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         var id = CanonicalId.Mint();
         using (var database = ProjectMotifDatabase.Open(path))
             new ProposalRepository(database).CreateDraft(PendingChanges.DraftName, id,
-                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""");
+                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""", TestActors.Person.Identity);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, PendingChanges.DraftName,
             CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
 

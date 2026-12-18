@@ -142,4 +142,62 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         Assert.Equal(before.Evidence, after.Evidence);
         Assert.Equal((before.AppliedUtc, before.Mode, before.Message, before.User), (after.AppliedUtc, after.Mode, after.Message, after.User));
     }
+
+    [Fact]
+    public void ALegacyReceiptWithoutModeReadsUnknownModeInShowAndAppliedLog()
+    {
+        var (path, id, sense) = Finalized("legacy-no-mode");
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var repository = new ProposalRepository(database);
+            var proposal = CanonicalId.Parse(id);
+            var digest = repository.Get(proposal).IntentDigest!;
+            repository.SetStatus(proposal, "applied", null);
+            var receiptJson = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                ProposalId = new { Value = proposal.Value },
+                IntentDigest = digest,
+                AlreadyApplied = false,
+                BaselineKey = "baseline",
+                StatusAfter = "applied",
+                ActualEffects = new[]
+                {
+                    new
+                    {
+                        CanonicalId = new { Value = CanonicalId.FromGuid(sense).Value },
+                        Field = "lexical/sense/gloss",
+                        Before = new Dictionary<string, string> { ["en"] = "before gloss" },
+                        After = new Dictionary<string, string> { ["en"] = "after gloss" },
+                    },
+                },
+                EffectDigest = "sha256:effect",
+                AppliedLogEntry = new
+                {
+                    ProposalId = proposal.ToGuid(),
+                    Format = 1,
+                    TimestampUtc = "2026-11-19T10:00:00Z",
+                    User = "tester",
+                    IntentDigest = digest[7..],
+                    Description = "Legacy message",
+                },
+            });
+            using var connection = database.OpenConnection();
+            using var insert = connection.CreateCommand();
+            insert.CommandText = """
+                INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc)
+                VALUES ($receiptId, $id, $digest, $json, '2026-11-19T10:00:00Z');
+                """;
+            insert.Parameters.AddWithValue("$receiptId", CanonicalId.Mint().Value);
+            insert.Parameters.AddWithValue("$id", proposal.Value);
+            insert.Parameters.AddWithValue("$digest", digest);
+            insert.Parameters.AddWithValue("$json", receiptJson);
+            insert.ExecuteNonQuery();
+
+            var logged = ProposalAppliedRecord.ReadAppliedLog(database, key => key == id);
+            Assert.Equal("unknown", logged[id].Mode);
+        }
+
+        var record = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!.AppliedRecord!;
+        Assert.Equal("unknown", record.Mode);
+    }
 }

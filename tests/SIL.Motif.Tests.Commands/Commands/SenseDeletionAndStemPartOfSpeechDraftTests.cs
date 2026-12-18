@@ -224,7 +224,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         Assert.Contains(link.DependsOn, dependency => dependency.OperationId == CanonicalId.Parse(created.OperationId));
         using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "created entry variant");
         var dry = ProposalDryRunner.Run(scratch, proposal);
-        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var referenceAfter = cache.ServiceLocator.GetInstance<ILexEntryRefRepository>().GetObject(referenceId);
         Assert.Equal(CanonicalId.Parse(created.EntityId!).ToGuid(), Assert.Single(referenceAfter.ComponentLexemesRS).Guid);
         Assert.Equal(typeId, Assert.Single(referenceAfter.VariantEntryTypesRS).Guid);
@@ -259,7 +259,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         Assert.Contains(operation.DependsOn, dependency => dependency.OperationId == CanonicalId.Parse(created.OperationId));
         using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "created category");
         var dry = ProposalDryRunner.Run(scratch, proposal);
-        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var msa = cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().GetObject(seed.MsaId);
         Assert.Equal(CanonicalId.Parse(created.EntityId!).ToGuid(), msa.PartOfSpeechRA.Guid);
     }
@@ -314,7 +314,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "variant preview");
         var dryRun = ProposalDryRunner.Run(scratch, proposal);
         Assert.Equal(4, dryRun.ExpectedEffects.Count);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(cache.ServiceLocator.ObjectRepository.IsValidObjectId(seed.SenseId));
         Assert.False(cache.ServiceLocator.ObjectRepository.IsValidObjectId(seed.MsaId));
     }

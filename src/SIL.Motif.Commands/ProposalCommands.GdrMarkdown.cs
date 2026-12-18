@@ -132,7 +132,7 @@ public static partial class ProposalCommands
                 // The empty step makes the batch validate its last operation against the scratch project.
                 steps.Add(new ComposeStep(null, "Validate", (_, _) =>
                     (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())));
-                if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
+                if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), actor);
                 return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))

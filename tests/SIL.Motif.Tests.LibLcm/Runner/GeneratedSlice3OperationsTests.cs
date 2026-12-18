@@ -47,14 +47,14 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
         var setProposal = BuildProposal(
             CmPossibilityAbbreviationOperationKinds.SetAbbreviation, target, new { ws = wsTag, text = "zzMotifAbbr" });
         var setDryRun = ScratchDryRun.Of(_cache, setProposal);
-        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests");
+        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(setReceipt.AlreadyApplied);
         Assert.Equal("zzMotifAbbr", pos.Abbreviation.get_String(_cache.DefaultAnalWs).Text);
 
         var clearProposal = BuildProposal(CmPossibilityAbbreviationOperationKinds.ClearAbbreviation, target, new { ws = wsTag });
         var clearDryRun = ScratchDryRun.Of(_cache, clearProposal);
-        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests");
+        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(clearReceipt.AlreadyApplied);
         Assert.True(string.IsNullOrEmpty(pos.Abbreviation.get_String(_cache.DefaultAnalWs).Text));
@@ -68,14 +68,14 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
 
         var setProposal = BuildProposal(MoInflAffixSlotOptionalOperationKinds.SetOptional, target, new { value = true });
         var setDryRun = ScratchDryRun.Of(_cache, setProposal);
-        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests");
+        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(setReceipt.AlreadyApplied);
         Assert.True(slot.Optional);
 
         var clearProposal = BuildProposal(MoInflAffixSlotOptionalOperationKinds.ClearOptional, target, new { });
         var clearDryRun = ScratchDryRun.Of(_cache, clearProposal);
-        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests");
+        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(clearReceipt.AlreadyApplied);
         Assert.False(slot.Optional);
@@ -92,7 +92,7 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
             CanonicalId.FromGuid(slot.Guid), new { ws });
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.True(string.IsNullOrEmpty(slot.Name.get_String(_cache.DefaultAnalWs).Text));
     }
@@ -112,14 +112,14 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
         var setProposal = BuildProposal(
             MoStemMsaPartOfSpeechOperationKinds.SetPartOfSpeech, target, new { @ref = CanonicalId.FromGuid(newPos.Guid).Value });
         var setDryRun = ScratchDryRun.Of(_cache, setProposal);
-        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests");
+        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(setReceipt.AlreadyApplied);
         Assert.Equal(newPos.Guid, msa.PartOfSpeechRA?.Guid);
 
         var clearProposal = BuildProposal(MoStemMsaPartOfSpeechOperationKinds.ClearPartOfSpeech, target, new { });
         var clearDryRun = ScratchDryRun.Of(_cache, clearProposal);
-        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests");
+        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(clearReceipt.AlreadyApplied);
         Assert.Null(msa.PartOfSpeechRA);
@@ -136,7 +136,7 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
         var addProposal = BuildProposal(
             MoStemMsaFromPartsOfSpeechOperationKinds.AddRefFromPartsOfSpeech, target, new { member = member.Value });
         var addDryRun = ScratchDryRun.Of(_cache, addProposal);
-        var addReceipt = ProposalApplier.Apply(_cache, addProposal, addDryRun.Anchor, "motif-tests");
+        var addReceipt = ProposalApplier.Apply(_cache, addProposal, addDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(addReceipt.AlreadyApplied);
         Assert.Contains(pos, msa.FromPartsOfSpeechRC);
@@ -144,7 +144,7 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
         var removeProposal = BuildProposal(
             MoStemMsaFromPartsOfSpeechOperationKinds.RemoveRefFromPartsOfSpeech, target, new { member = member.Value });
         var removeDryRun = ScratchDryRun.Of(_cache, removeProposal);
-        var removeReceipt = ProposalApplier.Apply(_cache, removeProposal, removeDryRun.Anchor, "motif-tests");
+        var removeReceipt = ProposalApplier.Apply(_cache, removeProposal, removeDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(removeReceipt.AlreadyApplied);
         Assert.DoesNotContain(pos, msa.FromPartsOfSpeechRC);
@@ -168,7 +168,7 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
         var addProposal = BuildProposal(
             MoInflAffixTemplatePrefixSlotsOperationKinds.AddRefPrefixSlots, target, new { member = member.Value });
         var addDryRun = ScratchDryRun.Of(_cache, addProposal);
-        var addReceipt = ProposalApplier.Apply(_cache, addProposal, addDryRun.Anchor, "motif-tests");
+        var addReceipt = ProposalApplier.Apply(_cache, addProposal, addDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(addReceipt.AlreadyApplied);
         Assert.Contains(slot, template.PrefixSlotsRS);
@@ -176,7 +176,7 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
         var removeProposal = BuildProposal(
             MoInflAffixTemplatePrefixSlotsOperationKinds.RemoveRefPrefixSlots, target, new { member = member.Value });
         var removeDryRun = ScratchDryRun.Of(_cache, removeProposal);
-        var removeReceipt = ProposalApplier.Apply(_cache, removeProposal, removeDryRun.Anchor, "motif-tests");
+        var removeReceipt = ProposalApplier.Apply(_cache, removeProposal, removeDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(removeReceipt.AlreadyApplied);
         Assert.DoesNotContain(slot, template.PrefixSlotsRS);
@@ -210,7 +210,7 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
             new[] { first.Guid, inserted.Guid, last.Guid }.Select(guid => CanonicalId.FromGuid(guid).Value),
             expectedEffect.After.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value));
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.Equal(new[] { first.Guid, inserted.Guid, last.Guid }, template.PrefixSlotsRS.Select(slot => slot.Guid));
@@ -247,7 +247,7 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
             new[] { first.Guid, last.Guid, moved.Guid }.Select(guid => CanonicalId.FromGuid(guid).Value),
             expectedEffect.After.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value));
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.Equal(new[] { first.Guid, last.Guid, moved.Guid }, template.PrefixSlotsRS.Select(slot => slot.Guid));
@@ -282,7 +282,7 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
             new[] { first.Guid, last.Guid, moved.Guid }.Select(guid => CanonicalId.FromGuid(guid).Value),
             expectedEffect.After.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value));
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.Equal(new[] { first.Guid, last.Guid, moved.Guid }, template.SuffixSlotsRS.Select(slot => slot.Guid));
@@ -345,7 +345,7 @@ public sealed class GeneratedSlice3OperationsTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
 
         var exception = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(
-            _cache, proposal, dryRun.Anchor, "motif-tests", string.Empty,
+            _cache, proposal, dryRun.Anchor, "motif-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person,
             afterOperation: (_, _) => throw new InvalidOperationException("injected after sequence move")));
 
         Assert.Equal("injected after sequence move", exception.Message);

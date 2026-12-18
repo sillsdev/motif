@@ -49,7 +49,7 @@ public sealed class DeleteLexicalEntryTests : IDisposable
         Assert.Contains("tal", effect.Preview!.Value.GetRawText(), StringComparison.Ordinal);
         Assert.Equal(entries, _cache.LangProject.LexDbOA.Entries.Count());
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "delete-entry-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "delete-entry-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(entries - 1, _cache.LangProject.LexDbOA.Entries.Count());
         Assert.False(Exists(_cache, doomed.Entry));

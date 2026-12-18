@@ -144,7 +144,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
             using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), "first"))
             {
                 var dry = ProposalDryRunner.Run(scratch, proposal);
-                ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+                ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
             }
             new FwDataProjectLoader().SavePrivate(cache);
         }
@@ -181,7 +181,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         using (var cache = new FwDataProjectLoader().LoadPrivateCache(live))
         {
             using (var dryScratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(live), "other"))
-                ProposalApplier.Apply(cache, other, ProposalDryRunner.Run(dryScratch, other).Anchor, "tester");
+                ProposalApplier.Apply(cache, other, ProposalDryRunner.Run(dryScratch, other).Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
             new FwDataProjectLoader().SavePrivate(cache);
         }
         Assert.True(ProposalCommands.New(new(live, Version, "mine", "Synthetic")).Succeeded);
@@ -417,7 +417,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
             using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), "held"))
             {
                 var dry = ProposalDryRunner.Run(scratch, proposal);
-                ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+                ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
             }
             edit(cache, (IText)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(id.ToGuid()));
             new FwDataProjectLoader().SavePrivate(cache);
@@ -455,13 +455,13 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var proposal = LoadProposal(path, name);
         using var cache = new FwDataProjectLoader().LoadPrivateCache(path);
         using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), name))
-            ProposalApplier.Apply(cache, proposal, ProposalDryRunner.Run(scratch, proposal).Anchor, "tester");
+            ProposalApplier.Apply(cache, proposal, ProposalDryRunner.Run(scratch, proposal).Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         new FwDataProjectLoader().SavePrivate(cache);
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);
         var record = repository.GetDraft(name);
         repository.SaveRevision(new ProposalRevisionRecord(record.ProposalId, IntentDigest.Compute(proposal),
-            ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!)), "applied", null, null, null));
+            ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!)), "applied", null, null, null), TestActors.Person.Identity);
         repository.SetStatus(record.ProposalId, "applied", null);
     }
 

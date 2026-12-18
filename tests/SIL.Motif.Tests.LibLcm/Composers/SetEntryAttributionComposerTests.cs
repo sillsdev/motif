@@ -42,7 +42,7 @@ public sealed class SetEntryAttributionComposerTests(PristineProjectFixture pris
     {
         var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null, operations);
         var dry = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class SetEntryAttributionComposerTests(PristineProjectFixture pris
         var effect = dry.ExpectedEffects.First(item => item.CanonicalId == CanonicalId.FromGuid(entry.Guid));
         Assert.Equal(SnapshotFields.LexEntryBibliography, effect.Field);
         Assert.Equal(Tag, effect.After["en"]);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(Tag, Bibliography(entry));
         Assert.Equal(Tag, Bibliography(Second));
@@ -189,7 +189,7 @@ public sealed class SetEntryAttributionComposerTests(PristineProjectFixture pris
         var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null, operations);
         var dry = ScratchDryRun.Of(_cache, proposal);
         Assert.Equal("Smith 2019 kitab; " + Tag, dry.ExpectedEffects.Single().After["en"]);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var result = First.Bibliography.get_String(english);
         Assert.Equal("Smith 2019 kitab; " + Tag, result.Text);

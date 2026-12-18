@@ -27,7 +27,7 @@ public sealed class MakeVariantsOfComposerTests : IDisposable
         var intent = new MakeVariantsOfIntent(Id(type),
             [new(Id(entries[0]), Id(entries[3])), new(Id(entries[1]), Id(entries[3])), new(Id(entries[2]), Id(entries[3]))], true);
         var proposal = Proposal(MakeVariantsOfComposer.Build(_cache, intent));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         for (var i = 0; i < 3; i++)
             Assert.Equal(entries[3].Guid, Assert.Single(Assert.Single(entries[i].EntryRefsOS).ComponentLexemesRS).Guid);
         Assert.Empty(entries[3].EntryRefsOS);

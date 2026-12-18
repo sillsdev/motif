@@ -293,7 +293,7 @@ public sealed class JobStateMachineTests : IDisposable
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "apply.motif.db"), project,
             MotifSchema.CurrentSchema, new Version(1, 0));
         var repository = new JobRepository(database, new SteppedClock(DateTimeOffset.Parse("2026-08-22T12:00:00Z")));
-        Assert.Throws<InvalidOperationException>(() => repository.Create(NewJob() with { Kind = JobKinds.Apply }));
+        Assert.Throws<InvalidOperationException>(() => repository.Create(NewJob() with { Kind = "apply" }));
         Assert.Throws<ArgumentException>(() => repository.Create(NewJob() with { InputJson = "true" }));
         Assert.Throws<ArgumentException>(() => repository.Create(NewJob() with { DryRunJson = "{\"dryRun\":true}" }));
     }

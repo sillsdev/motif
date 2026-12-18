@@ -16,7 +16,7 @@ namespace SIL.Motif.Model.AppliedLog;
 ///
 /// Every field before the description is fixed-width or constrained, so the description is a free
 /// tail and needs no escaping: parsing splits on the first six <c>|</c> and takes the remainder.
-/// Format 1, written before the mode existed, has no <c>mode</c> field and reads as <c>person</c>.
+/// Format 1, written before the mode existed, has no <c>mode</c> field and reads as <c>unknown</c>.
 /// This type never sees or produces the <c>proposalId</c> itself (that lives in
 /// <c>CmResource.Version</c>, a Guid, not text) — see <see cref="AppliedLogEntry.ProposalId"/>.
 /// </remarks>
@@ -141,9 +141,9 @@ public static class AppliedLogFormat
         var timestamp = fields[2];
         var user = fields[3];
         var intentDigest = fields[4];
-        var mode = hasMode ? fields[5] : ApplyModes.Person;
+        var mode = hasMode ? fields[5] : ApplyModes.Unknown;
         var description = hasMode ? fields[6] : fields[5];
-        if (!ApplyModes.IsKnown(mode))
+        if (hasMode && !ApplyModes.IsKnown(mode))
         {
             error = $"'{mode}' is not an apply mode.";
             return false;

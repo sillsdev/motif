@@ -1263,7 +1263,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
         var receiptDigest = Digest('d');
         var receipt = new Receipt(proposalId, receiptDigest, false, "baseline note", "applied", [], Digest('e'),
             new AppliedLogEntry(proposalId.ToGuid(), 2, "2026-01-01T00:00:00Z", "user", "d".PadLeft(64, 'd'),
-                "applied proposal"))
+                "applied proposal", SIL.Motif.Contract.Requests.ApplyModes.Person))
         {
             RecordFiles = [new AppliedRecordFile(Digest('h'), CanonicalId.Mint("entry/").Value, Digest('i'))],
         };
@@ -1307,6 +1307,52 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
     }
 
     [Fact]
+    public void LegacyReceiptWithoutModePreservesWorkflowCompleteness()
+    {
+        using var database = OpenDatabase("receipt-legacy-no-mode.fwdata");
+        var proposalId = CanonicalId.Mint("proposal/");
+        var digest = Digest('d');
+        var legacyJson = JsonSerializer.Serialize(new
+        {
+            ProposalId = new { Value = proposalId.Value },
+            IntentDigest = digest,
+            AlreadyApplied = false,
+            BaselineNote = "baseline note",
+            ResultNote = "applied",
+            ActualEffects = Array.Empty<object>(),
+            EffectDigest = Digest('e'),
+            AppliedLogEntry = new
+            {
+                ProposalId = proposalId.ToGuid(),
+                Format = 1,
+                TimestampUtc = "2026-01-01T00:00:00Z",
+                User = "user",
+                IntentDigest = "d".PadLeft(64, 'd'),
+                Description = "applied proposal",
+            },
+        });
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            Execute(connection, transaction,
+                "INSERT INTO Proposals (ProposalId, Status) VALUES ($proposal, 'applied');",
+                ("$proposal", proposalId.Value));
+            Execute(connection, transaction,
+                "INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) " +
+                "VALUES ('receipt-legacy', $proposal, $digest, $json, '2026-01-01T00:00:00Z');",
+                ("$proposal", proposalId.Value), ("$digest", digest), ("$json", legacyJson));
+            transaction.Commit();
+        }
+
+        var references = Capture(database);
+
+        Assert.DoesNotContain(references.Diagnostics, item => item.Code == "receipt-shape-unrecognized");
+        Assert.True(references.FamilyCompleteness.Single(item => item.Family == ArtifactReferenceFamily.WorkflowRecords).IsComplete);
+        Assert.Contains(references.RetentionRecords, item => item.RecordId == "Receipts/receipt-legacy");
+        Assert.Equal(SIL.Motif.Contract.Requests.ApplyModes.Unknown, GeneratedArtifactReferences.DeserializeReceipt(legacyJson).Mode);
+    }
+
+    [Fact]
     public void NullReceiptReferenceNodesRemainUncertainAndDoNotSuppressOtherReceipts()
     {
         using var database = OpenDatabase("receipt-null-nodes.fwdata");
@@ -1314,7 +1360,7 @@ public sealed class GeneratedArtifactReferencesTests : IDisposable
         var digest = Digest('d');
         var receipt = new Receipt(proposalId, digest, false, "baseline", "applied", [], Digest('e'),
             new AppliedLogEntry(proposalId.ToGuid(), 2, "2026-01-01T00:00:00Z", "user", "d".PadLeft(64, 'd'),
-                "applied proposal"));
+                "applied proposal", SIL.Motif.Contract.Requests.ApplyModes.Person));
         var malformed = JsonNode.Parse(JsonSerializer.Serialize(receipt))!.AsObject();
         malformed["ActualEffects"] = null;
         malformed["AppliedLogEntry"] = null;

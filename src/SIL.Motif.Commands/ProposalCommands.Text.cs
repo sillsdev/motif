@@ -33,7 +33,7 @@ public static partial class ProposalCommands
             var draftName = PendingChanges.DraftName;
             try
             {
-                draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
+                draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), actor);
                 var intent = new SetTextParagraphsIntent(CanonicalId.Parse(request.Target), request.Paragraphs);
                 var authored = SetTextParagraphsComposer.Authored(intent);
                 return Single(ComposeStepsIntoDraft(database, project, draftName,

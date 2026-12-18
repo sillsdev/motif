@@ -57,7 +57,7 @@ public sealed class EvidenceExportTests : IDisposable
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var repository = new ProposalRepository(database);
         repository.SaveRevision(new ProposalRevisionRecord(
-            proposalId, SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(proposal), json, "proposed", null, null, null));
+            proposalId, SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(proposal), json, "proposed", null, null, null), TestActors.Person.Identity);
         if (apply) repository.SetStatus(proposalId, "applied", null);
         return subjects;
     }

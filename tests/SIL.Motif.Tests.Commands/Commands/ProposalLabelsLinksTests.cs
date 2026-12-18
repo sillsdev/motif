@@ -31,12 +31,13 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         return path;
     }
 
-    private static string Draft(string project, string name, string status = "draft")
+    private static string Draft(string project, string name, string status = "draft", Actor? actor = null)
     {
         var id = CanonicalId.Mint();
         using var database = ProjectMotifDatabase.Open(project);
         var repository = new ProposalRepository(database);
-        repository.CreateDraft(name, id, $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""");
+        repository.CreateDraft(name, id, $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""",
+            (actor ?? TestActors.Person).Identity);
         if (status != "draft") repository.SetStatus(id, status, null);
         return id.Value;
     }
@@ -48,7 +49,7 @@ public sealed class ProposalLabelsLinksTests : IDisposable
     }
 
     private static void AddItem(string project, string title) =>
-        Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(project, V, title)).Succeeded);
+        Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(project, V, title), TestActors.Person).Succeeded);
 
     private static string? Code<T>(CommandOutcome<T> outcome) where T : class
     {
@@ -66,8 +67,10 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(project, V, proposal, labels));
 
     private static CommandOutcome<ProposalMetaResponse> Link(string project, string proposal, string? resolves = null, string? blockedBy = null,
-        string? foundDuring = null, string? followUpOf = null, string? guide = null, string? needsDecision = null, string? ask = null) =>
-        BacklogCommands.LinkProposal(new LinkProposalRequest(project, V, proposal, resolves, blockedBy, foundDuring, followUpOf, guide, needsDecision, ask));
+        string? foundDuring = null, string? followUpOf = null, string? guide = null, string? needsDecision = null, string? ask = null,
+        Actor? actor = null) =>
+        BacklogCommands.LinkProposal(new LinkProposalRequest(project, V, proposal, resolves, blockedBy, foundDuring, followUpOf, guide, needsDecision, ask),
+            actor ?? TestActors.Person);
 
     [Fact]
     public void LabelsGoOnAndOffAProposalByDraftNameOrId()
@@ -125,7 +128,7 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         AddItem(project, "blocker");
         Assert.True(Meta(Link(project, "plural", blockedBy: "BI-1")).Blocked);
 
-        Assert.True(BacklogCommands.Close(new CloseBacklogItemRequest(project, V, "BI-1", Done: true)).Succeeded);
+        Assert.True(BacklogCommands.Close(new CloseBacklogItemRequest(project, V, "BI-1", Done: true), TestActors.Person).Succeeded);
 
         var shown = Meta(Link(project, "plural", foundDuring: "pangloss#891"));
         Assert.False(shown.Blocked);
@@ -157,7 +160,7 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         var project = NewProject();
         Draft(project, "plural");
         AddItem(project, "an item");
-        Assert.True(BacklogCommands.Close(new CloseBacklogItemRequest(project, V, "BI-1", Done: true)).Succeeded);
+        Assert.True(BacklogCommands.Close(new CloseBacklogItemRequest(project, V, "BI-1", Done: true), TestActors.Person).Succeeded);
 
         Assert.Equal("backlog.invalid", Code(Link(project, "plural")));
         Assert.Equal("backlog.invalid", Code(Link(project, "plural", guide: "g1")));
@@ -190,14 +193,15 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         AddItem(project, "a person's item");
         using (TestActors.Enter(CallerIdentity.McpPrefix + "tam/agent/s1"))
         {
+            var agent = TestActors.McpAs("tam/agent/s1");
             Assert.Equal("proposal.not-yours", Code(Label(project, person, "area:noun")));
-            Assert.Equal("proposal.not-yours", Code(Link(project, person, guide: "GDR-1")));
-            var mine = Draft(project, "mine");
+            Assert.Equal("proposal.not-yours", Code(Link(project, person, guide: "GDR-1", actor: agent)));
+            var mine = Draft(project, "mine", actor: agent);
             Assert.True(Label(project, mine, "area:noun").Succeeded);
             Assert.Equal("proposal.not-yours", Code(BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(project, V, person, ["area:noun"]))));
             Assert.Equal("proposal.not-yours", Code(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(project, V, person, Guide: "GDR-1"))));
             // The item is the person's, so the agent may not decide when it reads Done.
-            Assert.Equal("backlog.not-yours", Code(Link(project, mine, resolves: "BI-1")));
+            Assert.Equal("backlog.not-yours", Code(Link(project, mine, resolves: "BI-1", actor: agent)));
         }
     }
 

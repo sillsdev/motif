@@ -438,7 +438,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var many = new AppliedLogProjection("p", 3, [Entry("a"), Entry("b"), Entry("c")], []).Window(1, 1);
         Assert.Equal(("b", 3), (many.Entries.Single().ProposalId, many.EntryCount));
         Assert.NotNull(many.NextCursor);
-        static AppliedLogEntryView Entry(string name) => new(name, "2026-01-01T00:00:00Z", "u", "d", "m");
+        static AppliedLogEntryView Entry(string name) => new(name, "2026-01-01T00:00:00Z", "u", "d", "m", "person");
     }
 
     [Fact]
@@ -1136,8 +1136,8 @@ public sealed class ProposalWorkflowTests : IDisposable
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 ProjectAppliedLog.WriteEntry(cache, new AppliedLogEntry(
-                    CanonicalId.Parse(proposalId).ToGuid(), 1, "20260925T000000Z",
-                    "other", new string('a', 64), "prior intent")));
+                    CanonicalId.Parse(proposalId).ToGuid(), AppliedLogFormat.CurrentFormatVersion, "20260925T000000Z",
+                    "other", new string('a', 64), "prior intent", SIL.Motif.Contract.Requests.ApplyModes.Person)));
             loader.Save(cache);
         }
 

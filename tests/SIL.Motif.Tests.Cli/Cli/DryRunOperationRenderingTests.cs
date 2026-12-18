@@ -103,7 +103,7 @@ public sealed class DryRunOperationRenderingTests
     {
         var projection = new ApplyProjection("proposal/one", false, "Applied.",
             [new("bundle/one", "analysis/wfiMorphBundle/form", [], null)], "effects/one",
-            new AppliedLogEntrySummary("proposal/one", "now", "person", "intent/one"))
+            new AppliedLogEntrySummary("proposal/one", "now", "person", "intent/one", "person", ""))
         {
             OperationKinds = ["analysis/wfiMorphBundle/setMorph"],
         };

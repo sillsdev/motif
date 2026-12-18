@@ -35,7 +35,7 @@ public sealed class ProposalStandingsCommandTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var id = CanonicalId.Mint("proposal/");
         new ProposalRepository(fixture.Database).CreateDraft(PendingChanges.DraftName, id,
-            JsonSerializer.Serialize(GlossDraft(id, "pending"), DraftOptions), ProposalRoles.PendingChanges);
+            JsonSerializer.Serialize(GlossDraft(id, "pending"), DraftOptions), TestActors.Person.Identity, ProposalRoles.PendingChanges);
 
         var standings = Read(fixture);
 
@@ -176,7 +176,7 @@ public sealed class ProposalStandingsCommandTests : IDisposable
 
         var newer = "sha256:" + new string('9', 64);
         new ProposalRepository(fixture.Database).SaveRevision(
-            new ProposalRevisionRecord(proposal.Id, newer, proposal.Json, "proposed", null, null, null));
+            new ProposalRevisionRecord(proposal.Id, newer, proposal.Json, "proposed", null, null, null), TestActors.Person.Identity);
 
         Assert.True(Assert.Single(Read(fixture).Proposals).IsUnread);
     }
@@ -294,7 +294,7 @@ public sealed class ProposalStandingsCommandTests : IDisposable
         var done = CanonicalId.Mint("proposal/");
         var json = ProposalCommands.BuildProposalJson(GlossDraft(done, "done"));
         new ProposalRepository(fixture.Database).SaveRevision(new ProposalRevisionRecord(done,
-            IntentDigest.Compute(ProposalJsonParser.Parse(json)), json, "applied", "Done", null, null));
+            IntentDigest.Compute(ProposalJsonParser.Parse(json)), json, "applied", "Done", null, null), TestActors.Person.Identity);
 
         var hidden = Read(fixture);
         var shown = Read(fixture, includeSetAside: true);
@@ -383,7 +383,7 @@ public sealed class ProposalStandingsCommandTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var id = CanonicalId.Mint("proposal/");
         var repository = new ProposalRepository(fixture.Database);
-        repository.CreateDraft(PendingChanges.DraftName, id, JsonSerializer.Serialize(GlossDraft(id, "before"), DraftOptions),
+        repository.CreateDraft(PendingChanges.DraftName, id, JsonSerializer.Serialize(GlossDraft(id, "before"), DraftOptions), TestActors.Person.Identity,
             ProposalRoles.PendingChanges);
         fixture.CreateJob(ProposalCommands.BuildProposalJson(GlossDraft(id, "before")), "2026-09-24T11:00:00Z",
             "trial", []);

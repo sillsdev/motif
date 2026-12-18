@@ -131,7 +131,7 @@ public sealed class AuthorWordformTests(PristineProjectFixture pristine)
         using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "wordform"))
         {
             var dry = ProposalDryRunner.Run(scratch, proposal);
-            ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+            ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         }
 
         Assert.Equal(before + 1, repository.AllInstances().Count());

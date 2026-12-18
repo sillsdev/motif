@@ -58,7 +58,7 @@ public sealed class MergeLexicalEntriesTests : IDisposable
         Assert.Contains("tindug", preview, StringComparison.Ordinal);
         Assert.Equal(entries, _cache.LangProject.LexDbOA.Entries.Count());
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-entry-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-entry-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(entries - 1, _cache.LangProject.LexDbOA.Entries.Count());
         Assert.False(Exists(_cache, merged.Entry));
@@ -168,7 +168,7 @@ public sealed class MergeLexicalEntriesTests : IDisposable
             Get<ILexEntry>(_cache, survivor.Entry).Comment.set_String(_cache.DefaultAnalWs, "New survivor note"));
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-entry-tests"));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-entry-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(Exists(_cache, merged.Entry));

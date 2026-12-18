@@ -48,7 +48,7 @@ public sealed class MakeVariantOfDraftTests(PristineProjectFixture pristine)
         var dry = ProposalDryRunner.Run(scratch, proposal);
         Assert.Contains(dry.ExpectedEffects, effect => effect.Field == "lexical/lexEntry/entryRefs" &&
             effect.CanonicalId == CanonicalId.Parse(variant.EntityId!));
-        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(CanonicalId.Parse(variant.EntityId!).ToGuid());
         var reference = Assert.Single(entry.EntryRefsOS);
         Assert.Equal(LexEntryRefTags.krtVariant, reference.RefType);

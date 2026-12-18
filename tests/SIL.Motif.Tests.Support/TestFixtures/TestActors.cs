@@ -21,9 +21,6 @@ public static class TestActors
     /// <summary>A person at the command line under <paramref name="name"/>.</summary>
     public static Actor PersonAs(string name) => Actor.Person(CallerIdentity.CliPrefix + name);
 
-    /// <summary>The actor a test entered as the caller: an agent if one is entered, else a person.</summary>
-    public static Actor Ambient => CallerIdentity.IsAgent ? Mcp : Person;
-
     /// <summary>Makes the actor named by <paramref name="identity"/> the caller: an agent for an MCP identity, else a person.</summary>
     public static IDisposable Enter(string identity) =>
         CallerIdentity.Enter(CallerIdentity.IsMcp(identity) ? Actor.Agent(identity) : Actor.Person(identity));

@@ -66,7 +66,7 @@ public sealed class ProposalApplierTests : IDisposable
 
         // --- 1. First apply: a real commit, not a rollback. Bound to a prior dry run (ADR 0017 §4). ---
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, applierIdentity, description);
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, applierIdentity, description, SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.Equal(proposal.ProposalId, receipt.ProposalId);
@@ -116,7 +116,7 @@ public sealed class ProposalApplierTests : IDisposable
             _cache.LangProject.LexDbOA.ResourcesOC.Count);
 
         // 3. Idempotence: the stale anchor proves the applied-log check wins before any drift check runs.
-        var reapplyReceipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, applierIdentity, description);
+        var reapplyReceipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, applierIdentity, description, SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.True(reapplyReceipt.AlreadyApplied);
         Assert.Empty(reapplyReceipt.ActualEffects);
@@ -134,7 +134,7 @@ public sealed class ProposalApplierTests : IDisposable
         // A genuinely new mutation needs a fresh dry run against the live (post-first-apply) baseline.
         var secondDryRun = ScratchDryRun.Of(_cache, secondProposal);
         var secondReceipt = ProposalApplier.Apply(
-            _cache, secondProposal, secondDryRun.Anchor, applierIdentity, secondDescription);
+            _cache, secondProposal, secondDryRun.Anchor, applierIdentity, secondDescription, SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(secondReceipt.AlreadyApplied);
         Assert.Equal(secondGloss, senseRepoAfterReopen.GetObject(senseGuid).Gloss.get_String(wsHandleAfterReopen).Text);
@@ -160,7 +160,7 @@ public sealed class ProposalApplierTests : IDisposable
         var target = CanonicalId.FromGuid(senseGuid);
         var first = BuildSetGlossProposal(target, wsTag, originalGloss + " first");
         var firstAnchor = ScratchDryRun.Of(_cache, first).Anchor;
-        ProposalApplier.Apply(_cache, first, firstAnchor, "tester");
+        ProposalApplier.Apply(_cache, first, firstAnchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var replacement = BuildSetGlossProposal(target, wsTag, originalGloss + " second");
         var amended = new Proposal(replacement.ContractVersions, first.ProposalId, null,
@@ -168,7 +168,7 @@ public sealed class ProposalApplierTests : IDisposable
         var amendedAnchor = ScratchDryRun.Of(_cache, amended).Anchor;
 
         Assert.Throws<AppliedContentMismatchException>(() =>
-            ProposalApplier.Apply(_cache, amended, amendedAnchor, "tester"));
+            ProposalApplier.Apply(_cache, amended, amendedAnchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         var ws = _cache.WritingSystemFactory.GetWsFromStr(wsTag);
         Assert.Equal(originalGloss + " first", _cache.ServiceLocator.GetInstance<ILexSenseRepository>()
             .GetObject(senseGuid).Gloss.get_String(ws).Text);
@@ -182,7 +182,7 @@ public sealed class ProposalApplierTests : IDisposable
         var proposal = BuildSetGlossProposal(bogusTarget, "en", "does not matter");
 
         // The bogus target fails in the footprint pre-flight before the footprint digest is compared.
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, DummyAnchor(proposal), "motif-tests"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, DummyAnchor(proposal), "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         // The failed apply must leave no applied-log entry at all (docs/applied-log.md, "Atomicity").
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));
@@ -214,7 +214,7 @@ public sealed class ProposalApplierTests : IDisposable
         Assert.Equal(footprintForA, footprintForB);
 
         var ex = Assert.Throws<PreconditionRefusal>(
-            () => ProposalApplier.Apply(_cache, proposalB, dryRunA.Anchor, "motif-tests"));
+            () => ProposalApplier.Apply(_cache, proposalB, dryRunA.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains("not bound to the Proposal presented", ex.Message, StringComparison.OrdinalIgnoreCase);
 
@@ -225,7 +225,7 @@ public sealed class ProposalApplierTests : IDisposable
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));
 
         // Proposal A's own anchor still authorizes proposal A: the binding blocks only a substitute.
-        var receiptA = ProposalApplier.Apply(_cache, proposalA, dryRunA.Anchor, "motif-tests");
+        var receiptA = ProposalApplier.Apply(_cache, proposalA, dryRunA.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(receiptA.AlreadyApplied);
         Assert.Equal(
             originalGloss + " (proposal A)",
@@ -244,7 +244,7 @@ public sealed class ProposalApplierTests : IDisposable
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => sense.Delete());
 
         var ex = Assert.Throws<PreconditionRefusal>(
-            () => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests"));
+            () => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Equal(PreconditionKind.TargetGone, ex.Kind);
         Assert.Equal(target.Value, ex.Facts["target"]);
@@ -262,7 +262,7 @@ public sealed class ProposalApplierTests : IDisposable
         var proposal = BuildSetGlossProposal(CanonicalId.FromGuid(senseGuid), wsTag, originalGloss + " x");
 
         var ex = Assert.Throws<PreconditionRefusal>(
-            () => ProposalApplier.Apply(_cache, proposal, null!, "motif-tests"));
+            () => ProposalApplier.Apply(_cache, proposal, null!, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains("bound DryRun", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));
@@ -276,7 +276,7 @@ public sealed class ProposalApplierTests : IDisposable
         var proposal = BuildSetGlossProposal(target, wsTag, originalGloss + " (bound apply)");
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.Single(ProjectAppliedLog.ReadAll(_cache));
@@ -293,7 +293,7 @@ public sealed class ProposalApplierTests : IDisposable
         var proposal = WithRequirements(proposalWithoutRequirements, missing.Reverse().ToArray());
 
         var ex = Assert.Throws<PreconditionRefusal>(
-            () => ProposalApplier.Apply(_cache, proposal, DummyAnchor(proposal), "motif-tests"));
+            () => ProposalApplier.Apply(_cache, proposal, DummyAnchor(proposal), "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains("prerequisite", ex.Message, StringComparison.OrdinalIgnoreCase);
         foreach (var missingId in missing)
@@ -315,12 +315,12 @@ public sealed class ProposalApplierTests : IDisposable
         var target = CanonicalId.FromGuid(senseGuid);
         var prerequisite = BuildSetGlossProposal(target, wsTag, originalGloss + " prerequisite");
         var prerequisiteDryRun = ScratchDryRun.Of(_cache, prerequisite);
-        ProposalApplier.Apply(_cache, prerequisite, prerequisiteDryRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, prerequisite, prerequisiteDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var dependent = WithRequirements(
             BuildSetGlossProposal(target, wsTag, originalGloss + " dependent"), prerequisite.ProposalId);
         var dependentDryRun = ScratchDryRun.Of(_cache, dependent);
-        var receipt = ProposalApplier.Apply(_cache, dependent, dependentDryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, dependent, dependentDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.Equal(2, ProjectAppliedLog.ReadAll(_cache).Count);
@@ -333,11 +333,11 @@ public sealed class ProposalApplierTests : IDisposable
         var proposal = BuildSetGlossProposal(
             CanonicalId.FromGuid(senseGuid), wsTag, originalGloss + " idempotent prerequisite ordering");
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var amendedContent = WithRequirements(proposal, CanonicalId.Mint());
         var failure = Assert.Throws<AppliedContentMismatchException>(() =>
-            ProposalApplier.Apply(_cache, amendedContent, dryRun.Anchor, "motif-tests"));
+            ProposalApplier.Apply(_cache, amendedContent, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains("different content", failure.Message, StringComparison.Ordinal);
         Assert.Single(ProjectAppliedLog.ReadAll(_cache));
@@ -362,7 +362,7 @@ public sealed class ProposalApplierTests : IDisposable
             () => SetGlossLowering.Apply(_cache, sense, wsTag, originalGloss + " (drifted from underneath)"));
 
         var ex = Assert.Throws<PreconditionRefusal>(
-            () => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests"));
+            () => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains("drift", ex.Message, StringComparison.OrdinalIgnoreCase);
         // Hard stop: no applied-log entry, and the drifted value (not the intended one) stands.
@@ -415,7 +415,7 @@ public sealed class ProposalApplierTests : IDisposable
         var footprintDigest = FootprintProbe.ComputeCurrentFootprintDigest(_cache, proposal);
         var anchor = DummyAnchor(proposal) with { FootprintDigest = footprintDigest };
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "motif-tests"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         // Rollback proof: op1's mutation was undone too (the whole Proposal is one unit of work).
         var wsHandle = _cache.WritingSystemFactory.GetWsFromStr(wsTag);

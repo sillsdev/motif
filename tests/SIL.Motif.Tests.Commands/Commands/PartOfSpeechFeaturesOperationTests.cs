@@ -95,7 +95,7 @@ public sealed class PartOfSpeechFeaturesOperationTests(PristineProjectFixture pr
             seeded = Seed(cache);
             var proposal = Single(kind, seeded.Pos, add ? seeded.Free : seeded.Held);
             var dryRun = ScratchDryRun.Of(cache, proposal);
-            Assert.False(ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "motif-tests").AlreadyApplied);
+            Assert.False(ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person).AlreadyApplied);
             new FwDataProjectLoader().SavePrivate(cache);
         }
 
