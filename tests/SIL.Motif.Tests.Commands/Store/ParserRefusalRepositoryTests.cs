@@ -3,6 +3,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using Xunit;
 
@@ -13,7 +14,7 @@ public sealed class ParserRefusalRepositoryTests
     [Fact]
     public void ReopenedStoreKeepsTheMessageFactsAndIssuesOnlyForTheSameBaseline()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-parser-refusal-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-parser-refusal-");
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "project.motif.db");
         var project = new ProjectLocator(Path.Combine(root, "project.fwdata"), "project");

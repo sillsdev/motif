@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Scripture;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -18,7 +19,7 @@ public sealed class GrammarProgressCorpusTests : IDisposable
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-09-25T10:45:00Z");
     private static readonly StructureDebt Debt = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.GrammarProgressCorpusTests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.GrammarProgressCorpusTests", Guid.NewGuid().ToString("N"));
 
     public GrammarProgressCorpusTests() => Directory.CreateDirectory(_root);
 

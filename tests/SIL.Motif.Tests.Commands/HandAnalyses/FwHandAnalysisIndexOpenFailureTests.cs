@@ -1,6 +1,7 @@
 using SIL.LCModel;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Host.HandAnalysis;
 using Xunit;
 
@@ -10,7 +11,7 @@ namespace SIL.Motif.Tests.Commands.HandAnalyses;
 public sealed class FwHandAnalysisIndexOpenFailureTests : IDisposable
 {
     private static readonly Guid ProjectId = Guid.Parse("11111111-2222-3333-4444-555555555555");
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "motif-index-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = MachineScope.UniqueScratch("motif-index-");
     private readonly string _live;
 
     public FwHandAnalysisIndexOpenFailureTests()

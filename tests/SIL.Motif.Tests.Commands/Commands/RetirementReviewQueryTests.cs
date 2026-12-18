@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Retirement;
+using SIL.Motif.Host;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Model.Effects;
 using SIL.Motif.Runner.Operations;
@@ -30,7 +31,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(RetirementReviewQueryTests),
+    private readonly string _root = MachineScope.Scratch(nameof(RetirementReviewQueryTests),
         Guid.NewGuid().ToString("N"));
 
     [Fact]

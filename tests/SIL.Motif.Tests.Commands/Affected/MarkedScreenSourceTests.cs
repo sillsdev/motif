@@ -4,6 +4,7 @@ using SIL.LCModel;
 using SIL.Motif.Commands.Affected;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.Parser;
@@ -75,7 +76,7 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
     {
         var marks = Marks(out var name);
         var kept = new List<string?>();
-        var root = Path.Combine(Path.GetTempPath(), "motif-keep-scratch-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-keep-scratch-");
         try
         {
             var invoker = new Canned((_, screen) =>
@@ -300,7 +301,7 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         Assert.Equal("pangloss said no", run.FailureDetail);
     }
 
-    private static string NewRoot() => Path.Combine(Path.GetTempPath(), "motif-affected-test-" + Guid.NewGuid().ToString("N"));
+    private static string NewRoot() => MachineScope.UniqueScratch("motif-affected-test-");
 
     [Fact]
     public void ARefusedQueryOnTheBeforeSideReadsNoRowsAndRunsNoAfterScreenAndTheSetIsTheSame()

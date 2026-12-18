@@ -23,7 +23,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
 {
     private static string NewOutFolder() =>
-        Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests", Guid.NewGuid().ToString("N"))).FullName;
+        Directory.CreateDirectory(MachineScope.Scratch("SIL.Motif.Tests", Guid.NewGuid().ToString("N"))).FullName;
 
     private string NewProject()
     {

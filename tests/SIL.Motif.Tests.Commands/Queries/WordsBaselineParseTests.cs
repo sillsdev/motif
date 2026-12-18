@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class WordsBaselineParseTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.WordsBaselineParseTests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.WordsBaselineParseTests", Guid.NewGuid().ToString("N"));
 
     private sealed class OneMorphParse : IRealizesIndexBuilder
     {

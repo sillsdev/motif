@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,7 +16,7 @@ namespace SIL.Motif.Tests.PanGloss;
 public sealed class PanGlossInvocationRecordTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-invocation-records-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-invocation-records-");
 
     public PanGlossInvocationRecordTests()
     {

@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class KnownProjectsQueryTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.KnownProjectsQueryTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.KnownProjectsQueryTests", Guid.NewGuid().ToString("N"));
 
     private readonly ITestOutputHelper _output;
 
@@ -140,7 +140,7 @@ public sealed class KnownProjectsQueryTests : IDisposable
         var processRoot = Path.GetFullPath(RunnerOptions.ResolveRoot());
         var realRoot = Path.GetFullPath(RunnerOptions.DefaultRoot);
         var comparer = HostPaths.Comparer;
-        var privateParent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.WorkerRoots"));
+        var privateParent = Path.GetFullPath(MachineScope.Scratch("SIL.Motif.Tests.WorkerRoots"));
 
         Assert.NotEqual(realRoot, processRoot, comparer);
         Assert.StartsWith(privateParent + Path.DirectorySeparatorChar, processRoot,

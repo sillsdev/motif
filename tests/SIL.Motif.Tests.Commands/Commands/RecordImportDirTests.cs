@@ -8,6 +8,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.TextEditing.Markdown.Records;
@@ -21,7 +22,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Version = "0.1.0";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-import-dir-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-import-dir-");
     private string Folder => Path.Combine(_root, "records");
 
     public void Dispose()

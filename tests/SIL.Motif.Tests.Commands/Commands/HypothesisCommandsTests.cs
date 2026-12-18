@@ -5,6 +5,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -15,7 +16,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>The hypothesis ledger (ADR 0011): rules about what may be recorded, and the cost of every lookup.</summary>
 public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-hypothesis", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-hypothesis", Guid.NewGuid().ToString("N"));
     private string? _project;
 
     // The ledger needs only a project file to key its store; no FieldWorks project is opened.

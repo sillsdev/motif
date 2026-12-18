@@ -8,6 +8,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
@@ -241,7 +242,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         ProposalCommands.DisposedInApplyForTest.Value = projectPath;
         try
         {
-            await Task.Run(() => ProposalCommands.DisposedInApplyForTest.Value = Path.Combine(Path.GetTempPath(), "another-project.fwdata"));
+            await Task.Run(() => ProposalCommands.DisposedInApplyForTest.Value = MachineScope.Scratch("another-project.fwdata"));
 
             Assert.Throws<ObjectDisposedException>(() => ProposalCommands.Apply(new ApplyRequest(
                 projectPath, "1.0", proposalId, TestActors.Person, Force: true)));
@@ -323,7 +324,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void ASaveThatLandsLateIsFoundByTheBoundedReRead()
     {
-        var path = Path.Combine(Path.GetTempPath(), "apply-late-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        var path = MachineScope.UniqueScratch("apply-late-", ".fwdata");
         var id = Guid.NewGuid();
         var pauses = 0;
         try
@@ -568,7 +569,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void AnOldTextOnlyWarningStaysForTheWindowEvenAfterEntriesAreAppended()
     {
-        var path = Path.Combine(Path.GetTempPath(), "old-marker-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        var path = MachineScope.UniqueScratch("old-marker-", ".fwdata");
         try
         {
             ProjectReconciliationMarker.Mark(path);

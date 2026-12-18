@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Commands;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class ApplyPendingChangesAuthorizationTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "apply-pending-authorization-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("apply-pending-authorization-");
 
     [Fact]
     public void EmptyDraftAndApplyingTheDraftDoNotTriggerTheRefusal()

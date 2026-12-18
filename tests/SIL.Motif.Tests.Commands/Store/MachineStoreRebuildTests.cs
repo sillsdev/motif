@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using Xunit;
 
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>An older machine store is backed up and rebuilt empty on open; a newer one is refused and left alone.</summary>
 public sealed class MachineStoreRebuildTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-machine-rebuild", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-machine-rebuild", Guid.NewGuid().ToString("N"));
     private string Db => Path.Combine(_root, "motif.db");
     private string Backups => Path.Combine(_root, "motif.db-backups");
 

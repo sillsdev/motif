@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -36,8 +37,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class SourceProjectIsNeverWrittenTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
-    private readonly string _managedRootsParent = Path.Combine(
-        Path.GetTempPath(), "SIL.Motif.SourceProjectIsNeverWrittenTests", Guid.NewGuid().ToString("N"));
+    private readonly string _managedRootsParent = MachineScope.Scratch("SIL.Motif.SourceProjectIsNeverWrittenTests", Guid.NewGuid().ToString("N"));
 
     public SourceProjectIsNeverWrittenTests(PristineProjectFixture pristine)
     {

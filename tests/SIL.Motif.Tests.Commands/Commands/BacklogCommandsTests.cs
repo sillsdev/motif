@@ -14,7 +14,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class BacklogCommandsTests : IDisposable
 {
     private const string V = "1.0";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-backlog", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-backlog", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {

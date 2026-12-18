@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.Parser;
 using SIL.Motif.Tests.TestFixtures;
@@ -15,7 +16,7 @@ public sealed class WhyNotTests : IDisposable
     private const string Entry = "11111111-1111-1111-1111-111111111111";
     private const string Msa = "22222222-2222-2222-2222-222222222222";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-why-not-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-why-not-");
 
     public WhyNotTests() => Directory.CreateDirectory(_root);
 

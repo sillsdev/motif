@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Commands.Records;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -21,7 +22,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Date = "2026-12-10 08:30:15.123";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-lexdoc-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-lexdoc-");
 
     public void Dispose()
     {

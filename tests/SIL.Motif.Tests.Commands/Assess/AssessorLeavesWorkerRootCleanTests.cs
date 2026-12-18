@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.Assess;
 /// <summary>An Assess or Trial that fails, is cancelled or is discarded leaves the worker root as it found it.</summary>
 public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-clean-root-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-clean-root-");
     private readonly string _worker;
     private readonly string _candidate;
     private readonly AssessmentRunStore _paths;

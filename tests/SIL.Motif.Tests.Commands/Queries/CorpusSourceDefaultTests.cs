@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.Scripture;
 using SIL.Motif.Tests.TestFixtures;
@@ -18,7 +19,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.CorpusDefault", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.CorpusDefault", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {

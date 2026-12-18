@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>An agent's <c>--out</c> writes stay inside the folders Motif allows, and <c>--force</c> replaces only a file Motif wrote.</summary>
 public sealed class OutFileGuardTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-out", "motif-out-guard-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-out", "motif-out-guard-" + Guid.NewGuid().ToString("N"));
     private readonly string _outside = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "motif-out-guard-" + Guid.NewGuid().ToString("N"));
 
     public OutFileGuardTests() => Directory.CreateDirectory(_root);
@@ -39,7 +39,7 @@ public sealed class OutFileGuardTests : IDisposable
         using var _ = Agent(kind);
         var refused = Measures(file);
         Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, refused.Refusal!.Code);
-        Assert.Contains(Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar), refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(Path.GetFullPath(MachineScope.TempRoot).TrimEnd(Path.DirectorySeparatorChar), refused.Refusal.Message, StringComparison.Ordinal);
         Assert.False(Directory.Exists(_outside));
     }
 
@@ -105,7 +105,7 @@ public sealed class OutFileGuardTests : IDisposable
     public void ATempFileOutsideTheMotifOutFolderIsRefused(string kind)
     {
         using var _ = Agent(kind);
-        var refused = Measures(Path.Combine(Path.GetTempPath(), "motif-not-in-subfolder-" + Guid.NewGuid().ToString("N") + ".json"));
+        var refused = Measures(MachineScope.UniqueScratch("motif-not-in-subfolder-", ".json"));
         Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, refused.Refusal!.Code);
     }
 

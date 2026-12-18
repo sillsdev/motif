@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Projects;
@@ -17,7 +18,7 @@ namespace SIL.Motif.Tests.Assess;
 
 public sealed class AssessmentRunStoreTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
     private readonly AssessmentRunStore _store;
     private readonly MotifDatabase _database;
     private readonly ProjectLocator _project;

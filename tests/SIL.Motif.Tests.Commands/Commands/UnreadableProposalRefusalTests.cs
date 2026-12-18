@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -30,7 +31,7 @@ public sealed class UnreadableProposalRefusalTests : IDisposable
         PropertyNameCaseInsensitive = true,
     };
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.UnreadableProposalRefusalTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.UnreadableProposalRefusalTests",
         Guid.NewGuid().ToString("N"));
 
     public UnreadableProposalRefusalTests() => Directory.CreateDirectory(_root);

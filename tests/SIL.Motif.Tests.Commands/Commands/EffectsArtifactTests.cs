@@ -2,6 +2,7 @@ using System.Collections;
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -10,7 +11,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class EffectsArtifactTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-effects-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-effects-");
 
     [Fact]
     public async Task ConcurrentPublicationsHaveUniqueCompleteFilesAndLeaveReadersUntouched()

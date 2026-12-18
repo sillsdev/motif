@@ -5,6 +5,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.LCModel.DomainServices;
 using SIL.Motif.Contract.Model;
@@ -79,7 +80,7 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
     {
         var (path, vernacular, _) = NewProject("env");
         var stem = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;
-        var targets = Path.Combine(Path.GetTempPath(), "forEach-" + Guid.NewGuid().ToString("N"));
+        var targets = MachineScope.UniqueScratch("forEach-");
         Directory.CreateDirectory(targets);
         try
         {
@@ -179,7 +180,7 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
         var (path, _, _) = NewProject("nofile");
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "nofile", """
             {"intents":[{"verb":"compose-author-phoneme","forEach":{"targetsFile":"missing-targets.txt"},"intent":{"name":"{target}","representations":["a"]}}]}
-            """, Path.GetTempPath()), TestActors.Person);
+            """, MachineScope.TempRoot), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
         Assert.Contains("does not exist", refused.Refusal!.Message);

@@ -1,6 +1,7 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -8,7 +9,7 @@ namespace SIL.Motif.Tests.Commands;
 // Trials read back correctly once a newer Trial released the Assessments of the ones it superseded (ADR 0023).
 public sealed class TrialsAfterReleaseTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.TrialsAfterReleaseTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.TrialsAfterReleaseTests",
         Guid.NewGuid().ToString("N"));
 
     public TrialsAfterReleaseTests() => Directory.CreateDirectory(_root);

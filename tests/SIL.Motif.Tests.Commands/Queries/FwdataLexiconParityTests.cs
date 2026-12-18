@@ -6,6 +6,7 @@ using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
@@ -236,7 +237,7 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
         var path = Synthetic();
 
         var own = MorphCatalog.Load(null, path, out _)!;
-        var project = MorphCatalog.Load(path, Path.Combine(Path.GetTempPath(), "state.json"), out _)!;
+        var project = MorphCatalog.Load(path, MachineScope.Scratch("state.json"), out _)!;
 
         Assert.Equal((path, true), (own.File, own.FromParseState));
         Assert.Equal((path, false), (project.File, project.FromParseState));

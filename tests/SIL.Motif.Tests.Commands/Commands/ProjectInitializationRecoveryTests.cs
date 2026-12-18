@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Diagnostics;
@@ -30,8 +31,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
     private const string ChildParentIdVariable = "MOTIF_INITIALIZATION_PARENT_ID";
     private const string ChildReadyPathVariable = "MOTIF_INITIALIZATION_CHILD_READY";
     private const string ChildReleasePathVariable = "MOTIF_INITIALIZATION_CHILD_RELEASE";
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(), "motif-project-initialization-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-project-initialization-");
     private readonly string _workerRoot;
 
     public ProjectInitializationRecoveryTests()

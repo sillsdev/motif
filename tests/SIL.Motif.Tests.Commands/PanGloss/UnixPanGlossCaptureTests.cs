@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using SIL.Motif.Host.PanGloss;
@@ -13,7 +14,7 @@ public sealed class UnixPanGlossCaptureTests
     [RequiresUnixFact]
     public async Task LiveCaptureFilesArePrivateAndRemovedWhenTheChildExits()
     {
-        var captureDirectory = Path.Combine(Path.GetTempPath(), "motif-pangloss-capture-" + Guid.NewGuid().ToString("N"));
+        var captureDirectory = MachineScope.UniqueScratch("motif-pangloss-capture-");
         Directory.CreateDirectory(captureDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var ready = Path.Combine(captureDirectory, "ready");
         var outputToken = "motif-out-" + Guid.NewGuid().ToString("N");

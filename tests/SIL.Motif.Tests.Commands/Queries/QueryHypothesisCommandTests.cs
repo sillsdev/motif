@@ -3,6 +3,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
 using Xunit;
@@ -23,7 +24,7 @@ public sealed class QueryHypothesisCommandTests
     [Fact]
     public void AHypothesisQueryReadsNamedWordSetsAndRefusesWhatIsNotMeasured()
     {
-        var root = Path.Combine(Path.GetTempPath(), nameof(QueryHypothesisCommandTests), Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch(nameof(QueryHypothesisCommandTests), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "project.fwdata");
         try

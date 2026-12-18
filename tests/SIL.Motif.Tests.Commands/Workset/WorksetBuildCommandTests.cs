@@ -3,6 +3,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Workset;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -74,7 +75,7 @@ public sealed class WorksetBuildCommandTests(PristineProjectFixture pristine)
     [Fact]
     public void OutWritesOneWordPerLineInTheShapeTrialWordsReads()
     {
-        var path = Path.Combine(Path.GetTempPath(), "motif-workset-" + Guid.NewGuid().ToString("N") + ".tsv");
+        var path = MachineScope.UniqueScratch("motif-workset-", ".tsv");
         try
         {
             WorksetBuildCommand.WriteWords(path, ["kaoman", "ñandú", "bahaan"]);

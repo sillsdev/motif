@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.PanGloss;
 
 public sealed class PhonologyExamplesInvocationTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-phonology-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-phonology-");
     private readonly string _executable;
     private readonly string _grammar;
     private static readonly PhonologyLimits Limits = new(1001, 5000);

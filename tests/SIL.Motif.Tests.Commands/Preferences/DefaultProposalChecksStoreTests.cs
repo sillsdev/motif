@@ -8,7 +8,7 @@ namespace SIL.Motif.Tests.Commands.Preferences;
 
 public sealed class DefaultProposalChecksStoreTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "motif-default-checks-tests",
+    private readonly string _directory = MachineScope.Scratch("motif-default-checks-tests",
         Guid.NewGuid().ToString("N"));
 
     private string PathFor() => Path.Combine(_directory, "default-proposal-checks.json");

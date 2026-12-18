@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -120,7 +121,7 @@ public sealed class ConformanceProjectInputTests
 
     private static string CreateTemporaryDirectory()
     {
-        var path = Path.Combine(Path.GetTempPath(), "SIL.Motif.ConformanceInput", Guid.NewGuid().ToString("N"));
+        var path = MachineScope.Scratch("SIL.Motif.ConformanceInput", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(path);
         return path;
     }

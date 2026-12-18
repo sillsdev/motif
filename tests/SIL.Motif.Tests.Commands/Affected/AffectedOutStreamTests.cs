@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Affected;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Affected;
@@ -52,7 +53,7 @@ public sealed class AffectedOutStreamTests
     public void TheFileCarriesEveryRowAndItsDigest()
     {
         var (plan, result) = Evaluate("form,objects");
-        var path = Path.Combine(Path.GetTempPath(), "affected-out-" + Guid.NewGuid().ToString("N") + ".tsv");
+        var path = MachineScope.UniqueScratch("affected-out-", ".tsv");
         try
         {
             var outcome = SubjectRunner.WriteOut(plan, result, new SubjectOut(path, "tsv", true), new JsonObject());
@@ -70,7 +71,7 @@ public sealed class AffectedOutStreamTests
     public void RowsKeepTheirShapeInJsonl()
     {
         var (plan, result) = Evaluate("form,source,objects,fallback");
-        var path = Path.Combine(Path.GetTempPath(), "affected-out-" + Guid.NewGuid().ToString("N") + ".jsonl");
+        var path = MachineScope.UniqueScratch("affected-out-", ".jsonl");
         try
         {
             Assert.True(SubjectRunner.WriteOut(plan, result, new SubjectOut(path, "jsonl", true, 2), new JsonObject()).Succeeded);

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -10,8 +11,7 @@ namespace SIL.Motif.Tests.Commands;
 [Trait("MotifTestLevel", "Unit")]
 public sealed class ArtifactInventorySnapshotPrivacyTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(),
-        "motif-artifact-snapshot-privacy-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-artifact-snapshot-privacy-");
 
     public ArtifactInventorySnapshotPrivacyTests() => Directory.CreateDirectory(_root);
 
@@ -50,7 +50,7 @@ public sealed class ArtifactInventorySnapshotPrivacyTests : IDisposable
     [Fact]
     public void DirectoryNormalizationPreservesTheFilesystemRootWithoutScanningIt()
     {
-        var filesystemRoot = Path.GetPathRoot(Path.GetTempPath())!;
+        var filesystemRoot = Path.GetPathRoot(MachineScope.TempRoot)!;
 
         var normalized = ArtifactRetentionCommands.RequireDirectoryPath(filesystemRoot, "root");
 

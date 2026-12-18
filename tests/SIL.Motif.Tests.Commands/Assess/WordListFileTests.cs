@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Help;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Assess;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Assess;
 public sealed class WordListFileTests : IDisposable
 {
     private const int ByteLimit = 8 * 1024 * 1024;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-word-files-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-word-files-");
 
     public WordListFileTests() => Directory.CreateDirectory(_root);
     public void Dispose() => Directory.Delete(_root, recursive: true);
@@ -129,7 +130,7 @@ public sealed class WordListFileTests : IDisposable
     [Fact]
     public void AnEmptyExpectationFileIsTheEmptySetAndAnEmptyWordListIsStillRefused()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"motif-expect-{Guid.NewGuid():N}.txt");
+        var path = MachineScope.UniqueScratch("motif-expect-", ".txt");
         File.WriteAllText(path, "\n  \n");
         try
         {

@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ProgressTrialCostTests(PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-progress-trial-cost", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-progress-trial-cost", Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void TrialRunsWithAndWithoutAnAvailableProgressIndex()

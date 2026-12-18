@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
@@ -20,7 +21,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.FormsQuerySidesTests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.FormsQuerySidesTests", Guid.NewGuid().ToString("N"));
 
     private static QueryRecord Forms(string? asOf, string? sides = null, string? sort = null, params QueryCondition[] where) =>
         new(QuerySources.Forms, where, [], At: asOf, Vs: sides, Sort: sort);

@@ -14,6 +14,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
@@ -31,7 +32,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-text-coverage-parity", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-text-coverage-parity", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {

@@ -1,6 +1,7 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Tests.TestFixtures;
@@ -15,7 +16,7 @@ namespace SIL.Motif.Tests.Jobs;
 public sealed class TrialDraftRevisionTests : IDisposable
 {
     private const string ProductVersion = "1.0";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
     private readonly string _fwDataPath;
 
     public TrialDraftRevisionTests(PristineProjectFixture pristine)
@@ -76,7 +77,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
     public void ADryRunQueuedAfterThePublishedBaselineWasMovedAsideBindsNoSourceAndWaitsForACapture()
     {
         var id = NewDraftWithOneGloss("moved-aside");
-        var root = Path.Combine(Path.GetTempPath(), "motif-dryrun-root-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-dryrun-root-");
         try
         {
             Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath), root).Succeeded);
@@ -104,7 +105,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
     public void WaitingOnADryRunNeverReadsTheBaselineFileTheRunnerOpensExclusively()
     {
         var id = NewDraftWithOneGloss("wait-no-read");
-        var root = Path.Combine(Path.GetTempPath(), "motif-wait-root-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-wait-root-");
         try
         {
             var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath), root);
@@ -131,7 +132,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
     public void ADryRunOrTrialQueuedAfterTheProjectWasSavedAgainIsRefusedNamingTheCapture()
     {
         var id = NewDraftWithOneGloss("saved-since");
-        var root = Path.Combine(Path.GetTempPath(), "motif-stale-root-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-stale-root-");
         try
         {
             var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath), root);
@@ -158,7 +159,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
     public void AfterASaveSuchAsMotifsOwnApplyTheNextDryRunNeedsANewCaptureAndThenRuns()
     {
         var id = NewDraftWithOneGloss("save-then-capture");
-        var root = Path.Combine(Path.GetTempPath(), "motif-stale-root-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-stale-root-");
         try
         {
             var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath), root);

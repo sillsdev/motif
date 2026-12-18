@@ -4,6 +4,7 @@ using SIL.LCModel;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.DryRun;
@@ -64,7 +65,7 @@ public sealed class AuthorTextScaleTests(PristineProjectFixture pristine, ITestO
         using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var dryRun = Measure("DryRun", () =>
         {
-            var root = Path.Combine(Path.GetTempPath(), "motif-text-authoring-scale-" + Guid.NewGuid().ToString("N"));
+            var root = MachineScope.UniqueScratch("motif-text-authoring-scale-");
             using var scratch = DryRunScratch.Adopt(new ScratchCacheFactory().CreateFromFileCopy(cache.ProjectId.Path, root),
                 "corpus text measurement", onDisposed: () => Directory.Delete(root, true));
             return ProposalDryRunner.Run(scratch, PrerequisiteExecutionPlan.Create(proposal, [],

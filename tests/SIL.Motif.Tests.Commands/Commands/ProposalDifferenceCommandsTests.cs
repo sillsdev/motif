@@ -12,6 +12,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
@@ -34,7 +35,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     private const string FormB = "22222222-2222-2222-2222-222222222222";
     private const string Msa = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.ProposalDifferenceTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.ProposalDifferenceTests",
         Guid.NewGuid().ToString("N"));
 
     private readonly ITestOutputHelper _output;

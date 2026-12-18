@@ -28,7 +28,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
-    private readonly string _managedRootsParent = Path.Combine(Path.GetTempPath(),
+    private readonly string _managedRootsParent = MachineScope.Scratch(
         "SIL.Motif.PublishedBaselineRecoveryCallerTests", Guid.NewGuid().ToString("N"));
 
     public PublishedBaselineRecoveryCallerTests(PristineProjectFixture pristine)

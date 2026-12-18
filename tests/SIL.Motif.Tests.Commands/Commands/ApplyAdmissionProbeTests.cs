@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Commands;
@@ -15,7 +16,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>Pins what Apply admission and Review readiness each say about the same Proposal.</summary>
 public sealed class ApplyAdmissionProbeTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "apply-admission-probe-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("apply-admission-probe-");
 
     // Review asks the same rules, so an agent is not told ready and then refused.
     [Fact]

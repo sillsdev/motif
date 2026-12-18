@@ -10,6 +10,7 @@ using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -25,7 +26,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class DanglingPhonemeRealParserTests(ITestOutputHelper output) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(),
+    private readonly string _root = MachineScope.Scratch(
         "SIL.Motif.DanglingPhonemeRealParserTests", Guid.NewGuid().ToString("N"));
 
     [SIL.Motif.Tests.Parser.RealParserFact]

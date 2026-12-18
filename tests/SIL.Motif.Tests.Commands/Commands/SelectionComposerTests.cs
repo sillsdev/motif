@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.LCModel;
 using System.Text.Json;
@@ -27,7 +28,7 @@ public sealed class SelectionComposerTests : IDisposable
     private static readonly SelectionRequest NoSources = new(false, [], [], false, null);
 
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-selection-composer-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-selection-composer-");
     private readonly LcmCache _cache;
     private readonly SeededText _text;
     private readonly List<MotifDatabase> _databases = [];

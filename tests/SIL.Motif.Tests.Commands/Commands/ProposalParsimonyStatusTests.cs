@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Commands;
@@ -26,7 +27,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class ProposalParsimonyStatusTests : IDisposable
 {
     private static readonly JsonSerializerOptions Options = MotifJson.CreateOptions();
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(ProposalParsimonyStatusTests),
+    private readonly string _root = MachineScope.Scratch(nameof(ProposalParsimonyStatusTests),
         Guid.NewGuid().ToString("N"));
     private readonly string _fwData;
     private readonly string _parser;

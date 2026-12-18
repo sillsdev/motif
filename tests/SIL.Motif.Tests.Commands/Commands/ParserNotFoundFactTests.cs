@@ -9,6 +9,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -26,7 +27,7 @@ public sealed class ParserNotFoundFactTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.ParserNotFoundFactTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.ParserNotFoundFactTests", Guid.NewGuid().ToString("N"));
 
     public ParserNotFoundFactTests(PristineProjectFixture pristine)
     {

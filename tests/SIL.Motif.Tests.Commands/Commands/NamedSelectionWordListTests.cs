@@ -1,6 +1,7 @@
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -10,7 +11,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class NamedSelectionWordListTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-selection-word-list", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-selection-word-list", Guid.NewGuid().ToString("N"));
     private readonly MotifDatabase _database;
     private readonly NamedSelectionRepository _selections;
 

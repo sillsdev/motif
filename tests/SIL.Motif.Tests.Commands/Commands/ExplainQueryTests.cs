@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -185,7 +186,7 @@ public sealed class ExplainOutputTests
     [Fact]
     public void OutWritesTheWholeAnswerWithAReceiptAndRefusesToOverwriteWithoutForce()
     {
-        var path = Path.Combine(Path.GetTempPath(), "explain-out-" + Guid.NewGuid().ToString("N") + ".json");
+        var path = MachineScope.UniqueScratch("explain-out-", ".json");
         try
         {
             var (receipt, refusal) = ExplainOutput.WriteFull(Big(200), path, false);
@@ -249,7 +250,7 @@ public sealed class ExplainOutFileEncodingTests
     [Fact]
     public void TheFullDocumentIsWrittenWithTextAsWrittenNeverAsUnicodeEscapes()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+        var path = MachineScope.UniqueScratch("", ".json");
         try
         {
             var (receipt, refusal) = ExplainOutput.WriteFull(new JsonObject { ["word"] = "தமிழ்" }, path, force: false);

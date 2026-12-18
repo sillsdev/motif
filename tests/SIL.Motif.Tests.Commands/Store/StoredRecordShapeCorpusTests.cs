@@ -13,6 +13,7 @@ using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
@@ -304,7 +305,7 @@ public sealed class StoredRecordShapeCorpusTests
     public void EveryJsonColumnOfTheCurrentSchemaIsRegisteredOrSaidNotToBeReadWhole()
     {
         var known = Columns.Select(c => c.Key).Concat(NotReadWhole.Keys).ToHashSet(StringComparer.Ordinal);
-        var root = Path.Combine(Path.GetTempPath(), "motif-shape-corpus", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-shape-corpus", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {

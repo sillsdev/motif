@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
@@ -20,7 +21,7 @@ public sealed class TrialJobListingTests : IDisposable
     private const int JobCount = 8;
     private const int PadBytes = 2_000_000;
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.TrialJobListingTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.TrialJobListingTests",
         Guid.NewGuid().ToString("N"));
 
     public TrialJobListingTests() => Directory.CreateDirectory(_root);

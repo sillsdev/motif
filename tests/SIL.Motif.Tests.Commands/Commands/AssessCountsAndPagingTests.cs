@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using Xunit;
 
@@ -282,7 +283,7 @@ public sealed class AssessCountsAndPagingTests
 
     private static string Temp(string content)
     {
-        var path = Path.Combine(Path.GetTempPath(), "motif-words-" + Guid.NewGuid().ToString("N") + ".txt");
+        var path = MachineScope.UniqueScratch("motif-words-", ".txt");
         File.WriteAllText(path, content);
         return path;
     }
@@ -315,7 +316,7 @@ public sealed class AssessCountsAndPagingTests
         try
         {
             Assert.Equal("assess.words-file-unreadable",
-                WordListFile.Resolve(null, Path.Combine(Path.GetTempPath(), "motif-nope.txt")).Refusal!.Code);
+                WordListFile.Resolve(null, MachineScope.Scratch("motif-nope.txt")).Refusal!.Code);
             Assert.Equal("assess.words-file-empty", WordListFile.Resolve(null, empty).Refusal!.Code);
             Assert.Equal("assess.words-ambiguous", WordListFile.Resolve(["a"], empty).Refusal!.Code);
         }

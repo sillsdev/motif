@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -71,7 +72,7 @@ public sealed class ReviewGainTests
     [Fact]
     public void AFrozenHoldPolicySurvivesTheArtifactAndMakesThePublisherHold()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-gain-gate-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-gain-gate-");
         Directory.CreateDirectory(root);
         try
         {

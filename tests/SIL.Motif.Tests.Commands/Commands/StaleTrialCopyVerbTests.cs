@@ -21,6 +21,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Assess;
@@ -47,7 +48,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
     private const string Marker = "zyxqword";
     private const string Version = "0.1.0";
     private const string Word = "sagd";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.StaleTrialCopyVerbTests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.StaleTrialCopyVerbTests", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -12,7 +13,7 @@ namespace SIL.Motif.Tests.PanGloss;
 public sealed class PanGlossTraceInvocationTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-trace-invoker-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-trace-invoker-");
 
     public PanGlossTraceInvocationTests() => Directory.CreateDirectory(_root);
 

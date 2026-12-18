@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "motif-export-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = MachineScope.UniqueScratch("motif-export-");
 
     public void Dispose()
     {
@@ -188,7 +188,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     public void ForceOverSeveralTargetsReplacesNoneAndNamesEveryBlockingFileWhenSomeCannotBeReplaced()
     {
         var (project, entry) = Fixture(3);
-        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
             using var _ = TestActors.Enter("mcp:test");
@@ -214,7 +214,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     public void ManyBlockingTargetsAreCountedInFullButOnlyTenAreNamedAndCausesAreSeparated()
     {
         var (project, _) = Fixture(12);
-        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
             using var _ = TestActors.Enter("mcp:test");
@@ -238,7 +238,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     public void AMoveThatFailsAfterAnotherFileWasReplacedPutsEveryOriginalAndTheLedgerBack()
     {
         var (project, _) = Fixture(3);
-        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
             using var _ = TestActors.Enter("mcp:test");
@@ -271,7 +271,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     private (string Project, string Root, List<string> Files, Dictionary<string, string> Before) ExportedAgentFolder()
     {
         var (project, _) = Fixture(3);
-        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
         Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
         var files = Directory.GetFiles(root, "*.md").Order().ToList();
         return (project, root, files, files.ToDictionary(file => file, Hash));
@@ -323,7 +323,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     public void AFailedFirstExportWithNoLedgerLeavesNoLedgerAndNoFiles()
     {
         var (project, _) = Fixture(2);
-        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
             using var _ = TestActors.Enter("mcp:test");
@@ -383,7 +383,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     public void AnAgentExportsInsideTheMotifOutFolderThroughTheLedgerAndForceReplacesOnlyItsOwnFile()
     {
         var (project, entry) = Fixture(2);
-        var root = Path.Combine(Path.GetTempPath(), "motif-out", "export-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
             using var _ = TestActors.Enter("mcp:test");

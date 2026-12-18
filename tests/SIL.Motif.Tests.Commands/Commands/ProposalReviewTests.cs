@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Commands;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class ProposalReviewTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.ProposalReviewTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.ProposalReviewTests",
         Guid.NewGuid().ToString("N"));
 
     public ProposalReviewTests() => Directory.CreateDirectory(_root);

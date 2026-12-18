@@ -24,7 +24,7 @@ public sealed class TextInventoryQueryTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.TextInventoryQueryTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.TextInventoryQueryTests", Guid.NewGuid().ToString("N"));
 
     public TextInventoryQueryTests(PristineProjectFixture pristine)
     {

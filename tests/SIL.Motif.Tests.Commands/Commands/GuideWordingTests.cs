@@ -281,7 +281,7 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
     public void ScanReadsAMarkdownFileAndRefusesAMissingOne()
     {
         var path = ProjectWithGdrs();
-        var file = Path.Combine(Path.GetTempPath(), "wording-" + Guid.NewGuid().ToString("N") + ".md");
+        var file = MachineScope.UniqueScratch("wording-", ".md");
         File.WriteAllText(file, "# Title\n\nThe lane and 3f9a1c7e2b.\n");
         try
         {

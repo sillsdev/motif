@@ -36,7 +36,7 @@ namespace SIL.Motif.Tests.Commands.SelectionReading;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.SelectionReaderTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.SelectionReaderTests",
         Guid.NewGuid().ToString("N"));
 
     [Fact]

@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.TextEditing.Markdown.Records;
@@ -20,7 +21,7 @@ public sealed class RecordComplexFormBatchTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";
     private const string DraftName = "batch";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-complex-batch-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-complex-batch-");
     private string Folder => Path.Combine(_root, "records");
 
     public void Dispose()

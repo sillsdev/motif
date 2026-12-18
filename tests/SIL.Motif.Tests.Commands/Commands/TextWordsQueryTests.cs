@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -27,7 +28,7 @@ public sealed class TextWordsQueryTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
     private readonly string _managedRootsParent =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.TextWordsQueryTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.TextWordsQueryTests", Guid.NewGuid().ToString("N"));
 
     public TextWordsQueryTests(PristineProjectFixture pristine)
     {

@@ -5,6 +5,7 @@ using System.Threading;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Preferences;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -18,7 +19,7 @@ public sealed class GrammarCheckStoredAnalysesTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "SIL.Motif.GrammarCheckStoredAnalysesTests", Guid.NewGuid().ToString("N"));
+        MachineScope.Scratch("SIL.Motif.GrammarCheckStoredAnalysesTests", Guid.NewGuid().ToString("N"));
 
     public GrammarCheckStoredAnalysesTests(PristineProjectFixture pristine)
     {

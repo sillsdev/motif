@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using Xunit;
 
@@ -171,7 +172,7 @@ public sealed class GenerateBatchQueryTests
     {
         var plan = PlanWithCell();
         var rows = new[] { OkRow, ErrorRow }.Select(json => GenerateBatchQuery.Project(json, plan)).ToArray();
-        var path = Path.Combine(Path.GetTempPath(), "motif-generate-batch-" + Guid.NewGuid().ToString("N"), "rows.jsonl");
+        var path = MachineScope.Scratch("motif-generate-batch-" + Guid.NewGuid().ToString("N"), "rows.jsonl");
         try
         {
             using (var writer = new GenerateBatchArtifact.Writer(path))
@@ -219,7 +220,7 @@ public sealed class GenerateBatchQueryTests
         return Assert.IsType<GenerateBatchResponse>(outcome.Value);
     }
 
-    private static string OutPath() => Path.Combine(Path.GetTempPath(), "motif-generate-batch-" + Guid.NewGuid().ToString("N"), "out.jsonl");
+    private static string OutPath() => MachineScope.Scratch("motif-generate-batch-" + Guid.NewGuid().ToString("N"), "out.jsonl");
 
     private static string NoneAt(int line) =>
         NoneRow.Replace("\"line\":1", "\"line\":" + line).Replace("\"id\":\"a\"", "\"id\":\"r" + line + "\"").Replace("\r", " ").Replace("\n", " ");
@@ -456,7 +457,7 @@ public sealed class GenerateBatchQueryTests
     [Fact]
     public void ABatchIoFailureHasItsOwnRefusalCodeThatTheCatalogRegisters()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "motif-generate-batch-" + Guid.NewGuid().ToString("N"));
+        var folder = MachineScope.UniqueScratch("motif-generate-batch-");
         Directory.CreateDirectory(folder);
         try
         {

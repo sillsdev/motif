@@ -5,6 +5,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
@@ -43,7 +44,7 @@ public sealed class BulkProposalBenchmark(PristineProjectFixture pristine, ITest
         {
             var line = $"BENCH {phase}: {clock.Elapsed.TotalSeconds:F1}s";
             output.WriteLine(line);
-            File.AppendAllText(Path.Combine(Path.GetTempPath(), "motif-bulk-bench.txt"), line + "\n");
+            File.AppendAllText(MachineScope.Scratch("motif-bulk-bench.txt"), line + "\n");
             clock.Restart();
             return line;
         }
@@ -73,7 +74,7 @@ public sealed class BulkProposalBenchmark(PristineProjectFixture pristine, ITest
         {
             var json = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId)).ProposalJson ?? "";
             var ops = System.Text.RegularExpressions.Regex.Matches(json, "\"operationId\"").Count;
-            File.AppendAllText(Path.Combine(Path.GetTempPath(), "motif-bulk-bench.txt"),
+            File.AppendAllText(MachineScope.Scratch("motif-bulk-bench.txt"),
                 $"BENCH proposal: {ops} operations, {System.Text.Encoding.UTF8.GetByteCount(json)} UTF-8 bytes\n");
         }
         Lap($"compose+finalize {entries} entries");
@@ -86,7 +87,7 @@ public sealed class BulkProposalBenchmark(PristineProjectFixture pristine, ITest
             var job = new JobRepository(database).ListByProjectAndKind(
                 new JobRepository(database).ListActive().FirstOrDefault()?.ProjectKey ?? "", JobCommands.DryRunKind);
             var line = $"BENCH dry-run jobs listed: {job.Count}";
-            File.AppendAllText(Path.Combine(Path.GetTempPath(), "motif-bulk-bench.txt"), line + "\n");
+            File.AppendAllText(MachineScope.Scratch("motif-bulk-bench.txt"), line + "\n");
         }
         clock.Restart();
 

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using System.IO;
 using System.Text.Json;
@@ -30,7 +31,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class EvidenceQueryBaselineTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.EvidenceQueryBaselineTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.EvidenceQueryBaselineTests",
         Guid.NewGuid().ToString("N"));
 
     public EvidenceQueryBaselineTests(PristineProjectFixture pristine)

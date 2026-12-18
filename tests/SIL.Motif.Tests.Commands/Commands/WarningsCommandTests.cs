@@ -21,7 +21,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class WarningsCommandTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.WarningsCommandTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.WarningsCommandTests",
         Guid.NewGuid().ToString("N"));
 
     [Fact]

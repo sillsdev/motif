@@ -21,7 +21,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class ComposeShadowedAdvisoryTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Version = "0.1.0";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.ComposeShadowedAdvisoryTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.ComposeShadowedAdvisoryTests",
         Guid.NewGuid().ToString("N"));
 
     private sealed record Project(string Path, string Vernacular, Guid Entry, Guid Shadowed, Guid Free);

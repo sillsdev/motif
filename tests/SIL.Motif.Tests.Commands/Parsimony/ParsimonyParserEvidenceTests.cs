@@ -4,6 +4,7 @@ using System.Text.Json;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Parser;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Commands.Parsimony;
 
 public sealed class ParsimonyParserEvidenceTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), nameof(ParsimonyParserEvidenceTests),
+    private readonly string _root = MachineScope.Scratch(nameof(ParsimonyParserEvidenceTests),
         Guid.NewGuid().ToString("N"));
     private readonly Guid _wordform = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     private readonly Guid _approvedForm = Guid.Parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");

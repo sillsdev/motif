@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -6,7 +7,7 @@ namespace SIL.Motif.Tests.PanGloss;
 /// <summary>A test reads a fake parser's log while the parser may hold it open, so neither side may deny the other.</summary>
 public sealed class SharedLogTests : IDisposable
 {
-    private readonly string _path = Path.Combine(Path.GetTempPath(), "motif-shared-log-" + Guid.NewGuid().ToString("N") + ".log");
+    private readonly string _path = MachineScope.UniqueScratch("motif-shared-log-", ".log");
 
     public void Dispose() => File.Delete(_path);
 

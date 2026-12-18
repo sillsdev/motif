@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Contract.Jobs;
 using System.Text.Json;
@@ -23,7 +24,7 @@ public sealed class ProposalStandingsCommandTests : IDisposable
         PropertyNameCaseInsensitive = true,
     };
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.ProposalStandingsTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.ProposalStandingsTests",
         Guid.NewGuid().ToString("N"));
 
     public ProposalStandingsCommandTests() => Directory.CreateDirectory(_root);

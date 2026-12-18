@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using Xunit;
 
@@ -6,7 +7,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class MotifSchemaTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.MotifSchemaTests",
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.MotifSchemaTests",
         Guid.NewGuid().ToString("N"));
 
     public MotifSchemaTests() => Directory.CreateDirectory(_root);

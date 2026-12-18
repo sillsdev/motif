@@ -35,7 +35,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string ProductVersion = "1.0";
-    private readonly string _root = Path.Combine(Path.GetTempPath(),
+    private readonly string _root = MachineScope.Scratch(
         "SIL.Motif.PendingChangeOccurrenceTests", Guid.NewGuid().ToString("N"));
 
     [Fact]

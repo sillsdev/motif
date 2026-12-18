@@ -16,7 +16,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class StorePruneCommandTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-prune-command-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-prune-command-");
 
     public StorePruneCommandTests() => Directory.CreateDirectory(_root);
 

@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using Xunit;
 using static SIL.Motif.Tests.Commands.StoredWords;
@@ -13,7 +14,7 @@ public sealed class GrammarProgressCommandTests : IDisposable
     private static readonly DateTimeOffset BaselineSave = DateTimeOffset.Parse("2026-09-24T10:00:00Z");
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-09-25T10:45:00Z");
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.GrammarProgressCommandTests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.GrammarProgressCommandTests", Guid.NewGuid().ToString("N"));
 
     public GrammarProgressCommandTests() => Directory.CreateDirectory(_root);
 

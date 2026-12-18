@@ -5,6 +5,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -72,7 +73,7 @@ public sealed class RealCompileDiagnosticTests(PristineProjectFixture pristine, 
     [RealParserFact]
     public async Task XmlCompileFailurePreservesTheRealSourceFreeDiagnostic()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-real-compile-error-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-real-compile-error-");
         Directory.CreateDirectory(root);
         try
         {
