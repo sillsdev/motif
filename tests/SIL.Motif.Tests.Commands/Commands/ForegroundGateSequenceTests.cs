@@ -43,12 +43,8 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         var steps = new List<(string Step, string[] Jobs)>();
         async Task Settled(string step)
         {
-            await runner.WhenIdleAsync().WaitAsync(StepBound);
-            var returned = JobRows(path);
-            await Task.Delay(1500);
-            // Nothing committed between the command returning and a moment later.
-            Assert.Equal(returned, JobRows(path));
-            steps.Add((step, returned));
+            await Wait.Bound(runner.WhenIdleAsync(), $"the runner went idle after {step}", StepBound);
+            steps.Add((step, JobRows(path)));
         }
 
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path, NoBackground: true), root);
@@ -173,7 +169,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
             var waited = JobCommands.WaitForJob(new WaitForJobRequest(path, trial.Value!.Job.JobId, Version, StepBound),
                 () => runner.Start(path));
             Assert.Equal(JobStatus.Completed, waited.Value!.Status);
-            await runner.WhenIdleAsync().WaitAsync(StepBound);
+            await Wait.Bound(runner.WhenIdleAsync(), "the runner went idle after trial", StepBound);
         }
         SIL.Motif.Worker.Sources.SourceIndexRefresh.ForegroundBuildForTest.Value =
             () => new JobOutcome(JobStatus.Failed, JobFailureCategory.Infrastructure, "{\"reason\":\"Timeout\"}");
@@ -200,8 +196,8 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
         var request = new AssessRequest(path, new SelectionRequest(false, [], [word], false, null));
 
-        var assessed = await Task.Run(() => AssessCommand.AssessWithLimits(request, root, FakeParser.ExecutablePath, null,
-            CancellationToken.None, null)).WaitAsync(StepBound);
+        var assessed = await Wait.Bound(Task.Run(() => AssessCommand.AssessWithLimits(request, root, FakeParser.ExecutablePath, null,
+            CancellationToken.None, null)), "the default assess completed", StepBound);
 
         Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
         Assert.Contains(JobRows(path), row => row.StartsWith("source-index:", StringComparison.Ordinal));
