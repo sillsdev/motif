@@ -98,7 +98,7 @@ public static class WordsAnswer
         Copy(engine, "phon", answer);
         Copy(engine, "realizes", answer);
         Copy(engine, "sample", answer);
-        IEnumerable<JsonObject> rows = (engine["rows"] as JsonArray ?? []).Select(row => Row(row!.AsObject()));
+        IEnumerable<JsonObject> rows = (engine["rows"] as JsonArray ?? []).Select(row => ReshapeRow(row!.AsObject()));
         if (engine["whatIf"] is JsonObject whatIf)
         {
             var estimate = Without(whatIf, "words");
@@ -147,7 +147,8 @@ public static class WordsAnswer
         return row;
     }
 
-    private static JsonObject Row(JsonObject row)
+    /// <summary>Reshapes one engine row object into the words subject's row shape.</summary>
+    public static JsonObject ReshapeRow(JsonObject row)
     {
         var mapped = new JsonObject();
         foreach (var (key, value) in row)
@@ -176,6 +177,9 @@ public static class WordsAnswer
     }
 
     private static readonly string?[] OutcomeRank = ["lost", "reduced", "capped", "failed", null];
+
+    /// <summary>Sort rank of a <c>retire:</c> outcome value, matching <see cref="Reshape"/>.</summary>
+    public static int OutcomeOrder(string? outcome) => Array.IndexOf(OutcomeRank, outcome);
 
     // The matched words with the estimate keys; an unaffected word has none.
     private static IEnumerable<JsonObject> EstimateRows(IEnumerable<JsonObject> rows, JsonArray words)
@@ -256,6 +260,50 @@ public static class WordsAnswer
         return found;
     }
 
+    /// <summary>A validated sort column and direction for <see cref="WordsAnswer"/>.</summary>
+    public sealed record SortOrder(string Property, bool Descending);
+
+    /// <summary>Validates <paramref name="sort"/> for <paramref name="group"/> and returns its JSON key and direction, or a refusal.</summary>
+    public static CommandOutcome<SortOrder> ResolveSort(IReadOnlyList<string> group, string? sort)
+    {
+        if (string.IsNullOrWhiteSpace(sort)) return CommandOutcome<SortOrder>.Success(null!);
+        var subject = ReadSubjects.Words;
+        var grouped = group.Count > 0;
+        var descending = sort.EndsWith(":desc", StringComparison.Ordinal);
+        var column = sort.Replace(":desc", "", StringComparison.Ordinal).Replace(":asc", "", StringComparison.Ordinal);
+        var groupKeys = grouped ? new[] { "count", "types", "tokens" }.Concat(group.Select(SubjectNaming.CamelCase)).ToArray() : null;
+        var sortableCols = grouped ? null : subject.Sortable.ToArray();
+        var names = grouped ? groupKeys! : sortableCols!.Select(col => col.Name).ToArray();
+        var properties = grouped ? groupKeys! : sortableCols!.Select(col => col.Key).ToArray();
+        var at = Array.IndexOf(names, column);
+        if (at < 0)
+            return CommandOutcome<SortOrder>.Refused(SubjectEngine.RefusalFor(subject,
+                $"--sort reads: {string.Join(", ", names)}; add :desc to reverse.", "sort", names,
+                subject.Example + (SIL.Motif.Contract.Query.Corpus.BaselineSet.IsRemovedChangeColumn(column) ? " --sort change.kind" : " --sort tokens:desc")));
+        return CommandOutcome<SortOrder>.Success(new SortOrder(properties[at], descending));
+    }
+
+    /// <summary>Validates plain <paramref name="select"/> columns and returns them in order, or a refusal.</summary>
+    public static CommandOutcome<string[]?> ResolveSelect(bool grouped, string? select)
+    {
+        if (grouped || string.IsNullOrWhiteSpace(select)) return CommandOutcome<string[]?>.Success(null);
+        var subject = ReadSubjects.Words;
+        var shown = Shown.Select(column => column.Name).ToArray();
+        var chosen = select.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var unknown = chosen.Where(name => subject.FindConcrete(name) is not { CanSelect: true }).ToArray();
+        if (unknown.Length == 0) return CommandOutcome<string[]?>.Success(chosen);
+        var presetNames = subject.Presets.Select(preset => "+" + preset.Name).ToArray();
+        var presetText = presetNames.Length switch
+        {
+            0 => "",
+            1 => $", and the preset {presetNames[0]}",
+            _ => $", and the presets {string.Join(", ", presetNames[..^1])} and {presetNames[^1]}",
+        };
+        return CommandOutcome<string[]?>.Refused(SubjectEngine.RefusalFor(subject,
+            $"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} words rows can show; --select reads: {string.Join(", ", shown)}{presetText}.",
+            "select", shown, subject.Example + " --select " + string.Join(',', subject.DefaultSelect)));
+    }
+
     /// <summary>
     /// The rows or groups of <paramref name="answer"/> narrowed by <paramref name="having"/>, ordered by <paramref name="sort"/>, with the rows
     /// holding only <paramref name="select"/>.
@@ -278,43 +326,27 @@ public static class WordsAnswer
             items = [.. items.Where(item => test(new GroupView(item, names)))];
             answer["groupCount"] = items.Count;
         }
-        if (!string.IsNullOrWhiteSpace(sort))
+        var sortOutcome = ResolveSort(group, sort);
+        if (!sortOutcome.Succeeded) return CommandOutcome<JsonObject>.Refused(sortOutcome.Refusal!);
+        if (sortOutcome.Value is { } resolvedSort)
         {
-            var descending = sort.EndsWith(":desc", StringComparison.Ordinal);
-            var column = sort.Replace(":desc", "", StringComparison.Ordinal).Replace(":asc", "", StringComparison.Ordinal);
-            var groupKeys = grouped ? new[] { "count", "types", "tokens" }.Concat(group.Select(SubjectNaming.CamelCase)).ToArray() : null;
-            var sortableCols = grouped ? null : subject.Sortable.ToArray();
-            var names = grouped ? groupKeys! : sortableCols!.Select(col => col.Name).ToArray();
-            var properties = grouped ? groupKeys! : sortableCols!.Select(col => col.Key).ToArray();
-            var at = Array.IndexOf(names, column);
-            if (at < 0) return Refuse($"--sort reads: {string.Join(", ", names)}; add :desc to reverse.", "sort", names,
-                    subject.Example + (SIL.Motif.Contract.Query.Corpus.BaselineSet.IsRemovedChangeColumn(column) ? " --sort change.kind" : " --sort tokens:desc"));
-            var property = properties[at];
+            var (property, descending) = resolvedSort;
             items = [.. (descending ? items.OrderByDescending(item => Sortable(item[property])) : items.OrderBy(item => Sortable(item[property])))
                 .ThenBy(item => Sortable(item["form"] ?? item["count"]), Comparer<(int, double, string)>.Default)];
         }
-        if (!grouped && !string.IsNullOrWhiteSpace(select))
-        {
-            var shown = Shown.Select(column => column.Name).ToArray();
-            var chosen = select.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            var unknown = chosen.Where(name => subject.FindConcrete(name) is not { CanSelect: true }).ToArray();
-            if (unknown.Length > 0)
-            {
-                var presetNames = subject.Presets.Select(preset => "+" + preset.Name).ToArray();
-                var presetText = presetNames.Length switch
-                {
-                    0 => "",
-                    1 => $", and the preset {presetNames[0]}",
-                    _ => $", and the presets {string.Join(", ", presetNames[..^1])} and {presetNames[^1]}",
-                };
-                return Refuse($"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} words rows can show; --select reads: {string.Join(", ", shown)}{presetText}.",
-                    "select", shown, subject.Example + " --select " + string.Join(',', subject.DefaultSelect));
-            }
+        var selectOutcome = ResolveSelect(grouped, select);
+        if (!selectOutcome.Succeeded) return CommandOutcome<JsonObject>.Refused(selectOutcome.Refusal!);
+        if (selectOutcome.Value is { } chosen)
             items = [.. items.Select(item => Pick(item, keepParses ? [.. chosen, ParsePreset] : chosen))];
-        }
         answer[key] = new JsonArray([.. items.Select(item => item?.DeepClone())]);
         return CommandOutcome<JsonObject>.Success(answer);
     }
+
+    /// <summary>Sort key for a string column value, matching <see cref="Sortable(JsonNode?)"/>.</summary>
+    public static (int, double, string) SortKey(string? text) => text is null ? (0, 0, "") : (2, 0, text);
+
+    /// <summary>Sort key for a whole-number column value, matching <see cref="Sortable(JsonNode?)"/>.</summary>
+    public static (int, double, string) SortKey(long? number) => number is null ? (0, 0, "") : (1, number.Value, "");
 
     private static (int, double, string) Sortable(JsonNode? node) => node switch
     {

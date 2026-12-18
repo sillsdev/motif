@@ -120,12 +120,28 @@ internal sealed class RealizesParseIndex
     /// <summary>The answer for each word type.</summary>
     public IReadOnlyDictionary<string, IndexedWord> Words { get; }
 
+    private static readonly Dictionary<string, string> EmptySlots = new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly IndexedWord EmptyOk = new(IndexedStatus.Ok, []);
+    private static readonly IndexedWord EmptyCapped = new(IndexedStatus.Capped, []);
+    private static readonly IndexedWord EmptyTimedOut = new(IndexedStatus.TimedOut, []);
+    private static readonly IndexedWord EmptyUnsegmentable = new(IndexedStatus.Unsegmentable, []);
+    private static readonly IndexedWord EmptyFailed = new(IndexedStatus.Failed, []);
+
+    private static IndexedWord EmptyWord(IndexedStatus status) => status switch
+    {
+        IndexedStatus.Ok => EmptyOk,
+        IndexedStatus.Capped => EmptyCapped,
+        IndexedStatus.TimedOut => EmptyTimedOut,
+        IndexedStatus.Unsegmentable => EmptyUnsegmentable,
+        _ => EmptyFailed,
+    };
+
     /// <summary>Reads the <c>pangloss.parse-analysis</c> version 1 lines <c>pangloss batch --analyses --morph-spans</c> wrote; a word with no line is <see cref="IndexedStatus.Failed"/>.</summary>
     public static RealizesParseIndex FromBatch(string analysesPath, IEnumerable<string> words)
     {
         var all = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
-        var failed = new IndexedWord(IndexedStatus.Failed, []);
-        foreach (var word in words) all[word] = failed;
+        foreach (var word in words) all[word] = EmptyFailed;
         var number = 0;
         foreach (var line in File.ReadLines(analysesPath))
         {
@@ -143,10 +159,13 @@ internal sealed class RealizesParseIndex
                 if (!all.ContainsKey(word)) continue;
                 var status = Flag(row, "invalidShape") ? IndexedStatus.Unsegmentable : Flag(row, "timedOut") ? IndexedStatus.TimedOut
                     : Flag(row, "capped") ? IndexedStatus.Capped : IndexedStatus.Ok;
-                var analyses = new List<IndexedAnalysis>();
-                if (row.TryGetProperty("analyses", out var listed) && listed.ValueKind == JsonValueKind.Array)
+                List<IndexedAnalysis>? analyses = null;
+                if (row.TryGetProperty("analyses", out var listed) && listed.ValueKind == JsonValueKind.Array && listed.GetArrayLength() > 0)
+                {
+                    analyses = [];
                     foreach (var analysis in listed.EnumerateArray()) analyses.Add(ReadAnalysis(word, analysis));
-                all[word] = new IndexedWord(status, analyses);
+                }
+                all[word] = analyses is null ? EmptyWord(status) : new IndexedWord(status, analyses.ToArray());
             }
             catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)
             {
@@ -220,16 +239,17 @@ internal sealed class RealizesParseIndex
     // The slot each affix MSA filled, from rulesFired; two different slots for one MSA leave it out.
     private static Dictionary<string, string> SlotsOf(JsonElement analysis)
     {
+        if (!analysis.TryGetProperty("rulesFired", out var fired) || fired.ValueKind != JsonValueKind.Array || fired.GetArrayLength() == 0)
+            return EmptySlots;
         var found = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        if (analysis.TryGetProperty("rulesFired", out var fired) && fired.ValueKind == JsonValueKind.Array)
-            foreach (var rule in fired.EnumerateArray())
-            {
-                if (rule.ValueKind != JsonValueKind.Object || !rule.TryGetProperty("slot", out var slot) || slot.ValueKind != JsonValueKind.String ||
-                    !rule.TryGetProperty("key", out var key) || key.ValueKind != JsonValueKind.String) continue;
-                var msa = key.GetString()!;
-                found[msa] = found.TryGetValue(msa, out var seen) && !string.Equals(seen, slot.GetString(), StringComparison.OrdinalIgnoreCase) ? null : slot.GetString();
-            }
-        return found.Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
+        foreach (var rule in fired.EnumerateArray())
+        {
+            if (rule.ValueKind != JsonValueKind.Object || !rule.TryGetProperty("slot", out var slot) || slot.ValueKind != JsonValueKind.String ||
+                !rule.TryGetProperty("key", out var key) || key.ValueKind != JsonValueKind.String) continue;
+            var msa = key.GetString()!;
+            found[msa] = found.TryGetValue(msa, out var seen) && !string.Equals(seen, slot.GetString(), StringComparison.OrdinalIgnoreCase) ? null : slot.GetString();
+        }
+        return found.Count == 0 ? EmptySlots : found.Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.OrdinalIgnoreCase);
     }
 
     // The runs, in order, must leave no gap or overlap from the first byte to the last and spell the surface.
@@ -357,7 +377,9 @@ internal sealed class RealizesParseIndex
                 }
                 var status = row.GetProperty("s").GetInt32();
                 if (!Enum.IsDefined((IndexedStatus)status)) return null;
-                words[row.GetProperty("w").GetString() ?? throw new KeyNotFoundException("w")] = new IndexedWord((IndexedStatus)status, analyses);
+                var indexedStatus = (IndexedStatus)status;
+                words[row.GetProperty("w").GetString() ?? throw new KeyNotFoundException("w")] =
+                    analyses.Count == 0 ? EmptyWord(indexedStatus) : new IndexedWord(indexedStatus, analyses.ToArray());
             }
         }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException or FormatException)

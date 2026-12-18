@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query.Readings;
@@ -116,6 +117,113 @@ public static class ParseJson
             return (JsonNode?)new JsonObject { ["id"] = Canonical(sense.Id), ["glosses"] = glosses };
         })]);
         return node;
+    }
+
+    /// <summary>Writes the <c>parse</c> object of a row directly to <paramref name="writer"/> with no intermediate <see cref="JsonNode"/> allocations.</summary>
+    public static void Write(Utf8JsonWriter writer, RowParse parse, IReadOnlyList<string> glossWritingSystems)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("state", parse.State);
+        writer.WriteBoolean("complete", parse.Complete);
+        writer.WriteString("surface", parse.Surface);
+        writer.WriteStartArray("readings");
+        foreach (var reading in parse.Readings) WriteReading(writer, reading, glossWritingSystems);
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static void WriteReading(Utf8JsonWriter writer, WordReading reading, IReadOnlyList<string> glossWritingSystems)
+    {
+        writer.WriteStartObject();
+        writer.WriteBoolean("approved", reading.Approved);
+        writer.WriteStartArray("morphs");
+        foreach (var morph in reading.Morphs) WriteMorph(writer, morph, glossWritingSystems);
+        writer.WriteEndArray();
+        if (reading.Unattributed is { Count: > 0 } unowned)
+        {
+            writer.WriteStartArray("unattributed");
+            foreach (var run in unowned)
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("start", run.Start);
+                writer.WriteNumber("end", run.End);
+                writer.WriteString("reason", run.Reason);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void WriteMorph(Utf8JsonWriter writer, ReadingMorph morph, IReadOnlyList<string> glossWritingSystems)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("allomorph", Canonical(morph.Form));
+        writer.WriteString("msa", Canonical(morph.Msa));
+        if (morph.InflType is not null) writer.WriteString("inflType", morph.InflType);
+        if (morph.Slot is not null) writer.WriteString("slot", Canonical(morph.Slot));
+        switch (morph.Place)
+        {
+            case MorphPlace.Placed placed:
+                writer.WriteString("text", morph.Text);
+                writer.WriteStartArray("spans");
+                foreach (var span in placed.Spans)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteNumber("start", span.Start);
+                    writer.WriteNumber("end", span.End);
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+                break;
+            case MorphPlace.Unplaced unplaced:
+                writer.WriteNull("text");
+                writer.WriteNull("spans");
+                writer.WriteString("spanReason", unplaced.Reason);
+                break;
+        }
+        if (morph.Lexicon is { } lexicon)
+        {
+            writer.WritePropertyName("lexicon");
+            WriteLexicon(writer, lexicon, morph.ListedForm, glossWritingSystems);
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void WriteLexicon(Utf8JsonWriter writer, MorphLexicon lexicon, string? listedForm, IReadOnlyList<string> glossWritingSystems)
+    {
+        writer.WriteStartObject();
+        if (!lexicon.Found)
+        {
+            writer.WriteString("status", "not-found");
+            writer.WriteString("listedForm", listedForm);
+            writer.WriteEndObject();
+            return;
+        }
+        writer.WriteString("status", "found");
+        writer.WriteString("entry", Canonical(lexicon.Entry));
+        writer.WriteString("headword", lexicon.Headword);
+        writer.WriteString("kind", lexicon.Kind);
+        if (lexicon.MorphType is not null) writer.WriteString("morphType", lexicon.MorphType);
+        if (lexicon.Category is not null) writer.WriteString("category", lexicon.Category);
+        if (lexicon.FromCategory is not null) writer.WriteString("fromCategory", lexicon.FromCategory);
+        if (lexicon.ToCategory is not null) writer.WriteString("toCategory", lexicon.ToCategory);
+        writer.WriteString("listedForm", listedForm);
+        writer.WriteStartArray("senses");
+        if (lexicon.Senses is { Count: > 0 } senses)
+        {
+            foreach (var sense in senses)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("id", Canonical(sense.Id));
+                writer.WriteStartObject("glosses");
+                foreach (var ws in glossWritingSystems) writer.WriteString(ws, sense.GlossIn(ws));
+                writer.WriteEndObject();
+                writer.WriteEndObject();
+            }
+        }
+        writer.WriteEndArray();
+        writer.WriteEndObject();
     }
 
     private static string? Canonical(string? id) => Guid.TryParse(id, out var guid) ? CanonicalId.FromGuid(guid).Value : id;

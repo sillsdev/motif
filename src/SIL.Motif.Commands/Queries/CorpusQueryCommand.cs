@@ -392,19 +392,24 @@ public static class CorpusQueryCommand
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
                 targetIdentity = comparing || request.WithExport ? ReadingIdentities.OpenOrRefuse(request.GrammarPath!) : null;
-                readings = new ParsedReadings(built.Index, catalogUsed, targetIdentity, signatureForm, request.FoldCase) { IndexKey = pairing is null ? null : pairing.AtForm };
+                IReadingIdentity? activeIdentity = targetIdentity is null ? null
+                    : ReadingIdentities.Freeze(targetIdentity, built.Index, needEntries: signatureForm == SignatureForm.Morphs || request.WithExport);
+                if (activeIdentity is not null && !ReferenceEquals(activeIdentity, targetIdentity))
+                {
+                    targetIdentity!.Dispose();
+                    targetIdentity = null;
+                }
+                readings = new ParsedReadings(built.Index, catalogUsed, activeIdentity, signatureForm, request.FoldCase) { IndexKey = pairing is null ? null : pairing.AtForm };
                 var reported = words;
                 if (twins is not null)
                     reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait, request.FoldCase)];
                 readingsReport = readings.Report(reported, needsClasses);
                 if (request.WithExport)
                 {
-                    var byAllomorphs = new ParsedReadings(built.Index, null, targetIdentity, SignatureForm.Allomorphs) { IndexKey = readings.IndexKey };
-                    var byMorphs = new ParsedReadings(built.Index, null, targetIdentity, SignatureForm.Morphs) { IndexKey = readings.IndexKey };
+                    var byAllomorphs = new ParsedReadings(built.Index, null, activeIdentity, SignatureForm.Allomorphs) { IndexKey = readings.IndexKey };
+                    var byMorphs = new ParsedReadings(built.Index, null, activeIdentity, SignatureForm.Morphs) { IndexKey = readings.IndexKey };
                     exportBody = new WordsExportBody(built.GrammarDigest, [.. corpus.Words.Select(word => ExportWordOf(word.Form, word.Tokens, byAllomorphs, byMorphs))]);
                 }
-                targetIdentity?.Dispose();
-                targetIdentity = null;
                 if (request.BaselineExportPath is { } exportPath)
                 {
                     var exported = WordsExportFile.Read(exportPath, string.IsNullOrWhiteSpace(request.ProjectPath) ? null : FwDataProjectGuid.TryRead(request.ProjectPath));
@@ -552,8 +557,9 @@ public static class CorpusQueryCommand
             Phase("query", queryStart);
             // A limit of 0 is a summary that lists no rows on purpose; any other cut names what it left out.
             int? cutBy = limit > 0 && (long)offset + limit < rows.Count ? offset + limit : null;
+            IReadOnlyList<CorpusFormRow> responseRows = request.LazyRows && offset == 0 && limit >= rows.Count ? rows : [.. PageOf(rows, offset, limit)];
             return CommandOutcome<CorpusFormsResponse>.Success(new CorpusFormsResponse(CorpusFormsResponse.SchemaName, summary,
-                printed is null ? null : QueryExprText.Print(printed), matched, [.. PageOf(rows, offset, limit)], phon is { Ran: true } ? phon.Report : null,
+                printed is null ? null : QueryExprText.Print(printed), matched, responseRows, phon is { Ran: true } ? phon.Report : null,
                 realizes?.Sets, readingsReport, whatIf, groups, totals, sample, written, baselineReport, approvedReport, draftReport,
                 Pairing: pairingInfo,
                 Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, ResultPaging.Cursor(cut)) : null,

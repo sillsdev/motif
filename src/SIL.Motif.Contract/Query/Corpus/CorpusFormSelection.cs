@@ -10,9 +10,14 @@ namespace SIL.Motif.Contract.Query.Corpus;
 public sealed class CorpusFormSelection : IReadOnlyList<CorpusFormRow>
 {
     private readonly IReadOnlyList<CorpusEntry> _entries;
-    private readonly Func<CorpusEntry, CorpusFormRow> _row;
+    private readonly Func<CorpusEntry, bool, CorpusFormRow> _row;
 
     internal CorpusFormSelection(IReadOnlyList<CorpusEntry> entries, Func<CorpusEntry, CorpusFormRow> row)
+        : this(entries, (entry, _) => row(entry))
+    {
+    }
+
+    internal CorpusFormSelection(IReadOnlyList<CorpusEntry> entries, Func<CorpusEntry, bool, CorpusFormRow> row)
     {
         _entries = entries;
         _row = row;
@@ -22,10 +27,16 @@ public sealed class CorpusFormSelection : IReadOnlyList<CorpusFormRow>
     public int Count => _entries.Count;
 
     /// <summary>The row at a position, built now.</summary>
-    public CorpusFormRow this[int index] => _row(_entries[index]);
+    public CorpusFormRow this[int index] => _row(_entries[index], true);
+
+    /// <summary>The row at a position without building <see cref="CorpusFormRow.Parse"/>, for sorting or inspecting metadata.</summary>
+    public CorpusFormRow RowWithoutParse(int index) => _row(_entries[index], false);
 
     /// <summary>The form at a position, without building its row.</summary>
     public string FormAt(int index) => _entries[index].Form;
+
+    /// <summary>The token count at a position, without building its row.</summary>
+    public long TokensAt(int index) => _entries[index].Tokens;
 
     /// <summary>The sum of the matched types' token counts, without building rows.</summary>
     public long TokenSum() => _entries.Sum(entry => entry.Tokens);
@@ -45,7 +56,7 @@ public sealed class CorpusFormSelection : IReadOnlyList<CorpusFormRow>
     public CorpusFormSelection Map(Func<CorpusFormRow, CorpusFormRow> change)
     {
         var row = _row;
-        return new CorpusFormSelection(_entries, entry => change(row(entry)));
+        return new CorpusFormSelection(_entries, (entry, includeParse) => change(row(entry, includeParse)));
     }
 
     /// <summary>The rows from <paramref name="skip"/> on, at most <paramref name="take"/>, each built as it is read.</summary>

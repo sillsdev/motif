@@ -339,7 +339,7 @@ internal static class WordsSubject
                     GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
                     Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
                 {
-                    ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, GlossWritingSystems = glossWritingSystems, Signature = request.Signature, ReadParse = parseRead, WithParse = withParse, Dispositions = dispositions, Guides = guides?.ByWord,
+                    ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, GlossWritingSystems = glossWritingSystems, Signature = request.Signature, ReadParse = parseRead, WithParse = withParse, LazyRows = output is not null, Dispositions = dispositions, Guides = guides?.ByWord,
                     PatternOf = wantsPattern ? readingsOf => [.. guides!.Patterns.Cover(readingsOf.Readings).Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)] : null,
                     WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
                     WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
@@ -349,6 +349,9 @@ internal static class WordsSubject
                     ? CorpusQueryCommand.Forms(forms, actor, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
                     : engine(forms);
                 if (!outcome.Succeeded) return CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
+                if (output is not null)
+                    return WordsOutStream.Write(outcome.Value!, request, output, offset, label, needsTexts, examples, textSet, examplesHeader,
+                        group, withParse, presets, chosenPresets, plainSelect, declaredChanges, store, actor, cancellationToken);
                 var response = ProjectionJson.ToNode(outcome.Value!)!.AsObject();
                 if (withParse && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count && outcome.Value.ParseInfo is { } parseInfo)
                     for (var index = 0; index < engineRows.Count; index++)
@@ -391,10 +394,10 @@ internal static class WordsSubject
                 var answer = arranged.Value!;
                 if (presets)
                 {
-                    var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, output is null ? limit ?? rowsWanted : request.Limit ?? int.MaxValue, output is null);
+                    var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, limit ?? rowsWanted, paged: true);
                     if (!joined.Succeeded) return joined;
                 }
-                return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit, limit is null ? rowsWanted : null)) : WriteOut(answer, request, output, offset, outcome.Value!.Export, label, actor);
+                return CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit, limit is null ? rowsWanted : null));
             }
             CommandOutcome<JsonObject> page = Attempt(chunks[0]);
             for (var step = 1; step < chunks.Length && page.Succeeded && page.Value!["nextCursor"] is not null; step++)
@@ -412,7 +415,7 @@ internal static class WordsSubject
     }
 
     // Every word of the whole read with its change kind, before --select, --sort and the page cut any of it.
-    private static IEnumerable<(string Form, long Tokens, string Kind)> ChangedRows(JsonObject answer) =>
+    internal static IEnumerable<(string Form, long Tokens, string Kind)> ChangedRows(JsonObject answer) =>
         (answer["rows"] as JsonArray ?? []).OfType<JsonObject>().Where(row => row["changeKind"] is not null && row["form"] is not null)
             .Select(row => (row["form"]!.GetValue<string>(), row["tokens"]?.GetValue<long>() ?? 0, row["changeKind"]!.GetValue<string>()));
 
@@ -433,7 +436,7 @@ internal static class WordsSubject
     private const int PagePositionCap = 12;
 
     // Adds stored analyses, and with +positions where Texts use them, to the rows of the page only.
-    private static CommandOutcome<JsonObject> JoinAnalyses(JsonObject answer, string project, WordsStore store, IReadOnlyList<string> wanted, int offset, int count, bool paged)
+    internal static CommandOutcome<JsonObject> JoinAnalyses(JsonObject answer, string project, WordsStore store, IReadOnlyList<string> wanted, int offset, int count, bool paged)
     {
         var rows = ((JsonArray)answer["rows"]!).Skip(offset).Take(count).Select(row => row!.AsObject()).ToList();
         var forms = rows.Select(row => row["form"]!.GetValue<string>()).Distinct(StringComparer.Ordinal).ToList();
@@ -470,54 +473,6 @@ internal static class WordsSubject
             .Select(item => item.Replace(":desc", "", StringComparison.Ordinal).Replace(":asc", "", StringComparison.Ordinal)));
         return new[] { request.Select, sort }.Any(text =>
             WordsAnswer.Names(text, CorpusFormsQuery.ParseStateColumn) || WordsAnswer.Names(text, CorpusFormsQuery.ReadingsColumn));
-    }
-
-    // The rows written one line each in the requested format, then the answer without them and with the receipt.
-    private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output, int offset, WordsExportBody? export, string source, Actor actor)
-    {
-        if (SubjectFiles.Guard(output.Path, output.Force, request.ProjectPath, actor) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
-        var matched = ((JsonArray)answer["rows"]!).Count;
-        var rows = ((JsonArray)answer["rows"]!).Skip(offset).Take(output.Limit ?? int.MaxValue).Select(row => row!.AsObject()).ToList();
-        var columns = rows.Count > 0 ? rows[0].Select(pair => pair.Key).ToList()
-            : [.. (SubjectEngine.SplitList(request.Select) is { Count: > 0 } chosen ? chosen.Select(SubjectNaming.CamelCase) : ReadSubjects.Words.DefaultSelect.Select(SubjectNaming.CamelCase))];
-        if (output.Format == WordsExportFormat.FormatName)
-        {
-            var kept = rows.Select(row => row["form"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
-            var held = export!.Words.Where(word => kept.Contains(word.Form)).ToDictionary(word => word.Form, StringComparer.Ordinal);
-            var listed = rows.Select(row => held[row["form"]!.GetValue<string>()]).ToList();
-            var projectGuid = string.IsNullOrWhiteSpace(request.ProjectPath) ? null : FwDataProjectGuid.TryRead(request.ProjectPath);
-            var header = WordsExportFile.HeaderOf(export.GrammarDigest, request.At!, source, request.Where, request.Sample, listed.Count, projectGuid);
-            if (!SubjectFiles.TryWriteStream(output.Path, output.Force, request.ProjectPath, actor, writer => WordsExportFile.Write(writer, header, listed), out var digest, out var failure)) return Refuse(failure, "out", [], ReadSubjects.Words.Example);
-            answer.Remove("rows");
-            answer["out"] = SubjectFiles.Receipt(output.Path, output.Format, listed.Count, digest);
-            if (offset + rows.Count < matched) answer["nextCursor"] = ResultPaging.Cursor(offset + rows.Count);
-            return CommandOutcome<JsonObject>.Success(answer);
-        }
-        var text = new StringBuilder();
-        if (output.Format == "jsonl")
-        {
-            // The first line says what the rows rest on: the answer's header fields, no rows.
-            var header = new JsonObject { ["type"] = "header" };
-            foreach (var pair in answer.Where(pair => pair.Key != "rows")) header[pair.Key] = pair.Value?.DeepClone();
-            text.Append(SubjectRunner.RawJson(header)).Append('\n');
-        }
-        if (output.Format == "tsv") text.Append(string.Join('\t', columns)).Append('\n');
-        foreach (var row in rows)
-        {
-            if (output.Format == "jsonl")
-            {
-                var typed = new JsonObject { ["type"] = "row" };
-                foreach (var pair in row) typed[pair.Key] = pair.Value?.DeepClone();
-                text.Append(SubjectRunner.RawJson(typed)).Append('\n');
-            }
-            else text.Append(string.Join('\t', columns.Select(column => column == WordsAnswer.ParsePreset && row[column] is { } parses ? SubjectRunner.RawJson(parses) : SubjectRunner.Cell(row[column], output.Format == "words" ? ',' : ';')))).Append('\n');
-        }
-        var bytes = new UTF8Encoding(false).GetBytes(text.ToString());
-        if (!SubjectFiles.TryWrite(output.Path, output.Force, request.ProjectPath, actor, bytes, out var error)) return Refuse(error, "out", [], ReadSubjects.Words.Example);
-        answer.Remove("rows");
-        answer["out"] = SubjectFiles.Receipt(output.Path, output.Format, rows.Count, bytes);
-        if (offset + rows.Count < matched) answer["nextCursor"] = ResultPaging.Cursor(offset + rows.Count);
-        return CommandOutcome<JsonObject>.Success(answer);
     }
 
     private static bool TrySample(string? text, out int? sample, out long? seed)

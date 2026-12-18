@@ -422,15 +422,19 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         foreach (var word in words)
         {
             types++;
-            if (catalog is not null && Get(word) is { } parsed)
-                foreach (var morph in parsed.Readings.SelectMany(reading => reading.Morphs))
-                    if (morph.Lexicon is { Found: false }) unknown.Add(morph.Msa);
-            switch (Get(word)?.State ?? ReadingStates.Failed)
+            var atWord = IndexKey?.Invoke(word) ?? word;
+            var indexed = Index.Get(atWord) ?? Extra?.Index.Get(atWord);
+            if (indexed is null) { failed++; continue; }
+            if (catalog is not null)
+                foreach (var analysis in indexed.Analyses)
+                    foreach (var morph in analysis.Morphs)
+                        if (catalog.Of(morph.Msa) is null) unknown.Add(morph.Msa);
+            switch (indexed.Status)
             {
-                case ReadingStates.Capped: capped++; break;
-                case ReadingStates.TimedOut: timedOut++; break;
-                case ReadingStates.Failed: failed++; break;
-                case ReadingStates.Unsegmentable: unsegmentable++; break;
+                case IndexedStatus.Capped: capped++; break;
+                case IndexedStatus.TimedOut: timedOut++; break;
+                case IndexedStatus.Failed: failed++; break;
+                case IndexedStatus.Unsegmentable: unsegmentable++; break;
             }
         }
         var complete = capped + timedOut + failed + unknown.Count == 0;

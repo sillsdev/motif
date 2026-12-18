@@ -46,5 +46,11 @@ public sealed class ReadingIdentityResolver : IDisposable
         lock (_gate) return _reader.Capture(analysis).Signature!;
     }
 
+    /// <summary>Resolves one morph's canonical identity payload against this project.</summary>
+    public ReadingMorpheme ResolveMorph(string form, string msa, string? inflType)
+    {
+        lock (_gate) return _reader.ResolveMorph(form, msa, inflType);
+    }
+
     public void Dispose() => _project.Dispose();
 }

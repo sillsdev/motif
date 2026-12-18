@@ -96,6 +96,10 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public bool WithParse { get; init; }
 
+    /// <summary>Whether the response may keep <see cref="CorpusFormsResponse.Rows"/> as a lazy selection rather than materializing an array; only the words subject sets it when streaming <c>--out</c>.</summary>
+    [JsonIgnore]
+    public bool LazyRows { get; init; }
+
     /// <summary>The analysis writing systems <c>+parse</c> gives each sense's glosses in, in the order asked; null asks for the project's default. Only the words subject sets it.</summary>
     [JsonIgnore]
     public IReadOnlyList<string>? GlossWritingSystems { get; init; }
@@ -452,15 +456,19 @@ public static class CorpusFormsQuery
         var entries = new List<CorpusEntry>(outcome.Ids.Count);
         foreach (var form in outcome.Ids) if (corpus.TryGet(form, out var word)) entries.Add(word);
         entries.Sort((left, right) => left.Tokens != right.Tokens ? right.Tokens.CompareTo(left.Tokens) : string.CompareOrdinal(left.Form, right.Form));
-        return new CorpusFormSelection(entries, word => new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : readings.Get(word.Form)?.State ?? "absent",
-                phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: readings?.Get(word.Form)?.Readings.Count, Twins: twins?.Cells(word.Form),
-                Signature: baseline is not null && readings?.Get(word.Form) is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition, Guide: word.Guide,
-                Parse: withParse ? RowParse.Of(word.Form, readings?.Get(word.Form)) : null,
-                Cause: withCause ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.Cause) is [var cause] ? cause : null : null,
-                CauseDetail: withCause ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.CauseDetail) is [var detail] ? detail : null : null,
-                MorphSeq: withMorphSeq && readings is not null ? ReadingColumns.Values(readings.Get(word.Form), ReadingColumns.MorphSeq) : null,
-                Ambiguity: withAmbiguity ? ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.Ambiguity) is [var signature] ? signature : null : null,
-                AmbiguityIds: withAmbiguity && ReadingColumns.Values(readings?.Get(word.Form), ReadingColumns.AmbiguityIds) is { Count: > 0 } ids ? ids : null));
+        return new CorpusFormSelection(entries, (word, includeParse) =>
+        {
+            var wordReadings = readings?.Get(word.Form);
+            return new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : wordReadings?.State ?? "absent",
+                phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: wordReadings?.Readings.Count, Twins: twins?.Cells(word.Form),
+                Signature: baseline is not null && wordReadings is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition, Guide: word.Guide,
+                Parse: withParse && includeParse ? RowParse.Of(word.Form, wordReadings) : null,
+                Cause: withCause ? ReadingColumns.Values(wordReadings, ReadingColumns.Cause) is [var cause] ? cause : null : null,
+                CauseDetail: withCause ? ReadingColumns.Values(wordReadings, ReadingColumns.CauseDetail) is [var detail] ? detail : null : null,
+                MorphSeq: withMorphSeq && readings is not null ? ReadingColumns.Values(wordReadings, ReadingColumns.MorphSeq) : null,
+                Ambiguity: withAmbiguity ? ReadingColumns.Values(wordReadings, ReadingColumns.Ambiguity) is [var signature] ? signature : null : null,
+                AmbiguityIds: withAmbiguity && ReadingColumns.Values(wordReadings, ReadingColumns.AmbiguityIds) is { Count: > 0 } ids ? ids : null);
+        });
     }
 
     private sealed class CorpusView(CorpusRow row, IReadingSource? readings, ReadingTests? tests, TwinSet? twins, BaselineCells? baseline) : IQueryRowView
