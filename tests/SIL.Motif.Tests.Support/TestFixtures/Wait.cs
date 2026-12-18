@@ -182,16 +182,6 @@ public static class Wait
         if (!signal.Wait(Scaled(timeout ?? Default))) Assert.Fail(Describe(why, null));
     }
 
-    /// <summary>
-    /// Blocks until <paramref name="process"/> exits or the scaled <paramref name="timeout"/> passes, and returns
-    /// whether it exited, for a caller that kills the process when it did not.
-    /// </summary>
-    public static bool Exited(System.Diagnostics.Process process, TimeSpan timeout)
-    {
-        ArgumentNullException.ThrowIfNull(process);
-        return process.WaitForExit(Scaled(timeout));
-    }
-
     /// <summary>A task that ends only when <paramref name="token"/> is cancelled, for a fake handler that works until told to stop.</summary>
     public static Task UntilCancelled(CancellationToken token) => new TaskCompletionSource().Task.WaitAsync(token);
 
