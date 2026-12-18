@@ -1,4 +1,3 @@
-using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
@@ -281,7 +280,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         PutChange(path, LoadPending(path).Revision, wordformId, "killed-apply");
         var held = ProjectApplyLease.PathFor(path) + ".held";
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path, "--json");
-        start.Environment["MOTIF_TEST_HOLD_APPLY_LEASE_FOR"] = path;
+        CliProcess.UnderFaultHost(start, "--hold-apply-lease", path);
 
         using (var child = TestChildren.Start(start))
         {
@@ -327,7 +326,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         PutChange(path, LoadPending(path).Revision, wordformId, "lock-wait");
         var held = ProjectApplyLease.PathFor(path) + ".held";
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path, "--json");
-        start.Environment["MOTIF_TEST_HOLD_APPLY_LEASE_FOR"] = path;
+        CliProcess.UnderFaultHost(start, "--hold-apply-lease", path);
 
         using (var child = TestChildren.Start(start))
         {
@@ -494,7 +493,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var pending = PutChange(path, LoadPending(path).Revision, wordformId, "held-open");
 
         CommandOutcome<ApplyPendingResult> outcome;
-        using (MotifSettings.Push((MotifSettings.TestHoldProjectFileFor, path)))
+        using (TestPoints.HoldProjectFileFor.Set(path))
         {
             outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
                 runnerLauncher: runner);

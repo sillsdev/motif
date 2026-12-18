@@ -47,7 +47,6 @@ using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.LCModel;
-using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Commands;
 
@@ -2245,7 +2244,7 @@ public static partial class ProposalCommands
     }
 
     private static bool ShouldFailBindForTest(string fwDataPath) =>
-        IsTestTarget(MotifSettings.TestFailBindFor, fwDataPath);
+        IsTestTarget(TestPoints.FailBindFor, fwDataPath);
 
     internal static IReadOnlyCollection<string> ChangedWords(SIL.Motif.Contract.Model.Proposal proposal) =>
         Distinct(proposal, FitWord);
@@ -2377,7 +2376,7 @@ public static partial class ProposalCommands
             }
 
             var loader = ApplyLoaderFactory();
-            if (IsTestTarget(MotifSettings.TestFailLiveApplyWritingSystemFor, project.FullFwDataPath))
+            if (IsTestTarget(TestPoints.FailLiveApplyWritingSystemFor, project.FullFwDataPath))
                 throw ProjectWritingSystemsUnavailableException.MissingStore(project.FullFwDataPath);
             var recordedSource = ProgressRepository.ReadSourceIdentity(database);
             var originalIdentity = ProgressSourceIdentity.Parse(recordedSource);
@@ -2504,7 +2503,7 @@ public static partial class ProposalCommands
                 {
                     if (ShouldFailReceiptWriteForTest(project.FullFwDataPath))
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
-                    if (IsTestTarget(MotifSettings.TestBusyReceiptWriteFor, project.FullFwDataPath))
+                    if (IsTestTarget(TestPoints.BusyReceiptWriteFor, project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
                     repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)));
                 }
@@ -2767,28 +2766,20 @@ public static partial class ProposalCommands
         }
     }
 
-    private static bool ShouldFailReceiptWriteForTest(string fwDataPath)
-    {
-        var requestedPath = MotifSettings.Text(MotifSettings.TestFailReceiptWriteFor);
-        if (requestedPath is null) return false;
-        var comparison = HostPaths.Comparison;
-        return string.Equals(MachineScope.FullPath(requestedPath), MachineScope.FullPath(fwDataPath), comparison);
-    }
+    private static bool ShouldFailReceiptWriteForTest(string fwDataPath) =>
+        IsTestTarget(TestPoints.FailReceiptWriteFor, fwDataPath);
 
     private static bool ShouldFailCacheDisposeForTest(string fwDataPath) =>
-        IsTestTarget(MotifSettings.TestFailCacheDisposeFor, fwDataPath);
+        IsTestTarget(TestPoints.FailCacheDisposeFor, fwDataPath);
 
     private static bool ShouldFailAfterReceiptForTest(string fwDataPath) =>
-        IsTestTarget(MotifSettings.TestFailAfterReceiptFor, fwDataPath);
+        IsTestTarget(TestPoints.FailAfterReceiptFor, fwDataPath);
 
     // Per async flow, so a parallel test's fault cannot replace it.
     internal static readonly AsyncLocal<string?> DisposedInApplyForTest = new();
 
-    private static bool IsTestTarget(Setting variable, string fwDataPath)
-    {
-        var requestedPath = MotifSettings.Text(variable);
-        return requestedPath is not null && IsSamePath(requestedPath, fwDataPath);
-    }
+    private static bool IsTestTarget(TestHook<string> hook, string fwDataPath) =>
+        hook.Value is { } requestedPath && IsSamePath(requestedPath, fwDataPath);
 
     private static bool IsSamePath(string requestedPath, string fwDataPath) =>
         string.Equals(MachineScope.FullPath(requestedPath), MachineScope.FullPath(fwDataPath), HostPaths.Comparison);

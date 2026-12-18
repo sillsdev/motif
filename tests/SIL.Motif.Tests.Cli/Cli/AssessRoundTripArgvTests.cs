@@ -406,7 +406,6 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         var parser = CopyFakeParser(new { heartbeatPath = heartbeat, processIdPath = parserIdPath });
         var start = CliProcess.CreateStartInfo(_workerRoot, parser, false,
             "assess", project, "--words", wordsPath, "--json");
-        start.Environment["MOTIF_TEST_ASSESS_BUDGET_PROJECT"] = project;
         using var launched = InterruptibleCli.Start(start);
 
         int? parserId = null;

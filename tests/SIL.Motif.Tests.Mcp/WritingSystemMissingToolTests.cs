@@ -1,4 +1,4 @@
-using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host;
 using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using SIL.Motif.Commands;
@@ -31,7 +31,7 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
             TextWriter.Null);
 
         CallToolResult result;
-        using (MotifSettings.Push((MotifSettings.TestFailWritingSystemFor, Path.GetFileName(path))))
+        using (TestPoints.FailWritingSystemFor.Set(Path.GetFileName(path)))
         {
             result = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")),
                 "motif_capture_baseline", new Dictionary<string, JsonElement> { ["project"] = JsonSerializer.SerializeToElement(path) }, CancellationToken.None);
@@ -64,7 +64,7 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
         Assert.NotEqual(true, captured.IsError);
 
         CallToolResult result;
-        using (MotifSettings.Push((MotifSettings.TestFailWritingSystemFor, Path.GetFileName(path))))
+        using (TestPoints.FailWritingSystemFor.Set(Path.GetFileName(path)))
         {
             result = await MotifMcpServer.CallAsync(context, tools, "motif_query",
                 new Dictionary<string, JsonElement>(project) { ["from"] = JsonSerializer.SerializeToElement("objects"), ["where"] = JsonSerializer.SerializeToElement("class is phoneme") }, CancellationToken.None);
@@ -102,7 +102,7 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
         var proposalId = created.Value!.ProposalId;
 
         CallToolResult result;
-        using (MotifSettings.Push((MotifSettings.TestFailWritingSystemFor, Path.GetFileName(path))))
+        using (TestPoints.FailWritingSystemFor.Set(Path.GetFileName(path)))
         {
             result = await MotifMcpServer.CallAsync(context, tools, "motif_trial", new Dictionary<string, JsonElement>
             {

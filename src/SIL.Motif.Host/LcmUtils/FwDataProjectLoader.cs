@@ -423,7 +423,7 @@ public class FwDataProjectLoader
     // Test seam: names the full path of a project whose every open fails as a file another process holds does.
     private static bool HoldsProjectFileForTest(string fwDataFilePath)
     {
-        var held = MotifSettings.Text(MotifSettings.TestHoldProjectFileFor);
+        var held = TestPoints.HoldProjectFileFor.Value;
         var comparison = HostPaths.Comparison;
         return held is { Length: > 0 } && string.Equals(
             MachineScope.FullPath(held), MachineScope.FullPath(fwDataFilePath), comparison);
@@ -431,7 +431,7 @@ public class FwDataProjectLoader
 
     // Test seam: names a .fwdata file name whose every open, copies included, fails as LibLCM's missing tag does.
     private static bool FailsWritingSystemLoadForTest(string fwDataFilePath) =>
-        MotifSettings.Text(MotifSettings.TestFailWritingSystemFor) is { Length: > 0 } name &&
+        TestPoints.FailWritingSystemFor.Value is { Length: > 0 } name &&
         string.Equals(Path.GetFileName(fwDataFilePath), name, StringComparison.Ordinal);
 
     // The folder the installed shared repository reads, for a message that must name it.

@@ -23,4 +23,31 @@ internal static class TestPoints
 
     /// <summary>A marker file path that holds the source-index read open until the test creates its .release file.</summary>
     internal static readonly TestHook<string> SourceIndexReadMarker = new();
+
+    /// <summary>A project path whose Apply holds the lease until killed, so a test can verify cleanup.</summary>
+    internal static readonly TestHook<string> HoldApplyLeaseFor = new();
+
+    /// <summary>A project path whose Apply before-evidence bind fails.</summary>
+    internal static readonly TestHook<string> FailBindFor = new();
+
+    /// <summary>A project path whose live Apply fails to load a writing system.</summary>
+    internal static readonly TestHook<string> FailLiveApplyWritingSystemFor = new();
+
+    /// <summary>A project path whose receipt write fails as a locked database does.</summary>
+    internal static readonly TestHook<string> BusyReceiptWriteFor = new();
+
+    /// <summary>A project path whose receipt write fails.</summary>
+    internal static readonly TestHook<string> FailReceiptWriteFor = new();
+
+    /// <summary>A project path whose cache disposal fails after Apply.</summary>
+    internal static readonly TestHook<string> FailCacheDisposeFor = new();
+
+    /// <summary>A project path whose Apply post-receipt housekeeping fails.</summary>
+    internal static readonly TestHook<string> FailAfterReceiptFor = new();
+
+    /// <summary>A project file path whose every open fails as a file another process holds does.</summary>
+    internal static readonly TestHook<string> HoldProjectFileFor = new();
+
+    /// <summary>A .fwdata file name whose every open fails as a missing writing system does.</summary>
+    internal static readonly TestHook<string> FailWritingSystemFor = new();
 }

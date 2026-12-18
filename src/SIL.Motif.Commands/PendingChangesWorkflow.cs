@@ -157,7 +157,7 @@ public static class PendingChangesWorkflow
     // Lets a test kill an Apply while it holds the lease, to show a dead process leaves no lock behind.
     private static void HoldLeaseForTest(string projectPath)
     {
-        var requested = MotifSettings.Text(MotifSettings.TestHoldApplyLeaseFor);
+        var requested = TestPoints.HoldApplyLeaseFor.Value;
         var comparison = HostPaths.Comparison;
         if (requested is null || !string.Equals(MachineScope.FullPath(requested), MachineScope.FullPath(projectPath), comparison))
             return;
