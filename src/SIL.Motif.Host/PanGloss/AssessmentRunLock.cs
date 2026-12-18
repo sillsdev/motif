@@ -10,6 +10,9 @@ namespace SIL.Motif.Host.PanGloss;
 /// </remarks>
 public static class AssessmentRunLock
 {
+    /// <summary>Runs after a failed <see cref="AcquireForFile"/> attempt, before waiting for the next attempt.</summary>
+    internal static readonly TestHook<Action> WaitAttemptHook = new();
+
     /// <summary>Waits for a retained file's invocation lock until it is free or the token is cancelled.</summary>
     /// <remarks>The holder is another Assessment, a reader, or cleanup of the same directory; none holds it for long
     /// except a running parser, whose directory no reader names until it is published.</remarks>
@@ -37,6 +40,7 @@ public static class AssessmentRunLock
             while (!owner.TryAcquire())
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                WaitAttemptHook.Value?.Invoke();
                 cancellationToken.WaitHandle.WaitOne(RetryInterval);
             }
             // A read is a use: retention evicts the least recently used entry first.

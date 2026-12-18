@@ -41,13 +41,18 @@ public sealed class JobClaims : IJobClaimProtocol
     private const string Input = JobRepository.InputOfJobsRow;
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<JobRecord, System.Diagnostics.Stopwatch> ClaimTimers = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<JobRecord, Func<TimeSpan>> ClaimElapsedSources = new();
 
     internal static System.Diagnostics.Stopwatch TimerFor(JobRecord job) =>
         ClaimTimers.TryGetValue(job, out var timer) ? timer
             : throw new InvalidOperationException("The job record has no tracked claim time.");
 
+    internal static TimeSpan ElapsedFor(JobRecord job) =>
+        ClaimElapsedSources.TryGetValue(job, out var elapsed) ? elapsed() : TimerFor(job).Elapsed;
+
     private readonly MotifDatabase _database;
     private readonly JobRepository _jobs;
+    private readonly TimeProvider? _clock;
     private readonly string? _parserKey;
 
     /// <summary>Creates a claim protocol over one project's paired database.</summary>
@@ -59,6 +64,7 @@ public sealed class JobClaims : IJobClaimProtocol
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
         _jobs = new JobRepository(database, clock);
+        _clock = clock;
         _parserKey = parserKey;
     }
 
@@ -157,6 +163,11 @@ public sealed class JobClaims : IJobClaimProtocol
         }
         transaction.Commit();
         ClaimTimers.Add(claimed, System.Diagnostics.Stopwatch.StartNew());
+        if (_clock is { } clock)
+        {
+            var started = clock.GetTimestamp();
+            ClaimElapsedSources.Add(claimed, () => clock.GetElapsedTime(started));
+        }
         return claimed;
     }
 

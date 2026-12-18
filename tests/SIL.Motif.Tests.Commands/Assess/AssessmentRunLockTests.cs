@@ -58,7 +58,7 @@ public sealed class AssessmentRunLockTests : IDisposable
 
         var reader = Task.Run(() => AssessmentRunLock.AcquireForFile(RunFile(second)));
 
-        using var acquired = await reader.WaitAsync(TimeSpan.FromSeconds(10));
+        using var acquired = await Wait.Bound(reader, "the reader on an unrelated directory acquired its lock");
         Assert.NotNull(acquired);
     }
 
@@ -68,13 +68,15 @@ public sealed class AssessmentRunLockTests : IDisposable
         var file = RunFile("same");
         using var holder = AssessmentRunLock.Create(Path.GetDirectoryName(file)!);
         Assert.True(holder.TryAcquire());
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var hook = AssessmentRunLock.WaitAttemptHook.Set(() => waiting.TrySetResult());
         var reader = Task.Run(() => AssessmentRunLock.AcquireForFile(file));
 
-        await Task.Delay(TimeSpan.FromSeconds(1));
+        await Wait.Bound(waiting.Task, "the reader attempted the held lock and began waiting");
         Assert.False(reader.IsCompleted, "the reader waits instead of refusing");
         holder.Release();
 
-        using var acquired = await reader.WaitAsync(TimeSpan.FromSeconds(10));
+        using var acquired = await Wait.Bound(reader, "the reader acquired the lock after release");
         Assert.NotNull(acquired);
     }
 
@@ -85,13 +87,15 @@ public sealed class AssessmentRunLockTests : IDisposable
         using var holder = AssessmentRunLock.Create(Path.GetDirectoryName(file)!);
         Assert.True(holder.TryAcquire());
         using var cancel = new CancellationTokenSource();
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var hook = AssessmentRunLock.WaitAttemptHook.Set(() => waiting.TrySetResult());
         var reader = Task.Run(() => AssessmentRunLock.AcquireForFile(file, cancel.Token));
 
-        await Task.Delay(300);
+        await Wait.Bound(waiting.Task, "the reader attempted the held lock and began waiting");
         Assert.False(reader.IsCompleted);
         cancel.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.WaitAsync(TimeSpan.FromSeconds(10)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Wait.Bound(reader, "the reader ended on cancellation"));
         holder.Release();
         using var after = AssessmentRunLock.AcquireForFile(file);
         Assert.NotNull(after);

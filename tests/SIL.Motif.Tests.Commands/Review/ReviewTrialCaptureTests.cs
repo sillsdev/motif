@@ -388,13 +388,14 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             ReviewInputArtifacts.Store(database, artifact);
             ReviewInputArtifacts.TrySweep(database);
             Assert.Single(Directory.GetFiles(directory, "*.json"));
-            using var started = new ManualResetEventSlim();
-            var sweep = Task.Run(() => { started.Set(); ReviewInputArtifacts.Sweep(database); });
-            Wait.Bound(started, "the sweep thread started");
-            Assert.NotSame(sweep, await Task.WhenAny(sweep, Task.Delay(100)));
+            var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var hook = ReviewInputArtifacts.WaitAttemptHook.Set(() => waiting.TrySetResult());
+            var sweep = Task.Run(() => ReviewInputArtifacts.Sweep(database));
+            await Wait.Bound(waiting.Task, "the sweep attempted the held lock and began waiting");
+            Assert.False(sweep.IsCompleted);
             Assert.Single(Directory.GetFiles(directory, "*.json"));
             lease.Dispose();
-            await sweep.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(sweep, "the sweep completed after the lock was released");
             Assert.Empty(Directory.GetFiles(directory, "*.json"));
         }
         finally { Directory.Delete(root, recursive: true); }
