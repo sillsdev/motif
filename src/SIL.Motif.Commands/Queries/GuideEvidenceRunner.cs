@@ -3,6 +3,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands.Queries;
@@ -61,23 +62,23 @@ public sealed record GuideEvidenceResult(GuideEvidenceStatus Status, GuideEviden
 public static class GuideEvidenceRunner
 {
     /// <summary>Runs one block with the columns, sort and limit of its definition and its <c>motif-show</c>, when it has one.</summary>
-    public static GuideEvidenceResult Run(GuideQueryDefinition query, GuideShowDirective? show, string baseDirectory, string? parserPath = null,
+    public static GuideEvidenceResult Run(GuideQueryDefinition query, GuideShowDirective? show, string baseDirectory, Actor actor, string? parserPath = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
-        return Run(query.Run, show?.Columns is { Count: > 0 } ? show.Columns : query.Columns, query.Sort, show?.Limit, baseDirectory, parserPath, cancellationToken);
+        return Run(query.Run, show?.Columns is { Count: > 0 } ? show.Columns : query.Columns, query.Sort, show?.Limit, baseDirectory, actor, parserPath, cancellationToken);
     }
 
     /// <summary>Runs a run line and shapes its answer.</summary>
-    public static GuideEvidenceResult Run(string runLine, IReadOnlyList<string>? columns, GuideSort? sort, int? limit, string baseDirectory,
+    public static GuideEvidenceResult Run(string runLine, IReadOnlyList<string>? columns, GuideSort? sort, int? limit, string baseDirectory, Actor actor,
         string? parserPath = null, CancellationToken cancellationToken = default) =>
-        Evaluate(runLine, baseDirectory, parserPath, cancellationToken).Shaped(columns, sort, limit);
+        Evaluate(runLine, baseDirectory, actor, parserPath, cancellationToken).Shaped(columns, sort, limit);
 
     /// <summary>Runs a run line once, shaped with the default columns; shape the result for each display with <see cref="GuideEvidenceResult.Shaped"/>.</summary>
-    public static GuideEvidenceResult Evaluate(string runLine, string baseDirectory, string? parserPath = null, CancellationToken cancellationToken = default,
+    public static GuideEvidenceResult Evaluate(string runLine, string baseDirectory, Actor actor, string? parserPath = null, CancellationToken cancellationToken = default,
         string? projectPath = null, bool buildIndex = false)
     {
-        var result = Evaluate(runLine, baseDirectory, parserPath, cancellationToken, null, null, buildIndex);
+        var result = Evaluate(runLine, baseDirectory, actor, parserPath, cancellationToken, null, null, buildIndex);
         return projectPath is null ? result : result with { BaselineId = BaselineIdOf(projectPath) };
     }
 
@@ -92,11 +93,12 @@ public static class GuideEvidenceRunner
     public static string? BaselineIdOf(string projectPath) =>
         CurrentBaselineQuery.Query(new CurrentBaselineRequest(projectPath)) is { Succeeded: true, Value: { } baseline } ? baseline.Token?.BundleDigest : null;
 
-    internal static GuideEvidenceResult Evaluate(string runLine, string baseDirectory,
+    internal static GuideEvidenceResult Evaluate(string runLine, string baseDirectory, Actor actor,
         string? parserPath, CancellationToken cancellationToken, IRealizesIndexBuilder? indexBuilder, string? cacheRoot, bool allowIndexBuild = false, CatalogRead? read = null)
     {
         ArgumentNullException.ThrowIfNull(runLine);
         ArgumentNullException.ThrowIfNull(baseDirectory);
+        ArgumentNullException.ThrowIfNull(actor);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var phases = new Dictionary<string, double>(StringComparer.Ordinal);
         GuideEvidenceResult Done(GuideEvidenceStatus status, GuideEvidenceTable? table, string message, string? code, string? command) =>
@@ -109,7 +111,7 @@ public static class GuideEvidenceRunner
         CommandOutcome<CorpusFormsResponse> outcome;
         try
         {
-            outcome = CorpusQueryCommand.Forms(request, parserPath, cancellationToken, indexBuilder, cacheRoot, allowIndexBuild: allowIndexBuild, phases: phases, read: read);
+            outcome = CorpusQueryCommand.Forms(request, actor, parserPath, cancellationToken, indexBuilder, cacheRoot, allowIndexBuild: allowIndexBuild, phases: phases, read: read);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)

@@ -28,7 +28,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
 
     private FormsQueryResponse Run(TrialsTests.ProjectFixture fixture, QueryRecord query, IRealizesIndexBuilder? builder = null)
     {
-        var outcome = FormsQueryCommand.RunBuilt(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query), null, null,
+        var outcome = FormsQueryCommand.RunBuilt(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query), TestActors.Person, null, null,
             builder ?? new NewParse(), Path.Combine(_root, "parse-cache-" + Guid.NewGuid().ToString("N")));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
@@ -128,7 +128,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
-        string Code(QueryRecord query) => FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query)).Refusal!.Code;
+        string Code(QueryRecord query) => FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query), TestActors.Person).Refusal!.Code;
         Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(null, "baseline")));
         Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(proposal.Id.Value, "baseline") with { Group = ["kind"] }));
     }
@@ -137,7 +137,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
     public void WithoutAtTheQueryStillNeedsATrial()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
-        var outcome = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", Forms(null)));
+        var outcome = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", Forms(null)), TestActors.Person);
         Assert.Equal(RefusalCodes.QueryNoTrialRows, outcome.Refusal!.Code);
     }
 
@@ -147,7 +147,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         using var fixture = new TrialsTests.ProjectFixture(_root);
         InstallBaseline(fixture);
         var proposal = fixture.SaveProposal();
-        var outcome = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", Forms(proposal.Id.Value)));
+        var outcome = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", Forms(proposal.Id.Value)), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Contains("No Trial copy was used because no Trial is recorded for it", outcome.Refusal!.Message, StringComparison.Ordinal);
     }
@@ -274,7 +274,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
             foreach (var state in new[] { "trial:" + job, proposal.Id.Value })
             {
                 var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, ProjectPath: fixture.Project.FullFwDataPath, At: state, Vs: "baseline"),
-                    null, default, new ParseOnly(scratch), Path.Combine(_root, "corpus-cache-" + Guid.NewGuid().ToString("N")));
+                    TestActors.Person, null, default, new ParseOnly(scratch), Path.Combine(_root, "corpus-cache-" + Guid.NewGuid().ToString("N")));
                 Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
                 Assert.Equal([QuerySideNames.LabelTrialCopy, QuerySideNames.LabelExact], outcome.Value!.States!.Select(note => note.Label));
                 var kaonan = outcome.Value.Rows.Single(row => row.Form == "kaonan");
@@ -300,7 +300,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         var kaonan = Row(retired, "kaonan").At!;
         Assert.Equal((ReadingStates.None, ""), (kaonan.Parse.State, kaonan.Parse.Signature));
         Assert.Empty(kaonan.Parse.Readings);
-        var draft = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", Forms("draft:anything"))).Refusal!;
+        var draft = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", Forms("draft:anything")), TestActors.Person).Refusal!;
         Assert.Equal(RefusalCodes.QueryStateInvalid, draft.Code);
     }
 
@@ -329,7 +329,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         var withProject = Run(fixture, Forms("file:" + file));
         Assert.True(HasStem(withProject, "baha"));
         // No project at all: the file is read in place, with no store to open.
-        var outcome = FormsQueryCommand.RunBuilt(new FormsQueryRequest("", "test", Forms("file:" + file)), null, null, new NewParse(),
+        var outcome = FormsQueryCommand.RunBuilt(new FormsQueryRequest("", "test", Forms("file:" + file)), TestActors.Person, null, null, new NewParse(),
             Path.Combine(_root, "parse-cache-" + Guid.NewGuid().ToString("N")));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.True(HasStem(outcome.Value!, "baha"));
@@ -344,9 +344,9 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         var file = DifferentFile(fixture);
         var baseline = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
         var cache = Path.Combine(_root, "parse-cache-" + Guid.NewGuid().ToString("N"));
-        var both = FormsQueryCommand.RunBuilt(new FormsQueryRequest("", "test", Forms("file:" + file, "file:" + baseline.FwDataPath)), null, null, new NewParse(), cache);
+        var both = FormsQueryCommand.RunBuilt(new FormsQueryRequest("", "test", Forms("file:" + file, "file:" + baseline.FwDataPath)), TestActors.Person, null, null, new NewParse(), cache);
         Assert.True(both.Succeeded, both.Refusal?.Message);
-        var mixed = FormsQueryCommand.RunBuilt(new FormsQueryRequest("", "test", Forms("file:" + file, "baseline")), null, null, new NewParse(), cache);
+        var mixed = FormsQueryCommand.RunBuilt(new FormsQueryRequest("", "test", Forms("file:" + file, "baseline")), TestActors.Person, null, null, new NewParse(), cache);
         Assert.False(mixed.Succeeded);
     }
 
@@ -393,7 +393,7 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal().Id.Value;
         string Code(QueryRecord query) =>
-            FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query)).Refusal!.Code;
+            FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query), TestActors.Person).Refusal!.Code;
         Assert.Equal(RefusalCodes.QueryStateUnavailable, Code(Forms("baseline")));
         Assert.Equal(RefusalCodes.QueryStateUnavailable, Code(Forms("sha256:abc")));
         Assert.Equal(RefusalCodes.QueryInvalid, Code(Forms(null, "baseline")));

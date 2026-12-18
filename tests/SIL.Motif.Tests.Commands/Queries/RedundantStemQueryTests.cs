@@ -79,7 +79,7 @@ public sealed class RedundantStemQueryTests(PristineProjectFixture pristine) : I
     private JsonObject Read(string where, string? select = null, string? group = null)
     {
         Setup();
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, where, select, group, Limit: 200));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, where, select, group, Limit: 200), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }

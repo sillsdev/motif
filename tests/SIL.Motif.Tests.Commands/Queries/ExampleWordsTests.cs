@@ -86,7 +86,7 @@ public sealed class ExampleWordsTests(PristineProjectFixture pristine)
     {
         var project = ProjectWithExamples();
 
-        var pairs = WordsSubject.RunPairs(new SubjectQueryRequest(project, "words", In: "examples", Pair: "suffix", X: "an"), null);
+        var pairs = WordsSubject.RunPairs(new SubjectQueryRequest(project, "words", In: "examples", Pair: "suffix", X: "an"), null, TestActors.Person);
         Assert.True(pairs.Succeeded, pairs.Refusal?.Message);
         Assert.Equal(1, (int)pairs.Value!["pair"]!["pairs"]!);
 
@@ -101,7 +101,7 @@ public sealed class ExampleWordsTests(PristineProjectFixture pristine)
         var project = ProjectWithExamples();
         string? seen = null;
 
-        AllomorphAttestation.Collect(project, null, "examples", ReadSubjects.Entries, default, request =>
+        AllomorphAttestation.Collect(project, null, "examples", ReadSubjects.Entries, TestActors.Person, default, request =>
         {
             seen = File.ReadAllText(request.CorpusPath!);
             return CommandOutcome<CorpusFormsResponse>.Refused(new Refusal("test.stop", FailureReason.InvalidArgument, "stop"));

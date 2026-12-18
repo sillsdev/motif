@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands.Queries;
@@ -43,14 +44,15 @@ public static class ExplainOutput
         System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All);
 
     /// <summary>Writes the full document to a file and returns its receipt.</summary>
-    public static (JsonObject? Receipt, Refusal? Refusal) WriteFull(JsonObject document, string path, bool force, string? project = null)
+    public static (JsonObject? Receipt, Refusal? Refusal) WriteFull(JsonObject document, string path, bool force, Actor actor, string? project = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var existing = MachineScope.FullPath(path);
         if (File.Exists(existing) && !force)
             return (null, new Refusal(RefusalCodes.ExplainRequestInvalid, FailureReason.InvalidArgument,
                 $"'{existing}' exists. Add --force to overwrite it or choose another --out. Next: repeat the call with --force.",
                 new Dictionary<string, string> { ["allowed"] = "--force", ["next"] = "repeat the call with --force" }));
-        var (full, confined) = OutFileGuard.Prepare(path, force, project);
+        var (full, confined) = OutFileGuard.Prepare(path, force, project, actor);
         if (confined is not null) return (null, confined);
         var bytes = Encoding.UTF8.GetBytes(document.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = RawEncoder }) + "\n");
         try
@@ -59,7 +61,7 @@ public static class ExplainOutput
                 return (null, new Refusal(RefusalCodes.ExplainRequestInvalid, FailureReason.InvalidArgument,
                     $"'{full}' exists. Add --force to overwrite it or choose another --out. Next: repeat the call with --force.",
                     new Dictionary<string, string> { ["allowed"] = "--force", ["next"] = "repeat the call with --force" }));
-            if (OutFileGuard.WriteFile(full, bytes, force, project) is { } blocked) return (null, blocked);
+            if (OutFileGuard.WriteFile(full, bytes, force, project, actor) is { } blocked) return (null, blocked);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -202,13 +204,14 @@ public static class ExplainOutput
     /// Shapes an answer for a JSON surface: the document, fitted to the budget, with the out receipt when a file was
     /// asked for. A batch writes its own rows file and answers with its bounded summary, so out is not applied twice.
     /// </summary>
-    public static CommandOutcome<JsonObject> Shape(ExplainRequest request, object answer)
+    public static CommandOutcome<JsonObject> Shape(ExplainRequest request, object answer, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var document = Document(answer);
         if (request.Batch is not null) return CommandOutcome<JsonObject>.Success(document);
         if (request.Out is not null)
         {
-            var (receipt, refusal) = WriteFull(document, request.Out, request.Force, request.ProjectPath);
+            var (receipt, refusal) = WriteFull(document, request.Out, request.Force, actor, request.ProjectPath);
             if (refusal is not null) return CommandOutcome<JsonObject>.Refused(refusal);
             var (fitted, paged) = Fit((JsonObject)document.DeepClone(), KeyOf(request), request.Cursor, request.Limit);
             if (paged is not null) return CommandOutcome<JsonObject>.Refused(paged);

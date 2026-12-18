@@ -182,7 +182,7 @@ internal sealed class CorpusParityFixture : IDisposable
 
     /// <summary>Runs the old engine over this fixture; a request names the files it reads.</summary>
     internal CommandOutcome<CorpusFormsResponse> Forms(CorpusFormsRequest request) =>
-        CorpusQueryCommand.Forms(request, null, default, Builder, Cache, catalog: Catalog(), structural: Structural(),
+        CorpusQueryCommand.Forms(request, TestActors.Person, null, default, Builder, Cache, catalog: Catalog(), structural: Structural(),
             entryOfForm: item => item.Value == "tofaut" ? Entries[0] : null);
 
     /// <summary>The names of the Draft's source files, for a request that carries them.</summary>

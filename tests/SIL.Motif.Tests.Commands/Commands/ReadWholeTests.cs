@@ -2,6 +2,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -22,7 +23,7 @@ public sealed class ReadWholeTests : IDisposable
         CommandOutcome<Answer>.Success(new(Enumerable.Range(0, rows).Select(i => new string('x', 100) + i).ToList()));
 
     private static CommandOutcome<Answer> Within(CommandOutcome<Answer> read, string? path = null, bool force = false) =>
-        ReadWhole.Within(read, path, force, null, answer => answer.Rows.Count, (answer, receipt) => answer with { Rows = [], Out = receipt },
+        ReadWhole.Within(read, path, force, null, TestActors.Person, answer => answer.Rows.Count, (answer, receipt) => answer with { Rows = [], Out = receipt },
             "x.over-budget", "answer", "Write it with --out.");
 
     [Fact]

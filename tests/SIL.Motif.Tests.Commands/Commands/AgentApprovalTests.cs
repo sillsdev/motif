@@ -151,7 +151,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         Stage(world, "MAT 1:1#2", world.LampA);
         Applied(world.Path);
         var folder = Path.Combine(world.Folder, "items-" + who);
-        var exported = SIL.Motif.Commands.Records.RecordExportCommand.Run(new(world.Path, folder, Kind: "lists/item", All: true));
+        var exported = SIL.Motif.Commands.Records.RecordExportCommand.Run(new(world.Path, folder, Kind: "lists/item", All: true), TestActors.Person);
         Assert.True(exported.Succeeded, exported.Refusal?.Message);
         var source = Directory.GetFiles(folder).Single(path => File.ReadAllText(path).Contains("custom-CmPossibility-MotifApprovals"));
         var single = Path.Combine(world.Folder, who + "-source.fw.md");
@@ -269,7 +269,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
             ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "agent-dup"), TestActors.Agent).Refusal?.Code);
         Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
             ProposalCommands.Reopen(new ReopenRequest(world.Path, Version, "agent-reopen", id), TestActors.Agent).Refusal?.Code);
-        var operations = ProposalCommands.Show(new(world.Path, Version, id)).Value!.Operations.Select(o => o.OperationId).ToList();
+        var operations = ProposalCommands.Show(new(world.Path, Version, id), TestActors.Person).Value!.Operations.Select(o => o.OperationId).ToList();
         Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
             ProposalCommands.Split(new SplitRequest(world.Path, Version, id, [new SplitGroup("agent-split", operations)], Force: false), TestActors.Agent).Refusal?.Code);
         Assert.True(ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "person-dup"), TestActors.Person).Succeeded);

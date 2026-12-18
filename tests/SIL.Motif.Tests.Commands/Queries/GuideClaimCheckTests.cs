@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -118,13 +119,13 @@ public sealed class GuideClaimCheckTests : IDisposable
         {
             seen?.Add(request);
             if (failOutside && request.CorpusPath?.EndsWith("outside.tsv", StringComparison.Ordinal) == true) throw new InvalidOperationException("boom");
-            var outcome = CorpusQueryCommand.Forms(request, null, token, builder, cache, catalog: Catalog());
+            var outcome = CorpusQueryCommand.Forms(request, TestActors.Person, null, token, builder, cache, catalog: Catalog());
             if (incompleteSmallParse && request.Limit == 500 && request.Where?.StartsWith("not (", StringComparison.Ordinal) == true && outcome.Refusal is not null)
                 return CommandOutcome<CorpusFormsResponse>.Refused(MorphSeqRefusals.NegationIncomplete(new ReadingsReport(false, 1, 1, 0, 0, 0, 0, "project", null)).Refusal);
             return incompleteSmallParse && request.Limit == 500 && outcome.Value is { ReadingsInfo: { } info } response
                 ? CommandOutcome<CorpusFormsResponse>.Success(response with { ReadingsInfo = info with { Complete = false } }) : outcome;
         });
-        return GuideClaimCheck.Check(sources, Path.Combine(_folder, "p.fwdata"), run, TimeSpan.FromSeconds(60), null, file, false, seams, projectApproved, atGrammar);
+        return GuideClaimCheck.Check(sources, Path.Combine(_folder, "p.fwdata"), run, TimeSpan.FromSeconds(60), TestActors.Person, null, file, false, seams, projectApproved, atGrammar);
     }
 
     // One key per approved analysis: each morph as form|msa|infl (the recording's forms are all "x").
@@ -269,7 +270,7 @@ public sealed class GuideClaimCheckTests : IDisposable
     {
         var blocks = GuideQueryBlocks.Parse("```motif-query\nid: pl-words\ntitle: t\nrun: motif query forms --where kind=alternate\n```\n```motif-claim\nid: a\nsays: s\nwords: pl-words\nexpect: morph(PL)\n```");
         var (runs, findings) = GuideClaimCheck.Check([new GdrClaimSource("GDR-1", "Plural", blocks.Claims.Single(), blocks.Queries.Single(), blocks.Diagnostics, [], [])],
-            _folder, true, TimeSpan.FromSeconds(5), null, null);
+            _folder, true, TimeSpan.FromSeconds(5), TestActors.Person, null, null);
         Assert.Equal(GdrQueryBlockStatus.Refused, Assert.Single(runs).Status);
         Assert.All(findings, f => Assert.Equal(GdrSyncCodes.ClaimInvalid, f.Code));
         Assert.NotEmpty(findings);
@@ -292,10 +293,10 @@ public sealed class GuideClaimCheckTests : IDisposable
         File.WriteAllText(Path.Combine(_folder, "words.tsv"), $"{noun1}\t9\n{noun2}\t5\n{verb}\t4\n");
         File.WriteAllText(Path.Combine(_folder, "grammar.json"), "grammar");
         var builder = new Recorded(recording);
-        var seams = new GuideClaimCheck.Seams(Catalog: Catalog(), Forms: (request, token) => CorpusQueryCommand.Forms(request, null, token, builder, Path.Combine(_folder, "cache"), catalog: Catalog()));
+        var seams = new GuideClaimCheck.Seams(Catalog: Catalog(), Forms: (request, token) => CorpusQueryCommand.Forms(request, TestActors.Person, null, token, builder, Path.Combine(_folder, "cache"), catalog: Catalog()));
 
         var (runs, findings) = GuideClaimCheck.Check([Source("morph(PL)", support: 2, wordsLine: tamilLine)], Path.Combine(_folder, "p.fwdata"), true,
-            TimeSpan.FromSeconds(60), null, Path.Combine(_folder, "approved.jsonl"), false, seams);
+            TimeSpan.FromSeconds(60), TestActors.Person, null, Path.Combine(_folder, "approved.jsonl"), false, seams);
 
         var claim = Assert.Single(runs);
         Assert.Equal((3L, 2L, 0L, 1L), (claim.Words, claim.Fits, claim.FitsUnverified, claim.DoesNotFit));
@@ -416,7 +417,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         File.WriteAllText(Path.Combine(_folder, "grammar.json"), "grammar");
         File.WriteAllText(Path.Combine(_folder, "approved.jsonl"), string.Join("\n", Oracle("cats", "cat/thing + s/PL"), Oracle("gas", "gas/thing"), Oracle("bus", "bus/thing")) + "\n");
         var builder = new Recorded(Recording);
-        return new GuideClaimCheck.Seams(Catalog: Catalog(), Forms: (request, token) => CorpusQueryCommand.Forms(request, null, token, builder, Path.Combine(_folder, "cache"), catalog: Catalog()));
+        return new GuideClaimCheck.Seams(Catalog: Catalog(), Forms: (request, token) => CorpusQueryCommand.Forms(request, TestActors.Person, null, token, builder, Path.Combine(_folder, "cache"), catalog: Catalog()));
     }
 
     private (GdrClaimSource[] Sources, IReadOnlyList<GdrClaimRun> Runs, GuideClaimCheck.Seams Seams) RunTwoSections(bool run = true, string? secondLine = null)
@@ -425,7 +426,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         var second = Source("morph(PL)", wordsLine: secondLine ?? WordsLine) with { Gdr = "GDR-2" };
         var seams = CoverageSeams();
         var sources = new[] { first, second };
-        var (runs, _) = GuideClaimCheck.Check(sources, Path.Combine(_folder, "p.fwdata"), run, TimeSpan.FromSeconds(60), null, Path.Combine(_folder, "approved.jsonl"), false, seams);
+        var (runs, _) = GuideClaimCheck.Check(sources, Path.Combine(_folder, "p.fwdata"), run, TimeSpan.FromSeconds(60), TestActors.Person, null, Path.Combine(_folder, "approved.jsonl"), false, seams);
         return (sources, runs, seams);
     }
 
@@ -487,7 +488,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         var seen = new List<CorpusFormsRequest>();
         var recording = seams with { Forms = (request, token) => { seen.Add(request); return seams.Forms(request, token); } };
 
-        var remainder = GuideClaimCheck.Remainder(sources, runs, Path.Combine(_folder, "p.fwdata"), TimeSpan.FromSeconds(60), null, false, null, recording);
+        var remainder = GuideClaimCheck.Remainder(sources, runs, Path.Combine(_folder, "p.fwdata"), TimeSpan.FromSeconds(60), TestActors.Person, null, false, null, recording);
 
         Assert.Null(remainder.NotChecked);
         Assert.Equal((8L, 33L, 1L, 8L), (remainder.CorpusTypes, remainder.CorpusTokens, remainder.Types, remainder.Tokens));
@@ -500,12 +501,12 @@ public sealed class GuideClaimCheckTests : IDisposable
     public void TheRemainderNamesWhyItIsNotCheckedWhenNoClaimRanOrTheClaimsReadDifferentCorpora()
     {
         var (sources, skipped, seams) = RunTwoSections(run: false);
-        var none = GuideClaimCheck.Remainder(sources, skipped, Path.Combine(_folder, "p.fwdata"), TimeSpan.FromSeconds(60), null, false, null, seams);
+        var none = GuideClaimCheck.Remainder(sources, skipped, Path.Combine(_folder, "p.fwdata"), TimeSpan.FromSeconds(60), TestActors.Person, null, false, null, seams);
         Assert.Null(none.Types);
         Assert.Contains("no claim ran", none.NotChecked, StringComparison.Ordinal);
 
         var (mixed, runs, mixedSeams) = RunTwoSections(secondLine: WordsLine.Replace("corpus:words.tsv", "corpus:other.tsv", StringComparison.Ordinal));
-        var different = GuideClaimCheck.Remainder(mixed, runs, Path.Combine(_folder, "p.fwdata"), TimeSpan.FromSeconds(60), null, false, null, mixedSeams);
+        var different = GuideClaimCheck.Remainder(mixed, runs, Path.Combine(_folder, "p.fwdata"), TimeSpan.FromSeconds(60), TestActors.Person, null, false, null, mixedSeams);
         Assert.Null(different.Types);
         Assert.Contains("2 different corpora", different.NotChecked, StringComparison.Ordinal);
     }
@@ -521,7 +522,7 @@ public sealed class GuideClaimCheckTests : IDisposable
         string? cursor = null;
         do
         {
-            var outcome = SIL.Motif.Commands.ReadPaging.Page(whole, sections.Length, null, cursor, null, false, null, (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
+            var outcome = SIL.Motif.Commands.ReadPaging.Page(whole, sections.Length, null, cursor, null, false, null, TestActors.Person, (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
                 (page, receipt) => page with { Out = receipt }, null);
             var page = outcome.Value!;
             Assert.True(System.Text.Encoding.UTF8.GetByteCount(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(page)) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
@@ -548,7 +549,7 @@ public sealed class GuideClaimCheckTests : IDisposable
     public void ManyHeavyFindingsAreCappedPerPageAndCountedSoEveryPageStaysWithinTheBudget()
     {
         var whole = Heavy(sections: 6, findings: 60);
-        var outcome = GdrQuery.PageCheck(whole, null, null, null, false, null, step => "guide check --claims --cursor " + step);
+        var outcome = GdrQuery.PageCheck(whole, null, null, null, false, null, TestActors.Person, step => "guide check --claims --cursor " + step);
         var page = outcome.Value!;
         Assert.True(Emitted(page) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
         Assert.True(page.Findings.Count < 60);
@@ -559,7 +560,7 @@ public sealed class GuideClaimCheckTests : IDisposable
     [Fact]
     public void AnExplicitLimitStillAnswersWithinTheBudgetWhenFindingsAreHeavy()
     {
-        var outcome = GdrQuery.PageCheck(Heavy(sections: 40, findings: 80), 4, null, null, false, null, null);
+        var outcome = GdrQuery.PageCheck(Heavy(sections: 40, findings: 80), 4, null, null, false, null, TestActors.Person, null);
         Assert.True(outcome.Succeeded);
         Assert.True(Emitted(outcome.Value!) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
         Assert.True(outcome.Value!.FindingsOmitted > 0);
@@ -568,7 +569,7 @@ public sealed class GuideClaimCheckTests : IDisposable
     [Fact]
     public void APageThatCannotFitIsRefusedWithGuideCheckOverBudgetAndNeverCut()
     {
-        var outcome = GdrQuery.PageCheck(Heavy(sections: 200, findings: 0), 200, null, null, false, null, null);
+        var outcome = GdrQuery.PageCheck(Heavy(sections: 200, findings: 0), 200, null, null, false, null, TestActors.Person, null);
         Assert.False(outcome.Succeeded);
         Assert.Equal("guide.check-over-budget", outcome.Refusal!.Code);
         Assert.Contains("--out", outcome.Refusal.Message, StringComparison.Ordinal);
@@ -578,7 +579,7 @@ public sealed class GuideClaimCheckTests : IDisposable
     public void TheOutFileKeepsEveryFindingWhileTheReplyIsCapped()
     {
         var file = Path.Combine(_folder, "check.json");
-        var outcome = GdrQuery.PageCheck(Heavy(sections: 6, findings: 60), null, null, file, false, null, null);
+        var outcome = GdrQuery.PageCheck(Heavy(sections: 6, findings: 60), null, null, file, false, null, TestActors.Person, null);
         Assert.True(outcome.Succeeded);
         Assert.True(outcome.Value!.FindingsOmitted > 0);
         using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));

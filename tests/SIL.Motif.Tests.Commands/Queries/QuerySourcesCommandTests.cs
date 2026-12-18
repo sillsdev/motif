@@ -6,6 +6,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands.Queries;
 
@@ -38,19 +39,19 @@ public sealed class QuerySourcesCommandTests
             });
             Assert.True(stored.Succeeded, stored.Refusal?.Message);
 
-            var stems = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("stems", [new("category", "is", "none")], [])));
+            var stems = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("stems", [new("category", "is", "none")], [])), TestActors.Person);
             Assert.True(stems.Succeeded, stems.Refusal?.Message);
             Assert.Equal("s1", Assert.Single(stems.Value!.Result.Items!).Id);
 
             var objects = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("objects",
-                [new("class", "is", "environment"), new("applied", "is", "0")], [])));
+                [new("class", "is", "environment"), new("applied", "is", "0")], [])), TestActors.Person);
             Assert.True(objects.Succeeded, objects.Refusal?.Message);
             Assert.Equal("o1", Assert.Single(objects.Value!.Result.Items!).Id);
 
-            var folded = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", [], ["fold"]) { Fold = "project" }));
+            var folded = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", [], ["fold"]) { Fold = "project" }), TestActors.Person);
             Assert.True(folded.Succeeded, folded.Refusal?.Message);
 
-            var unknown = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("stems", [new("nope", "is", "x")], [])));
+            var unknown = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("stems", [new("nope", "is", "x")], [])), TestActors.Person);
             Assert.Equal("query.invalid", unknown.Refusal!.Code);
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -82,22 +83,22 @@ public sealed class QuerySourcesCommandTests
             Assert.True(stored.Succeeded, stored.Refusal?.Message);
             FormsQueryRequest Request(string from, params QueryCondition[] where) => new(path, "1.0", new QueryRecord(from, where, []));
 
-            var uncovered = FormsQueryCommand.Run(Request("uses", new QueryCondition("target-kind", "is", "category")));
+            var uncovered = FormsQueryCommand.Run(Request("uses", new QueryCondition("target-kind", "is", "category")), TestActors.Person);
             Assert.Equal("query.not-measured", uncovered.Refusal!.Code);
             Assert.Contains("category", uncovered.Refusal.Message);
-            var unfiltered = FormsQueryCommand.Run(Request("uses"));
+            var unfiltered = FormsQueryCommand.Run(Request("uses"), TestActors.Person);
             Assert.True(unfiltered.Succeeded, unfiltered.Refusal?.Message);
             Assert.Contains("exception-feature, category", Assert.Single(unfiltered.Value!.NotMeasured));
-            Assert.Empty(FormsQueryCommand.Run(Request("uses", new QueryCondition("target-kind", "is", "environment"))).Value!.Result.Items!.Skip(1));
+            Assert.Empty(FormsQueryCommand.Run(Request("uses", new QueryCondition("target-kind", "is", "environment")), TestActors.Person).Value!.Result.Items!.Skip(1));
 
-            var unused = FormsQueryCommand.Run(Request("objects", new QueryCondition("class", "is", "exception-feature"), new QueryCondition("uses", "is", "0")));
+            var unused = FormsQueryCommand.Run(Request("objects", new QueryCondition("class", "is", "exception-feature"), new QueryCondition("uses", "is", "0")), TestActors.Person);
             Assert.Equal("query.not-measured", unused.Refusal!.Code);
-            var anyClass = FormsQueryCommand.Run(Request("objects", new QueryCondition("applied", "is", "0")));
+            var anyClass = FormsQueryCommand.Run(Request("objects", new QueryCondition("applied", "is", "0")), TestActors.Person);
             Assert.Equal("query.not-measured", anyClass.Refusal!.Code);
-            var measured = FormsQueryCommand.Run(Request("objects", new QueryCondition("class", "is", "environment"), new QueryCondition("applied", "is", "0")));
+            var measured = FormsQueryCommand.Run(Request("objects", new QueryCondition("class", "is", "environment"), new QueryCondition("applied", "is", "0")), TestActors.Person);
             Assert.True(measured.Succeeded, measured.Refusal?.Message);
             Assert.Equal("o1", Assert.Single(measured.Value!.Result.Items!).Id);
-            var listed = FormsQueryCommand.Run(Request("objects", new QueryCondition("class", "is", "category")));
+            var listed = FormsQueryCommand.Run(Request("objects", new QueryCondition("class", "is", "category")), TestActors.Person);
             Assert.True(listed.Succeeded);
             Assert.Empty(Assert.Single(listed.Value!.Result.Items!).Values["uses"]);
             Assert.Single(listed.Value.NotMeasured);

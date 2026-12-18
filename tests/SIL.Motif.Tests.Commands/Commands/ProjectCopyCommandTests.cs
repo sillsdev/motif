@@ -43,7 +43,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public void ACopyHasItsFilesItsOwnStoreAndABaselineAtOnce()
     {
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
 
         Assert.True(copied.Succeeded, copied.Refusal?.Message);
         Assert.Equal(Path.GetFullPath(Destination), copied.Value!.FwDataPath);
@@ -88,11 +88,11 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         var project = ProjectWithWordList("words.tsv", writeFile: true);
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.True(copied.Succeeded, copied.Refusal?.Message);
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(Destination)!, "corpora", "words.tsv")));
-        var forms = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Destination));
+        var forms = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Destination), TestActors.Person);
         Assert.True(forms.Succeeded, forms.Refusal?.Message);
         Assert.Equal(2, forms.Value!.Matched);
         Assert.StartsWith(Path.GetDirectoryName(Destination)!, forms.Value.Corpus.Source);
@@ -103,7 +103,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         var project = ProjectWithWordList("words.tsv", writeFile: false);
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.False(copied.Succeeded);
         Assert.Equal(RefusalCodes.ProjectCopySourceMissing, copied.Refusal!.Code);
@@ -116,7 +116,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var project = ProjectWithWordList("words.tsv", writeFile: true);
         var original = Path.Combine(Path.GetDirectoryName(project)!, "corpora", "words.tsv");
         var before = File.ReadAllBytes(original);
-        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot).Succeeded);
+        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot).Succeeded);
 
         File.WriteAllText(Path.Combine(DestinationFolder, "corpora", "words.tsv"), Listed("changed"));
 
@@ -131,7 +131,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Directory.CreateDirectory(deep);
         File.WriteAllText(Path.Combine(deep, "deep.tsv"), Listed("cc"));
 
-        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot).Succeeded);
+        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot).Succeeded);
 
         Assert.Equal(Listed("cc"), File.ReadAllText(Path.Combine(DestinationFolder, "corpora", "one", "two", "deep.tsv")));
     }
@@ -144,11 +144,11 @@ public sealed class ProjectCopyCommandTests : IDisposable
         File.WriteAllText(elsewhere, Listed("dd"));
         var project = ProjectWithWordList(elsewhere, writeFile: false);
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.True(copied.Succeeded, copied.Refusal?.Message);
         Assert.False(File.Exists(Path.Combine(DestinationFolder, "corpora", "abs.tsv")));
-        var forms = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Destination));
+        var forms = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Destination), TestActors.Person);
         Assert.Equal(elsewhere, forms.Value!.Corpus.Source);
     }
 
@@ -173,7 +173,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         var project = ProjectWithDeclaredSet(writeManifest: true);
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.True(copied.Succeeded, copied.Refusal?.Message);
         Assert.Contains("SharedSettings/gold.jsonl", copied.Value!.CopiedFiles);
@@ -190,7 +190,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         var project = ProjectWithDeclaredSet(writeManifest: true, manifest);
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.True(copied.Succeeded, copied.Refusal?.Message);
         Assert.True(File.Exists(Path.Combine(DestinationFolder, manifest)));
@@ -201,7 +201,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         var project = ProjectWithDeclaredSet(writeManifest: false, "../outside.jsonl");
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyCorporaUnsupported, copied.Refusal?.Code);
         AssertNothingLeft();
@@ -212,7 +212,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         var project = ProjectWithDeclaredSet(writeManifest: false, "bad\\u0000.jsonl");
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopySourceMissing, copied.Refusal?.Code);
         AssertNothingLeft();
@@ -224,7 +224,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var project = ProjectWithDeclaredSet(writeManifest: false);
         File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[[review-word-set]\nnot toml");
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyFailed, copied.Refusal?.Code);
         AssertNothingLeft();
@@ -235,7 +235,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         var project = ProjectWithDeclaredSet(writeManifest: false);
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopySourceMissing, copied.Refusal?.Code);
         Assert.Contains("gold.jsonl", copied.Refusal!.Message);
@@ -248,7 +248,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var project = ProjectWithWordList("../outside.tsv", writeFile: false);
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(project)!, "outside.tsv"), Listed("ee"));
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyCorporaUnsupported, copied.Refusal?.Code);
         AssertNothingLeft();
@@ -261,7 +261,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var corpora = Path.Combine(Path.GetDirectoryName(project)!, "corpora");
         File.CreateSymbolicLink(Path.Combine(corpora, "link.tsv"), Path.Combine(corpora, "words.tsv"));
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyCorporaUnsupported, copied.Refusal?.Code);
         AssertNothingLeft();
@@ -274,7 +274,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
             new SeededSourceList.Item("W1", "W1", "", "word-list", null, null, "words.tsv"),
             new SeededSourceList.Item("W1", "W1 again", "", "word-list", null, null, "words.tsv"));
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopySourcesUnreadable, copied.Refusal?.Code);
         AssertNothingLeft();
@@ -288,7 +288,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var seen = 0;
         using var _hook1 = CorpusFolderCopy.FileCopied.Set(_ => { if (++seen == 1) throw new InvalidOperationException("injected"); });
         {
-            Assert.Throws<InvalidOperationException>(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot));
+            Assert.Throws<InvalidOperationException>(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot));
         }
 
         AssertNothingLeft();
@@ -301,7 +301,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var existing = Path.Combine(DestinationFolder, "corpora");
         Directory.CreateDirectory(existing);
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopySourceMissing, copied.Refusal?.Code);
         Assert.True(Directory.Exists(existing));
@@ -311,7 +311,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public void TheCopyOpensAndTakesAnEditWithNoExtraSteps()
     {
-        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot).Succeeded);
+        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot).Succeeded);
 
         var draft = ProposalCommands.New(new(Destination, "1.0", "on-the-copy", null));
 
@@ -322,7 +322,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     public async Task TheSourceAndItsCopyAreDifferentProjectsThatRunJobsAtTheSameTime()
     {
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_source), _managedRoot).Succeeded);
-        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot).Succeeded);
+        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot).Succeeded);
 
         var onSource = Task.Run(() => ProposalCommands.New(new(_source, "1.0", "source-draft", null)));
         var onCopy = Task.Run(() => ProposalCommands.New(new(Destination, "1.0", "copy-draft", null)));
@@ -341,7 +341,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(Destination)!);
         File.WriteAllText(Destination, "mine");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, refused.Refusal!.Code);
@@ -355,9 +355,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var outside = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "motif-copy-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var agent = TestActors.Enter("mcp:test");
-
-            var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(outside, "stolen.fwdata")), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(outside, "stolen.fwdata")), TestActors.Mcp, _managedRoot);
 
             Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, refused.Refusal!.Code);
             Assert.False(Directory.Exists(outside));
@@ -370,7 +368,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         var beside = Path.Combine(Path.GetDirectoryName(_source)!, "beside.fwdata");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, beside), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, beside), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopySameProject, refused.Refusal!.Code);
         Assert.False(File.Exists(beside));
@@ -385,7 +383,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var other = Path.Combine(Path.GetDirectoryName(folder)!, Path.GetFileName(folder).ToUpperInvariant());
         using var _ = SIL.Motif.Host.Platform.HostPaths.Pretend(System.Runtime.InteropServices.OSPlatform.Create(platform.ToUpperInvariant()));
 
-        var outcome = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(other, "beside.fwdata")), _managedRoot);
+        var outcome = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(other, "beside.fwdata")), TestActors.Person, _managedRoot);
 
         Assert.Equal(refused, outcome.Refusal?.Code == RefusalCodes.ProjectCopySameProject);
     }
@@ -395,7 +393,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         Directory.Delete(Path.Combine(Path.GetDirectoryName(_source)!, "WritingSystemStore"), recursive: true);
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectWritingSystemMissing, refused.Refusal!.Code);
         Assert.False(File.Exists(Destination));
@@ -408,7 +406,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var sourceStore = ProjectDatabaseCatalog.DatabasePathFor(Locator(_source));
         var before = File.ReadAllBytes(sourceStore);
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
 
         Assert.True(copied.Succeeded, copied.Refusal?.Message);
         Assert.Equal(before, File.ReadAllBytes(sourceStore));
@@ -432,7 +430,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Assert.NotNull(KnownProjectRecorder.SetTag(_managedRoot, Locator(other), "taken"));
         var destination = Path.Combine(_root, "scratch", "taken", "copy.fwdata");
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, destination), _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, destination), TestActors.Person, _managedRoot);
 
         Assert.True(copied.Succeeded, copied.Refusal?.Message);
         Assert.Equal(sourceTag + "-2", copied.Value!.Tag);
@@ -447,8 +445,8 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var sourceTag = KnownProjectRecorder.ReadTag(_managedRoot, Locator(_source));
         var first = Path.Combine(_root, "scratch", sourceTag!, "a.fwdata");
 
-        var one = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, first), _managedRoot);
-        var two = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(_root, "scratch", "two", "b.fwdata")), _managedRoot);
+        var one = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, first), TestActors.Person, _managedRoot);
+        var two = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(_root, "scratch", "two", "b.fwdata")), TestActors.Person, _managedRoot);
 
         Assert.True(one.Succeeded, one.Refusal?.Message);
         Assert.True(two.Succeeded, two.Refusal?.Message);
@@ -460,7 +458,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_managedRoot, "motif.db"), "not a database");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyNotRegistered, refused.Refusal!.Code);
         AssertNothingLeft();
@@ -471,7 +469,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         var project = ProjectWithWordList("missing.tsv", writeFile: false);
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopySourceMissing, refused.Refusal!.Code);
         AssertNothingLeft();
@@ -486,7 +484,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var project = ProjectWithWordList("missing.tsv", writeFile: false);
         var destination = Path.GetFullPath(Destination);
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot, path =>
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot, path =>
         {
             if (path == destination) throw new IOException("locked");
             File.Delete(path);
@@ -505,7 +503,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         var project = ProjectWithWordList("missing.tsv", writeFile: false);
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.Contains("Everything the copy had written was removed", refused.Refusal!.Message, StringComparison.Ordinal);
         Assert.False(refused.Refusal.Facts.ContainsKey("leftover"));
@@ -517,7 +515,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var project = ProjectWithWordList("missing.tsv", writeFile: false);
         Directory.CreateDirectory(DestinationFolder);
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.False(refused.Succeeded);
         Assert.True(Directory.Exists(DestinationFolder));
@@ -531,7 +529,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var parent = Path.GetDirectoryName(DestinationFolder)!;
         Directory.CreateDirectory(parent);
 
-        ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), _managedRoot);
+        ProjectCopyCommand.Copy(new ProjectCopyRequest(project, Destination), TestActors.Person, _managedRoot);
 
         Assert.True(Directory.Exists(parent));
         Assert.False(Directory.Exists(DestinationFolder));
@@ -544,7 +542,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var stray = Path.Combine(DestinationFolder, "copy.motif.db-wal");
         File.WriteAllText(stray, "mine");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, refused.Refusal!.Code);
         Assert.Equal("mine", File.ReadAllText(stray));
@@ -558,8 +556,8 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var two = Path.Combine(_root, "scratch", "same2", "two.fwdata");
 
         var results = await Task.WhenAll(
-            Task.Run(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, one), _managedRoot)),
-            Task.Run(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, two), _managedRoot)));
+            Task.Run(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, one), TestActors.Person, _managedRoot)),
+            Task.Run(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, two), TestActors.Person, _managedRoot)));
 
         Assert.All(results, result => Assert.True(result.Succeeded, result.Refusal?.Message));
         Assert.NotEqual(results[0].Value!.Tag, results[1].Value!.Tag);
@@ -573,7 +571,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Directory.CreateDirectory(DestinationFolder);
         File.Copy(_source, Destination);
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, refused.Refusal!.Code);
         Assert.Contains("unregistered", refused.Refusal.Message, StringComparison.Ordinal);
@@ -582,7 +580,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Assert.DoesNotContain("<tag>", refused.Refusal.Message, StringComparison.Ordinal);
         var kept = ProjectTagCommands.Set(new SetProjectTagRequest(Destination, "kept"), _managedRoot);
         Assert.True(kept.Succeeded, kept.Refusal?.Message);
-        var again = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        var again = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
         Assert.DoesNotContain("unregistered", again.Refusal!.Message, StringComparison.Ordinal);
     }
 
@@ -592,7 +590,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var bytes = File.ReadAllBytes(_source);
         File.WriteAllBytes(_source, bytes[..(bytes.Length / 2)]);
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal("baseline.source-incomplete", refused.Refusal!.Code);
         Assert.Empty(Entries(Path.GetDirectoryName(Destination)!));
@@ -605,13 +603,13 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var good = File.ReadAllBytes(_source);
         File.WriteAllText(_source, "<?xml version=\"1.0\"?><" + "language" + "project></" + "language" + "project>");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.ProjectCopyNotRegistered, refused.Refusal!.Code);
         Assert.Empty(Entries(Path.GetDirectoryName(Destination)!));
         File.WriteAllBytes(_source, good);
-        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot).Succeeded);
+        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot).Succeeded);
     }
 
     [Theory]
@@ -628,7 +626,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         }
         else File.WriteAllText(Path.Combine(folder, inTheWay), "mine");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, refused.Refusal!.Code);
         Assert.False(File.Exists(Destination));

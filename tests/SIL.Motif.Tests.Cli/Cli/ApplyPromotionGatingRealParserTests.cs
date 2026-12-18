@@ -65,7 +65,7 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
         // The Apply takes no declared-set flag: the sets are the ones recorded on the Trial, and it echoes them.
         if (expectedLoss) Assert.Equal(new[] { "alpha", "beta" }, receipt.DeclaredSets!.ExpectedLosses);
         else Assert.Null(receipt.DeclaredSets);
-        var entry = Assert.Single(ProposalCommands.Log(new LogRequest(_fwDataPath)).Value!.Entries);
+        var entry = Assert.Single(ProposalCommands.Log(new LogRequest(_fwDataPath), TestActors.Person).Value!.Entries);
         Assert.Equal(("autonomous", "Glossed from the corpus"), (entry.Mode, entry.Description));
     }
 

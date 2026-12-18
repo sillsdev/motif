@@ -22,7 +22,7 @@ public sealed class HypothesisNonWordsTests(PristineProjectFixture pristine)
 
     private static CommandOutcome<SIL.Motif.Contract.Responses.HypothesisResponse> Test(string project, string id, string? nonWords,
         HypothesisTestResult? result = null) =>
-        HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(project, "1.0", id, result ?? new HypothesisTestResult(), nonWords));
+        HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(project, "1.0", id, result ?? new HypothesisTestResult(), nonWords), TestActors.Person);
 
     [Fact]
     public void TheRatesAndTheRecordedTestComeFromTheWordsOfTheProject()

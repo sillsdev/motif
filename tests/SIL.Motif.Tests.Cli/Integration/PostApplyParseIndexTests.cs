@@ -67,7 +67,7 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
     {
         Assert.Equal(0, (await run("label", "--project", project, "--draft", draft, "Add to the grammar")).ExitCode);
         var draftId = ProposalCommands.Show(new SIL.Motif.Commands.Requests.ShowProposalRequest(
-            project, SIL.Motif.Host.MotifProductVersion.CurrentText, draft)).Value!.ProposalId;
+            project, SIL.Motif.Host.MotifProductVersion.CurrentText, draft), TestActors.Person).Value!.ProposalId;
         Assert.Equal(0, (await run("proposal", "rationale", draftId, "--project", project, "--text",
             "The change is needed by this disposable grammar.")).ExitCode);
         var finalized = await run("finalize", "--project", project, "--draft", draft, "--json");

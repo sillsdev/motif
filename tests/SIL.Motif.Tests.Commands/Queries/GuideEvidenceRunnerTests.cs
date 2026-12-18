@@ -3,6 +3,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Query;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -78,14 +79,14 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
     }
 
     private GuideEvidenceResult Evaluate(string line, Recorded builder) =>
-        GuideEvidenceRunner.Evaluate(line, _folder, null, default, builder, CacheRoot);
+        GuideEvidenceRunner.Evaluate(line, _folder, TestActors.Person, null, default, builder, CacheRoot);
 
     // The CLI's own run, with a builder, is what warms the shared index a block then reads.
     private void Warm(string line, Recorded builder)
     {
         Assert.True(QueryRunLine.TryParseRun(line, out var parsed, out _));
         var request = SIL.Motif.Contract.Query.Corpus.CorpusRunLine.Resolve(parsed.Corpus!, _folder);
-        Assert.True(CorpusQueryCommand.Forms(request, null, default, builder, CacheRoot).Succeeded);
+        Assert.True(CorpusQueryCommand.Forms(request, TestActors.Person, null, default, builder, CacheRoot).Succeeded);
     }
 
     [Fact]
@@ -242,7 +243,7 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
     public void AnUnexpectedExceptionBecomesARefusalNamingItsType()
     {
         Seed();
-        var result = GuideEvidenceRunner.Evaluate(RunLine, _folder, null, default, new Throwing(), CacheRoot);
+        var result = GuideEvidenceRunner.Evaluate(RunLine, _folder, TestActors.Person, null, default, new Throwing(), CacheRoot);
         Assert.Equal(GuideEvidenceStatus.Refused, result.Status);
         Assert.Equal(RefusalCodes.GuideQueryRunInvalid, result.RefusalCode);
         Assert.Contains("FormatException", result.Message);

@@ -111,7 +111,7 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
         var grammarPath = grammar is null ? null : Path.Combine(_folder, grammar);
         if (grammarPath is not null && !File.Exists(grammarPath)) File.WriteAllText(grammarPath, "grammar");
         return CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, GrammarPath: grammarPath, ProjectPath: project, Limit: limit, GroupBy: groupBy, WhatIfRetire: retire),
-            null, default, new Recorded(Recording), Path.Combine(_folder, "cache"), catalog: catalog);
+            TestActors.Person, null, default, new Recorded(Recording), Path.Combine(_folder, "cache"), catalog: catalog);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
         File.WriteAllText(Path.Combine(_folder, "g.json"), "g");
         var path = Path.Combine(_folder, "few.tsv");
         File.WriteAllText(path, "solo\t3\ntofauti\t2\n");
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, "readings > 0", GrammarPath: Path.Combine(_folder, "g.json")), null, default,
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, "readings > 0", GrammarPath: Path.Combine(_folder, "g.json")), TestActors.Person, null, default,
             new Recorded(Recording), Path.Combine(_folder, "cache2"));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.True(outcome.Value!.ReadingsInfo!.Complete);
@@ -279,7 +279,7 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
         var path = Path.Combine(_folder, "one.tsv");
         File.WriteAllText(path, "pendwa\t3\n");
         CommandOutcome<CorpusFormsResponse> Go(MorphCatalog catalog) => CorpusQueryCommand.Forms(new CorpusFormsRequest(path, "readings > 0", GrammarPath: Path.Combine(_folder, "g.json")),
-            null, default, new Recorded(Recording), Path.Combine(_folder, "cache4"), catalog: catalog);
+            TestActors.Person, null, default, new Recorded(Recording), Path.Combine(_folder, "cache4"), catalog: catalog);
         var matching = Go(Catalog()).Value!.ReadingsInfo!;
         Assert.True(matching.Complete);
         Assert.Equal(0, matching.UnknownMsa);
@@ -323,7 +323,7 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
         var grammar = Path.Combine(_folder, "g.json");
         File.WriteAllText(grammar, "g");
         CommandOutcome<CorpusFormsResponse> Go(string? where, string[]? retire = null, string? group = null) => CorpusQueryCommand.Forms(
-            new CorpusFormsRequest(path, where, GrammarPath: grammar, ProjectPath: project, GroupBy: group, WhatIfRetire: retire), null, default,
+            new CorpusFormsRequest(path, where, GrammarPath: grammar, ProjectPath: project, GroupBy: group, WhatIfRetire: retire), TestActors.Person, null, default,
             new Recorded(recording), Path.Combine(_folder, "cache3"));
 
         var via = Go($"only-via(entry:{suffixEntry.Guid:D})");

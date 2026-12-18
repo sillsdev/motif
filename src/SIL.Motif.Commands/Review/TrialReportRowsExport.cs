@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Worker.Jobs;
@@ -21,19 +22,20 @@ public static class TrialReportRowsExport
     private static readonly ReviewFlagId[] LossFlags = [ReviewFlagId.NewWordFailures, ReviewFlagId.ConfirmedReadingsLost];
 
     /// <summary>Writes the file at <paramref name="outPath"/> and returns what it holds, or a refusal that leaves no file.</summary>
-    public static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath,
-        string? parserPath = null) => Write(projectPath, request, outPath, interceptPage: null, parserPath);
+    public static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath, Actor actor,
+        string? parserPath = null) => Write(projectPath, request, outPath, actor, interceptPage: null, parserPath);
 
     /// <summary>Writes the report line, the row lines or both, then the check line when one is given.</summary>
     public static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath,
-        TrialRowsSelection selection, string? parserPath = null, bool force = false) =>
-        Write(projectPath, request, outPath, interceptPage: null, parserPath, interceptWitnessPage: null, selection, force);
+        TrialRowsSelection selection, Actor actor, string? parserPath = null, bool force = false) =>
+        Write(projectPath, request, outPath, actor, interceptPage: null, parserPath, interceptWitnessPage: null, selection, force);
 
-    internal static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath,
+    internal static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath, Actor actor,
         Func<ReviewReadRequest, CommandOutcome<TrialReviewResult>, CommandOutcome<TrialReviewResult>>? interceptPage,
         string? parserPath = null, Func<TrialExportReceipt, TrialExportReceipt?>? interceptWitnessPage = null,
         TrialRowsSelection? selection = null, bool force = false)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         selection ??= new TrialRowsSelection();
         var absent = CommandOutcome<TrialReportRowsSummary>.Refused(NotFound(TrialReviewReads.Absent(request)));
         return ProjectStoreCommand.ReadExisting(projectPath, absent, (database, project) =>
@@ -49,7 +51,7 @@ public static class TrialReportRowsExport
             var moved = false;
             try
             {
-                var (fullPath, begun, begin) = OutFileGuard.Begin(outPath, force, projectPath, createFolder: false);
+                var (fullPath, begun, begin) = OutFileGuard.Begin(outPath, force, projectPath, actor, createFolder: false);
                 if (begin is not null) return CommandOutcome<TrialReportRowsSummary>.Refused(begin);
                 temporary = begun;
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -206,7 +208,7 @@ public static class TrialReportRowsExport
                 }
                 if (pageRefusal is not null) return CommandOutcome<TrialReportRowsSummary>.Refused(pageRefusal);
                 moved = true;
-                if (OutFileGuard.Commit(fullPath, temporary, force, projectPath) is { } committed) return CommandOutcome<TrialReportRowsSummary>.Refused(committed);
+                if (OutFileGuard.Commit(fullPath, temporary, force, projectPath, actor) is { } committed) return CommandOutcome<TrialReportRowsSummary>.Refused(committed);
                 var attestation = losses?.RetirementAttestation;
                 return CommandOutcome<TrialReportRowsSummary>.Success(new TrialReportRowsSummary(fullPath, lines,
                     attestation is null ? 0 : losses!.NewlyLostReadings.Count, attestation is null ? 0 : losses!.NewlyLostReadings.Count(row => row.Signature is not null),

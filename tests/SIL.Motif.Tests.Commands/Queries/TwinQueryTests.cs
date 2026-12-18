@@ -3,6 +3,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -100,7 +101,7 @@ public sealed class TwinQueryTests : IDisposable
         var grammarPath = Path.Combine(_folder, "grammar.json");
         File.WriteAllText(grammarPath, "grammar");
         return CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, GrammarPath: grammar ? grammarPath : null, FoldCase: foldCase, GroupBy: groupBy, Twin: twin),
-            null, default, _builder, Path.Combine(_folder, "cache"));
+            TestActors.Person, null, default, _builder, Path.Combine(_folder, "cache"));
     }
 
     private static CorpusFormsResponse Ok(CommandOutcome<CorpusFormsResponse> outcome) => outcome.Refusal is null
@@ -197,7 +198,7 @@ public sealed class TwinQueryTests : IDisposable
     }
 
     private CommandOutcome<CorpusFormsResponse> RunCorpus(string corpus, string where, string[] twin, bool foldCase = false) =>
-        CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, where, FoldCase: foldCase, Twin: twin), null, default, _builder, Path.Combine(_folder, "cache"));
+        CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, where, FoldCase: foldCase, Twin: twin), TestActors.Person, null, default, _builder, Path.Combine(_folder, "cache"));
 
     [Fact]
     public void ACappedTwinMakesTheReadingsReportIncompleteAndTheTwinBatchKeepsItsOwnFolder()

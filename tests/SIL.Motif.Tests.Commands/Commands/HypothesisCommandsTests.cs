@@ -53,7 +53,7 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
     private CommandOutcome<HypothesisResponse> Test(string id, string verdict, int predicted = 25, int hits = 60,
         int? losses = 0) => HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id,
         new HypothesisTestResult(verdict, predicted, hits, new Dictionary<string, int> { ["l"] = 20, ["n"] = 30 },
-            TrialAttestedLosses: losses)));
+            TrialAttestedLosses: losses)), TestActors.Person);
 
     private CommandOutcome<HypothesisResponse> Decide(string id, string status, string? by = null, string[]? supersedes = null) =>
         HypothesisCommands.Decide(new DecideHypothesisRequest(Project, "1.0", id, status, "Decided in words.", by, supersedes));
@@ -64,11 +64,11 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
     [Fact]
     public void NeighboursPageWithinTheReadBudgetAndTheDecisionRecordGoesToAFileWhenItIsOverTheBudget()
     {
-        var empty = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r"));
+        var empty = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r"), TestActors.Person);
         Assert.True(empty.Succeeded, empty.Refusal?.Message);
         var ids = Enumerable.Range(0, 60).Select(i => Add(Draft(environment: "_ a" + i)).HypothesisId).ToList();
 
-        var page = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r")).Value!;
+        var page = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r"), TestActors.Person).Value!;
         output.WriteLine($"neighbours: {page.Neighbours.Count} of {page.Total} fit {System.Text.Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(page))} bytes");
         Assert.True(page.Neighbours.Count < 60);
         Assert.Equal(60, page.Total);
@@ -77,30 +77,30 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         var seen = page.Neighbours.Count;
         for (var cursor = page.NextCursor; cursor is not null;)
         {
-            var next = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Cursor: cursor)).Value!;
+            var next = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Cursor: cursor), TestActors.Person).Value!;
             seen += next.Neighbours.Count;
             cursor = next.NextCursor;
         }
         Assert.Equal(60, seen);
-        Assert.Equal(2, HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Limit: 2)).Value!.Neighbours.Count);
+        Assert.Equal(2, HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Limit: 2), TestActors.Person).Value!.Neighbours.Count);
         var file = Path.Combine(_root, "neighbours.json");
-        Assert.Equal(60, HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Out: file)).Value!.Out!.Rows);
-        Assert.Equal("paging.invalid", HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Cursor: "x")).Refusal!.Code);
+        Assert.Equal(60, HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Out: file), TestActors.Person).Value!.Out!.Rows);
+        Assert.Equal("paging.invalid", HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", Cursor: "x"), TestActors.Person).Refusal!.Code);
 
         foreach (var id in ids)
         {
             Assert.True(Test(id, "FAIL", hits: 1).Succeeded);
             Assert.True(Decide(id, "failed").Succeeded);
         }
-        var refused = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions"));
+        var refused = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions"), TestActors.Person);
         Assert.Equal("hypothesis.report-over-budget", refused.Refusal!.Code);
         Assert.Equal("60", refused.Refusal.Facts!["rows"]);
         Assert.Contains("--out", refused.Refusal.Message, StringComparison.Ordinal);
         var report = Path.Combine(_root, "decisions.md");
-        var written = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions", report)).Value!;
+        var written = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions", report), TestActors.Person).Value!;
         Assert.Equal((60, ""), (written.Count, written.Text));
         Assert.StartsWith("# Hypothesis decisions", File.ReadAllText(report), StringComparison.Ordinal);
-        Assert.False(HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions", report)).Succeeded);
+        Assert.False(HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions", report), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -125,10 +125,10 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         var read = System.Text.Json.JsonSerializer.Deserialize<HypothesisTestResult>(json, options)!;
         Assert.Equal("PASS", read.Verdict);
         var id = Add(Draft()).HypothesisId;
-        var refused = HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id, read));
+        var refused = HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id, read), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Contains("trial_attested_losses", refused.Refusal!.Message);
-        Assert.True(HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id, read with { TrialAttestedLosses = 0 })).Succeeded);
+        Assert.True(HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id, read with { TrialAttestedLosses = 0 }), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -136,9 +136,9 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
     {
         var id = Add(Draft()).HypothesisId;
         var query = System.Text.Json.Nodes.JsonNode.Parse("{\"version\":\"motif.query.v2\",\"from\":\"stems\"}")!.AsObject();
-        var both = HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id, new HypothesisTestResult(Query: query, Saved: "P-msa-no-category")));
+        var both = HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id, new HypothesisTestResult(Query: query, Saved: "P-msa-no-category")), TestActors.Person);
         Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.QueryDocumentInvalid, both.Refusal!.Code);
-        var unknown = HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id, new HypothesisTestResult(Saved: "P-nope")));
+        var unknown = HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id, new HypothesisTestResult(Saved: "P-nope")), TestActors.Person);
         Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.GuideQueryRunInvalid, unknown.Refusal!.Code);
     }
 
@@ -160,10 +160,10 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         Add(Draft(environment: "_ an"));
         Add(Draft(environment: "_ un"));
 
-        var any = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r")).Value!;
-        var narrow = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", "_ UN")).Value!;
-        var none = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "n>ng")).Value!;
-        var refused = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0"));
+        var any = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r"), TestActors.Person).Value!;
+        var narrow = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r", "_ UN"), TestActors.Person).Value!;
+        var none = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "n>ng"), TestActors.Person).Value!;
+        var refused = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0"), TestActors.Person);
 
         Assert.Equal(2, any.Neighbours.Count);
         Assert.Equal(["H-2"], narrow.Neighbours.Select(n => n.HypothesisId));
@@ -232,7 +232,7 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         Assert.Equal(RefusalCodes.HypothesisRule, Test(id, "PASS", hits: 39).Refusal!.Code);
         Assert.Equal(RefusalCodes.HypothesisRule, Test(id, "PASS", hits: 19).Refusal!.Code);
         var noControls = HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", id,
-            new HypothesisTestResult("PASS", 25, 60, new Dictionary<string, int>(), TrialAttestedLosses: 0)));
+            new HypothesisTestResult("PASS", 25, 60, new Dictionary<string, int>(), TrialAttestedLosses: 0)), TestActors.Person);
         Assert.Equal(RefusalCodes.HypothesisRule, noControls.Refusal!.Code);
         Assert.True(Test(id, "PASS", hits: 60).Succeeded);
     }
@@ -311,7 +311,7 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         Assert.True(Decide(first, "failed").Succeeded);
         var second = Add(Draft(mechanism: "feature", neighbour: first)).HypothesisId;
 
-        var check = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r")).Value!;
+        var check = HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "d>r"), TestActors.Person).Value!;
         Assert.True(check.HasFailedAttempt);
         Assert.False(check.HasPassed);
         Assert.Equal(RefusalCodes.HypothesisRule, Decide(first, "superseded").Refusal!.Code);
@@ -360,8 +360,8 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         Decide(id, "passed");
         HypothesisCommands.AnswerQuestion(new AnswerHypothesisQuestionRequest(Project, "1.0", id, 1, "yes"));
 
-        var decisions = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions")).Value!;
-        var questions = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "questions")).Value!;
+        var decisions = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions"), TestActors.Person).Value!;
+        var questions = HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "questions"), TestActors.Person).Value!;
 
         Assert.Equal(1, decisions.Count);
         Assert.Contains("H-1 passed: d>r", decisions.Text);
@@ -376,7 +376,7 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
     public void AnUnknownHypothesisIsNotFound()
     {
         var outcome = HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(Project, "1.0", "H-99",
-            new HypothesisTestResult("PASS", 25, 60)));
+            new HypothesisTestResult("PASS", 25, 60)), TestActors.Person);
 
         Assert.Equal(RefusalCodes.HypothesisNotFound, outcome.Refusal!.Code);
     }
@@ -435,7 +435,7 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         }
 
         // Warm the store once so a timing measures the operation, not the first open of the process.
-        Assert.True(HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "c7>x")).Succeeded);
+        Assert.True(HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "c7>x"), TestActors.Person).Succeeded);
         double Time(string name, Func<bool> act)
         {
             var clock = Stopwatch.StartNew();
@@ -449,7 +449,7 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         {
             Time("add", () => HypothesisCommands.Add(new AddHypothesisRequest(Project, "1.0", Draft(change: "new>x"))).Succeeded),
             Time("neighbour check", () => HypothesisCommands.Neighbours(
-                new HypothesisNeighboursRequest(Project, "1.0", "c7>x", "e1")).Value!.Neighbours.Count > 0),
+                new HypothesisNeighboursRequest(Project, "1.0", "c7>x", "e1"), TestActors.Person).Value!.Neighbours.Count > 0),
             Time("record test", () => Test("H-5000", "PASS").Succeeded),
             Time("link proposal and GDR", () => HypothesisCommands.Link(new LinkHypothesisRequest(Project, "1.0", "H-5000",
                 ["proposal/new"], "GDR-8", "Examples")).Succeeded),
@@ -460,7 +460,7 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         // Loose on purpose: the plans prove the seeks, so this only catches gross slowdown on a loaded runner.
         Assert.All(timings, ms => Assert.True(ms < 10_000, $"{ms} ms"));
         // Reports and listing the whole ledger are O(n) by nature and run on demand, never inside a check.
-        Time("decision report", () => HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions", Path.Combine(_root, "decisions.md"))).Succeeded);
-        Time("question log", () => HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "questions", Path.Combine(_root, "questions.md"))).Succeeded);
+        Time("decision report", () => HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions", Path.Combine(_root, "decisions.md")), TestActors.Person).Succeeded);
+        Time("question log", () => HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "questions", Path.Combine(_root, "questions.md")), TestActors.Person).Succeeded);
     }
 }

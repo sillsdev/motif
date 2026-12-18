@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands;
@@ -42,7 +43,7 @@ public static partial class ProposalCommands
 
     // The header with the intents, in a file when --out is given and otherwise in the reply if they fit its budget.
     private static CommandOutcome<ProposalDetailProjection> ShowIntents(
-        ShowProposalRequest request, ProposalDetailProjection detail, SIL.Motif.Contract.Model.Proposal content)
+        ShowProposalRequest request, ProposalDetailProjection detail, SIL.Motif.Contract.Model.Proposal content, Actor actor)
     {
         var exported = ExportIntents(detail.ProposalId, content);
         if (!exported.Succeeded) return CommandOutcome<ProposalDetailProjection>.Refused(exported.Refusal!);
@@ -74,7 +75,7 @@ public static partial class ProposalCommands
             if (File.Exists(fullPath) && !request.Force)
                 return CommandOutcome<ProposalDetailProjection>.Refused(new Refusal(RefusalCodes.ProposalIntentsOutUnwritable,
                     FailureReason.InvalidArgument, $"--out '{fullPath}' exists. Pass --force to replace it.", Fact(("out", fullPath))));
-            if (OutFileGuard.WriteFile(fullPath, bytes, request.Force, request.FwDataPath) is { } blocked)
+            if (OutFileGuard.WriteFile(fullPath, bytes, request.Force, request.FwDataPath, actor) is { } blocked)
                 return CommandOutcome<ProposalDetailProjection>.Refused(blocked);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException

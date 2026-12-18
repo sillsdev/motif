@@ -1,6 +1,7 @@
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Gdr;
@@ -17,26 +18,27 @@ public static class GdrQueryBlockCheck
 {
     /// <summary>Runs (or lists as skipped) <paramref name="sources"/>; the runs come in Guide order and the findings follow them.</summary>
     public static (IReadOnlyList<GdrQueryBlockRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) Check(
-        IReadOnlyList<GdrQueryBlockSource> sources, string projectPath, bool run, TimeSpan timeout, string? parserPath,
+        IReadOnlyList<GdrQueryBlockSource> sources, string projectPath, bool run, TimeSpan timeout, Actor actor, string? parserPath,
         IDictionary<string, GuideEvidenceResult>? evidence = null, bool buildIndex = false) =>
-        Check(sources, projectPath, run, timeout, parserPath, (Seams?)null, evidence, buildIndex);
+        Check(sources, projectPath, run, timeout, actor, parserPath, (Seams?)null, evidence, buildIndex);
 
     /// <summary>The key a block's corpus run is kept under in the evidence a caller passes.</summary>
     public static string EvidenceKey(string gdr, string queryId) => gdr + "|" + queryId;
 
     /// <summary>As the public overload, with only the corpus evaluator stood in.</summary>
     internal static (IReadOnlyList<GdrQueryBlockRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) Check(
-        IReadOnlyList<GdrQueryBlockSource> sources, string projectPath, bool run, TimeSpan timeout, string? parserPath,
+        IReadOnlyList<GdrQueryBlockSource> sources, string projectPath, bool run, TimeSpan timeout, Actor actor, string? parserPath,
         Func<string, string, CancellationToken, GuideEvidenceResult> corpusEvaluator, IDictionary<string, GuideEvidenceResult>? evidence = null) =>
-        Check(sources, projectPath, run, timeout, parserPath, new Seams(corpusEvaluator), evidence);
+        Check(sources, projectPath, run, timeout, actor, parserPath, new Seams(corpusEvaluator), evidence);
 
     /// <summary>As the public overload; <paramref name="seams"/> stand in for the evaluators in tests.</summary>
     internal static (IReadOnlyList<GdrQueryBlockRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) Check(
-        IReadOnlyList<GdrQueryBlockSource> sources, string projectPath, bool run, TimeSpan timeout, string? parserPath,
+        IReadOnlyList<GdrQueryBlockSource> sources, string projectPath, bool run, TimeSpan timeout, Actor actor, string? parserPath,
         Seams? seams, IDictionary<string, GuideEvidenceResult>? evidence = null, bool buildIndex = false)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(projectPath);
+        ArgumentNullException.ThrowIfNull(actor);
         var runs = new List<GdrQueryBlockRun>();
         var findings = new List<GdrSyncFinding>();
         var abandoned = new List<Task>();
@@ -51,11 +53,11 @@ public static class GdrQueryBlockCheck
                 findings.Add(new GdrSyncFinding(GdrSyncCodes.QueryNotNormalized,
                     $"{Place(source.Gdr, source.Section)}, query {query.Id}: the run line is not in NFC, the form Query matches in. Query composes the pattern and each corpus form to NFC before matching, so the count is the same, but a pattern that is decomposed (such as a Tamil two-part vowel sign as two code points) can be refused when it cannot be composed safely. Save the line composed (NFC).",
                     source.Gdr, source.Section, null, 1, [query.Id]));
-            var result = Describe(source, query, run, timeout, parserPath, projectPath, seams, abandoned, evidence, buildIndex) with { Expected = query.Expects.Count == 0 ? null : string.Join("; ", query.Expects.Select(e => e.Text)) };
+            var result = Describe(source, query, run, timeout, actor, parserPath, projectPath, seams, abandoned, evidence, buildIndex) with { Expected = query.Expects.Count == 0 ? null : string.Join("; ", query.Expects.Select(e => e.Text)) };
             runs.Add(result);
             if (result.Status == GdrQueryBlockStatus.Ok && result.Rows is { } rows)
                 foreach (var expectation in query.Expects)
-                    CheckExpectation(source, query, expectation, rows, result.Complete != false, run, timeout, parserPath, projectPath, seams, abandoned, buildIndex, findings);
+                    CheckExpectation(source, query, expectation, rows, result.Complete != false, run, timeout, actor, parserPath, projectPath, seams, abandoned, buildIndex, findings);
             if (result.Status is GdrQueryBlockStatus.Ok or GdrQueryBlockStatus.Skipped) continue;
             var code = result.Status switch
             {
@@ -74,7 +76,7 @@ public static class GdrQueryBlockCheck
 
     // One expect line: counted over the block's rows, or over a narrowed second run when it has a where.
     private static void CheckExpectation(GdrQueryBlockSource source, GuideQueryDefinition query, GuideExpectation expectation, long blockRows, bool blockComplete,
-        bool run, TimeSpan timeout, string? parserPath, string projectPath, Seams? seams, List<Task> abandoned, bool buildIndex, List<GdrSyncFinding> findings)
+        bool run, TimeSpan timeout, Actor actor, string? parserPath, string projectPath, Seams? seams, List<Task> abandoned, bool buildIndex, List<GdrSyncFinding> findings)
     {
         var rows = blockRows;
         var complete = blockComplete;
@@ -90,7 +92,7 @@ public static class GdrQueryBlockCheck
                 return;
             }
             var kept = new Dictionary<string, GuideEvidenceResult>(StringComparer.Ordinal);
-            var narrowedRun = Describe(source, query with { Run = narrowed }, run, timeout, parserPath, projectPath, seams, abandoned, kept, buildIndex);
+            var narrowedRun = Describe(source, query with { Run = narrowed }, run, timeout, actor, parserPath, projectPath, seams, abandoned, kept, buildIndex);
             if (narrowedRun.Status != GdrQueryBlockStatus.Ok || narrowedRun.Rows is not { } narrowedRows)
             {
                 var code = narrowedRun.Status == GdrQueryBlockStatus.Refused ? GdrSyncCodes.QueryBlockInvalid : GdrSyncCodes.QueryFailed;
@@ -125,7 +127,7 @@ public static class GdrQueryBlockCheck
 
     private static readonly TimeSpan AbandonedGrace = TimeSpan.FromSeconds(5);
 
-    private static GdrQueryBlockRun Describe(GdrQueryBlockSource source, GuideQueryDefinition query, bool run, TimeSpan timeout, string? parserPath, string projectPath,
+    private static GdrQueryBlockRun Describe(GdrQueryBlockSource source, GuideQueryDefinition query, bool run, TimeSpan timeout, Actor actor, string? parserPath, string projectPath,
         Seams? seams, List<Task> abandoned, IDictionary<string, GuideEvidenceResult>? evidence, bool buildIndex)
     {
         GdrQueryBlockRun Made(string status, string? code, string message, long? rows = null, bool? complete = null, double ms = 0, string? build = null,
@@ -144,7 +146,7 @@ public static class GdrQueryBlockCheck
             if (evidence is null) return;
             lock (evidence) evidence[EvidenceKey(source.Gdr, query.Id)] = shaped;
         }
-        var work = Task.Run(() => Evaluate(query, projectPath, parserPath, cancellation.Token, seams, Keep), CancellationToken.None);
+        var work = Task.Run(() => Evaluate(query, projectPath, actor, parserPath, cancellation.Token, seams, Keep), CancellationToken.None);
         bool finished;
         try { finished = work.Wait(timeout); }
         catch (AggregateException exception)
@@ -166,7 +168,7 @@ public static class GdrQueryBlockCheck
         if (buildIndex && outcome.Status == GdrQueryBlockStatus.NotBuilt)
         {
             // The build is the CLI line's own; the timeout bounds queries, not it.
-            try { outcome = Evaluate(query, projectPath, parserPath, CancellationToken.None, seams, Keep, build: true); built = true; }
+            try { outcome = Evaluate(query, projectPath, actor, parserPath, CancellationToken.None, seams, Keep, build: true); built = true; }
             catch (Exception exception)
             {
                 return Made(GdrQueryBlockStatus.Failed, null, "building the parse index failed: " + exception.GetType().Name + ": " + exception.Message,
@@ -199,7 +201,7 @@ public static class GdrQueryBlockCheck
             : null;
     }
 
-    private static Outcome Evaluate(GuideQueryDefinition query, string projectPath, string? parserPath, CancellationToken cancellationToken,
+    private static Outcome Evaluate(GuideQueryDefinition query, string projectPath, Actor actor, string? parserPath, CancellationToken cancellationToken,
         Seams? seams, Action<GuideEvidenceResult> keep, bool build = false)
     {
         if (!QueryRunLine.TryParseRun(query.Run, out var line, out var refusal))
@@ -208,7 +210,7 @@ public static class GdrQueryBlockCheck
         {
             var standIn = build ? seams?.CorpusBuilding ?? seams?.Corpus : seams?.Corpus;
             var evidence = (standIn?.Invoke(query.Run, BaseDirectory(projectPath), cancellationToken) ??
-                    GuideEvidenceRunner.Evaluate(query.Run, BaseDirectory(projectPath), parserPath, cancellationToken, projectPath, buildIndex: build))
+                    GuideEvidenceRunner.Evaluate(query.Run, BaseDirectory(projectPath), actor, parserPath, cancellationToken, projectPath, buildIndex: build))
                 .Shaped(query.Columns, query.Sort, null);
             if (!cancellationToken.IsCancellationRequested) keep(evidence);
             return evidence.Status switch
@@ -230,7 +232,7 @@ public static class GdrQueryBlockCheck
         if (!QueryRunLine.TryParseRun(query.Run.Trim() + " --at baseline", out var based, out var baseRefusal) || based.Query is null)
             return new Outcome(GdrQueryBlockStatus.Refused, baseRefusal?.Code ?? RefusalCodes.GuideQueryRunInvalid, baseRefusal?.Message ?? "the line cannot be read as of the Baseline.");
         var formsRequest = new FormsQueryRequest(projectPath, MotifProductVersion.CurrentText, based.Query.Record);
-        var outcome = seams?.Forms is { } forms ? forms(formsRequest) : FormsQueryCommand.Run(formsRequest, parserPath: parserPath);
+        var outcome = seams?.Forms is { } forms ? forms(formsRequest) : FormsQueryCommand.Run(formsRequest, actor, parserPath: parserPath);
         if (!outcome.Succeeded || outcome.Value is not { } response)
             return new Outcome(GdrQueryBlockStatus.Refused, outcome.Refusal?.Code, outcome.Refusal?.Message ?? "the query gave no answer.");
         var rows = response.Sides?.Rows.Count ?? (response.Result.Groups.Count > 0 ? response.Result.Groups.Count : response.Result.Items?.Count ?? response.Result.Rows.Count);

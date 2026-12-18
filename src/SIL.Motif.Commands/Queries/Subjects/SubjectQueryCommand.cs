@@ -13,9 +13,10 @@ public static class SubjectQueryCommand
     private static readonly string[] BatchKeys = ["subject", "where", "select", "group", "having", "examples", "sort", "limit", "cursor"];
 
     /// <summary>The subject of <paramref name="request"/> read once.</summary>
-    public static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, CancellationToken cancellationToken = default)
+    public static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, Actor actor, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         var output = request.Out is null ? null : new SubjectOut(request.Out, request.Format ?? "tsv", request.Force, request.Limit);
         if (request.Out is null && (request.Format is not null || request.Force))
             return Refuse(request.Subject, "--format and --force go with --out.", "out");
@@ -65,21 +66,21 @@ public static class SubjectQueryCommand
             return Refuse(request.Subject, $"--pair is read by words only, not by {request.Subject}.", "pair");
         if (request.Pair is null && pairFlag is not null)
             return Refuse(request.Subject, $"--{pairFlag} narrows the pairs of --pair suffix|prefix, so it needs --pair on words.", pairFlag);
-        if (isWords && request.Pair is not null) return WordsSubject.RunPairs(request, output);
-        if (isWords) return WordsSubject.Run(request, output, cancellationToken);
-        if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output, cancellationToken);
-        if (isGuide && request.Affected) return GuideSubject.RunAffected(request, ToQuery(request), output);
-        if (request.Subject == ReadSubjects.Affected.Name) return AffectedSubject.Run(request, ToQuery(request), output, cancellationToken);
+        if (isWords && request.Pair is not null) return WordsSubject.RunPairs(request, output, actor);
+        if (isWords) return WordsSubject.Run(request, output, actor, cancellationToken);
+        if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output, actor, cancellationToken);
+        if (isGuide && request.Affected) return GuideSubject.RunAffected(request, ToQuery(request), output, actor);
+        if (request.Subject == ReadSubjects.Affected.Name) return AffectedSubject.Run(request, ToQuery(request), output, actor, cancellationToken);
         AllomorphAttestation? attested = null;
         if (isEntries && !string.IsNullOrWhiteSpace(request.In))
         {
             if (SubjectRunner.SourceRefusal(ToQuery(request)) is { } noForms) return CommandOutcome<JsonObject>.Refused(noForms);
             if (!SubjectRunner.AtIsRead(request.At, out var refusal)) return CommandOutcome<JsonObject>.Refused(refusal!);
-            var counted = AllomorphAttestation.Collect(request.ProjectPath, request.At, request.In!, ReadSubjects.Entries, cancellationToken);
+            var counted = AllomorphAttestation.Collect(request.ProjectPath, request.At, request.In!, ReadSubjects.Entries, actor, cancellationToken);
             if (!counted.Succeeded) return CommandOutcome<JsonObject>.Refused(counted.Refusal!);
             attested = counted.Value;
         }
-        return SubjectRunner.Run(request.ProjectPath, request.At, ToQuery(request), output, cancellationToken, attested);
+        return SubjectRunner.Run(request.ProjectPath, request.At, ToQuery(request), output, actor, cancellationToken, attested);
     }
 
     /// <summary>The engine's view of a request.</summary>
@@ -121,9 +122,10 @@ public static class SubjectQueryCommand
     /// Answers every slot from one open of the state: one object per slot, in order, holding <c>query</c> and either <c>result</c>
     /// or <c>refusal</c>. A bad line is answered in place and the batch goes on.
     /// </summary>
-    public static CommandOutcome<IReadOnlyList<JsonObject>> RunBatch(string? projectPath, string? at, IReadOnlyList<BatchSlot> slots,
+    public static CommandOutcome<IReadOnlyList<JsonObject>> RunBatch(string? projectPath, string? at, IReadOnlyList<BatchSlot> slots, Actor actor,
         CancellationToken cancellationToken = default, string? source = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var good = slots.Where(slot => slot.Bad is null).Select(slot => slot.Request!).ToList();
         AllomorphAttestation? attested = null;
         if (!string.IsNullOrWhiteSpace(source))
@@ -131,11 +133,11 @@ public static class SubjectQueryCommand
             if (good.Count > 0 && good.Select(SubjectRunner.SourceRefusal).All(found => found is not null))
                 return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(good.Select(SubjectRunner.SourceRefusal).First()!);
             if (!SubjectRunner.AtIsRead(at, out var refusal)) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(refusal!);
-            var counted = AllomorphAttestation.Collect(projectPath, at, source, ReadSubjects.Entries, cancellationToken);
+            var counted = AllomorphAttestation.Collect(projectPath, at, source, ReadSubjects.Entries, actor, cancellationToken);
             if (!counted.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(counted.Refusal!);
             attested = counted.Value;
         }
-        var outcome = SubjectRunner.RunMany(projectPath, at, good, null, cancellationToken, attested);
+        var outcome = SubjectRunner.RunMany(projectPath, at, good, null, actor, cancellationToken, attested);
         if (!outcome.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(outcome.Refusal!);
         var next = 0;
         var lines = new List<JsonObject>();

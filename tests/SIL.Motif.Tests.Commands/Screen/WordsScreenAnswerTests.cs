@@ -44,8 +44,8 @@ public sealed class WordsScreenAnswerTests(PristineProjectFixture pristine) : ID
     private System.Text.Json.Nodes.JsonObject Read(string project, string? select, string? group)
     {
         var request = new SubjectQueryRequest(project, "words", In: "texts", At: "file:" + project, Select: select, Group: group, Limit: 50);
-        var outcome = WordsSubject.Run(request, null, default,
-            forms => CorpusQueryCommand.Forms(forms with { At = null, GrammarPath = project }, null, default, new RecordedBuilder(), _cache));
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default,
+            forms => CorpusQueryCommand.Forms(forms with { At = null, GrammarPath = project }, TestActors.Person, null, default, new RecordedBuilder(), _cache));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }

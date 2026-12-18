@@ -103,7 +103,7 @@ public sealed class CustomFieldColumnTests(PristineProjectFixture pristine)
 
     private JsonObject Read(string subject, string? where = null, string? select = null, string? group = null)
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, where, select, group, Limit: 200));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, where, select, group, Limit: 200), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -145,7 +145,7 @@ public sealed class CustomFieldColumnTests(PristineProjectFixture pristine)
         Seed();
         var rows = Read("senses", "custom:sense-note is sn", "id,gloss,custom:sense-note")["rows"]!.AsArray();
         Assert.Equal("sn", Assert.Single(rows)!["custom:senseNote"]!.GetValue<string>());
-        var refused = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "senses", "file:" + _file, "custom:noun-class is x"));
+        var refused = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "senses", "file:" + _file, "custom:noun-class is x"), TestActors.Person);
         Assert.False(refused.Succeeded);
     }
 
@@ -153,19 +153,19 @@ public sealed class CustomFieldColumnTests(PristineProjectFixture pristine)
     public void AnUnknownCustomFieldIsRefusedListingTheProjectsOnes()
     {
         Seed();
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "custom:nope is x"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "custom:nope is x"), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Equal("query.invalid", outcome.Refusal!.Code);
         Assert.Contains("custom:tone-level", outcome.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("custom:tone-level", outcome.Refusal.Facts!["allowed"], StringComparison.Ordinal);
-        Assert.Contains("custom:sense-note", SubjectQueryCommand.Run(new SubjectQueryRequest(null, "senses", "file:" + _file, "custom:nope is x")).Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("custom:sense-note", SubjectQueryCommand.Run(new SubjectQueryRequest(null, "senses", "file:" + _file, "custom:nope is x"), TestActors.Person).Refusal!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void AFieldItCannotReadIsRefusedWithTheReason()
     {
         Seed();
-        var owning = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "custom:long-note exists"));
+        var owning = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "custom:long-note exists"), TestActors.Person);
         Assert.False(owning.Succeeded);
         Assert.Contains("owns objects", owning.Refusal!.Message, StringComparison.Ordinal);
     }
@@ -174,7 +174,7 @@ public sealed class CustomFieldColumnTests(PristineProjectFixture pristine)
     public void TwoFieldsSpellingOneColumnAreRefusedNamingBoth()
     {
         Seed(clash: true);
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "custom:noun-class exists"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "custom:noun-class exists"), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Contains("spells the same column", outcome.Refusal!.Message, StringComparison.Ordinal);
     }

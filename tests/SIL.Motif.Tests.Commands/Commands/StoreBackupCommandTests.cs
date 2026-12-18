@@ -45,7 +45,7 @@ public sealed class StoreBackupCommandTests : IDisposable
         AddMarker(Store, "first");
         File.WriteAllText(Path.Combine(_root, "Koro.motif.toml"), "collect = []");
 
-        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")));
+        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var receipt = result.Value!;
@@ -70,7 +70,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     {
         var at = new DateTimeOffset(2026, 11, 25, 8, 30, 15, 123, TimeSpan.Zero);
 
-        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project), new SteppedClock(at));
+        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project), TestActors.Person, new SteppedClock(at));
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal(Path.Combine(_root, "Koro.motif-backup-20261125T083015123Z"), result.Value!.BackupDirectory);
@@ -100,7 +100,7 @@ public sealed class StoreBackupCommandTests : IDisposable
             command.ExecuteNonQuery();
         }
 
-        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("live")));
+        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("live")), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var copy = Path.Combine(Folder("live"), "store.sqlite");
@@ -113,7 +113,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     {
         AddMarker(Store, "kept");
         File.WriteAllText(Path.Combine(_root, "Koro.motif.toml"), "collect = [\"A\"]");
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         AddMarker(Store, "added-later");
         File.WriteAllText(Path.Combine(_root, "Koro.motif.toml"), "collect = [\"B\"]");
 
@@ -139,7 +139,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     [Fact]
     public void ARestoreWhileTheStoreIsOpenIsRefusedAndTheStoreIsLeftAsItWas()
     {
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         AddMarker(Store, "later");
         var before = File.ReadAllBytes(Store);
         using var lease = new FileStream(Store + ".use.lock", FileMode.OpenOrCreate, FileAccess.Read,
@@ -157,7 +157,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     [Fact]
     public void ABackupWhoseSchemaIsNewerThanThisBuildIsRefusedAndTheStoreIsLeftAsItWas()
     {
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         SetSchema(Path.Combine(backup.BackupDirectory, "store.sqlite"), MotifSchema.CurrentSchema + 1);
         RewriteReceipt(backup, schema: MotifSchema.CurrentSchema);
         AddMarker(Store, "later");
@@ -176,7 +176,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     [Fact]
     public void AFileThatDoesNotMatchItsShaIsRefusedAndTheStoreIsLeftAsItWas()
     {
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         var copy = Path.Combine(backup.BackupDirectory, "store.sqlite");
         var bytes = File.ReadAllBytes(copy);
         bytes[^1] ^= 0xff;
@@ -200,7 +200,7 @@ public sealed class StoreBackupCommandTests : IDisposable
         var none = StoreBackupCommand.Restore(new StoreRestoreRequest(Project, Folder("empty")));
         Assert.Equal(RefusalCodes.StoreRestoreInvalid, none.Refusal?.Code);
 
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         File.WriteAllText(backup.ReceiptPath, JsonSerializer.Serialize(backup with { ProjectIdentity = "Other" }, ReceiptOptions));
         var other = StoreBackupCommand.Restore(new StoreRestoreRequest(Project, backup.BackupDirectory));
         Assert.Equal(RefusalCodes.StoreRestoreOtherProject, other.Refusal?.Code);
@@ -211,12 +211,12 @@ public sealed class StoreBackupCommandTests : IDisposable
     {
         Directory.CreateDirectory(Folder("full"));
         File.WriteAllText(Path.Combine(Folder("full"), "x.txt"), "x");
-        var full = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("full")));
+        var full = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("full")), TestActors.Person);
         Assert.Equal(RefusalCodes.StoreBackupDestinationExists, full.Refusal?.Code);
 
         var lonely = Path.Combine(_root, "Lonely.fwdata");
         File.WriteAllText(lonely, "<languageproject />");
-        var none = StoreBackupCommand.Backup(new StoreBackupRequest(lonely));
+        var none = StoreBackupCommand.Backup(new StoreBackupRequest(lonely), TestActors.Person);
         Assert.Equal(RefusalCodes.StoreBackupNoStore, none.Refusal?.Code);
     }
 
@@ -224,7 +224,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     public void AnExistingEmptyFolderIsAcceptedAsTheDestination()
     {
         Directory.CreateDirectory(Folder("empty-dest"));
-        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("empty-dest")));
+        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("empty-dest")), TestActors.Person);
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.True(File.Exists(Path.Combine(Folder("empty-dest"), StoreBackupCommand.ReceiptName)));
     }
@@ -232,8 +232,8 @@ public sealed class StoreBackupCommandTests : IDisposable
     [Fact]
     public void ARerunIntoAFolderHoldingABackupIsRefusedNamingItAndKeepsItsFiles()
     {
-        Assert.True(StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("day"))).Succeeded);
-        var again = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("day")));
+        Assert.True(StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("day")), TestActors.Person).Succeeded);
+        var again = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("day")), TestActors.Person);
         Assert.Equal(RefusalCodes.StoreBackupDestinationHoldsBackup, again.Refusal?.Code);
         Assert.Contains(StoreBackupCommand.ReceiptName, again.Refusal!.Message);
         Assert.True(File.Exists(Path.Combine(Folder("day"), StoreBackupCommand.ReceiptName)));
@@ -244,7 +244,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     {
         Directory.CreateDirectory(Folder("other"));
         File.WriteAllText(Path.Combine(Folder("other"), "notes.txt"), "x");
-        var other = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("other")));
+        var other = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("other")), TestActors.Person);
         Assert.Equal(RefusalCodes.StoreBackupDestinationExists, other.Refusal?.Code);
         Assert.Contains("notes.txt", other.Refusal!.Message);
         Assert.Equal("x", File.ReadAllText(Path.Combine(Folder("other"), "notes.txt")));
@@ -254,7 +254,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     public void AnExistingFileAsTheDestinationIsRefusedAndLeftAlone()
     {
         File.WriteAllText(Folder("afile"), "x");
-        var file = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("afile")));
+        var file = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("afile")), TestActors.Person);
         Assert.Equal(RefusalCodes.StoreBackupDestinationIsFile, file.Refusal?.Code);
         Assert.Equal("x", File.ReadAllText(Folder("afile")));
     }
@@ -271,14 +271,14 @@ public sealed class StoreBackupCommandTests : IDisposable
         {
             if (CanRead(trial)) return; // a superuser reads anything, so no failure can be provoked
             Directory.CreateDirectory(Folder("empty-dest"));
-            var failed = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("empty-dest")));
+            var failed = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("empty-dest")), TestActors.Person);
             Assert.False(failed.Succeeded);
             Assert.True(Directory.Exists(Folder("empty-dest")));
             Assert.Empty(Directory.EnumerateFileSystemEntries(Folder("empty-dest")));
         }
         finally { File.SetUnixFileMode(trial, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
 
-        var retry = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("empty-dest")));
+        var retry = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("empty-dest")), TestActors.Person);
         Assert.True(retry.Succeeded, retry.Refusal?.Message);
     }
 
@@ -294,7 +294,7 @@ public sealed class StoreBackupCommandTests : IDisposable
         using var exclusive = new FileStream(Store + ".use.lock", FileMode.OpenOrCreate, FileAccess.Read,
             FileShare.None, 1, FileOptions.None);
 
-        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")));
+        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person);
 
         Assert.Equal(RefusalCodes.ProjectBusy, result.Refusal?.Code);
         Assert.False(Directory.Exists(Folder("b1")));
@@ -322,7 +322,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     {
         AddMarker(Store, "kept");
         WriteTrial("a.json", "A1");
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         Assert.Contains(backup.Files, file => file.Role == "trial-export" && file.Name == "trial-exports/a.json");
         WriteTrial("a.json", "A2");
         WriteTrial("sub/c.json", "C");
@@ -353,7 +353,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     public void ARestoreMovesTheOldStoreItsWalAndShmTogetherAndNeverDeletesThem()
     {
         AddMarker(Store, "kept");
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         CommitOnlyToTheWal("later");
 
         var result = StoreBackupCommand.Restore(new StoreRestoreRequest(Project, backup.BackupDirectory));
@@ -373,7 +373,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     public void ARestoreFoldsANonEmptyWalIntoTheMovedStoreAndLeavesNoSidecarWhenNoProcessHoldsTheStore()
     {
         AddMarker(Store, "kept");
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         CommitOnlyToTheWalWithNoHolder("later");
 
         var result = StoreBackupCommand.Restore(new StoreRestoreRequest(Project, backup.BackupDirectory));
@@ -389,7 +389,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     public void AWindowsRestoreWhileAnotherProcessHoldsTheStoreOpenIsRefusedNamingTheCauseAndChangesNothing()
     {
         AddMarker(Store, "kept");
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         CommitOnlyToTheWal("later", closeOnWindows: false);
 
         var result = StoreBackupCommand.Restore(new StoreRestoreRequest(Project, backup.BackupDirectory));
@@ -409,7 +409,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     public void AStoreTooDamagedToBackUpIsMovedAsideAndAGoodBackupReplacesIt()
     {
         AddMarker(Store, "kept");
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         File.WriteAllText(Store, "this is not a database");
 
         var result = StoreBackupCommand.Restore(new StoreRestoreRequest(Project, backup.BackupDirectory));
@@ -439,7 +439,7 @@ public sealed class StoreBackupCommandTests : IDisposable
             { Path.Combine(toTrial, "x"), toTrial, Path.Combine(toBackups, "mine"), Path.Combine(chained, "deep", "y"),
               Path.Combine(toStoreFolder, "Koro.motif.db.trial-exports", "z") })
         {
-            var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, destination));
+            var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, destination), TestActors.Person);
             Assert.Equal(RefusalCodes.StoreBackupDestinationOwned, result.Refusal?.Code);
         }
         Assert.Empty(Directory.GetFileSystemEntries(TrialRoot));
@@ -453,7 +453,7 @@ public sealed class StoreBackupCommandTests : IDisposable
         var link = Path.Combine(Made("links"), "to-outside");
         Directory.CreateSymbolicLink(link, outside);
 
-        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Path.Combine(link, "b")));
+        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Path.Combine(link, "b")), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.True(File.Exists(Path.Combine(outside, "b", "store.sqlite")));
@@ -472,7 +472,7 @@ public sealed class StoreBackupCommandTests : IDisposable
             _ => Path.Combine(TrialRoot, "deep", "x"),
         };
 
-        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, destination));
+        var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, destination), TestActors.Person);
 
         Assert.Equal(RefusalCodes.StoreBackupDestinationOwned, result.Refusal?.Code);
         Assert.False(Directory.Exists(destination));
@@ -482,8 +482,8 @@ public sealed class StoreBackupCommandTests : IDisposable
     public void ABackupBesideTheOwnedFoldersAndALaterBackupNeverContainAnEarlierOne()
     {
         WriteTrial("a.json", "A");
-        var first = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")));
-        var second = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b2")));
+        var first = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person);
+        var second = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b2")), TestActors.Person);
 
         Assert.True(first.Succeeded && second.Succeeded);
         Assert.Equal(first.Value!.Files.Select(file => file.Name), second.Value!.Files.Select(file => file.Name));
@@ -523,7 +523,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     [InlineData("trial-exports/a/../../../x")]
     public void AReceiptNamingAFileOutsideTheBackupIsInvalid(string name)
     {
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         var tampered = backup with { Files = [.. backup.Files, new StoreBackupFile("trial-export", name, "", 1, "00")] };
         File.WriteAllText(backup.ReceiptPath, JsonSerializer.Serialize(tampered, ReceiptOptions));
 
@@ -536,7 +536,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     public void ADuplicatedOrRenamedOrMissingOrGarbledReceiptIsInvalidAndTheStoreIsLeftAsItWas()
     {
         AddMarker(Store, "kept");
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         var receiptText = File.ReadAllText(backup.ReceiptPath);
         AddMarker(Store, "later");
 
@@ -579,7 +579,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     {
         File.WriteAllText(Project, $"<languageproject>\n<rt class=\"LangProject\" guid=\"{GuidA}\">\n</languageproject>");
         AddMarker(Store, "kept");
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         Assert.Equal(GuidA, backup.ProjectGuid);
         Assert.Equal("Koro", backup.ProjectIdentity);
         AddMarker(Store, "later");
@@ -607,7 +607,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     public void WithoutAGuidTheProjectIdentityDecidesAndForceOverridesIt()
     {
         AddMarker(Store, "kept");
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         Assert.Null(backup.ProjectGuid);
         File.WriteAllText(backup.ReceiptPath, JsonSerializer.Serialize(backup with { ProjectIdentity = "Other" }, ReceiptOptions));
 
@@ -682,7 +682,7 @@ public sealed class StoreBackupCommandTests : IDisposable
         AddMarker(Store, "kept");
         File.WriteAllText(Config, "old-config");
         WriteTrial("a.json", "A1");
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1"))).Value!;
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         File.WriteAllText(Config, "new-config");
         WriteTrial("a.json", "A2");
         WriteTrial("c.json", "C");

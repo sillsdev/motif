@@ -188,7 +188,7 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
         Assert.True(listed.Succeeded, listed.Refusal?.Message);
         var staged = Assert.Single(listed.Value!.Proposals);
         Assert.Equal(called.Result["proposalId"]!.GetValue<string>(), staged.ProposalId);
-        var shown = ProposalCommands.Show(new(scenario.Project, "0.1.0", staged.ProposalId, false));
+        var shown = ProposalCommands.Show(new(scenario.Project, "0.1.0", staged.ProposalId, false), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Equal(Additive.Select(item => item.Kind).Order(StringComparer.Ordinal).ToArray(),
             shown.Value!.Operations.Select(operation => operation.Kind).Order(StringComparer.Ordinal).ToArray());

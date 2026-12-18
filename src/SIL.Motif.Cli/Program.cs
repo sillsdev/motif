@@ -242,7 +242,7 @@ try
         if (!outcome.Succeeded) return RenderCommand(outcome);
         var answer = outcome.Value!;
         if (asJson)
-            return RenderCommand(ExplainOutput.Shape(request, answer));
+            return RenderCommand(ExplainOutput.Shape(request, answer, actor));
         CommandResult rendered = answer switch
         {
             WordTraceResponse r => RenderCommand(CommandOutcome<WordTraceResponse>.Success(r)),
@@ -254,7 +254,7 @@ try
             _ => RenderCommand(CommandOutcome<object>.Success(answer)),
         };
         if (request.Out is null || request.Batch is not null) return rendered;
-        var (receipt, refusal) = ExplainOutput.WriteFull(ExplainOutput.Document(answer), request.Out, request.Force, request.ProjectPath);
+        var (receipt, refusal) = ExplainOutput.WriteFull(ExplainOutput.Document(answer), request.Out, request.Force, actor, request.ProjectPath);
         if (refusal is not null) return RenderCommand(CommandOutcome<object>.Refused(refusal));
         return rendered with { Output = rendered.Output + "Full answer: " + receipt!["path"] + " (" + receipt["bytes"] +
             " bytes, sha256 " + receipt["sha256"] + ")" + Environment.NewLine };
@@ -402,7 +402,7 @@ try
         if (!outcome.Succeeded || outcome.Value?.ReportRows is not { } rows || reportPath is null) return outcome;
         try
         {
-            var refused = OutFileGuard.WriteWith(reportPath, true, flags.GetValueOrDefault("project"), temporary =>
+            var refused = OutFileGuard.WriteWith(reportPath, true, flags.GetValueOrDefault("project"), actor, temporary =>
             {
                 using var writer = new StreamWriter(temporary, append: false, new UTF8Encoding(false)) { NewLine = "\n" };
                 foreach (var row in rows) writer.WriteLine(ProjectionJson.SerializeLine(row));
@@ -641,7 +641,7 @@ try
                 flags.TryGetValue("kind", out var recordExportKind) && recordExportKind == "true")
                 return Usage(UsageLineFor("record export"), asJson);
             result = RenderCommand(RecordExportCommand.Run(new RecordExportRequest(recordExportProject, recordExportOut,
-                flags.GetValueOrDefault("record"), flags.GetValueOrDefault("kind"), flags.ContainsKey("all"), flags.ContainsKey("force"))));
+                flags.GetValueOrDefault("record"), flags.GetValueOrDefault("kind"), flags.ContainsKey("all"), flags.ContainsKey("force")), actor));
             break;
 
         case "add-set-gloss":
@@ -1120,7 +1120,7 @@ try
                     flags.ContainsKey("current"),
                     flags.ContainsKey("records") || flags.ContainsKey("sort") || flags.ContainsKey("refused")
                         ? new ShowRecordGrouping(flags.GetValueOrDefault("sort", "path"), flags.ContainsKey("refused")) : null,
-                    flags.GetValueOrDefault("select"), flags.GetValueOrDefault("out"), flags.ContainsKey("force")))
+                    flags.GetValueOrDefault("select"), flags.GetValueOrDefault("out"), flags.ContainsKey("force")), actor)
                 .Map(detail => detail.Out is not null || detail.Intents is not null ? detail
                     : ShowPage(detail)));
             break;
@@ -1568,7 +1568,7 @@ try
             var logNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
             result = RenderProposal(ProposalCommands.Log(new LogRequest(logProject, logLimit, flags.GetValueOrDefault("cursor"),
                 flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
-                next => PagingFlags.NextCommand("log", [], logNextFlags, next, logLimit))));
+                next => PagingFlags.NextCommand("log", [], logNextFlags, next, logLimit)), actor));
             break;
 
         case "citations":
@@ -1585,7 +1585,7 @@ try
             var citationsNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
             result = RenderProposal(ProposalCommands.Citations(new CitationsRequest(citationsProject, CliProductVersion(),
                 flags.ContainsKey("uncited"), citationsLimit, flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"),
-                flags.ContainsKey("force"), next => PagingFlags.NextCommand("citations", [], citationsNextFlags, next, citationsLimit))));
+                flags.ContainsKey("force"), next => PagingFlags.NextCommand("citations", [], citationsNextFlags, next, citationsLimit)), actor));
             break;
 
         case "evidence":
@@ -1622,7 +1622,7 @@ try
                     return PagingUsage("The limit must be a whole number from 1 to 500.");
                 alreadyRendered = true;
                 result = EvidenceExportCli.Run(evidenceExportProject, CliProductVersion(), flags.GetValueOrDefault("tier"),
-                    exportPageSize, flags.GetValueOrDefault("out"), output, asJson);
+                    exportPageSize, flags.GetValueOrDefault("out"), output, asJson, actor);
                 break;
             }
             return Usage(UsageLineFor("evidence show"), asJson);
@@ -1735,7 +1735,7 @@ try
             result = RenderCommand(ReportCommands.Produce(new ProduceReportRequest(
                 reportProject, CliProductVersion(), reportAssessment, reportKind,
                 flags.GetValueOrDefault("word"), flags.GetValueOrDefault("text"), flags.GetValueOrDefault("out"),
-                flags.ContainsKey("force"))));
+                flags.ContainsKey("force")), actor));
             break;
 
         case "parsimony":
@@ -1812,7 +1812,7 @@ try
                 result = RenderCommand(ParsimonyCommands.ReadExpectations(
                     new ReadParsimonyExpectationsRequest(expectationProject, CliProductVersion(), expectationLimit, flags.GetValueOrDefault("cursor"),
                         flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
-                        next => PagingFlags.NextCommand("parsimony expectations", [], expectationNextFlags, next, expectationLimit))));
+                        next => PagingFlags.NextCommand("parsimony expectations", [], expectationNextFlags, next, expectationLimit)), actor));
                 break;
             }
             if (positionals.Count == 2 && positionals[0] == "retirement-review")
@@ -1928,7 +1928,7 @@ try
                 result = RenderCommand(ParsimonyViewsCommand.Measures(new ListParsimonyMeasuresRequest(
                     measureProject, CliProductVersion(), measureLimit, flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"),
                     flags.ContainsKey("force"),
-                    next => PagingFlags.NextCommand("parsimony measures", [], measureNextFlags, next, measureLimit))));
+                    next => PagingFlags.NextCommand("parsimony measures", [], measureNextFlags, next, measureLimit)), actor));
                 break;
             }
             if (positionals.FirstOrDefault() == "view")
@@ -1972,7 +1972,7 @@ try
                 if (!flags.TryGetValue("project", out var showParsimonyProject) || positionals.Count != 2)
                     return Usage(UsageLineFor("parsimony show"), asJson);
                 result = RenderCommand(ParsimonyCommands.Show(new ShowParsimonyReportRequest(
-                    showParsimonyProject, CliProductVersion(), positionals[1], flags.GetValueOrDefault("out"), flags.ContainsKey("force"))));
+                    showParsimonyProject, CliProductVersion(), positionals[1], flags.GetValueOrDefault("out"), flags.ContainsKey("force")), actor));
                 break;
             }
             if (flags.TryGetValue("group", out var parsimonyGroup) && !flags.ContainsKey("dry-run"))
@@ -2042,12 +2042,12 @@ try
                             if (waitedAll.Succeeded && flags.TryGetValue("trend", out var trendPath))
                             {
                                 // An append to an existing file counts as a replace.
-                                var trendRefusal = OutFileGuard.Check(trendPath, true, parsimonyProject);
+                                var trendRefusal = OutFileGuard.Check(trendPath, true, parsimonyProject, actor);
                                 if (trendRefusal is null)
                                 {
                                     var trendRows = SweepTrend.Rows(DateOnly.FromDateTime(DateTime.UtcNow), waitedAll.Value!.Reports.SelectMany(report => report.MeasureRuns));
                                     var trendText = SweepTrend.Appended(File.Exists(trendPath) ? File.ReadAllText(trendPath) : null, trendRows);
-                                    trendRefusal = OutFileGuard.WriteFile(trendPath, new UTF8Encoding(false).GetBytes(trendText), true, parsimonyProject);
+                                    trendRefusal = OutFileGuard.WriteFile(trendPath, new UTF8Encoding(false).GetBytes(trendText), true, parsimonyProject, actor);
                                 }
                                 if (trendRefusal is not null) return RenderCommand(CommandOutcome<ParsimonyReportSetResponse>.Refused(trendRefusal));
                             }
@@ -2158,7 +2158,7 @@ try
             if (badMax || badSanity || flags.TryGetValue("out", out var outCheck) && outCheck == "true")
                 return Usage(UsageLineFor("workset build"), asJson);
             if (flags.TryGetValue("out", out var worksetGuardOut) &&
-                OutFileGuard.Check(worksetGuardOut, true, worksetProject) is { } worksetConfined)
+                OutFileGuard.Check(worksetGuardOut, true, worksetProject, actor) is { } worksetConfined)
             {
                 result = RenderCommand(CommandOutcome<WorksetBuildResponse>.Refused(worksetConfined));
                 break;
@@ -2169,7 +2169,7 @@ try
             {
                 try
                 {
-                    if (OutFileGuard.WriteFile(worksetOut, new UTF8Encoding(false).GetBytes(string.Concat(worksetOutcome.Value!.Words.Select(word => word + "\n"))), true, worksetProject) is { } worksetBlocked)
+                    if (OutFileGuard.WriteFile(worksetOut, new UTF8Encoding(false).GetBytes(string.Concat(worksetOutcome.Value!.Words.Select(word => word + "\n"))), true, worksetProject, actor) is { } worksetBlocked)
                     {
                         result = RenderCommand(CommandOutcome<WorksetBuildResponse>.Refused(worksetBlocked));
                         break;
@@ -2275,7 +2275,7 @@ try
                 }
                 else if (positionals.Count != 3 || flags.ContainsKey("out")) return Usage(pictureUsage, asJson);
                 if (flags.TryGetValue("out", out var pictureGuardOut) &&
-                    OutFileGuard.Check(pictureGuardOut, true, pictureProject) is { } pictureConfined)
+                    OutFileGuard.Check(pictureGuardOut, true, pictureProject, actor) is { } pictureConfined)
                 {
                     result = RenderCommand(CommandOutcome<ProposalPicturesResponse>.Refused(pictureConfined));
                     break;
@@ -2284,7 +2284,7 @@ try
                     pictureProject, CliProductVersion(), positionals[2], showPictureId));
                 if (shown is { Succeeded: true, Value.DataBase64: { } shownData })
                 {
-                    if (OutFileGuard.WriteFile(flags["out"], Convert.FromBase64String(shownData), true, pictureProject) is { } pictureBlocked)
+                    if (OutFileGuard.WriteFile(flags["out"], Convert.FromBase64String(shownData), true, pictureProject, actor) is { } pictureBlocked)
                     {
                         result = RenderCommand(CommandOutcome<ProposalPicturesResponse>.Refused(pictureBlocked));
                         break;
@@ -2371,9 +2371,9 @@ try
                 return Usage(UsageLineFor("proposal trial"), asJson);
             var trialRequest = TrialCli.Request(trialReadProject, positionals[1], flags, out var trialProblem);
             if (trialRequest is null) return Usage(trialProblem + " " + UsageLineFor("proposal trial"), asJson);
-            if (ProposalTrialReads.Validate(trialRequest) is { } trialInvalid)
+            if (ProposalTrialReads.Validate(trialRequest, actor) is { } trialInvalid)
                 return Usage(trialInvalid.Message + " " + UsageLineFor("proposal trial"), asJson);
-            var trialOutcome = ProposalTrialReads.Run(trialRequest, JobRunnerLaunchOptions.ResolveParserPath());
+            var trialOutcome = ProposalTrialReads.Run(trialRequest, actor, JobRunnerLaunchOptions.ResolveParserPath());
             result = RenderCommand(trialOutcome);
             alreadyRendered = true;
             // A check that is not green still prints its whole answer; only the exit code fails the command.
@@ -2666,7 +2666,7 @@ try
                     flags.Keys.Any(name => name is "limit" or "cursor"))
                     return Usage("Use --format fw-md with guide show, without --json, --limit or --cursor; --out <file> [--force] writes the whole document.", asJson);
                 var shown = GdrQuery.ShowMarkdown(new GdrShowRequest(gdrProject, positionals[1], AsOf: gdrAsOf,
-                    Out: flags.GetValueOrDefault("out"), Force: flags.ContainsKey("force")), Path.GetFileNameWithoutExtension(gdrProject));
+                    Out: flags.GetValueOrDefault("out"), Force: flags.ContainsKey("force")), Path.GetFileNameWithoutExtension(gdrProject), actor);
                 result = shown.Succeeded ? new CommandResult(0, shown.Value!) : RenderCommand(shown);
                 break;
             }
@@ -2681,7 +2681,7 @@ try
             {
                 "list" => RenderCommand(GdrQuery.List(new GdrListRequest(gdrProject, null, gdrLimit, flags.GetValueOrDefault("cursor"),
                     flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
-                    next => PagingFlags.NextCommand("guide list", [], gdrNextFlags, next, gdrLimit)))),
+                    next => PagingFlags.NextCommand("guide list", [], gdrNextFlags, next, gdrLimit)), actor)),
                 "check" => GuideCheckResult(GdrQuery.Check(new GdrCheckRequest(gdrProject, RunBlocks: !flags.ContainsKey("no-run"),
                     BlockTimeoutSeconds: flags.TryGetValue("timeout", out var gdrBlockTimeout) ? int.Parse(gdrBlockTimeout, CultureInfo.InvariantCulture) : 60,
                     BuildIndex: flags.ContainsKey("build"), Claims: flags.ContainsKey("claims"), Approved: flags.GetValueOrDefault("approved"), At: flags.GetValueOrDefault("at"),
@@ -2689,10 +2689,10 @@ try
                     Wording: flags.ContainsKey("wording"), File: flags.GetValueOrDefault("file"),
                     Allow: flags.TryGetValue("allow", out var gdrAllow) ? gdrAllow.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : null,
                     NextStep: next => PagingFlags.NextCommand("guide check", [], gdrCheckNextFlags, next, gdrCheckLimit)),
-                    JobRunnerLaunchOptions.ResolveParserPath())),
+                    actor, JobRunnerLaunchOptions.ResolveParserPath())),
                 _ => RenderCommand(GdrQuery.Show(new GdrShowRequest(gdrProject, positionals[1], AsOf: gdrAsOf, Limit: gdrLimit,
                     Cursor: flags.GetValueOrDefault("cursor"), Out: flags.GetValueOrDefault("out"), Force: flags.ContainsKey("force"),
-                    NextStep: next => PagingFlags.NextCommand("guide show", [positionals[1]], gdrNextFlags, next, gdrLimit)))),
+                    NextStep: next => PagingFlags.NextCommand("guide show", [positionals[1]], gdrNextFlags, next, gdrLimit)), actor)),
             };
             break;
 
@@ -2804,7 +2804,7 @@ try
         {
             if (SubjectQueryCli.Handles(positionals))
             {
-                var subjectRead = RunWithConsoleCancellation(cancellationToken => SubjectQueryCli.Run(positionals, flags, asJson, cancellationToken));
+                var subjectRead = RunWithConsoleCancellation(cancellationToken => SubjectQueryCli.Run(positionals, flags, asJson, actor, cancellationToken));
                 if (subjectRead is null) return Usage(UsageLineFor("query subject"), asJson);
                 result = subjectRead;
                 alreadyRendered = true;
@@ -2876,7 +2876,7 @@ try
                     : "\"" + word.Replace("\"", "\\\"") + "\"").ToList();
             var queryOutcome = FormsQueryCommand.Run(new FormsQueryRequest(queryProject, CliProductVersion(), record,
                 flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
-                next => "motif query " + string.Join(' ', nextWords) + " --cursor " + next));
+                next => "motif query " + string.Join(' ', nextWords) + " --cursor " + next), actor);
             if (asJson || !queryOutcome.Succeeded) result = RenderCommand(queryOutcome);
             else
             {
@@ -3011,7 +3011,7 @@ try
                         try
                         {
                             if (OutFileGuard.WriteFile(resultsOut, new UTF8Encoding(false).GetBytes(ProjectionJson.Serialize(resultsOutcome.Value!) +
-                                Environment.NewLine), true, phonologyProject) is { } resultsBlocked)
+                                Environment.NewLine), true, phonologyProject, actor) is { } resultsBlocked)
                             {
                                 result = RenderCommand(CommandOutcome<PhonologyResultsResponse>.Refused(resultsBlocked));
                                 break;
@@ -3059,7 +3059,7 @@ try
             result = RenderCommand(ProposalStandingsCommand.Read(new ProposalStandingsRequest(
                 proposalsProject, flags.ContainsKey("include-set-aside"), proposalsStatus,
                 flags.ContainsKey("applied"), proposalsComposer, proposalsLabel))
-                .Then(standings => PagingFlags.Paged(standings, proposalsWindow, flags, "proposals", (all, offset, rows) => all.Window(offset, rows),
+                .Then(standings => PagingFlags.Paged(standings, proposalsWindow, flags, "proposals", actor, (all, offset, rows) => all.Window(offset, rows),
                     all => all.Proposals.Count, (page, step) => page.WithNextStep(step), (page, receipt) => page with { Out = receipt })));
             break;
 
@@ -3175,7 +3175,7 @@ try
                 case "backlog export":
                     if (positionals.Count != 1) return Usage(UsageLineFor(backlogName), asJson);
                     result = RenderCommand(BacklogCommands.Export(new ExportBacklogRequest(backlogProject, CliProductVersion(),
-                        flags.GetValueOrDefault("out"), Switch("force"))));
+                        flags.GetValueOrDefault("out"), Switch("force")), actor));
                     break;
                 case "backlog import":
                     if (positionals.Count != 1 || !flags.TryGetValue("file", out var backlogFile)) return Usage(UsageLineFor(backlogName), asJson);
@@ -3217,7 +3217,7 @@ try
                                 {
                                     Command = flags.GetValueOrDefault("command") ??
                                         JsonSerializer.Deserialize<HypothesisTestResult>(fileJson, HypothesisFileOptions)!.Command,
-                                }, nonWords)));
+                                }, nonWords), actor));
                     }
                     catch (Exception exception) when (exception is JsonException or NullReferenceException)
                     {
@@ -3271,13 +3271,13 @@ try
                         CliProductVersion(), neighbourChange, flags.GetValueOrDefault("environment"),
                         flags.GetValueOrDefault("host-class"), flags.GetValueOrDefault("slot"), neighbourLimit,
                         flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
-                        next => PagingFlags.NextCommand("hypothesis neighbours", [], neighbourNextFlags, next, neighbourLimit))));
+                        next => PagingFlags.NextCommand("hypothesis neighbours", [], neighbourNextFlags, next, neighbourLimit)), actor));
                     break;
                 case "report":
                     if (!flags.TryGetValue("kind", out var hypKind))
                         return Usage(UsageLineFor("hypothesis report"), asJson);
                     result = RenderCommand(HypothesisCommands.Report(new HypothesisReportRequest(
-                        hypothesisProject, CliProductVersion(), hypKind, flags.GetValueOrDefault("out"), flags.ContainsKey("force"))));
+                        hypothesisProject, CliProductVersion(), hypKind, flags.GetValueOrDefault("out"), flags.ContainsKey("force")), actor));
                     break;
                 default:
                     return Usage("Usage: motif hypothesis (add | test | decide | link | grade | answer | neighbours | report) ... --project <fwdata>", asJson);
@@ -3362,7 +3362,7 @@ try
             result = RenderCommand(CoverageCommands.Coverage(new CoverageRequest(coverageProject, CliProductVersion(), coverageLedger,
                 coverageSidecar, coverageFrequency, flags.GetValueOrDefault("frequency-format"), flags.GetValueOrDefault("audit-dir"),
                 flags.GetValueOrDefault("protected"), coverageLimit, flags.ContainsKey("tokens"), flags.GetValueOrDefault("out"),
-                flags.ContainsKey("force")),
+                flags.ContainsKey("force")), actor,
                 JobRunnerLaunchOptions.ResolveParserPath(), Warn));
             break;
         }
@@ -3416,7 +3416,7 @@ try
             }
             result = RenderCommand(WarningsCommand.Warnings(new WarningsRequest(
                 warningsProject, flags.GetValueOrDefault("kind"), flags.ContainsKey("left-out"),
-                flags.GetValueOrDefault("proposal"))).Then(warnings => PagingFlags.Paged(warnings, warningsWindow, flags, "warnings",
+                flags.GetValueOrDefault("proposal"))).Then(warnings => PagingFlags.Paged(warnings, warningsWindow, flags, "warnings", actor,
                 (all, offset, rows) => all.Window(offset, rows), all => all.Findings.Count, (page, step) => page.WithNextStep(step),
                 (page, receipt) => page with { Out = receipt })));
             break;
@@ -3455,7 +3455,7 @@ try
                 var progressNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
                 result = RenderCommand(GrammarProgressCommand.Run(new GrammarProgressRequest(grammarProgressProject, grammarProgressLimit,
                     flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
-                    next => PagingFlags.NextCommand("grammar progress", [], progressNextFlags, next, grammarProgressLimit))));
+                    next => PagingFlags.NextCommand("grammar progress", [], progressNextFlags, next, grammarProgressLimit)), actor));
                 break;
             }
             if (positionals.Count == 1 && positionals[0] == "duplication")
@@ -3498,7 +3498,7 @@ try
             }
             result = RunWithConsoleCancellation(token => RenderCommand(
                 GrammarCheckQuery.Query(new GrammarCheckRequest(grammarProject, StoredAnalyses: storedAnalyses), token)
-                    .Then(check => PagingFlags.Paged(check, checkWindow, flags, "grammar check", (all, offset, rows) => all.Window(offset, rows),
+                    .Then(check => PagingFlags.Paged(check, checkWindow, flags, "grammar check", actor, (all, offset, rows) => all.Window(offset, rows),
                         all => all.Findings.Count, (page, step) => page.WithNextStep(step), (page, receipt) => page with { Out = receipt }))));
             break;
 
@@ -3555,7 +3555,7 @@ try
                 Text("out"), flags.ContainsKey("force"), Text("cursor"), (int?)Number("limit"));
             if ((explainRequest.Cursor is not null || explainRequest.Limit is not null) && !asJson)
                 return Usage("--cursor and --limit page the JSON answer; add --json. Usage: motif " + UsageLineFor("explain"), asJson);
-            result = RunWithConsoleCancellation(token => RenderExplain(ExplainQuery.Run(explainRequest, token, Progress), explainRequest));
+            result = RunWithConsoleCancellation(token => RenderExplain(ExplainQuery.Run(explainRequest, actor, token, Progress), explainRequest));
             break;
         }
 
@@ -3658,7 +3658,7 @@ try
             {
                 if (!flags.TryGetValue("project", out var copyProject) || !flags.TryGetValue("to", out var copyTo))
                     return Usage(UsageLineFor("project copy"), asJson);
-                result = RenderCommand(ProjectCopyCommand.Copy(new ProjectCopyRequest(copyProject, copyTo)));
+                result = RenderCommand(ProjectCopyCommand.Copy(new ProjectCopyRequest(copyProject, copyTo), actor));
                 break;
             }
             if (positionals is ["export"])
@@ -3672,7 +3672,7 @@ try
                 result = RenderCommand(ProjectExportCommand.ExportBackup(new ProjectExportRequest(exportProject, exportOut,
                     flags.GetValueOrDefault("comment"), flags.ContainsKey("include-configuration"),
                     flags.ContainsKey("include-linked-files"), flags.ContainsKey("include-supporting-files"),
-                    flags.ContainsKey("include-spell-check"), flags.ContainsKey("include-send-receive"), flags.ContainsKey("force"))));
+                    flags.ContainsKey("include-spell-check"), flags.ContainsKey("include-send-receive"), flags.ContainsKey("force")), actor));
                 break;
             }
             if (positionals.Count != 1 || positionals[0] != "initialize" ||
@@ -3759,7 +3759,7 @@ try
                     flags.Keys.Any(key => key is not ("project" or "to" or "json")))
                     return Usage(UsageLineFor("store backup"), asJson);
                 result = RenderCommand(StoreBackupCommand.Backup(
-                    new StoreBackupRequest(backupProject, flags.GetValueOrDefault("to"))));
+                    new StoreBackupRequest(backupProject, flags.GetValueOrDefault("to")), actor));
                 break;
             }
             if (positionals is ["restore", ..])

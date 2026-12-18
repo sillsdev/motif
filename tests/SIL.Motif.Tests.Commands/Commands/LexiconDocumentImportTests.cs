@@ -166,7 +166,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
 
         var staged = LexiconDocumentImport.Run(new(project.Path, file, "lexdoc"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
-        var shown = ProposalCommands.Show(new(project.Path, "0.1.0", staged.Value!.ProposalId!));
+        var shown = ProposalCommands.Show(new(project.Path, "0.1.0", staged.Value!.ProposalId!), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var entry = Assert.Single(shown.Value!.Operations, operation => operation.Kind == "lexical/lexDb/createEntries");
         Assert.Equal(CanonicalId.FromGuid(Guid.Parse("00010203-0405-0607-0809-0a0b0c0d0e0f")).Value, entry.EntityId);

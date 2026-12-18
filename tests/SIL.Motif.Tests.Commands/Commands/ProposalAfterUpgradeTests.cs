@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -44,7 +45,7 @@ public sealed class ProposalAfterUpgradeTests : IDisposable
         var opened = ProjectStoreCommand.OpenAndUpgradeStore(fixture.Project.FullFwDataPath, "1.0");
         Assert.Equal(StoreOpenState.Upgraded, opened.Value!.State);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(fixture.Project.FullFwDataPath, "1.0", proposal.Id.Value));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(fixture.Project.FullFwDataPath, "1.0", proposal.Id.Value), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Equal(proposal.Id.Value, shown.Value!.ProposalId);
         Assert.Equal("proposed", shown.Value.Status);

@@ -63,7 +63,7 @@ public sealed class ReportCommandsTests : IDisposable
         var assessmentId = RecordAssessment("Coverage", ("a", true), ("b", false));
 
         var result = ReportCommands.Produce(
-            new ProduceReportRequest(_project, ProductVersion, assessmentId, "nonsense-kind", null, null));
+            new ProduceReportRequest(_project, ProductVersion, assessmentId, "nonsense-kind", null, null), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("report.invalid-kind", result.Refusal!.Code);
@@ -76,7 +76,7 @@ public sealed class ReportCommandsTests : IDisposable
         var assessmentId = RecordAssessment("Coverage", ("a", true), ("b", false));
 
         var result = ReportCommands.Produce(
-            new ProduceReportRequest(_project, ProductVersion, assessmentId, "correctness", null, null));
+            new ProduceReportRequest(_project, ProductVersion, assessmentId, "correctness", null, null), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("report.refused", result.Refusal!.Code);
@@ -89,7 +89,7 @@ public sealed class ReportCommandsTests : IDisposable
     public void ACorrectnessReportWithoutMaterial_RefusesNamingTheMissingAssessmentCapability()
     {
         var result = ReportCommands.Produce(
-            new ProduceReportRequest(_project, ProductVersion, null, "correctness", null, null));
+            new ProduceReportRequest(_project, ProductVersion, null, "correctness", null, null), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("report.refused", result.Refusal!.Code);
@@ -100,7 +100,7 @@ public sealed class ReportCommandsTests : IDisposable
     public void GenericReportCommandCannotProduceParsimonyWithoutFrozenInputs()
     {
         var result = ReportCommands.Produce(
-            new ProduceReportRequest(_project, ProductVersion, null, "parsimony", null, null));
+            new ProduceReportRequest(_project, ProductVersion, null, "parsimony", null, null), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("report.refused", result.Refusal!.Code);
@@ -114,7 +114,7 @@ public sealed class ReportCommandsTests : IDisposable
         var assessmentId = RecordAssessment("Coverage", ("motifa", true), ("motifb", false));
 
         var jsonResult = ReportCommands.Produce(
-            new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null));
+            new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null), TestActors.Person);
         Assert.True(jsonResult.Succeeded);
         var response = jsonResult.Value!;
         Assert.Equal("coverage", response.Kind);
@@ -129,19 +129,19 @@ public sealed class ReportCommandsTests : IDisposable
         // A 3000-word coverage report measured 50228 bytes against the 8192-byte read budget.
         var assessmentId = RecordAssessment("Coverage", Enumerable.Range(0, 3000).Select(i => ($"motif{i}", i % 2 == 0)).ToArray());
 
-        var refused = ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null));
+        var refused = ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null), TestActors.Person);
         Assert.Equal("report.over-budget", refused.Refusal!.Code);
         Assert.Equal("8192", refused.Refusal.Facts["budgetBytes"]);
         Assert.True(int.Parse(refused.Refusal.Facts["bytes"], CultureInfo.InvariantCulture) > 8192);
         Assert.Contains("--out", refused.Refusal.Message, StringComparison.Ordinal);
 
         var file = Path.Combine(_root, "report.md");
-        var written = ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null, file));
+        var written = ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null, file), TestActors.Person);
         Assert.True(written.Succeeded, written.Refusal?.Message);
         Assert.Equal(("coverage", ""), (written.Value!.Kind, written.Value.Text));
         Assert.Equal(file, written.Value.Out!.Path);
         Assert.Contains("searches completed", File.ReadAllText(file), StringComparison.Ordinal);
-        Assert.False(ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null, file)).Succeeded);
+        Assert.False(ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null, file), TestActors.Person).Succeeded);
     }
 
     [Theory]
@@ -168,7 +168,7 @@ public sealed class ReportCommandsTests : IDisposable
         var before = StoreFiles().ToDictionary(path => path, File.ReadAllBytes);
 
         var result = ReportCommands.Produce(new ProduceReportRequest(
-            _project, ProductVersion, CanonicalId.Mint("assessment/").Value, "coverage", null, null));
+            _project, ProductVersion, CanonicalId.Mint("assessment/").Value, "coverage", null, null), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal(state == "missing" ? "report.assessment-not-found" : "store.other-version", result.Refusal!.Code);

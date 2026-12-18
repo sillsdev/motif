@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands;
@@ -15,10 +16,11 @@ internal static class ReadPaging
     /// The one page a read of a whole answer returns: exactly <paramref name="limit"/> rows when it was given, otherwise as many as fit the
     /// read budget; <paramref name="outPath"/> writes the whole answer, or the page a limit or cursor names, and the page carries the receipt.
     /// </summary>
-    internal static CommandOutcome<T> Page<T>(T whole, int total, int? limit, string? cursor, string? outPath, bool force, string? project,
+    internal static CommandOutcome<T> Page<T>(T whole, int total, int? limit, string? cursor, string? outPath, bool force, string? project, Actor actor,
         Func<T, int, int, T> window, Func<T, Func<string, string>, T> withStep, Func<T, OutReceipt, T> withOut, Func<string, string>? nextStep, Func<T, int, int, T>? replyWindow = null)
         where T : class
     {
+        ArgumentNullException.ThrowIfNull(actor);
         if (Offset(cursor, out var offset) is { } invalidCursor) return CommandOutcome<T>.Refused(invalidCursor);
         if (limit is { } asked && !ResultPaging.IsValid(offset, asked))
             return CommandOutcome<T>.Refused(Invalid($"Use a limit from 1 to {ResultPaging.MaxLimit}."));
@@ -28,7 +30,7 @@ internal static class ReadPaging
         {
             var written = OutFileGuard.WriteJson(outPath, force,
                 limit is null && offset == 0 ? whole : window(whole, offset, limit ?? int.MaxValue),
-                ReadFile.RowsWritten(total, offset, limit), project);
+                ReadFile.RowsWritten(total, offset, limit), project, actor);
             if (written.Refusal is not null) return CommandOutcome<T>.Refused(written.Refusal);
             report = withOut(whole, written.Receipt!);
         }

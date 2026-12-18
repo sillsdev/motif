@@ -51,7 +51,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
         var firstDigest = Apply(original, id);
         var file = Path.Combine(Path.GetDirectoryName(original)!, "intents.json");
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(original, Version, id, Select: "intents", OutPath: file));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(original, Version, id, Select: "intents", OutPath: file), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var receipt = shown.Value!.Out!;
@@ -75,7 +75,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
         var path = pristine.CopyProjectFile();
         var id = ComposeAndFinalize(path, "labelled", Batch);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents"));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents"), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Null(shown.Value!.Out);
@@ -99,13 +99,13 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
         }));
         var id = ComposeAndFinalize(path, "big", "{\"intents\":[" + entries + "]}");
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents"));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents"), TestActors.Person);
 
         Assert.False(shown.Succeeded);
         Assert.Equal(RefusalCodes.ProposalIntentsOverBudget, shown.Refusal!.Code);
         Assert.Contains("--out", shown.Refusal.Message);
         var file = Path.Combine(Path.GetDirectoryName(path)!, "big.json");
-        Assert.Equal(100, ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents", OutPath: file)).Value!.Out!.Rows);
+        Assert.Equal(100, ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents", OutPath: file), TestActors.Person).Value!.Out!.Rows);
     }
 
     [Fact]
@@ -116,11 +116,11 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
         var file = Path.Combine(Path.GetDirectoryName(path)!, "keep.json");
         File.WriteAllText(file, "mine");
 
-        var refused = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents", OutPath: file));
+        var refused = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents", OutPath: file), TestActors.Person);
 
         Assert.Equal(RefusalCodes.ProposalIntentsOutUnwritable, refused.Refusal!.Code);
         Assert.Equal("mine", File.ReadAllText(file));
-        Assert.True(ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents", OutPath: file, Force: true)).Succeeded);
+        Assert.True(ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents", OutPath: file, Force: true), TestActors.Person).Succeeded);
         using var document = JsonDocument.Parse(File.ReadAllText(file));
         Assert.Equal(2, document.RootElement.GetProperty("intents").GetArrayLength());
     }
@@ -132,7 +132,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
     {
         var path = pristine.CopyProjectFile();
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, "any", withCurrent, null, select, outPath));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, "any", withCurrent, null, select, outPath), TestActors.Person);
 
         Assert.Equal(RefusalCodes.ProposalSelectInvalid, shown.Refusal!.Code);
     }
@@ -145,7 +145,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "gloss",
             SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "other"), TestActors.Person).Succeeded);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, "gloss", Select: "intents"));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, "gloss", Select: "intents"), TestActors.Person);
 
         Assert.Equal(RefusalCodes.ProposalIntentsUnreplayable, shown.Refusal!.Code);
     }
@@ -155,7 +155,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
     {
         var path = pristine.CopyProjectFile();
         var id = ComposeAndFinalize(path, "one", Batch);
-        var exact = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents")).Value!;
+        var exact = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Select: "intents"), TestActors.Person).Value!;
         Assert.Equal(("exact", null), (exact.Replay, exact.ReplayReason));
 
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "two", "two")).Succeeded);
@@ -163,7 +163,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
             """{"intents":[{"verb":"compose-author-phoneme","intent":{"name":"a","representations":["ʒa"]}}]}"""), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, "two",
             """{"intents":[{"verb":"compose-author-phoneme","intent":{"name":"b","representations":["ʒb"]}}]}"""), TestActors.Person).Succeeded);
-        var inexact = ProposalCommands.Show(new ShowProposalRequest(path, Version, "two", Select: "intents"));
+        var inexact = ProposalCommands.Show(new ShowProposalRequest(path, Version, "two", Select: "intents"), TestActors.Person);
 
         Assert.True(inexact.Succeeded, inexact.Refusal?.Message);
         Assert.Equal("ids-may-differ", inexact.Value!.Replay);

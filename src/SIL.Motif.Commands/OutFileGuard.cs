@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Host;
@@ -21,13 +22,14 @@ public static class OutFileGuard
     private const string LedgerFile = ".motif-out-receipts.json";
 
     /// <summary>Writes <paramref name="whole"/> as JSON to <paramref name="path"/> and receipts it; a refusal when the path is unusable, confined or exists without <paramref name="force"/>.</summary>
-    public static (OutReceipt? Receipt, Refusal? Refusal) WriteJson<T>(string path, bool force, T whole, int rows, string? project)
+    public static (OutReceipt? Receipt, Refusal? Refusal) WriteJson<T>(string path, bool force, T whole, int rows, string? project, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         if (path is "true" or "") return (null, Invalid("--out needs a file path."));
         try
         {
             var bytes = ReadFile.JsonBytes(whole);
-            if (WriteFile(path, bytes, force, project) is { } refusal) return (null, refusal);
+            if (WriteFile(path, bytes, force, project, actor) is { } refusal) return (null, refusal);
             var full = MachineScope.FullPath(path);
             return (new OutReceipt(full, "json", rows, Digest(bytes)), null);
         }
@@ -38,13 +40,14 @@ public static class OutFileGuard
     }
 
     /// <summary>Writes <paramref name="text"/> as UTF-8 markdown to <paramref name="path"/> and receipts it, or returns the refusal.</summary>
-    public static (OutReceipt? Receipt, Refusal? Refusal) WriteText(string path, bool force, string text, int rows, string? project)
+    public static (OutReceipt? Receipt, Refusal? Refusal) WriteText(string path, bool force, string text, int rows, string? project, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         if (path is "true" or "") return (null, Invalid("--out needs a file path."));
         try
         {
             var bytes = new UTF8Encoding(false).GetBytes(text);
-            if (WriteFile(path, bytes, force, project) is { } refusal) return (null, refusal);
+            if (WriteFile(path, bytes, force, project, actor) is { } refusal) return (null, refusal);
             return (new OutReceipt(MachineScope.FullPath(path), "md", rows, Digest(bytes)), null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -57,26 +60,31 @@ public static class OutFileGuard
     /// Writes <paramref name="bytes"/> beside the target and moves them into place, after the guard. An agent's temporary file is resolved again
     /// before the move, so a folder swapped for a link after the first check is caught; the move replaces a link at the target, never follows it.
     /// </summary>
-    public static Refusal? WriteFile(string path, byte[] bytes, bool force, string? project) =>
-        WriteWith(path, force, project, temporary => File.WriteAllBytes(temporary, bytes));
+    public static Refusal? WriteFile(string path, byte[] bytes, bool force, string? project, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return WriteWith(path, force, project, actor, temporary => File.WriteAllBytes(temporary, bytes));
+    }
 
     /// <summary>Lets <paramref name="fill"/> write the content to a temporary file beside the target, then commits it through the one write path.</summary>
-    public static Refusal? WriteWith(string path, bool force, string? project, Action<string> fill)
+    public static Refusal? WriteWith(string path, bool force, string? project, Actor actor, Action<string> fill)
     {
-        var (full, temporary, refusal) = Begin(path, force, project);
+        ArgumentNullException.ThrowIfNull(actor);
+        var (full, temporary, refusal) = Begin(path, force, project, actor);
         if (refusal is not null) return refusal;
         try { fill(temporary); }
         catch { Abandon(temporary); throw; }
-        return Commit(full, temporary, force, project);
+        return Commit(full, temporary, force, project, actor);
     }
 
     /// <summary>
     /// Starts the one write path: the guard, then a name for a temporary file beside the target (so inside the same folder, hence the same allowed
     /// root). The caller fills the temporary file and calls <see cref="Commit"/>, or <see cref="Abandon"/> when the write fails.
     /// </summary>
-    public static (string Full, string Temporary, Refusal? Refusal) Begin(string path, bool force, string? project, bool createFolder = true)
+    public static (string Full, string Temporary, Refusal? Refusal) Begin(string path, bool force, string? project, Actor actor, bool createFolder = true)
     {
-        var (full, refusal) = Prepare(path, force, project);
+        ArgumentNullException.ThrowIfNull(actor);
+        var (full, refusal) = Prepare(path, force, project, actor);
         if (refusal is not null) return (full, "", refusal);
         if (createFolder && Path.GetDirectoryName(full) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
         return (full, full + "." + Guid.NewGuid().ToString("N") + ".tmp", null);
@@ -87,15 +95,16 @@ public static class OutFileGuard
     /// move (a ledger that cannot be written stops the write), and the move replaces a link or hard link at the target, never writing
     /// through it.
     /// </summary>
-    public static Refusal? Commit(string full, string temporary, bool force, string? project)
+    public static Refusal? Commit(string full, string temporary, bool force, string? project, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         try
         {
-            if (CallerIdentity.IsAgent)
+            if (actor.IsAgent)
             {
                 var roots = AllowedRoots(project);
                 if (!Inside(RealPath(temporary), roots)) return Confined(full, RealPath(full), roots);
-                if (Prepare(full, force, project).Refusal is { } again) return again;
+                if (Prepare(full, force, project, actor).Refusal is { } again) return again;
                 if (RecordLedger(full, temporary) is { } ledger) return ledger;
             }
             else if (File.Exists(full) && !force) return Invalid($"--out '{full}' exists. Pass --force to replace it.");
@@ -118,10 +127,12 @@ public static class OutFileGuard
     /// <summary>The refusal that stops an agent creating files under the folder <paramref name="path"/> names, or null; a person is never confined.</summary>
     /// <param name="path">The folder.</param>
     /// <param name="project">The project whose trial-exports folder is also allowed, or null.</param>
+    /// <param name="actor">The caller whose confinement rules apply.</param>
     /// <param name="motifOnly">Also refuse a folder that already holds files and none of Motif's (a store, a config or its ledger).</param>
-    public static Refusal? CheckDirectory(string path, string? project, bool motifOnly = false)
+    public static Refusal? CheckDirectory(string path, string? project, Actor actor, bool motifOnly = false)
     {
-        if (!CallerIdentity.IsAgent) return null;
+        ArgumentNullException.ThrowIfNull(actor);
+        if (!actor.IsAgent) return null;
         var full = MachineScope.FullPath(path);
         var roots = AllowedRoots(project);
         var real = RealPath(full);
@@ -135,15 +146,17 @@ public static class OutFileGuard
     }
 
     /// <summary>The full path <paramref name="path"/> names, or the refusal that stops this caller writing it.</summary>
-    public static (string Full, Refusal? Refusal) Prepare(string path, bool force, string? project)
+    public static (string Full, Refusal? Refusal) Prepare(string path, bool force, string? project, Actor actor)
     {
-        var (full, refusal, _) = PrepareWithCause(path, force, project);
+        ArgumentNullException.ThrowIfNull(actor);
+        var (full, refusal, _) = PrepareWithCause(path, force, project, actor);
         return (full, refusal);
     }
 
     /// <summary>As <see cref="Prepare"/>, and says whether the refusal is only that the file exists without <paramref name="force"/>.</summary>
-    public static (string Full, Refusal? Refusal, bool ExistsWithoutForce) PrepareWithCause(string path, bool force, string? project)
+    public static (string Full, Refusal? Refusal, bool ExistsWithoutForce) PrepareWithCause(string path, bool force, string? project, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var full = MachineScope.FullPath(path);
         if (Directory.Exists(full))
             return (full, new Refusal(RefusalCodes.ReadOutIsDirectory, FailureReason.InvalidArgument,
@@ -154,7 +167,7 @@ public static class OutFileGuard
         if (IsLedgerName(Path.GetFileName(full)))
             return (full, new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
                 $"--out '{full}' names Motif's own ledger file ({LedgerFile}), which no call may write. Choose another file name.", Facts(("out", full))), false);
-        if (!CallerIdentity.IsAgent)
+        if (!actor.IsAgent)
             return File.Exists(full) && !force ? (full, Invalid($"--out '{full}' exists. Pass --force to replace it."), true) : (full, null, false);
         var roots = AllowedRoots(project);
         var real = RealPath(full);
@@ -184,7 +197,7 @@ public static class OutFileGuard
     }
 
     /// <summary>The refusal that stops this caller writing <paramref name="path"/>, or null.</summary>
-    public static Refusal? Check(string path, bool force, string? project) => Prepare(path, force, project).Refusal;
+    public static Refusal? Check(string path, bool force, string? project, Actor actor) => Prepare(path, force, project, actor).Refusal;
 
     /// <summary>Records the digest of the file about to move; a refusal when the ledger is unwritable.</summary>
     private static Refusal? RecordLedger(string full, string temporary)

@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Host;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands.Affected;
 
@@ -56,7 +57,7 @@ public sealed class AffectedOutStreamTests
         var path = MachineScope.UniqueScratch("affected-out-", ".tsv");
         try
         {
-            var outcome = SubjectRunner.WriteOut(plan, result, new SubjectOut(path, "tsv", true), new JsonObject());
+            var outcome = SubjectRunner.WriteOut(plan, result, new SubjectOut(path, "tsv", true), TestActors.Person, new JsonObject());
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             var receipt = outcome.Value!["out"]!;
             Assert.Equal(Words, (int)receipt["rows"]!);
@@ -74,7 +75,7 @@ public sealed class AffectedOutStreamTests
         var path = MachineScope.UniqueScratch("affected-out-", ".jsonl");
         try
         {
-            Assert.True(SubjectRunner.WriteOut(plan, result, new SubjectOut(path, "jsonl", true, 2), new JsonObject()).Succeeded);
+            Assert.True(SubjectRunner.WriteOut(plan, result, new SubjectOut(path, "jsonl", true, 2), TestActors.Person, new JsonObject()).Succeeded);
             var lines = File.ReadAllLines(path);
             Assert.Equal(2, lines.Length);
             var first = JsonNode.Parse(lines[0])!;

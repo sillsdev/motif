@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Requests;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -23,7 +24,7 @@ public sealed class PatternNormalizationQueryTests : IDisposable
     {
         var path = Path.Combine(_folder, "words.tsv");
         File.WriteAllText(path, string.Concat((words ?? Words).Select((word, position) => word + "\t" + (position + 1) + "\n")));
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, where), null, default, null!, Path.Combine(_folder, "cache"));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, where), TestActors.Person, null, default, null!, Path.Combine(_folder, "cache"));
         return outcome.Refusal is null ? outcome.Value!.Rows.Count : throw new Xunit.Sdk.XunitException(outcome.Refusal.Code + ": " + outcome.Refusal.Message);
     }
 
@@ -65,7 +66,7 @@ public sealed class PatternNormalizationQueryTests : IDisposable
         Assert.Equal(RefusalCodes.QueryPatternNotNormalizable, refusal.Refusal.Code);
         var path = Path.Combine(_folder, "words.tsv");
         File.WriteAllText(path, "a\t1\n");
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, Where("[\u0B95\u0BC6\u0BBE]")), null, default, null!, _folder);
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, Where("[\u0B95\u0BC6\u0BBE]")), TestActors.Person, null, default, null!, _folder);
         Assert.Equal(RefusalCodes.QueryPatternNotNormalizable, outcome.Refusal?.Code);
     }
 
@@ -127,7 +128,7 @@ public sealed class PatternNormalizationQueryTests : IDisposable
     {
         var path = Path.Combine(_folder, "pairs.tsv");
         File.WriteAllText(path, "\u0B95\u0BCB\t1\n");
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", In: "file:" + path, Pair: "suffix", X: "\u0BC6(\u0BBE)"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", In: "file:" + path, Pair: "suffix", X: "\u0BC6(\u0BBE)"), TestActors.Person);
         Assert.Equal(RefusalCodes.QueryPatternNotNormalizable, outcome.Refusal?.Code);
     }
 

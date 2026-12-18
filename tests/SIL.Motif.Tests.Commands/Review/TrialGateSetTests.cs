@@ -49,7 +49,7 @@ public sealed partial class TrialReadingDeltaTests
 
     private static ReadingExpectationResult CheckCaps(string project, string proposal, ManifestOptions? options = null,
         string? receipt = null, string? drafts = null) =>
-        TrialReadingDelta.Check(new ReadTrialDeltaRequest(project, ProposalId: proposal), CapsOnly, options, receipt, drafts).Value!.Expectations!;
+        TrialReadingDelta.Check(new ReadTrialDeltaRequest(project, ProposalId: proposal), CapsOnly, TestActors.Person, options, receipt, drafts).Value!.Expectations!;
 
     [Theory]
     [InlineData("regression", "lost", "lost")]
@@ -95,7 +95,7 @@ public sealed partial class TrialReadingDeltaTests
         DeclareGate(fixture.Project, ("gold", "regression", ["twice", "same"]));
         var proposal = Publish(fixture.Project, Form("twice", [3], [3, 4]), Form("same", [8], [8]), Form("loose", [5], [5, 6]));
 
-        var failed = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
+        var failed = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, TestActors.Person).Value!;
 
         Assert.Equal(ReadingExpectationStates.GateFailed, failed.Expectations!.State);
         var finding = Assert.Single(failed.Expectations.Sets.Single().Findings, item => item.Blocks && item.Kind == "new-competing-parse");
@@ -106,7 +106,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(["twice"], delta.Rows.Select(row => row.Word));
 
         var waived = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            CapsOnly with { GoldDoubledRows = ["twice\tthe new suffix doubles it on purpose"] }).Value!;
+            CapsOnly with { GoldDoubledRows = ["twice\tthe new suffix doubles it on purpose"] }, TestActors.Person).Value!;
 
         Assert.Equal(ReadingExpectationStates.Green, waived.Expectations!.State);
         Assert.Contains(waived.Expectations.Sets.Single().Findings, item => !item.Blocks && item.Kind == "new-competing-parse-waived");
@@ -122,7 +122,7 @@ public sealed partial class TrialReadingDeltaTests
         var waivers = CapsOnly with { GoldDoubledRows = ["twice\tdoubles on purpose", "same\tnever doubles"] };
 
         var green = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), waivers,
-            receiptPath: receipt).Value!;
+            TestActors.Person, receiptPath: receipt).Value!;
 
         Assert.Equal(ReadingExpectationStates.Green, green.Expectations!.State);
         Assert.Equal(["twice"], green.Expectations.GoldDoubled!.Waived);
@@ -138,7 +138,7 @@ public sealed partial class TrialReadingDeltaTests
         DeclareGate(fixture.Project, ("gold", "regression", ["fresh", "same"]));
         var proposal = Publish(fixture.Project, Form("fresh", [], [3, 4]), Form("same", [8], [8]));
 
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, TestActors.Person).Value!;
 
         Assert.Equal(0, delta.Counts.NewCompetingParse);
         Assert.Equal(ReadingExpectationStates.Green, delta.Expectations!.State);
@@ -154,7 +154,7 @@ public sealed partial class TrialReadingDeltaTests
         var receipt = Path.Combine(fixture.Root, "merged.json");
 
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            CapsOnly with { GoldDoubledRows = ["twice\tdelta reason"] }, receiptPath: receipt).Value!;
+            CapsOnly with { GoldDoubledRows = ["twice\tdelta reason"] }, TestActors.Person, receiptPath: receipt).Value!;
 
         Assert.Equal(ReadingExpectationStates.Green, delta.Expectations!.State);
         Assert.Equal(["thrice", "twice"], delta.Expectations.GoldDoubled!.Waived);
@@ -169,7 +169,7 @@ public sealed partial class TrialReadingDeltaTests
         DeclareGate(fixture.Project, ("gold", "regression", ["twice"]));
         var proposal = PublishWithGoldDoubled(fixture.Project, ["twice"], Form("twice", [3], [3, 4]));
 
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, TestActors.Person).Value!;
 
         Assert.Equal(ReadingExpectationStates.Unmeasured, delta.Expectations!.State);
         Assert.Contains("queued gold-doubled waivers are unreadable", delta.Expectations.Reason);
@@ -183,7 +183,7 @@ public sealed partial class TrialReadingDeltaTests
         var proposal = Publish(fixture.Project, Form("twice", [3], [3, 4]));
 
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            CapsOnly with { GoldDoubledRows = ["Twice\tcase variant"] }).Value!;
+            CapsOnly with { GoldDoubledRows = ["Twice\tcase variant"] }, TestActors.Person).Value!;
 
         Assert.Equal(ReadingExpectationStates.GateFailed, delta.Expectations!.State);
         Assert.Empty(delta.Expectations.GoldDoubled!.Waived);
@@ -197,7 +197,7 @@ public sealed partial class TrialReadingDeltaTests
         DeclareGate(fixture.Project, ("gold", "regression", ["more"]));
         var proposal = Publish(fixture.Project, Form("more", [3, 4], [3, 5, 6]));
 
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, TestActors.Person).Value!;
 
         Assert.Equal(0, delta.Counts.NewCompetingParse);
         Assert.DoesNotContain(delta.Expectations!.Sets.SelectMany(set => set.Findings), item => item.Kind == "new-competing-parse");
@@ -210,11 +210,11 @@ public sealed partial class TrialReadingDeltaTests
         DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = Publish(fixture.Project, Form("same", [8], [8]), Form("loose", [5], [5, 6]));
 
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly).Value!;
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, TestActors.Person).Value!;
         Assert.Equal(0, delta.Counts.NewCompetingParse);
 
         var refused = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            CapsOnly with { GoldDoubledRows = ["loose"] });
+            CapsOnly with { GoldDoubledRows = ["loose"] }, TestActors.Person);
         Assert.Null(refused.Value);
     }
 
@@ -251,7 +251,7 @@ public sealed partial class TrialReadingDeltaTests
         var two = PublishWithLosses(both.Project, ["g", "h"], Form("g", [1], []), Form("h", [2], []), Form("same", [8], [8]));
         var receipt = Path.Combine(both.Root, "receipt.json");
 
-        var green = TrialReadingDelta.Check(new ReadTrialDeltaRequest(both.Project, ProposalId: two), CapsOnly, receiptPath: receipt).Value!;
+        var green = TrialReadingDelta.Check(new ReadTrialDeltaRequest(both.Project, ProposalId: two), CapsOnly, TestActors.Person, receiptPath: receipt).Value!;
 
         Assert.Equal(ReadingExpectationStates.Green, green.Expectations!.State);
         Assert.Equal(["g", "h"], green.Expectations.IntendedLosses!.Waived);
@@ -280,7 +280,7 @@ public sealed partial class TrialReadingDeltaTests
         var path = Path.Combine(fixture.Root, "receipt.json");
 
         var again = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            new TrialExpectations(retired, added), receiptPath: path, draftDirectory: directory).Value!;
+            new TrialExpectations(retired, added), TestActors.Person, receiptPath: path, draftDirectory: directory).Value!;
 
         Assert.Equal(ReadingExpectationStates.Green, again.Expectations!.State);
         Assert.Null(again.Expectations.Drafts);
@@ -312,7 +312,7 @@ public sealed partial class TrialReadingDeltaTests
         using var capped = new ReviewAcceptanceFixture();
         var doubled = Publish(capped.Project, Form("swap", [3], [4]), Form("dbl", [5], [5, 6]));
         var over = TrialReadingDelta.Check(new ReadTrialDeltaRequest(capped.Project, ProposalId: doubled),
-            new TrialExpectations(MaxDoubled: 0), draftDirectory: Path.Combine(capped.Root, "d")).Value!.Expectations!;
+            new TrialExpectations(MaxDoubled: 0), TestActors.Person, draftDirectory: Path.Combine(capped.Root, "d")).Value!.Expectations!;
         Assert.Null(over.Drafts);
     }
 
@@ -323,7 +323,7 @@ public sealed partial class TrialReadingDeltaTests
         DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = Publish(fixture.Project, Form("same", [8], [8]), Form("other", [9], [9]));
         var path = Path.Combine(fixture.Root, "receipt.json");
-        Assert.NotNull(TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, receiptPath: path).Value!.Receipt);
+        Assert.NotNull(TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, TestActors.Person, receiptPath: path).Value!.Receipt);
         Assert.Null(Verify(fixture.Project, proposal, path));
 
         DeclareGate(fixture.Project, ("gold", "regression", ["same", "other"]));
@@ -430,7 +430,7 @@ public sealed partial class TrialReadingDeltaTests
             command.ExecuteNonQuery();
         });
 
-        var result = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly);
+        var result = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, TestActors.Person);
 
         Assert.False(result.Succeeded);
         // The unreadable input stops the Trial before any state exists, so it can never read green.
@@ -522,7 +522,7 @@ public sealed partial class TrialReadingDeltaTests
         var proposal = Publish(fixture.Project, Form("new", [], [2]));
         var receipt = Path.Combine(fixture.Root, "receipt.json");
 
-        var result = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, receiptPath: receipt);
+        var result = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, TestActors.Person, receiptPath: receipt);
 
         Assert.False(File.Exists(receipt));
         Assert.Contains("No gold word parsed", result.Refusal!.Message);

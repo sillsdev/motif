@@ -4,6 +4,7 @@ using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Cli;
@@ -18,8 +19,9 @@ internal static class EvidenceExportCli
 
     /// <summary>Streams the document to <paramref name="outPath"/>, or to <paramref name="standardOutput"/> when none is given.</summary>
     internal static CommandResult Run(string project, string productVersion, string? tier, int pageSize,
-        string? outPath, TextWriter standardOutput, bool asJson, Func<string, Stream>? createTemporary = null)
+        string? outPath, TextWriter standardOutput, bool asJson, Actor actor, Func<string, Stream>? createTemporary = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var readingPage = false;
         CommandOutcome<DecisionEvidenceExportResponse> ReadPage(string? cursor)
         {
@@ -35,7 +37,7 @@ internal static class EvidenceExportCli
             return streamed.Succeeded ? new CommandResult(0, string.Empty) : ProposalCommandRenderer.Render(streamed, asJson);
         }
 
-        var (fullPath, begun, confined) = SIL.Motif.Commands.OutFileGuard.Begin(outPath, true, project, createFolder: false);
+        var (fullPath, begun, confined) = SIL.Motif.Commands.OutFileGuard.Begin(outPath, true, project, actor, createFolder: false);
         if (confined is not null)
             return ProposalCommandRenderer.Render(CommandOutcome<DecisionEvidenceExportSummary>.Refused(confined), asJson);
         string? temporary = null;
@@ -52,7 +54,7 @@ internal static class EvidenceExportCli
             }
             if (!outcome.Succeeded) return ProposalCommandRenderer.Render(outcome, asJson);
             moved = true;
-            if (SIL.Motif.Commands.OutFileGuard.Commit(fullPath, temporary, true, project) is { } escaped)
+            if (SIL.Motif.Commands.OutFileGuard.Commit(fullPath, temporary, true, project, actor) is { } escaped)
                 return ProposalCommandRenderer.Render(CommandOutcome<DecisionEvidenceExportSummary>.Refused(escaped), asJson);
             return ProposalCommandRenderer.Render(
                 CommandOutcome<DecisionEvidenceExportSummary>.Success(outcome.Value! with { Path = fullPath }), asJson);

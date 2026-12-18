@@ -2,6 +2,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -63,11 +64,11 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
         // A Proposal id with a project that has no store would, if it were resolved, refuse as unavailable instead.
         var request = new CorpusFormsRequest(Corpus(), where, ProjectPath: Path.Combine(_folder, "missing.fwdata"), GroupBy: groupBy, Sample: sample, Seed: seed, Out: @out,
             At: "01JPROPOSAL000000000000000", Vs: noVs ? null : "baseline");
-        var outcome = CorpusQueryCommand.Forms(request, null, default, builder, Path.Combine(_folder, "cache"));
+        var outcome = CorpusQueryCommand.Forms(request, TestActors.Person, null, default, builder, Path.Combine(_folder, "cache"));
         Assert.False(outcome.Succeeded, name);
         Assert.Equal(0, builder.Calls);
         var direct = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, GrammarPath: File("g.fwdata"), GroupBy: groupBy, Sample: sample, Seed: seed, Out: @out,
-            BaselineGrammarPath: noVs ? null : File("b.fwdata")), null, default, new CountingBuilder(), Path.Combine(_folder, "cache"));
+            BaselineGrammarPath: noVs ? null : File("b.fwdata")), TestActors.Person, null, default, new CountingBuilder(), Path.Combine(_folder, "cache"));
         Assert.Equal(direct.Refusal!.Code, outcome.Refusal!.Code);
         Assert.Equal(direct.Refusal.Message, outcome.Refusal.Message);
     }
@@ -84,9 +85,9 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
         var cache = Path.Combine(_folder, "cache");
         var states = new CorpusFormsRequest(Corpus(), where, GroupBy: groupBy, Sample: sample, Seed: seed, Out: @out, At: "file:" + at, Vs: noVs ? null : "file:" + vs);
         var direct = new CorpusFormsRequest(Corpus(), where, GrammarPath: at, GroupBy: groupBy, Sample: sample, Seed: seed, Out: @out, BaselineGrammarPath: noVs ? null : vs);
-        var early = CorpusQueryCommand.Forms(states, null, default, builder, cache);
+        var early = CorpusQueryCommand.Forms(states, TestActors.Person, null, default, builder, cache);
         Assert.Equal(0, builder.Calls);
-        var late = CorpusQueryCommand.Forms(direct, null, default, new CountingBuilder(), cache);
+        var late = CorpusQueryCommand.Forms(direct, TestActors.Person, null, default, new CountingBuilder(), cache);
         Assert.False(early.Succeeded, name);
         Assert.False(late.Succeeded, name);
         Assert.Equal(late.Refusal!.Code, early.Refusal!.Code);
@@ -100,9 +101,9 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
         var builder = new CountingBuilder();
         var cache = Path.Combine(_folder, "cache");
         var early = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind not \"same\"", ProjectPath: Path.Combine(_folder, "missing.fwdata"), Out: existing,
-            At: "01JPROPOSAL000000000000000", Vs: "baseline"), null, default, builder, cache);
+            At: "01JPROPOSAL000000000000000", Vs: "baseline"), TestActors.Person, null, default, builder, cache);
         var late = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind not \"same\"", GrammarPath: File("g.fwdata"), Out: existing,
-            BaselineGrammarPath: File("b.fwdata")), null, default, new CountingBuilder(), cache);
+            BaselineGrammarPath: File("b.fwdata")), TestActors.Person, null, default, new CountingBuilder(), cache);
         Assert.False(early.Succeeded);
         Assert.Equal(late.Refusal!.Code, early.Refusal!.Code);
         Assert.Equal(late.Refusal.Message, early.Refusal.Message);
@@ -113,7 +114,7 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
     [Fact]
     public void A_state_pair_that_cannot_compare_is_refused_before_the_project_is_read()
     {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind not \"same\"", At: "draft:x", Vs: "baseline"), null, default,
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "change.kind not \"same\"", At: "draft:x", Vs: "baseline"), TestActors.Person, null, default,
             new CountingBuilder(), Path.Combine(_folder, "cache"));
         Assert.Equal(RefusalCodes.QueryStateInvalid, outcome.Refusal!.Code);
     }
@@ -140,7 +141,7 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
         };
         foreach (var (name, request) in requests)
         {
-            var early = CorpusQueryCommand.CheckEarly(request);
+            var early = CorpusQueryCommand.CheckEarly(request, TestActors.Person);
             Assert.True(early.Succeeded, name + ": " + early.Refusal?.Message);
         }
     }
@@ -148,7 +149,7 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
     [Fact]
     public void An_out_name_that_is_not_a_path_is_a_refusal_not_an_exception()
     {
-        var outcome = CorpusQueryCommand.CheckEarly(new CorpusFormsRequest(Corpus(), "change.kind not \"same\"", At: "baseline", Vs: "trial:abc", Out: "bad\0name"));
+        var outcome = CorpusQueryCommand.CheckEarly(new CorpusFormsRequest(Corpus(), "change.kind not \"same\"", At: "baseline", Vs: "trial:abc", Out: "bad\0name"), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Contains("not a usable file name", outcome.Refusal!.Message);
     }

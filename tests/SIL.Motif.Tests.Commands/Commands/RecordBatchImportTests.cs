@@ -270,7 +270,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         Write(seed, "c-lone.fw.md", seed.Complex);
         Assert.True(RecordImportCommand.Run(Dry(seed, "edges"), TestActors.Person).Succeeded);
 
-        var rows = ProposalCommands.Show(new(seed.Project, Version, "edges", Records: new ShowRecordGrouping("batch-edges"))).Value!.Records!;
+        var rows = ProposalCommands.Show(new(seed.Project, Version, "edges", Records: new ShowRecordGrouping("batch-edges")), TestActors.Person).Value!.Records!;
 
         Assert.Equal(["z-variant.fw.md", "b-main.fw.md", "c-lone.fw.md"], rows.Select(row => row.Path));
         Assert.Equal((1, true), (rows[0].BatchEdges, rows[0].HasBatchEdges));
@@ -290,7 +290,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         var dry = RecordImportCommand.Run(Dry(seed, "chain"), TestActors.Person);
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
-        var rows = ProposalCommands.Show(new(seed.Project, Version, "chain", Records: new ShowRecordGrouping("batch-edges"))).Value!.Records!;
+        var rows = ProposalCommands.Show(new(seed.Project, Version, "chain", Records: new ShowRecordGrouping("batch-edges")), TestActors.Person).Value!.Records!;
         Assert.Equal(2, dry.Value!.Dir!.Review!.BatchEdges);
         Assert.Equal(dry.Value.Dir.Review.BatchEdges, rows.Sum(row => row.BatchEdges));
     }

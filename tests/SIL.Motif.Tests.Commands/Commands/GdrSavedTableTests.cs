@@ -137,7 +137,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         var path = ProjectWithBlock(3, seeded: ["Saved 2026-01-01 from Baseline 000000000000; 2 rows in all; Motif recomputes this when shown.", "form\ttokens", "w01\t1", "w02\t2"]);
         var before = Fingerprint(path);
 
-        var checkedGuide = GdrQuery.Check(new GdrCheckRequest(path));
+        var checkedGuide = GdrQuery.Check(new GdrCheckRequest(path), TestActors.Person);
 
         var finding = Assert.Single(checkedGuide.Value!.Findings, item => item.Code == GdrSyncCodes.SavedTableOutOfDate);
         Assert.Equal(("GDR-2", 1), (finding.Gdr, finding.Count));
@@ -145,7 +145,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         Assert.Equal(before, Fingerprint(path));
         Assert.Single(checkedGuide.Value.QueryBlocks!);
 
-        var noRun = GdrQuery.Check(new GdrCheckRequest(path, RunBlocks: false));
+        var noRun = GdrQuery.Check(new GdrCheckRequest(path, RunBlocks: false), TestActors.Person);
         Assert.DoesNotContain(noRun.Value!.Findings, item => item.Code == GdrSyncCodes.SavedTableOutOfDate);
 
         var digest = checkedGuide.Value.Baseline!.BundleDigest;
@@ -179,7 +179,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
                 ("proseword", cache.DefaultVernWs, null)]);
         });
 
-        var checkedGuide = GdrQuery.Check(new GdrCheckRequest(path));
+        var checkedGuide = GdrQuery.Check(new GdrCheckRequest(path), TestActors.Person);
 
         Assert.Equal(1, checkedGuide.Value!.Counts.Examples);
     }
@@ -207,7 +207,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
         using var finished = new ManualResetEventSlim();
         var table = new GuideEvidenceTable(["form", "tokens"], [["a", "1"]], "1 word type", true, null, 1, 1, 0);
 
-        var checkedBlocks = GdrQueryBlockCheck.Check([source], "/nowhere/p.fwdata", true, TimeSpan.FromMilliseconds(200), null,
+        var checkedBlocks = GdrQueryBlockCheck.Check([source], "/nowhere/p.fwdata", true, TimeSpan.FromMilliseconds(200), TestActors.Person, null,
             (_, _, _) =>
             {
                 try
@@ -229,7 +229,7 @@ public sealed class GdrSavedTableTests(PristineProjectFixture pristine)
     }
 
     private static Func<GdrSavedTableSource, GuideEvidenceResult?> Live(string path) =>
-        table => GdrTableCommands.LiveTable(table.Query, path, null, CancellationToken.None);
+        table => GdrTableCommands.LiveTable(table.Query, path, TestActors.Person, null, CancellationToken.None);
 
     [Fact]
     public void TextTypedBetweenABlockAndItsTableDoesNotLeaveASecondCopyAndTheCheckReadsNone()

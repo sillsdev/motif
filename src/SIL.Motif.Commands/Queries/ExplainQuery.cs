@@ -1,5 +1,6 @@
 using System.Globalization;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
@@ -140,15 +141,16 @@ public static class ExplainQuery
     };
 
     /// <summary>Runs the request with the located parser.</summary>
-    public static CommandOutcome<object> Run(ExplainRequest request, CancellationToken cancellationToken = default,
+    public static CommandOutcome<object> Run(ExplainRequest request, Actor actor, CancellationToken cancellationToken = default,
         Action<string>? notice = null) =>
-        Run(request, SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), cancellationToken, notice);
+        Run(request, actor, SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), cancellationToken, notice);
 
     /// <summary>Runs the request with an explicitly selected parser.</summary>
     /// <returns>The typed response of the question asked, or a parse.already-running refusal naming the call to repeat when the project parser stayed busy.</returns>
-    public static CommandOutcome<object> Run(ExplainRequest request, string? parserPath, CancellationToken cancellationToken = default,
+    public static CommandOutcome<object> Run(ExplainRequest request, Actor actor, string? parserPath, CancellationToken cancellationToken = default,
         Action<string>? notice = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var (kind, refusal) = Classify(request);
         if (kind is null) return CommandOutcome<object>.Refused(refusal!);
         var at = request.At;
@@ -172,7 +174,7 @@ public static class ExplainQuery
                     request.TimeoutMs, request.MaxWork), parserPath, cancellationToken, notice)),
             ExplainKind.Batch => Lift(GenerateBatchQuery.Run(
                 new GenerateBatchRequest(request.ProjectPath!, request.Batch!, request.Out!, at, request.TimeoutMs,
-                    request.MaxWork, request.Force), parserPath, cancellationToken, notice)),
+                    request.MaxWork, request.Force), actor, parserPath, cancellationToken, notice)),
             _ => Lift(WordTraceQuery.Load(new WordTraceLoadRequest(request.Load!))),
         };
         if (kind.Value == ExplainKind.Paths && request.MaxPaths is null && answered.Value is RejectionTraceResponse plain)

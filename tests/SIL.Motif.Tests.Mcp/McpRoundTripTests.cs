@@ -351,7 +351,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
         var response = await session.CallAsync("motif_guide_check", ("run_blocks", false));
 
-        var direct = SIL.Motif.Commands.Queries.GdrQuery.Check(new GdrCheckRequest(project.FwDataPath, RunBlocks: false));
+        var direct = SIL.Motif.Commands.Queries.GdrQuery.Check(new GdrCheckRequest(project.FwDataPath, RunBlocks: false), TestActors.Person);
         Assert.True(direct.Succeeded, direct.Refusal?.Message);
         var viaTool = ProjectionJson.Deserialize<GdrCheckResponse>(response.GetProperty("result").GetRawText())!;
         Assert.Equal(ProjectionJson.Serialize(direct.Value! with { Timing = null }),
@@ -1706,7 +1706,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.True(run.GetProperty("ok").GetBoolean(), run.ToString());
         var report = run.GetProperty("result");
         var cliReport = ParsimonyCommands.Show(new ShowParsimonyReportRequest(project.FwDataPath,
-            MotifProductVersion.CurrentText, report.GetProperty("reportId").GetString()!));
+            MotifProductVersion.CurrentText, report.GetProperty("reportId").GetString()!), TestActors.Person);
         Assert.True(cliReport.Succeeded, cliReport.Refusal?.Message);
         Assert.Equal(JsonNode.Parse(ProjectionJson.Serialize(cliReport.Value!))!.ToJsonString(),
             JsonNode.Parse(report.GetRawText())!.ToJsonString());

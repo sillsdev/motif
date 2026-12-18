@@ -33,7 +33,7 @@ public sealed class ProjectWriterLeaseRefusalTests(PristineProjectFixture pristi
                 new ProjectInitializationRequest(project, ProjectInitializationCommand.ConfirmationPhrase),
                 Path.Combine(Path.GetDirectoryName(project)!, "..", "worker-" + Guid.NewGuid().ToString("N"))).Refusal,
             "word-forming" => ProjectWordFormingCommand.Add(new ProjectWordFormingRequest(project, "0123456789")).Refusal,
-            _ => ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, out1, null)).Refusal,
+            _ => ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, out1, null), TestActors.Person).Refusal,
         };
 
         Assert.NotNull(refusal);
@@ -49,7 +49,7 @@ public sealed class ProjectWriterLeaseRefusalTests(PristineProjectFixture pristi
         var before = OlderModelProject.Downgrade(project);
         var backup = Path.Combine(Path.GetDirectoryName(project)!, "..", "older-" + Guid.NewGuid().ToString("N") + ".fwbackup");
 
-        var refusal = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup, null)).Refusal;
+        var refusal = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup, null), TestActors.Person).Refusal;
 
         Assert.Equal(RefusalCodes.ProjectUnloadable, refusal?.Code);
         Assert.Contains("Open this project once in FieldWorks first", refusal!.Message);

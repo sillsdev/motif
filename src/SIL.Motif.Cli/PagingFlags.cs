@@ -3,6 +3,7 @@ using System.Linq;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Cli;
@@ -66,16 +67,17 @@ internal static class PagingFlags
 
     /// <summary>The capped answer, and with <c>--out</c> a file holding the same page when <c>--limit</c> or <c>--cursor</c> was given and every row otherwise, beside its receipt.</summary>
     internal static CommandOutcome<T> Paged<T>(
-        T whole, PagingWindow window, IReadOnlyDictionary<string, string> flags, string verb,
+        T whole, PagingWindow window, IReadOnlyDictionary<string, string> flags, string verb, Actor actor,
         Func<T, int, int, T> cut, Func<T, int> total, Func<T, Func<string, string>, T> withStep, Func<T, OutReceipt, T> withOut)
         where T : class
     {
+        ArgumentNullException.ThrowIfNull(actor);
         OutReceipt? receipt = null;
         if (flags.TryGetValue("out", out var path))
         {
             int? fileLimit = flags.ContainsKey("limit") ? window.Limit : null;
             var written = OutFileGuard.WriteJson(path, flags.ContainsKey("force"), cut(whole, window.Offset, fileLimit ?? int.MaxValue),
-                ReadFile.RowsWritten(total(whole), window.Offset, fileLimit), flags.GetValueOrDefault("project"));
+                ReadFile.RowsWritten(total(whole), window.Offset, fileLimit), flags.GetValueOrDefault("project"), actor);
             if (written.Refusal is not null) return CommandOutcome<T>.Refused(written.Refusal);
             receipt = written.Receipt;
         }

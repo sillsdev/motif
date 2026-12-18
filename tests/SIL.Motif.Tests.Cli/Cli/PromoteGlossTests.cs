@@ -72,7 +72,7 @@ public sealed class PromoteGlossTests : IDisposable
 
     private CommandOutcome<ProposalDetailProjection> ShowProposal(
         string fwDataPath, string productVersion, string proposalId) =>
-        ProposalCommands.Show(new ShowProposalRequest(fwDataPath, productVersion, proposalId));
+        ProposalCommands.Show(new ShowProposalRequest(fwDataPath, productVersion, proposalId), TestActors.Person);
 
     public void Dispose()
     {

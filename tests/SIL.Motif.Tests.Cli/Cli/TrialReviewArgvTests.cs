@@ -775,7 +775,7 @@ public sealed class TrialReviewArgvTests
                 };
                 return CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(((AvailableTrialResult)real.Value!).Report with { Page = page }));
             }
-            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file, TestActors.Person,
                 Intercept, force: true);
             Assert.False(outcome.Succeeded);
             Assert.Equal(scenario == "failure" ? RefusalCodes.TrialProposalGone : RefusalCodes.TrialLossListIncomplete, outcome.Refusal!.Code);
@@ -825,7 +825,7 @@ public sealed class TrialReviewArgvTests
                     _ => page,
                 };
             }
-            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file, TestActors.Person,
                 interceptPage: null, interceptWitnessPage: Intercept, force: true);
             Assert.False(outcome.Succeeded);
             Assert.Equal(RefusalCodes.TrialWitnessListIncomplete, outcome.Refusal!.Code);
@@ -847,7 +847,7 @@ public sealed class TrialReviewArgvTests
             var file = Path.Combine(seed.Root, "kept.jsonl");
             File.WriteAllText(file, "KEEP");
             var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
-                new TrialRowsSelection(), force: true);
+                new TrialRowsSelection(), TestActors.Person, force: true);
             Assert.Equal(RefusalCodes.TrialWitnessListIncomplete, outcome.Refusal!.Code);
             Assert.Equal("KEEP", File.ReadAllText(file));
             Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
@@ -874,7 +874,7 @@ public sealed class TrialReviewArgvTests
             }
             var file = Path.Combine(seed.Root, "evicted.jsonl");
             var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, ReportId: report.ReportId),
-                file, new TrialRowsSelection(Rows: false), force: true);
+                file, new TrialRowsSelection(Rows: false), TestActors.Person, force: true);
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             Assert.Equal(0, outcome.Value!.StoppedRows);
         }
@@ -890,11 +890,11 @@ public sealed class TrialReviewArgvTests
             Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
             var file = Path.Combine(seed.Root, "mine.jsonl");
             File.WriteAllText(file, "KEEP");
-            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file);
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file, TestActors.Person);
             Assert.False(outcome.Succeeded);
             Assert.Equal("KEEP", File.ReadAllText(file));
             Assert.True(TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file,
-                new TrialRowsSelection(), force: true).Succeeded);
+                new TrialRowsSelection(), TestActors.Person, force: true).Succeeded);
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
@@ -907,7 +907,7 @@ public sealed class TrialReviewArgvTests
         {
             Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
             var file = Path.Combine(seed.Root, "rows.jsonl");
-            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file);
+            var outcome = TrialReportRowsExport.Write(seed.Project, new ReviewReadRequest("project", seed.Proposal, seed.Job), file, TestActors.Person);
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             var rows = File.ReadAllLines(file).Select(line => JsonDocument.Parse(line).RootElement)
                 .Where(line => line.GetProperty("kind").GetString() == "witness").Select(line => line.GetProperty("row")).ToArray();

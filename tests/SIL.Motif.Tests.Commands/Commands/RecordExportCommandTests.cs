@@ -63,7 +63,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var before = Hash(project);
         var file = Path.Combine(_folder, "entry.md");
 
-        var exported = RecordExportCommand.Run(new(project, file, entry.ToString("D")));
+        var exported = RecordExportCommand.Run(new(project, file, entry.ToString("D")), TestActors.Person);
 
         Assert.True(exported.Succeeded, exported.Refusal?.Message);
         Assert.Equal("lexicon/entry", exported.Value!.RecordKind);
@@ -88,7 +88,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var (project, _) = Fixture(3);
         var folder = Path.Combine(_folder, "all");
 
-        var exported = RecordExportCommand.Run(new(project, folder, All: true));
+        var exported = RecordExportCommand.Run(new(project, folder, All: true), TestActors.Person);
 
         Assert.True(exported.Succeeded, exported.Refusal?.Message);
         Assert.Equal(_seeded + 3, exported.Value!.RecordCount);
@@ -120,8 +120,8 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
 
         var a = Path.Combine(_folder, "a.md");
         var b = Path.Combine(_folder, "b.md");
-        Assert.True(RecordExportCommand.Run(new(project, a, entry.ToString("D"))).Succeeded);
-        Assert.True(RecordExportCommand.Run(new(project, b, entry.ToString("D"))).Succeeded);
+        Assert.True(RecordExportCommand.Run(new(project, a, entry.ToString("D")), TestActors.Person).Succeeded);
+        Assert.True(RecordExportCommand.Run(new(project, b, entry.ToString("D")), TestActors.Person).Succeeded);
         Assert.Equal(File.ReadAllBytes(a), File.ReadAllBytes(b));
         Assert.Equal(Encoding.UTF8.GetBytes(one), File.ReadAllBytes(a));
     }
@@ -131,7 +131,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     {
         var (project, entry) = Fixture();
         var file = Path.Combine(_folder, "entry.md");
-        Assert.True(RecordExportCommand.Run(new(project, file, entry.ToString("D"))).Succeeded);
+        Assert.True(RecordExportCommand.Run(new(project, file, entry.ToString("D")), TestActors.Person).Succeeded);
         using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
         using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease))
         {
@@ -153,16 +153,16 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var file = Path.Combine(_folder, "entry.md");
         var id = entry.ToString("D");
 
-        Assert.Equal(RefusalCodes.RecordExportInvalidRequest, RecordExportCommand.Run(new(project, file)).Refusal!.Code);
-        Assert.Equal(RefusalCodes.RecordExportInvalidRequest, RecordExportCommand.Run(new(project, file, id, null, true)).Refusal!.Code);
-        Assert.Equal(RefusalCodes.RecordExportInvalidRequest, RecordExportCommand.Run(new(project, file, "not-a-guid")).Refusal!.Code);
-        Assert.Equal(RefusalCodes.RecordExportNotFound, RecordExportCommand.Run(new(project, file, Guid.NewGuid().ToString("D"))).Refusal!.Code);
-        Assert.Equal(RefusalCodes.RecordExportNotFound, RecordExportCommand.Run(new(project, file, id, "nonsense/kind")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.RecordExportInvalidRequest, RecordExportCommand.Run(new(project, file), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.RecordExportInvalidRequest, RecordExportCommand.Run(new(project, file, id, null, true), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.RecordExportInvalidRequest, RecordExportCommand.Run(new(project, file, "not-a-guid"), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.RecordExportNotFound, RecordExportCommand.Run(new(project, file, Guid.NewGuid().ToString("D")), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.RecordExportNotFound, RecordExportCommand.Run(new(project, file, id, "nonsense/kind"), TestActors.Person).Refusal!.Code);
         Assert.False(File.Exists(file));
 
-        Assert.True(RecordExportCommand.Run(new(project, file, id)).Succeeded);
+        Assert.True(RecordExportCommand.Run(new(project, file, id), TestActors.Person).Succeeded);
         var before = Hash(file);
-        var again = RecordExportCommand.Run(new(project, file, id));
+        var again = RecordExportCommand.Run(new(project, file, id), TestActors.Person);
         Assert.Equal(RefusalCodes.RecordExportOutputUnwritable, again.Refusal!.Code);
         Assert.Equal(before, Hash(file));
         foreach (var code in new[] { RefusalCodes.RecordExportInvalidRequest, RefusalCodes.RecordExportNotFound, RefusalCodes.RecordExportOutputUnwritable })
@@ -177,7 +177,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, entry.ToString("D") + ".md"), "keep");
 
-        var outcome = RecordExportCommand.Run(new(project, folder, All: true));
+        var outcome = RecordExportCommand.Run(new(project, folder, All: true), TestActors.Person);
 
         Assert.Equal(RefusalCodes.RecordExportOutputUnwritable, outcome.Refusal!.Code);
         Assert.Single(Directory.GetFiles(folder));
@@ -191,15 +191,14 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var _ = TestActors.Enter("mcp:test");
-            Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
+            Assert.True(RecordExportCommand.Run(new(project, root, All: true), TestActors.Mcp).Succeeded);
             var files = Directory.GetFiles(root, "*.md").Order().ToList();
             Assert.True(files.Count >= 3);
             File.AppendAllText(files[0], "edited");
             File.AppendAllText(files[1], "edited");
             var before = files.ToDictionary(file => file, Hash);
 
-            var outcome = RecordExportCommand.Run(new(project, root, All: true, Force: true));
+            var outcome = RecordExportCommand.Run(new(project, root, All: true, Force: true), TestActors.Mcp);
 
             Assert.Equal(RefusalCodes.ReadOutNotMotifFile, outcome.Refusal!.Code);
             Assert.Equal("2", outcome.Refusal.Facts["blockedCount"]);
@@ -217,14 +216,13 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var _ = TestActors.Enter("mcp:test");
-            Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
+            Assert.True(RecordExportCommand.Run(new(project, root, All: true), TestActors.Mcp).Succeeded);
             var files = Directory.GetFiles(root, "*.md");
             Assert.True(files.Length >= 12);
             File.Delete(files[0]);
             Directory.CreateDirectory(files[0]);
 
-            var outcome = RecordExportCommand.Run(new(project, root, All: true));
+            var outcome = RecordExportCommand.Run(new(project, root, All: true), TestActors.Mcp);
 
             Assert.Equal(files.Length.ToString(), outcome.Refusal!.Facts["blockedCount"]);
             Assert.Equal(10, outcome.Refusal.Facts["blocked"].Split(';').Length);
@@ -241,8 +239,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var _ = TestActors.Enter("mcp:test");
-            Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
+            Assert.True(RecordExportCommand.Run(new(project, root, All: true), TestActors.Mcp).Succeeded);
             var files = Directory.GetFiles(root, "*.md").Order().ToList();
             var ledger = Path.Combine(root, ".motif-out-receipts.json");
             var before = files.ToDictionary(file => file, Hash);
@@ -250,8 +247,8 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
             var calls = 0;
             var refusal = new Refusal(RefusalCodes.ReadOutLedgerUnwritable, FailureReason.Refused, "forced failure");
 
-            var (failed, _) = RecordExportCommand.WriteAll(files.Select(file => (file, "new text of " + Path.GetFileName(file))).ToList(), true, project,
-                (full, temp, force, owner) => ++calls == 2 ? refusal : OutFileGuard.Commit(full, temp, force, owner));
+            var (failed, _) = RecordExportCommand.WriteAll(files.Select(file => (file, "new text of " + Path.GetFileName(file))).ToList(), true, project, TestActors.Mcp,
+                (full, temp, force, owner, actor) => ++calls == 2 ? refusal : OutFileGuard.Commit(full, temp, force, owner, actor));
 
             Assert.Same(refusal, failed);
             foreach (var file in files) Assert.Equal(before[file], Hash(file));
@@ -259,7 +256,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
             Assert.Empty(Directory.GetFiles(root, "*.tmp"));
             Assert.Empty(Directory.GetFiles(root, "*.bak"));
 
-            Assert.Null(RecordExportCommand.WriteAll(files.Select(file => (file, "new text of " + Path.GetFileName(file))).ToList(), true, project).Refusal);
+            Assert.Null(RecordExportCommand.WriteAll(files.Select(file => (file, "new text of " + Path.GetFileName(file))).ToList(), true, project, TestActors.Mcp).Refusal);
             foreach (var file in files) Assert.StartsWith("new text of", File.ReadAllText(file));
             Assert.Empty(Directory.GetFiles(root, "*.bak"));
         }
@@ -272,7 +269,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     {
         var (project, _) = Fixture(3);
         var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
-        Assert.True(RecordExportCommand.Run(new(project, root, All: true)).Succeeded);
+        Assert.True(RecordExportCommand.Run(new(project, root, All: true), TestActors.Mcp).Succeeded);
         var files = Directory.GetFiles(root, "*.md").Order().ToList();
         return (project, root, files, files.ToDictionary(file => file, Hash));
     }
@@ -280,13 +277,12 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     [Fact]
     public void AMoveThatThrowsAfterAnotherFileWasReplacedPutsEveryOriginalBackAndRethrows()
     {
-        using var _ = TestActors.Enter("mcp:test");
         var (project, root, files, before) = ExportedAgentFolder();
         try
         {
             var calls = 0;
-            Assert.Throws<IOException>(() => RecordExportCommand.WriteAll(files.Select(file => (file, "new")).ToList(), true, project,
-                (full, temp, force, owner) => ++calls == 2 ? throw new IOException("disk") : OutFileGuard.Commit(full, temp, force, owner)));
+            Assert.Throws<IOException>(() => RecordExportCommand.WriteAll(files.Select(file => (file, "new")).ToList(), true, project, TestActors.Mcp,
+                (full, temp, force, owner, actor) => ++calls == 2 ? throw new IOException("disk") : OutFileGuard.Commit(full, temp, force, owner, actor)));
             foreach (var file in files) Assert.Equal(before[file], Hash(file));
             Assert.Empty(Directory.GetFiles(root, "*.bak"));
         }
@@ -296,14 +292,13 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     [Fact]
     public void ARestoreThatFailsNamesWhatIsLeftWhereAndStillRestoresTheRest()
     {
-        using var _ = TestActors.Enter("mcp:test");
         var (project, root, files, before) = ExportedAgentFolder();
         try
         {
             var calls = 0;
-            var (refusal, _) = RecordExportCommand.WriteAll(files.Select(file => (file, "new")).ToList(), true, project, (full, temp, force, owner) =>
+            var (refusal, _) = RecordExportCommand.WriteAll(files.Select(file => (file, "new")).ToList(), true, project, TestActors.Mcp, (full, temp, force, owner, actor) =>
             {
-                if (++calls < 2) return OutFileGuard.Commit(full, temp, force, owner);
+                if (++calls < 2) return OutFileGuard.Commit(full, temp, force, owner, actor);
                 File.Delete(files[0]);
                 Directory.CreateDirectory(files[0]);
                 File.WriteAllText(Path.Combine(files[0], "x"), "x");
@@ -326,11 +321,10 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var _ = TestActors.Enter("mcp:test");
             var files = new[] { Path.Combine(root, "a.md"), Path.Combine(root, "b.md") };
             var calls = 0;
-            var (refusal, _) = RecordExportCommand.WriteAll(files.Select(file => (file, "new")).ToList(), false, project,
-                (full, temp, force, owner) => ++calls == 2 ? Forced : OutFileGuard.Commit(full, temp, force, owner));
+            var (refusal, _) = RecordExportCommand.WriteAll(files.Select(file => (file, "new")).ToList(), false, project, TestActors.Mcp,
+                (full, temp, force, owner, actor) => ++calls == 2 ? Forced : OutFileGuard.Commit(full, temp, force, owner, actor));
 
             Assert.Same(Forced, refusal);
             Assert.Empty(Directory.GetFiles(root));
@@ -341,14 +335,13 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     [Fact]
     public void ALeftoverSetAsideOriginalRefusesTheNextExportAndNothingIsDeleted()
     {
-        using var _ = TestActors.Enter("mcp:test");
         var (project, root, files, before) = ExportedAgentFolder();
         try
         {
             var leftover = files[1] + "." + Guid.NewGuid().ToString("N") + ".bak";
             File.Move(files[1], leftover);
 
-            var again = RecordExportCommand.Run(new(project, root, All: true, Force: true));
+            var again = RecordExportCommand.Run(new(project, root, All: true, Force: true), TestActors.Mcp);
 
             Assert.Equal(RefusalCodes.RecordExportLeftoverBackup, again.Refusal!.Code);
             Assert.Equal("1", again.Refusal.Facts["leftoverCount"]);
@@ -365,11 +358,10 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
     {
         var (project, entry) = Fixture();
         var outside = Path.Combine(_folder, "elsewhere");
-        using var _ = TestActors.Enter("mcp:test");
 
-        var one = RecordExportCommand.Run(new(project, Path.Combine(outside, "one", "entry.md"), entry.ToString("D")));
-        var all = RecordExportCommand.Run(new(project, Path.Combine(outside, "all"), All: true));
-        var beside = RecordExportCommand.Run(new(project, Path.Combine(Path.GetDirectoryName(project)!, "entry.md"), entry.ToString("D")));
+        var one = RecordExportCommand.Run(new(project, Path.Combine(outside, "one", "entry.md"), entry.ToString("D")), TestActors.Mcp);
+        var all = RecordExportCommand.Run(new(project, Path.Combine(outside, "all"), All: true), TestActors.Mcp);
+        var beside = RecordExportCommand.Run(new(project, Path.Combine(Path.GetDirectoryName(project)!, "entry.md"), entry.ToString("D")), TestActors.Mcp);
 
         Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, one.Refusal!.Code);
         Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, all.Refusal!.Code);
@@ -386,20 +378,19 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var root = MachineScope.Scratch("motif-out", "export-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var _ = TestActors.Enter("mcp:test");
             var id = entry.ToString("D");
             var single = Path.Combine(root, "entry.md");
 
-            Assert.True(RecordExportCommand.Run(new(project, single, id)).Succeeded);
+            Assert.True(RecordExportCommand.Run(new(project, single, id), TestActors.Mcp).Succeeded);
             Assert.True(File.Exists(Path.Combine(root, ".motif-out-receipts.json")));
-            Assert.Equal(RefusalCodes.RecordExportOutputUnwritable, RecordExportCommand.Run(new(project, single, id)).Refusal!.Code);
-            Assert.True(RecordExportCommand.Run(new(project, single, id, Force: true)).Succeeded);
+            Assert.Equal(RefusalCodes.RecordExportOutputUnwritable, RecordExportCommand.Run(new(project, single, id), TestActors.Mcp).Refusal!.Code);
+            Assert.True(RecordExportCommand.Run(new(project, single, id, Force: true), TestActors.Mcp).Succeeded);
 
             File.AppendAllText(single, "edited");
-            Assert.Equal(RefusalCodes.ReadOutNotMotifFile, RecordExportCommand.Run(new(project, single, id, Force: true)).Refusal!.Code);
+            Assert.Equal(RefusalCodes.ReadOutNotMotifFile, RecordExportCommand.Run(new(project, single, id, Force: true), TestActors.Mcp).Refusal!.Code);
 
             var many = Path.Combine(root, "all");
-            Assert.True(RecordExportCommand.Run(new(project, many, All: true)).Succeeded);
+            Assert.True(RecordExportCommand.Run(new(project, many, All: true), TestActors.Mcp).Succeeded);
             Assert.True(Directory.GetFiles(many, "*.md").Length >= 2);
             Assert.Empty(Directory.GetFiles(many, "*.tmp"));
             Assert.Null(RecordImportCommand.RefuseOutsideAgentRoots(project, single, Directory.GetCurrentDirectory()));
@@ -436,7 +427,7 @@ public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : 
         var (project, entry) = Fixture();
         var file = Path.Combine(_folder, "entry.md");
 
-        var exported = RecordExportCommand.Run(new(project, file, entry.ToString("D")));
+        var exported = RecordExportCommand.Run(new(project, file, entry.ToString("D")), TestActors.Person);
 
         Assert.True(exported.Succeeded, exported.Refusal?.Message);
         var actualFile = Normalize(File.ReadAllText(file));

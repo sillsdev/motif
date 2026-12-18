@@ -87,7 +87,7 @@ public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisp
     private FormsQueryResponse Run(TrialsTests.ProjectFixture fixture, params QueryCondition[] where)
     {
         var outcome = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test",
-            new QueryRecord(QuerySources.Wordforms, where, [], Examples: 50)));
+            new QueryRecord(QuerySources.Wordforms, where, [], Examples: 50)), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -139,7 +139,7 @@ public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisp
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         InstallBaseline(fixture);
-        var request = (QueryRecord query) => FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query));
+        var request = (QueryRecord query) => FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query), TestActors.Person);
 
         var byDefault = request(new QueryRecord(QuerySources.Wordforms, [], [])).Value!.Result.Items!;
         var one = request(new QueryRecord(QuerySources.Wordforms, [], [], Examples: 1)).Value!.Result.Items!;
@@ -159,7 +159,7 @@ public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisp
         using var fixture = new TrialsTests.ProjectFixture(_root);
         InstallBaseline(fixture);
         var bad = FormsQueryCommand.Run(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test",
-            new QueryRecord(QuerySources.Wordforms, [new("shape", "is", "x")], [])));
+            new QueryRecord(QuerySources.Wordforms, [new("shape", "is", "x")], [])), TestActors.Person);
         Assert.False(bad.Succeeded);
     }
 }

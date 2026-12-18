@@ -26,7 +26,7 @@ public sealed class RealizesQueryTests(PristineProjectFixture pristine) : IDispo
     private static readonly string[] Corpus = ["kaonan", "kaonhan", "kaonon", "kaon", "anak", "lihan", "kaonxan", "hanan"];
 
     private CommandOutcome<CorpusFormsResponse> Run(string project, string where) =>
-        CorpusQueryCommand.Forms(new CorpusFormsRequest(Words(Corpus), Where: where, ProjectPath: project));
+        CorpusQueryCommand.Forms(new CorpusFormsRequest(Words(Corpus), Where: where, ProjectPath: project), TestActors.Person);
 
     [Fact]
     public void ASuffixCompilesToItsAttestedFormsAnchoredAtTheEndAndLabelsEachHit()
@@ -68,13 +68,13 @@ public sealed class RealizesQueryTests(PristineProjectFixture pristine) : IDispo
         var grammar = Path.Combine(_folder, "grammar.fwdata");
         File.WriteAllText(grammar, "grammar");
         var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words(Corpus), Where: "realizes(sfx:-an, attested)", ProjectPath: project, GrammarPath: grammar),
-            null, default, new NoCarrierIndex(), Path.Combine(_folder, "cache"));
+            TestActors.Person, null, default, new NoCarrierIndex(), Path.Combine(_folder, "cache"));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var set = Assert.Single(outcome.Value!.Realizes!);
         Assert.False(set.Complete);
         Assert.Equal("stored_analyses_not_listed", Assert.Single(set.Reasons).Code);
         var negated = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words(Corpus), Where: "not realizes(sfx:-an, attested)", ProjectPath: project, GrammarPath: grammar),
-            null, default, new NoCarrierIndex(), Path.Combine(_folder, "cache"));
+            TestActors.Person, null, default, new NoCarrierIndex(), Path.Combine(_folder, "cache"));
         Assert.Equal(RefusalCodes.QueryRealizesNegationIncomplete, negated.Refusal!.Code);
     }
 
@@ -112,7 +112,7 @@ public sealed class RealizesQueryTests(PristineProjectFixture pristine) : IDispo
     [Fact]
     public void WithoutAProjectItIsRefusedWithTheFlagToPass()
     {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words(Corpus), Where: "realizes(sfx:-an, attested)"));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words(Corpus), Where: "realizes(sfx:-an, attested)"), TestActors.Person);
         Assert.Equal(RefusalCodes.QueryRealizesNeedsProject, outcome.Refusal!.Code);
         Assert.Equal("--at", outcome.Refusal.Facts!["flag"]);
     }

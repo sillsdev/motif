@@ -59,7 +59,7 @@ public static class GdrTableCommands
             foreach (var site in sites.Where(site => request.QueryId is null || site.QueryId == request.QueryId))
             {
                 var query = definitions.First(definition => definition.Id == site.QueryId);
-                done.Add(RefreshOne(query, site, paragraphs, basis, request.ProjectPath, parserPath, cancellationToken, date, tables, read));
+                done.Add(RefreshOne(query, site, paragraphs, basis, request.ProjectPath, actor, parserPath, cancellationToken, date, tables, read));
             }
             sections.Add(new GdrRefreshedSection(shown.Value!.Record.Id, shown.Value.Record.Abbreviation, done));
             if (tables.Count == 0) continue;
@@ -77,13 +77,13 @@ public static class GdrTableCommands
     }
 
     private static GdrRefreshedTable RefreshOne(GuideQueryDefinition query, GdrSavedTableSite site, IReadOnlyList<Paragraph> paragraphs,
-        GdrShowResponse basis, string projectPath, string? parserPath, CancellationToken cancellationToken, DateOnly date,
+        GdrShowResponse basis, string projectPath, Actor actor, string? parserPath, CancellationToken cancellationToken, DateOnly date,
         Dictionary<string, IReadOnlyList<Paragraph>?> tables, CatalogRead read)
     {
         GdrRefreshedTable Skipped(string why) => new(query.Id, "skipped", why, 0, 0);
         if (!QueryRunLine.TryParseRun(query.Run, out var line, out _) || line.Corpus is null)
             return Skipped("only a 'motif query words' run line has a table to save.");
-        var live = LiveTable(query, projectPath, parserPath, cancellationToken, read);
+        var live = LiveTable(query, projectPath, actor, parserPath, cancellationToken, read);
         if (live.Status != GuideEvidenceStatus.Ready || live.Table is not { } table) return Skipped(live.Message);
         var rows = table.Rows.Take(GdrSavedTables.MaxRows).ToArray();
         var total = table.Rows.Count + table.Truncated;
@@ -114,9 +114,9 @@ public static class GdrTableCommands
     internal static bool IsFormColumn(string column) => column == "form" || column.EndsWith(".form", StringComparison.Ordinal) || column == "example";
 
     /// <summary>One block's query as it runs now, shaped with the block's own columns and sort and no limit.</summary>
-    internal static GuideEvidenceResult LiveTable(GuideQueryDefinition query, string projectPath, string? parserPath, CancellationToken cancellationToken,
+    internal static GuideEvidenceResult LiveTable(GuideQueryDefinition query, string projectPath, Actor actor, string? parserPath, CancellationToken cancellationToken,
         CatalogRead? read = null) =>
-        (GuideEvidenceRunner.Evaluate(query.Run, GuideEvidenceRunner.BaseDirectoryOf(projectPath), parserPath, cancellationToken, null, null, read: read)
+        (GuideEvidenceRunner.Evaluate(query.Run, GuideEvidenceRunner.BaseDirectoryOf(projectPath), actor, parserPath, cancellationToken, null, null, read: read)
             with { BaselineId = GuideEvidenceRunner.BaselineIdOf(projectPath) })
             .Shaped(query.Columns, query.Sort, null);
 }

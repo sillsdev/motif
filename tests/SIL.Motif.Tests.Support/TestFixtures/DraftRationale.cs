@@ -14,7 +14,7 @@ internal static class DraftRationale
     public static CommandOutcome<ProposalTextChangedResponse> Write(
         string fwDataPath, string productVersion, string draftName, string text)
     {
-        var shown = ProposalCommands.Show(new ShowProposalRequest(fwDataPath, productVersion, draftName));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(fwDataPath, productVersion, draftName), TestActors.Person);
         if (!shown.Succeeded) return CommandOutcome<ProposalTextChangedResponse>.Refused(shown.Refusal!);
         return ProposalTexts.SetRationale(new SetRationaleRequest(fwDataPath, productVersion, shown.Value!.ProposalId, text));
     }
@@ -29,7 +29,7 @@ internal static class DraftRationale
         var label = ProposalCommands.Label(new LabelRequest(fwDataPath, ProductVersion, draftName, shortDescription));
         if (!label.Succeeded) throw new InvalidOperationException(label.Refusal!.Message);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(fwDataPath, ProductVersion, draftName));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(fwDataPath, ProductVersion, draftName), TestActors.Person);
         if (!shown.Succeeded) throw new InvalidOperationException(shown.Refusal!.Message);
         var rationale = ProposalTexts.SetRationale(
             new SetRationaleRequest(fwDataPath, ProductVersion, shown.Value!.ProposalId, extendedExplanation));

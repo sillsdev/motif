@@ -263,7 +263,7 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(cache => SeedLines(cache, "GDR-2", "The gate refused it.", "See c11 and the gate."));
 
-        var scan = GdrQuery.Check(new GdrCheckRequest(path, Wording: true));
+        var scan = GdrQuery.Check(new GdrCheckRequest(path, Wording: true), TestActors.Person);
 
         Assert.True(scan.Succeeded, scan.Refusal?.Message);
         var wording = scan.Value!.Wording!;
@@ -273,7 +273,7 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
         Assert.All(wording.Hits, hit => Assert.Equal("GDR-2", hit.Section));
         Assert.Equal(1, wording.Hits.Single(hit => hit.Text == "gate").Count);
         Assert.True(scan.Value.InSync);
-        var allowed = GdrQuery.Check(new GdrCheckRequest(path, Wording: true, Allow: ["c11"])).Value!.Wording!;
+        var allowed = GdrQuery.Check(new GdrCheckRequest(path, Wording: true, Allow: ["c11"]), TestActors.Person).Value!.Wording!;
         Assert.Equal(["The gate refused", "gate"], allowed.Hits.Select(hit => hit.Text));
     }
 
@@ -285,15 +285,15 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
         File.WriteAllText(file, "# Title\n\nThe lane and 3f9a1c7e2b.\n");
         try
         {
-            var wording = GdrQuery.Check(new GdrCheckRequest(path, Wording: true, File: file)).Value!.Wording!;
+            var wording = GdrQuery.Check(new GdrCheckRequest(path, Wording: true, File: file), TestActors.Person).Value!.Wording!;
 
             Assert.Equal(1, wording.Scanned);
             Assert.Equal(["3f9a1c7e2b", "lane"], wording.Hits.Select(hit => hit.Text));
             Assert.All(wording.Hits, hit => Assert.Equal(3, hit.Line));
         }
         finally { File.Delete(file); }
-        Assert.Equal(RefusalCodes.GrammarReadInvalidRequest, GdrQuery.Check(new GdrCheckRequest(path, Wording: true, File: file)).Refusal?.Code);
-        Assert.Equal(RefusalCodes.GrammarReadInvalidRequest, GdrQuery.Check(new GdrCheckRequest(path, File: file)).Refusal?.Code);
+        Assert.Equal(RefusalCodes.GrammarReadInvalidRequest, GdrQuery.Check(new GdrCheckRequest(path, Wording: true, File: file), TestActors.Person).Refusal?.Code);
+        Assert.Equal(RefusalCodes.GrammarReadInvalidRequest, GdrQuery.Check(new GdrCheckRequest(path, File: file), TestActors.Person).Refusal?.Code);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs();
 
-        var wording = GdrQuery.Check(new GdrCheckRequest(path, Wording: true)).Value!.Wording!;
+        var wording = GdrQuery.Check(new GdrCheckRequest(path, Wording: true), TestActors.Person).Value!.Wording!;
 
         Assert.Equal(0, wording.HitCount);
     }

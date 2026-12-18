@@ -6,6 +6,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using Xunit;
 using static SIL.Motif.Tests.Commands.StoredWords;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -236,7 +237,7 @@ public sealed class GrammarProgressCommandTests : IDisposable
         var path = Path.Combine(_root, "none.fwdata");
         File.WriteAllText(path, "marker");
 
-        var outcome = GrammarProgressCommand.Run(new GrammarProgressRequest(path));
+        var outcome = GrammarProgressCommand.Run(new GrammarProgressRequest(path), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
     }

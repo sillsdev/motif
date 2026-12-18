@@ -48,7 +48,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         {
             Assert.True(QueryRunLine.TryParseRun(Corpus, out var parsed, out _));
             var request = SIL.Motif.Contract.Query.Corpus.CorpusRunLine.Resolve(parsed.Corpus!, folder);
-            Assert.True(CorpusQueryCommand.Forms(request, null, default, builder, cacheRoot).Succeeded);
+            Assert.True(CorpusQueryCommand.Forms(request, TestActors.Person, null, default, builder, cacheRoot).Succeeded);
         }
         return new Indexed(builder, cacheRoot);
     }
@@ -62,7 +62,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         var composed = Corpus.Replace("readings > 0", "form ~ \\\"\u0B95\u0BCB\\\"", StringComparison.Ordinal);
         var decomposed = composed.Normalize(System.Text.NormalizationForm.FormD);
         Assert.NotEqual(composed, decomposed);
-        var result = GdrQueryBlockCheck.Check([Source("nfc", composed), Source("nfd", decomposed)], "p.fwdata", false, TimeSpan.FromSeconds(5), null);
+        var result = GdrQueryBlockCheck.Check([Source("nfc", composed), Source("nfd", decomposed)], "p.fwdata", false, TimeSpan.FromSeconds(5), TestActors.Person, null);
         var finding = Assert.Single(result.Findings, f => f.Code == GdrSyncCodes.QueryNotNormalized);
         Assert.Equal(["nfd"], finding.Subjects);
     }
@@ -86,8 +86,8 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         try
         {
             var recorded = RecordedIndex(folder, false);
-            var result = GdrQueryBlockCheck.Check([Expecting(expect)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, token, recorded.Builder, recorded.CacheRoot));
+            var result = GdrQueryBlockCheck.Check([Expecting(expect)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
             var run = Assert.Single(result.Runs);
             Assert.Equal((2L, expect), (run.Rows, run.Expected));
             if (!mismatch) { Assert.Empty(result.Findings); return; }
@@ -113,8 +113,8 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         try
         {
             var recorded = RecordedIndex(folder, true);
-            var result = GdrQueryBlockCheck.Check([Expecting(expect)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, token, recorded.Builder, recorded.CacheRoot));
+            var result = GdrQueryBlockCheck.Check([Expecting(expect)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
             Assert.False(Assert.Single(result.Runs).Complete);
             if (!mismatch) { Assert.Empty(result.Findings); return; }
             var finding = Assert.Single(result.Findings);
@@ -136,8 +136,8 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         try
         {
             var recorded = RecordedIndex(folder, capped);
-            return GdrQueryBlockCheck.Check([ExpectingAll(expects)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, token, recorded.Builder, recorded.CacheRoot)).Findings;
+            return GdrQueryBlockCheck.Check([ExpectingAll(expects)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot)).Findings;
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -219,8 +219,8 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         {
             var recorded = RecordedIndex(folder, false);
             var result = GdrQueryBlockCheck.Check([new GdrQueryBlockSource("GDR-1", "Forms", Assert.Single(parsed.Queries), parsed.Diagnostics)],
-                Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, token, recorded.Builder, recorded.CacheRoot));
+                Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
             Assert.Empty(result.Findings);
         }
         finally { Directory.Delete(folder, true); }
@@ -237,10 +237,10 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     [Fact]
     public void ARefusedOrFailedBlockWithAnExpectedCountGivesItsOwnFindingAndNoMismatch()
     {
-        var refused = GdrQueryBlockCheck.Check([Expecting("5")], "p.fwdata", true, TimeSpan.FromSeconds(5), null,
+        var refused = GdrQueryBlockCheck.Check([Expecting("5")], "p.fwdata", true, TimeSpan.FromSeconds(5), TestActors.Person, null,
             (_, _, _) => new GuideEvidenceResult(GuideEvidenceStatus.Refused, null, "no", "query.test", null, 0, new Dictionary<string, double>()));
         Assert.Equal(GdrSyncCodes.QueryRefused, Assert.Single(refused.Findings).Code);
-        var failed = GdrQueryBlockCheck.Check([Expecting("5")], "p.fwdata", true, TimeSpan.FromSeconds(5), null,
+        var failed = GdrQueryBlockCheck.Check([Expecting("5")], "p.fwdata", true, TimeSpan.FromSeconds(5), TestActors.Person, null,
             (_, _, _) => throw new InvalidOperationException("boom"));
         Assert.Equal(GdrSyncCodes.QueryFailed, Assert.Single(failed.Findings).Code);
     }
@@ -250,7 +250,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     {
         var source = Expecting("many");
         Assert.Empty(source.Query!.Expects);
-        var result = GdrQueryBlockCheck.Check([source], "p.fwdata", false, TimeSpan.FromSeconds(5), null);
+        var result = GdrQueryBlockCheck.Check([source], "p.fwdata", false, TimeSpan.FromSeconds(5), TestActors.Person, null);
         var finding = Assert.Single(result.Findings);
         Assert.Equal(GdrSyncCodes.QueryBlockInvalid, finding.Code);
         Assert.Contains("expect is none, a count", finding.Message, StringComparison.Ordinal);
@@ -263,8 +263,8 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         try
         {
             var recorded = RecordedIndex(folder, false);
-            var result = GdrQueryBlockCheck.Check([Source("q", Corpus)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, token, recorded.Builder, recorded.CacheRoot));
+            var result = GdrQueryBlockCheck.Check([Source("q", Corpus)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
             Assert.Null(Assert.Single(result.Runs).Expected);
             Assert.Empty(result.Findings);
         }
@@ -282,8 +282,8 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
             {
                 var own = Directory.CreateDirectory(Path.Combine(folder, capped ? "capped" : "complete")).FullName;
                 var recorded = RecordedIndex(own, capped);
-                var result = GdrQueryBlockCheck.Check([Source("q", Corpus)], Path.Combine(own, "p.fwdata"), true, TimeSpan.FromSeconds(30), null,
-                    (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, token, recorded.Builder, recorded.CacheRoot));
+                var result = GdrQueryBlockCheck.Check([Source("q", Corpus)], Path.Combine(own, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
+                    (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
                 runs.Add(Assert.Single(result.Runs));
                 Assert.Empty(result.Findings);
             }
@@ -303,8 +303,8 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         try
         {
             var recorded = RecordedIndex(folder, false, warm: false);
-            var result = GdrQueryBlockCheck.Check([Source("q", Corpus)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, token, recorded.Builder, recorded.CacheRoot));
+            var result = GdrQueryBlockCheck.Check([Source("q", Corpus)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
             var block = Assert.Single(result.Runs);
             Assert.Equal(GdrQueryBlockStatus.NotBuilt, block.Status);
             Assert.Equal("query.parse-index-cold", block.Code);
@@ -317,8 +317,8 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     }
 
     private static GdrQueryBlockCheck.Seams Seam(Indexed recorded) => new(
-        Corpus: (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, token, recorded.Builder, recorded.CacheRoot),
-        CorpusBuilding: (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, token, recorded.Builder, recorded.CacheRoot, allowIndexBuild: true));
+        Corpus: (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot),
+        CorpusBuilding: (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot, allowIndexBuild: true));
 
     [Fact]
     public void BuildBuildsAColdIndexOnceForBlocksThatShareItAndThenChecksThem()
@@ -328,7 +328,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         {
             var recorded = RecordedIndex(folder, false, warm: false);
             var result = GdrQueryBlockCheck.Check([Source("a", Corpus), Source("b", Corpus)], Path.Combine(folder, "p.fwdata"), true,
-                TimeSpan.FromSeconds(30), null, Seam(recorded), buildIndex: true);
+                TimeSpan.FromSeconds(30), TestActors.Person, null, Seam(recorded), buildIndex: true);
             Assert.Equal(1, recorded.Builds);
             Assert.All(result.Runs, block => Assert.Equal(GdrQueryBlockStatus.Ok, block.Status));
             Assert.Equal([true, false], result.Runs.Select(block => block.IndexBuilt));
@@ -346,7 +346,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         try
         {
             var recorded = RecordedIndex(folder, false, warm: false);
-            var result = GdrQueryBlockCheck.Check([Source("q", Corpus)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), null, Seam(recorded));
+            var result = GdrQueryBlockCheck.Check([Source("q", Corpus)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null, Seam(recorded));
             Assert.Equal(GdrQueryBlockStatus.NotBuilt, Assert.Single(result.Runs).Status);
             Assert.Equal(0, recorded.Builds);
             Assert.Contains("motif guide check --project '", Assert.Single(result.Findings).Message, StringComparison.Ordinal);
@@ -361,7 +361,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         var calls = 0;
         var cold = new GuideEvidenceResult(GuideEvidenceStatus.ColdIndex, null, "parse index not built: run x", "query.parse-index-cold", "x", 1, new Dictionary<string, double>());
         var seams = new GdrQueryBlockCheck.Seams(Corpus: (_, _, _) => cold, CorpusBuilding: (_, _, _) => ++calls == 1 ? throw new InvalidOperationException("no parser") : cold);
-        var result = GdrQueryBlockCheck.Check([Source("a", Corpus), Source("b", Corpus)], "p.fwdata", true, TimeSpan.FromSeconds(30), null, seams, buildIndex: true);
+        var result = GdrQueryBlockCheck.Check([Source("a", Corpus), Source("b", Corpus)], "p.fwdata", true, TimeSpan.FromSeconds(30), TestActors.Person, null, seams, buildIndex: true);
         Assert.Equal(2, calls);
         Assert.Equal(GdrQueryBlockStatus.Failed, result.Runs[0].Status);
         Assert.Contains("no parser", result.Runs[0].Message, StringComparison.Ordinal);
@@ -377,7 +377,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
             var recorded = RecordedIndex(folder, false, warm: false);
             var grouped = "motif query words --in corpus:words.tsv --at file:grammar.json --where 'readings > 0' --group parse.state";
             var result = GdrQueryBlockCheck.Check([Source("g", grouped), Source("f", Corpus)], Path.Combine(folder, "p.fwdata"), true,
-                TimeSpan.FromSeconds(30), null, Seam(recorded), buildIndex: true);
+                TimeSpan.FromSeconds(30), TestActors.Person, null, Seam(recorded), buildIndex: true);
             var group = result.Runs[0];
             Assert.Equal(GdrQueryBlockStatus.Ok, group.Status);
             Assert.Equal(2L, group.Words);
@@ -395,7 +395,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         var invalid = GuideQueryBlocks.Parse(Block("w", "motif query words --in corpus:words.tsv --out out.tsv"));
         var source = new GdrQueryBlockSource("GDR-1", null, Assert.Single(invalid.Queries), invalid.Diagnostics);
         var ran = false;
-        var result = GdrQueryBlockCheck.Check([source], "p.fwdata", true, TimeSpan.FromSeconds(30), null,
+        var result = GdrQueryBlockCheck.Check([source], "p.fwdata", true, TimeSpan.FromSeconds(30), TestActors.Person, null,
             (_, _, _) => { ran = true; return Ready(true); });
         Assert.False(ran);
         var block = Assert.Single(result.Runs);
@@ -409,7 +409,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     public void ANoRunCheckListsBlocksAsSkippedWithNoFindingAndRunsNothing()
     {
         var ran = false;
-        var result = GdrQueryBlockCheck.Check([Source("a", Corpus), Source("b", "motif query forms")], "p.fwdata", false, TimeSpan.FromSeconds(30), null,
+        var result = GdrQueryBlockCheck.Check([Source("a", Corpus), Source("b", "motif query forms")], "p.fwdata", false, TimeSpan.FromSeconds(30), TestActors.Person, null,
             (_, _, _) => { ran = true; return Ready(true); });
         Assert.False(ran);
         Assert.All(result.Runs, block => Assert.Equal((GdrQueryBlockStatus.Skipped, 0d), (block.Status, block.Milliseconds)));
@@ -421,7 +421,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     public void ABlockThatRunsPastTheTimeoutIsFailedAndTheNextBlockStillRuns()
     {
         var calls = 0;
-        var result = GdrQueryBlockCheck.Check([Source("slow", Corpus), Source("next", Corpus)], "p.fwdata", true, TimeSpan.FromMilliseconds(200), null,
+        var result = GdrQueryBlockCheck.Check([Source("slow", Corpus), Source("next", Corpus)], "p.fwdata", true, TimeSpan.FromMilliseconds(200), TestActors.Person, null,
             (_, _, token) =>
             {
                 if (Interlocked.Increment(ref calls) == 1) token.WaitHandle.WaitOne(TimeSpan.FromSeconds(20));
@@ -444,7 +444,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
             return CommandOutcome<FormsQueryResponse>.Refused(new Refusal("query.no-trial-rows", FailureReason.NotFound, "none"));
         });
         var result = GdrQueryBlockCheck.Check([Source("slow", "motif query forms"), Source("g", "motif group suffix s")], "p.fwdata", true,
-            TimeSpan.FromMilliseconds(200), null, seams);
+            TimeSpan.FromMilliseconds(200), TestActors.Person, null, seams);
         Assert.Equal([GdrQueryBlockStatus.Failed, GdrQueryBlockStatus.Refused], result.Runs.Select(block => block.Status));
         Assert.Contains("timed out", result.Runs[0].Message, StringComparison.Ordinal);
         Assert.False(finished);
@@ -463,7 +463,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     [Fact]
     public void AnEvaluatorThatThrowsIsAFailedBlockNotACrash()
     {
-        var result = GdrQueryBlockCheck.Check([Source("boom", Corpus)], "p.fwdata", true, TimeSpan.FromSeconds(30), null,
+        var result = GdrQueryBlockCheck.Check([Source("boom", Corpus)], "p.fwdata", true, TimeSpan.FromSeconds(30), TestActors.Person, null,
             (_, _, _) => throw new InvalidOperationException("kaput"));
         var block = Assert.Single(result.Runs);
         Assert.Equal(GdrQueryBlockStatus.Failed, block.Status);
@@ -474,7 +474,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     public void AGroupLineIsRefusedAndAV1QueryReadsTheBaselineThroughTheAppsEvaluator()
     {
         var result = GdrQueryBlockCheck.Check([Source("g", "motif group suffix s"), Source("v1", "motif query forms")],
-            Path.Combine(Directory.CreateTempSubdirectory("gdr-check-v1").FullName, "none.fwdata"), true, TimeSpan.FromSeconds(30), null);
+            Path.Combine(Directory.CreateTempSubdirectory("gdr-check-v1").FullName, "none.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null);
         Assert.Equal("guide-query.run-invalid", result.Runs[0].Code);
         Assert.Equal(GdrQueryBlockStatus.Refused, result.Runs[1].Status);
         Assert.NotNull(result.Runs[1].Code);
@@ -484,7 +484,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     public void AMalformedBlockIsAnAdvisoryFindingWithItsSectionAndWhenItHasNoIdItsOwnSource()
     {
         var parsed = GuideQueryBlocks.Parse("```motif-show\nquery: nowhere\n```");
-        var result = GdrQueryBlockCheck.Check([new GdrQueryBlockSource("GDR-2", "Intro", null, parsed.Diagnostics)], "p.fwdata", true, TimeSpan.FromSeconds(30), null);
+        var result = GdrQueryBlockCheck.Check([new GdrQueryBlockSource("GDR-2", "Intro", null, parsed.Diagnostics)], "p.fwdata", true, TimeSpan.FromSeconds(30), TestActors.Person, null);
         Assert.Empty(result.Runs);
         var finding = Assert.Single(result.Findings);
         Assert.Equal((GdrSyncCodes.QueryBlockInvalid, "GDR-2", "Intro"), (finding.Code, finding.Gdr, finding.Section));
@@ -497,8 +497,8 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
             Block("refused", "motif query words --in corpus:words.tsv --out out.tsv") + "\n\n" + Block("v1", "motif query forms") +
             "\n\n```motif-show\nquery: missing\n```");
 
-        var ran = GdrQuery.Check(new GdrCheckRequest(path)).Value!;
-        var skipped = GdrQuery.Check(new GdrCheckRequest(path, RunBlocks: false)).Value!;
+        var ran = GdrQuery.Check(new GdrCheckRequest(path), TestActors.Person).Value!;
+        var skipped = GdrQuery.Check(new GdrCheckRequest(path, RunBlocks: false), TestActors.Person).Value!;
 
         Assert.Equal(["refused", "v1"], ran.QueryBlocks!.Select(block => block.Id));
         Assert.Equal(GdrQueryBlockStatus.Refused, ran.QueryBlocks![0].Status);

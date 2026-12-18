@@ -20,8 +20,9 @@ internal static class ReadingsSubject
     internal static bool IsManifests(string? format) =>
         format is not null && (format == ManifestsFormat || format == ManifestsFormat + ":keep-case");
 
-    internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output, CancellationToken cancellationToken = default)
+    internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output, Actor actor, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var subject = ReadSubjects.Readings;
         var next = subject.Example;
         if (string.IsNullOrWhiteSpace(request.ProjectPath))
@@ -33,7 +34,7 @@ internal static class ReadingsSubject
                 : SubjectEngine.Refuse<JsonObject>(subject, $"--at names {request.At} but --in names {source}; a readings read has one Trial.", "at", [source.ToString()], next);
         if (request.Vs is not null && !QueryState.TryParse("vs", request.Vs, [QueryStateKind.Baseline], next, out _, out refusal))
             return CommandOutcome<JsonObject>.Refused(refusal);
-        if (output is not null && IsManifests(output.Format)) return Manifests(request, query, output, source);
+        if (output is not null && IsManifests(output.Format)) return Manifests(request, query, output, source, actor);
 
         if (query.Group?.Any(name => name == GuideSubject.Column) == true)
             return SubjectEngine.Refuse<JsonObject>(subject, "guide lists several sections for a Reading, so a group cannot count by it; group by another column, or read the rows with --where 'guide is <section>'.",
@@ -46,13 +47,13 @@ internal static class ReadingsSubject
             ? GuideSubject.ReadAt<JsonObject>(request.ProjectPath, source.ToString(), subject.Name, (index, guideCache) =>
             {
                 if (GuideSubject.Unknown(index, query.Where, GuideSubject.Column) is { } unknown) return CommandOutcome<JsonObject>.Refused(unknown);
-                return Measured(request, query, output, source, plan.Value, (index, guideCache, SIL.Motif.Host.Gdr.GuidePatternMatcher.Build(guideCache, index)));
+                return Measured(request, query, output, source, plan.Value, (index, guideCache, SIL.Motif.Host.Gdr.GuidePatternMatcher.Build(guideCache, index)), actor);
             }, cancellationToken)
-            : Measured(request, query, output, source, plan.Value, null);
+            : Measured(request, query, output, source, plan.Value, null, actor);
     }
 
     private static CommandOutcome<JsonObject> Measured(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output, QueryState source,
-        SubjectPlan plan, (SIL.Motif.Host.Gdr.GuideLinkIndex Index, SIL.LCModel.LcmCache Cache, SIL.Motif.Host.Gdr.GuidePatternMatcher Patterns)? guides)
+        SubjectPlan plan, (SIL.Motif.Host.Gdr.GuideLinkIndex Index, SIL.LCModel.LcmCache Cache, SIL.Motif.Host.Gdr.GuidePatternMatcher Patterns)? guides, Actor actor)
     {
         var subject = ReadSubjects.Readings;
         var next = subject.Example;
@@ -82,7 +83,7 @@ internal static class ReadingsSubject
                 if (request.Vs is not null) header["vs"] = "baseline";
                 return output is null
                     ? CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan, result.Value!, header))
-                    : SubjectRunner.WriteOut(plan, result.Value!, output, header);
+                    : SubjectRunner.WriteOut(plan, result.Value!, output, actor, header);
             });
     }
 
@@ -109,7 +110,7 @@ internal static class ReadingsSubject
                 (morph.IsStem ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : "affix")))]))])
             .Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)];
 
-    private static CommandOutcome<JsonObject> Manifests(SubjectQueryRequest request, SubjectQuery query, SubjectOut output, QueryState source)
+    private static CommandOutcome<JsonObject> Manifests(SubjectQueryRequest request, SubjectQuery query, SubjectOut output, QueryState source, Actor actor)
     {
         var subject = ReadSubjects.Readings;
         var next = subject.Example + " --out <dir> --format manifests";
@@ -117,7 +118,7 @@ internal static class ReadingsSubject
             .Concat(query.Group is { Count: > 0 } ? [("group", "x")] : []).FirstOrDefault(pair => !string.IsNullOrWhiteSpace(pair.Item2));
         if (cut.Item1 is not null)
             return SubjectEngine.Refuse<JsonObject>(subject, $"--format manifests writes the whole delta of the Trial; drop --{cut.Item1}.", cut.Item1, [], next);
-        if (OutFileGuard.CheckDirectory(output.Path, request.ProjectPath) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
+        if (OutFileGuard.CheckDirectory(output.Path, request.ProjectPath, actor) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
         var keepCase = output.Format.EndsWith(":keep-case", StringComparison.Ordinal);
         return TrialReadingDelta.ReadMeasured(request.ProjectPath!, source.Value, new ManifestOptions(AliasCreated: true, KeepCase: keepCase), false,
             request.Vs is not null, patterns: false, measure =>

@@ -38,18 +38,19 @@ public static class TrialReadingDelta
     /// With <paramref name="draftDirectory"/>, a state that fails only where a reviewed manifest would mend it writes draft
     /// manifests there, and any other state removes the drafts an earlier run left.
     /// </remarks>
-    public static CommandOutcome<ReadingDelta> Check(ReadTrialDeltaRequest request, TrialExpectations expectations,
+    public static CommandOutcome<ReadingDelta> Check(ReadTrialDeltaRequest request, TrialExpectations expectations, Actor actor,
         ManifestOptions? options = null, string? receiptPath = null, string? draftDirectory = null,
         Func<ReadingDelta, Refusal?>? vet = null)
     {
         ArgumentNullException.ThrowIfNull(expectations);
+        ArgumentNullException.ThrowIfNull(actor);
         if (TrialExpectationCheck.Invalid(expectations) is { } invalid) return Invalid(invalid);
         if (draftDirectory is not null && !expectations.Any)
             return Invalid("Draft manifests are offered against expectations: give --expect-retired, --expect-added, --max-doubled or --max-doubled-frac.");
         if (receiptPath is not null && !expectations.Any)
             return Invalid("A receipt records what the Trial was held to: give --expect-retired, --expect-added, --max-doubled or --max-doubled-frac.");
         return Run(request, null, options ?? new ManifestOptions(), expectations.Any ? expectations : null, receiptPath,
-            draftDirectory: draftDirectory, vet: vet);
+            draftDirectory: draftDirectory, vet: vet, actor: actor);
     }
 
     /// <summary>Reads the delta and writes the two manifests into <paramref name="manifestDirectory"/>.</summary>
@@ -59,9 +60,11 @@ public static class TrialReadingDelta
 
     private static CommandOutcome<ReadingDelta> Run(ReadTrialDeltaRequest request, string? manifestDirectory,
         ManifestOptions? options = null, TrialExpectations? expectations = null, string? receiptPath = null,
-        IReadingCauseSource? causes = null, string? draftDirectory = null, Func<ReadingDelta, Refusal?>? vet = null)
+        IReadingCauseSource? causes = null, string? draftDirectory = null, Func<ReadingDelta, Refusal?>? vet = null,
+        Actor? actor = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (receiptPath is not null) ArgumentNullException.ThrowIfNull(actor);
         if (request.GroupBy == ReadingDeltaGroupings.Rule)
             return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialDeltaGroupUnsupported, FailureReason.Refused,
                 "A Reading's identity names entries, analyses, allomorphs and features but no phonological or compound rule, " +
@@ -88,7 +91,7 @@ public static class TrialReadingDelta
                 if (receipt is null)
                     return request.JobId is { } missing ? CommandOutcome<ReadingDelta>.Refused(NoExport(database, request.ProjectPath, missing))
                         : Unavailable("No retained evidence export matches this Trial.");
-                return Build(database, receipt, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes, draftDirectory, vet);
+                return Build(database, receipt, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes, draftDirectory, vet, actor);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or
                 UnauthorizedAccessException or JsonException)
@@ -270,7 +273,7 @@ public static class TrialReadingDelta
     private static CommandOutcome<ReadingDelta> Build(MotifDatabase database, TrialExportReceipt receipt,
         ReadTrialDeltaRequest request, IReadOnlyList<string> classes, string? manifestDirectory, ManifestOptions options,
         TrialExpectations? expectations, string? receiptPath, IReadingCauseSource? causes, string? draftDirectory,
-        Func<ReadingDelta, Refusal?>? vet)
+        Func<ReadingDelta, Refusal?>? vet, Actor? actor)
     {
         var (unmeasured, limitations, measuredWords, declaredSets, declaredProblem, job, forms, counts) =
             Measure(database, receipt, options).Parts();
@@ -371,7 +374,7 @@ public static class TrialReadingDelta
         TrialReceiptSummary? written = null;
         if (receiptPath is not null && expectations is not null)
         {
-            if (OutFileGuard.Check(receiptPath, true, request.ProjectPath) is { } receiptConfined) return CommandOutcome<ReadingDelta>.Refused(receiptConfined);
+            if (OutFileGuard.Check(receiptPath, true, request.ProjectPath, actor!) is { } receiptConfined) return CommandOutcome<ReadingDelta>.Refused(receiptConfined);
             if (File.Exists(receiptPath)) File.Delete(receiptPath);
             if (held?.State == ReadingExpectationStates.Green)
             {
@@ -380,7 +383,7 @@ public static class TrialReadingDelta
                         "No gold word parsed before the Trial, so a receipt would vouch for nothing; declare a reference or regression set that parses."));
                 var issued = IssueReceipt(database, receipt, expectations, counts, held, resolved, job.GoldDoubled, forms, aliases, options.KeepCase);
                 if (issued.Refusal is not null) return CommandOutcome<ReadingDelta>.Refused(issued.Refusal);
-                if (TrialReceiptFile.Write(receiptPath, issued.Receipt!, request.ProjectPath) is { } unwritable) return CommandOutcome<ReadingDelta>.Refused(unwritable);
+                if (TrialReceiptFile.Write(receiptPath, issued.Receipt!, actor!, request.ProjectPath) is { } unwritable) return CommandOutcome<ReadingDelta>.Refused(unwritable);
                 written = new TrialReceiptSummary(MachineScope.FullPath(receiptPath), issued.Receipt!.ReceiptDigest, issued.Receipt.GateCodeDigest);
             }
         }

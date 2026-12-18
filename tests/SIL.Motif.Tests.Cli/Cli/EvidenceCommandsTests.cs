@@ -71,7 +71,7 @@ public sealed class EvidenceCommandsTests : IDisposable
         var standings = ProposalStandingsCommand.Read(new ProposalStandingsRequest(_fwDataPath));
         Assert.True(standings.Succeeded, standings.Refusal?.Message);
         Assert.Equal(proposalId.Value, Assert.Single(standings.Value!.Proposals).ProposalId);
-        var shown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, Version, proposalId.Value));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, Version, proposalId.Value), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
     }
 

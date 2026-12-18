@@ -65,10 +65,10 @@ public sealed class GuideEvidenceProjectTests(PristineProjectFixture pristine) :
         var line = $"motif query words --in corpus:words.tsv --at file:g.json --project {Path.GetFileName(project)} --where 'only-via(entry:{entry})'";
         var builder = new Recorded(Line("kaon", msa, "kaon") + "\n");
         Assert.True(QueryRunLine.TryParseRun(line, out var parsed, out _));
-        Assert.True(CorpusQueryCommand.Forms(SIL.Motif.Contract.Query.Corpus.CorpusRunLine.Resolve(parsed.Corpus!, folder), null, default, builder, _cache).Succeeded);
+        Assert.True(CorpusQueryCommand.Forms(SIL.Motif.Contract.Query.Corpus.CorpusRunLine.Resolve(parsed.Corpus!, folder), TestActors.Person, null, default, builder, _cache).Succeeded);
 
         var before = Snapshot(folder);
-        var result = GuideEvidenceRunner.Evaluate(line, folder, null, default, builder, _cache);
+        var result = GuideEvidenceRunner.Evaluate(line, folder, TestActors.Person, null, default, builder, _cache);
         Assert.Equal(GuideEvidenceStatus.Ready, result.Status);
         Assert.Contains("project", result.Phases.Keys);
         Assert.Equal(before, Snapshot(folder));

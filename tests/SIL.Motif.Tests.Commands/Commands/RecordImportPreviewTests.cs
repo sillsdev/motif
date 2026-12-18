@@ -116,7 +116,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         Assert.Equal(dry.OperationCount, staged.Value!.OperationCount);
         Assert.Equal(dry.Operations.Select(item => item.OperationId), staged.Value.Operations.Select(item => item.OperationId));
         Assert.Equal(1, staged.Value.RefusalCount);
-        var shown = ProposalCommands.Show(new(project, "0.1.0", staged.Value.ProposalId!));
+        var shown = ProposalCommands.Show(new(project, "0.1.0", staged.Value.ProposalId!), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Equal(dry.OperationCount, shown.Value!.Operations.Count);
         Assert.Equal(1, shown.Value.RecordImportRefused);
@@ -131,7 +131,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(0, staged.Value!.RefusalCount);
-        Assert.Equal(0, ProposalCommands.Show(new(project, "0.1.0", staged.Value.ProposalId!)).Value!.RecordImportRefused);
+        Assert.Equal(0, ProposalCommands.Show(new(project, "0.1.0", staged.Value.ProposalId!), TestActors.Person).Value!.RecordImportRefused);
     }
 
     [Fact]

@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -117,7 +118,7 @@ public sealed class GenerateBatchQueryTests
         var rows = new[] { OkRow, NoneRow, CapRow, ErrorRow }.Select(json => GenerateBatchQuery.Project(json, plan)).ToArray();
         var summary = GenerateBatchQuery.Summarize("/tmp/out.jsonl", rows, "sha256:ab", "0.35.6", "baseline");
 
-        var shaped = ExplainOutput.Shape(new ExplainRequest("p.fwdata", Batch: "rows.jsonl", Out: "/tmp/out.jsonl"), summary);
+        var shaped = ExplainOutput.Shape(new ExplainRequest("p.fwdata", Batch: "rows.jsonl", Out: "/tmp/out.jsonl"), summary, TestActors.Person);
 
         Assert.True(shaped.Succeeded);
         Assert.Equal(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(summary),
@@ -134,7 +135,7 @@ public sealed class GenerateBatchQueryTests
         var summary = GenerateBatchQuery.Summarize("/tmp/out.jsonl", rows, "sha256:ab", "0.35.6", "baseline");
         var whole = SIL.Motif.Contract.Responses.ProjectionJson.Serialize(summary);
 
-        var shaped = ExplainOutput.Shape(new ExplainRequest("p.fwdata", Batch: "rows.jsonl", Out: "/tmp/out.jsonl"), summary);
+        var shaped = ExplainOutput.Shape(new ExplainRequest("p.fwdata", Batch: "rows.jsonl", Out: "/tmp/out.jsonl"), summary, TestActors.Person);
 
         Assert.True(shaped.Succeeded);
         Assert.Equal(whole, SIL.Motif.Contract.Responses.ProjectionJson.Serialize(shaped.Value));
@@ -215,7 +216,7 @@ public sealed class GenerateBatchQueryTests
 
     private static GenerateBatchResponse Run(GenerateBatchQuery.Planned plan, FakeInvoker invoker, string outPath, int? timeoutMs = null)
     {
-        var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", outPath, null, timeoutMs), invoker, "0.35.6", "g.fwdata",
+        var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", outPath, null, timeoutMs), TestActors.Person, invoker, "0.35.6", "g.fwdata",
             "sha256:ab", "baseline", plan, CancellationToken.None);
         return Assert.IsType<GenerateBatchResponse>(outcome.Value);
     }
@@ -438,7 +439,7 @@ public sealed class GenerateBatchQueryTests
         var path = OutPath();
         var invoker = new FakeInvoker(_ => new PanGlossOutcome.TimedOut(TimeSpan.FromMinutes(10), "no rows."));
 
-        var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", path), invoker, "0.35.6", "g", "h", "baseline",
+        var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", path), TestActors.Person, invoker, "0.35.6", "g", "h", "baseline",
             PlanOfLines(1), CancellationToken.None);
 
         Assert.NotNull(outcome.Refusal);
@@ -463,7 +464,7 @@ public sealed class GenerateBatchQueryTests
         {
             var blocker = Path.Combine(folder, "blocker");
             File.WriteAllText(blocker, "a file where a folder is needed");
-            var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", Path.Combine(blocker, "rows.jsonl")), new FakeInvoker(_ => Completed()), "0.35.6", "g",
+            var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", Path.Combine(blocker, "rows.jsonl")), TestActors.Person, new FakeInvoker(_ => Completed()), "0.35.6", "g",
                 "h", "baseline", PlanOfLines(0), CancellationToken.None);
 
             Assert.Equal(RefusalCodes.GenerateBatchIo, outcome.Refusal!.Code);

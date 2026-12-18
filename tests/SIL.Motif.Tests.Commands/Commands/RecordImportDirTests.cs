@@ -206,7 +206,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         Assert.Equal("draft", staged.Value!.Mode);
         Assert.Equal(dry.OperationCount, staged.Value.OperationCount);
         Assert.Equal(dry.Dir!.Manifest, staged.Value.Dir!.Manifest);
-        var shown = ProposalCommands.Show(new(seed.Project, Version, "dir-1"));
+        var shown = ProposalCommands.Show(new(seed.Project, Version, "dir-1"), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Single(ProposalCommands.List(new(seed.Project, Version)).Value!.Proposals);
         Assert.Equal(staged.Value.OperationCount, shown.Value!.Operations.Count);
@@ -462,7 +462,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         WriteFile(seed, seed.Entries[0], "a.fw.md", Regloss);
         WriteFile(seed, seed.Entries[1], "b.fw.md", Regloss);
         Assert.True(RecordImportCommand.Run(Dry(seed, "apply-me"), TestActors.Person).Succeeded);
-        var operations = ProposalCommands.Show(new(seed.Project, Version, "apply-me")).Value!.Operations;
+        var operations = ProposalCommands.Show(new(seed.Project, Version, "apply-me"), TestActors.Person).Value!.Operations;
         Assert.True(operations.Count >= 2);
         var removed = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(seed.Project, Version, "apply-me",
             [operations[0].OperationId], Force: true));
@@ -483,7 +483,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         var seed = Seeded(2);
         var file = WriteFile(seed, seed.Entries[0], "one.fw.md", Regloss);
         Assert.True(RecordImportCommand.Run(new(seed.Project, file, "single"), TestActors.Person).Succeeded);
-        var gloss = ProposalCommands.Show(new(seed.Project, Version, "single")).Value!.Operations
+        var gloss = ProposalCommands.Show(new(seed.Project, Version, "single"), TestActors.Person).Value!.Operations
             .First(operation => operation.Kind == SIL.Motif.Runner.Operations.LexicalSenseOperationKinds.SetGloss);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(seed.Project, Version, "single", gloss.Target!, ws, text), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
@@ -673,7 +673,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(("synthetic", "r1", "CC0"), (staged.Value!.Dir!.Source, staged.Value.Dir.Revision, staged.Value.Dir.Licence));
-        var json = ProposalCommands.Show(new(seed.Project, Version, "kept")).Value!;
+        var json = ProposalCommands.Show(new(seed.Project, Version, "kept"), TestActors.Person).Value!;
         var text = System.Text.Json.JsonSerializer.Serialize(json);
         Assert.Contains("zzedited", text, StringComparison.Ordinal);
         Assert.Contains("synthetic", text, StringComparison.Ordinal);
@@ -686,8 +686,8 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         using var locked = UnreadableFileLocked();
         Assert.True(RecordImportCommand.Run(Dry(seed, "grouped"), TestActors.Person).Succeeded);
 
-        var plain = ProposalCommands.Show(new(seed.Project, Version, "grouped")).Value!;
-        var grouped = ProposalCommands.Show(new(seed.Project, Version, "grouped", Records: new ShowRecordGrouping())).Value!;
+        var plain = ProposalCommands.Show(new(seed.Project, Version, "grouped"), TestActors.Person).Value!;
+        var grouped = ProposalCommands.Show(new(seed.Project, Version, "grouped", Records: new ShowRecordGrouping()), TestActors.Person).Value!;
 
         Assert.Empty(grouped.Operations);
         Assert.Null(grouped.ExtensionsJson);
@@ -699,8 +699,8 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         Assert.All(grouped.Records.Where(row => row.Change is "create" or "update"), row => Assert.True(row.Operations > 0));
         Assert.All(grouped.Records, row => Assert.False(row.HasBatchEdges));
         Assert.Equal(grouped.Records.Count(row => row.Change == "refused"),
-            ProposalCommands.Show(new(seed.Project, Version, "grouped", Records: new ShowRecordGrouping("path", true))).Value!.Records!.Count);
-        var byKind = ProposalCommands.Show(new(seed.Project, Version, "grouped", Records: new ShowRecordGrouping("kind"))).Value!.Records!;
+            ProposalCommands.Show(new(seed.Project, Version, "grouped", Records: new ShowRecordGrouping("path", true)), TestActors.Person).Value!.Records!.Count);
+        var byKind = ProposalCommands.Show(new(seed.Project, Version, "grouped", Records: new ShowRecordGrouping("kind")), TestActors.Person).Value!.Records!;
         Assert.Equal(byKind.OrderBy(row => row.Kind, StringComparer.Ordinal).Select(row => row.Kind), byKind.Select(row => row.Kind));
         var page = grouped.Window(0, 4);
         Assert.Equal((4, 9, SIL.Motif.Contract.Responses.ResultPaging.Cursor(4)), (page.Records!.Count, page.RecordTotal, page.NextCursor));
@@ -714,12 +714,12 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
         Assert.True(RecordImportCommand.Run(Dry(seed, "grouped"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.New(new(seed.Project, Version, "plain", "Not an import")).Succeeded);
 
-        var plain = ProposalCommands.Show(new(seed.Project, Version, "plain", Records: new ShowRecordGrouping()));
-        var order = ProposalCommands.Show(new(seed.Project, Version, "grouped", Records: new ShowRecordGrouping("headword")));
+        var plain = ProposalCommands.Show(new(seed.Project, Version, "plain", Records: new ShowRecordGrouping()), TestActors.Person);
+        var order = ProposalCommands.Show(new(seed.Project, Version, "grouped", Records: new ShowRecordGrouping("headword")), TestActors.Person);
 
         Assert.Equal(RefusalCodes.ProposalNoRecordImport, plain.Refusal!.Code);
         Assert.Equal(RefusalCodes.ProposalRecordSortUnknown, order.Refusal!.Code);
-        var ungrouped = ProposalCommands.Show(new(seed.Project, Version, "plain")).Value!;
+        var ungrouped = ProposalCommands.Show(new(seed.Project, Version, "plain"), TestActors.Person).Value!;
         Assert.Null(ungrouped.Records);
         JsonAssert.LacksKey(ProjectionJson.Serialize(ungrouped), "records");
     }

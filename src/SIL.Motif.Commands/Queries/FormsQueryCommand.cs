@@ -6,6 +6,7 @@ using SIL.Motif.Worker.Projects;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Phon;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Host.Config;
@@ -88,19 +89,20 @@ public sealed record FormsQueryResponse(string TrialId, string GrammarHash, stri
 public static class FormsQueryCommand
 {
     /// <summary>Reads the current Trial and evaluates a closed query record.</summary>
-    public static CommandOutcome<FormsQueryResponse> Run(FormsQueryRequest request, FormsQuerySnapshotCache? cache = null,
-        string? parserPath = null) => RunBuilt(request, cache, parserPath, null, null);
+    public static CommandOutcome<FormsQueryResponse> Run(FormsQueryRequest request, Actor actor, FormsQuerySnapshotCache? cache = null,
+        string? parserPath = null) => RunBuilt(request, actor, cache, parserPath, null, null);
 
     // A test passes the builder that replays recorded parses and a cache folder of its own.
-    internal static CommandOutcome<FormsQueryResponse> RunBuilt(FormsQueryRequest request, FormsQuerySnapshotCache? cache,
+    internal static CommandOutcome<FormsQueryResponse> RunBuilt(FormsQueryRequest request, Actor actor, FormsQuerySnapshotCache? cache,
         string? parserPath, IRealizesIndexBuilder? indexBuilder, string? cacheRoot)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var outcome = RunUnlimited(request, cache, parserPath, indexBuilder, cacheRoot);
-        return outcome.Succeeded ? Page(outcome.Value!, request) : outcome;
+        return outcome.Succeeded ? Page(outcome.Value!, request, actor) : outcome;
     }
 
     // An explicit limit keeps that many rows, else a page fits the read budget; --out holds the same page.
-    private static CommandOutcome<FormsQueryResponse> Page(FormsQueryResponse whole, FormsQueryRequest request)
+    private static CommandOutcome<FormsQueryResponse> Page(FormsQueryResponse whole, FormsQueryRequest request, Actor actor)
     {
         if (ReadPaging.Offset(request.Cursor, out var offset) is { } invalidCursor)
             return CommandOutcome<FormsQueryResponse>.Refused(invalidCursor);
@@ -108,7 +110,7 @@ public static class FormsQueryCommand
         {
             var written = OutFileGuard.WriteJson(path, request.Force,
                 request.Query.Limit is null && offset == 0 ? whole : whole.Window(offset, request.Query.Limit ?? int.MaxValue),
-                ReadFile.RowsWritten(whole.RowCount, offset, request.Query.Limit), request.FwDataPath);
+                ReadFile.RowsWritten(whole.RowCount, offset, request.Query.Limit), request.FwDataPath, actor);
             if (written.Refusal is not null) return CommandOutcome<FormsQueryResponse>.Refused(written.Refusal);
             whole = whole with { Out = written.Receipt };
         }

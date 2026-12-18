@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands;
@@ -14,16 +15,17 @@ internal static class ReadWhole
     /// <paramref name="header"/> (the answer without its rows, with the receipt) returned; otherwise a refusal with
     /// <paramref name="code"/> that carries the size and <paramref name="hint"/>.
     /// </summary>
-    internal static CommandOutcome<T> Within<T>(CommandOutcome<T> read, string? outPath, bool force, string? project, Func<T, int> count, Func<T, OutReceipt, T> header,
+    internal static CommandOutcome<T> Within<T>(CommandOutcome<T> read, string? outPath, bool force, string? project, Actor actor, Func<T, int> count, Func<T, OutReceipt, T> header,
         string code, string noun, string hint,
         Func<T, (OutReceipt? Receipt, Refusal? Refusal)>? write = null) where T : class
     {
+        ArgumentNullException.ThrowIfNull(actor);
         if (!read.Succeeded) return read;
         var whole = read.Value!;
         var rows = count(whole);
         if (outPath is not null)
         {
-            var written = write is null ? OutFileGuard.WriteJson(outPath, force, whole, rows, project) : write(whole);
+            var written = write is null ? OutFileGuard.WriteJson(outPath, force, whole, rows, project, actor) : write(whole);
             return written.Refusal is not null ? CommandOutcome<T>.Refused(written.Refusal)
                 : CommandOutcome<T>.Success(header(whole, written.Receipt!));
         }

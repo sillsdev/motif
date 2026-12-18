@@ -354,7 +354,7 @@ public sealed class EvidenceExportTests : IDisposable
         var path = Path.Combine(OutDirectory, "evidence.json");
         string? temporary = null;
 
-        var result = SIL.Motif.Cli.EvidenceExportCli.Run(_fwDataPath, Version, null, 500, path, TextWriter.Null, asJson: true,
+        var result = SIL.Motif.Cli.EvidenceExportCli.Run(_fwDataPath, Version, null, 500, path, TextWriter.Null, asJson: true, TestActors.Person,
             createTemporary: name =>
             {
                 temporary = name;

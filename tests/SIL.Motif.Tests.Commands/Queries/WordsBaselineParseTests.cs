@@ -53,8 +53,8 @@ public sealed class WordsBaselineParseTests(PristineProjectFixture pristine) : I
         var words = Path.Combine(_root, "w.tsv");
         File.WriteAllText(words, "kaonan\t3\nkaon\t2\n");
         var request = new SubjectQueryRequest(fixture.Project.FullFwDataPath, "words", At: at == "file" ? "file:" + record.FwDataPath : at, Select: select, In: "file:" + words);
-        var outcome = WordsSubject.Run(request, null, default,
-            forms => CorpusQueryCommand.Forms(forms, null, default, new OneMorphParse(), Path.Combine(_root, "cache")));
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default,
+            forms => CorpusQueryCommand.Forms(forms, TestActors.Person, null, default, new OneMorphParse(), Path.Combine(_root, "cache")));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }

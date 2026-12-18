@@ -234,12 +234,12 @@ public sealed class ProposalWorkflowTests : IDisposable
             OperationCitation.Create("Steere 1870", "p. 142"));
         var uncited = Authored("uncited", OperationCitation.Create("Ashton 1944"), null);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, cited)).Value!;
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, cited), TestActors.Person).Value!;
         Assert.Equal(new CitationView("Steere 1870", "p. 142"), Assert.Single(shown.Operations).Citation);
         Assert.Contains("cites:     Steere 1870, p. 142", SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(shown));
         var json = JsonNode.Parse(ProjectionJson.Serialize(shown))!["operations"]![0]!["citation"]!;
         Assert.Equal(("Steere 1870", "p. 142"), (json["source"]!.GetValue<string>(), json["locator"]!.GetValue<string>()));
-        var unshown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, uncited)).Value!;
+        var unshown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, uncited), TestActors.Person).Value!;
         Assert.Null(Assert.Single(unshown.Operations).Citation);
 
         var dryRun = RunDryRun(cited);
@@ -260,7 +260,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var refinalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "cited-again"));
         Assert.True(refinalized.Succeeded, refinalized.Refusal?.Code + ": " + refinalized.Refusal?.Message);
         Assert.Equal(digest, GetRecord(cited).IntentDigest);
-        var recited = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, cited)).Value!;
+        var recited = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, cited), TestActors.Person).Value!;
         Assert.Equal(new CitationView("Ashton 1944", "§ 12"), Assert.Single(recited.Operations).Citation);
     }
 
@@ -279,8 +279,8 @@ public sealed class ProposalWorkflowTests : IDisposable
             "Inspect this before Finalize.").Succeeded);
         var draftId = newDraft.Value!.ProposalId;
         var beforeShow = ReadDraftJson(draftName);
-        var byName = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, draftName));
-        var byId = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, draftId));
+        var byName = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, draftName), TestActors.Person);
+        var byId = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, draftId), TestActors.Person);
 
         Assert.True(byName.Succeeded, byName.Refusal?.Message);
         Assert.True(byId.Succeeded, byId.Refusal?.Message);
@@ -299,7 +299,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var finalizedShow = ProposalCommands.Show(new ShowProposalRequest(
-            _fwDataPath, ProductVersion, finalized.Value!.ProposalId));
+            _fwDataPath, ProductVersion, finalized.Value!.ProposalId), TestActors.Person);
 
         Assert.True(finalizedShow.Succeeded, finalizedShow.Refusal?.Message);
         Assert.Equal("proposed", finalizedShow.Value!.Status);
@@ -379,7 +379,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             ws, "uncited gloss"), TestActors.Person).Value!.OperationId;
         DraftRationale.Author(_fwDataPath, "glosses", "Two glosses", "One cited, one not.");
         var id = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "glosses")).Value!.ProposalId;
-        Assert.Empty(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion)).Value!.Rows);
+        Assert.Empty(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion), TestActors.Person).Value!.Rows);
         Assert.True(RunDryRun(id).Succeeded);
         var apply = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Person, Force: true));
         Assert.True(apply.Succeeded, apply.Refusal?.Message);
@@ -388,13 +388,13 @@ public sealed class ProposalWorkflowTests : IDisposable
             (receiptCitation.ProposalId, receiptCitation.OperationId, receiptCitation.Citation!.Source,
                 receiptCitation.Citation.Locator));
 
-        var all = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion)).Value!;
+        var all = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion), TestActors.Person).Value!;
         Assert.Equal((1, 2, 1), (all.AppliedProposals, all.Operations, all.Cited));
         var citedRow = Assert.Single(all.Rows, row => row.OperationId == cited);
         Assert.Equal((id, "Two glosses", "lexical/lexSense/setGloss", first),
             (citedRow.ProposalId, citedRow.Label, citedRow.Kind, citedRow.Target));
         Assert.Equal(new CitationView("Steere 1870", "p. 142"), citedRow.Citation);
-        var onlyUncited = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, UncitedOnly: true)).Value!;
+        var onlyUncited = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, UncitedOnly: true), TestActors.Person).Value!;
         Assert.Equal(uncited, Assert.Single(onlyUncited.Rows).OperationId);
         Assert.Equal(1, onlyUncited.Cited);
     }
@@ -415,24 +415,24 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Person, Force: true)).Succeeded);
 
         var firstPage = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Limit: 1,
-            NextStep: next => "motif citations --cursor " + next)).Value!;
+            NextStep: next => "motif citations --cursor " + next), TestActors.Person).Value!;
         Assert.Equal((1, 2, "motif citations --cursor " + firstPage.NextCursor), (firstPage.Rows.Count, firstPage.Total, firstPage.NextStep));
-        var secondPage = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Limit: 1, Cursor: firstPage.NextCursor)).Value!;
+        var secondPage = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Limit: 1, Cursor: firstPage.NextCursor), TestActors.Person).Value!;
         Assert.Single(secondPage.Rows);
         Assert.Null(secondPage.NextCursor);
         Assert.NotEqual(firstPage.Rows[0].OperationId, secondPage.Rows[0].OperationId);
         Assert.Equal((1, 2, 1), (firstPage.AppliedProposals, firstPage.Operations, firstPage.Cited));
-        Assert.Equal("paging.invalid", ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Cursor: "nope")).Refusal!.Code);
+        Assert.Equal("paging.invalid", ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Cursor: "nope"), TestActors.Person).Refusal!.Code);
 
         var file = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "citations.json");
-        var written = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file)).Value!;
+        var written = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file), TestActors.Person).Value!;
         Assert.Equal(2, written.Out!.Rows);
         Assert.Null(written.NextCursor);
         Assert.True(File.Exists(file));
-        Assert.False(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file)).Succeeded);
-        Assert.True(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file, Force: true)).Succeeded);
+        Assert.False(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file, Force: true), TestActors.Person).Succeeded);
 
-        var log = ProposalCommands.Log(new LogRequest(_fwDataPath, Limit: 1, Out: Path.ChangeExtension(file, ".log.json"))).Value!;
+        var log = ProposalCommands.Log(new LogRequest(_fwDataPath, Limit: 1, Out: Path.ChangeExtension(file, ".log.json")), TestActors.Person).Value!;
         Assert.Equal((1, 1, 1), (log.EntryCount, log.Entries.Count, log.Out!.Rows));
         Assert.Null(log.NextCursor);
         var many = new AppliedLogProjection("p", 3, [Entry("a"), Entry("b"), Entry("c")], []).Window(1, 1);
@@ -609,7 +609,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.Equal("proposed", listed.Status);
 
         // --- show ---
-        var showResult = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId));
+        var showResult = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person);
         Assert.True(showResult.Succeeded);
         Assert.Equal(proposalId, showResult.Value!.ProposalId);
         Assert.Equal(shortDescription, showResult.Value.Label);
@@ -617,7 +617,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var operation = Assert.Single(showResult.Value.Operations);
         Assert.Equal(canonicalId.Value, operation.Target);
         Assert.Equal("lexical/lexSense/setGloss", operation.Kind);
-        var showJsonResult = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId));
+        var showJsonResult = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person);
         Assert.True(showJsonResult.Succeeded);
         Assert.Equal(shortDescription, showJsonResult.Value!.Label);
         Assert.Equal(extendedExplanation, showJsonResult.Value.Rationale!.Markdown);
@@ -661,7 +661,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         AssertReceiptCount(proposalId, intentDigest, 1);
 
         // --- log ---
-        var logResult = ProposalCommands.Log(new LogRequest(_fwDataPath));
+        var logResult = ProposalCommands.Log(new LogRequest(_fwDataPath), TestActors.Person);
         Assert.True(logResult.Succeeded);
         Assert.Equal(1, logResult.Value!.EntryCount);
         Assert.Empty(Assert.Single(logResult.Value.Entries).User);
@@ -771,13 +771,13 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.Contains("no operations", emptyFinalize.Refusal.Message, StringComparison.Ordinal);
 
         var missingProposal = ProposalCommands.Show(new ShowProposalRequest(
-            _fwDataPath, ProductVersion, "agent_AAECAwQFBgcICQoLDA0ODw"));
+            _fwDataPath, ProductVersion, "agent_AAECAwQFBgcICQoLDA0ODw"), TestActors.Person);
         Assert.False(missingProposal.Succeeded);
         Assert.Equal("proposal.not-found", missingProposal.Refusal!.Code);
         Assert.Equal(FailureReason.NotFound, missingProposal.Refusal.Reason);
 
         var missingProjectPath = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "does-not-exist.fwdata");
-        var missingProject = ProposalCommands.Log(new LogRequest(missingProjectPath));
+        var missingProject = ProposalCommands.Log(new LogRequest(missingProjectPath), TestActors.Person);
         Assert.False(missingProject.Succeeded);
         Assert.Equal("project.not-found", missingProject.Refusal!.Code);
         Assert.Equal(FailureReason.InvalidArgument, missingProject.Refusal.Reason);
@@ -794,7 +794,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.Equal(("person", "Prepare a dependent gloss"),
             (applied.Value!.AppliedLogEntry.Mode, applied.Value.AppliedLogEntry.Message));
-        var log = ProposalCommands.Log(new LogRequest(_fwDataPath)).Value!;
+        var log = ProposalCommands.Log(new LogRequest(_fwDataPath), TestActors.Person).Value!;
         Assert.Equal("person", Assert.Single(log.Entries).Mode);
         Assert.Contains("mode=person", SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(log), StringComparison.Ordinal);
     }
@@ -845,7 +845,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var person = RunCli(null, "apply", "--proposal", id, "--project", _fwDataPath, "--force", "--message", "My words", "--note");
         Assert.True(person.ExitCode == 0, person.Error + person.Output);
 
-        var entry = Assert.Single(ProposalCommands.Log(new LogRequest(_fwDataPath)).Value!.Entries);
+        var entry = Assert.Single(ProposalCommands.Log(new LogRequest(_fwDataPath), TestActors.Person).Value!.Entries);
         Assert.Equal(("person", "My words"), (entry.Mode, entry.Description));
         Assert.Contains("Message: My words", Assert.Single(NotebookNotes()));
     }

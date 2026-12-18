@@ -259,7 +259,7 @@ public sealed class PhonQueryTests : IDisposable
     [InlineData("env(V / # _)")]
     public void WithoutAGrammarACorpusRefusesAndNamesTheFlag(string where)
     {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Path.Combine(_folder, "any.tsv"), where));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Path.Combine(_folder, "any.tsv"), where), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.QueryPhonNeedsGrammar, outcome.Refusal!.Code);
         Assert.Contains("--at", outcome.Refusal.Message);
@@ -270,7 +270,7 @@ public sealed class PhonQueryTests : IDisposable
     {
         var path = Path.Combine(_folder, "plain.tsv");
         File.WriteAllText(path, "kaon\t5\nbaha\t2\n");
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, "tokens > 3"));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(path, "tokens > 3"), TestActors.Person);
         Assert.True(outcome.Succeeded);
         Assert.Equal(["kaon"], outcome.Value!.Rows.Select(row => row.Form));
         Assert.Null(outcome.Value.Phon);

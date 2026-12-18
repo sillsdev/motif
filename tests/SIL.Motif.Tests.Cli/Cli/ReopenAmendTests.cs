@@ -66,7 +66,7 @@ public sealed class ReopenAmendTests
         var reopenedDraft = ReadDraft("v2");
         Assert.Equal("Clarify the first sense gloss", reopenedDraft.Label);
         Assert.Equal("Replace the ambiguous gloss with the intended analysis.",
-            ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, "v2")).Value!.Rationale!.Markdown);
+            ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, "v2"), TestActors.Person).Value!.Rationale!.Markdown);
 
         // Amend the gloss value so the intent digest necessarily moves.
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
@@ -127,7 +127,7 @@ public sealed class ReopenAmendTests
             : ProposalCommands.Withdraw(new RejectRequest(_fwDataPath, ProductVersion, proposalId));
         Assert.True(closed.Succeeded, closed.Refusal?.Message);
 
-        var closedDetail = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId));
+        var closedDetail = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person);
         Assert.True(closedDetail.Succeeded, closedDetail.Refusal?.Message);
         Assert.Equal(status, closedDetail.Value!.Status);
         Assert.Equal(committedDigest, closedDetail.Value.CurrentIntentDigest);
@@ -143,8 +143,8 @@ public sealed class ReopenAmendTests
         var draftRevision = DraftRevision.Compute(draftJson);
 
         var byName = ProposalCommands.Show(new ShowProposalRequest(
-            _fwDataPath, ProductVersion, reopenedDraftName));
-        var byId = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId));
+            _fwDataPath, ProductVersion, reopenedDraftName), TestActors.Person);
+        var byId = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person);
 
         Assert.True(byName.Succeeded, byName.Refusal?.Message);
         Assert.True(byId.Succeeded, byId.Refusal?.Message);
@@ -222,9 +222,9 @@ public sealed class ReopenAmendTests
         ClearLabelAndRationale(proposalId);
 
         Assert.True(ProposalCommands.Show(
-            new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId)).Succeeded);
+            new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.Show(
-            new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId)).Succeeded);
+            new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person).Succeeded);
     }
 
     [Fact]

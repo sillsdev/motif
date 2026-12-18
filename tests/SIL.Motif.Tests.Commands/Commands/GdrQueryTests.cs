@@ -34,12 +34,12 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     [Fact]
     public void CheckWithNoBaselineSaysSoAndCheckReadsTheBaselineWhenThereIsOne()
     {
-        var none = GdrQuery.Check(new GdrCheckRequest(ProjectWithGdrs(captureBaseline: false)));
+        var none = GdrQuery.Check(new GdrCheckRequest(ProjectWithGdrs(captureBaseline: false)), TestActors.Person);
         Assert.True(none.Succeeded, none.Refusal?.Message);
         Assert.False(none.Value!.HasBaseline);
 
         var path = ProjectWithGdrs(captureBaseline: true);
-        var checkedGdrs = GdrQuery.Check(new GdrCheckRequest(path));
+        var checkedGdrs = GdrQuery.Check(new GdrCheckRequest(path), TestActors.Person);
 
         Assert.True(checkedGdrs.Succeeded, checkedGdrs.Refusal?.Message);
         var value = checkedGdrs.Value!;
@@ -56,17 +56,17 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
     {
         var path = ProjectWithGdrs(captureBaseline: true);
 
-        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, At: "baseline")).Refusal!.Code);
-        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "")).Refusal!.Code);
-        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "next-week")).Refusal!.Code);
-        var noTrial = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: CanonicalId.FromGuid(Guid.NewGuid()).Value));
+        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, At: "baseline"), TestActors.Person).Refusal!.Code);
+        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: ""), TestActors.Person).Refusal!.Code);
+        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "next-week"), TestActors.Person).Refusal!.Code);
+        var noTrial = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: CanonicalId.FromGuid(Guid.NewGuid()).Value), TestActors.Person);
         Assert.False(noTrial.Succeeded);
         Assert.NotEqual("trial.none", noTrial.Refusal!.Code);
 
-        var atBaseline = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "baseline"));
+        var atBaseline = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "baseline"), TestActors.Person);
         Assert.True(atBaseline.Succeeded, atBaseline.Refusal?.Message);
         Assert.Equal("baseline", atBaseline.Value!.At);
-        Assert.Null(GdrQuery.Check(new GdrCheckRequest(path, Claims: true)).Value!.At);
+        Assert.Null(GdrQuery.Check(new GdrCheckRequest(path, Claims: true), TestActors.Person).Value!.At);
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
 
         Assert.NotEmpty(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records);
         Assert.True(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.UsesOldListName);
-        var check = GdrQuery.Check(new GdrCheckRequest(path)).Value!;
+        var check = GdrQuery.Check(new GdrCheckRequest(path), TestActors.Person).Value!;
         var finding = Assert.Single(check.Findings, candidate => candidate.Code == GdrSyncCodes.ListOldName);
         Assert.Contains("Grammar Guide", finding.Message, StringComparison.Ordinal);
         Assert.Contains("Grammar Design Records", finding.Message, StringComparison.Ordinal);
@@ -290,7 +290,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine) : IDisposable
 
         Assert.NotEmpty(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records);
         Assert.False(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.UsesOldListName);
-        Assert.DoesNotContain(GdrQuery.Check(new GdrCheckRequest(path)).Value!.Findings, finding => finding.Code == GdrSyncCodes.ListOldName);
+        Assert.DoesNotContain(GdrQuery.Check(new GdrCheckRequest(path), TestActors.Person).Value!.Findings, finding => finding.Code == GdrSyncCodes.ListOldName);
     }
 
     [Fact]

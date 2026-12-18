@@ -92,7 +92,7 @@ public sealed class PhonemeFeatureSubjectQueryTests(PristineProjectFixture prist
 
     private static JsonObject[] Rows(string file, string where, string select)
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "objects", "file:" + file, where, select, Limit: 50));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "objects", "file:" + file, where, select, Limit: 50), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return [.. outcome.Value!["rows"]!.AsArray().Select(row => row!.AsObject())];
     }

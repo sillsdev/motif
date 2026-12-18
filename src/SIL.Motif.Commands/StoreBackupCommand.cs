@@ -58,11 +58,12 @@ public static partial class StoreBackupCommand
     private static readonly JsonSerializerOptions ReceiptJson = StoreBackups.ReceiptOptions;
 
     /// <summary>Writes a consistent copy of the project's store and owned files into a new folder.</summary>
-    public static CommandOutcome<StoreBackupResponse> Backup(StoreBackupRequest request) => Backup(request, null);
+    public static CommandOutcome<StoreBackupResponse> Backup(StoreBackupRequest request, Actor actor) => Backup(request, actor, null);
 
-    internal static CommandOutcome<StoreBackupResponse> Backup(StoreBackupRequest request, TimeProvider? clock)
+    internal static CommandOutcome<StoreBackupResponse> Backup(StoreBackupRequest request, Actor actor, TimeProvider? clock)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         var located = ProjectStoreCommand.LocateProject(request.ProjectPath);
         if (!located.Succeeded) return CommandOutcome<StoreBackupResponse>.Refused(located.Refusal!);
         var project = located.Value!;
@@ -76,7 +77,7 @@ public static partial class StoreBackupCommand
             ? Path.Combine(Path.GetDirectoryName(storePath)!,
                 Path.GetFileNameWithoutExtension(project.FullFwDataPath) + ".motif-backup-" + Stamp(now))
             : MachineScope.FullPath(request.To);
-        if (!string.IsNullOrWhiteSpace(request.To) && OutFileGuard.CheckDirectory(request.To, request.ProjectPath) is { } backupConfined)
+        if (!string.IsNullOrWhiteSpace(request.To) && OutFileGuard.CheckDirectory(request.To, request.ProjectPath, actor) is { } backupConfined)
             return CommandOutcome<StoreBackupResponse>.Refused(backupConfined);
         if (File.Exists(destination))
             return Refuse<StoreBackupResponse>(RefusalCodes.StoreBackupDestinationIsFile, FailureReason.InvalidArgument,

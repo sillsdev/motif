@@ -78,7 +78,7 @@ internal static class ParsimonyTools
                         {
                             return Task.FromResult(ToolOutcome.From(!QueryDocument.TryParse(queryObject, out var document, out var documentRefusal)
                                 ? CommandOutcome<FormsQueryResponse>.Refused(documentRefusal)
-                                : FormsQueryCommand.Run(new FormsQueryRequest(c.ProjectPath, c.ProductVersion, document.ToRecord(), cursor, outFile, force), c.QueryCache,
+                                : FormsQueryCommand.Run(new FormsQueryRequest(c.ProjectPath, c.ProductVersion, document.ToRecord(), cursor, outFile, force), c.Actor, c.QueryCache,
                                     c.JobParserPath)));
                         }
                         catch (QueryRefusalException refused)
@@ -93,7 +93,7 @@ internal static class ParsimonyTools
                     var record = JsonSerializer.Deserialize<QueryRecord>(input, options);
                     if (record is null) throw new JsonException("A query is required.");
                     return Task.FromResult(ToolOutcome.From(FormsQueryCommand.Run(
-                        new FormsQueryRequest(c.ProjectPath, c.ProductVersion, record, cursor, outFile, force), c.QueryCache, c.JobParserPath)));
+                        new FormsQueryRequest(c.ProjectPath, c.ProductVersion, record, cursor, outFile, force), c.Actor, c.QueryCache, c.JobParserPath)));
                 }
                 catch (JsonException error)
                 {
@@ -159,7 +159,7 @@ internal static class ParsimonyTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ParsimonyCommands.Show(
                 new ShowParsimonyReportRequest(c.ProjectPath, c.ProductVersion, a.Required("report_id"), a.Optional("out"),
-                    a.Flag("force")))))) { Requests = [typeof(ShowParsimonyReportRequest)] },
+                    a.Flag("force")), c.Actor)))) { Requests = [typeof(ShowParsimonyReportRequest)] },
 
         new("motif_retirement_review",
             "Reads the review state for one staged rule-based allomorph retirement Draft. It returns its latest " +

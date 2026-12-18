@@ -220,10 +220,10 @@ public sealed class ProposalLabelsLinksTests : IDisposable
         Assert.Empty(ProposalStandingsCommand.Read(new ProposalStandingsRequest(project, Label: "area:verb")).Value!.Proposals);
         Assert.Null(all.Single(c => c.Labels is null).Links);
 
-        var detail = ProposalCommands.Show(new ShowProposalRequest(project, V, "plural")).Value!;
+        var detail = ProposalCommands.Show(new ShowProposalRequest(project, V, "plural"), TestActors.Person).Value!;
         Assert.Equal(["area:noun"], detail.Labels);
         Assert.Equal("guide", Assert.Single(detail.Links!).Kind);
-        Assert.Null(ProposalCommands.Show(new ShowProposalRequest(project, V, "tense")).Value!.Labels);
+        Assert.Null(ProposalCommands.Show(new ShowProposalRequest(project, V, "tense"), TestActors.Person).Value!.Labels);
     }
 
     [Fact]

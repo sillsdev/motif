@@ -236,7 +236,7 @@ public abstract class ApplyPromotionGatingFixtureBase
             TrialCoverage.GateDigest(TrialCoverage.Resolve(database, project).Sets), [], waivedLosses ?? [], [], [],
             TrialCoverage.FrozenDeclaredSets(database, job).Sets, 0, "");
         var path = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, name);
-        Assert.Null(TrialReceiptFile.Write(path, receipt));
+        Assert.Null(TrialReceiptFile.Write(path, receipt, TestActors.Person));
         return path;
     }
 

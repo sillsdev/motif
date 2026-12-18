@@ -35,13 +35,13 @@ public sealed class ReadOnlyProjectOwnershipTests(PristineProjectFixture pristin
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 ProjectAppliedLog.WriteEntry(cache, new AppliedLogEntry(
                     Guid.NewGuid(), 1, "20261002T000000Z", "receipt-writer", new string('a', 64), "Saved Apply receipt"))));
-        var expected = ProposalCommands.Log(new LogRequest(path));
+        var expected = ProposalCommands.Log(new LogRequest(path), TestActors.Person);
         Assert.True(expected.Succeeded, expected.Refusal?.Message);
         Assert.Equal("receipt-writer", Assert.Single(expected.Value!.Entries).User);
         var bytes = File.ReadAllBytes(path);
         var saved = File.GetLastWriteTimeUtc(path);
         using var owner = new FieldWorksSimulator(path).Hold();
-        var actual = ProposalCommands.Log(new LogRequest(path));
+        var actual = ProposalCommands.Log(new LogRequest(path), TestActors.Person);
         Assert.True(actual.Succeeded, actual.Refusal?.Message);
         Assert.Equal(ProjectionJson.Serialize(expected.Value), ProjectionJson.Serialize(actual.Value));
         var cli = await RunReadOnlyCli("log", "--project", path, "--json");

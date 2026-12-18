@@ -23,7 +23,7 @@ public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristin
 
     private static JsonObject Read(string file, string? where, string? select = null, int? limit = 200, string? project = null)
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "objects", "file:" + file, where, select, Limit: limit));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "objects", "file:" + file, where, select, Limit: limit), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }

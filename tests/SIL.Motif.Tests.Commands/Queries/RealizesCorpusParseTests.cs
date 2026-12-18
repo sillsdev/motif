@@ -62,7 +62,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
         var path = Path.Combine(_folder, "words.tsv");
         File.WriteAllText(path, string.Concat(words.Select((word, position) => word + "\t" + Math.Max(1, 10 - position) + "\n")));
         if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
-        return CorpusQueryCommand.Forms(new CorpusFormsRequest(path, Where: where, GrammarPath: Grammar), null, default,
+        return CorpusQueryCommand.Forms(new CorpusFormsRequest(path, Where: where, GrammarPath: Grammar), TestActors.Person, null, default,
             builder ?? index ?? new RecordedIndex(), Path.Combine(_folder, "cache"), (notices ?? []).Add);
     }
 
@@ -92,7 +92,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
         var path = Path.Combine(_folder, "words-vs.tsv");
         File.WriteAllText(path, "tikas\t10\ntika\t9\nitkas\t8\n");
         CommandOutcome<CorpusFormsResponse> Forms(string where, string? vs) => CorpusQueryCommand.Forms(
-            new CorpusFormsRequest(path, Where: where, GrammarPath: now, BaselineGrammarPath: vs), null, default, builder, Path.Combine(_folder, "cache-vs"));
+            new CorpusFormsRequest(path, Where: where, GrammarPath: now, BaselineGrammarPath: vs), TestActors.Person, null, default, builder, Path.Combine(_folder, "cache-vs"));
         var term = $"realizes({Suffix}, attested)";
         var atOnly = Forms(term, null);
         Assert.Equal("query.realizes-no-parses", atOnly.Refusal!.Code);

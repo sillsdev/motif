@@ -46,8 +46,8 @@ public sealed class QueryV2ParityTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private ServerContext Context() => new(_project, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(_root, null)),
-        new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
+    private ServerContext Context() => new ServerContext(_project, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(_root, null)),
+        new ActivityLog(), ToolProfile.Builtin, TextWriter.Null).ForActor(TestActors.Mcp);
 
     private async Task<ToolOutcome> Mcp(JsonObject args)
     {

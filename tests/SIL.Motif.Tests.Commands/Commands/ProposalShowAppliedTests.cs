@@ -51,7 +51,7 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         var (path, id, sense) = Finalized("applied-record");
         RecordApply(path, id, sense, "person");
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Equal("applied", shown.Value!.Status);
@@ -70,7 +70,7 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
     {
         var (path, id, _) = Finalized("not-applied");
 
-        Assert.Null(ProposalCommands.Show(new ShowProposalRequest(path, Version, id)).Value!.AppliedRecord);
+        Assert.Null(ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!.AppliedRecord);
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         using (var database = ProjectMotifDatabase.Open(path))
             new ProposalRepository(database).SetStatus(CanonicalId.Parse(id), "applied", null);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Null(shown.Value!.AppliedRecord);
@@ -100,7 +100,7 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         }
         RecordApply(path, id, sense, "autonomous");
 
-        var record = ProposalCommands.Show(new ShowProposalRequest(path, Version, id)).Value!.AppliedRecord!;
+        var record = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!.AppliedRecord!;
 
         Assert.Equal("autonomous", record.Mode);
         var evidence = Assert.Single(record.Evidence);
@@ -121,7 +121,7 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
                 "2026-10-13T00:00:00Z"), []));
         }
         RecordApply(path, id, sense, "person");
-        var before = ProposalCommands.Show(new ShowProposalRequest(path, Version, id)).Value!.AppliedRecord!;
+        var before = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!.AppliedRecord!;
         var store = Path.ChangeExtension(path, ".motif.db");
         StoreFiles.Quiesce(store);
         using (var raw = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={store};Pooling=False"))
@@ -135,7 +135,7 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         var opened = ProjectStoreCommand.OpenAndUpgradeStore(path, Version);
         Assert.Equal(StoreOpenState.Upgraded, opened.Value!.State);
 
-        var after = ProposalCommands.Show(new ShowProposalRequest(path, Version, id)).Value!.AppliedRecord!;
+        var after = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!.AppliedRecord!;
         var evidence = Assert.Single(after.Evidence);
         Assert.Equal(("Genesis", 7, 12, 3, 2), (evidence.TextTitle, evidence.Words, evidence.Occurrences,
             evidence.ImprovedWords, evidence.CouldBeBadWords));

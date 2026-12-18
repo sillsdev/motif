@@ -254,7 +254,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
 
         var written = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, Write: true, Draft: "rules", ConverterRules: rulesFile, Kinds: "phoneme-code"), TestActors.Person);
         Assert.True(written.Succeeded, written.Refusal?.Message);
-        var rationale = ProposalCommands.Show(new(path, version, "rules")).Value!.Rationale!.Markdown;
+        var rationale = ProposalCommands.Show(new(path, version, "rules"), TestActors.Person).Value!.Rationale!.Markdown;
         Assert.Contains(hash, rationale, StringComparison.Ordinal);
         Assert.Contains("phonemeCodes", rationale, StringComparison.Ordinal);
         Assert.NotNull(seeded.Code);
@@ -355,14 +355,14 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var intent = $$"""{"from":"{{from}}","to":"ta-Latn","converter":"Any-Upper"}""";
         foreach (var draft in new[] { "bare", "authored" })
             Assert.True(ProposalCommands.New(new(path, version, draft, "Fill ta-Latn")).Succeeded);
-        var proposal = ProposalCommands.Show(new(path, version, "authored")).Value!.ProposalId;
+        var proposal = ProposalCommands.Show(new(path, version, "authored"), TestActors.Person).Value!.ProposalId;
         Assert.True(ProposalTexts.SetRationale(new(path, version, proposal, "My own words.")).Succeeded);
 
         Assert.True(ProposalCommands.ComposeIntent(new(path, version, "bare", "compose-transduce-forms", intent), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.ComposeIntent(new(path, version, "authored", "compose-transduce-forms", intent), TestActors.Person).Succeeded);
 
-        Assert.Contains("Any-Upper", ProposalCommands.Show(new(path, version, "bare")).Value!.Rationale!.Markdown, StringComparison.Ordinal);
-        Assert.Equal("My own words.", ProposalCommands.Show(new(path, version, "authored")).Value!.Rationale!.Markdown);
+        Assert.Contains("Any-Upper", ProposalCommands.Show(new(path, version, "bare"), TestActors.Person).Value!.Rationale!.Markdown, StringComparison.Ordinal);
+        Assert.Equal("My own words.", ProposalCommands.Show(new(path, version, "authored"), TestActors.Person).Value!.Rationale!.Markdown);
     }
 
     [Fact]

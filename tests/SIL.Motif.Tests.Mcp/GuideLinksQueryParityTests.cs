@@ -35,11 +35,11 @@ public sealed class GuideLinksQueryParityTests(PristineProjectFixture pristine)
         Directory.CreateDirectory(root);
         var tool = AgentTools.All.Single(candidate => candidate.Name == "motif_query");
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(root, null)),
-            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null).ForActor(TestActors.Mcp);
         foreach (var (from, where, select) in new[] { ("guide", "number is " + SeededGdrs.LinksRecord, "id,number,links,cites"),
                      ("entries", "guide is " + SeededGdrs.LinksRecord, "id,guide") })
         {
-            var cli = SubjectQueryCommand.Run(new SubjectQueryRequest(path, from, At: "file:" + path, Where: where, Select: select));
+            var cli = SubjectQueryCommand.Run(new SubjectQueryRequest(path, from, At: "file:" + path, Where: where, Select: select), TestActors.Person);
             Assert.True(cli.Succeeded, cli.Refusal?.Message);
             var args = new JsonObject { ["project"] = path, ["from"] = from, ["at"] = "file:" + path, ["where"] = where, ["select"] = select };
             var mcp = await tool.Run(context, new ToolArgs(args, tool.ArgumentNames), CancellationToken.None);
@@ -67,12 +67,12 @@ public sealed class GuideLinksQueryParityTests(PristineProjectFixture pristine)
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var staged = GdrEditCommands.Edit(new GdrEditRequest(path, SeededGdrs.LinksRecord, "replaced body"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
-        var proposal = ProposalCommands.Show(new ShowProposalRequest(path, "test", staged.Value!.DraftName)).Value!.ProposalId;
+        var proposal = ProposalCommands.Show(new ShowProposalRequest(path, "test", staged.Value!.DraftName), TestActors.Person).Value!.ProposalId;
 
         var tool = AgentTools.All.Single(candidate => candidate.Name == "motif_query");
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(root, null)),
-            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
-        var cli = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "guide", At: proposal, Affected: true));
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null).ForActor(TestActors.Mcp);
+        var cli = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "guide", At: proposal, Affected: true), TestActors.Person);
         Assert.True(cli.Succeeded, cli.Refusal?.Message);
         var args = new JsonObject { ["project"] = path, ["from"] = "guide", ["at"] = proposal, ["affected"] = true };
         var mcp = await tool.Run(context, new ToolArgs(args, tool.ArgumentNames), CancellationToken.None);

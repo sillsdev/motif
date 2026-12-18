@@ -7,6 +7,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands.Queries;
 
@@ -54,30 +55,30 @@ public sealed class QueryHypothesisCommandTests
                 new(QuerySources.Stems, [new("final:2", "~", "^[aiu]d$")], [], Change: change, Score: score);
             QueryHypothesis Change(params string[] sets) => new("d", "r", "final", ["an", "un"], sets);
 
-            var run = FormsQueryCommand.Run(new(path, "1.0", Record(Change("union"), "reliability", "tolerance")));
+            var run = FormsQueryCommand.Run(new(path, "1.0", Record(Change("union"), "reliability", "tolerance")), TestActors.Person);
             Assert.True(run.Succeeded, run.Refusal?.Message);
             var reliability = run.Value!.Result.Scores!.Single(s => s.Scorer == "reliability");
             Assert.Equal(1, reliability.Counts["hits"]);
             Assert.Equal(2, reliability.Counts["scope"]);
             Assert.Contains(run.Value.NotMeasured, note => note.Contains("no current parser evidence"));
-            var rows = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord(QuerySources.Stems, [], [], Change: Change("union"))));
+            var rows = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord(QuerySources.Stems, [], [], Change: Change("union"))), TestActors.Person);
             var collides = rows.Value!.Result.Items!.ToDictionary(i => i.Id, i => i.Values["collides"]);
             Assert.Equal(["entry"], collides["b"]);
             Assert.Equal(["not-measured"], collides["a"]);
 
-            Assert.Equal("query.invalid", FormsQueryCommand.Run(new(path, "1.0", Record(Change("nope")))).Refusal!.Code);
-            Assert.Equal("query.invalid", FormsQueryCommand.Run(new(path, "1.0", Record(Change("ref")))).Refusal!.Code);
-            var sealedSet = FormsQueryCommand.Run(new(path, "1.0", Record(Change("union") with { HeldOut = ["union"] }, "control")));
+            Assert.Equal("query.invalid", FormsQueryCommand.Run(new(path, "1.0", Record(Change("nope"))), TestActors.Person).Refusal!.Code);
+            Assert.Equal("query.invalid", FormsQueryCommand.Run(new(path, "1.0", Record(Change("ref"))), TestActors.Person).Refusal!.Code);
+            var sealedSet = FormsQueryCommand.Run(new(path, "1.0", Record(Change("union") with { HeldOut = ["union"] }, "control")), TestActors.Person);
             Assert.Equal("query.invalid", sealedSet.Refusal!.Code);
-            Assert.Equal("query.not-measured", FormsQueryCommand.Run(new(path, "1.0", Record(Change("union"), "control"))).Refusal!.Code);
-            Assert.Equal("query.not-measured", FormsQueryCommand.Run(new(path, "1.0", Record(Change(), "reliability"))).Refusal!.Code);
+            Assert.Equal("query.not-measured", FormsQueryCommand.Run(new(path, "1.0", Record(Change("union"), "control")), TestActors.Person).Refusal!.Code);
+            Assert.Equal("query.not-measured", FormsQueryCommand.Run(new(path, "1.0", Record(Change(), "reliability")), TestActors.Person).Refusal!.Code);
             Assert.Equal("query.mixed-units", FormsQueryCommand.Run(new(path, "1.0",
-                Record(Change("union") with { Discovery = ["union"], HeldOut = ["held"] }, "control") with { Unit = "msa" })).Refusal!.Code);
-            var control = FormsQueryCommand.Run(new(path, "1.0", Record(Change("union") with { Discovery = ["union"], HeldOut = ["held"] }, "control")));
+                Record(Change("union") with { Discovery = ["union"], HeldOut = ["held"] }, "control") with { Unit = "msa" }), TestActors.Person).Refusal!.Code);
+            var control = FormsQueryCommand.Run(new(path, "1.0", Record(Change("union") with { Discovery = ["union"], HeldOut = ["held"] }, "control")), TestActors.Person);
             Assert.True(control.Succeeded, control.Refusal?.Message);
             Assert.Equal(1, control.Value!.Result.Scores![0].Counts["rule_hits"]);
             Assert.Equal("query.invalid", FormsQueryCommand.Run(new(path, "1.0",
-                new QueryRecord(QuerySources.Forms, [], [], Change: Change("union")))).Refusal!.Code);
+                new QueryRecord(QuerySources.Forms, [], [], Change: Change("union"))), TestActors.Person).Refusal!.Code);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

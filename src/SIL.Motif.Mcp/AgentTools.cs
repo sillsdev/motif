@@ -1509,7 +1509,7 @@ internal static class AgentTools
                 args.Flag("current"),
                 args.Flag("records") || args.Optional("sort") is not null || args.Flag("refused")
                     ? new ShowRecordGrouping(args.Optional("sort") ?? "path", args.Flag("refused")) : null,
-                args.Optional("select"), outPath, args.Flag("force")))
+                args.Optional("select"), outPath, args.Flag("force")), context.Actor)
             .Map(detail => detail.Out is not null || detail.Intents is not null ? detail
                 : args.FitPage(detail.Window)));
     }
@@ -1518,7 +1518,7 @@ internal static class AgentTools
     {
         var path = args.Required("out");
         return ToolOutcome.From(RecordExportCommand.Run(new RecordExportRequest(
-            context.ProjectPath, path, args.Optional("record_id"), args.Optional("kind"), args.OptionalBoolean("all") ?? false, args.Flag("force"))));
+            context.ProjectPath, path, args.Optional("record_id"), args.Optional("kind"), args.OptionalBoolean("all") ?? false, args.Flag("force")), context.Actor));
     }
 
     private static ToolOutcome ImportRecord(ServerContext context, ToolArgs args)
@@ -1615,9 +1615,9 @@ internal static class AgentTools
             a.Flag("force"), a.Optional("cursor"), a.OptionalInt("limit"));
         // This host lives across calls, so a first word starts the resident parser (read-only).
         TryWordSessions.Enable();
-        var answered = ExplainQuery.Run(request, c.ParserPath, ct);
+        var answered = ExplainQuery.Run(request, c.Actor, c.ParserPath, ct);
         if (!answered.Succeeded) return ToolOutcome.Refused(answered.Refusal!);
-        var shaped = ExplainOutput.Shape(request, answered.Value!);
+        var shaped = ExplainOutput.Shape(request, answered.Value!, c.Actor);
         return shaped.Succeeded ? ToolOutcome.Ok(shaped.Value!, ExplainNext(answered.Value!, shaped.Value!)) : ToolOutcome.Refused(shaped.Refusal!);
     }
 

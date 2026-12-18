@@ -2,6 +2,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Worker.Corpus.Ledger;
 using SIL.Motif.Worker.Store;
@@ -39,16 +40,17 @@ public static class CoverageCommands
     /// Measures the ledger's types against the frequency list at the live grammar: the parse index is loaded or built for the project's grammar,
     /// and the store's dispositions are applied. <paramref name="notice"/> hears before a slow index build starts.
     /// </summary>
-    public static CommandOutcome<CoverageResponse> Coverage(CoverageRequest request, string? parserPath = null, Action<string>? notice = null,
+    public static CommandOutcome<CoverageResponse> Coverage(CoverageRequest request, Actor actor, string? parserPath = null, Action<string>? notice = null,
         CancellationToken cancellationToken = default) =>
-        Coverage(request, parserPath, notice, cancellationToken, null, null, null);
+        Coverage(request, actor, parserPath, notice, cancellationToken, null, null, null);
 
-    internal static CommandOutcome<CoverageResponse> Coverage(CoverageRequest request, string? parserPath, Action<string>? notice,
+    internal static CommandOutcome<CoverageResponse> Coverage(CoverageRequest request, Actor actor, string? parserPath, Action<string>? notice,
         CancellationToken cancellationToken, IRealizesIndexBuilder? indexBuilder, string? cacheRoot,
         Func<string, CommandOutcome<ResolvedCorpus>>? resolveCorpus)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Measure(request, needs =>
+        ArgumentNullException.ThrowIfNull(actor);
+        return Measure(request, actor, needs =>
         {
             var stored = ReadStore(request);
             if (!stored.Succeeded) return CommandOutcome<MeasureInputs>.Refused(stored.Refusal!);
@@ -60,9 +62,10 @@ public static class CoverageCommands
         });
     }
 
-    internal static CommandOutcome<CoverageResponse> Measure(CoverageRequest request,
+    internal static CommandOutcome<CoverageResponse> Measure(CoverageRequest request, Actor actor,
         Func<MeasureNeeds, CommandOutcome<MeasureInputs>> store)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var measured = MeasureWhole(request, store);
         if (!measured.Succeeded) return measured;
         var widest = measured.Value!;
@@ -81,7 +84,7 @@ public static class CoverageCommands
                     }));
         }
         return ReadWhole.Within(CommandOutcome<CoverageResponse>.Success(Shape(widest, request.Limit ?? MaxLimit, MechanismCap)), request.Out,
-            request.Force, request.FwDataPath, all => all.Open.Ranked.Count,
+            request.Force, request.FwDataPath, actor, all => all.Open.Ranked.Count,
             (all, receipt) => all with { Open = all.Open with { Ranked = [] }, Out = receipt }, RefusalCodes.CoverageOverBudget,
             "coverage answer", "Repeat with a smaller --limit, or write it to a file with --out <file>.");
     }

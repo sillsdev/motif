@@ -14,7 +14,7 @@ public sealed class SubjectLimitPagingTests(PristineProjectFixture pristine)
     private readonly string _file = pristine.CopyProjectFile();
 
     private JsonObject Run(string subject, string? select, int? limit, string? cursor = null) =>
-        SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, Select: select, Limit: limit, Cursor: cursor)).Value!;
+        SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, Select: select, Limit: limit, Cursor: cursor), TestActors.Person).Value!;
 
     [Fact]
     public void NoLimitFillsThePageWithEveryRowThatFitsTheBudget()

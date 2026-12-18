@@ -40,7 +40,7 @@ public sealed class FormsQueryCommandTests
                 transaction.Commit();
                 return CommandOutcome<string>.Success("ok");
             });
-            var outcome = FormsQueryCommand.Run(new(path, "1.0", new("forms", [], ["environments"])));
+            var outcome = FormsQueryCommand.Run(new(path, "1.0", new("forms", [], ["environments"])), TestActors.Person);
             Assert.Equal("query.too-many-groups", outcome.Refusal!.Code);
             Assert.Contains("environments", outcome.Refusal.Message);
         }
@@ -65,13 +65,13 @@ public sealed class FormsQueryCommandTests
                 transaction.Commit();
                 return CommandOutcome<string>.Success("ok");
             });
-            var cut = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", [], ["form"]) { Limit = 2 })).Value!.Result;
+            var cut = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", [], ["form"]) { Limit = 2 }), TestActors.Person).Value!.Result;
             Assert.Equal(2, cut.Groups.Count);
             var truncated = Assert.IsType<RowsTruncated>(cut.Truncated);
             Assert.Equal((3, 2, 5), (truncated.Rows, truncated.Shown, truncated.Total));
             Assert.True(ResultPaging.TryOffset(truncated.NextCursor, out var nextOffset));
             Assert.Equal(2, nextOffset);
-            var whole = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", [], ["form"]) { Limit = 5 })).Value!.Result;
+            var whole = FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", [], ["form"]) { Limit = 5 }), TestActors.Person).Value!.Result;
             Assert.Null(whole.Truncated);
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -97,11 +97,11 @@ public sealed class FormsQueryCommandTests
             transaction.Commit();
         }
         var request = new FormsQueryRequest(fixture.Project.FullFwDataPath, "1.0", new QueryRecord("forms", [], []));
-        Assert.False(FormsQueryCommand.Run(request, parserPath: FakeParser.ExecutablePath).Value!.IsStale);
+        Assert.False(FormsQueryCommand.Run(request, TestActors.Person, parserPath: FakeParser.ExecutablePath).Value!.IsStale);
 
         jobs.RecordInterrupted("newer-failed", ProjectWorkspaceKey.Compute(fixture.Project),
             "trial", input, "{}", "2026-09-24T14:00:00Z", JobStatus.Failed);
-        Assert.True(FormsQueryCommand.Run(request, parserPath: FakeParser.ExecutablePath).Value!.IsStale);
+        Assert.True(FormsQueryCommand.Run(request, TestActors.Person, parserPath: FakeParser.ExecutablePath).Value!.IsStale);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public sealed class FormsQueryCommandTests
             File.WriteAllText(path, "marker");
             var request = new FormsQueryRequest(path, "1.0", new QueryRecord("forms", [], []));
             var cache = new FormsQuerySnapshotCache();
-            var absent = FormsQueryCommand.Run(request, cache);
+            var absent = FormsQueryCommand.Run(request, TestActors.Person, cache);
             Assert.False(absent.Succeeded);
             Assert.Equal("query.no-trial-rows", absent.Refusal!.Code);
             Assert.Contains("Run: motif trial --project", absent.Refusal.Message);
@@ -135,12 +135,12 @@ public sealed class FormsQueryCommandTests
                 Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             }
             Publish("first", File.GetLastWriteTimeUtc(path).Ticks);
-            var first = FormsQueryCommand.Run(request, cache);
+            var first = FormsQueryCommand.Run(request, TestActors.Person, cache);
             Assert.True(first.Succeeded, first.Refusal?.Message);
             Assert.True(first.Value!.IsStale);
             Assert.Equal("first", Assert.Single(first.Value.Result.Rows).Id);
             var unavailable = FormsQueryCommand.Run(request with
-                { Query = request.Query with { Where = [new("tokens", ">", "0")] } }, cache);
+                { Query = request.Query with { Where = [new("tokens", ">", "0")] } }, TestActors.Person, cache);
             Assert.Equal("query.invalid", unavailable.Refusal!.Code);
             Assert.Contains("not available", unavailable.Refusal.Message);
             var newerTrial = ProjectStoreCommand.Run(path, "1.0", (database, _) =>
@@ -154,7 +154,7 @@ public sealed class FormsQueryCommandTests
                 return CommandOutcome<string>.Success("ok");
             });
             Assert.True(newerTrial.Succeeded);
-            var staleTrial = FormsQueryCommand.Run(request, cache);
+            var staleTrial = FormsQueryCommand.Run(request, TestActors.Person, cache);
             Assert.True(staleTrial.Succeeded);
             Assert.True(staleTrial.Value!.IsStale);
             Assert.Equal("first", staleTrial.Value.TrialId);
@@ -167,12 +167,12 @@ public sealed class FormsQueryCommandTests
                 return CommandOutcome<string>.Success("ok");
             });
             Assert.True(binding.Succeeded, binding.Refusal?.Message);
-            Assert.Equal("retained", FormsQueryCommand.Run(request, cache).Value!.BundleId);
-            var older = FormsQueryCommand.Run(request with { Query = request.Query with { At = "trial:older" } }, cache);
+            Assert.Equal("retained", FormsQueryCommand.Run(request, TestActors.Person, cache).Value!.BundleId);
+            var older = FormsQueryCommand.Run(request with { Query = request.Query with { At = "trial:older" } }, TestActors.Person, cache);
             Assert.False(older.Succeeded);
             Assert.Equal("query.state-unavailable", older.Refusal!.Code);
             Publish("second", File.GetLastWriteTimeUtc(path).AddSeconds(-1).Ticks);
-            var second = FormsQueryCommand.Run(request, cache);
+            var second = FormsQueryCommand.Run(request, TestActors.Person, cache);
             Assert.True(second.Succeeded, second.Refusal?.Message);
             Assert.True(second.Value!.IsStale);
             Assert.Equal("second", Assert.Single(second.Value.Result.Rows).Id);

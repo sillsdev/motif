@@ -45,7 +45,7 @@ public sealed class RuleAttemptLedgerTests : IDisposable
 
     private void Test(string id, string verdict) => Assert.True(HypothesisCommands.RecordTest(
         new RecordHypothesisTestRequest(_project, "1.0", id, new HypothesisTestResult(verdict, 25, verdict == "PASS" ? 60 : 10,
-            new Dictionary<string, int> { ["l"] = 20 }, TrialAttestedLosses: 0))).Succeeded);
+            new Dictionary<string, int> { ["l"] = 20 }, TrialAttestedLosses: 0)), TestActors.Person).Succeeded);
 
     private RuleAttemptSummary Summary(IReadOnlyList<AddedObjectShape> shapes)
     {

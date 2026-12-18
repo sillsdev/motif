@@ -2,6 +2,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
@@ -21,29 +22,30 @@ public static class CorpusQueryCommand
     /// Finds the words of the corpus that satisfy a query expression. A <c>phon</c> or <c>env</c> predicate needs
     /// <see cref="CorpusFormsRequest.GrammarPath"/>: PanGloss, loading that grammar, segments the words and names the natural classes.
     /// </summary>
-    public static CommandOutcome<CorpusFormsResponse> Forms(CorpusFormsRequest request, string? parserPath = null,
+    public static CommandOutcome<CorpusFormsResponse> Forms(CorpusFormsRequest request, Actor actor, string? parserPath = null,
         CancellationToken cancellationToken = default, Action<string>? notice = null) =>
-        Forms(request, parserPath, cancellationToken, indexBuilder: null, notice: notice);
+        Forms(request, actor, parserPath, cancellationToken, indexBuilder: null, notice: notice);
 
     // A test passes the parser that replays recorded replies in place of the resident one.
-    internal static CommandOutcome<CorpusFormsResponse> Forms(CorpusFormsRequest request, string? parserPath,
+    internal static CommandOutcome<CorpusFormsResponse> Forms(CorpusFormsRequest request, Actor actor, string? parserPath,
         CancellationToken cancellationToken,
         IRealizesIndexBuilder? indexBuilder = null, string? cacheRoot = null, Action<string>? notice = null, MorphCatalog? catalog = null,
         IRealizesGrammar? realizesGrammar = null, Func<MorphItem, string?>? entryOfForm = null, bool allowIndexBuild = true,
         IDictionary<string, double>? phases = null, CatalogRead? read = null, StructuralInputs? structural = null, Func<string, WordformInventory>? wordforms = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         // Every refusal that needs no grammar, project or parse comes first, so a bad flag or expression costs nothing.
-        var early = CheckEarly(request, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar, entryOfForm, allowIndexBuild, read, structural);
+        var early = CheckEarly(request, actor, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar, entryOfForm, allowIndexBuild, read, structural);
         if (!early.Succeeded) return early;
         var states = CorpusStates.Resolve(request, cancellationToken);
         if (!states.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(states.Refusal!);
         using var resolved = states.Value!;
         if (resolved.Notes.Count == 0)
-            return FormsAt(request, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar, entryOfForm,
+            return FormsAt(request, actor, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar, entryOfForm,
                 allowIndexBuild, phases, read, structural, wordforms: wordforms);
         var timed = phases ?? new Dictionary<string, double>(StringComparer.Ordinal);
-        var outcome = FormsAt(resolved.Request, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar,
+        var outcome = FormsAt(resolved.Request, actor, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar,
             entryOfForm, allowIndexBuild, timed, read, structural, wordforms: wordforms);
         if (!outcome.Succeeded) return outcome;
         var built = timed.TryGetValue("index-build", out var buildMs);
@@ -56,15 +58,16 @@ public static class CorpusQueryCommand
     }
 
     /// <summary>Runs the checks that need no grammar, project or parse over the request as it will read once its states resolve; the value of a success is not meaningful.</summary>
-    internal static CommandOutcome<CorpusFormsResponse> CheckEarly(CorpusFormsRequest request, string? parserPath = null, CancellationToken cancellationToken = default,
+    internal static CommandOutcome<CorpusFormsResponse> CheckEarly(CorpusFormsRequest request, Actor actor, string? parserPath = null, CancellationToken cancellationToken = default,
         IRealizesIndexBuilder? indexBuilder = null, string? cacheRoot = null, Action<string>? notice = null, MorphCatalog? catalog = null,
         IRealizesGrammar? realizesGrammar = null, Func<MorphItem, string?>? entryOfForm = null, bool allowIndexBuild = true, CatalogRead? read = null,
         StructuralInputs? structural = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var preview = CorpusStates.Preview(request);
         if (!preview.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(preview.Refusal!);
         if (request.At is null && request.Vs is null) return CommandOutcome<CorpusFormsResponse>.Success(null!);
-        return FormsAt(preview.Value!, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar, entryOfForm,
+        return FormsAt(preview.Value!, actor, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, realizesGrammar, entryOfForm,
             allowIndexBuild, null, read, structural, validateOnly: true);
     }
 
@@ -83,7 +86,7 @@ public static class CorpusQueryCommand
         return chosen;
     }
 
-    private static CommandOutcome<CorpusFormsResponse> FormsAt(CorpusFormsRequest request, string? parserPath,
+    private static CommandOutcome<CorpusFormsResponse> FormsAt(CorpusFormsRequest request, Actor actor, string? parserPath,
         CancellationToken cancellationToken,
         IRealizesIndexBuilder? indexBuilder, string? cacheRoot, Action<string>? notice, MorphCatalog? catalog,
         IRealizesGrammar? realizesGrammar, Func<MorphItem, string?>? entryOfForm, bool allowIndexBuild,
@@ -190,7 +193,7 @@ public static class CorpusQueryCommand
                         WhatIfDraft = null, WhatIfRetire = null, Limit = int.MaxValue, Cursor = null, GroupBy = null, Sample = null, Seed = null, Out = null, WriteWords = null,
                         WithCounts = false, Twin = null, Approved = null, Sum = null, ApprovedAnalyses = null,
                     };
-                    var inner = FormsAt(sub, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, null, entryOfForm, allowIndexBuild, null, read, structural, validateOnly);
+                    var inner = FormsAt(sub, actor, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, null, entryOfForm, allowIndexBuild, null, read, structural, validateOnly);
                     if (!inner.Succeeded) return inner;
                     if (validateOnly) { sets.Add([]); continue; }
                     sets.Add([.. inner.Value!.Rows.Select(row => row.Form)]);
@@ -504,7 +507,7 @@ public static class CorpusQueryCommand
             if (request.WriteWords is { } writePath)
             {
                 if (File.Exists(writePath) && !request.Force) return WriteWordsExists(writePath);
-                try { if (WriteWords(writePath, rows, request.WithCounts, request.Force, request.ProjectPath) is { } confinedWords) return CommandOutcome<CorpusFormsResponse>.Refused(confinedWords); }
+                try { if (WriteWords(writePath, rows, request.WithCounts, request.Force, request.ProjectPath, actor) is { } confinedWords) return CommandOutcome<CorpusFormsResponse>.Refused(confinedWords); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { return Invalid($"write-words: '{writePath}' cannot be written: {exception.Message}"); }
                 written = new WordsWritten(writePath, rows.Count, request.WithCounts, request.Where is null && request.Sample is null);
@@ -517,7 +520,7 @@ public static class CorpusQueryCommand
                 IEnumerable<CorpusFormRow> fileRows = request.Limit is null && offset == 0 ? matchedRows : PageOf(rows, offset, fileTake);
                 var fileCount = request.Limit is null && offset == 0 ? matchedRows.Count : (int)Math.Clamp((long)rows.Count - offset, 0, fileTake);
                 if (File.Exists(rowsPath) && !request.Force) return OutExists(rowsPath);
-                try { if (WriteRows(rowsPath, fileRows, request.Force, request.ProjectPath, request.Format == "tsv") is { } confinedRows) return CommandOutcome<CorpusFormsResponse>.Refused(confinedRows); }
+                try { if (WriteRows(rowsPath, fileRows, request.Force, request.ProjectPath, actor, request.Format == "tsv") is { } confinedRows) return CommandOutcome<CorpusFormsResponse>.Refused(confinedRows); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { return Invalid($"out: '{rowsPath}' cannot be written: {exception.Message}"); }
                 rowsWritten = new WordsWritten(rowsPath, fileCount, true, request.Where is null);
@@ -537,7 +540,7 @@ public static class CorpusQueryCommand
                 if (request.Out is { } outPath)
                 {
                     if (File.Exists(outPath) && !request.Force) return OutExists(outPath);
-                    try { if (StructuralWhatIf.Write(outPath, all, request.Force, request.ProjectPath) is { } confinedDraft) return CommandOutcome<CorpusFormsResponse>.Refused(confinedDraft); }
+                    try { if (StructuralWhatIf.Write(outPath, all, request.Force, request.ProjectPath, actor) is { } confinedDraft) return CommandOutcome<CorpusFormsResponse>.Refused(confinedDraft); }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                     { return Invalid($"out: '{outPath}' cannot be written: {exception.Message}"); }
                     draftReport = draftReport with { Written = new StructuralWordsWritten(outPath, all.Count) };
@@ -654,8 +657,8 @@ public static class CorpusQueryCommand
             $"write-words: '{path}' exists; nothing was written. Give --force to overwrite it or name another file."));
 
     /// <summary>Writes every matched row to the file as it is read; a refusal when the guard stops it.</summary>
-    private static Refusal? WriteRows(string path, IEnumerable<CorpusFormRow> rows, bool force, string? project, bool tsv = false) =>
-        OutFileGuard.WriteWith(path, force, project, temp =>
+    private static Refusal? WriteRows(string path, IEnumerable<CorpusFormRow> rows, bool force, string? project, Actor actor, bool tsv = false) =>
+        OutFileGuard.WriteWith(path, force, project, actor, temp =>
         {
             using var writer = new StreamWriter(temp, false, new System.Text.UTF8Encoding(false)) { NewLine = "\n" };
             CorpusRowsOut.Write(writer, rows, tsv);
@@ -666,8 +669,8 @@ public static class CorpusQueryCommand
         rows is CorpusFormSelection selection ? selection.Page(skip, take) : rows.Skip(skip).Take(take);
 
     // LF on every platform: WriteAllLines would use CRLF on Windows.
-    private static Refusal? WriteWords(string path, IReadOnlyList<CorpusFormRow> rows, bool withCounts, bool force, string? project) =>
-        OutFileGuard.WriteWith(path, force, project, temp =>
+    private static Refusal? WriteWords(string path, IReadOnlyList<CorpusFormRow> rows, bool withCounts, bool force, string? project, Actor actor) =>
+        OutFileGuard.WriteWith(path, force, project, actor, temp =>
         {
             using var writer = new StreamWriter(temp, false, new System.Text.UTF8Encoding(false)) { NewLine = "\n" };
             CorpusRowsOut.WriteWords(writer, rows, withCounts);

@@ -24,9 +24,10 @@ internal static class SubjectQueryCli
         positionals.Count > 0 && ReadSubjects.Find(positionals[0]) is not null;
 
     /// <summary>The result of the invocation, or null when its words and flags are not a well-formed subject read.</summary>
-    internal static CommandResult? Run(IReadOnlyList<string> positionals, IReadOnlyDictionary<string, string> flags, bool asJson,
+    internal static CommandResult? Run(IReadOnlyList<string> positionals, IReadOnlyDictionary<string, string> flags, bool asJson, Actor actor,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         if (positionals.Count != 1 || flags.Keys.Any(name => !Names.Contains(name)) ||
             flags.Any(pair => pair.Value == "true" && pair.Key is not ("force" or "fold-case" or "no-wait" or "split-hyphens" or "affected" or "json" or "schema"))) return null;
         var subject = positionals[0];
@@ -36,7 +37,7 @@ internal static class SubjectQueryCli
         var project = flags.GetValueOrDefault("project");
         if (project is null && subject != ReadSubjects.Words.Name && !(at?.StartsWith("file:", StringComparison.Ordinal) ?? false)) return null;
         if (flags.TryGetValue("batch", out var batch))
-            return flags.Keys.All(name => name is "project" or "batch" or "at" or "in" or "json") ? RunBatch(project, subject, batch, at, flags.GetValueOrDefault("in"), asJson) : null;
+            return flags.Keys.All(name => name is "project" or "batch" or "at" or "in" or "json") ? RunBatch(project, subject, batch, at, flags.GetValueOrDefault("in"), asJson, actor) : null;
         var (window, refusal) = PagingFlags.Read(flags, SIL.Motif.Contract.Responses.ResultPaging.MaxLimit);
         if (refusal is not null) return CommandTextRenderer.Render(CommandOutcome<JsonObject>.Refused(refusal), asJson);
         if (!int.TryParse(flags.GetValueOrDefault("examples", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var examples)) return null;
@@ -55,7 +56,7 @@ internal static class SubjectQueryCli
             flags.GetValueOrDefault("pair"), flags.GetValueOrDefault("x"), flags.GetValueOrDefault("with"), flags.ContainsKey("max-x") ? maxX : null,
             flags.GetValueOrDefault("segments"), flags.ContainsKey("split-hyphens"), flags.ContainsKey("affected"), budgetMs,
             flags.GetValueOrDefault("expect-loss"), flags.GetValueOrDefault("expect-changed"), flags.GetValueOrDefault("expect-gold-doubled"));
-        var outcome = SubjectQueryCommand.Run(request, cancellationToken);
+        var outcome = SubjectQueryCommand.Run(request, actor, cancellationToken);
         return Finish(outcome, asJson, flags, positionals);
     }
 
@@ -72,7 +73,7 @@ internal static class SubjectQueryCli
     }
 
     // One JSON object per input line, one JSON line out, all answered from a single open of the state.
-    private static CommandResult RunBatch(string? project, string subject, string source, string? at, string? words, bool asJson)
+    private static CommandResult RunBatch(string? project, string subject, string source, string? at, string? words, bool asJson, Actor actor)
     {
         string text;
         try { text = source == "-" ? InvocationInput.ReadAllStdin() : File.ReadAllText(source); }
@@ -82,7 +83,7 @@ internal static class SubjectQueryCli
         }
         var slots = text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0)
             .Select((line, index) => SubjectQueryCommand.ParseBatchLine(index + 1, line, subject)).ToList();
-        var outcome = SubjectQueryCommand.RunBatch(project, at, slots, source: words);
+        var outcome = SubjectQueryCommand.RunBatch(project, at, slots, actor, source: words);
         if (!outcome.Succeeded) return CommandTextRenderer.Render(outcome, asJson);
         return new CommandResult(0, string.Concat(outcome.Value!.Select(line => line.ToJsonString() + "\n")));
     }

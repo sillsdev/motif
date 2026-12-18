@@ -24,12 +24,12 @@ public sealed class ReadonlyAuxiliaryStoreTests(PristineProjectFixture pristine)
     {
         using var fixture = new ReviewAcceptanceFixture();
         var request = new SIL.Motif.Contract.Requests.ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report);
-        var before = SIL.Motif.Commands.Review.ProposalTrialReads.Run(request);
+        var before = SIL.Motif.Commands.Review.ProposalTrialReads.Run(request, TestActors.Person);
         Assert.True(before.Succeeded, before.Refusal?.Message);
         Assert.Equal("report", System.Text.Json.Nodes.JsonNode.Parse(before.Value!.Json)!["state"]!.GetValue<string>());
         var files = RemoveLeaseAndSnapshot(fixture.Project);
 
-        var result = SIL.Motif.Commands.Review.ProposalTrialReads.Run(request);
+        var result = SIL.Motif.Commands.Review.ProposalTrialReads.Run(request, TestActors.Person);
 
         Assert.False(result.Succeeded);
         AssertUnchanged(fixture.Project, files);
