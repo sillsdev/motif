@@ -470,7 +470,7 @@ public sealed class HandAnalysisHostTests : IDisposable
         try { await child.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(5)); }
         catch (TimeoutException)
         {
-            child.Kill();
+            child.Stop();
             throw;
         }
         Assert.True(child.ExitCode == 0, $"Child failed. stdout: {await output} stderr: {await error}");

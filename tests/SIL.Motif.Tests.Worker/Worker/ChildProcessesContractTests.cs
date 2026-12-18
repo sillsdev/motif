@@ -68,6 +68,50 @@ public sealed class ChildProcessesContractTests : IDisposable
         Assert.Equal("\u0BAA\u0BC1", run.Error);
     }
 
+    [Fact]
+    public async Task ATestChildStartedWithKeepOutputStreamsUtf8LinesAndStopsWhileStreaming()
+    {
+        const string script =
+            "$utf8 = [System.Text.UTF8Encoding]::new($false); " +
+            "$w = [System.IO.StreamWriter]::new([Console]::OpenStandardOutput(), $utf8); " +
+            "$w.WriteLine([System.Text.Encoding]::UTF8.GetString([byte[]](0xE0,0xAE,0xAA,0xE0,0xAF,0x81))); " +
+            "$w.WriteLine('second'); $w.Flush(); Start-Sleep -Seconds 60";
+        var start = new ProcessStartInfo("pwsh") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command", script }) start.ArgumentList.Add(argument);
+
+        using var child = TestChildren.Start(start, keepOutput: true);
+        var pid = child.Id;
+        Assert.Equal("\u0BAA\u0BC1", await Wait.Bound(child.ReadOutputLineAsync(), "the first streamed line", BoundedWait));
+        Assert.Equal("second", await Wait.Bound(child.ReadOutputLineAsync(), "the second streamed line", BoundedWait));
+        Assert.Throws<InvalidOperationException>(() => { _ = child.Output; });
+        Assert.Throws<InvalidOperationException>(() => _ = child.OutputStream);
+
+        child.Dispose();
+        Assert.True(IsGone(pid), "the streaming child was still running after Dispose");
+    }
+
+    [Fact]
+    public async Task ATestChildStartedWithKeepOutputExposesRawOutputStreamAndRejectsMixedAccess()
+    {
+        var start = new ProcessStartInfo(FakeParser.ExecutablePath, ["0"]);
+        using (var drained = TestChildren.Start(start))
+        {
+            Assert.Throws<InvalidOperationException>(() => _ = drained.OutputStream);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => drained.ReadOutputLineAsync());
+            await Wait.Bound(drained.Exited, "the drained child exited", BoundedWait);
+            _ = await drained.Output;
+        }
+
+        const string script = "[Console]::Out.Write('raw-ok'); [Console]::Out.Flush()";
+        var rawStart = new ProcessStartInfo("pwsh") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command", script }) rawStart.ArgumentList.Add(argument);
+        using var streaming = TestChildren.Start(rawStart, keepOutput: true);
+        using var reader = new StreamReader(streaming.OutputStream, new System.Text.UTF8Encoding(false), leaveOpen: true);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => streaming.ReadOutputLineAsync());
+        Assert.Equal("raw-ok", await Wait.Bound(reader.ReadToEndAsync(), "the raw output stream finished", BoundedWait));
+        await Wait.Bound(streaming.Exited, "the streaming child exited", BoundedWait);
+    }
+
     // A real parser process that holds for ten minutes unless something stops it.
     private static ProcessSpec HeldRoot() => new(FakeParser.ExecutablePath, ["--allocate-memory", "1048576", "600000"]);
 

@@ -29,7 +29,7 @@ public sealed class RunnerSpineTests : IDisposable
     private readonly string _root =
         MachineScope.UniqueScratch("motif-spine-");
     private readonly string _ownerNamespace = "motif-spine-" + Guid.NewGuid().ToString("N");
-    private readonly List<Process> _started = new();
+    private readonly List<TestChild> _started = new();
     private readonly System.Collections.Concurrent.ConcurrentBag<string> _log = new();
 
     public RunnerSpineTests(PristineProjectFixture projects)
@@ -39,7 +39,7 @@ public sealed class RunnerSpineTests : IDisposable
     }
 
     [Fact]
-    public void AQueuedJobIsClaimedAndCompletedByARealRunnerProcess()
+    public async Task AQueuedJobIsClaimedAndCompletedByARealRunnerProcess()
     {
         var project = _projects.CopyProjectFile();
 
@@ -47,7 +47,7 @@ public sealed class RunnerSpineTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(jobId));
         Assert.Equal("queued", StatusOf(project, jobId));
 
-        RunRunnerToCompletion((project, jobId));
+        await RunRunnerToCompletionAsync((project, jobId));
 
         // The row moved because a different process moved it; nothing in this one touched the queue.
         Assert.NotEqual("queued", StatusOf(project, jobId));
@@ -64,7 +64,7 @@ public sealed class RunnerSpineTests : IDisposable
     /// in each, one runner — both must reach terminal.
     /// </summary>
     [Fact]
-    public void TwoQueuedJobsInTwoDifferentProjectsBothReachTerminalThroughOneRunnerSweep()
+    public async Task TwoQueuedJobsInTwoDifferentProjectsBothReachTerminalThroughOneRunnerSweep()
     {
         var first = _projects.CopyProjectFile();
         var second = _projects.CopyProjectFile();
@@ -77,7 +77,7 @@ public sealed class RunnerSpineTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(firstJobId));
         Assert.False(string.IsNullOrWhiteSpace(secondJobId));
 
-        RunRunnerToCompletion((first, firstJobId), (second, secondJobId));
+        await RunRunnerToCompletionAsync((first, firstJobId), (second, secondJobId));
 
         Assert.True(StatusOf(first, firstJobId) != "queued" && StatusOf(second, secondJobId) != "queued",
             "A job was never claimed. Runner said: " + string.Join(" | ", _log));
@@ -125,14 +125,14 @@ public sealed class RunnerSpineTests : IDisposable
     }
 
     [Fact]
-    public void AKilledRunnerLeavesItsJobReclaimableRatherThanStranded()
+    public async Task AKilledRunnerLeavesItsJobReclaimableRatherThanStranded()
     {
         var project = _projects.CopyProjectFile();
         var jobId = KillARunnerMidJob(project);
         // The dead runner cannot renew, so its one-second lease has lapsed by the time this returns.
         Thread.Sleep(1500);
 
-        RunRunnerToCompletion((project, jobId));
+        await RunRunnerToCompletionAsync((project, jobId));
 
         var final = Show(project, jobId);
         Assert.NotEqual("queued", final.Status);
@@ -150,7 +150,7 @@ public sealed class RunnerSpineTests : IDisposable
     /// because a project with a permanently parked row would be the one thing that never lets it.
     /// </summary>
     [Fact]
-    public void ADryRunJobAgainstAProjectWithNoPublishedBaselineParksThenRunsOnceTheSweepRefreshesTheBaseline()
+    public async Task ADryRunJobAgainstAProjectWithNoPublishedBaselineParksThenRunsOnceTheSweepRefreshesTheBaseline()
     {
         var project = _projects.CopyProjectFile();
         var target = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_projects.Seed.FirstSenseId).Value;
@@ -178,8 +178,9 @@ public sealed class RunnerSpineTests : IDisposable
         Assert.Equal(JobStatus.CompletedDryRunOnly, final.Status);
 
         // No permanently parked row remains, so the runner idles out and exits on its own — never killed.
-        Assert.True(runner.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(30)).TotalMilliseconds),
-            "The runner did not exit on its own. Runner said: " + string.Join(" | ", _log));
+        await Wait.Bound(runner.Exited,
+            "The runner did not exit on its own. Runner said: " + string.Join(" | ", _log),
+            TimeSpan.FromMinutes(30));
     }
 
     private static string ExtractProposalId(string finalizeOutput)
@@ -204,7 +205,7 @@ public sealed class RunnerSpineTests : IDisposable
             JobProgress.WaitUntil(project, jobId,
                 job => job.Status == JobStatus.Running || JobStateMachine.IsTerminal(job.Status),
                 "The runner claiming the refresh; runner said: " + string.Join(" | ", _log));
-            Kill(runner);
+            runner.Stop();
             if (StatusOf(project, jobId) == "running") return jobId;
         }
         throw new Xunit.Sdk.XunitException(
@@ -212,20 +213,24 @@ public sealed class RunnerSpineTests : IDisposable
     }
 
     // Each job is awaited by its progress; only then is the runner, idle by then, bounded to exit.
-    private void RunRunnerToCompletion(params (string Project, string JobId)[] jobs)
+    private async Task RunRunnerToCompletionAsync(params (string Project, string JobId)[] jobs)
     {
         var runner = StartRunner(leaseSeconds: 30);
         foreach (var (project, jobId) in jobs)
             JobProgress.WaitUntilFinished(project, jobId, "The runner's job in " + Path.GetFileName(project));
-        if (!runner.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(30)).TotalMilliseconds))
+        try
         {
-            try { runner.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            await runner.Exited.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
+        }
+        catch (TimeoutException)
+        {
+            runner.Stop();
             Assert.Fail("The runner did not exit. Runner said: " + string.Join(" | ", _log));
         }
     }
 
     /// Starts the runner with no project of its own; it sweeps whatever the CLI has already made Known.
-    private Process StartRunner(int leaseSeconds)
+    private TestChild StartRunner(int leaseSeconds)
     {
         var executable = BuildOutput.Worker;
         Assert.True(File.Exists(executable), "The runner was not built: " + executable);
@@ -242,12 +247,18 @@ public sealed class RunnerSpineTests : IDisposable
         start.ArgumentList.Add((leaseSeconds * 1000).ToString());
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[RunnerOptions.NamespaceVariable] = _ownerNamespace;
-        var process = Process.Start(start)!;
+        var process = TestChildren.Start(start);
         _started.Add(process);
-        // Drained on background threads: an unread pipe that fills would block the runner mid-job.
-        _ = Task.Run(() => _log.Add("out: " + process.StandardOutput.ReadToEnd()));
-        _ = Task.Run(() => _log.Add("err: " + process.StandardError.ReadToEnd()));
+        _ = TrackLogsAsync(process);
         return process;
+    }
+
+    private async Task TrackLogsAsync(TestChild process)
+    {
+        try { _log.Add("out: " + await process.Output); }
+        catch (Exception) { }
+        try { _log.Add("err: " + await process.Error); }
+        catch (Exception) { }
     }
 
     private string StatusOf(string project, string jobId) => Show(project, jobId).Status;
@@ -263,13 +274,6 @@ public sealed class RunnerSpineTests : IDisposable
     }
 
     private sealed record JobView(string Status, int Attempt);
-
-    private static bool Kill(Process process)
-    {
-        try { process.Kill(entireProcessTree: true); process.WaitForExit((int)Wait.Scaled(TimeSpan.FromMinutes(2)).TotalMilliseconds); }
-        catch (InvalidOperationException) { }
-        return true;
-    }
 
     /// Runs the real CLI against this test's own isolated runner root, the one <see cref="StartRunner"/> uses too.
     // A Baseline capture queues the Source index job the runner then claims.
@@ -297,12 +301,7 @@ public sealed class RunnerSpineTests : IDisposable
 
     public void Dispose()
     {
-        foreach (var process in _started)
-        {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) { }
-            process.Dispose();
-        }
+        foreach (var process in _started) process.Dispose();
         try { Directory.Delete(_root, true); }
         catch (DirectoryNotFoundException) { }
         catch (IOException) { }
