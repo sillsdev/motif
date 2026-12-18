@@ -773,6 +773,438 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void SettingAFeatureAndValueOnAnAffixMarksOnlyThatAffixWhileDirectFeatureEditsKeepFeatureMarks()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (featureId, valueId, targetMsaId, bystanderMsaId, toFsId, newSpecId) =
+            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        void Build(LcmCache cache, bool withSpec)
+        {
+            var feature = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create(featureId);
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(feature);
+            var symVal = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create(valueId);
+            feature.ValuesOC.Add(symVal);
+
+            var targetMsa = cache.ServiceLocator.GetInstance<IMoDerivAffMsaFactory>().Create(targetMsaId);
+            cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).MorphoSyntaxAnalysesOC.Add(targetMsa);
+            var toFs = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create(toFsId);
+            targetMsa.ToMsFeaturesOA = toFs;
+            if (withSpec)
+            {
+                var spec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create(newSpecId);
+                toFs.FeatureSpecsOC.Add(spec);
+                spec.FeatureRA = feature;
+                spec.ValueRA = symVal;
+            }
+
+            var bystanderMsa = cache.ServiceLocator.GetInstance<IMoDerivAffMsaFactory>().Create(bystanderMsaId);
+            cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId).MorphoSyntaxAnalysesOC.Add(bystanderMsa);
+            var bystanderFs = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            bystanderMsa.FromMsFeaturesOA = bystanderFs;
+            var bystanderSpec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+            bystanderFs.FeatureSpecsOC.Add(bystanderSpec);
+            bystanderSpec.FeatureRA = feature;
+            bystanderSpec.ValueRA = symVal;
+        }
+        Edit(before, () => Build(before, withSpec: false));
+        Edit(after, () => Build(after, withSpec: true));
+
+        var marks = AffectedMarks.Compute([
+            Op("grammar/fsFeatStruc/createFeatureSpecs", toFsId, newSpecId, new { }),
+            Op("grammar/fsFeatureSpecification/setFeature", newSpecId, after: new { @ref = Id(featureId) }),
+            Op("grammar/fsClosedValue/setValue", newSpecId, after: new { @ref = Id(valueId) }),
+        ], before, after);
+
+        Assert.Equal(3, marks.Operations.Count);
+        Assert.Equal(Sorted(("affix", targetMsaId.ToString("D"), false)), Flat(marks.Operations[0].Query!.Before));
+        Assert.Equal(Sorted(("affix", targetMsaId.ToString("D"), false)), Flat(marks.Operations[0].Query!.After));
+        foreach (var op in marks.Operations.Skip(1))
+        {
+            Assert.Equal(OperationDisposition.Marked, op.Disposition);
+            Assert.Equal(Sorted(("affix", targetMsaId.ToString("D"), true)), Flat(op.Query!.Before));
+            Assert.Equal(Sorted(("affix", targetMsaId.ToString("D"), false)), Flat(op.Query!.After));
+        }
+
+        // Direct edits to the feature definition or symbolic value still emit MarkKind.Feature and its referrers.
+        var directDefn = Single(AffectedMarks.Compute([Op("grammar/fsFeatDefn/setAbbreviation", featureId, after: new { ws = "x", text = "obj" })], after, after));
+        Assert.Equal(Sorted(
+            ("affix", targetMsaId.ToString("D"), false),
+            ("affix", bystanderMsaId.ToString("D"), false),
+            ("feature", featureId.ToString("D"), false)), Flat(directDefn.Query!.Before));
+
+        var directVal = Single(AffectedMarks.Compute([Op("grammar/fsSymFeatVal/setAbbreviation", valueId, after: new { ws = "x", text = "takes" })], after, after));
+        Assert.Equal(Sorted(
+            ("affix", targetMsaId.ToString("D"), false),
+            ("affix", bystanderMsaId.ToString("D"), false),
+            ("feature", valueId.ToString("D"), false)), Flat(directVal.Query!.Before));
+    }
+
+    private static (IMoInflAffixTemplate Template, IMoInflAffixSlot PopulatedSlot, IMoInflAffixSlot SecondSlot, IMoInflAffMsa FirstAffix, IMoInflAffMsa SecondAffix)
+        SeedTemplateWithTwoPopulatedSlots(LcmCache cache, Guid posId, Guid entryId, Guid templateId, Guid firstSlotId, Guid secondSlotId,
+            Guid firstAffixId, Guid secondAffixId, bool disabled = false, bool final = false, bool firstOptional = true, bool secondOptional = true,
+            bool attachFirst = true, bool attachSecond = true, bool prefix = false)
+    {
+        var pos = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(posId);
+        var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryId);
+        var slotFactory = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>();
+        var affixFactory = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>();
+
+        var firstSlot = slotFactory.Create(firstSlotId);
+        firstSlot.Optional = firstOptional;
+        pos.AffixSlotsOC.Add(firstSlot);
+        var firstAffix = affixFactory.Create(firstAffixId);
+        entry.MorphoSyntaxAnalysesOC.Add(firstAffix);
+        firstAffix.SlotsRC.Add(firstSlot);
+
+        var secondSlot = slotFactory.Create(secondSlotId);
+        secondSlot.Optional = secondOptional;
+        pos.AffixSlotsOC.Add(secondSlot);
+        var secondAffix = affixFactory.Create(secondAffixId);
+        entry.MorphoSyntaxAnalysesOC.Add(secondAffix);
+        secondAffix.SlotsRC.Add(secondSlot);
+
+        var template = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create(templateId);
+        template.Disabled = disabled;
+        template.Final = final;
+        pos.AffixTemplatesOS.Add(template);
+        var list = prefix ? template.PrefixSlotsRS : template.SuffixSlotsRS;
+        if (attachFirst) list.Add(firstSlot);
+        if (attachSecond) list.Add(secondSlot);
+        return (template, firstSlot, secondSlot, firstAffix, secondAffix);
+    }
+
+    [Fact]
+    public void UsedPartOfSpeechDisplayMetadataInflectableFeaturesAndTemplateOrderAreInert()
+    {
+        using var cache = pristine.NewScratch();
+        var (templateId, slotId, otherSlotId, affixId, otherAffixId) =
+            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var featId = Guid.NewGuid();
+        Edit(cache, () =>
+        {
+            SeedTemplateWithTwoPopulatedSlots(cache, pristine.Seed.PartOfSpeechId, pristine.Seed.SecondEntryId,
+                templateId, slotId, otherSlotId, affixId, otherAffixId);
+            var feat = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create(featId);
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(feat);
+        });
+
+        var marks = AffectedMarks.Compute([
+            Op("grammar/partOfSpeech/setName", pristine.Seed.PartOfSpeechId, after: new { ws = "x", text = "Verb" }),
+            Op("grammar/partOfSpeech/clearName", pristine.Seed.PartOfSpeechId, after: new { ws = "x" }),
+            Op("grammar/partOfSpeech/setAbbreviation", pristine.Seed.PartOfSpeechId, after: new { ws = "x", text = "V" }),
+            Op("grammar/partOfSpeech/clearAbbreviation", pristine.Seed.PartOfSpeechId, after: new { ws = "x" }),
+            Op("grammar/partOfSpeech/addRefInflectableFeats", pristine.Seed.PartOfSpeechId, after: new { member = Id(featId) }),
+            Op("grammar/partOfSpeech/removeRefInflectableFeats", pristine.Seed.PartOfSpeechId, after: new { member = Id(featId) }),
+            Op("grammar/partOfSpeech/moveAffixTemplates", pristine.Seed.PartOfSpeechId, after: new { member = Id(templateId) }),
+        ], cache, cache);
+
+        Assert.Equal(7, marks.Operations.Count);
+        Assert.All(marks.Operations, op =>
+        {
+            Assert.Equal(OperationDisposition.Inert, op.Disposition);
+            Assert.NotEmpty(op.Reason!);
+            Assert.Null(op.Query);
+        });
+    }
+
+    [Fact]
+    public void UnusedSlotsAndInactiveOrEmptyTemplatesAreInertAcrossAllEditKinds()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (unusedSlotId, createdSlotId, emptySlotInActiveId, activeTemplateId, disabledTemplateId, emptyTemplateId, createdTemplateId,
+            activeSlotId, activeAffixId, disabledSlotId, disabledAffixId, unusedPosId) =
+            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+                Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var otherUnusedPosId = Guid.NewGuid();
+        Guid posListId = Guid.Empty;
+
+        void Build(LcmCache cache, bool isAfter)
+        {
+            posListId = cache.LangProject.PartsOfSpeechOA.Guid;
+            var pos = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId);
+            var slotFactory = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>();
+            var templateFactory = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>();
+            var affixFactory = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>();
+
+            if (!isAfter) pos.AffixSlotsOC.Add(slotFactory.Create(unusedSlotId));
+            else pos.AffixSlotsOC.Add(slotFactory.Create(createdSlotId));
+
+            var emptySlotInActive = slotFactory.Create(emptySlotInActiveId);
+            pos.AffixSlotsOC.Add(emptySlotInActive);
+
+            var activeSlot = slotFactory.Create(activeSlotId);
+            pos.AffixSlotsOC.Add(activeSlot);
+            var activeAffix = affixFactory.Create(activeAffixId);
+            entry.MorphoSyntaxAnalysesOC.Add(activeAffix);
+            activeAffix.SlotsRC.Add(activeSlot);
+
+            var activeTemplate = templateFactory.Create(activeTemplateId);
+            pos.AffixTemplatesOS.Add(activeTemplate);
+            activeTemplate.SuffixSlotsRS.Add(activeSlot);
+            activeTemplate.SuffixSlotsRS.Add(emptySlotInActive);
+
+            var disabledSlot = slotFactory.Create(disabledSlotId);
+            pos.AffixSlotsOC.Add(disabledSlot);
+            var disabledAffix = affixFactory.Create(disabledAffixId);
+            entry.MorphoSyntaxAnalysesOC.Add(disabledAffix);
+            disabledAffix.SlotsRC.Add(disabledSlot);
+
+            var disabledTemplate = templateFactory.Create(disabledTemplateId);
+            disabledTemplate.Disabled = true;
+            pos.AffixTemplatesOS.Add(disabledTemplate);
+            disabledTemplate.SuffixSlotsRS.Add(disabledSlot);
+
+            var emptyTemplate = templateFactory.Create(emptyTemplateId);
+            pos.AffixTemplatesOS.Add(emptyTemplate);
+            emptyTemplate.PrefixSlotsRS.Add(emptySlotInActive);
+            if (isAfter) pos.AffixTemplatesOS.Add(templateFactory.Create(createdTemplateId));
+
+            var unusedPos = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create(unusedPosId);
+            var otherUnusedPos = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create(otherUnusedPosId);
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(otherUnusedPos);
+            if (isAfter) otherUnusedPos.SubPossibilitiesOS.Add(unusedPos);
+            else cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(unusedPos);
+        }
+
+        Edit(before, () => Build(before, isAfter: false));
+        Edit(after, () => Build(after, isAfter: true));
+
+        var marks = AffectedMarks.Compute([
+            Op("grammar/partOfSpeech/createAffixSlots", pristine.Seed.PartOfSpeechId, createdSlotId),
+            Op("grammar/partOfSpeech/deleteAffixSlots", unusedSlotId, after: new { }),
+            Op("grammar/partOfSpeech/createAffixTemplates", pristine.Seed.PartOfSpeechId, createdTemplateId),
+            Op("grammar/moInflAffixTemplate/setDisabled", emptyTemplateId, after: new { value = true }),
+            Op("grammar/moInflAffixTemplate/clearDisabled", emptyTemplateId, after: new { }),
+            Op("grammar/moInflAffixTemplate/setFinal", emptyTemplateId, after: new { value = true }),
+            Op("grammar/moInflAffixTemplate/setFinal", disabledTemplateId, after: new { value = true }),
+            Op("grammar/moInflAffixSlot/setOptional", emptySlotInActiveId, after: new { value = true }),
+            Op("grammar/moInflAffixSlot/setOptional", disabledSlotId, after: new { value = true }),
+            Op("grammar/moInflAffixTemplate/addRefSuffixSlots", activeTemplateId, after: new { member = Id(emptySlotInActiveId) }),
+            Op("grammar/moInflAffixTemplate/removeRefSuffixSlots", activeTemplateId, after: new { member = Id(emptySlotInActiveId) }),
+            Op("grammar/moInflAffixTemplate/moveSuffixSlots", activeTemplateId, after: new { member = Id(emptySlotInActiveId) }),
+            Op("grammar/moInflAffixTemplate/addRefSuffixSlots", disabledTemplateId, after: new { member = Id(disabledSlotId) }),
+            Op("grammar/moInflAffixTemplate/removeRefSuffixSlots", disabledTemplateId, after: new { member = Id(disabledSlotId) }),
+            Op("grammar/moInflAffixTemplate/moveSuffixSlots", disabledTemplateId, after: new { member = Id(disabledSlotId) }),
+            Op("grammar/partOfSpeech/moveToOwner", unusedPosId,
+                after: new { fromOwner = Id(posListId), fromIsList = true, toOwner = Id(otherUnusedPosId), toIsList = false }),
+        ], before, after);
+
+        Assert.Equal(16, marks.Operations.Count);
+        Assert.All(marks.Operations, op =>
+        {
+            Assert.Equal(OperationDisposition.Inert, op.Disposition);
+            Assert.NotEmpty(op.Reason!);
+            Assert.Null(op.Query);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, "addRefSuffixSlots")]
+    [InlineData(false, "removeRefSuffixSlots")]
+    [InlineData(true, "addRefPrefixSlots")]
+    [InlineData(true, "removeRefPrefixSlots")]
+    public void AddingOrRemovingAPopulatedOptionalSlotOnAnActiveTemplateStaysRequiredPos(bool prefix, string verb)
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (templateId, slotId, otherSlotId, affixId, otherAffixId) =
+            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var isAdd = verb.StartsWith("addRef", StringComparison.Ordinal);
+
+        Edit(before, () => SeedTemplateWithTwoPopulatedSlots(before, pristine.Seed.PartOfSpeechId, pristine.Seed.SecondEntryId,
+            templateId, slotId, otherSlotId, affixId, otherAffixId, final: true, firstOptional: true,
+            attachFirst: !isAdd, attachSecond: true, prefix: prefix));
+        Edit(after, () => SeedTemplateWithTwoPopulatedSlots(after, pristine.Seed.PartOfSpeechId, pristine.Seed.SecondEntryId,
+            templateId, slotId, otherSlotId, affixId, otherAffixId, final: true, firstOptional: true,
+            attachFirst: isAdd, attachSecond: true, prefix: prefix));
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/moInflAffixTemplate/" + verb, templateId, after: new { member = Id(slotId) })], before, after));
+
+        Assert.Equal(OperationDisposition.Unmarkable, marks.Disposition);
+        Assert.Equal("required-pos", marks.WholeCorpusKind);
+        Assert.Null(marks.Query);
+    }
+
+    [Theory]
+    [InlineData(false, true, false, "moveSuffixSlots")]
+    [InlineData(false, true, true, "moveSuffixSlots")]
+    [InlineData(false, false, true, "moveSuffixSlots")]
+    [InlineData(true, true, false, "movePrefixSlots")]
+    public void MovingAPopulatedSlotInAnEnabledTemplateMarksOnlyItsAffixesAndRequiredInflTypes(bool prefix, bool optional, bool withInflType, string verb)
+    {
+        using var cache = pristine.NewScratch();
+        var (templateId, slotId, otherSlotId, affixId, otherAffixId, inflTypeId) =
+            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        Edit(cache, () =>
+        {
+            var (_, slot, _, _, _) = SeedTemplateWithTwoPopulatedSlots(cache, pristine.Seed.PartOfSpeechId, pristine.Seed.SecondEntryId,
+                templateId, slotId, otherSlotId, affixId, otherAffixId, firstOptional: optional, prefix: prefix);
+            if (withInflType)
+            {
+                var inflType = cache.ServiceLocator.GetInstance<ILexEntryInflTypeFactory>().Create(inflTypeId);
+                cache.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS.Add(inflType);
+                inflType.SlotsRC.Add(slot);
+            }
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/moInflAffixTemplate/" + verb, templateId, after: new { member = Id(slotId) })], cache, cache));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        var expected = withInflType && !optional
+            ? Sorted(("affix", affixId.ToString("D"), false), ("affix", inflTypeId.ToString("D"), false))
+            : Sorted(("affix", affixId.ToString("D"), false));
+        Assert.Equal(expected, Flat(marks.Query!.Before));
+        Assert.Equal(expected, Flat(marks.Query!.After));
+    }
+
+    [Fact]
+    public void StructuralTemplateSlotAndUsedPosChangesRemainUnmarkableAsRequiredPos()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (templateId, slotId, otherSlotId, affixId, otherAffixId,
+            requiredTemplateId, requiredSlotId, requiredOtherSlotId, requiredAffixId, requiredOtherAffixId,
+            finalOnlyTemplateId, finalOnlySlotId, finalOnlyAffixId, emptyOtherSlotId,
+            activatingTemplateId, activatingSlotId, activatingAffixId,
+            createdActiveTemplateId, createdActiveSlotId, createdActiveAffixId,
+            setDisabledTemplateId, setDisabledSlotId, setDisabledAffixId,
+            clearDisabledTemplateId, clearDisabledSlotId, clearDisabledAffixId,
+            subPosParentId, subPosChildId, subPosTargetId) = (
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        Guid posListId = Guid.Empty;
+
+        void Build(LcmCache cache, bool isAfter)
+        {
+            posListId = cache.LangProject.PartsOfSpeechOA.Guid;
+            var pos = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId);
+            var posFactory = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>();
+            var slotFactory = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>();
+            var templateFactory = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>();
+            var affixFactory = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>();
+
+            // Required slot added to a template that also has another populated slot.
+            SeedTemplateWithTwoPopulatedSlots(cache, pristine.Seed.PartOfSpeechId, pristine.Seed.SecondEntryId,
+                requiredTemplateId, requiredSlotId, requiredOtherSlotId, requiredAffixId, requiredOtherAffixId,
+                firstOptional: false, attachFirst: isAfter, attachSecond: true);
+
+            // Required slot removed from a template that also has another populated slot.
+            SeedTemplateWithTwoPopulatedSlots(cache, pristine.Seed.PartOfSpeechId, pristine.Seed.SecondEntryId,
+                templateId, slotId, otherSlotId, affixId, otherAffixId,
+                firstOptional: false, attachFirst: !isAfter, attachSecond: true);
+
+            // Final template losing its last populated slot (only an empty slot remains).
+            var emptyOther = slotFactory.Create(emptyOtherSlotId);
+            pos.AffixSlotsOC.Add(emptyOther);
+            var finalOnlySlot = slotFactory.Create(finalOnlySlotId);
+            finalOnlySlot.Optional = true;
+            pos.AffixSlotsOC.Add(finalOnlySlot);
+            var finalOnlyAffix = affixFactory.Create(finalOnlyAffixId);
+            entry.MorphoSyntaxAnalysesOC.Add(finalOnlyAffix);
+            finalOnlyAffix.SlotsRC.Add(finalOnlySlot);
+            var finalOnlyTemplate = templateFactory.Create(finalOnlyTemplateId);
+            finalOnlyTemplate.Final = true;
+            pos.AffixTemplatesOS.Add(finalOnlyTemplate);
+            finalOnlyTemplate.SuffixSlotsRS.Add(emptyOther);
+            if (!isAfter) finalOnlyTemplate.SuffixSlotsRS.Add(finalOnlySlot);
+
+            // Empty template gaining its first populated optional slot (activates template).
+            var activatingSlot = slotFactory.Create(activatingSlotId);
+            activatingSlot.Optional = true;
+            pos.AffixSlotsOC.Add(activatingSlot);
+            var activatingAffix = affixFactory.Create(activatingAffixId);
+            entry.MorphoSyntaxAnalysesOC.Add(activatingAffix);
+            activatingAffix.SlotsRC.Add(activatingSlot);
+            var activatingTemplate = templateFactory.Create(activatingTemplateId);
+            pos.AffixTemplatesOS.Add(activatingTemplate);
+            if (isAfter) activatingTemplate.PrefixSlotsRS.Add(activatingSlot);
+
+            // Active template created on after with a populated slot.
+            if (isAfter)
+            {
+                var createdSlot = slotFactory.Create(createdActiveSlotId);
+                pos.AffixSlotsOC.Add(createdSlot);
+                var createdAffix = affixFactory.Create(createdActiveAffixId);
+                entry.MorphoSyntaxAnalysesOC.Add(createdAffix);
+                createdAffix.SlotsRC.Add(createdSlot);
+                var createdTemplate = templateFactory.Create(createdActiveTemplateId);
+                pos.AffixTemplatesOS.Add(createdTemplate);
+                createdTemplate.SuffixSlotsRS.Add(createdSlot);
+            }
+
+            // Active template toggling Disabled off/on.
+            var setDisabledSlot = slotFactory.Create(setDisabledSlotId);
+            pos.AffixSlotsOC.Add(setDisabledSlot);
+            var setDisabledAffix = affixFactory.Create(setDisabledAffixId);
+            entry.MorphoSyntaxAnalysesOC.Add(setDisabledAffix);
+            setDisabledAffix.SlotsRC.Add(setDisabledSlot);
+            var setDisabledTemplate = templateFactory.Create(setDisabledTemplateId);
+            setDisabledTemplate.Disabled = isAfter;
+            pos.AffixTemplatesOS.Add(setDisabledTemplate);
+            setDisabledTemplate.SuffixSlotsRS.Add(setDisabledSlot);
+
+            var clearDisabledSlot = slotFactory.Create(clearDisabledSlotId);
+            pos.AffixSlotsOC.Add(clearDisabledSlot);
+            var clearDisabledAffix = affixFactory.Create(clearDisabledAffixId);
+            entry.MorphoSyntaxAnalysesOC.Add(clearDisabledAffix);
+            clearDisabledAffix.SlotsRC.Add(clearDisabledSlot);
+            var clearDisabledTemplate = templateFactory.Create(clearDisabledTemplateId);
+            clearDisabledTemplate.Disabled = !isAfter;
+            pos.AffixTemplatesOS.Add(clearDisabledTemplate);
+            clearDisabledTemplate.SuffixSlotsRS.Add(clearDisabledSlot);
+
+            // Unused parent POS with a used descendant sub-POS moved under another POS.
+            var subPosParent = posFactory.Create(subPosParentId);
+            var subPosChild = posFactory.Create(subPosChildId);
+            var subPosTarget = posFactory.Create(subPosTargetId);
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(subPosTarget);
+            if (isAfter) subPosTarget.SubPossibilitiesOS.Add(subPosParent);
+            else cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(subPosParent);
+            subPosParent.SubPossibilitiesOS.Add(subPosChild);
+            var subStem = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(subStem);
+            subStem.PartOfSpeechRA = subPosChild;
+        }
+
+        Edit(before, () => Build(before, isAfter: false));
+        Edit(after, () => Build(after, isAfter: true));
+
+        var marks = AffectedMarks.Compute([
+            Op("grammar/moInflAffixTemplate/addRefSuffixSlots", requiredTemplateId, after: new { member = Id(requiredSlotId) }),
+            Op("grammar/moInflAffixTemplate/removeRefSuffixSlots", templateId, after: new { member = Id(slotId) }),
+            Op("grammar/moInflAffixTemplate/removeRefSuffixSlots", finalOnlyTemplateId, after: new { member = Id(finalOnlySlotId) }),
+            Op("grammar/moInflAffixTemplate/addRefPrefixSlots", activatingTemplateId, after: new { member = Id(activatingSlotId) }),
+            Op("grammar/moInflAffixTemplate/moveSuffixSlots", clearDisabledTemplateId, after: new { member = Id(clearDisabledSlotId) }),
+            Op("grammar/partOfSpeech/createAffixTemplates", pristine.Seed.PartOfSpeechId, createdActiveTemplateId),
+            Op("grammar/moInflAffixTemplate/setDisabled", setDisabledTemplateId, after: new { value = true }),
+            Op("grammar/moInflAffixTemplate/clearDisabled", clearDisabledTemplateId, after: new { }),
+            Op("grammar/moInflAffixTemplate/setFinal", finalOnlyTemplateId, after: new { value = true }),
+            Op("grammar/moInflAffixSlot/setOptional", finalOnlySlotId, after: new { value = false }),
+            Op("grammar/partOfSpeech/moveToOwner", subPosParentId,
+                after: new { fromOwner = Id(posListId), fromIsList = true, toOwner = Id(subPosTargetId), toIsList = false }),
+        ], before, after);
+
+        Assert.Equal(11, marks.Operations.Count);
+        Assert.All(marks.Operations, op =>
+        {
+            Assert.Equal(OperationDisposition.Unmarkable, op.Disposition);
+            Assert.Equal("required-pos", op.WholeCorpusKind);
+            Assert.Null(op.Query);
+        });
+    }
+
+    [Fact]
     public void APhonologicalRuleMarksTheRuleAndTheDefaultCompoundingSettingIsUnmarkable()
     {
         using var cache = pristine.NewScratch();

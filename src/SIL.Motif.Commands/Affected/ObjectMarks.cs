@@ -262,14 +262,15 @@ internal static class ObjectMarks
     /// <summary>The reason prefix an operation carries when a required part of speech cannot be bounded by any mark.</summary>
     internal const string RequiredPos = "required-pos";
 
-    // No mark names a part of speech or a template's, so a part of speech a parse reads falls back.
+    // No mark names a part of speech or an active template's, so a used part of speech falls back.
     private static void PartOfSpeech(IPartOfSpeech pos, Collector found)
     {
-        bool Read(IPartOfSpeech node) => node.ReferringObjects.OfType<IMoMorphSynAnalysis>().Any() || node.AffixTemplatesOS.Count > 0 ||
+        bool Read(IPartOfSpeech node) => node.ReferringObjects.OfType<IMoMorphSynAnalysis>().Any() ||
+            node.AffixTemplatesOS.Any(IsActiveTemplate) ||
             node.SubPossibilitiesOS.OfType<IPartOfSpeech>().Any(Read);
         if (Read(pos))
             found.Unmarkable.Add(RequiredPos + ": a part of speech an analysis or an affix template requires has no mark the screen follows");
-        else found.Inert.Add("a part of speech no grammatical info or affix template uses is read by no parse");
+        else found.Inert.Add("a part of speech no grammatical info or active affix template uses is read by no parse");
     }
 
     // A stem name is read by the stem allomorphs that carry it and the derivational affixes that require it.
@@ -316,18 +317,34 @@ internal static class ObjectMarks
             foreach (var inflClass in classes) found.Add(MarkKind.Feature, inflClass.Guid, mayBeAbsent: true);
     }
 
-    // PanGloss follows no slot or template mark, so the affixes in the slot stand for it.
+    internal static bool HasAnyMsa(IMoInflAffixSlot slot) =>
+        slot.ReferringObjects.OfType<IMoInflAffMsa>().Any();
+
+    internal static bool IsActiveTemplate(IMoInflAffixTemplate template) =>
+        !template.Disabled && template.PrefixSlotsRS.Concat(template.SuffixSlotsRS).Any(HasAnyMsa);
+
+    // Only an active template reads a populated slot; unused or disabled slots are skipped by HCLoader.
     private static void Slot(IMoInflAffixSlot slot, Collector found, bool shallow)
     {
         if (shallow) return;
+        var activeTemplates = slot.ReferringObjects.OfType<IMoInflAffixTemplate>().Where(IsActiveTemplate).ToArray();
+        var hasRules = HasAnyMsa(slot) || slot.ReferringObjects.OfType<ILexEntryInflType>().Any();
+        if (!hasRules || activeTemplates.Length == 0)
+        {
+            found.Inert.Add("an affix slot with no affix or no active template is read by no parse");
+            return;
+        }
         foreach (var affix in slot.ReferringObjects.OfType<IMoInflAffMsa>()) Msa(affix, found);
-        foreach (var template in slot.ReferringObjects.OfType<IMoInflAffixTemplate>()) Template(template, found, shallow);
+        foreach (var template in activeTemplates) Template(template, found, shallow);
     }
 
     private static void Template(IMoInflAffixTemplate template, Collector found, bool shallow)
     {
         if (shallow) return;
-        found.Unmarkable.Add(RequiredPos + ": an affix template's required part of speech has no mark the screen follows");
+        if (IsActiveTemplate(template))
+            found.Unmarkable.Add(RequiredPos + ": an affix template's required part of speech has no mark the screen follows");
+        else
+            found.Inert.Add("a disabled or empty affix template is read by no parse");
     }
 
     // An unreferenced environment is dropped from the grammar; a class keeps the owners marked.
@@ -397,14 +414,10 @@ internal static class ObjectMarks
         }
     }
 
-    // Only a feature structure an MSA owns reaches a reading; a phoneme's features belong to the alphabet.
+    // A referenced feature is bounded by its owning structure; only direct feature edits mark it globally.
     private static void Feature(LcmCache cache, ICmObject feature, Collector found, bool shallow)
     {
-        if (shallow)
-        {
-            found.Add(MarkKind.Feature, feature.Guid);
-            return;
-        }
+        if (shallow) return;
         var before = found.Marks.Count;
         foreach (var referrer in feature.ReferringObjects)
         {
