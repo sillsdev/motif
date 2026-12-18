@@ -18,16 +18,60 @@ public sealed class TestHygieneTests
 
     [Theory]
     [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(5));")]
+    [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(10));")]
     [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(2.5));")]
     [InlineData("await task.WaitAsync(TimeSpan.FromMilliseconds(300));")]
     [InlineData("Assert.True(signal.Wait(TimeSpan.FromSeconds(3)));")]
-    public void AShortRawWaitFails(string line) => Assert.Equal(["test-raw-wait"], Rules(line));
+    [InlineData("failed.Wait(Wait.Scaled(TimeSpan.FromSeconds(3)));")]
+    [InlineData("await task.WaitAsync(timeout);")]
+    [InlineData("await task.WaitAsync(bound);")]
+    [InlineData("Assert.True(signal.Wait(TimeSpan.FromMinutes(2), ct));")]
+    public void ARawTimeoutWaitFails(string line) => Assert.Equal(["test-raw-wait"], Rules(line));
 
     [Theory]
-    [InlineData("await task.WaitAsync(TimeSpan.FromSeconds(10));")]
     [InlineData("await Wait.Bound(task, \"it finished\", TimeSpan.FromSeconds(5));")]
-    [InlineData("failed.Wait(Wait.Scaled(TimeSpan.FromSeconds(3)));")]
-    public void ALongOrBoundedWaitPasses(string line) => Assert.Empty(Rules(line));
+    [InlineData("signal.Wait();")]
+    [InlineData("await task.WaitAsync(ct);")]
+    [InlineData("await task.WaitAsync(deadline.Token);")]
+    [InlineData("await task.WaitAsync(CancellationToken.None);")]
+    [InlineData("await JobWait.WaitAsync(path, jobId, null, CancellationToken.None, TimeSpan.FromSeconds(10), \"1.0\");")]
+    [InlineData("var waited = ParsimonyCommands.Wait(request);")]
+    [InlineData("await semaphore.WaitAsync(stopping);")]
+    [InlineData("semaphore.Wait();")]
+    public void ABoundedParameterlessOrTokenOnlyWaitPasses(string line) => Assert.Empty(Rules(line));
+
+    [Theory]
+    [InlineData("await Wait.Bound(task, \"why\", Wait.Scaled(TimeSpan.FromSeconds(5)));")]
+    [InlineData("await Wait.Bound(\n    task,\n    \"why\",\n    Wait.Scaled(Wait.Default));")]
+    public void ADoubleScaledWaitBoundFails(string line) => Assert.Equal(["test-double-scaled-wait"], Rules(line));
+
+    [Theory]
+    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "Thread.Sleep(20);")]
+    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "await Task.Delay(50, ct);")]
+    [InlineData("tests/SIL.Motif.Tests.Support/TestFixtures/SampleHelper.cs", "Thread.Sleep(10);")]
+    public void ATestSleepOrDelayFails(string path, string line) =>
+        Assert.Equal(["test-sleep"], RulesAt(path, line));
+
+    [Theory]
+    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "await Task.Delay(Timeout.Infinite, token);")]
+    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "await Task.Delay(Timeout.InfiniteTimeSpan, token);")]
+    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "Thread.Sleep(Timeout.Infinite);")]
+    [InlineData("tests/FakePanGloss/Program.cs", "Thread.Sleep(20);")]
+    [InlineData("tests/LockHolder/Program.cs", "Thread.Sleep(20);")]
+    [InlineData("tests/SIL.Motif.Tests.Support/TestFixtures/Wait.cs", "Thread.Sleep(PollInterval);")]
+    [InlineData("tests/SIL.Motif.Tests.Support/TestFixtures/Wait.cs", "await Task.Delay(PollInterval);")]
+    [InlineData("tests/SIL.Motif.Tests.Support/TestFixtures/Wait.cs", "await task.WaitAsync(Scaled(timeout ?? Default));")]
+    public void AnInfiniteBlockFakeExecutableOrWaitFixturePasses(string path, string line) =>
+        Assert.Empty(RulesAt(path, line));
+
+    [Fact]
+    public void AnAllowlistedTestSleepPassesWhenExcused()
+    {
+        const string path = "tests/SIL.Motif.Tests.Worker/Store/MachineStoreTests.cs";
+        const string line = "Thread.Sleep(700);";
+        Assert.Empty(TestHygiene.Check([new(path, line)],
+            TestHygiene.Allowlist.Where(a => a.File == path && line.Contains(a.Snippet, StringComparison.Ordinal)).ToArray()));
+    }
 
     [Fact]
     public void AHexOnlyAbsenceNeedleFails() =>

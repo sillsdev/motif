@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary>Covers <c>motif tunnel-supervise</c> startup validation, forwarding, working directory and group shutdown.</summary>
 public sealed class TunnelSuperviseTests : IDisposable
 {
-    private static readonly TimeSpan BoundedWait = Wait.Scaled(TimeSpan.FromSeconds(30));
+    private static readonly TimeSpan BoundedWait = TimeSpan.FromSeconds(30);
     private readonly string _directory = MachineScope.UniqueScratch("motif-tunnel-test-");
     private readonly string _stateDir;
 
@@ -99,7 +99,7 @@ public sealed class TunnelSuperviseTests : IDisposable
     [Fact]
     public async Task RejectsMissingArguments()
     {
-        var result = await TestChildren.RunAsync(SupervisorStart(["--owner-pid", "1"]), BoundedWait);
+        var result = await TestChildren.RunAsync(SupervisorStart(["--owner-pid", "1"]), Wait.Scaled(BoundedWait));
 
         Assert.Equal(1, result.ExitCode);
     }
@@ -117,7 +117,7 @@ public sealed class TunnelSuperviseTests : IDisposable
             "--",
         };
 
-        var result = await TestChildren.RunAsync(SupervisorStart(args), BoundedWait);
+        var result = await TestChildren.RunAsync(SupervisorStart(args), Wait.Scaled(BoundedWait));
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("tunnel-supervise: the owner is not running", result.Error);
@@ -137,7 +137,7 @@ public sealed class TunnelSuperviseTests : IDisposable
             "--",
         };
 
-        var result = await TestChildren.RunAsync(SupervisorStart(args), BoundedWait);
+        var result = await TestChildren.RunAsync(SupervisorStart(args), Wait.Scaled(BoundedWait));
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("tunnel-supervise:", result.Error);
