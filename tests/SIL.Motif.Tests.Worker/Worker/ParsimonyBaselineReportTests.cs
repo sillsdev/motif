@@ -19,6 +19,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
@@ -864,13 +865,18 @@ public sealed class ParsimonyBaselineReportTests : IDisposable
     public async Task AViewPageThatExceedsItsDeadlineReturnsNotComputed()
     {
         var (bundle, inputs) = await PublishNamedMeasureBundleAsync();
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
         var slowRan = false;
         using var session = new ParsimonyQuerySession(bundle.GrammarFactsPath, bundle.EvidencePath, inputs,
             CancellationToken.None, connection =>
             {
                 if (slowRan) return;
                 slowRan = true;
-                RunSlowStatement(connection, _ => { });
+                RunSlowStatement(connection, row =>
+                {
+                    if (row == 1) lane.Advance(TimeSpan.FromMilliseconds(100));
+                });
             });
 
         var response = ParsimonyViewsQuery.Execute(session,
@@ -1276,14 +1282,13 @@ public sealed class ParsimonyBaselineReportTests : IDisposable
         }
     }
 
-    /// <summary>Runs a counting user-defined function over 2,000 rows (about 10 s if never interrupted).</summary>
+    /// <summary>Runs a counting user-defined function over 2,000 rows.</summary>
     private static void RunSlowStatement(SqliteConnection connection, Action<int> onRow)
     {
         var rows = 0;
         connection.CreateFunction<long, long>("motif_test_slow_row", value =>
         {
             onRow(++rows);
-            Thread.Sleep(5);
             return value;
         });
         using var command = connection.CreateCommand();

@@ -315,16 +315,25 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
     {
         var progress = new JobProgress();
         var enqueueDeadline = DateTime.UtcNow + JobProgress.ClaimBound;
-        while (!finished.IsCompleted)
+        string? failure = null;
+        await Wait.UntilAsync(() =>
         {
+            if (finished.IsCompleted) return true;
             var jobId = JobProgress.LatestJobId(project, JobCommands.TrialKind);
             if (jobId is null && DateTime.UtcNow > enqueueDeadline)
-                return "no Trial was queued within " + JobProgress.ClaimBound;
+            {
+                failure = "no Trial was queued within " + JobProgress.ClaimBound;
+                return true;
+            }
             if (jobId is not null && JobProgress.Read(project, jobId) is var job &&
                 progress.Stalled(job) is { } stalled)
-                return stalled + " (" + JobProgress.Describe(job) + ")";
-            await Task.WhenAny(finished, Task.Delay(TimeSpan.FromMilliseconds(100)));
-        }
+            {
+                failure = stalled + " (" + JobProgress.Describe(job) + ")";
+                return true;
+            }
+            return false;
+        }, "the queued Trial to finish or report progress", TimeSpan.FromMinutes(30));
+        if (failure is not null) return failure;
         await finished;
         return null;
     }

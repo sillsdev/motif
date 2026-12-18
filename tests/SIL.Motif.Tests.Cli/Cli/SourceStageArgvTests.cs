@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
@@ -654,15 +655,19 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
 
     public void Dispose()
     {
-        for (var attempt = 1; ; attempt++)
+        IOException? lastFailure = null;
+        if (!Wait.For(() =>
         {
             try
             {
                 if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
-                return;
+                return true;
             }
             // A CLI child or pooled connection can still add an entry while the delete enumerates.
-            catch (IOException) when (attempt < 5) { Thread.Sleep(100 * attempt); }
+            catch (IOException exception) { lastFailure = exception; return false; }
+        }, TimeSpan.FromSeconds(10), minimumPasses: 5) && lastFailure is not null)
+        {
+            ExceptionDispatchInfo.Throw(lastFailure);
         }
     }
 }

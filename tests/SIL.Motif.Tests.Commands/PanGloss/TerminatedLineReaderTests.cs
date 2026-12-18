@@ -1,5 +1,6 @@
 using System.Text;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.PanGloss;
@@ -48,11 +49,9 @@ public sealed class TerminatedLineReaderTests
     private static async Task<string?> ReadOne(byte[] payload, int piece)
     {
         var reader = new TerminatedLineReader(new DrainedPipe(payload, piece), new UTF8Encoding(false));
-        var read = reader.ReadLineAsync();
-        var finished = await Task.WhenAny(read, Task.Delay(Patience));
-        Assert.True(ReferenceEquals(finished, read),
-            "The reader kept waiting for more bytes after the reply's newline had arrived.");
-        return await read;
+        return await Wait.Bound(reader.ReadLineAsync(),
+            "The reader kept waiting for more bytes after the reply's newline had arrived.",
+            Patience);
     }
 
     [Theory]

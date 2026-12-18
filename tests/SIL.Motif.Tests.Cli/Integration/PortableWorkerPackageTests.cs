@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Integration;
 public sealed partial class PortableWorkerPackageTests(PristineProjectFixture projects)
 {
     private static readonly TimeSpan CliBound = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan ProcessCleanupBound = Wait.Scaled(TimeSpan.FromMinutes(2));
+    private static readonly TimeSpan ProcessCleanupBound = TimeSpan.FromMinutes(2);
 
     [Fact]
     public async Task PortablePackageRunsCliAndSiblingWorkerWithTheRuntimeLibrary()
@@ -149,11 +149,10 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
         if (!File.Exists(executable)) return;
         var expectedPath = Path.GetFullPath(executable);
         var processName = WorkerProcessName(executable);
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < ProcessCleanupBound)
+        var stopped = await Wait.ForAsync(() =>
         {
             var process = FindWorkerProcess(processName, expectedPath);
-            if (process is null) return;
+            if (process is null) return true;
             using (process)
             {
                 try
@@ -168,20 +167,13 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
                 {
                     throw new InvalidOperationException("Could not stop the private packaged Worker process.", exception);
                 }
-
-                var remaining = ProcessCleanupBound - stopwatch.Elapsed;
-                if (remaining > TimeSpan.Zero)
-                {
-                    try { await process.WaitForExitAsync().WaitAsync(remaining); }
-                    catch (TimeoutException) { }
-                }
             }
-            await Task.Delay(TimeSpan.FromMilliseconds(50));
-        }
-        if (FindWorkerProcess(processName, expectedPath) is { } remainingProcess)
+            return !WorkerProcessIsRunning(processName, expectedPath);
+        }, ProcessCleanupBound);
+        if (!stopped && FindWorkerProcess(processName, expectedPath) is { } remainingProcess)
         {
             remainingProcess.Dispose();
-            throw new TimeoutException("The private packaged Worker did not exit within " + ProcessCleanupBound + ".");
+            throw new TimeoutException("The private packaged Worker did not exit within " + Wait.Scaled(ProcessCleanupBound) + ".");
         }
     }
 
