@@ -75,6 +75,7 @@ internal sealed class ProjectApplyLease : IDisposable
                 if (wait is not { } limit || deadline.Elapsed >= limit) return null;
                 WaitAttemptHook.Value?.Invoke();
                 var remaining = limit - deadline.Elapsed;
+                if (remaining <= TimeSpan.Zero) return null;
                 // A cancelled wait ends at once, so Ctrl+C does not sit out the rest of the bound.
                 cancellationToken.WaitHandle.WaitOne(remaining < RetryInterval ? remaining : RetryInterval);
                 cancellationToken.ThrowIfCancellationRequested();

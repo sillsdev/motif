@@ -34,10 +34,10 @@ public sealed class AssessParseWaitTests(PristineProjectFixture pristine)
         using var project = new WalkthroughProject(pristine);
         var parser = Parser(project);
         using var database = ProjectMotifDatabase.Open(project.FwDataPath);
-        var held = ProjectParseLease.TryAcquire(database)!;
+        using var held = ProjectParseLease.TryAcquire(database)!;
         var messages = new List<string>();
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var clock = new SteppedClock(DateTimeOffset.UtcNow);
+        using var clock = new SteppedClock(DateTimeOffset.UtcNow);
         using var lane = new SteppedLane(clock);
         using var installed = TimingLanes.Use(lane);
         // A dedicated thread, so a saturated thread pool cannot delay the Assess past the moment the hold is released.
@@ -58,8 +58,13 @@ public sealed class AssessParseWaitTests(PristineProjectFixture pristine)
         Assert.False(run.IsCompleted);
         held.Dispose();
         lane.Advance(Contention.Budgets.ProjectParsePollInterval);
+        await Wait.UntilAsync(() =>
+        {
+            if (!run.IsCompleted) lane.Advance(TimeSpan.FromMilliseconds(10));
+            return run.IsCompleted;
+        }, "Assess finished after the running parse released");
 
-        var outcome = await Wait.Bound(run, "Assess finished after the running parse released");
+        var outcome = await run;
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.True(outcome.Value!.WaitedMs >= 300);

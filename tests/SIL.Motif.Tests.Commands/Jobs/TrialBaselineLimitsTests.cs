@@ -139,10 +139,10 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     {
         var request = NewRequest();
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
-        var held = ProjectParseLease.TryAcquire(database)!;
+        using var held = ProjectParseLease.TryAcquire(database)!;
         var lines = new List<string>();
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var clock = new SteppedClock(DateTimeOffset.UtcNow);
+        using var clock = new SteppedClock(DateTimeOffset.UtcNow);
         using var lane = new SteppedLane(clock);
         using var installed = TimingLanes.Use(lane);
         // A dedicated thread, so a saturated thread pool cannot delay the Trial past the moment the hold is released.
@@ -163,8 +163,13 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         Assert.False(run.IsCompleted);
         held.Dispose();
         lane.Advance(Contention.Budgets.ProjectParsePollInterval);
+        await Wait.UntilAsync(() =>
+        {
+            if (!run.IsCompleted) lane.Advance(TimeSpan.FromMilliseconds(10));
+            return run.IsCompleted;
+        }, "Trial finished enqueueing after the running parse released");
 
-        var queued = await Wait.Bound(run, "Trial finished enqueueing after the running parse released");
+        var queued = await run;
 
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         Assert.Null(queued.Value!.BaselineWarning);
