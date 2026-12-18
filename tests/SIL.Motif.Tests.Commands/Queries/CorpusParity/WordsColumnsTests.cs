@@ -1,3 +1,4 @@
+using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
@@ -504,5 +505,224 @@ public sealed class WordsMorphReadTests : IDisposable
         var unknown = Assert.Throws<QueryRefusalException>(() => CorpusQueryCommand.ChooseGlossWritingSystems(["zz"], Catalog()));
         Assert.Contains("one of: en", unknown.Refusal.Message);
         Assert.Equal(["en"], CorpusQueryCommand.ChooseGlossWritingSystems(null, Catalog()));
+    }
+
+    [Fact]
+    public void PlusParseMarksApprovedReadingsAndLeavesUnapprovedFalse()
+    {
+        var approved = CorpusParityFixture.Fused;
+        var allomorph = approved.Replace("a", "c");
+        var recording = string.Join("\n",
+            new JsonObject
+            {
+                ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = 0, ["word"] = "tofauti", ["elapsedMs"] = 0,
+                ["capped"] = false, ["timedOut"] = false, ["invalidShape"] = false,
+                ["analyses"] = new JsonArray(
+                    new JsonObject
+                    {
+                        ["morphs"] = new JsonArray(new JsonObject { ["form"] = allomorph, ["msa"] = approved, ["inflType"] = null, ["guessedString"] = null }),
+                        ["morphSpans"] = new JsonObject { ["morphemes"] = new JsonArray(new JsonObject { ["item"] = 0, ["reason"] = null, ["rule"] = null, ["spans"] = new JsonArray(new JsonObject { ["offsets"] = new JsonArray(0, 7), ["segments"] = new JsonArray(0, 7), ["text"] = "tofauti" }) }), ["segmentCount"] = 8, ["surface"] = "tofauti", ["unattributed"] = new JsonArray() },
+                    },
+                    new JsonObject
+                    {
+                        ["morphs"] = new JsonArray(
+                            new JsonObject { ["form"] = CorpusParityFixture.Root.Replace("a", "c"), ["msa"] = CorpusParityFixture.Root, ["inflType"] = null, ["guessedString"] = null },
+                            new JsonObject { ["form"] = CorpusParityFixture.Deriv.Replace("a", "c"), ["msa"] = CorpusParityFixture.Deriv, ["inflType"] = null, ["guessedString"] = null }),
+                        ["morphSpans"] = new JsonObject { ["morphemes"] = new JsonArray(
+                            new JsonObject { ["item"] = 0, ["reason"] = null, ["rule"] = null, ["spans"] = new JsonArray(new JsonObject { ["offsets"] = new JsonArray(0, 6), ["segments"] = new JsonArray(0, 6), ["text"] = "tofaut" }) },
+                            new JsonObject { ["item"] = 1, ["reason"] = null, ["rule"] = null, ["spans"] = new JsonArray(new JsonObject { ["offsets"] = new JsonArray(6, 7), ["segments"] = new JsonArray(6, 7), ["text"] = "i" }) }), ["segmentCount"] = 8, ["surface"] = "tofauti", ["unattributed"] = new JsonArray() },
+                    }),
+                ["unavailable"] = new JsonArray(),
+            }.ToJsonString()) + "\n";
+        var catalog = CorpusParityFixture.Catalog().WithApproved([("tofauti", [ApprovedAnalysisKey.Of([(allomorph, approved, null)])])]);
+
+        var outcome = ParseRows(recording, "tofauti\t5\n", catalog, "tokens > 0");
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        var readings = outcome.Value!["rows"]!.AsArray().Single()!["parse"]!["readings"]!.AsArray();
+        Assert.True((bool)readings.Single(reading => reading!["morphs"]!.AsArray().Count == 1)!["approved"]!);
+        Assert.False((bool)readings.Single(reading => reading!["morphs"]!.AsArray().Count == 2)!["approved"]!);
+    }
+}
+
+/// <summary>End-to-end <c>+parse</c> approved marking from a saved FieldWorks project file without a separate approval lookup.</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+public sealed class WordsParseApprovedTests(PristineProjectFixture pristine) : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("words-parse-approved").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, true);
+
+    private sealed class Recorded(string recording) : IRealizesIndexBuilder
+    {
+        public string Identity { get; } = "words-parse-approved".PadRight(16, '0');
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            var path = Path.Combine(Directory.CreateTempSubdirectory("recorded-approved").FullName, "analyses.jsonl");
+            File.WriteAllText(path, recording);
+            return path;
+        }
+    }
+
+    private static string ParseLine(string word, params (string Form, string Msa, string Text)[][] readings)
+    {
+        var analyses = new JsonArray();
+        foreach (var reading in readings)
+        {
+            var morphs = new JsonArray();
+            var spans = new JsonArray();
+            var at = 0;
+            for (var item = 0; item < reading.Length; item++)
+            {
+                morphs.Add(new JsonObject { ["form"] = reading[item].Form, ["msa"] = reading[item].Msa, ["inflType"] = null, ["guessedString"] = null });
+                var end = at + reading[item].Text.Length;
+                spans.Add(new JsonObject
+                {
+                    ["item"] = item, ["reason"] = null, ["rule"] = null,
+                    ["spans"] = new JsonArray(new JsonObject { ["offsets"] = new JsonArray(at, end), ["segments"] = new JsonArray(at, end), ["text"] = reading[item].Text }),
+                });
+                at = end;
+            }
+            analyses.Add(new JsonObject
+            {
+                ["morphs"] = morphs,
+                ["morphSpans"] = new JsonObject { ["morphemes"] = spans, ["segmentCount"] = at + 1, ["surface"] = word, ["unattributed"] = new JsonArray() },
+            });
+        }
+        return new JsonObject
+        {
+            ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = 0, ["word"] = word, ["elapsedMs"] = 0,
+            ["capped"] = false, ["timedOut"] = false, ["invalidShape"] = false, ["analyses"] = analyses, ["unavailable"] = new JsonArray(),
+        }.ToJsonString();
+    }
+
+    [Fact]
+    public void PlusParseReadsApprovalsFromTheProjectSnapshotAndExcludesDisapprovedNonHumanAndDifferentAnalyses()
+    {
+        string fwdata;
+        string approvedForm, approvedMsa, otherForm, otherMsa, unapprovedForm, unapprovedMsa, assistantForm, assistantMsa;
+        using (var cache = pristine.NewScratch())
+        {
+            var text = SeededProject.SeedText(cache, pristine.Seed);
+            var services = cache.ServiceLocator;
+            var vern = cache.DefaultVernWs;
+            var anal = cache.DefaultAnalWs;
+            var firstEntry = services.GetInstance<SIL.LCModel.ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+            var secondEntry = services.GetInstance<SIL.LCModel.ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId);
+            approvedForm = firstEntry.LexemeFormOA.Guid.ToString("D");
+            approvedMsa = firstEntry.MorphoSyntaxAnalysesOC.First().Guid.ToString("D");
+            otherForm = secondEntry.LexemeFormOA.Guid.ToString("D");
+            otherMsa = secondEntry.MorphoSyntaxAnalysesOC.First().Guid.ToString("D");
+            unapprovedForm = otherForm;
+            unapprovedMsa = otherMsa;
+            assistantForm = approvedForm;
+            assistantMsa = approvedMsa;
+
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var wordformFactory = services.GetInstance<SIL.LCModel.IWfiWordformFactory>();
+                var analysisFactory = services.GetInstance<SIL.LCModel.IWfiAnalysisFactory>();
+                var bundleFactory = services.GetInstance<SIL.LCModel.IWfiMorphBundleFactory>();
+                var agentFactory = services.GetInstance<SIL.LCModel.ICmAgentFactory>();
+
+                var assistant = agentFactory.Create();
+                cache.LangProject.AnalyzingAgentsOC.Add(assistant);
+                assistant.Human = false;
+                assistant.Name.set_String(anal, "Motif assistant");
+
+                // Add a human-disapproved analysis on the analysed wordform.
+                var analysed = services.GetInstance<SIL.LCModel.IWfiWordformRepository>().GetObject(text.AnalysedWordformId);
+                var disapproved = analysisFactory.Create();
+                analysed.AnalysesOC.Add(disapproved);
+                var disapprovedBundle = bundleFactory.Create();
+                disapproved.MorphBundlesOS.Add(disapprovedBundle);
+                disapprovedBundle.MorphRA = secondEntry.LexemeFormOA;
+                disapprovedBundle.MsaRA = secondEntry.MorphoSyntaxAnalysesOC.First();
+                cache.LangProject.DefaultUserAgent.SetEvaluation(disapproved, SIL.LCModel.Opinions.disapproves);
+
+                // Add a wordform with only a non-human-agent approval.
+                var assistantWord = wordformFactory.Create(SIL.LCModel.Core.Text.TsStringUtils.MakeString("botword", vern));
+                var assistantAnalysis = analysisFactory.Create();
+                assistantWord.AnalysesOC.Add(assistantAnalysis);
+                var assistantBundle = bundleFactory.Create();
+                assistantAnalysis.MorphBundlesOS.Add(assistantBundle);
+                assistantBundle.MorphRA = firstEntry.LexemeFormOA;
+                assistantBundle.MsaRA = firstEntry.MorphoSyntaxAnalysesOC.First();
+                assistant.SetEvaluation(assistantAnalysis, SIL.LCModel.Opinions.approves);
+            });
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().SavePrivate(cache);
+            fwdata = cache.ProjectId.Path;
+        }
+
+        var word = SeededProject.AnalysedWordForm;
+        var recording = string.Join("\n",
+            ParseLine(word,
+                [(approvedForm, approvedMsa, "a"), (otherForm, otherMsa, "b")],
+                [(unapprovedForm, unapprovedMsa, word)],
+                [(approvedForm, otherMsa, word)]),
+            ParseLine("botword", [(assistantForm, assistantMsa, "botword")]),
+            ParseLine(SeededProject.UnanalysedWordForm, [(approvedForm, approvedMsa, SeededProject.UnanalysedWordForm)])) + "\n";
+        var corpus = Path.Combine(_folder, "words.tsv");
+        File.WriteAllText(corpus, $"{word}\t10\nbotword\t5\n{SeededProject.UnanalysedWordForm}\t2\n");
+        var request = new SubjectQueryRequest(fwdata, "words", "file:" + fwdata, "tokens > 0", "form,+parse", Limit: 50, In: "corpus:" + corpus);
+
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => CorpusQueryCommand.Forms(
+            forms with { At = null, GrammarPath = QueryState.FilePathOf(forms.At) },
+            TestActors.Person, null, default, new Recorded(recording), Path.Combine(_folder, "cache")));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        var rows = outcome.Value!["rows"]!.AsArray();
+        var analysedReadings = rows.Single(row => (string?)row!["form"] == word)!["parse"]!["readings"]!.AsArray();
+        Assert.Equal(3, analysedReadings.Count);
+        Assert.True((bool)analysedReadings[0]!["approved"]!);
+        Assert.False((bool)analysedReadings[1]!["approved"]!);
+        Assert.False((bool)analysedReadings[2]!["approved"]!);
+
+        var botReadings = rows.Single(row => (string?)row!["form"] == "botword")!["parse"]!["readings"]!.AsArray();
+        Assert.False((bool)botReadings.Single()!["approved"]!);
+
+        var unanalysedReadings = rows.Single(row => (string?)row!["form"] == SeededProject.UnanalysedWordForm)!["parse"]!["readings"]!.AsArray();
+        Assert.False((bool)unanalysedReadings.Single()!["approved"]!);
+
+        // Folded case and --out jsonl carry the same approved mark.
+        var jsonlPath = Path.Combine(_folder, "approved.jsonl");
+        var foldedRequest = request with { FoldCase = true, Where = $"form is {word.ToLowerInvariant()}" };
+        var jsonlOutcome = WordsSubject.Run(foldedRequest, new SubjectOut(jsonlPath, "jsonl", true), TestActors.Person, default, forms => CorpusQueryCommand.Forms(
+            forms with { At = null, GrammarPath = QueryState.FilePathOf(forms.At) },
+            TestActors.Person, null, default, new Recorded(recording), Path.Combine(_folder, "cache-folded")));
+        Assert.True(jsonlOutcome.Succeeded, jsonlOutcome.Refusal?.Code + ": " + jsonlOutcome.Refusal?.Message);
+        var jsonlRows = File.ReadAllLines(jsonlPath).Skip(1).Select(line => JsonNode.Parse(line)!.AsObject()).ToList();
+        var foldedReadings = Assert.Single(jsonlRows)["parse"]!["readings"]!.AsArray();
+        Assert.True((bool)foldedReadings[0]!["approved"]!);
+        Assert.False((bool)foldedReadings[1]!["approved"]!);
+        Assert.False((bool)foldedReadings[2]!["approved"]!);
+    }
+
+    [Fact]
+    public void PlusParseInAProjectWithNoApprovedAnalysesEmitsApprovedFalseForEveryReading()
+    {
+        string fwdata;
+        string formId, msaId;
+        using (var cache = pristine.NewScratch())
+        {
+            var entry = cache.ServiceLocator.GetInstance<SIL.LCModel.ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+            formId = entry.LexemeFormOA.Guid.ToString("D");
+            msaId = entry.MorphoSyntaxAnalysesOC.First().Guid.ToString("D");
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().SavePrivate(cache);
+            fwdata = cache.ProjectId.Path;
+        }
+        var recording = ParseLine("plainword", [(formId, msaId, "plainword")]) + "\n";
+        var corpus = Path.Combine(_folder, "plain.tsv");
+        File.WriteAllText(corpus, "plainword\t3\n");
+        var request = new SubjectQueryRequest(fwdata, "words", "file:" + fwdata, "tokens > 0", "form,+parse", Limit: 50, In: "corpus:" + corpus);
+
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => CorpusQueryCommand.Forms(
+            forms with { At = null, GrammarPath = QueryState.FilePathOf(forms.At) },
+            TestActors.Person, null, default, new Recorded(recording), Path.Combine(_folder, "cache2")));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        var reading = Assert.Single(outcome.Value!["rows"]!.AsArray().Single()!["parse"]!["readings"]!.AsArray())!;
+        Assert.False((bool)reading["approved"]!);
     }
 }

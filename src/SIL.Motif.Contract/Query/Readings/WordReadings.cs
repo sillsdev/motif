@@ -153,8 +153,10 @@ public sealed record ReadingMorph(string Form, string Msa, string Text, MorphPla
 /// <param name="Identity">The reading's canonical identity digest read against its grammar's project, the one a Trial compares; it includes the MSA's feature values. Null when the reading was not read against a project.</param>
 /// <param name="Unattributed">The runs of the surface no morph owns, each with its reason; null when none, or when the spans of the reading cannot be trusted.</param>
 /// <param name="Shape">With <c>--signature morphs</c>, the reading's morphs as entry, MSA, inflection type and surface text, so two allomorphs of one entry that spell alike read the same; null with <c>--signature allomorphs</c>.</param>
+/// <param name="Approved">Whether a person approved this reading in the FieldWorks project.</param>
 public sealed record WordReading(IReadOnlyList<ReadingMorph> Morphs, string? Signature = null, string? Identity = null,
-    [property: JsonIgnore] string? Shape = null, [property: JsonIgnore] IReadOnlyList<UnattributedSpan>? Unattributed = null);
+    [property: JsonIgnore] string? Shape = null, [property: JsonIgnore] IReadOnlyList<UnattributedSpan>? Unattributed = null,
+    [property: JsonIgnore] bool Approved = false);
 
 /// <summary>What a reading's signature identifies each morph by when <c>--vs</c> compares two grammars (<c>--signature</c>).</summary>
 public enum SignatureForm

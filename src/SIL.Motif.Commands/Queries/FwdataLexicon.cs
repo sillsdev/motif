@@ -44,6 +44,9 @@ internal sealed class FwdataLexicon
     /// <summary>The one model version this reader understands; a project of any other is refused by name.</summary>
     internal const string SupportedVersion = "7000072";
 
+    // Fixed FieldWorks CmAgentTags.kguidAgentDefUser guid for LangProject.DefaultUserAgent.
+    private const string DefaultUserAgentGuid = "9303883a-ad5c-4ccf-97a5-4add391f8dcb";
+
     private sealed class RawEntry
     {
         public string Guid = "";
@@ -74,6 +77,26 @@ internal sealed class FwdataLexicon
         public string? MorphType;
     }
 
+    private sealed class RawAgent
+    {
+        public bool Human;
+        public readonly List<(string Ws, string Text)> Name = [];
+        public string? Approves;
+        public string? Disapproves;
+    }
+
+    private sealed class RawWordform
+    {
+        public readonly List<(string Ws, string Text)> Forms = [];
+        public readonly List<string> Analyses = [];
+    }
+
+    private sealed class RawAnalysis
+    {
+        public readonly List<string> Bundles = [];
+        public readonly List<string> Evaluations = [];
+    }
+
     /// <summary>Every analysis of every entry.</summary>
     public IReadOnlyList<LexiconAnalysis> Analyses { get; private init; } = [];
 
@@ -100,6 +123,9 @@ internal sealed class FwdataLexicon
 
     /// <summary>The written form of each allomorph, by id (parts of a multipart form joined by <c>+</c>); empty unless the forms were asked for.</summary>
     public IReadOnlyDictionary<string, string> AllomorphForms { get; private init; } = new Dictionary<string, string>();
+
+    /// <summary>Every word (in NFC) with the <see cref="ApprovedAnalysisKey"/> strings of the analyses a person approved for it.</summary>
+    public IReadOnlyDictionary<string, IReadOnlySet<string>> ApprovedAnalyses { get; private init; } = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
 
     /// <summary>
     /// Reads the project file, retrying for about a second while FieldWorks has it busy or is between its two renames of a save, and once more
@@ -147,6 +173,10 @@ internal sealed class FwdataLexicon
         var msaCategory = new Dictionary<string, (string? From, string? To)>(StringComparer.OrdinalIgnoreCase);
         var msaClasses = new Dictionary<string, (string? From, string? To)>(StringComparer.OrdinalIgnoreCase);
         var inflClasses = new Dictionary<string, RawCategory>(StringComparer.OrdinalIgnoreCase);
+        var agents = new Dictionary<string, RawAgent>(StringComparer.OrdinalIgnoreCase);
+        var wordforms = new List<RawWordform>();
+        var analyses = new Dictionary<string, RawAnalysis>(StringComparer.OrdinalIgnoreCase);
+        var bundles = new Dictionary<string, (string? Form, string? Msa, string? InflType)>(StringComparer.OrdinalIgnoreCase);
         var analysisWss = new List<string>();
         var allAnalysisWss = new List<string>();
         var vernacularWss = new List<string>();
@@ -222,7 +252,6 @@ internal sealed class FwdataLexicon
                 {
                     msaClass[guid] = cls;
                     string? from = null, to = null, fromClass = null, toClass = null;
-                    string? One(XmlReader r) { var list = new List<string>(); Objsurs(r, list); return list.Count > 0 ? list[0] : null; }
                     Children(reader, (name, r) =>
                     {
                         if (name == "PartOfSpeech") { from = One(r); if (cls == "MoStemMsa" && from is not null) stemCategory[guid] = from; }
@@ -235,6 +264,57 @@ internal sealed class FwdataLexicon
                     });
                     msaCategory[guid] = cls == "MoDerivAffMsa" ? (from, to) : (from, null);
                     msaClasses[guid] = cls == "MoDerivAffMsa" ? (fromClass, toClass) : (fromClass, null);
+                    break;
+                }
+                case "CmAgent":
+                {
+                    var agent = new RawAgent();
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "Human") { agent.Human = string.Equals(r.GetAttribute("val"), "true", StringComparison.OrdinalIgnoreCase); r.Skip(); }
+                        else if (name == "Name") Alternatives(r, agent.Name);
+                        else if (name == "Approves") agent.Approves = One(r);
+                        else if (name == "Disapproves") agent.Disapproves = One(r);
+                        else r.Skip();
+                    });
+                    agents[guid] = agent;
+                    break;
+                }
+                case "WfiWordform":
+                {
+                    var wordform = new RawWordform();
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "Form") Alternatives(r, wordform.Forms);
+                        else if (name == "Analyses") Objsurs(r, wordform.Analyses);
+                        else r.Skip();
+                    });
+                    if (wordform.Analyses.Count > 0) wordforms.Add(wordform);
+                    break;
+                }
+                case "WfiAnalysis":
+                {
+                    var analysis = new RawAnalysis();
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "MorphBundles") Objsurs(r, analysis.Bundles);
+                        else if (name == "Evaluations") Objsurs(r, analysis.Evaluations);
+                        else r.Skip();
+                    });
+                    if (analysis.Evaluations.Count > 0 && analysis.Bundles.Count > 0) analyses[guid] = analysis;
+                    break;
+                }
+                case "WfiMorphBundle":
+                {
+                    string? form = null, msa = null, inflType = null;
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "Morph") form = One(r);
+                        else if (name == "Msa") msa = One(r);
+                        else if (name == "InflType") inflType = One(r);
+                        else r.Skip();
+                    });
+                    bundles[guid] = (form, msa, inflType);
                     break;
                 }
                 case "LangProject":
@@ -310,7 +390,12 @@ internal sealed class FwdataLexicon
         var allCategories = categories.Values.Select(category => new LexiconCategory(GlossOf(category.Name, analysisWss), GlossOf(category.Abbreviation, analysisWss))).ToList();
         var defaultVernacular = vernacularWss.Count > 0 ? vernacularWss[0] : null;
         var listedForms = forms.ToDictionary(pair => pair.Key, pair => ListedIn(pair.Value.Form, defaultVernacular), StringComparer.OrdinalIgnoreCase);
-        var lexicon = new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, AnalysisWritingSystems = glossWss, VernacularWritingSystem = defaultVernacular, ListedForms = listedForms };
+        var approved = ReadApproved(agents, wordforms, analyses, bundles);
+        var lexicon = new FwdataLexicon
+        {
+            Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, AnalysisWritingSystems = glossWss,
+            VernacularWritingSystem = defaultVernacular, ListedForms = listedForms, ApprovedAnalyses = approved,
+        };
         if (!withForms) return lexicon;
         var allomorphForms = forms.Select(pair => (pair.Key, Text: Best(pair.Value.Form, vernacularWss)))
             .Where(pair => pair.Text is not null).ToDictionary(pair => pair.Key, pair => pair.Text!.Normalize(NormalizationForm.FormD), StringComparer.OrdinalIgnoreCase);
@@ -318,8 +403,63 @@ internal sealed class FwdataLexicon
             FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))],
             [.. entry.Senses.Select(id => (id, senses.GetValueOrDefault(id)?.Msa))],
             [.. (entry.Lexeme is null ? [] : new[] { entry.Lexeme }).Concat(entry.Alternates)])).ToList();
-        return new FwdataLexicon { Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)), AllomorphForms = allomorphForms, AnalysisWritingSystems = glossWss,
-            VernacularWritingSystem = defaultVernacular, ListedForms = listedForms };
+        return new FwdataLexicon
+        {
+            Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)),
+            AllomorphForms = allomorphForms, AnalysisWritingSystems = glossWss, VernacularWritingSystem = defaultVernacular,
+            ListedForms = listedForms, ApprovedAnalyses = approved,
+        };
+    }
+
+    private static string? One(XmlReader reader) { var list = new List<string>(); Objsurs(reader, list); return list.Count > 0 ? list[0] : null; }
+
+    private static IReadOnlyDictionary<string, IReadOnlySet<string>> ReadApproved(Dictionary<string, RawAgent> agents,
+        List<RawWordform> wordforms, Dictionary<string, RawAnalysis> analyses, Dictionary<string, (string? Form, string? Msa, string? InflType)> bundles)
+    {
+        if (agents.Count == 0 || wordforms.Count == 0 || analyses.Count == 0) return new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
+        var defaultUser = agents.GetValueOrDefault(DefaultUserAgentGuid)
+            ?? agents.Values.FirstOrDefault(agent => agent.Human && agent.Name.Any(name => string.Equals(name.Text, "default user", StringComparison.OrdinalIgnoreCase)));
+        var evalMap = new Dictionary<string, (bool IsDefaultUser, bool Human, bool Approves)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var agent in agents.Values)
+        {
+            var isDefault = ReferenceEquals(agent, defaultUser);
+            if (agent.Approves is { } approves) evalMap[approves] = (isDefault, agent.Human, true);
+            if (agent.Disapproves is { } disapproves) evalMap[disapproves] = (isDefault, agent.Human, false);
+        }
+        bool IsHumanApproved(List<string> evaluationIds)
+        {
+            var otherApproved = false;
+            foreach (var id in evaluationIds)
+            {
+                if (!evalMap.TryGetValue(id, out var evaluation)) continue;
+                if (evaluation.IsDefaultUser) return evaluation.Approves;
+                if (evaluation.Human && evaluation.Approves) otherApproved = true;
+            }
+            return otherApproved;
+        }
+        var result = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var wordform in wordforms)
+        {
+            var keys = new List<string>();
+            foreach (var analysisId in wordform.Analyses)
+            {
+                if (!analyses.TryGetValue(analysisId, out var analysis) || !IsHumanApproved(analysis.Evaluations)) continue;
+                var resolved = new (string? Form, string? Msa, string? InflType)[analysis.Bundles.Count];
+                var complete = true;
+                for (var index = 0; index < analysis.Bundles.Count; index++)
+                    if (!bundles.TryGetValue(analysis.Bundles[index], out resolved[index])) { complete = false; break; }
+                if (complete) keys.Add(ApprovedAnalysisKey.Of(resolved));
+            }
+            if (keys.Count == 0) continue;
+            foreach (var (_, text) in wordform.Forms)
+            {
+                if (string.IsNullOrEmpty(text)) continue;
+                var nfc = text.Normalize(NormalizationForm.FormC);
+                if (!result.TryGetValue(nfc, out var set)) result[nfc] = set = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var key in keys) set.Add(key);
+            }
+        }
+        return result.ToDictionary(pair => pair.Key, pair => (IReadOnlySet<string>)pair.Value, StringComparer.Ordinal);
     }
 
     // LibLCM hands back text in NFD, and the file holds NFC.
