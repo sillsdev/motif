@@ -622,9 +622,9 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         CommandOutcome<MeasurePendingResult> outcome;
         using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            outcome = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, null, null,
+            outcome = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, null, null,
                 ["identity-measure"]), new Progress<MeasureProgress>(), CancellationToken.None,
-                TimeSpan.FromMilliseconds(1), runnerLauncher: runner).WaitAsync(TimeSpan.FromSeconds(30));
+                TimeSpan.FromMilliseconds(1), runnerLauncher: runner), "Measure times out when the project file is locked");
         }
 
         Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
@@ -675,9 +675,9 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion, "review/lens",
             CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
 
-        var outcome = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(path,
+        var outcome = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(path,
             created.Value!.ProposalId, null, ["a gloss"]), new Progress<MeasureProgress>(), CancellationToken.None,
-            TimeSpan.FromMilliseconds(1), runnerLauncher: runner).WaitAsync(TimeSpan.FromSeconds(30));
+            TimeSpan.FromMilliseconds(1), runnerLauncher: runner), "Measure times out for a named draft");
 
         Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
         using var database = ProjectMotifDatabase.Open(path);
@@ -725,9 +725,9 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
             SavedUtc: "2026-09-28T12:00:00Z"
         ));
 
-        var outcome = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, null, null,
+        var outcome = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, null, null,
             ["limits-measure"], "assessment-earlier"), new Progress<MeasureProgress>(), CancellationToken.None,
-            TimeSpan.FromMilliseconds(1), runnerLauncher: runner).WaitAsync(TimeSpan.FromSeconds(30));
+            TimeSpan.FromMilliseconds(1), runnerLauncher: runner), "Measure times out when reusing earlier limits");
 
         Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
         using var stored = ProjectMotifDatabase.Open(path);
@@ -771,7 +771,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
             pending.DraftId!, pending.Revision, TestActors.Person), dryRunTimeout: TimeSpan.FromMilliseconds(1),
                 runnerLauncher: runner));
         var jobId = await WaitForLatestJobAsync(path, JobCommands.DryRunKind);
-        var outcome = await applying.WaitAsync(TimeSpan.FromSeconds(10));
+        var outcome = await Wait.Bound(applying, "Apply times out during dry-run");
 
         Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
         Assert.Equal("true", outcome.Refusal!.Facts!["jobCancelled"]);
@@ -803,7 +803,8 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
             pending.Revision, ["cancelled-trial"]), new Progress<MeasureProgress>(), cancellation.Token,
                 runnerLauncher: runner);
         // Enqueue runs before the runner start and is as slow as the machine; the signal, not a clock, ends the wait.
-        var first = await Task.WhenAny(runnerStarted.Task, measuring).WaitAsync(Wait.Scaled(Wait.Default));
+        var first = await Wait.Bound(Task.WhenAny(runnerStarted.Task, measuring),
+            "Measure starts the runner or finishes");
         if (first != runnerStarted.Task)
         {
             var ended = await measuring;
@@ -811,7 +812,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         }
         var jobId = await WaitForLatestJobAsync(path, JobCommands.TrialKind, Wait.Default);
         cancellation.Cancel();
-        var outcome = await measuring.WaitAsync(Wait.Scaled(Wait.Default));
+        var outcome = await Wait.Bound(measuring, "Measure returns its cancelled refusal");
 
         Assert.Equal("job.wait-cancelled", outcome.Refusal?.Code);
         Assert.Equal(JobStatus.Cancelled, JobCommands.Show(new ShowJobRequest(path, jobId, ProductVersion))
@@ -834,9 +835,9 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
 
         var waiting = JobWait.WaitAsync(path, queuedId, progress,
             cancellation.Token, null, ProductVersion);
-        await secondPoll.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.Bound(secondPoll.Task, "JobWait reaches its second poll");
         cancellation.Cancel();
-        var outcome = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+        var outcome = await Wait.Bound(waiting, "JobWait returns its cancelled refusal");
 
         Assert.Equal("job.wait-cancelled", outcome.Refusal?.Code);
         Assert.Equal("true", outcome.Refusal?.Facts?["jobCancelled"]);
@@ -856,8 +857,8 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
             if (finishOnFirstPoll()) cancellation.Cancel();
         });
 
-        var outcome = await JobWait.WaitAsync(path, jobId, progress, cancellation.Token, null, ProductVersion)
-            .WaitAsync(TimeSpan.FromSeconds(10));
+        var outcome = await Wait.Bound(JobWait.WaitAsync(path, jobId, progress, cancellation.Token, null, ProductVersion),
+            "JobWait returns the terminal result when cancelled at completion");
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(JobStatus.Completed, outcome.Value!.Status);
@@ -871,8 +872,8 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var jobId = QueueJobThatFinishesOnFirstPoll(path, out var finishOnFirstPoll);
         var progress = new ActionProgress<JobStatusResponse>(_ => finishOnFirstPoll());
 
-        var outcome = await JobWait.WaitAsync(path, jobId, progress, CancellationToken.None, TimeSpan.Zero,
-            ProductVersion, cancelOnTimeout: true).WaitAsync(TimeSpan.FromSeconds(10));
+        var outcome = await Wait.Bound(JobWait.WaitAsync(path, jobId, progress, CancellationToken.None, TimeSpan.Zero,
+            ProductVersion, cancelOnTimeout: true), "JobWait returns the terminal result on zero-timeout completion");
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(JobStatus.Completed, outcome.Value!.Status);
@@ -887,8 +888,8 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         using (var database = ProjectMotifDatabase.Open(path))
             new JobRepository(database).Transition(queuedId, JobStatus.Running);
 
-        var outcome = await JobWait.WaitAsync(path, queuedId, null, CancellationToken.None,
-            TimeSpan.Zero, ProductVersion, cancelOnTimeout: true).WaitAsync(TimeSpan.FromSeconds(10));
+        var outcome = await Wait.Bound(JobWait.WaitAsync(path, queuedId, null, CancellationToken.None,
+            TimeSpan.Zero, ProductVersion, cancelOnTimeout: true), "JobWait returns the timeout refusal");
 
         Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
         Assert.Equal("true", outcome.Refusal!.Facts!["jobCancelled"]);
@@ -914,7 +915,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
             pending.DraftId!, pending.Revision, TestActors.Person), cancellation.Token, runnerLauncher: runner));
         var jobId = await WaitForLatestJobAsync(path, JobCommands.DryRunKind);
         cancellation.Cancel();
-        var outcome = await applying.WaitAsync(TimeSpan.FromSeconds(10));
+        var outcome = await Wait.Bound(applying, "Apply returns the cancelled dry-run refusal");
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(FailureReason.Cancelled, outcome.Refusal!.Reason);

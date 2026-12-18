@@ -115,23 +115,39 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     [Theory]
     [InlineData(BaselineMode.BestEffort)]
     [InlineData(BaselineMode.Required)]
-    public void ATrialWaitsPastThePatienceForARunningParseThenRefusesBusyNamingJobsList(BaselineMode mode)
+    public async Task ATrialWaitsPastThePatienceForARunningParseThenRefusesBusyNamingJobsList(BaselineMode mode)
     {
         var request = NewRequest();
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
-        using var admission = ProjectParseLease.TryAcquire(database)!;
+        using var held = ProjectParseLease.TryAcquire(database)!;
         using var _hook1 = Contention.OverrideBudget(Contention.Budgets.ProjectParseQueued(TimeSpan.FromMilliseconds(300)));
         var lines = new List<string>();
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var clock = new SteppedClock(DateTimeOffset.UtcNow);
+        using var lane = new SteppedLane(clock);
+        using var installed = TimingLanes.Use(lane);
+        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, mode,
+            CancellationToken.None, onProgress: line =>
+            {
+                lock (lines) lines.Add(line);
+                if (line.Contains("waiting for it to finish")) waiting.TrySetResult();
+            }), TaskCreationOptions.LongRunning);
+        await Wait.Bound(waiting.Task, "Trial said it is waiting for the running parse");
+        await Wait.Bound(clock.WaitForTimersAsync(1), "Trial armed the first parse-lease poll timer");
+        for (var step = 1; step <= 5; step++)
         {
-            var result = TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, mode, CancellationToken.None,
-                onProgress: lines.Add);
-
-            Assert.False(result.Succeeded);
-            Assert.Equal(RefusalCodes.ParseAlreadyRunning, result.Refusal!.Code);
-            Assert.Equal(FailureReason.Busy, result.Refusal.Reason);
-            Assert.Contains("jobs list", result.Refusal.Message);
-            Assert.Contains(lines, line => line.Contains("waiting for it to finish"));
+            lane.Advance(Contention.Budgets.ProjectParsePollInterval);
+            await Wait.Bound(clock.WaitForTimersAsync(step + 1), $"Trial armed poll timer {step + 1}");
         }
+        lane.Advance(Contention.Budgets.ProjectParsePollInterval);
+
+        var result = await Wait.Bound(run, "Trial refused busy after the parse-lease patience expired");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefusalCodes.ParseAlreadyRunning, result.Refusal!.Code);
+        Assert.Equal(FailureReason.Busy, result.Refusal.Reason);
+        Assert.Contains("jobs list", result.Refusal.Message);
+        lock (lines) Assert.Contains(lines, line => line.Contains("waiting for it to finish"));
     }
 
     [Fact]

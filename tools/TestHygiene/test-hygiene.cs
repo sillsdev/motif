@@ -1,5 +1,4 @@
 using System.Text;
-using System.Globalization;
 using System.Text.RegularExpressions;
 
 #if !TEST_HYGIENE_UNDER_TEST
@@ -7,8 +6,9 @@ return TestHygiene.Run(args);
 #endif
 
 /// <summary>
-/// Fails the build when a test waits on a short raw timeout, asserts absence with a needle a generated id can
-/// contain, returns silently on the wrong platform, or is quarantined without an issue number.
+/// Fails the build when a test waits on a raw timeout or sleeps/delays, double-scales <c>Wait.Bound</c>,
+/// asserts absence with a needle a generated id can contain, returns silently on the wrong platform,
+/// or is quarantined without an issue number.
 /// Run it as <c>dotnet run --file tools/TestHygiene/test-hygiene.cs -- [-List]</c>.
 /// </summary>
 /// <remarks>
@@ -19,7 +19,9 @@ return TestHygiene.Run(args);
 /// </para>
 /// <para>
 /// The rules, each a way a test fails on a loaded machine or passes without running:
-/// <c>test-raw-wait</c> (a literal wait of 5 s or less outside <c>Wait.Bound</c>),
+/// <c>test-raw-wait</c> (a raw timeout <c>.Wait</c>/<c>.WaitAsync</c> outside <c>Wait.Bound</c>),
+/// <c>test-sleep</c> (<c>Thread.Sleep</c>/<c>Task.Delay</c> outside <c>Timeout.Infinite</c> fake blocks and test support),
+/// <c>test-double-scaled-wait</c> (<c>Wait.Bound</c> given an already <c>Wait.Scaled</c> timeout),
 /// <c>test-hex-needle</c> and <c>test-short-needle</c> (a <c>DoesNotContain</c> needle short enough to occur inside
 /// a random id), <c>test-silent-os-guard</c> (an early return in place of a skip attribute) and
 /// <c>quarantine-needs-issue</c> (a quarantine trait that names no issue), <c>test-wall-clock-bound</c> (an assertion on
@@ -31,9 +33,6 @@ return TestHygiene.Run(args);
 /// </remarks>
 internal static class TestHygiene
 {
-    /// <summary>The longest literal wait, in seconds, that must go through <c>Wait.Bound</c>.</summary>
-    internal const double RawWaitLimitSeconds = 5;
-
     /// <summary>The longest all-hex needle that can occur inside a random hexadecimal id.</summary>
     internal const int HexNeedleLimit = 8;
 
@@ -517,15 +516,155 @@ internal static class TestHygiene
             "a standalone tool outside the Motif assemblies, so it cannot reach the module"),
     ];
 
+    /// <summary>Special raw timeout waits that cannot use <c>Wait.Bound</c> directly.</summary>
+    private static readonly (string File, string[] Tokens, string Reason)[] RawWaitExemptions =
+    [
+        ("tests/SIL.Motif.Tests.Cli/Cli/PendingApplyArgvTests.cs",
+            ["Task.WhenAny(reopened, waiting.Task).WaitAsync(Wait.Scaled(timeout))"],
+            "Task.WhenAny races reopened against the startup gate signal before Wait.Bound reads the reopened result"),
+        ("tests/SIL.Motif.Tests.Cli/Integration/RunnerSpineTests.cs",
+            ["await runner.Exited.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)))"],
+            "try/catch TimeoutException adds runner diagnostics before failing"),
+        ("tests/SIL.Motif.Tests.Commands/Commands/AssessmentDraftConcurrencyTests.cs",
+            ["_resumeParser.Wait(TimeSpan.FromMinutes(2), _cancellation.Token)"],
+            "background parser hold cancels cleanly via the test cancellation token if never released"),
+        ("tests/SIL.Motif.Tests.Commands/Commands/AssessmentDraftConcurrencyTests.cs",
+            ["_parserStarted.Wait(timeout)"],
+            "WaitForParser returns a boolean consumed by the caller's Assert.True"),
+        ("tests/SIL.Motif.Tests.Commands/Commands/PendingChangesWorkflowTests.cs",
+            ["await running.WaitAsync(StepBound + TimeSpan.FromSeconds(30))"],
+            "WithinStepBoundAsync catches TimeoutException to attach LastJob diagnostics"),
+        ("tests/SIL.Motif.Tests.Commands/Commands/PendingChangesWorkflowTests.cs",
+            ["await error.WaitAsync(bound)"],
+            "ReadWithinAsync catches TimeoutException to report an unclosed pipe without failing the test"),
+        ("tests/SIL.Motif.Tests.Commands/Jobs/WaitStoreBusyTests.cs",
+            ["release.Wait(Wait.Scaled(TimeSpan.FromSeconds(10)))"],
+            "holder thread exits before the outer 30 s Wait.Bound so cleanup never masks an outer timeout failure"),
+        ("tests/SIL.Motif.Tests.LibLcm/Installation/MotifUpdateGateTests.cs",
+            ["await captures.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(5)))"],
+            "try/catch best-effort stream capture drain after the gate child finishes"),
+        ("tests/SIL.Motif.Tests.LibLcm/Installation/MotifUpdateGateTests.cs",
+            ["await child.WaitForExitAsync().WaitAsync(Wait.Scaled(timeout))"],
+            "try/catch boolean probe returning whether the gate child exited within timeout"),
+        ("tests/SIL.Motif.Tests.LibLcm/Tooling/GrammarDataHygieneTests.cs",
+            ["await Task.WhenAll(inputTask, child.Exited).WaitAsync(timeout)"],
+            "try/catch timeout probe in RunProcessAsync that stops a deliberately non-exiting child and returns TimedOut"),
+        ("tests/SIL.Motif.Tests.LibLcm/Tooling/GrammarDataHygieneTests.cs",
+            ["await inputTask.WaitAsync(IoDrainTimeout)"],
+            "try/catch best-effort stdin drain after stopping a timed-out child"),
+        ("tests/SIL.Motif.Tests.Mcp/EditPhonemeAcceptanceTests.cs",
+            ["await cleanup.WaitAsync(TimeSpan.FromSeconds(10))"],
+            "try/catch teardown drain after a failed MCP session startup"),
+        ("tests/SIL.Motif.Tests.Mcp/EditPhonemeAcceptanceTests.cs",
+            ["await _server.WaitAsync(TimeSpan.FromSeconds(10))"],
+            "try/catch teardown drain waiting for the cancelled MCP server to stop"),
+        ("tests/SIL.Motif.Tests.Mcp/EncodingGuidesTests.cs",
+            ["await server.WaitAsync(TimeSpan.FromSeconds(10))"],
+            "try/catch teardown drain waiting for the cancelled MCP server to stop"),
+        ("tests/SIL.Motif.Tests.Mcp/McpJobExecutionTests.cs",
+            ["await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15))"],
+            "try/catch teardown drain after closing MCP stdin before falling back to Stop"),
+        ("tests/SIL.Motif.Tests.Mcp/McpOpenProjectTests.cs",
+            ["await server.WaitAsync(TimeSpan.FromSeconds(10))"],
+            "try/catch teardown drain waiting for the cancelled MCP server to stop"),
+        ("tests/SIL.Motif.Tests.Mcp/McpRoundTripTests.cs",
+            ["await _server.WaitAsync(TimeSpan.FromSeconds(10))"],
+            "try/catch teardown drain waiting for the cancelled MCP server to stop"),
+        ("tests/SIL.Motif.Tests.RecordStore/HandAnalysis/HandAnalysisHostTests.cs",
+            ["await child.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(5))"],
+            "try/catch TimeoutException captures child stdout and stderr diagnostics before failing"),
+        ("tests/SIL.Motif.Tests.RecordStore/ParallelReadTests.cs",
+            ["_ = cancelled.Wait(Wait.Scaled(TimeSpan.FromSeconds(3)))", "_ = failed.Wait(Wait.Scaled(TimeSpan.FromSeconds(3)))"],
+            "best-effort failure-path barrier between parallel reader tasks"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/BaselineBundleReceiverTests.cs",
+            ["if (!releaseFirst.Wait(TimeSpan.FromSeconds(10)))", "if (!releaseFirst.Wait(TimeSpan.FromSeconds(90))", "if (!releaseSecond.Wait(TimeSpan.FromSeconds(90)))"],
+            "background callback throws TimeoutException when the test never releases the held baseline publication"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/BaselineBundleReceiverTests.cs",
+            ["await task.WaitAsync(TimeSpan.FromSeconds(10))"],
+            "try/catch TimeoutException returns a descriptive timeout string for the outer assertion"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/ParserWaitProgressTests.cs",
+            ["await pending.WaitAsync(TimeSpan.FromSeconds(10))"],
+            "try/catch teardown drain cancelling and awaiting a pending background wait task"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/ParsimonyBaselineReportTests.cs",
+            ["await pending.WaitAsync(TimeSpan.FromSeconds(60))"],
+            "try/catch teardown drain cancelling and awaiting a pending background report task"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/SourceIndexRefreshTests.cs",
+            ["release.Task.WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(2))).GetAwaiter().GetResult()"],
+            "synchronous holder thread bounds how long it holds ProjectStartupGate before releasing"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/SourceIndexRefreshTests.cs",
+            ["release.Task.Wait(Wait.Scaled(Wait.Default))"],
+            "synchronous holder thread asserts the test released ProjectStartupGate within Wait.Default"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/SourceIndexRefreshTests.cs",
+            ["await Task.WhenAny(opener, waiting.Task).WaitAsync(Wait.Scaled(Wait.Default))"],
+            "Task.WhenAny races the alias opener against the gate-waiting signal before Wait.Bound finishes"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/UnixWorkerMutexTests.cs",
+            ["await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10))", "await child.Process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10))"],
+            "try/catch teardown drain kills a stuck child process if it fails to exit within 10 s"),
+    ];
+
+    /// <summary>Remaining test-side sleeps and delays (samplers, flock contention, lock holds, retries).</summary>
+    private static readonly (string File, string[] Tokens, string Reason)[] TestSleepExemptions =
+    [
+        ("tests/SIL.Motif.Tests.Commands/Commands/ProposalDifferenceCommandsTests.Scale.cs",
+            ["Thread.Sleep(20);"],
+            "background memory sampler polling working set and GC heap during scale benchmark"),
+        ("tests/SIL.Motif.Tests.Commands/Review/ReviewScaleBudgetTests.cs",
+            ["Thread.Sleep(2);"],
+            "background memory sampler polling peak GC heap during scale benchmark"),
+        ("tests/SIL.Motif.Tests.Worker/Store/MachineStoreTests.cs",
+            ["Thread.Sleep(700);"],
+            "deliberate SQLite write-lock hold exceeding 500 ms to verify busy retry waits out a transient lock"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/FieldWorksTextsIndexScaleTests.cs",
+            ["Thread.Sleep(10);"],
+            "background memory sampler polling peak GC heap during scale benchmark"),
+        ("tests/SIL.Motif.Tests.Worker/Worker/UnixWorkerMutexTests.cs",
+            ["Task.Delay(1);"],
+            "polling and brief critical-section hold for cross-process Unix flock mutex contention testing"),
+        ("tests/SIL.Motif.Tests.Support/TestFixtures/CoverageMapRecorder.cs",
+            ["Thread.Sleep(20);"],
+            "short backoff retry when another parallel test process holds the shared coverage map file"),
+        ("tests/SIL.Motif.Tests.Support/TestFixtures/FixtureDiskCache.cs",
+            ["Thread.Sleep(200);"],
+            "bounded backoff retry while another test process builds or locks the fixture disk cache"),
+        ("tests/SIL.Motif.Tests.Support/TestFixtures/JobProgress.cs",
+            ["Thread.Sleep(Poll);"],
+            "polling loop waiting for a durable job row to transition in SQLite"),
+        ("tests/SIL.Motif.Tests.Support/TestFixtures/ProcessWritingSystemRepository.cs",
+            ["Thread.Sleep(10);"],
+            "short poll waiting for process-wide writing-system repository initialization to settle"),
+        ("tests/SIL.Motif.Tests.Support/TestFixtures/TestTempDirectory.cs",
+            ["Thread.Sleep(50 * (attempt + 1));"],
+            "bounded teardown retry deleting a temporary directory while a handle closes"),
+    ];
+
     /// <summary>
     /// The named exceptions: a file, a fragment of the offending source line, and why the line is sound.
     /// Each entry must still match a violation, or the run fails.
     /// </summary>
     internal static readonly TestAllowance[] Allowlist =
-        [.. BaseAllowlist, .. ProcessExemptions.SelectMany(row => row.Tokens.Select(token => new TestAllowance(row.File, token, row.Reason)))];
+    [
+        .. BaseAllowlist,
+        .. ProcessExemptions.SelectMany(row => row.Tokens.Select(token => new TestAllowance(row.File, token, row.Reason))),
+        .. RawWaitExemptions.SelectMany(row => row.Tokens.Select(token => new TestAllowance(row.File, token, row.Reason))),
+        .. TestSleepExemptions.SelectMany(row => row.Tokens.Select(token => new TestAllowance(row.File, token, row.Reason))),
+    ];
+
+    private const string WaitFixtureFile = "tests/SIL.Motif.Tests.Support/TestFixtures/Wait.cs";
 
     private static readonly Regex RawWait = new(
-        @"\.(?:WaitAsync|Wait)\(\s*(?:TimeSpan\.From(?<unit>Seconds|Milliseconds|Minutes)\(\s*(?<n>\d[\d_]*(?:\.\d+)?)\s*\)|(?<ms>\d[\d_]*)\s*[,)])");
+        @"(?<!\bJobWait|\bParsimonyCommands)\.(?:WaitAsync|Wait)\((?<args>(?:[^()]|\((?<d>)|\)(?<-d>))*(?(d)(?!)))\)");
+
+    private static readonly Regex TokenOnlyWaitArg = new(
+        @"^(?:cancellationToken\s*:\s*)?(?:CancellationToken\.None|default(?:\s*\(\s*CancellationToken\s*\))?|[\w.!?]+\.Token|_?(?:ct|stopping|(?:[A-Za-z]+)?[Tt]oken))$");
+
+    private static readonly Regex TestSleep = new(
+        @"\b(?:Thread\.Sleep|Task\.Delay)\((?<args>(?:[^()]|\((?<d>)|\)(?<-d>))*(?(d)(?!)))\)");
+
+    private static readonly Regex InfiniteSleepArg = new(
+        @"^\s*(?:millisecondsDelay\s*:\s*|delay\s*:\s*|timeout\s*:\s*)?Timeout\.Infinite(?:TimeSpan)?\s*(?:,|$)");
+
+    private static readonly Regex WaitBoundCall = new(
+        @"\bWait\.Bound\((?<args>(?:[^()]|\((?<d>)|\)(?<-d>))*(?(d)(?!)))\)");
 
     private static readonly Regex AbsenceNeedle = new(@"Assert\.DoesNotContain\(\s*""(?<needle>[^""\\]*)""\s*,(?<haystack>.*)$");
 
@@ -753,12 +892,41 @@ internal static class TestHygiene
 
             if (!path.StartsWith("tests/", StringComparison.Ordinal)) continue;
 
-            foreach (Match wait in RawWait.Matches(line))
+            var lineComment = CommentStart(line);
+            if (path != WaitFixtureFile)
             {
-                if (InsideString(line, wait.Index)) continue;
-                var seconds = WaitSeconds(wait);
-                if (seconds <= RawWaitLimitSeconds)
-                    yield return new(path, number, "test-raw-wait", $"a raw wait of {seconds:0.###} s; use Wait.Bound(task, why, timeout)");
+                foreach (Match wait in RawWait.Matches(line))
+                {
+                    if (wait.Index >= lineComment || InsideString(line, wait.Index)) continue;
+                    var arg = wait.Groups["args"].Value.Trim();
+                    if (arg.Length == 0 || TokenOnlyWaitArg.IsMatch(arg)) continue;
+                    yield return new(path, number, "test-raw-wait", $"a raw timeout wait ({wait.Value}); use Wait.Bound(task, why, timeout)");
+                }
+
+                var boundAt = line.IndexOf("Wait.Bound(", StringComparison.Ordinal);
+                if (boundAt >= 0 && boundAt < lineComment && !InsideString(line, boundAt))
+                {
+                    var boundMatch = WaitBoundCall.Match(Statement(lines, index));
+                    if (boundMatch.Success)
+                    {
+                        var args = boundMatch.Groups["args"].Value;
+                        var scaledAt = args.IndexOf("Wait.Scaled(", StringComparison.Ordinal);
+                        if (scaledAt >= 0 && !InsideString(args, scaledAt))
+                            yield return new(path, number, "test-double-scaled-wait", "Wait.Bound already scales its timeout through Wait.Scaled; pass an unscaled TimeSpan");
+                    }
+                }
+            }
+
+            if (path != WaitFixtureFile &&
+                !path.StartsWith("tests/FakePanGloss/", StringComparison.Ordinal) &&
+                !path.StartsWith("tests/LockHolder/", StringComparison.Ordinal))
+            {
+                foreach (Match sleep in TestSleep.Matches(line))
+                {
+                    if (sleep.Index >= lineComment || InsideString(line, sleep.Index)) continue;
+                    if (InfiniteSleepArg.IsMatch(sleep.Groups["args"].Value)) continue;
+                    yield return new(path, number, "test-sleep", $"'{sleep.Value}' uses a wall-clock sleep or delay; wait on a signal, SteppedClock, or Wait.Until/Wait.Bound");
+                }
             }
 
             var needle = AbsenceNeedle.Match(line);
@@ -806,19 +974,6 @@ internal static class TestHygiene
             else if (line[i] == '"') quotes++;
         }
         return quotes % 2 == 1;
-    }
-
-    private static double WaitSeconds(Match wait)
-    {
-        if (wait.Groups["ms"].Success)
-            return double.Parse(wait.Groups["ms"].Value.Replace("_", ""), CultureInfo.InvariantCulture) / 1000;
-        var amount = double.Parse(wait.Groups["n"].Value.Replace("_", ""), CultureInfo.InvariantCulture);
-        return wait.Groups["unit"].Value switch
-        {
-            "Milliseconds" => amount / 1000,
-            "Minutes" => amount * 60,
-            _ => amount,
-        };
     }
 
     private static List<TestSourceFile> CollectTestFiles(string repoRoot)
