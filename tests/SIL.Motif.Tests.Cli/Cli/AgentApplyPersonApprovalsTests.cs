@@ -213,7 +213,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
             return;
         }
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName,
-            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending gloss"));
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending gloss"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
     }
 

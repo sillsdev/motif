@@ -72,20 +72,22 @@ public sealed class AnswerRouteTests : IDisposable
         return read!;
     }
 
-    private CommandOutcome<object> Route(string route, string draft, string intent, bool autonomous)
+    private CommandOutcome<object> Route(string route, string draft, string intent, bool autonomous,
+        SIL.Motif.Contract.Requests.Actor? actor = null)
     {
         const string verb = "compose-edit-analysis-decision";
+        actor ??= TestActors.Person;
         switch (route)
         {
             case "compose":
                 using (var document = JsonDocument.Parse(intent))
                     return Erase(ProposalCommands.Compose(new ComposeRequest(_fixture.Project, Version, draft,
-                        [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous)));
+                        [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous), actor));
             case "batch":
                 return Erase(ProposalCommands.ComposeBatch(new ComposeBatchRequest(_fixture.Project, Version, draft,
-                    "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + intent + "}]}", null, false, autonomous)));
+                    "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + intent + "}]}", null, false, autonomous), actor));
             case "intent":
-                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(_fixture.Project, Version, draft, verb, intent, null, autonomous)));
+                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(_fixture.Project, Version, draft, verb, intent, null, autonomous), actor));
             default:
                 return Erase(ProposalCommands.ComposeEditAnalysisDecision(
                     new ComposeEditAnalysisDecisionRequest(_fixture.Project, Version, draft, intent, autonomous)));
@@ -398,6 +400,22 @@ public sealed class AnswerRouteTests : IDisposable
         var standing = Standing()!;
         Assert.Equal("person", standing.RecordedBy);
         Assert.Contains("Motif assistant: the corpus spells it kitu", standing.Evidence);
+    }
+
+    [Theory]
+    [InlineData("compose")]
+    [InlineData("batch")]
+    [InlineData("intent")]
+    public void ExplicitAgentActorOverridesPersonAmbientOnEveryBatchComposeRoute(string route)
+    {
+        var (_, draft) = Setup();
+
+        using var person = TestActors.Enter("person:test");
+        var result = Route(route, draft, Intent("approve"), autonomous: false, TestActors.Agent);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        var record = Assert.Single(AnswerOperations.Records(Envelope(draft)));
+        Assert.Equal(AnswerAuthors.Assistant, record.By);
     }
 
     [Fact]

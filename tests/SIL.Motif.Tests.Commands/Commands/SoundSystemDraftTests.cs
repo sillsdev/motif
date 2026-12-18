@@ -29,12 +29,12 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string draft = "extend-phonological-feature";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Extend a phonological feature")).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-author-phonological-feature",
-            """{"name":"voice","values":[{"name":"minus","abbreviation":"-"}]}"""));
+            """{"name":"voice","values":[{"name":"minus","abbreviation":"-"}]}"""), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
         var featureId = Assert.Single(feature.Value!.CreatedObjects,
             item => item.Kind == FsFeatureSystemFeaturesOperationKinds.Create).Id;
         var added = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-add-phonological-feature-value",
-            JsonSerializer.Serialize(new { feature = featureId, name = "plus", abbreviation = "+" })));
+            JsonSerializer.Serialize(new { feature = featureId, name = "plus", abbreviation = "+" })), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path),
             "Extended feature read-back");
@@ -76,12 +76,12 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         AssertCreatedObjectsMatch(structure.Value!);
         var created = structure.Value!.Operations.Single(o => o.EntityId is not null);
         var selected = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-author-feature-value",
-            JsonSerializer.Serialize(new { featStruc = created.EntityId, feature = featureId, value = valueId })));
+            JsonSerializer.Serialize(new { featStruc = created.EntityId, feature = featureId, value = valueId })), TestActors.Person);
         Assert.True(selected.Succeeded, selected.Refusal?.Message);
         AssertCreatedObjectsMatch(selected.Value!);
         Assert.Contains(selected.Value!.Operations, o => o.Kind.EndsWith("/setValue", StringComparison.Ordinal));
         var duplicate = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-author-feature-value",
-            JsonSerializer.Serialize(new { featStruc = created.EntityId, feature = featureId, value = valueId })));
+            JsonSerializer.Serialize(new { featStruc = created.EntityId, feature = featureId, value = valueId })), TestActors.Person);
         Assert.False(duplicate.Succeeded);
         Assert.Contains("already has a feature specification", duplicate.Refusal!.Message);
     }
@@ -254,7 +254,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 { target, expectedMembers = new[] { a.Value, b.Value }, members = new[] { a.Value } } },
             new { verb = "compose-edit-natural-class", intent = new
                 { target, expectedMembers = new[] { a.Value }, members = new[] { b.Value } } },
-        } })));
+        } })), TestActors.Person);
         Assert.Equal("draft.invalid", overlap.Refusal?.Code);
         Assert.Contains("already edits the same target", overlap.Refusal!.Message);
         Assert.Equal(beforeOverlap, JsonSerializer.Serialize(ReadDraftProposal(path, draft)));
@@ -339,7 +339,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 { target = "vowels", expectedMembers = new[] { aId.Value, bId.Value }, members = new[] { aId.Value } } },
             new { verb = "compose-edit-natural-class", intent = new
                 { target = "V", expectedMembers = new[] { aId.Value, bId.Value }, members = new[] { bId.Value } } },
-        } })));
+        } })), TestActors.Person);
         Assert.Equal("draft.invalid", duplicate.Refusal?.Code);
         Assert.Contains("already edits the same target", duplicate.Refusal!.Message);
         Assert.Equal(beforeRefusal, JsonSerializer.Serialize(ReadDraftProposal(path, draft)));
@@ -546,13 +546,13 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         {
             var composed = ProposalCommands.Compose(new(path, version, draft,
                 entries.Select(entry => new ComposeStepRequest(entry.Verb,
-                    JsonSerializer.SerializeToElement(entry.Intent))).ToArray()));
+                    JsonSerializer.SerializeToElement(entry.Intent))).ToArray()), TestActors.Person);
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
         }
         else if (mode == "batch")
         {
             var composed = ProposalCommands.ComposeBatch(new(path, version, draft,
-                JsonSerializer.Serialize(new { intents = entries.Select(entry => new { verb = entry.Verb, intent = entry.Intent }) })));
+                JsonSerializer.Serialize(new { intents = entries.Select(entry => new { verb = entry.Verb, intent = entry.Intent }) })), TestActors.Person);
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
         }
         else
@@ -560,7 +560,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             foreach (var entry in entries)
             {
                 var composed = ProposalCommands.ComposeIntent(new(path, version, draft, entry.Verb,
-                    JsonSerializer.Serialize(entry.Intent)));
+                    JsonSerializer.Serialize(entry.Intent)), TestActors.Person);
                 Assert.True(composed.Succeeded, composed.Refusal?.Message);
             }
         }

@@ -48,7 +48,7 @@ public sealed class RetireBoundaryMarkerDraftTests(PristineProjectFixture pristi
         Assert.True(ProposalCommands.New(new(path, Version, "boundary", "Retire a duplicate marker")).Succeeded);
 
         var staged = ProposalCommands.ComposeIntent(new(path, Version, "boundary", "compose-retire-boundary-marker",
-            JsonSerializer.Serialize(new { marker = CanonicalId.FromGuid(stray).Value })));
+            JsonSerializer.Serialize(new { marker = CanonicalId.FromGuid(stray).Value })), TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Contains(staged.Value!.Operations,

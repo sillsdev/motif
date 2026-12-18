@@ -52,12 +52,12 @@ public sealed class SelectiveEditingTests : IDisposable
         string fwDataPath, string productVersion, string draftName, string target, string ws, string text,
         IReadOnlyList<string>? dependsOn = null) =>
         ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            fwDataPath, productVersion, draftName, target, ws, text, dependsOn));
+            fwDataPath, productVersion, draftName, target, ws, text, dependsOn), TestActors.Person);
 
     private static CommandOutcome<DeleteLexemeFormAddedResponse> AddDeleteLexemeForm(
         string fwDataPath, string productVersion, string draftName, string target) =>
         ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(
-            fwDataPath, productVersion, draftName, target));
+            fwDataPath, productVersion, draftName, target), TestActors.Person);
 
     private static CommandOutcome<ProposalFinalizedResponse> FinalizeDraft(
         string fwDataPath, string productVersion, string draftName) =>

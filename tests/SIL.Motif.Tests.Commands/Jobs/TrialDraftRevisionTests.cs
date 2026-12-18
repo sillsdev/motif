@@ -61,7 +61,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion,
-            "frozen", CanonicalId.Mint().Value, "en", "another gloss")).Succeeded);
+            "frozen", CanonicalId.Mint().Value, "en", "another gloss"), TestActors.Person).Succeeded);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var jobs = new JobRepository(database);
         var frozenDryRun = DryRunJobInput.Parse(jobs.Get(dryRun.Value!.JobId)!.InputJson).Proposal.Validate();
@@ -334,7 +334,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null));
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, draftName, CanonicalId.Mint().Value, "en", "a gloss"));
+            _fwDataPath, ProductVersion, draftName, CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         return created.Value!.ProposalId;
     }

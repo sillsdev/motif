@@ -34,10 +34,10 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "compounds", "Author compounds")).Succeeded);
         var endocentric = ProposalCommands.ComposeIntent(new(path, Version, "compounds", Verb,
-            Json(new { kind = "endocentric", name = "N+N", left = noun, right = noun })));
+            Json(new { kind = "endocentric", name = "N+N", left = noun, right = noun })), TestActors.Person);
         Assert.True(endocentric.Succeeded, endocentric.Refusal?.Message);
         var exocentric = ProposalCommands.ComposeIntent(new(path, Version, "compounds", Verb,
-            Json(new { kind = "exocentric", left = noun, right = noun, result = noun })));
+            Json(new { kind = "exocentric", left = noun, right = noun, result = noun })), TestActors.Person);
         Assert.True(exocentric.Succeeded, exocentric.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, "compounds", "Compounds that were listed as allomorphs.").Succeeded);
 
@@ -68,17 +68,17 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         Assert.True(ProposalCommands.New(new(path, Version, "bad", "Bad compounds")).Succeeded);
 
         var noResult = ProposalCommands.ComposeIntent(new(path, Version, "bad", Verb,
-            Json(new { kind = "exocentric", left = noun, right = noun })));
+            Json(new { kind = "exocentric", left = noun, right = noun })), TestActors.Person);
         Assert.False(noResult.Succeeded);
         Assert.Contains("needs a result category", noResult.Refusal!.Message, StringComparison.Ordinal);
 
         var unknown = ProposalCommands.ComposeIntent(new(path, Version, "bad", Verb,
-            Json(new { kind = "endocentric", left = noun, right = CanonicalId.Mint().Value })));
+            Json(new { kind = "endocentric", left = noun, right = CanonicalId.Mint().Value })), TestActors.Person);
         Assert.Equal(RefusalCodes.CompoundRuleInvalidCategory, unknown.Refusal!.Code);
 
         var intent = Json(new { kind = "endocentric", left = noun, right = noun });
-        Assert.True(ProposalCommands.ComposeIntent(new(path, Version, "bad", Verb, intent)).Succeeded);
-        var duplicate = ProposalCommands.ComposeIntent(new(path, Version, "bad", Verb, intent));
+        Assert.True(ProposalCommands.ComposeIntent(new(path, Version, "bad", Verb, intent), TestActors.Person).Succeeded);
+        var duplicate = ProposalCommands.ComposeIntent(new(path, Version, "bad", Verb, intent), TestActors.Person);
         Assert.Equal(RefusalCodes.CompoundRuleDuplicate, duplicate.Refusal!.Code);
     }
 
@@ -92,13 +92,13 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         Assert.True(ProposalCommands.New(new(path, Version, "limits", "Limited compounds")).Succeeded);
 
         var unknownFeature = ProposalCommands.ComposeIntent(new(path, Version, "limits", Verb,
-            Json(new { kind = "endocentric", left = noun, right = noun, leftExceptionFeatures = new[] { CanonicalId.Mint().Value } })));
+            Json(new { kind = "endocentric", left = noun, right = noun, leftExceptionFeatures = new[] { CanonicalId.Mint().Value } })), TestActors.Person);
         Assert.Equal(RefusalCodes.CompoundRuleInvalidExceptionFeature, unknownFeature.Refusal!.Code);
         var unknownClass = ProposalCommands.ComposeIntent(new(path, Version, "limits", Verb,
-            Json(new { kind = "exocentric", left = noun, right = noun, result = noun, resultInflectionClass = CanonicalId.Mint().Value })));
+            Json(new { kind = "exocentric", left = noun, right = noun, result = noun, resultInflectionClass = CanonicalId.Mint().Value })), TestActors.Person);
         Assert.Equal(RefusalCodes.CompoundRuleInvalidInflectionClass, unknownClass.Refusal!.Code);
         var empty = ProposalCommands.ComposeIntent(new(path, Version, "limits", Verb,
-            Json(new { kind = "endocentric", left = noun, right = noun, rightExceptionFeatures = Array.Empty<string>() })));
+            Json(new { kind = "endocentric", left = noun, right = noun, rightExceptionFeatures = Array.Empty<string>() })), TestActors.Person);
         Assert.False(empty.Succeeded);
     }
 
@@ -112,12 +112,12 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
         new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(ProposalCommands.New(new(path, Version, "staged", "Staged feature")).Succeeded);
         var feature = ProposalCommands.ComposeIntent(new(path, Version, "staged", "compose-author-exception-feature",
-            Json(new { name = "Compoundable", ws })));
+            Json(new { name = "Compoundable", ws })), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
         var featureId = Assert.Single(feature.Value!.Operations,
             item => item.Kind == "lists/cmPossibilityList/createPossibilities").EntityId!;
         var rule = ProposalCommands.ComposeIntent(new(path, Version, "staged", Verb,
-            Json(new { kind = "endocentric", left = noun, right = noun, leftExceptionFeatures = new[] { featureId } })));
+            Json(new { kind = "endocentric", left = noun, right = noun, leftExceptionFeatures = new[] { featureId } })), TestActors.Person);
         Assert.True(rule.Succeeded, rule.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, "staged", "Restricted compound.").Succeeded);
 

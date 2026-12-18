@@ -59,7 +59,7 @@ public sealed class ComposeBatchObjectLabelTests(PristineProjectFixture pristine
                 new { verb = "compose-author-feature-value",
                       intent = new { featStruc = "@fs", feature = "@f", value = "@f:values:One" } },
             },
-        })));
+        })), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
 
         var draft = DraftJson(path);
@@ -95,7 +95,7 @@ public sealed class ComposeBatchObjectLabelTests(PristineProjectFixture pristine
                 new { verb = "compose-author-affix-slot", @as = "s2",
                       intent = new { category, name = "Number twin", ws = analysis, optional = false, copyAssignmentsFrom = "@s1" } },
             },
-        })));
+        })), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
     }

@@ -62,7 +62,7 @@ public sealed class BulkProposalBenchmark(PristineProjectFixture pristine, ITest
                 },
             });
             var composed = ProposalCommands.ComposeBatch(new(path, version, "bulk",
-                JsonSerializer.Serialize(new { intents })));
+                JsonSerializer.Serialize(new { intents })), TestActors.Person);
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
         }
         DraftRationale.Author(path, "bulk", "Bulk lexicon", "Measure a large Proposal.");

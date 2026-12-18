@@ -129,7 +129,7 @@ internal sealed class ProcessReplacementProof(PristineProjectFixture pristine, I
                 references = Desired(states[1]) }),
             Step("compose-delete-affix-process", new { entry = entryId.Value, form = alternateProcessId.Value, replacement = "@plain" }),
             Step("compose-delete-affix-process", new { entry = entryId.Value, form = processId.Value, replacement = "@plain" }),
-        ]));
+        ]), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, Draft, "Use a sound rule for the nasal while preserving both restrictions.").Succeeded);
         var finalized = ProposalCommands.Finalize(new(path, Version, Draft));

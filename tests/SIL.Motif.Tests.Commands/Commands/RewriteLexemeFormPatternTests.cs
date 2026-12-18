@@ -43,7 +43,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     }
 
     private static CommandOutcome<ComposedOperationsResponse> Compose(World world, string draft, object intent) =>
-        ProposalCommands.ComposeIntent(new(world.Path, Version, draft, Verb, Json(intent)));
+        ProposalCommands.ComposeIntent(new(world.Path, Version, draft, Verb, Json(intent)), TestActors.Person);
 
     private static Proposal Final(World world, string draft)
     {

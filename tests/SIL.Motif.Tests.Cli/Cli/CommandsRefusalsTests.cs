@@ -782,12 +782,12 @@ public sealed class CommandsRefusalsTests : IDisposable
     private CommandOutcome<SetGlossAddedResponse> AddSetGloss(
         string draftName, string target, string ws, string text, string[]? dependsOn = null) =>
         ProposalCommands.AddSetGloss(
-            new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName, target, ws, text, dependsOn));
+            new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName, target, ws, text, dependsOn), TestActors.Person);
 
     private CommandOutcome<DeleteLexemeFormAddedResponse> AddDeleteLexemeForm(
         string draftName, string target) =>
         ProposalCommands.AddDeleteLexemeForm(
-            new AddDeleteLexemeFormRequest(_fwDataPath, ProductVersion, draftName, target));
+            new AddDeleteLexemeFormRequest(_fwDataPath, ProductVersion, draftName, target), TestActors.Person);
 
     private CommandOutcome<ProposalFinalizedResponse> Finalize(string draftName) =>
         ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));

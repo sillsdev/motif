@@ -33,7 +33,7 @@ public sealed class FeatureClassMembershipComposeTests(PristineProjectFixture pr
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "feat", "Feature class")).Succeeded);
 
-        var composed = ProposalCommands.ComposeBatch(new(path, Version, "feat", Batch));
+        var composed = ProposalCommands.ComposeBatch(new(path, Version, "feat", Batch), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var related = composed.Value!.Intents[^1].RelatedObjects ?? [];

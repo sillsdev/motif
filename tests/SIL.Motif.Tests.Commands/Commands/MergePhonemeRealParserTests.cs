@@ -42,7 +42,7 @@ public sealed class MergePhonemeRealParserTests(PristineProjectFixture pristine)
             source = CanonicalId.FromGuid(sourceId).Value,
             target = CanonicalId.FromGuid(targetId).Value,
         });
-        var staged = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-merge-phoneme", intent));
+        var staged = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-merge-phoneme", intent), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var stagedReadings = await Parse(path, words);
         Assert.Empty(stagedReadings[1].Analyses);
@@ -90,7 +90,7 @@ public sealed class MergePhonemeRealParserTests(PristineProjectFixture pristine)
         // A second Apply needs a fresh Baseline, so the split is staged against the applied state rather than applied.
         Assert.True(ProposalCommands.New(new(path, Version, "split", "Split o out again")).Succeeded);
         var split = ProposalCommands.ComposeIntent(new(path, Version, "split", "compose-split-phoneme",
-            Json(new { source = CanonicalId.FromGuid(targetId).Value, representation = "o", name = "o" })));
+            Json(new { source = CanonicalId.FromGuid(targetId).Value, representation = "o", name = "o" })), TestActors.Person);
         Assert.True(split.Succeeded, split.Refusal?.Message);
         Assert.Equal(["grammar/phTerminalUnit/deleteCodes", "grammar/phPhonemeSet/createPhonemes",
                 "grammar/phTerminalUnit/setName", "grammar/phTerminalUnit/createCodes", "grammar/phCode/setRepresentation"],
@@ -100,7 +100,7 @@ public sealed class MergePhonemeRealParserTests(PristineProjectFixture pristine)
     private static void ApplyIntent(string path, string draft, string verb, string intent)
     {
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Change a phoneme")).Succeeded);
-        var staged = ProposalCommands.ComposeIntent(new(path, Version, draft, verb, intent));
+        var staged = ProposalCommands.ComposeIntent(new(path, Version, draft, verb, intent), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(path, draft, "Change a phoneme", "One sound is written two ways.");
         var finalized = ProposalCommands.Finalize(new(path, Version, draft));

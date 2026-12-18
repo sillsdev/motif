@@ -12,6 +12,7 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -121,7 +122,7 @@ public sealed class DiscardTrialedDraftTests : IDisposable
         var path = fixture.Project.FullFwDataPath;
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", name, null)).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", name, CanonicalId.Mint().Value, "en",
-            "hello")).Succeeded);
+            "hello"), TestActors.Person).Succeeded);
         var record = new ProposalRepository(fixture.Database).GetDraft(name);
         var json = ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!));
         var saved = new TrialsTests.SavedProposal(record.ProposalId, json,

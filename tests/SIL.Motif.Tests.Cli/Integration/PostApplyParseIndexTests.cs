@@ -58,7 +58,7 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
                 },
             });
             Assert.Equal(0, (await run("new", "--project", project, "--draft", "lexicon")).ExitCode);
-            var composed = ProposalCommands.ComposeBatch(new(project, SIL.Motif.Host.MotifProductVersion.CurrentText, "lexicon", batch));
+            var composed = ProposalCommands.ComposeBatch(new(project, SIL.Motif.Host.MotifProductVersion.CurrentText, "lexicon", batch), TestActors.Person);
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
             return await Finalize(run, project, "lexicon");
         });

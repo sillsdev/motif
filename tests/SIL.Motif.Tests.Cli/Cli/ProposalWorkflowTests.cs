@@ -139,7 +139,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         {
             Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, name)).Succeeded);
             Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, name,
-                CanonicalId.Mint().Value, "en", name)).Succeeded);
+                CanonicalId.Mint().Value, "en", name), TestActors.Person).Succeeded);
             DraftRationale.Author(_fwDataPath, name, name, "Why " + name + " is right.");
             return ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, name)).Value!.ProposalId;
         }
@@ -173,7 +173,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draft, "Rendered proposal"))
             .Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draft,
-            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "rendered gloss"))
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "rendered gloss"), TestActors.Person)
             .Succeeded);
         DraftRationale.Author(_fwDataPath, draft, "Rendered proposal", "Why this Proposal is right.");
         Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draft)).Succeeded);
@@ -223,9 +223,9 @@ public sealed class ProposalWorkflowTests : IDisposable
         {
             Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, name)).Succeeded);
             Assert.True(ProposalCommands.AddSetGloss(
-                new AddSetGlossRequest(_fwDataPath, ProductVersion, name, target, ws, "draft gloss"), first).Succeeded);
+                new AddSetGlossRequest(_fwDataPath, ProductVersion, name, target, ws, "draft gloss"), TestActors.Person, first).Succeeded);
             var rewritten = ProposalCommands.AddSetGloss(
-                new AddSetGlossRequest(_fwDataPath, ProductVersion, name, target, ws, "cited gloss"), second);
+                new AddSetGlossRequest(_fwDataPath, ProductVersion, name, target, ws, "cited gloss"), TestActors.Person, second);
             Assert.True(rewritten.Value!.ReplacedPriorValue);
             DraftRationale.Author(_fwDataPath, name, name, "Why " + name + " is right.");
             return ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, name)).Value!.ProposalId;
@@ -257,7 +257,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
         var digest = GetRecord(cited).IntentDigest;
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "cited-again", target,
-            ws, "cited gloss"), OperationCitation.Create("Ashton 1944", "§ 12")).Value!.ReplacedPriorValue);
+            ws, "cited gloss"), TestActors.Person, OperationCitation.Create("Ashton 1944", "§ 12")).Value!.ReplacedPriorValue);
         var refinalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "cited-again"));
         Assert.True(refinalized.Succeeded, refinalized.Refusal?.Code + ": " + refinalized.Refusal?.Message);
         Assert.Equal(digest, GetRecord(cited).IntentDigest);
@@ -322,7 +322,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, null));
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, name,
-            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "same edit"));
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "same edit"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var original = ReadDraftJson(name);
         var anchor = CanonicalId.FromGuid(_seed.SecondSenseId).Value;
@@ -372,12 +372,12 @@ public sealed class ProposalWorkflowTests : IDisposable
         var ws = NewLangProjFixture.AnalysisTag;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "unapplied", null)).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "unapplied", first,
-            ws, "never applied"), OperationCitation.Create("Unapplied 2000")).Succeeded);
+            ws, "never applied"), TestActors.Person, OperationCitation.Create("Unapplied 2000")).Succeeded);
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "glosses", null)).Succeeded);
         var cited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", first,
-            ws, "cited gloss"), OperationCitation.Create("Steere 1870", "p. 142")).Value!.OperationId;
+            ws, "cited gloss"), TestActors.Person, OperationCitation.Create("Steere 1870", "p. 142")).Value!.OperationId;
         var uncited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", second,
-            ws, "uncited gloss")).Value!.OperationId;
+            ws, "uncited gloss"), TestActors.Person).Value!.OperationId;
         DraftRationale.Author(_fwDataPath, "glosses", "Two glosses", "One cited, one not.");
         var id = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "glosses")).Value!.ProposalId;
         Assert.Empty(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion)).Value!.Rows);
@@ -407,9 +407,9 @@ public sealed class ProposalWorkflowTests : IDisposable
         var second = CanonicalId.FromGuid(_seed.SecondSenseId).Value;
         var ws = NewLangProjFixture.AnalysisTag;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "glosses", null)).Succeeded);
-        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", first, ws, "one"),
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", first, ws, "one"), TestActors.Person,
             OperationCitation.Create("Steere 1870")).Succeeded);
-        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", second, ws, "two")).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", second, ws, "two"), TestActors.Person).Succeeded);
         DraftRationale.Author(_fwDataPath, "glosses", "Two glosses", "One cited, one not.");
         var id = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "glosses")).Value!.ProposalId;
         Assert.True(RunDryRun(id).Succeeded);
@@ -583,7 +583,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
         // --- add-set-gloss ---
         var addResult = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, draftName, canonicalId.Value, wsTag, newGloss));
+            _fwDataPath, ProductVersion, draftName, canonicalId.Value, wsTag, newGloss), TestActors.Person);
         Assert.True(addResult.Succeeded);
         Assert.Equal(draftName, addResult.Value!.DraftName);
         Assert.Equal(canonicalId.Value, addResult.Value.Target);
@@ -708,7 +708,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null)).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, draftName, canonicalId.Value, wsTag, newGloss)).Succeeded);
+            _fwDataPath, ProductVersion, draftName, canonicalId.Value, wsTag, newGloss), TestActors.Person).Succeeded);
         DraftRationale.Author(
             _fwDataPath, draftName, "Clarify the first sense gloss", "Record the intended analysis before applying the proposal.");
         var finalizeResult = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
@@ -752,7 +752,7 @@ public sealed class ProposalWorkflowTests : IDisposable
     public void UnknownCommands_And_MissingArguments_ReturnNonZeroWithClearErrors()
     {
         var missingDraft = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, "does-not-exist", "agent_AAECAwQFBgcICQoLDA0ODw", "en", "x"));
+            _fwDataPath, ProductVersion, "does-not-exist", "agent_AAECAwQFBgcICQoLDA0ODw", "en", "x"), TestActors.Person);
         Assert.False(missingDraft.Succeeded);
         Assert.Equal("draft.not-found", missingDraft.Refusal!.Code);
         Assert.Equal("does-not-exist", missingDraft.Refusal.Facts["draftName"]);
@@ -760,7 +760,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var badTarget = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "bad-target-draft", null));
         Assert.True(badTarget.Succeeded);
         var invalidTarget = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, "bad-target-draft", "not-a-canonical-id", "en", "x"));
+            _fwDataPath, ProductVersion, "bad-target-draft", "not-a-canonical-id", "en", "x"), TestActors.Person);
         Assert.False(invalidTarget.Succeeded);
         Assert.Equal("operation.invalid-target", invalidTarget.Refusal!.Code);
         Assert.Equal("not-a-canonical-id", invalidTarget.Refusal.Facts["target"]);
@@ -928,7 +928,7 @@ public sealed class ProposalWorkflowTests : IDisposable
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null)).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, draftName, targetId, NewLangProjFixture.AnalysisTag, text)).Succeeded);
+            _fwDataPath, ProductVersion, draftName, targetId, NewLangProjFixture.AnalysisTag, text), TestActors.Person).Succeeded);
         if (prerequisiteIds.Length > 0)
         {
             using var database = ProjectMotifDatabase.Open(_fwDataPath);

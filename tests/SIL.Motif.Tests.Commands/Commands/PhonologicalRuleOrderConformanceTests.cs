@@ -59,7 +59,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         }
         var json = new JsonObject { ["intents"] = entries }.ToJsonString();
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, DraftName, json));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, DraftName, json), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var ruleCreates = batch.Value!.Intents.Select(result => Assert.Single(result.Operations,
@@ -123,7 +123,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
 
         var labeled = ProposalCommands.ComposeBatch(new(path, Version, DraftName, BatchJson(
             RuleBatchEntry(sourceIntents[0], ids, label),
-            RuleBatchEntry(sourceIntents[1], ids, null, "@" + label))));
+            RuleBatchEntry(sourceIntents[1], ids, null, "@" + label))), TestActors.Person);
 
         Assert.True(labeled.Succeeded, labeled.Refusal?.Message);
         var firstTwoCreates = labeled.Value!.Intents.Select(result => Assert.Single(result.Operations,
@@ -131,7 +131,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var prefixedId = CanonicalId.FromGuid(CanonicalId.Parse(firstTwoCreates[1].EntityId!).ToGuid(),
             "@canonical/");
         var appended = ProposalCommands.ComposeBatch(new(path, Version, DraftName,
-            BatchJson(RuleBatchEntry(sourceIntents[2], ids, null, prefixedId.Value))));
+            BatchJson(RuleBatchEntry(sourceIntents[2], ids, null, prefixedId.Value))), TestActors.Person);
 
         Assert.True(appended.Succeeded, appended.Refusal?.Message);
         var thirdCreate = Assert.Single(appended.Value!.Intents[0].Operations,
@@ -264,7 +264,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         }
         var before = ReadDraft(path);
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, DraftName, json));
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, DraftName, json), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal("draft.invalid", refused.Refusal!.Code);
@@ -292,18 +292,18 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var intents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
 
         var first = ProposalCommands.ComposeBatch(new(path, Version, DraftName,
-            BatchJson(RuleBatchEntry(intents[0], ids, "r1"))));
+            BatchJson(RuleBatchEntry(intents[0], ids, "r1"))), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
         var firstRule = Assert.Single(first.Value!.Intents[0].Operations,
             operation => operation.Kind == CreateRuleKind);
         var second = ProposalCommands.ComposeBatch(new(path, Version, DraftName,
-            BatchJson(RuleBatchEntry(intents[1], ids, "r1", firstRule.EntityId))));
+            BatchJson(RuleBatchEntry(intents[1], ids, "r1", firstRule.EntityId))), TestActors.Person);
         Assert.True(second.Succeeded, second.Refusal?.Message);
         Assert.Single(second.Value!.Intents[0].Operations, operation => operation.Kind == CreateRuleKind);
         var beforeCrossFileReference = ReadDraft(path);
 
         var crossFile = ProposalCommands.ComposeBatch(new(path, Version, DraftName,
-            BatchJson(RuleBatchEntry(intents[2], ids, "r3", "@r1"))));
+            BatchJson(RuleBatchEntry(intents[2], ids, "r3", "@r1"))), TestActors.Person);
 
         Assert.False(crossFile.Succeeded);
         Assert.Equal("draft.invalid", crossFile.Refusal!.Code);
@@ -331,7 +331,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
             RuleBatchEntry(intents[0], ids, "left"),
             RuleBatchEntry(intents[1], ids, "right", "@left"),
             RuleBatchEntry(intents[2], ids, "middle", "@left", "@right"),
-            RuleBatchEntry(intents[3], ids, "tail", "@middle", "@right"))));
+            RuleBatchEntry(intents[3], ids, "tail", "@middle", "@right"))), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var ruleCreates = batch.Value!.Intents.SelectMany(result => result.Operations)
             .Where(operation => operation.Kind == CreateRuleKind).ToArray();
@@ -385,7 +385,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         first["intent"]!["name"] = "Rule named @r1";
         first["citation"] = new JsonObject { ["source"] = "Grammar @r1", ["locator"] = "@r1" };
         var batch = ProposalCommands.ComposeBatch(new(path, Version, DraftName,
-            BatchJson(first, RuleBatchEntry(intents[1], ids, null, "@r1"))));
+            BatchJson(first, RuleBatchEntry(intents[1], ids, null, "@r1"))), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var draft = ReadDraft(path);
@@ -414,7 +414,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var initial = ProposalCommands.ComposeBatch(new(path, Version, DraftName, BatchJson(
             RuleBatchEntry(intents[0], ids, "r1"),
             RuleBatchEntry(intents[1], ids, "r2", "@r1"),
-            RuleBatchEntry(intents[2], ids, "r3", "@r2"))));
+            RuleBatchEntry(intents[2], ids, "r3", "@r2"))), TestActors.Person);
         Assert.True(initial.Succeeded, initial.Refusal?.Message);
         var rules = initial.Value!.Intents.SelectMany(result => result.Operations)
             .Where(operation => operation.Kind == CreateRuleKind).ToArray();
@@ -424,7 +424,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         AssertCanonicalPlacementRefused(path, rules[0].EntityId!, rules[2].EntityId!, intents[3], ids);
         var beforeMissing = ReadDraft(path);
         var missing = ProposalCommands.ComposeBatch(new(path, Version, DraftName,
-            BatchJson(RuleBatchEntry(intents[3], ids, null))));
+            BatchJson(RuleBatchEntry(intents[3], ids, null))), TestActors.Person);
         AssertBatchRefusedAt(missing, 0, PhonologicalRuleVerb, "requires declared placement");
         Assert.Equal(beforeMissing.Operations.Select(operation => operation.OperationId),
             ReadDraft(path).Operations.Select(operation => operation.OperationId));
@@ -444,7 +444,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         var seedBatch = ProposalCommands.ComposeBatch(new(path, Version, seedDraft, BatchJson(
             RuleBatchEntry(sourceIntents[0], ids, "r1"),
             RuleBatchEntry(sourceIntents[1], ids, "r2", "@r1"),
-            RuleBatchEntry(sourceIntents[2], ids, "r3", "@r2"))));
+            RuleBatchEntry(sourceIntents[2], ids, "r3", "@r2"))), TestActors.Person);
         Assert.True(seedBatch.Succeeded, seedBatch.Refusal?.Message);
         var seedComment = DraftRationale.Write(path, Version, seedDraft,
             "Save the three rules for live placement checks.");
@@ -802,7 +802,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
     {
         var beforeDraft = ReadDraft(path);
         var refused = ProposalCommands.ComposeBatch(new(path, Version, DraftName,
-            BatchJson(RuleBatchEntry(sourceIntent, ids, null, after, before))));
+            BatchJson(RuleBatchEntry(sourceIntent, ids, null, after, before))), TestActors.Person);
         AssertBatchRefusedAt(refused, 0, PhonologicalRuleVerb, "anchors are stale or are not adjacent");
         Assert.Equal(beforeDraft.Operations.Select(operation => operation.OperationId),
             ReadDraft(path).Operations.Select(operation => operation.OperationId));

@@ -28,7 +28,7 @@ public sealed class AuthorCircumfixDraftTests(PristineProjectFixture pristine)
             formWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs),
             gloss = "abstract", analysisWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs),
             msa = new { kind = "unclassified", category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value },
-        })));
+        })), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(2, staged.Value!.Operations.Count(operation => operation.Kind == LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms));
         Assert.Contains(staged.Value.Operations, operation => operation.Kind == LexEntryLexemeFormOperationKinds.CreateLexemeForm);
@@ -65,10 +65,10 @@ public sealed class AuthorCircumfixDraftTests(PristineProjectFixture pristine)
         string Batch(object placement) => JsonSerializer.Serialize(new { intents = new[] { Circumfix(), Form(placement) } });
 
         var right = ProposalCommands.ComposeBatch(new(path, Version, "right",
-            Batch(new { after = "@circ:prefix", before = "@circ:suffix" })));
+            Batch(new { after = "@circ:prefix", before = "@circ:suffix" })), TestActors.Person);
         var swapped = ProposalCommands.ComposeBatch(new(path, Version, "swapped",
-            Batch(new { after = "@circ:suffix", before = "@circ:prefix" })));
-        var unknown = ProposalCommands.ComposeBatch(new(path, Version, "unknown", Batch(new { before = "@circ:infix" })));
+            Batch(new { after = "@circ:suffix", before = "@circ:prefix" })), TestActors.Person);
+        var unknown = ProposalCommands.ComposeBatch(new(path, Version, "unknown", Batch(new { before = "@circ:infix" })), TestActors.Person);
 
         Assert.True(right.Succeeded, right.Refusal?.Message);
         Assert.Equal(3, right.Value!.Intents.SelectMany(intent => intent.Operations)

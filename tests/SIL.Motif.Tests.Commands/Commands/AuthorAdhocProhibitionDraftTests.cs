@@ -36,10 +36,10 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
         var one = Author(path, draft, "pamil", vernacular, analysis);
         var two = Author(path, draft, "ya", vernacular, analysis);
         var morphemes = ProposalCommands.ComposeIntent(new(path, Version, draft, Verb,
-            Json(new { kind = "morpheme", first = one.Msa, rest = new[] { two.Msa }, adjacency = "adjacent-to-left" })));
+            Json(new { kind = "morpheme", first = one.Msa, rest = new[] { two.Msa }, adjacency = "adjacent-to-left" })), TestActors.Person);
         Assert.True(morphemes.Succeeded, morphemes.Refusal?.Message);
         var allomorphs = ProposalCommands.ComposeIntent(new(path, Version, draft, Verb,
-            Json(new { kind = "allomorph", first = one.Form, rest = new[] { two.Form } })));
+            Json(new { kind = "allomorph", first = one.Form, rest = new[] { two.Form } })), TestActors.Person);
         Assert.True(allomorphs.Succeeded, allomorphs.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, draft, "Stop pamil + ya from being read as two morphemes.").Succeeded);
         var proposal = ReadFinal(path, draft);
@@ -77,12 +77,12 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
         var one = Author(path, "dup", "a", vernacular, analysis);
         var two = Author(path, "dup", "b", vernacular, analysis);
         var intent = Json(new { kind = "allomorph", first = one.Form, rest = new[] { two.Form } });
-        Assert.True(ProposalCommands.ComposeIntent(new(path, Version, "dup", Verb, intent)).Succeeded);
-        var duplicate = ProposalCommands.ComposeIntent(new(path, Version, "dup", Verb, intent));
+        Assert.True(ProposalCommands.ComposeIntent(new(path, Version, "dup", Verb, intent), TestActors.Person).Succeeded);
+        var duplicate = ProposalCommands.ComposeIntent(new(path, Version, "dup", Verb, intent), TestActors.Person);
         Assert.False(duplicate.Succeeded);
         Assert.Equal(RefusalCodes.AdhocProhibitionDuplicate, duplicate.Refusal!.Code);
         var unknown = ProposalCommands.ComposeIntent(new(path, Version, "dup", Verb,
-            Json(new { kind = "morpheme", first = one.Msa, rest = new[] { CanonicalId.Mint().Value } })));
+            Json(new { kind = "morpheme", first = one.Msa, rest = new[] { CanonicalId.Mint().Value } })), TestActors.Person);
         Assert.Equal(RefusalCodes.AdhocProhibitionInvalidMorpheme, unknown.Refusal!.Code);
     }
 
@@ -98,10 +98,10 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
         var one = Author(path, "any-of", "bago", vernacular, analysis);
         var two = Author(path, "any-of", "gabo", vernacular, analysis);
         var staged = ProposalCommands.ComposeIntent(new(path, Version, "any-of", Verb,
-            Json(new { kind = "morpheme", first = first.Msa, restAnyOf = new[] { one.Msa, two.Msa } })));
+            Json(new { kind = "morpheme", first = first.Msa, restAnyOf = new[] { one.Msa, two.Msa } })), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var both = ProposalCommands.ComposeIntent(new(path, Version, "any-of", Verb,
-            Json(new { kind = "morpheme", first = first.Msa, rest = new[] { one.Msa }, restAnyOf = new[] { two.Msa } })));
+            Json(new { kind = "morpheme", first = first.Msa, rest = new[] { one.Msa }, restAnyOf = new[] { two.Msa } })), TestActors.Person);
         Assert.False(both.Succeeded);
         Assert.True(DraftRationale.Write(path, Version, "any-of", "Stop pa from joining either stem.").Succeeded);
         var creates = ReadFinal(path, "any-of").Operations

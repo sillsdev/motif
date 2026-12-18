@@ -76,20 +76,20 @@ public sealed class DeleteSenseDraftTests(PristineProjectFixture pristine)
         {
             sense = Id(senses[1]), form = "tinuig", formWs = vernacular,
             morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
-        })));
+        })), TestActors.Person);
         Assert.True(moved.Succeeded, moved.Refusal?.Message);
         var deleted = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-delete-sense",
-            Json(new { target = Id(senses[2]), owner = Id(entryId) })));
+            Json(new { target = Id(senses[2]), owner = Id(entryId) })), TestActors.Person);
         Assert.True(deleted.Succeeded, deleted.Refusal?.Message);
         var onlySense = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-delete-sense",
-            Json(new { target = Id(senses[0]), owner = Id(entryId) })));
+            Json(new { target = Id(senses[0]), owner = Id(entryId) })), TestActors.Person);
         Assert.False(onlySense.Succeeded);
         Assert.Contains("only sense", onlySense.Refusal?.Message ?? "", StringComparison.Ordinal);
         var removed = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-remove-alternate-form",
-            Json(new { entry = Id(entryId), form = Id(formId) })));
+            Json(new { entry = Id(entryId), form = Id(formId) })), TestActors.Person);
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         var extra = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-delete-sense",
-            Json(new { target = Id(senses[2]), owner = Id(entryId), force = true })));
+            Json(new { target = Id(senses[2]), owner = Id(entryId), force = true })), TestActors.Person);
         Assert.False(extra.Succeeded);
 
         Assert.True(DraftRationale.Write(path, Version, draft,

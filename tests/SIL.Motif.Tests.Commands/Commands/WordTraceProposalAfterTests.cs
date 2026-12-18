@@ -438,7 +438,7 @@ public sealed class WordTraceProposalAfterParserTests(PristineProjectFixture pri
                 entry = entryId, form = "bagu", formWs = ws,
                 morphType = CanonicalId.FromGuid(SIL.LCModel.MoMorphTypeTags.kguidMorphStem).Value,
             }), null, null),
-        ]));
+        ]), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, "0.1.0", "alt-form", "A second form of the stem.").Succeeded);
         var finalized = ProposalCommands.Finalize(new(path, "0.1.0", "alt-form"));

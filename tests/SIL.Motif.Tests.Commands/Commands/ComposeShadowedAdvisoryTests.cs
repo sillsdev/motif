@@ -91,7 +91,7 @@ public sealed class ComposeShadowedAdvisoryTests(PristineProjectFixture pristine
         StoreReport(project, Report(project, ShadowedAlternateTiers.Definite));
 
         var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "edit-shadowed",
-            EditForm(project, project.Shadowed, "ba")));
+            EditForm(project, project.Shadowed, "ba")), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var advisory = Assert.Single(batch.Value!.Advisories!);
@@ -108,7 +108,7 @@ public sealed class ComposeShadowedAdvisoryTests(PristineProjectFixture pristine
         StoreReport(project, Report(project, ShadowedAlternateTiers.Maybe));
 
         var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "edit-maybe",
-            EditForm(project, project.Shadowed, "ba")));
+            EditForm(project, project.Shadowed, "ba")), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var advisory = Assert.Single(batch.Value!.Advisories!);
@@ -124,7 +124,7 @@ public sealed class ComposeShadowedAdvisoryTests(PristineProjectFixture pristine
         StoreReport(project, Report(project, ShadowedAlternateTiers.Definite));
 
         var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "edit-free",
-            EditForm(project, project.Free, "bo")));
+            EditForm(project, project.Free, "bo")), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Null(batch.Value!.Advisories);
@@ -136,7 +136,7 @@ public sealed class ComposeShadowedAdvisoryTests(PristineProjectFixture pristine
         var project = NewProject("add-beside");
         StoreReport(project, Report(project, ShadowedAlternateTiers.Definite));
 
-        var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "add-beside", AddForm(project)));
+        var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "add-beside", AddForm(project)), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var advisory = Assert.Single(batch.Value!.Advisories!);
@@ -150,7 +150,7 @@ public sealed class ComposeShadowedAdvisoryTests(PristineProjectFixture pristine
         var none = NewProject("no-report");
         StoreReport(none, null);
 
-        var batch = ProposalCommands.ComposeBatch(new(none.Path, Version, "no-report", EditForm(none, none.Shadowed, "ba")));
+        var batch = ProposalCommands.ComposeBatch(new(none.Path, Version, "no-report", EditForm(none, none.Shadowed, "ba")), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Null(batch.Value!.Advisories);
@@ -171,7 +171,7 @@ public sealed class ComposeShadowedAdvisoryTests(PristineProjectFixture pristine
         });
         Assert.True(corrupted.Succeeded, corrupted.Refusal?.Message);
 
-        var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "corrupt", EditForm(project, project.Free, "bo")));
+        var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "corrupt", EditForm(project, project.Free, "bo")), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var advisory = Assert.Single(batch.Value!.Advisories!);

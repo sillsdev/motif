@@ -181,12 +181,12 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
         Assert.True(ProposalCommands.New(new(path, version, "transduce", "Fill ta-Latn")).Succeeded);
 
-        var dry = FormsTransduceCommand.Run(new(path, from, "ta-latn", "Any-Upper"));
+        var dry = FormsTransduceCommand.Run(new(path, from, "ta-latn", "Any-Upper"), TestActors.Person);
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.False(dry.Value!.Written);
         Assert.Equal("ta-Latn", dry.Value.To);
 
-        var written = FormsTransduceCommand.Run(new(path, from, "ta-Latn", "Any-Upper", Write: true, Draft: "transduce"));
+        var written = FormsTransduceCommand.Run(new(path, from, "ta-Latn", "Any-Upper", Write: true, Draft: "transduce"), TestActors.Person);
         Assert.True(written.Succeeded, written.Refusal?.Message);
         Assert.Equal(dry.Value.Filled, written.Value!.Filled);
         Assert.True(written.Value.Examples.Count <= 4 * 2 * TransduceFormsComposer.ExamplesPerKind);
@@ -244,15 +244,15 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var hash = SIL.Motif.Runner.Composers.TransduceFormsIntent.RulesSha256(rulesText);
         Assert.True(ProposalCommands.New(new(path, version, "rules", "Fill ta-Latn")).Succeeded);
 
-        var dry = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: rulesFile, Kinds: "phoneme-code"));
-        var again = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: rulesFile, Kinds: "phoneme-code"));
+        var dry = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: rulesFile, Kinds: "phoneme-code"), TestActors.Person);
+        var again = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: rulesFile, Kinds: "phoneme-code"), TestActors.Person);
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.Equal(hash, dry.Value!.RulesSha256);
         Assert.Equal(dry.Value.Examples, again.Value!.Examples);
         Assert.Equal(1, dry.Value.Filled);
         Assert.Contains(dry.Value.Examples, example => example is { Kind: "phonemeCodes", Source: "ka", Result: "KA" });
 
-        var written = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, Write: true, Draft: "rules", ConverterRules: rulesFile, Kinds: "phoneme-code"));
+        var written = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, Write: true, Draft: "rules", ConverterRules: rulesFile, Kinds: "phoneme-code"), TestActors.Person);
         Assert.True(written.Succeeded, written.Refusal?.Message);
         var rationale = ProposalCommands.Show(new(path, version, "rules")).Value!.Rationale!.Markdown;
         Assert.Contains(hash, rationale, StringComparison.Ordinal);
@@ -269,15 +269,15 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var bad = Path.Combine(Path.GetDirectoryName(path)!, "bad.rules");
         File.WriteAllText(bad, "a → b ;\nc → [d ;\n");
 
-        var refused = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: bad));
+        var refused = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: bad), TestActors.Person);
         Assert.Equal("forms-transduce.rules-invalid", refused.Refusal!.Code);
         Assert.Contains("offset", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal("forms-transduce.rules-invalid",
-            FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: bad + ".missing")).Refusal!.Code);
+            FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: bad + ".missing"), TestActors.Person).Refusal!.Code);
         Assert.Equal("forms-transduce.request-invalid",
-            FormsTransduceCommand.Run(new(path, from, "ta-Latn", "Any-Upper", ConverterRules: bad)).Refusal!.Code);
+            FormsTransduceCommand.Run(new(path, from, "ta-Latn", "Any-Upper", ConverterRules: bad), TestActors.Person).Refusal!.Code);
         Assert.Equal("forms-transduce.request-invalid",
-            FormsTransduceCommand.Run(new(path, from, "ta-Latn", "Any-Upper", Kinds: "sentence")).Refusal!.Code);
+            FormsTransduceCommand.Run(new(path, from, "ta-Latn", "Any-Upper", Kinds: "sentence"), TestActors.Person).Refusal!.Code);
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var rulesFile = Path.Combine(Path.GetDirectoryName(path)!, "replay.rules");
         File.WriteAllText(rulesFile, "a → A ;\nk → K ;\n");
         Assert.True(ProposalCommands.New(new(path, version, "replay", "Fill ta-Latn")).Succeeded);
-        var written = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, Write: true, Draft: "replay", ConverterRules: rulesFile, Kinds: "phoneme-code"));
+        var written = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, Write: true, Draft: "replay", ConverterRules: rulesFile, Kinds: "phoneme-code"), TestActors.Person);
         Assert.True(written.Succeeded, written.Refusal?.Message);
         File.Delete(rulesFile);
 
@@ -313,22 +313,22 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var directory = Path.GetDirectoryName(path)!;
         var big = Path.Combine(directory, "big.rules");
         File.WriteAllText(big, new string('#', FormsTransduceCommand.MaxRulesBytes + 1));
-        var bigRefusal = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: big)).Refusal!;
+        var bigRefusal = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: big), TestActors.Person).Refusal!;
         Assert.Equal("forms-transduce.rules-invalid", bigRefusal.Code);
         Assert.Contains((FormsTransduceCommand.MaxRulesBytes + 1).ToString(), bigRefusal.Message, StringComparison.Ordinal);
         Assert.Contains(FormsTransduceCommand.MaxRulesBytes.ToString(), bigRefusal.Message, StringComparison.Ordinal);
 
         var latin1 = Path.Combine(directory, "latin1.rules");
         File.WriteAllBytes(latin1, [(byte)'a', (byte)' ', 0xE9]);
-        var utf8Refusal = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: latin1)).Refusal!;
+        var utf8Refusal = FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: latin1), TestActors.Person).Refusal!;
         Assert.Equal("forms-transduce.rules-invalid", utf8Refusal.Code);
         Assert.Contains("UTF-8", utf8Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("offset 2", utf8Refusal.Message, StringComparison.Ordinal);
 
         Assert.Equal("forms-transduce.rules-invalid",
-            FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: directory)).Refusal!.Code);
+            FormsTransduceCommand.Run(new(path, from, "ta-Latn", null, ConverterRules: directory), TestActors.Person).Refusal!.Code);
         Assert.Equal("forms-transduce.request-invalid",
-            FormsTransduceCommand.Run(new(path, from, "ta-Latn", null)).Refusal!.Code);
+            FormsTransduceCommand.Run(new(path, from, "ta-Latn", null), TestActors.Person).Refusal!.Code);
     }
 
     [Fact]
@@ -358,8 +358,8 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         var proposal = ProposalCommands.Show(new(path, version, "authored")).Value!.ProposalId;
         Assert.True(ProposalTexts.SetRationale(new(path, version, proposal, "My own words.")).Succeeded);
 
-        Assert.True(ProposalCommands.ComposeIntent(new(path, version, "bare", "compose-transduce-forms", intent)).Succeeded);
-        Assert.True(ProposalCommands.ComposeIntent(new(path, version, "authored", "compose-transduce-forms", intent)).Succeeded);
+        Assert.True(ProposalCommands.ComposeIntent(new(path, version, "bare", "compose-transduce-forms", intent), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.ComposeIntent(new(path, version, "authored", "compose-transduce-forms", intent), TestActors.Person).Succeeded);
 
         Assert.Contains("Any-Upper", ProposalCommands.Show(new(path, version, "bare")).Value!.Rationale!.Markdown, StringComparison.Ordinal);
         Assert.Equal("My own words.", ProposalCommands.Show(new(path, version, "authored")).Value!.Rationale!.Markdown);

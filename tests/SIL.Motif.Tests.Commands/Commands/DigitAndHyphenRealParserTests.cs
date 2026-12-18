@@ -159,7 +159,7 @@ public sealed class DigitAndHyphenRealParserTests(PristineProjectFixture pristin
 
     private static void Compose(string path, string draft, string verb, object intent)
     {
-        var composed = ProposalCommands.ComposeIntent(new(path, Version, draft, verb, JsonSerializer.Serialize(intent)));
+        var composed = ProposalCommands.ComposeIntent(new(path, Version, draft, verb, JsonSerializer.Serialize(intent)), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
     }
 

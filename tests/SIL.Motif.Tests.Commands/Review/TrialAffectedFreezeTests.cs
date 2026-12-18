@@ -182,7 +182,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
             Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(projectPath), root).Succeeded);
             Assert.True(SIL.Motif.Commands.ProposalCommands.New(new SIL.Motif.Commands.Requests.NewDraftRequest(projectPath, version, "slow", "slow")).Succeeded);
             Assert.True(SIL.Motif.Commands.ProposalCommands.AddDeleteLexemeForm(new SIL.Motif.Commands.Requests.AddDeleteLexemeFormRequest(
-                projectPath, version, "slow", SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value)).Succeeded);
+                projectPath, version, "slow", SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), TestActors.Person).Succeeded);
             DraftRationale.Author(projectPath, "slow", "slow", "Why slow is right.");
             var finalized = SIL.Motif.Commands.ProposalCommands.Finalize(new SIL.Motif.Commands.Requests.FinalizeRequest(projectPath, version, "slow"));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);

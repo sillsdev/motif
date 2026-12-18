@@ -26,7 +26,7 @@ public sealed class ShowFinalizeRaceTests(PristineProjectFixture pristine)
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, version, name,
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag,
-            "coherent")).Succeeded);
+            "coherent"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, version, name, "Read before Finalize").Succeeded);
         string? priorDigest = null;
         if (reopened)

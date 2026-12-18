@@ -23,7 +23,7 @@ public sealed class ProposalShowOutTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, "big", "big")).Succeeded);
         var intents = string.Join(",", Enumerable.Range(0, 120).Select(index =>
             $$$"""{"verb":"compose-author-phoneme","intent":{"name":"p{{{index}}}","representations":["q{{{index}}}x"]}}"""));
-        var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, "big", "{\"intents\":[" + intents + "]}"));
+        var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, "big", "{\"intents\":[" + intents + "]}"), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         DraftRationale.Author(path, "big", "big", "Many phonemes.");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, "big"));

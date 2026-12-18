@@ -133,7 +133,7 @@ public sealed class ReportProjectionIntegrationTests
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, label));
         Assert.True(created.Succeeded);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, draftName, canonicalId.Value, wsTag, newGloss));
+            _fwDataPath, ProductVersion, draftName, canonicalId.Value, wsTag, newGloss), TestActors.Person);
         Assert.True(added.Succeeded);
         DraftRationale.Author(
             _fwDataPath, draftName, label, "Explain why this lexical gloss should replace the current analysis.");

@@ -44,12 +44,12 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
             case "compose":
                 using (var document = JsonDocument.Parse(intent))
                     return Erase(ProposalCommands.Compose(new ComposeRequest(world.Path, Version, draft,
-                        [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous)));
+                        [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous), TestActors.Ambient));
             case "batch":
                 return Erase(ProposalCommands.ComposeBatch(new ComposeBatchRequest(world.Path, Version, draft,
-                    "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + intent + "}]}", null, false, autonomous)));
+                    "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + intent + "}]}", null, false, autonomous), TestActors.Ambient));
             default:
-                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, verb, intent, null, autonomous)));
+                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, draft, verb, intent, null, autonomous), TestActors.Ambient));
         }
     }
 

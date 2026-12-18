@@ -34,7 +34,7 @@ public sealed class RetirementComposeStepTests(PristineProjectFixture pristine)
         }
         Assert.True(ProposalCommands.New(new(path, Version, "zero", "retire a zero affix")).Succeeded);
 
-        var composed = ProposalCommands.Compose(new(path, Version, "zero", [Step("retire-redundant-zero-affix", ZeroAffixDocument(entry))], null));
+        var composed = ProposalCommands.Compose(new(path, Version, "zero", [Step("retire-redundant-zero-affix", ZeroAffixDocument(entry))], null), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var only = Assert.Single(composed.Value!.Intents);
@@ -56,7 +56,7 @@ public sealed class RetirementComposeStepTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "zero-extra", "retire a zero affix")).Succeeded);
 
         var refused = ProposalCommands.Compose(new(path, Version, "zero-extra", [Step("retire-redundant-zero-affix",
-            ZeroAffixDocument(entry, extra: true))], null));
+            ZeroAffixDocument(entry, extra: true))], null), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains("unknown property 'extra'", refused.Refusal!.Message);
@@ -68,7 +68,7 @@ public sealed class RetirementComposeStepTests(PristineProjectFixture pristine)
         var (path, document) = DuplicateAffixFixture();
         Assert.True(ProposalCommands.New(new(path, Version, "duplicate", "retire a duplicate form")).Succeeded);
 
-        var composed = ProposalCommands.Compose(new(path, Version, "duplicate", [Step("retire-allomorph", document)], null));
+        var composed = ProposalCommands.Compose(new(path, Version, "duplicate", [Step("retire-allomorph", document)], null), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var only = Assert.Single(composed.Value!.Intents);
@@ -83,8 +83,8 @@ public sealed class RetirementComposeStepTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "by-step", "retire a duplicate form")).Succeeded);
         Assert.True(ProposalCommands.New(new(path, Version, "by-verb", "retire a duplicate form")).Succeeded);
 
-        var step = ProposalCommands.Compose(new(path, Version, "by-step", [Step("retire-allomorph", document)], null));
-        var verb = ProposalCommands.ComposeIntent(new(path, Version, "by-verb", "retire-allomorph", document));
+        var step = ProposalCommands.Compose(new(path, Version, "by-step", [Step("retire-allomorph", document)], null), TestActors.Person);
+        var verb = ProposalCommands.ComposeIntent(new(path, Version, "by-verb", "retire-allomorph", document), TestActors.Person);
 
         Assert.True(step.Succeeded, step.Refusal?.Message);
         Assert.True(verb.Succeeded, verb.Refusal?.Message);

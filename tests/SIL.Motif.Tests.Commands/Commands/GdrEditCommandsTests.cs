@@ -1036,7 +1036,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, MotifProductVersion.CurrentText, draft, "Edit an allomorph")).Succeeded);
         var composed = ProposalCommands.ComposeIntent(new(path, MotifProductVersion.CurrentText, draft, "compose-edit-allomorph-form",
             System.Text.Json.JsonSerializer.Serialize(new { entry = CanonicalId.FromGuid(entry).Value, target = CanonicalId.FromGuid(form).Value,
-                writingSystem = ws, expectedForm = "pata", newForm = "pātaʔ" })));
+                writingSystem = ws, expectedForm = "pata", newForm = "pātaʔ" })), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         allomorph = CanonicalId.FromGuid(form).Value;
         return path;

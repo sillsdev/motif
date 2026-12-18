@@ -18,7 +18,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, Version, name, name)).Succeeded);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, Version, name,
-            CanonicalId.FromGuid(sense).Value, "en", "changed gloss"));
+            CanonicalId.FromGuid(sense).Value, "en", "changed gloss"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         return name;
     }
@@ -53,7 +53,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
     {
         var draft = GlossDraft("gone", _project.Seed.FirstSenseId);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, Version, draft,
-            CanonicalId.Mint().Value, "en", "elsewhere")).Succeeded);
+            CanonicalId.Mint().Value, "en", "elsewhere"), TestActors.Person).Succeeded);
 
         var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft, WithCurrent: true));
 
@@ -84,7 +84,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
             {
                 entry = CanonicalId.FromGuid(_project.Seed.FirstEntryId).Value,
                 into = CanonicalId.FromGuid(_project.Seed.SecondEntryId).Value,
-            })));
+            })), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
 
         var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, "merge"));
@@ -107,7 +107,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
             {
                 entry = CanonicalId.FromGuid(_project.Seed.FirstEntryId).Value,
                 into = CanonicalId.FromGuid(_project.Seed.SecondEntryId).Value,
-            })));
+            })), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         return name;
     }

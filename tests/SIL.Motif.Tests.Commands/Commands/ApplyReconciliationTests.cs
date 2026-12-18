@@ -101,7 +101,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             ProposalCommands.ApplyLoaderOverride.Value = () =>
             {
                 staged = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", PendingChanges.DraftName,
-                    CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending"));
+                    CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending"), TestActors.Person);
                 return new FwDataProjectLoader();
             };
             var applied = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, TestActors.Person, Force: true));
@@ -126,7 +126,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", PendingChanges.DraftName,
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag,
-            SeededProject.FirstGloss + " pending")).Succeeded);
+            SeededProject.FirstGloss + " pending"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, PendingChanges.DraftName, "Clarify a gloss", "Record the intended meaning.");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
@@ -154,7 +154,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         using (var database = ProjectMotifDatabase.Open(path))
             emptyJson = new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalJson!;
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", PendingChanges.DraftName,
-            target, NewLangProjFixture.AnalysisTag, "pending")).Succeeded);
+            target, NewLangProjFixture.AnalysisTag, "pending"), TestActors.Person).Succeeded);
         string stagedJson;
         using (var database = ProjectMotifDatabase.Open(path))
         {
@@ -188,7 +188,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         var proposalId = CreateMeasuredProposal(path, "other-proposal", target, SeededProject.FirstGloss + " applied");
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending")).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", PendingChanges.DraftName,
-            target, NewLangProjFixture.AnalysisTag, "pending")).Succeeded);
+            target, NewLangProjFixture.AnalysisTag, "pending"), TestActors.Person).Succeeded);
         var outcome = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, TestActors.Person, force));
         Assert.Equal(RefusalCodes.ApplyPendingChanges, outcome.Refusal?.Code);
         AssertGlossOnDisk(path, pristine.Seed.FirstSenseId, NewLangProjFixture.AnalysisTag, SeededProject.FirstGloss);
@@ -695,7 +695,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             projectPath, "1.0", draftName, null)).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             projectPath, "1.0", draftName, target, NewLangProjFixture.AnalysisTag,
-            gloss)).Succeeded);
+            gloss), TestActors.Person).Succeeded);
         DraftRationale.Author(projectPath, draftName, "Clarify a gloss",
             "Record the intended lexical meaning before applying the Proposal.");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, "1.0", draftName));

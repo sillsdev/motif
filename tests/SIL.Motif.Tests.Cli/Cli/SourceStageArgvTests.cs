@@ -121,7 +121,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         [
             new("compose-add-vernacular-writing-system", JsonSerializer.SerializeToElement(new { ws = "ta-Latn" }), "add", null),
             new("compose-set-default-vernacular", JsonSerializer.SerializeToElement(new { ws = "ta-Latn" }), "default", null),
-        ], null));
+        ], null), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
     }
 

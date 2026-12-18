@@ -44,7 +44,7 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
         var sense = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", draftName, null)).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            path, "1.0", draftName, sense, NewLangProjFixture.AnalysisTag, "setup gloss")).Succeeded);
+            path, "1.0", draftName, sense, NewLangProjFixture.AnalysisTag, "setup gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, draftName, "Reword the gloss", "The refusal must not touch the project.");
         var proposalId = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", draftName)).Value!.ProposalId;
         Assert.True(DryRunJobRunner.Run(path, "1.0", proposalId).Succeeded);

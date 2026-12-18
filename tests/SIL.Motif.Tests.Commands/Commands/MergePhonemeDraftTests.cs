@@ -39,7 +39,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "merge", "Merge o into u")).Succeeded);
 
         var merged = ProposalCommands.ComposeIntent(new(path, Version, "merge", "compose-merge-phoneme",
-            Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })));
+            Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })), TestActors.Person);
 
         Assert.True(merged.Succeeded, merged.Refusal?.Message);
         Assert.Equal(["grammar/phNCSegments/removeRefSegments", "grammar/phPhonemeSet/deletePhonemes",
@@ -68,7 +68,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "reach", "Merge o into u")).Succeeded);
 
         var merged = ProposalCommands.ComposeIntent(new(path, Version, "reach", "compose-merge-phoneme",
-            Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })));
+            Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })), TestActors.Person);
 
         Assert.True(merged.Succeeded, merged.Refusal?.Message);
         var met = merged.Value!.NewlyMetRules!;
@@ -99,7 +99,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "split", "Merge o into u")).Succeeded);
 
         var merged = ProposalCommands.ComposeIntent(new(path, Version, "split", "compose-merge-phoneme",
-            Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })));
+            Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })), TestActors.Person);
 
         Assert.True(merged.Succeeded, merged.Refusal?.Message);
         var related = merged.Value!.RelatedObjects!;
@@ -124,7 +124,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "none", "Merge")).Succeeded);
 
         var merged = ProposalCommands.ComposeIntent(new(path, Version, "none", "compose-merge-phoneme",
-            Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })));
+            Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })), TestActors.Person);
 
         Assert.True(merged.Succeeded, merged.Refusal?.Message);
         Assert.Null(merged.Value!.NewlyMetRules);
@@ -142,7 +142,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         var o = StagePhoneme(path, "staged", "o", "o");
 
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "staged", "compose-merge-phoneme",
-            Intent(new { source = o, target = u })));
+            Intent(new { source = o, target = u })), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains("address the same slot", refused.Refusal!.Message);
@@ -186,7 +186,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
                 verb = "compose-merge-phoneme",
                 intent = new { source = CanonicalId.FromGuid(pair.Item1).Value, target = CanonicalId.FromGuid(pair.Item2).Value },
             }),
-        })));
+        })), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var operations = batch.Value!.Intents.SelectMany(result => result.Operations).ToArray();
@@ -204,7 +204,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         var u = StagePhoneme(path, "same", "u", "u");
 
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "same", "compose-merge-phoneme",
-            Intent(new { source = u, target = u })));
+            Intent(new { source = u, target = u })), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains("phoneme-merge-same", refused.Refusal!.Message);

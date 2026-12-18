@@ -46,7 +46,7 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
     {
         var path = NewDraft(pristine, "nocode");
 
-        var composed = ProposalCommands.Compose(new(path, Version, "nocode", [Author("k", "k"), AddLatin(), SetDefault()], null));
+        var composed = ProposalCommands.Compose(new(path, Version, "nocode", [Author("k", "k"), AddLatin(), SetDefault()], null), TestActors.Person);
 
         Assert.False(composed.Succeeded);
         var message = composed.Refusal!.Message;
@@ -292,7 +292,7 @@ public sealed class AddVernacularFinalizeTests(PristineProjectFixture pristine) 
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "addws", "Add ws")).Succeeded);
         var composed = ProposalCommands.Compose(new(path, Version, "addws",
-            [new("compose-add-vernacular-writing-system", JsonSerializer.SerializeToElement(new { ws = "ta-Latn" }), "add", null)], null));
+            [new("compose-add-vernacular-writing-system", JsonSerializer.SerializeToElement(new { ws = "ta-Latn" }), "add", null)], null), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, "addws", "Adds ta-Latn so the grammar can be written in a phonemic script.").Succeeded);
         Sldr.Cleanup();

@@ -206,9 +206,10 @@ public static partial class ProposalCommands
     /// Stages one sense gloss in a Draft. Writing the same sense and writing system again replaces the earlier
     /// operation's value, and its citation with <paramref name="citation"/>.
     /// </summary>
-    public static CommandOutcome<SetGlossAddedResponse> AddSetGloss(AddSetGlossRequest request,
+    public static CommandOutcome<SetGlossAddedResponse> AddSetGloss(AddSetGlossRequest request, Actor actor,
         SIL.Motif.Contract.Model.OperationCitation? citation = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try
@@ -232,7 +233,7 @@ public static partial class ProposalCommands
                         Fact(("draftName", request.DraftName))));
                 }
 
-                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations);
+                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations, actor);
                 var previous = draft.Operations.LastOrDefault(operation =>
                     operation.Kind == LexicalSenseOperationKinds.SetGloss &&
                     operation.Target == targetId.Value &&
@@ -291,8 +292,9 @@ public static partial class ProposalCommands
     /// An optional citation records the source beside that operation.
     /// </summary>
     public static CommandOutcome<DeleteLexemeFormAddedResponse> AddDeleteLexemeForm(
-        AddDeleteLexemeFormRequest request, SIL.Motif.Contract.Model.OperationCitation? citation = null)
+        AddDeleteLexemeFormRequest request, Actor actor, SIL.Motif.Contract.Model.OperationCitation? citation = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try
@@ -307,7 +309,7 @@ public static partial class ProposalCommands
                         InvalidTarget(request.Target, idError));
                 }
 
-                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations);
+                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations, actor);
                 var operationId = DraftOperationId("delete-lexeme-form", draft, targetId.Value);
 
                 var operation = new DraftOperation
@@ -392,9 +394,10 @@ public static partial class ProposalCommands
     /// <see cref="ProjectStoreCommand.Run{T}"/> so the two never disagree about which project a corpus
     /// id names.
     /// </remarks>
-    public static CommandOutcome<PromoteGlossAddedResponse> PromoteGloss(PromoteGlossRequest request,
+    public static CommandOutcome<PromoteGlossAddedResponse> PromoteGloss(PromoteGlossRequest request, Actor actor,
         SIL.Motif.Contract.Model.OperationCitation? citation = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try
@@ -429,7 +432,7 @@ public static partial class ProposalCommands
                 if (string.IsNullOrEmpty(request.Ws))
                     return CommandOutcome<PromoteGlossAddedResponse>.Refused(InvalidWs(request.DraftName));
 
-                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations);
+                var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations, actor);
                 var operationId = DraftOperationId("promote-gloss", draft, targetId.Value + "|" + request.Ws);
 
                 var operation = new DraftOperation

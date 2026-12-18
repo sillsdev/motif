@@ -37,7 +37,7 @@ public sealed class MakeVariantOfDraftTests(PristineProjectFixture pristine)
         var main = Author(path, draft, "mainform", vernacular, analysis);
         var variant = Author(path, draft, "mainform-", vernacular, analysis);
         var linked = ProposalCommands.ComposeIntent(new(path, Version, draft, Verb,
-            Json(new { entry = variant.EntityId, component = main.EntityId, variantType = Id(typeId) })));
+            Json(new { entry = variant.EntityId, component = main.EntityId, variantType = Id(typeId) })), TestActors.Person);
         Assert.True(linked.Succeeded, linked.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, draft, "Mark the hyphenated form as a spelling variant.").Succeeded);
         var proposal = ReadFinal(path, draft);
@@ -69,13 +69,13 @@ public sealed class MakeVariantOfDraftTests(PristineProjectFixture pristine)
         var main = Author(path, "cycle", "a", vernacular, analysis);
         var variant = Author(path, "cycle", "b", vernacular, analysis);
         Assert.True(ProposalCommands.ComposeIntent(new(path, Version, "cycle", Verb,
-            Json(new { entry = variant.EntityId, component = main.EntityId, variantType = Id(typeId) }))).Succeeded);
+            Json(new { entry = variant.EntityId, component = main.EntityId, variantType = Id(typeId) })), TestActors.Person).Succeeded);
         var back = ProposalCommands.ComposeIntent(new(path, Version, "cycle", Verb,
-            Json(new { entry = main.EntityId, component = variant.EntityId, variantType = Id(typeId) })));
+            Json(new { entry = main.EntityId, component = variant.EntityId, variantType = Id(typeId) })), TestActors.Person);
         Assert.False(back.Succeeded);
         Assert.Equal(RefusalCodes.VariantCycle, back.Refusal!.Code);
         var duplicate = ProposalCommands.ComposeIntent(new(path, Version, "cycle", Verb,
-            Json(new { entry = variant.EntityId, component = main.EntityId, variantType = Id(typeId) })));
+            Json(new { entry = variant.EntityId, component = main.EntityId, variantType = Id(typeId) })), TestActors.Person);
         Assert.Equal(RefusalCodes.VariantAlreadyLinked, duplicate.Refusal!.Code);
     }
 

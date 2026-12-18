@@ -45,10 +45,10 @@ public sealed class EditUnderlyingFormsDraftTests(PristineProjectFixture pristin
                 writingSystem = ws, expectedForm = expected, newForm = clear ? "" : "páta" };
 
         var stale = ProposalCommands.ComposeIntent(new(path, "0.1.0", "underlying", verb,
-            JsonSerializer.Serialize(Intent("wrong"))));
+            JsonSerializer.Serialize(Intent("wrong"))), TestActors.Person);
         Assert.False(stale.Succeeded);
         var composed = ProposalCommands.ComposeIntent(new(path, "0.1.0", "underlying", verb,
-            JsonSerializer.Serialize(Intent(verb == "compose-edit-allomorph-form" || clear ? "pata" : ""))));
+            JsonSerializer.Serialize(Intent(verb == "compose-edit-allomorph-form" || clear ? "pata" : ""))), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var operation = Assert.Single(composed.Value!.Operations);
         Assert.Equal(verb == "compose-edit-allomorph-form"

@@ -2187,7 +2187,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
               {"verb":"compose-author-phoneme","as":"ph","intent":{"name":"zz","representations":["ʒʒ"]}},
               {"verb":"compose-author-natural-class","intent":{"name":"back","abbreviation":"B","members":["@ph:phonemes"]}}
             ]}
-            """));
+            """), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         DraftRationale.Author(project.FwDataPath, "by-composer", "By composer", "Two verbs made these.");
         var id = ProposalCommands.Finalize(new FinalizeRequest(project.FwDataPath, version, "by-composer")).Value!.ProposalId;

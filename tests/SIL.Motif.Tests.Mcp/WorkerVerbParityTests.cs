@@ -31,8 +31,9 @@ public sealed class WorkerVerbParityTests : IDisposable
         try { Directory.Delete(_root, true); } catch (IOException) { }
     }
 
-    internal static ServerContext Context(string root, string project) => new(project, MotifProductVersion.CurrentText,
-        IsolatedRunner.None(root, FakeParser.ExecutablePath), new ActivityLog(), ToolProfile.Builtin, TextWriter.Null, FakeParser.ExecutablePath);
+    internal static ServerContext Context(string root, string project) => new ServerContext(project, MotifProductVersion.CurrentText,
+        IsolatedRunner.None(root, FakeParser.ExecutablePath), new ActivityLog(), ToolProfile.Builtin, TextWriter.Null, FakeParser.ExecutablePath)
+        .ForActor(TestActors.Mcp);
 
     internal static async Task<ToolOutcome> Mcp(string root, string project, string tool, JsonObject args)
     {

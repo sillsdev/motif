@@ -38,7 +38,7 @@ public sealed class TrialAtomicCompletionProjectionTests(PristineProjectFixture 
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(projectFiles.FwDataPath,
             MotifProductVersion.CurrentText, draftName,
             SIL.Motif.Contract.Ids.CanonicalId.FromGuid(projectFiles.Seed.FirstSenseId).Value,
-            "en", "measured gloss"));
+            "en", "measured gloss"), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
 
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(projectFiles.FwDataPath,

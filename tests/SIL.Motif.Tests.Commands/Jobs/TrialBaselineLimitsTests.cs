@@ -594,7 +594,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, ProductVersion, name, null));
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, ProductVersion, name,
-            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"));
+            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         return new EnqueueTrialRequest(_project.FwDataPath, ProductVersion, created.Value!.ProposalId,
             Words: [SeededProject.FirstForm]);

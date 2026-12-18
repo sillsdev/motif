@@ -71,7 +71,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
     {
         var project = NewProject("repeated", extraEntries: 3);
 
-        var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "repeated", AddMsaBatch(project, project.Entries)));
+        var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "repeated", AddMsaBatch(project, project.Entries)), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var advisory = Assert.Single(batch.Value!.Advisories!);
@@ -86,7 +86,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
     {
         var project = NewProject("few");
 
-        var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "few", AddMsaBatch(project, project.Entries)));
+        var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "few", AddMsaBatch(project, project.Entries)), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Null(batch.Value!.Advisories);
@@ -108,7 +108,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         var project = NewProject("literal", extraEntries: 3);
 
         var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "literal",
-            SharedEnvironmentBatch(project, """{"phoneme":"@ph:phonemes"}""")));
+            SharedEnvironmentBatch(project, """{"phoneme":"@ph:phonemes"}""")), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var advisory = Assert.Single(batch.Value!.Advisories!);
@@ -124,7 +124,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
 
         var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "classed", SharedEnvironmentBatch(project,
             """{"naturalClass":"@nc"}""",
-            """{"verb":"compose-author-natural-class","as":"nc","intent":{"name":"Zeds","abbreviation":"Z","members":["@ph:phonemes"]}},""")));
+            """{"verb":"compose-author-natural-class","as":"nc","intent":{"name":"Zeds","abbreviation":"Z","members":["@ph:phonemes"]}},""")), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Null(batch.Value!.Advisories);
@@ -141,7 +141,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
               {"verb":"compose-author-environment","intent":{"name":"only zz","left":[{"boundary":"word"},{"phoneme":"@ph:phonemes"}],"right":[{"boundary":"word"}]}},
               {"verb":"compose-author-environment","intent":{"name":"after zz","left":[{"phoneme":"@ph:phonemes"}],"right":[]}}
             ]}
-            """));
+            """), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var advisory = Assert.Single(batch.Value!.Advisories!);
@@ -158,7 +158,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "lone", $$$"""
             {"intents":[{"verb":"compose-edit-stem-inflection-class",
               "intent":{"target":"{{{project.Stems[0]}}}","expectedInflectionClass":null,"inflectionClass":"{{{project.InflectionClass}}}"}}]}
-            """));
+            """), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var advisory = Assert.Single(batch.Value!.Advisories!);
@@ -196,7 +196,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
     {
         var (path, category) = CompoundProject("named", stemName: true);
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "named", CompoundBatch(category)));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "named", CompoundBatch(category)), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var advisory = Assert.Single(batch.Value!.Advisories!);
@@ -233,7 +233,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
               {"verb":"compose-author-compound-rule","intent":{"kind":"endocentric","name":"N+N","left":"{{{category}}}","right":"{{{category}}}"}},
               {"verb":"compose-edit-stem-inflection-class",
                "intent":{"target":"{{{stem}}}","expectedInflectionClass":null,"inflectionClass":"{{{inflectionClass}}}"}}]}
-            """));
+            """), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Contains(batch.Value!.Advisories!, item => item.Code == ComposeAdvisoryCodes.CompoundNonHeadStemName);
@@ -245,7 +245,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
     {
         var (path, category) = CompoundProject("plain", stemName: false);
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "plain", CompoundBatch(category)));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "plain", CompoundBatch(category)), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Null(batch.Value!.Advisories);
@@ -260,7 +260,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
             {"intents":[{"verb":"compose-edit-stem-inflection-class",
               "forEach":{"targets":["{{{project.Stems[0]}}}","{{{project.Stems[1]}}}"]},
               "intent":{"target":"{target}","expectedInflectionClass":null,"inflectionClass":"{{{project.InflectionClass}}}"}}]}
-            """));
+            """), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Null(batch.Value!.Advisories);

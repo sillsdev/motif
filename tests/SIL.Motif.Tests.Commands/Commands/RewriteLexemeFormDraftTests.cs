@@ -35,7 +35,7 @@ public sealed class RewriteLexemeFormDraftTests(PristineProjectFixture pristine)
         var stale = ProposalCommands.ComposeIntent(new(path, Version, "d", Verb, JsonSerializer.Serialize(new
         {
             entries = new[] { Entry(seeds[0], "var0"), Entry(seeds[1], "wrong") },
-        })));
+        })), TestActors.Person);
         Assert.False(stale.Succeeded);
         Assert.Contains("not the expected 'wrong'", stale.Refusal!.Message, StringComparison.Ordinal);
 
@@ -43,7 +43,7 @@ public sealed class RewriteLexemeFormDraftTests(PristineProjectFixture pristine)
         {
             setEmptyCitationForm = true,
             entries = seeds.Select((seed, i) => Entry(seed, "var" + i)).ToArray(),
-        })));
+        })), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(6, staged.Value!.Operations.Count);
         Assert.Equal(3, staged.Value.Operations.Count(op => op.Kind == MoFormFormOperationKinds.SetForm));

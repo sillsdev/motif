@@ -40,16 +40,16 @@ public sealed class EditTextNotesDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, "1.0", "notes", null)).Succeeded);
 
         var json = ProposalCommands.ComposeIntent(new(path, "1.0", "notes", "compose-edit-text-notes",
-            JsonSerializer.Serialize(new { edits = new[] { new { text = "Tracking", word = "beta", note = "proper name" } } })));
+            JsonSerializer.Serialize(new { edits = new[] { new { text = "Tracking", word = "beta", note = "proper name" } } })), TestActors.Person);
         Assert.True(json.Succeeded, json.Refusal?.Message);
         Assert.Equal(EditTextNotesOperationKinds.Set, Assert.Single(json.Value!.Operations).Kind);
 
         var tsv = ProposalCommands.ComposeIntent(new(path, "1.0", "notes", "compose-edit-text-notes",
-            EditTextNotesIntentParser.FromTsv("Tracking\t1\tloan: English\n").GetRawText()));
+            EditTextNotesIntentParser.FromTsv("Tracking\t1\tloan: English\n").GetRawText()), TestActors.Person);
         Assert.True(tsv.Succeeded, tsv.Refusal?.Message);
 
         var unknown = ProposalCommands.ComposeIntent(new(path, "1.0", "notes", "compose-edit-text-notes",
-            JsonSerializer.Serialize(new { edits = new[] { new { text = "Nope", segment = 1, note = "x" } } })));
+            JsonSerializer.Serialize(new { edits = new[] { new { text = "Nope", segment = 1, note = "x" } } })), TestActors.Person);
         Assert.False(unknown.Succeeded);
         Assert.Contains("no text named", unknown.Refusal!.Message);
 

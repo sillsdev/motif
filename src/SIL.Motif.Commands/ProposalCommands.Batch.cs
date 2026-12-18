@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Contract.Responses;
 
@@ -29,9 +30,10 @@ public static partial class ProposalCommands
     /// An unknown verb is refused as <c>draft.invalid</c>. A second edit of an earlier request's target replaces
     /// that earlier edit; only within one batch is a second edit of the same target refused.
     /// </remarks>
-    public static CommandOutcome<ComposedOperationsResponse> ComposeIntent(ComposeIntentRequest request)
+    public static CommandOutcome<ComposedOperationsResponse> ComposeIntent(ComposeIntentRequest request, Actor actor)
     {
-        var outcome = ComposeIntentCore(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        var outcome = ComposeIntentCore(request, actor);
         if (outcome.Succeeded && DraftComposers.TryGetValue(request.Verb, out var composer) && composer.WritesDraftRationale)
         {
             using var document = JsonDocument.Parse(request.IntentJson);
@@ -49,7 +51,7 @@ public static partial class ProposalCommands
             request.FwDataPath, request.ProductVersion, shown.Value.ProposalId, text));
     }
 
-    private static CommandOutcome<ComposedOperationsResponse> ComposeIntentCore(ComposeIntentRequest request) =>
+    private static CommandOutcome<ComposedOperationsResponse> ComposeIntentCore(ComposeIntentRequest request, Actor actor) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try
@@ -58,13 +60,13 @@ public static partial class ProposalCommands
                     throw new InvalidOperationException($"'{request.Verb}' is not a composing verb.");
                 using var document = JsonDocument.Parse(request.IntentJson);
                 var intent = document.RootElement.Clone();
-                var step = TryAnswerStep(new AnswerSession(database, project, request.DraftName, request.Autonomous || IsAgentCall),
+                var step = TryAnswerStep(new AnswerSession(database, project, request.DraftName, request.Autonomous || actor.IsAgent),
                     request.Verb, intent, out var answerStep)
                     ? answerStep with { Citation = request.Citation }
                     : ComposeStep.From(composer, intent, request.Citation);
                 var warnings = new List<ComposeAdvisory>();
-                var composed = Single(ComposeStepsIntoDraft(database, project, request.DraftName, [step], agent: request.Autonomous,
-                    entryWarnings: warnings));
+                var composed = Single(ComposeStepsIntoDraft(database, project, request.DraftName, [step],
+                    agent: request.Autonomous || actor.IsAgent, entryWarnings: warnings));
                 return composed.Succeeded && warnings.Count > 0
                     ? CommandOutcome<ComposedOperationsResponse>.Success(composed.Value! with { Advisories = warnings })
                     : composed;
@@ -89,11 +91,14 @@ public static partial class ProposalCommands
     /// an earlier entry of the same batch already edited is refused, whereas a later call would replace it. A refusal names the failing
     /// entry's index and verb.
     /// </remarks>
-    public static CommandOutcome<ComposedBatchResponse> ComposeBatch(ComposeBatchRequest request) =>
-        DiscardEmptyDraftAfterRefusal(request.FwDataPath, request.ProductVersion, request.DraftName,
-            ComposeBatchInto(request));
+    public static CommandOutcome<ComposedBatchResponse> ComposeBatch(ComposeBatchRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return DiscardEmptyDraftAfterRefusal(request.FwDataPath, request.ProductVersion, request.DraftName,
+            ComposeBatchInto(request, actor));
+    }
 
-    private static CommandOutcome<ComposedBatchResponse> ComposeBatchInto(ComposeBatchRequest request) =>
+    private static CommandOutcome<ComposedBatchResponse> ComposeBatchInto(ComposeBatchRequest request, Actor actor) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             List<ComposeStep> steps;
@@ -112,7 +117,7 @@ public static partial class ProposalCommands
                         return (text, found);
                     });
                 }
-                steps = ParseBatch(intentsJson, problems, new AnswerSession(database, project, request.DraftName, request.Autonomous || IsAgentCall), out var entries);
+                steps = ParseBatch(intentsJson, problems, new AnswerSession(database, project, request.DraftName, request.Autonomous || actor.IsAgent), out var entries);
                 foreach (var (item, position) in expanded.Select((item, position) => (item, position)))
                     if (item.Code is not null && position < entries.Count)
                         problems.Add(new(position, entries[position].Verb, item.Field!, item.Message!, item.Code));
@@ -136,7 +141,7 @@ public static partial class ProposalCommands
             }
             var advisories = IntentAdvisories(steps);
             var outcome = ComposeStepsIntoDraft(database, project, request.DraftName, steps, describeBatchFailure: true,
-                advisories: advisories, validateOnly: request.ValidateOnly, agent: request.Autonomous);
+                advisories: advisories, validateOnly: request.ValidateOnly, agent: request.Autonomous || actor.IsAgent);
             if (!outcome.Succeeded)
                 return CommandOutcome<ComposedBatchResponse>.Refused(outcome.Refusal!);
             var response = BatchResponse(request.DraftName, steps, outcome.Value!, advisories);
@@ -154,8 +159,10 @@ public static partial class ProposalCommands
     /// step's <c>as</c> label. A removal that would orphan a dependent operation is refused, never forced. A refusal
     /// names the failing step's index and verb.
     /// </remarks>
-    public static CommandOutcome<ComposedBatchResponse> Compose(ComposeRequest request) =>
-        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
+    public static CommandOutcome<ComposedBatchResponse> Compose(ComposeRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             List<ComposeStep> steps;
             try
@@ -170,7 +177,7 @@ public static partial class ProposalCommands
                     var step = request.Steps[index];
                     if (TryBuildStep(problems, index, step.Verb, step.Intent,
                             step.As is null ? null : JsonSerializer.SerializeToElement(step.As), labels,
-                            () => step.Cite, new AnswerSession(database, project, request.Proposal, request.Autonomous || IsAgentCall),
+                            () => step.Cite, new AnswerSession(database, project, request.Proposal, request.Autonomous || actor.IsAgent),
                             step.Guides) is { } built)
                         steps.Add(built);
                 }
@@ -187,12 +194,13 @@ public static partial class ProposalCommands
             }
             var advisories = IntentAdvisories(steps);
             var outcome = ComposeStepsIntoDraft(database, project, request.Proposal, steps,
-                describeBatchFailure: true, remove: request.Remove, advisories: advisories, agent: request.Autonomous);
+                describeBatchFailure: true, remove: request.Remove, advisories: advisories, agent: request.Autonomous || actor.IsAgent);
             return outcome.Succeeded
                 ? CommandOutcome<ComposedBatchResponse>.Success(
                     BatchResponse(request.Proposal, steps, outcome.Value!, advisories))
                 : CommandOutcome<ComposedBatchResponse>.Refused(outcome.Refusal!);
         });
+    }
 
     private static ComposedBatchResponse BatchResponse(string draftName, IReadOnlyList<ComposeStep> steps,
         ComposedOperationsResponse[] results, IReadOnlyList<ComposeAdvisory> advisories) => new(draftName,

@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Gdr;
@@ -72,9 +73,10 @@ public static partial class ProposalCommands
 
     /// <summary>Resolves the call's citation for a verb that stages without composing, opening the project only when it must.</summary>
     internal static OperationGuideRefs? ResolveGuideCitationFor(MotifDatabase database, ProjectLocator project,
-        IEnumerable<DraftOperation> draftOperations)
+        IEnumerable<DraftOperation> draftOperations, Actor actor)
     {
-        var agent = IsAgentCall;
+        ArgumentNullException.ThrowIfNull(actor);
+        var agent = actor.IsAgent;
         if (!agent && GuideCitation.Default is not { Count: > 0 }) return null;
         using var scope = ComposeProjectScope.Ensure(database, project);
         return ProjectReadCache.ReadSaved(project, (_, cache) => ResolveGuideCitation(cache, null, agent, StagedSections(draftOperations)));

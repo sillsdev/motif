@@ -97,7 +97,7 @@ public sealed class CreatedAffixRetargetDraftTests(PristineProjectFixture pristi
             [new(Id(bundle.Guid), Id(analysis.Guid), Id(wordform.Guid), Id(retired.Guid), Id(msa.Guid), null, "whole")],
             includeAdhoc ? [new(Id(rule!.Guid), "FirstAllomorph", null, Id(retired.Guid), survivor)] : []);
         var retirement = ProposalCommands.ComposeIntent(new(path, Version, draft, "retire-allomorph",
-            RetireAllomorphCodec.ToJson(new(intent, [survivor]))));
+            RetireAllomorphCodec.ToJson(new(intent, [survivor]))), TestActors.Person);
         Assert.True(retirement.Succeeded, retirement.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, draft, "Replace the duplicate form and retain its uses.").Succeeded);
         var finalized = ProposalCommands.Finalize(new(path, Version, draft));

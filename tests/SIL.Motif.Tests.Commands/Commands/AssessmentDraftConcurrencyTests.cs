@@ -33,7 +33,7 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
             "The Assessment did not reach parser work.");
 
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(projectPath, version, draftName,
-            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, gloss));
+            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, gloss), TestActors.Person);
 
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         Assert.Equal(1, edited.Value!.OperationCount);

@@ -48,7 +48,7 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
         using (GuideCitation.Enter(["GDR-1"]))
         {
             var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName,
-                CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "agent gloss " + draftName));
+                CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "agent gloss " + draftName), TestActors.Ambient);
             Assert.True(added.Succeeded, added.Refusal?.Message);
         }
         if (defect == Defect.Uncited) ReplaceRefs(draftName, new OperationGuideRefs(OperationGuideRefs.Agent, []));

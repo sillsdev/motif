@@ -42,7 +42,7 @@ public sealed class EditCompoundRuleRestrictionDraftTests(PristineProjectFixture
         Assert.True(ProposalCommands.New(new(path, Version, "advice", "Edit")).Succeeded);
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "advice",
-            "{\"intents\":[{\"verb\":\"compose-edit-compound-rule\",\"intent\":{\"target\":\"" + rule + "\",\"leftExceptionFeatures\":[\"" + first + "\"]}}]}"));
+            "{\"intents\":[{\"verb\":\"compose-edit-compound-rule\",\"intent\":{\"target\":\"" + rule + "\",\"leftExceptionFeatures\":[\"" + first + "\"]}}]}"), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var advisory = Assert.Single(batch.Value!.Advisories!, a => a.Code == ComposeAdvisoryCodes.CompoundFeatureNoStem);
@@ -60,7 +60,7 @@ public sealed class EditCompoundRuleRestrictionDraftTests(PristineProjectFixture
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "before",
             "{\"intents\":[{\"verb\":\"compose-edit-compound-rule\",\"intent\":{\"target\":\"" + rule + "\",\"" + option + "\":" +
-            (value ? "true" : "false") + "}}]}"));
+            (value ? "true" : "false") + "}}]}"), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var advisories = (batch.Value!.Advisories ?? []).Where(a => a.Code == ComposeAdvisoryCodes.CompoundBeforeCompoundingNotHonoured).ToArray();
@@ -103,5 +103,5 @@ public sealed class EditCompoundRuleRestrictionDraftTests(PristineProjectFixture
     }
 
     private static CommandOutcome<ComposedOperationsResponse> Compose(string path, object intent) =>
-        ProposalCommands.ComposeIntent(new(path, Version, "twice", Verb, JsonSerializer.Serialize(intent)));
+        ProposalCommands.ComposeIntent(new(path, Version, "twice", Verb, JsonSerializer.Serialize(intent)), TestActors.Person);
 }

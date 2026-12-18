@@ -39,7 +39,7 @@ public sealed class RequestCommandsTests(PristineProjectFixture pristine)
         var requestId = long1.Value.Request.RequestId;
         var first = ProposalCommands.New(new NewDraftRequest(path, "1.0", "first", "First", requestId));
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "first",
-            SIL.Motif.Contract.Ids.CanonicalId.Mint().Value, "en", "First")).Succeeded);
+            SIL.Motif.Contract.Ids.CanonicalId.Mint().Value, "en", "First"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, "first", "First", "Why this is right.");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", "first"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);

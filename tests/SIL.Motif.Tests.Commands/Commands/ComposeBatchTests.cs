@@ -37,7 +37,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
             Assert.True(single.Succeeded, single.Refusal?.Message);
             AssertCreatedObjectsMatch(single.Value!);
         }
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "batched", BatchJson(Intents(batchPhoneme))));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "batched", BatchJson(Intents(batchPhoneme))), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
 
         Assert.Equal(Normalized(path, "one-at-a-time"), Normalized(path, "batched"));
@@ -61,7 +61,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         [
             ("compose-author-natural-class", new { name = "vowels", abbreviation = "V", members = new[] { phoneme } }),
             ("compose-author-natural-class", new { name = "again", abbreviation = "V", members = new[] { phoneme } }),
-        ])));
+        ])), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal("draft.invalid", refused.Refusal!.Code);
@@ -83,7 +83,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var before = ReadDraft(path, "one-refused");
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "one-refused", BatchJson(
-            [("compose-author-phoneme", new { name = "again", representations = new[] { "a" } })])));
+            [("compose-author-phoneme", new { name = "again", representations = new[] { "a" } })])), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
         Assert.Contains("Intent 0 (compose-author-phoneme)", refused.Refusal!.Message);
@@ -103,7 +103,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var intents = Enumerable.Range(0, 25).Select(index => ("compose-author-phoneme",
             (object)new { name = $"p{index}", representations = new[] { $"x{index}" } })).ToArray();
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "chained", BatchJson(intents)));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "chained", BatchJson(intents)), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.All(batch.Value!.Intents, AssertCreatedObjectsMatch);
@@ -136,7 +136,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var firstPhoneme = StartDraft(path, "closure");
         var intents = Enumerable.Range(0, 8).Select(index => ("compose-author-phoneme",
             (object)new { name = $"p{index}", representations = new[] { $"x{index}" } })).ToArray();
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "closure", BatchJson(intents)));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "closure", BatchJson(intents)), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var independent = ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, "closure",
             JsonSerializer.Serialize(new { name = "first", abbreviation = "F", members = new[] { firstPhoneme } })));
@@ -200,7 +200,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "closed", "Closed batch shape")).Succeeded);
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "closed", json));
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, "closed", json), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains(expected, refused.Refusal!.Message);
@@ -239,7 +239,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         });
         Assert.True(ProposalCommands.New(new(path, Version, "cited-batch", "Cited batch")).Succeeded);
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "cited-batch", json));
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "cited-batch", json), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var cited = ReadDraft(path, "cited-batch").Operations
@@ -262,7 +262,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         StartDraft(path, "bad-citation");
         var before = ReadDraft(path, "bad-citation").Operations.Count;
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "bad-citation", json));
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, "bad-citation", json), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains(expected, refused.Refusal!.Message);
@@ -289,14 +289,14 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
             },
         });
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "locator-limit", Batch(301)));
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, "locator-limit", Batch(301)), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains("Intent 1 (compose-author-phoneme)", refused.Refusal!.Message);
         Assert.Contains("'locator' must be at most 300 characters", refused.Refusal.Message);
         Assert.Contains("301", refused.Refusal.Message.Replace("at most 300", ""));
         Assert.True(ProposalCommands.New(new(path, Version, "locator-limit-ok", "Batch limit")).Succeeded);
-        var accepted = ProposalCommands.ComposeBatch(new(path, Version, "locator-limit-ok", Batch(300)));
+        var accepted = ProposalCommands.ComposeBatch(new(path, Version, "locator-limit-ok", Batch(300)), TestActors.Person);
         Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
     }
 
@@ -324,7 +324,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
               {"verb":"compose-author-phonological-rule","intent":
                 {"name":"slash becomes c","direction":"left-to-right","input":[{"phoneme":"@slash"}],"output":[{"phoneme":"@letter"}],"left":[],"right":[]}}
             ]}
-            """));
+            """), TestActors.Person);
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var draft = ReadDraft(path, "named-values");
         var proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
@@ -366,7 +366,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
               {"verb":"compose-author-phoneme","intent":{"name":"c","representations":["c"],
                 "features":[{"feature":"@identity","value":"{{{reference}}}"}]}}
             ]}
-            """));
+            """), TestActors.Person);
         Assert.False(result.Succeeded);
         Assert.Contains(reason, result.Refusal!.Message);
         Assert.Equal(before, ReadDraft(path, "bad-value").Operations.Count);
@@ -389,7 +389,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "labelled", (
             "{'intents': [" + LabelledPhoneme + "," + Members("@ph", "back") + "," + Members("@ph:phonemes", "back2") + "]}")
-            .Replace('\'', '"')));
+            .Replace('\'', '"')), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var phoneme = batch.Value!.Intents[0].CreatedObjects.Single(created => created.Kind.EndsWith("/createPhonemes")).Id;
@@ -419,7 +419,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         };
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "unresolved",
-            ("{'intents': [" + entries + "]}").Replace('\'', '"')));
+            ("{'intents': [" + entries + "]}").Replace('\'', '"')), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
         Assert.Contains(intent, refused.Refusal!.Message);
@@ -439,7 +439,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
               {"verb":"compose-author-phoneme","as":"ph","intent":{"name":"o","representations":["o"]}},
               {"verb":"compose-author-phoneme","intent":{"name":"@ph","representations":["@ph","lookup:phoneme:a"]}}
             ]}
-            """));
+            """), TestActors.Person);
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var recorded = ReadDraft(path, "literal-references").ComposerProvenance.Last().GetProperty("input");
         Assert.Equal("@ph", recorded.GetProperty("name").GetString());
@@ -456,7 +456,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         StartDraft(path, "literal");
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "literal", BatchJson(
-            [("compose-author-phoneme", new { name = "@home", representations = new[] { "o" } })])));
+            [("compose-author-phoneme", new { name = "@home", representations = new[] { "o" } })])), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
     }
@@ -472,7 +472,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "plain", (
             "{'intents': [" + LabelledPhoneme + "," +
             "{'verb': 'compose-author-phoneme', 'intent': {'name': 'ph', 'representations': ['p']}}," +
-            Members("@ph", "ph") + "]}").Replace('\'', '"')));
+            Members("@ph", "ph") + "]}").Replace('\'', '"')), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var provenance = JsonSerializer.Serialize(ReplayProvenance.Without(ReadDraft(path, "plain").ComposerProvenance));
@@ -514,7 +514,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "alias", Raw(
             "{\"verb\": \"compose-author-phoneme\", \"intent\": {\"name\": \"o\", \"representations\": [\"o\"]}}",
-            "{\"verb\": \"compose-author-phoneme\"," + LongAlias + ", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")));
+            "{\"verb\": \"compose-author-phoneme\"," + LongAlias + ", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
         Assert.Contains("Intent 1", refused.Refusal!.Message);
@@ -535,7 +535,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var before = ReadDraft(path, "placement").Operations.Count;
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "placement", Raw(
-            RuleEntry(phoneme, "first"), RuleEntry(phoneme, "second"))));
+            RuleEntry(phoneme, "first"), RuleEntry(phoneme, "second"))), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
         Assert.Contains("Intent 1 (compose-author-phonological-rule)", refused.Refusal!.Message);
@@ -556,7 +556,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
 
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "anchored", Raw(
             RuleEntry(phoneme, "first", "\"as\": \"firstrule\""),
-            RuleEntry(phoneme, "second", null, "{\"after\": \"@firstrule\"}"))));
+            RuleEntry(phoneme, "second", null, "{\"after\": \"@firstrule\"}"))), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.True(ReadDraft(path, "anchored").Operations.Count > before);
@@ -577,7 +577,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
             RuleEntry(phoneme, "first"),
             RuleEntry(phoneme, "second"),
             RuleEntry(phoneme, "third", null, "{\"after\": \"@later\"}"),
-            RuleEntry(phoneme, "fourth", "\"as\": \"later\"", "{\"after\": \"@bad label\"}"))));
+            RuleEntry(phoneme, "fourth", "\"as\": \"later\"", "{\"after\": \"@bad label\"}"))), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
         var message = refused.Refusal!.Message;
@@ -613,7 +613,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var phoneme = StartDraft(path, "two-bad");
         var before = ReadDraft(path, "two-bad").Operations.Count;
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "two-bad", FiveWithTwoBad(phoneme)));
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, "two-bad", FiveWithTwoBad(phoneme)), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal("draft.invalid", refused.Refusal!.Code);
@@ -643,7 +643,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var phoneme = StartDraft(path, "validate");
         var before = ReadDraft(path, "validate").Operations.Count;
 
-        var bad = ProposalCommands.ComposeBatch(new(path, Version, "validate", FiveWithTwoBad(phoneme), null, true));
+        var bad = ProposalCommands.ComposeBatch(new(path, Version, "validate", FiveWithTwoBad(phoneme), null, true), TestActors.Person);
         Assert.False(bad.Succeeded);
         Assert.Equal([1, 3], JsonDocument.Parse(bad.Refusal!.Facts["items"]).RootElement.EnumerateArray()
             .Select(item => item.GetProperty("index").GetInt32()));
@@ -653,7 +653,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         [
             ("compose-author-natural-class", new { name = "vowels", abbreviation = "V", members = new[] { phoneme } }),
             ("compose-author-natural-class", new { name = "front", abbreviation = "F", members = new[] { phoneme } }),
-        ]), null, true));
+        ]), null, true), TestActors.Person);
         Assert.True(good.Succeeded, good.Refusal?.Message);
         Assert.True(good.Value!.Validated);
         Assert.Equal(2, good.Value.Intents.Count);
@@ -662,7 +662,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var real = ProposalCommands.ComposeBatch(new(path, Version, "validate", BatchJson(
         [
             ("compose-author-natural-class", new { name = "vowels", abbreviation = "V", members = new[] { phoneme } }),
-        ])));
+        ])), TestActors.Person);
         Assert.True(real.Succeeded, real.Refusal?.Message);
         Assert.Null(real.Value!.Validated);
     }
@@ -676,7 +676,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         StartDraft(path, "capped");
         var entry = "{\"verb\": \"not-a-verb\", \"intent\": {}}";
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "capped", Raw(Enumerable.Repeat(entry, 1002).ToArray())));
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, "capped", Raw(Enumerable.Repeat(entry, 1002).ToArray())), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         var items = JsonDocument.Parse(refused.Refusal!.Facts["items"]).RootElement;
@@ -702,7 +702,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         for (var index = 0; index < 1002; index++)
             intents.Add(("compose-author-natural-class", new { name = "again", abbreviation = "V", members = new[] { phoneme } }));
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "capped-composer", BatchJson([.. intents])));
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, "capped-composer", BatchJson([.. intents])), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(1000, JsonDocument.Parse(refused.Refusal!.Facts["items"]).RootElement.GetArrayLength());
@@ -721,7 +721,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var created = ProposalCommands.ComposeBatch(new(path, Version, "rollback", Raw(
             "{\"verb\": \"compose-author-phoneme\", \"as\": \"pa\", \"intent\": {\"name\": \"qa\", \"representations\": [\"qa\"]}}",
             "{\"verb\": \"compose-author-phoneme\", \"as\": \"pb\", \"intent\": {\"name\": \"qb\", \"representations\": [\"qb\"]}}",
-            "{\"verb\": \"compose-author-natural-class\", \"as\": \"nc\", \"intent\": {\"name\": \"qs\", \"abbreviation\": \"QS\", \"members\": [\"@pa\", \"@pb\"]}}")));
+            "{\"verb\": \"compose-author-natural-class\", \"as\": \"nc\", \"intent\": {\"name\": \"qs\", \"abbreviation\": \"QS\", \"members\": [\"@pa\", \"@pb\"]}}")), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var classId = created.Value!.Intents[2].CreatedObjects.First(item => item.Kind.Contains("NaturalClass", StringComparison.OrdinalIgnoreCase)).Id;
         var aId = created.Value.Intents[0].CreatedObjects.First().Id;
@@ -731,7 +731,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "rollback", Raw(
             "{\"verb\": \"compose-edit-natural-class\", \"intent\": {\"target\": \"" + classId + "\", \"expectedMembers\": [\"" + aId + "\", \"" + bId + "\"], \"members\": [\"" + aId + "\"]}}",
             "{\"verb\": \"compose-author-natural-class\", \"intent\": {\"name\": \"dup\", \"abbreviation\": \"QS\", \"members\": [\"" + aId + "\"]}}",
-            "{\"verb\": \"compose-author-natural-class\", \"intent\": {\"name\": \"fine\", \"abbreviation\": \"FN\", \"members\": [\"" + aId + "\"]}}")));
+            "{\"verb\": \"compose-author-natural-class\", \"intent\": {\"name\": \"fine\", \"abbreviation\": \"FN\", \"members\": [\"" + aId + "\"]}}")), TestActors.Person);
 
         Assert.False(batch.Succeeded);
         Assert.Equal([1], JsonDocument.Parse(batch.Refusal!.Facts["items"]).RootElement.EnumerateArray()
@@ -739,7 +739,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.Equal(before, ReadDraft(path, "rollback").Operations.Count);
         var validated = ProposalCommands.ComposeBatch(new(path, Version, "rollback", Raw(
             "{\"verb\": \"compose-edit-natural-class\", \"intent\": {\"target\": \"" + classId + "\", \"expectedMembers\": [\"" + aId + "\", \"" + bId + "\"], \"members\": [\"" + aId + "\"]}}",
-            "{\"verb\": \"compose-author-natural-class\", \"intent\": {\"name\": \"fine\", \"abbreviation\": \"FN\", \"members\": [\"" + aId + "\"]}}"), null, true));
+            "{\"verb\": \"compose-author-natural-class\", \"intent\": {\"name\": \"fine\", \"abbreviation\": \"FN\", \"members\": [\"" + aId + "\"]}}"), null, true), TestActors.Person);
         Assert.True(validated.Succeeded, validated.Refusal?.Message);
     }
 
@@ -752,7 +752,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "gone", "Failed batch")).Succeeded);
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "gone", Raw(
-            "{\"verb\": \"compose-author-phoneme\"," + LongAlias + ", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")));
+            "{\"verb\": \"compose-author-phoneme\"," + LongAlias + ", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains("discarded", refused.Refusal!.Message);
@@ -769,7 +769,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         StartDraft(path, "keeps");
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "keeps", Raw(
-            "{\"verb\": \"compose-author-phoneme\"," + LongAlias + ", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")));
+            "{\"verb\": \"compose-author-phoneme\"," + LongAlias + ", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.DoesNotContain("discarded", refused.Refusal!.Message);
@@ -784,7 +784,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         cache.Dispose();
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "", Raw(
-            "{\"verb\": \"compose-author-phoneme\", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")));
+            "{\"verb\": \"compose-author-phoneme\", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")), TestActors.Person);
 
         Assert.False(refused.Succeeded);
     }

@@ -53,7 +53,7 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
             {
                 new { verb = "compose-edit-analysis-decision", intent = new { decision = "misspelled", wordform } },
             },
-        })));
+        })), TestActors.Person);
         Assert.True(batched.Succeeded, batched.Refusal?.Message);
 
         var authored = ReadDraft(path, draft).Operations;

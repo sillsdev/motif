@@ -37,7 +37,7 @@ public sealed class MultiMemberOutputWarningTests(PristineProjectFixture pristin
         var path = cache.ProjectId.Path;
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "warn", "Warn")).Succeeded);
-        var composed = ProposalCommands.Compose(new(path, Version, "warn", Steps(Rule(output)), null));
+        var composed = ProposalCommands.Compose(new(path, Version, "warn", Steps(Rule(output)), null), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         return new(composed.Value!.Intents[^1].RelatedObjects ?? []);
     }
@@ -69,7 +69,7 @@ public sealed class MultiMemberOutputWarningTests(PristineProjectFixture pristin
         var path = cache.ProjectId.Path;
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "seed", "Seed")).Succeeded);
-        var seeded = ProposalCommands.Compose(new(path, Version, "seed", Steps(Rule(new { naturalClass = "@jw:naturalclasses" })), null));
+        var seeded = ProposalCommands.Compose(new(path, Version, "seed", Steps(Rule(new { naturalClass = "@jw:naturalclasses" })), null), TestActors.Person);
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
         string Created(string kind) => seeded.Value!.Intents.SelectMany(intent => intent.Operations)
             .First(operation => operation.Kind == kind).EntityId!;
@@ -86,7 +86,7 @@ public sealed class MultiMemberOutputWarningTests(PristineProjectFixture pristin
             {
                 rule = Created("grammar/phPhonData/createPhonRules"),
                 output = new[] { new { naturalClass = Created("grammar/phPhonData/createNaturalClasses") } },
-            })));
+            })), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         var warning = Assert.Single(edited.Value!.RelatedObjects ?? []);
         Assert.Equal("multi-member-output", warning.Kind);

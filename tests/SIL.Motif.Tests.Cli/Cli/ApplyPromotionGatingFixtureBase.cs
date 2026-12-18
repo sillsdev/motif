@@ -80,7 +80,7 @@ public abstract class ApplyPromotionGatingFixtureBase
     {
         var canonicalId = CanonicalId.FromGuid(_seed.FirstSenseId);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, draft, canonicalId.Value, NewLangProjFixture.AnalysisTag, newGloss)).Succeeded);
+            _fwDataPath, ProductVersion, draft, canonicalId.Value, NewLangProjFixture.AnalysisTag, newGloss), TestActors.Person).Succeeded);
     });
 
     protected string FinalizeAndTrial(string draftName, Action<string> compose)

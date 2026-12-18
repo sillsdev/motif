@@ -35,7 +35,7 @@ public sealed class StoreBusyBeforeSaveTests(PristineProjectFixture pristine)
             using (TestPoints.ShortBusyTimeout.Set(database.FullPath))
             {
                 held = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, version, name, sense,
-                    NewLangProjFixture.AnalysisTag, "while held"));
+                    NewLangProjFixture.AnalysisTag, "while held"), TestActors.Person);
             }
             writer.Rollback();
         }
@@ -45,7 +45,7 @@ public sealed class StoreBusyBeforeSaveTests(PristineProjectFixture pristine)
         Assert.Equal(3, FailureEnvelope.ExitCodeFor(held.Refusal.Reason));
         Assert.DoesNotContain("SQLite", held.Refusal.Message, StringComparison.Ordinal);
         var retried = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, version, name, sense,
-            NewLangProjFixture.AnalysisTag, "after release"));
+            NewLangProjFixture.AnalysisTag, "after release"), TestActors.Person);
         Assert.True(retried.Succeeded, retried.Refusal?.Message);
         Assert.Equal(1, retried.Value!.OperationCount);
     }

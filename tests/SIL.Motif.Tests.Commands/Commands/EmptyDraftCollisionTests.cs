@@ -33,7 +33,7 @@ public sealed class EmptyDraftCollisionTests(PristineProjectFixture pristine)
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
         Assert.True(ProposalCommands.New(new(path, Version, "work", null)).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "work",
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "gloss")).Succeeded);
+            CanonicalId.FromGuid(seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "gloss"), TestActors.Person).Succeeded);
 
         var again = ProposalCommands.New(new(path, Version, "work", null));
 

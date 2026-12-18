@@ -97,7 +97,7 @@ public sealed class WritingSystemMissingToolTests(PristineProjectFixture pristin
         var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "ws-trial", "a label"));
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "ws-trial",
-            SIL.Motif.Contract.Ids.CanonicalId.Mint().Value, "en", "a gloss"));
+            SIL.Motif.Contract.Ids.CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var proposalId = created.Value!.ProposalId;
 

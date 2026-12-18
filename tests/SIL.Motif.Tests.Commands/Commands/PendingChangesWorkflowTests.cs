@@ -555,7 +555,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, ProductVersion, PendingChanges.DraftName,
             "a label")).Succeeded);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion,
-            PendingChanges.DraftName, CanonicalId.Mint().Value, "en", "a gloss without a change id"));
+            PendingChanges.DraftName, CanonicalId.Mint().Value, "en", "a gloss without a change id"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
         var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
@@ -675,7 +675,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var created = ProposalCommands.New(new NewDraftRequest(path, ProductVersion, "review/lens", "Lens"));
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion, "review/lens",
-            CanonicalId.Mint().Value, "en", "a gloss")).Succeeded);
+            CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
 
         var outcome = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(path,
             created.Value!.ProposalId, null, ["a gloss"]), new Progress<MeasureProgress>(), CancellationToken.None,
