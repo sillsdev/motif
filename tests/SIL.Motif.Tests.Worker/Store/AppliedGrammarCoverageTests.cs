@@ -338,9 +338,19 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
 
             var capturedAfter = BaselineCaptureCommand.Capture(new(path), workerRoot);
             Assert.True(capturedAfter.Succeeded, capturedAfter.Refusal?.Message);
+            var afterInventory = RefreshInventory();
+            var priorBasis = new GrammarCoverageBasis(baselineBefore.ProjectIdentity, baselineBefore.SemanticSnapshotDigest,
+                baselineBefore, before.Stamp.GrammarId!, parserId,
+                GrammarCoverageAssessment.LimitsId(request.PerWordLimitMs, request.PerWordParserWorkLimit!, null),
+                inventory.Id, inventory.MappingDigest, SourceGeneration: inventory.SourceGeneration);
+            // Verify idempotent rebuild of before while it is still current (after Baseline and SourceIndex advance).
+            var retried = store.Build(database, before.AssessmentId, priorBasis);
+            Assert.Equal(before.Stamp.Id, retried.Stamp.Id);
+            Assert.Equal(before.Aggregate, retried.Aggregate);
+
             var afterRun = AssessCommand.Assess(request, workerRoot, parserPath, null, CancellationToken.None);
             Assert.True(afterRun.Succeeded, afterRun.Refusal?.Message);
-            var after = Build(store, database, RefreshInventory(), Assert.Single(afterRun.Value!.AssessmentIds),
+            var after = Build(store, database, afterInventory, Assert.Single(afterRun.Value!.AssessmentIds),
                 capturedAfter.Value!.Token, parserId, request);
 
             Assert.NotEqual(before.Stamp.Revision, after.Stamp.Revision);
@@ -354,13 +364,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
             Assert.Single(store.ReadNoAnalysis(before.Stamp.Id, new()).Page.Items);
             Assert.Empty(store.ReadNoAnalysis(after.Stamp.Id, new()).Page.Items);
             Assert.NotEqual(before.Stamp.SourceGeneration, after.Stamp.SourceGeneration);
-            var priorBasis = new GrammarCoverageBasis(baselineBefore.ProjectIdentity, baselineBefore.SemanticSnapshotDigest,
-                baselineBefore, before.Stamp.GrammarId!, parserId,
-                GrammarCoverageAssessment.LimitsId(request.PerWordLimitMs, request.PerWordParserWorkLimit!, null),
-                inventory.Id, inventory.MappingDigest, SourceGeneration: inventory.SourceGeneration);
-            var retried = store.Build(database, before.AssessmentId, priorBasis);
-            Assert.Equal(before.Stamp.Id, retried.Stamp.Id);
-            Assert.Equal(before.Aggregate, retried.Aggregate);
+            Assert.Throws<KeyNotFoundException>(() => store.Build(database, before.AssessmentId, priorBasis));
 
             GrammarCoverageSegmentation RefreshInventory()
             {

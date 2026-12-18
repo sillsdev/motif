@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
@@ -79,6 +80,8 @@ internal static class ReviewRowArtifacts
         catch { lease.Dispose(); throw; }
     }
 
+    internal static readonly TimeSpan OrphanAge = TimeSpan.FromHours(1);
+
     internal static void Delete(MotifDatabase database, string reportId)
     {
         using var lease = Acquire(database, reportId);
@@ -91,6 +94,71 @@ internal static class ReviewRowArtifacts
         catch (UnauthorizedAccessException) { }
     }
 
-    private static string DirectoryFor(MotifDatabase database, string reportId) => Path.Combine(
-        MotifDataPaths.ReviewReadings(database.FullPath), Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(reportId))));
+    /// <summary>
+    /// Returns <c>.review-readings/&lt;hash&gt;</c> directories whose report is released (<c>DetailAvailable = 0</c>),
+    /// planned for eviction by <c>RetentionPlan</c>, or orphaned beyond <see cref="OrphanAge"/>.
+    /// </summary>
+    internal static IReadOnlyList<string> Unretained(SqliteConnection connection, SqliteTransaction? transaction,
+        string databasePath, DateTime? nowUtc = null)
+    {
+        var root = MotifDataPaths.ReviewReadings(databasePath);
+        if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return [];
+        var retained = new HashSet<string>(StringComparer.Ordinal);
+        var released = new HashSet<string>(StringComparer.Ordinal);
+        using (var exists = connection.CreateCommand())
+        {
+            exists.Transaction = transaction;
+            exists.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ReviewReports';";
+            if (exists.ExecuteScalar() is not null)
+            {
+                using var reports = connection.CreateCommand();
+                reports.Transaction = transaction;
+                reports.CommandText = "SELECT ReportId, DetailAvailable FROM ReviewReports;";
+                using var reader = reports.ExecuteReader();
+                while (reader.Read())
+                {
+                    var hash = ReportHash(reader.GetString(0));
+                    if (reader.GetInt64(1) != 0) retained.Add(hash);
+                    else released.Add(hash);
+                }
+                // When RetentionPlan is active, rows hidden behind temp.ReviewReports are evicted on apply.
+                using var hasPlan = connection.CreateCommand();
+                hasPlan.Transaction = transaction;
+                hasPlan.CommandText = "SELECT 1 FROM sqlite_temp_master WHERE type='view' AND name='ReviewReports';";
+                if (hasPlan.ExecuteScalar() is not null)
+                {
+                    using var planned = connection.CreateCommand();
+                    planned.Transaction = transaction;
+                    planned.CommandText = "SELECT ReportId FROM main.ReviewReports WHERE ReportId NOT IN (SELECT ReportId FROM ReviewReports);";
+                    using var plannedReader = planned.ExecuteReader();
+                    while (plannedReader.Read()) released.Add(ReportHash(plannedReader.GetString(0)));
+                }
+            }
+        }
+        var now = nowUtc ?? DateTime.UtcNow;
+        var doomed = new List<string>();
+        foreach (var directory in Directory.EnumerateDirectories(root))
+        {
+            var name = Path.GetFileName(directory);
+            if (name.Length != 64 || name.Any(c => !Uri.IsHexDigit(c)) || retained.Contains(name)) continue;
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
+            if (released.Contains(name) || now - NewestWriteTimeUtc(directory) >= OrphanAge)
+                doomed.Add(directory);
+        }
+        return doomed;
+    }
+
+    internal static string DirectoryFor(MotifDatabase database, string reportId) => Path.Combine(
+        MotifDataPaths.ReviewReadings(database.FullPath), ReportHash(reportId));
+
+    private static string ReportHash(string reportId) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(reportId)));
+
+    private static DateTime NewestWriteTimeUtc(string directory)
+    {
+        var newest = Directory.GetLastWriteTimeUtc(directory);
+        foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.AllDirectories))
+            if (file.LastWriteTimeUtc > newest) newest = file.LastWriteTimeUtc;
+        return newest;
+    }
 }

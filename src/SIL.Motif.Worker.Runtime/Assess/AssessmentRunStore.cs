@@ -85,6 +85,18 @@ public sealed class AssessmentRunStore : IAssessorCachePathResolver
     }
 
     /// <inheritdoc />
+    public void RecordSharedSourceOwner(string key)
+    {
+        if (_projectStorePath is null) return;
+        try
+        {
+            RequireOwned(MotifDataPaths.EntryOwners(_ownership.WorkerRoot));
+            EntryOwners.Record(_ownership.WorkerRoot, MotifDataPaths.AssessmentSourcesFolder, key, _projectStorePath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <inheritdoc />
     public string DirectoryFor(string invocationId)
     {
         if (string.IsNullOrWhiteSpace(invocationId) ||

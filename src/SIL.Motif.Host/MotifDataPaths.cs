@@ -45,6 +45,9 @@ public static class MotifDataPaths
     /// <summary>Worker-root folder holding markers recording when a known project folder was first absent.</summary>
     public const string MissingProjectsFolder = "missing-projects";
 
+    /// <summary>Worker-root folder holding per-entry project store ownership markers.</summary>
+    public const string EntryOwnersFolder = "entry-owners";
+
     /// <summary>Worker-root folder holding derived Parsimony artifact trees.</summary>
     public const string ParsimonyFolder = "p";
 
@@ -180,6 +183,13 @@ public static class MotifDataPaths
 
     /// <summary>The missing-project markers folder inside <paramref name="workerRoot"/>.</summary>
     public static string MissingProjects(string workerRoot) => Path.Combine(workerRoot, MissingProjectsFolder);
+
+    /// <summary>The per-entry ownership markers root folder inside <paramref name="workerRoot"/>.</summary>
+    public static string EntryOwners(string workerRoot) => Path.Combine(workerRoot, EntryOwnersFolder);
+
+    /// <summary>The ownership marker path for <paramref name="key"/> in <paramref name="family"/> inside <paramref name="workerRoot"/>.</summary>
+    public static string EntryOwner(string workerRoot, string family, string key) =>
+        Path.Combine(workerRoot, EntryOwnersFolder, family, key);
 
     /// <summary>The derived Parsimony artifacts folder inside <paramref name="workerRoot"/>.</summary>
     public static string Parsimony(string workerRoot) => Path.Combine(workerRoot, ParsimonyFolder);

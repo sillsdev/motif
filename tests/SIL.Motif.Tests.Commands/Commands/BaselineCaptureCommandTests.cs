@@ -419,6 +419,26 @@ public sealed class BaselineCaptureCommandTests : IDisposable
         Assert.Contains("source-index", ActiveJobs(fwDataPath));
     }
 
+    [Fact]
+    public void CaptureRecordsEntryOwnerMarkerForPublishedBaseline()
+    {
+        var first = _pristine.CopyProjectFile();
+        var second = _pristine.CopyProjectFile();
+        var managedRoot = NewManagedRoot();
+
+        var one = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(first, NoBackground: true), managedRoot);
+        var two = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(second, NoBackground: true), managedRoot);
+
+        Assert.True(one.Succeeded, one.Refusal?.Message);
+        Assert.True(two.Succeeded, two.Refusal?.Message);
+        var digest = one.Value!.Token.BundleDigest["sha256:".Length..];
+        var marker = Path.Combine(managedRoot, "entry-owners", "baselines", digest);
+        Assert.True(File.Exists(marker));
+        var owners = File.ReadAllLines(marker);
+        Assert.Contains(Path.GetFullPath(Path.ChangeExtension(first, ".motif.db")), owners);
+        Assert.Contains(Path.GetFullPath(Path.ChangeExtension(second, ".motif.db")), owners);
+    }
+
     private static string[] ActiveJobs(string fwDataPath) =>
         ProjectStoreCommand.Run(fwDataPath, MotifProductVersion.CurrentText, (database, project) =>
             SIL.Motif.Contract.Commands.CommandOutcome<string[]>.Success(

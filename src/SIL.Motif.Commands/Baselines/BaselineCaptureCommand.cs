@@ -76,6 +76,8 @@ public static class BaselineCaptureCommand
         Directory.CreateDirectory(staging);
         var captureDirectory = Path.Combine(staging, Guid.NewGuid().ToString("N"));
         var bundlePath = captureDirectory + ".zip";
+        using var captureLease = SIL.Motif.Host.PanGloss.AssessmentRunLock.Create(captureDirectory);
+        _ = captureLease.TryAcquire();
         try
         {
             var sourceMetadata = ProgressSourceIdentity.Metadata(project.FullFwDataPath);

@@ -125,7 +125,7 @@ public static class StorePruneCommand
             try
             {
                 new ProjectConfigurationReader().Read(project);
-                return RunHeld(database, project, lease, AssessmentRetention.StandalonePerKind,
+                return RunHeld(database, project, lease, AssessmentRetention.StandaloneRetainedPerKind,
                     compact: true, sweepUserData: true, expectedPlanId: request.PlanId);
             }
             catch (ProjectConfigurationException exception)
@@ -161,7 +161,7 @@ public static class StorePruneCommand
                 try
                 {
                     new ProjectConfigurationReader().Read(project);
-                    return PlanHeld(database, project, machine, root, AssessmentRetention.StandalonePerKind);
+                    return PlanHeld(database, project, machine, root, AssessmentRetention.StandaloneRetainedPerKind);
                 }
                 catch (ProjectConfigurationException exception)
                 {
@@ -229,6 +229,8 @@ public static class StorePruneCommand
         var paths = new List<string>();
         paths.AddRange(ClosedProposalEvidence.UnboundExports(connection, transaction, database.FullPath));
         paths.AddRange(ReviewInputArtifacts.Unretained(connection, transaction, database.FullPath));
+        paths.AddRange(ReviewRowArtifacts.Unretained(connection, transaction, database.FullPath));
+        paths.AddRange(JobWordLists.Unretained(connection, transaction, database.FullPath, DateTime.UtcNow));
         paths.AddRange(StoreBackupRetention.SchemaBackupsToRemove(database.FullPath,
             StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema));
         try
@@ -334,9 +336,9 @@ public static class StorePruneCommand
     // Step 2: the files the committed rows no longer name. Safe to repeat or skip; a later release redoes it.
     private static ReleasedFiles ReleaseFiles(MotifDatabase database, ProjectLocator project, ProjectParseLease lease,
         string? managedRoot, IReadOnlyList<string> removedInvocations, bool sweepUserData, CancellationToken cancellationToken,
-        IReadOnlySet<string>? allowed = null)
+        IReadOnlySet<string>? allowed = null, IReadOnlyCollection<string>? evictedReviewReportIds = null)
     {
-        var sidecars = ClosedProposalEvidence.SweepFiles(database, default, allowed);
+        var sidecars = ClosedProposalEvidence.SweepFiles(database, default, allowed, evictedReviewReportIds);
         var schemaBackups = StoreBackupRetention.RemoveSchemaBackups(database.FullPath,
             StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema, allowed);
         // A stopped sweep committed whole removals; the rest wait for the next release, so skip the slow compaction.
@@ -364,13 +366,13 @@ public static class StorePruneCommand
         CancellationToken cancellationToken = default, Action? afterRowsCommitted = null)
     {
         using var connection = database.OpenConnection();
-        var rows = ReleaseRows(connection, database, project, lease, AssessmentRetention.StandalonePerKind, live, fullPass: true,
+        var rows = ReleaseRows(connection, database, project, lease, AssessmentRetention.StandaloneRetainedPerKind, live, fullPass: true,
             cancellationToken, line => ProjectDiagnosticLog.AppendLine(project.FullFwDataPath, line), collectSources: true,
             explain: false);
         if (rows.Refusal is not null) throw new InvalidOperationException(rows.Refusal.Message);
         afterRowsCommitted?.Invoke();
         var files = ReleaseFiles(database, project, lease, managedRoot, rows.RemovedInvocations, sweepUserData: false,
-            cancellationToken);
+            cancellationToken, evictedReviewReportIds: rows.Closed.EvictedReviewReportIds);
         var sources = UserDataSweep.ReleaseSources(managedRoot ?? RunnerOptions.ResolveRoot(), database.FullPath,
             rows.SourceCandidates ?? [], cancellationToken);
         return new SupersededRelease(rows.Removed, files.Reclaimed.Pruned, sources);
@@ -380,7 +382,8 @@ public static class StorePruneCommand
         ProjectParseLease lease, int keepPerKind, string? managedRoot = null,
         CancellationToken cancellationToken = default, Action<string>? progress = null,
         bool compact = false, IReadOnlyCollection<string>? protectedAssessments = null,
-        bool sweepUserData = false, string? expectedPlanId = null, Action? afterPlanChecked = null)
+        bool sweepUserData = false, string? expectedPlanId = null, Action? afterPlanChecked = null,
+        bool releaseSupersededSources = false)
     {
         progress ??= line => ProjectDiagnosticLog.AppendLine(project.FullFwDataPath, line);
         Refusal? noMachine = null;
@@ -399,9 +402,10 @@ public static class StorePruneCommand
             var planRoot = managedRoot ?? RunnerOptions.ResolveRoot();
             using var planMachine = expectedPlanId is null ? null : OpenMachineForApply(planRoot, out noMachine);
             if (noMachine is not null) return CommandOutcome<StorePruneResponse>.Refused(noMachine);
+            var collectSources = releaseSupersededSources && !sweepUserData && expectedPlanId is null;
             var rows = ReleaseRows(connection, database, project, lease, keepPerKind, protectedAssessments,
-                fullPass: sweepUserData, cancellationToken, progress, expectedPlanId: expectedPlanId,
-                machine: planMachine, root: planRoot);
+                fullPass: sweepUserData, cancellationToken, progress, collectSources: collectSources,
+                expectedPlanId: expectedPlanId, machine: planMachine, root: planRoot);
             if (rows.Refusal is not null) return CommandOutcome<StorePruneResponse>.Refused(rows.Refusal);
             afterPlanChecked?.Invoke();
             var removed = rows.Removed;
@@ -409,8 +413,12 @@ public static class StorePruneCommand
             var closedEvicted = rows.Closed;
             // An Apply deletes only what its Plan listed, so a file that appeared or aged after the check stays.
             var files = ReleaseFiles(database, project, lease, managedRoot, rows.RemovedInvocations, sweepUserData,
-                cancellationToken, rows.Files is null ? null : new HashSet<string>(rows.Files, StringComparer.Ordinal));
+                cancellationToken, rows.Files is null ? null : new HashSet<string>(rows.Files, StringComparer.Ordinal),
+                closedEvicted.EvictedReviewReportIds);
             var (sidecars, schemaBackups, reclaimed, swept) = (files.Sidecars, files.SchemaBackups, files.Reclaimed, files.Swept);
+            var releasedSources = collectSources && !files.Stopped
+                ? UserDataSweep.ReleaseSources(planRoot, database.FullPath, rows.SourceCandidates ?? [], cancellationToken)
+                : 0;
             if (files.Stopped)
                 return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
                     new FileInfo(database.FullPath).Length, false, reclaimed.Pruned, reclaimed.UnownedCount,
@@ -437,7 +445,7 @@ public static class StorePruneCommand
             return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before, after,
                 beforeCheckpoint && first && last && vacuumed, reclaimed.Pruned, reclaimed.UnownedCount,
                 reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent, rewritten,
-                inUse, kept, reclaimed.Kept, swept?.SourcesRemoved ?? 0, swept?.BaselinesRemoved ?? 0,
+                inUse, kept, reclaimed.Kept, swept?.SourcesRemoved ?? releasedSources, swept?.BaselinesRemoved ?? 0,
                 swept?.BytesRemoved ?? 0, swept?.BytesKept ?? 0, swept?.Kept, closedEvicted.Proposals, closedEvicted.Jobs,
                 sidecars.BytesRemoved, sidecars.BytesKept, sidecars.OverBudget, schemaBackups.Removed.Count,
                 schemaBackups.Bytes, Applied: true, PlanId: expectedPlanId, Files: rows.Files));

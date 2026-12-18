@@ -98,6 +98,9 @@ public abstract record PanGlossRequest
         /// <summary>Receives the folder name (the source's sha256) when this batch published a shared source folder.</summary>
         internal Action<string>? OnSourcePublished { get; init; }
 
+        /// <summary>Receives the digest key when this batch publishes or reuses any shared source or snapshot artifact.</summary>
+        internal Action<string>? OnSharedArtifactPublished { get; init; }
+
         internal bool WorkColumns { get; init; }
 
         /// <summary>PanGloss worker threads for this batch, populated from the machine CPU budget.</summary>

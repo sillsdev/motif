@@ -29,8 +29,8 @@ public sealed class StorePruneCommandTests : IDisposable
         return ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
         {
             using var lease = ProjectParseLease.TryAcquire(database)!;
-            return StorePruneCommand.RunHeld(database, locator, lease, 20, data, compact: true, sweepUserData: true,
-                expectedPlanId: plan.Value!.PlanId);
+            return StorePruneCommand.RunHeld(database, locator, lease, AssessmentRetention.StandaloneRetainedPerKind,
+                data, compact: true, sweepUserData: true, expectedPlanId: plan.Value!.PlanId);
         });
     }
 
@@ -68,7 +68,7 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
-    public void PruneKeepsTheNewestTwentyPerKindAndReportsTheCheckpointedStore()
+    public void PruneKeepsOnlyTheNewestStandalonePerKindAndReportsTheCheckpointedStore()
     {
         var project = Path.Combine(_root, "project.fwdata");
         File.WriteAllText(project, "fixture");
@@ -88,7 +88,7 @@ public sealed class StorePruneCommandTests : IDisposable
         var result = Apply(project);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
-        Assert.Equal(3, result.Value!.AssessmentsRemoved);
+        Assert.Equal(22, result.Value!.AssessmentsRemoved);
         Assert.True(result.Value.CheckpointComplete);
         Assert.True(result.Value.BytesBefore > 0);
         Assert.True(result.Value.BytesAfter > 0);
@@ -141,7 +141,7 @@ public sealed class StorePruneCommandTests : IDisposable
         var held = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
         {
             using var lease = ProjectParseLease.TryAcquire(database)!;
-            return StorePruneCommand.RunHeld(database, locator, lease, 20);
+            return StorePruneCommand.RunHeld(database, locator, lease, AssessmentRetention.StandaloneRetainedPerKind);
         });
 
         Assert.True(held.Succeeded, held.Refusal?.Message);
@@ -347,7 +347,8 @@ public sealed class StorePruneCommandTests : IDisposable
             return ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
             {
                 using var lease = ProjectParseLease.TryAcquire(database)!;
-                return StorePruneCommand.RunHeld(database, locator, lease, 20, data, sweepUserData: true, expectedPlanId: expectedPlan);
+                return StorePruneCommand.RunHeld(database, locator, lease, AssessmentRetention.StandaloneRetainedPerKind,
+                    data, sweepUserData: true, expectedPlanId: expectedPlan);
             }).Value!;
         }
 
@@ -356,7 +357,7 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.False(dry.Applied);
         Assert.NotNull(dry.PlanId);
         Assert.Equal(before, Snapshot());
-        Assert.Equal(3, dry.AssessmentsRemoved);
+        Assert.Equal(22, dry.AssessmentsRemoved);
         Assert.Equal(2, dry.SourcesRemoved);
         Assert.Equal(2, dry.InvocationDirectoriesRemoved);
         Assert.True(dry.UserDataBytesRemoved >= 600);
@@ -400,7 +401,7 @@ public sealed class StorePruneCommandTests : IDisposable
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.False(result.Value!.Applied);
-        Assert.Equal(3, result.Value.AssessmentsRemoved);
+        Assert.Equal(22, result.Value.AssessmentsRemoved);
         Assert.Equal(1, result.Value.SourcesRemoved);
         Assert.Equal(1, result.Value.InvocationDirectoriesRemoved);
         Assert.Equal(before, Fingerprint());
@@ -520,7 +521,8 @@ public sealed class StorePruneCommandTests : IDisposable
         var outcome = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
         {
             using var lease = ProjectParseLease.TryAcquire(database)!;
-            return StorePruneCommand.RunHeld(database, locator, lease, 20, data, sweepUserData: true, expectedPlanId: plan.PlanId);
+            return StorePruneCommand.RunHeld(database, locator, lease, AssessmentRetention.StandaloneRetainedPerKind,
+                data, sweepUserData: true, expectedPlanId: plan.PlanId);
         });
 
         Assert.False(outcome.Succeeded);
@@ -554,7 +556,8 @@ public sealed class StorePruneCommandTests : IDisposable
         var applied = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
         {
             using var lease = ProjectParseLease.TryAcquire(database)!;
-            return StorePruneCommand.RunHeld(database, locator, lease, 20, data, sweepUserData: true, expectedPlanId: plan.PlanId);
+            return StorePruneCommand.RunHeld(database, locator, lease, AssessmentRetention.StandaloneRetainedPerKind,
+                data, sweepUserData: true, expectedPlanId: plan.PlanId);
         });
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.Equal(plan.Files, applied.Value!.Files);
@@ -582,7 +585,8 @@ public sealed class StorePruneCommandTests : IDisposable
         var outcome = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
         {
             using var lease = ProjectParseLease.TryAcquire(database)!;
-            return StorePruneCommand.RunHeld(database, locator, lease, 20, data, sweepUserData: true, expectedPlanId: plan.PlanId);
+            return StorePruneCommand.RunHeld(database, locator, lease, AssessmentRetention.StandaloneRetainedPerKind,
+                data, sweepUserData: true, expectedPlanId: plan.PlanId);
         });
 
         Assert.False(outcome.Succeeded);
@@ -605,7 +609,8 @@ public sealed class StorePruneCommandTests : IDisposable
         var outcome = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
         {
             using var lease = ProjectParseLease.TryAcquire(database)!;
-            return StorePruneCommand.RunHeld(database, locator, lease, 20, data, sweepUserData: true,
+            return StorePruneCommand.RunHeld(database, locator, lease, AssessmentRetention.StandaloneRetainedPerKind,
+                data, sweepUserData: true,
                 expectedPlanId: plan.PlanId, afterPlanChecked: () => File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddDays(-30)));
         });
 
@@ -632,7 +637,7 @@ public sealed class StorePruneCommandTests : IDisposable
         var first = StorePruneCommand.RunPlan(new StorePruneRequest(project), data).Value!;
         var second = StorePruneCommand.RunPlan(new StorePruneRequest(project), data).Value!;
 
-        Assert.Equal(3, first.AssessmentsRemoved);
+        Assert.Equal(22, first.AssessmentsRemoved);
         Assert.Equal(first.PlanId, second.PlanId);
         Assert.True(first.AssessmentBytesRemoved > 0);
         var all = ProjectStoreCommand.Run<string[]>(project, MotifProductVersion.CurrentText, (database, _) =>
@@ -666,6 +671,207 @@ public sealed class StorePruneCommandTests : IDisposable
             Assert.InRange(later.Bytes, counts[0].Bytes * 0.9, counts[0].Bytes * 1.1);
         }
         Assert.True(Directory.Exists(AgedSourcePath(data, Digest(5))));
+    }
+
+    [Fact]
+    public void TwentyApplyCyclesLeaveABoundedWorkerRoot()
+    {
+        var project = Path.Combine(_root, "twenty-cycles.fwdata");
+        File.WriteAllText(project, "fixture");
+        var data = Path.Combine(_root, "data-twenty-cycles");
+        MachineDatabase.Open(data).Dispose();
+        var workspaceKey = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText,
+            (_, locator) => CommandOutcome<string>.Success(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(locator))).Value!;
+        var sizes = new List<long>();
+        var sidecarSizes = new List<long>();
+
+        var sourceStamp = new DateTimeOffset(File.GetLastWriteTimeUtc(project), TimeSpan.Zero)
+            .ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+
+        var summaryJson = System.Text.Json.JsonSerializer.Serialize(
+            new SIL.Motif.Host.Texts.ProjectSummarySnapshot(0, 0, 0, 0, [], []),
+            SIL.Motif.Contract.MotifJson.CreateOptions()).Replace("'", "''", StringComparison.Ordinal);
+
+        for (var cycle = 1; cycle <= 20; cycle++)
+        {
+            var prevBaseline = cycle == 1 ? null : "sha256:" + BaselineDigest(cycle - 1);
+            var curBaseline = BaselineDigest(cycle);
+            var sourceDigest = Digest(cycle);
+            var runName = $"run-twenty-{cycle:D4}-aaaa";
+            var standId = $"standalone-{cycle}";
+            var trialId = $"trial-after-{cycle}";
+            var proposalId = $"proposal-twenty-{cycle}";
+            var jobId = $"job-twenty-{cycle}";
+            var nowUtc = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            var capturedUtc = DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+
+            // 1. Capture new Baseline with EntryOwners and release replaced Baseline.
+            var baselineDir = Path.Combine(data, "baselines", curBaseline);
+            Directory.CreateDirectory(baselineDir);
+            File.WriteAllBytes(Path.Combine(baselineDir, "x.fwdata"), new byte[2000]);
+            Directory.SetLastWriteTimeUtc(baselineDir, DateTime.UtcNow.AddDays(-30));
+            var step1 = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+            {
+                EntryOwners.Record(data, MotifDataPaths.BaselinesFolder, curBaseline, database.FullPath);
+                Execute(database, "INSERT OR REPLACE INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, " +
+                    "ProjectionVersion, CapturedUtc, BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc) VALUES " +
+                    $"('{workspaceKey}', 'id', 'sha256:{sourceDigest}', 'v1', '{capturedUtc}', 'sha256:{curBaseline}', '{baselineDir}', " +
+                    $"'{Path.Combine(baselineDir, "x.fwdata")}', '{nowUtc}', '{sourceStamp}');" +
+                    $"INSERT OR REPLACE INTO BaselineSummaries (ProjectKey, SummaryJson) VALUES ('{workspaceKey}', '{summaryJson}');");
+                BaselineSupersede.ReleaseReplaced(database, data, workspaceKey, prevBaseline, "sha256:" + curBaseline);
+                return CommandOutcome<string>.Success("baseline");
+            });
+            Assert.True(step1.Succeeded, step1.Refusal?.Message);
+
+            var tokenJson = System.Text.Json.JsonSerializer.Serialize(
+                new SIL.Motif.Contract.Baselines.BaselineToken("id", $"sha256:{sourceDigest}", "v1", capturedUtc, $"sha256:{curBaseline}"),
+                SIL.Motif.Contract.MotifJson.CreateOptions());
+
+            // 2. Standalone Assess run with EntryOwners and inline release of superseded standalone run + source.
+            AgedSource(data, sourceDigest);
+            var step2 = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+            {
+                EntryOwners.Record(data, MotifDataPaths.AssessmentSourcesFolder, sourceDigest, database.FullPath);
+                var runDir = new SIL.Motif.Worker.Assess.AssessmentRunStore(
+                    WorkspaceOwnership.Bootstrap(data), database.FullPath).DirectoryFor(runName);
+                Directory.CreateDirectory(runDir);
+                File.WriteAllBytes(Path.Combine(runDir, "stats.sqlite"), new byte[300]);
+                Execute(database, $"INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES ('{runName}', " +
+                    $"'{{\"source\":\"{sourceDigest}\"}}');");
+                new AssessmentRepository(database).Record(new NewAssessmentRecord(standId, null, null, "pangloss", "Coverage",
+                    "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                    tokenJson, "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
+                    DateTimeOffset.UtcNow.AddMinutes(cycle - 30).ToString("O")));
+                Execute(database, $"UPDATE Assessments SET InvocationId = '{runName}' WHERE AssessmentId = '{standId}';");
+                using var lease = ProjectParseLease.TryAcquire(database)!;
+                var pruned = StorePruneCommand.RunHeld(database, new SIL.Motif.Contract.Projects.ProjectLocator(project, "twenty"),
+                    lease, AssessmentRetention.StandaloneRetainedPerKind, data,
+                    protectedAssessments: [standId], releaseSupersededSources: true);
+                return pruned.Succeeded ? CommandOutcome<string>.Success("assess") : CommandOutcome<string>.Refused(pruned.Refusal!);
+            });
+            Assert.True(step2.Succeeded, step2.Refusal?.Message);
+
+            // 3. Trial -> Apply with Receipt, closed Proposal, revision, completed Job, ReviewReport.
+            var step3 = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+            {
+                var revJson = $"{{\"proposalId\":\"{proposalId}\",\"baseline\":\"{curBaseline}\",\"source\":\"{sourceDigest}\"}}";
+                Execute(database, $"INSERT INTO Proposals (ProposalId, Status, DraftJson, AnchorJson) VALUES " +
+                    $"('{proposalId}', 'applied', '{revJson}', '{revJson}');" +
+                    $"INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES " +
+                    $"('{proposalId}', 'intent-{cycle}', X'{Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(revJson))}', '{nowUtc}');" +
+                    $"INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) VALUES " +
+                    $"('receipt-{cycle}', '{proposalId}', 'intent-{cycle}', '{{\"baseline\":\"{curBaseline}\",\"source\":\"{sourceDigest}\"}}', '{nowUtc}');");
+                var input = System.Text.Json.JsonSerializer.Serialize(new { proposalJson = revJson, baseline = curBaseline });
+                new SIL.Motif.Worker.Jobs.JobRepository(database).Create(jobId, workspaceKey, "trial", input, nowUtc);
+                Execute(database, $"UPDATE Jobs SET Status = 'completed', TrialProposalId = '{proposalId}', " +
+                    $"ResultJson = '{{\"baseline\":\"{curBaseline}\"}}' WHERE JobId = '{jobId}';");
+                var reportId = $"review-twenty-{cycle}";
+                Execute(database, $"INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, " +
+                    $"SummaryJson, SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc) VALUES " +
+                    $"('{reportId}', '{workspaceKey}', '{proposalId}', '{jobId}', 'm-{cycle}', '{{}}', 's', '[]', 1, 100, '{nowUtc}');");
+                var readingDir = ReviewRowArtifacts.DirectoryFor(database, reportId);
+                Directory.CreateDirectory(readingDir);
+                File.WriteAllBytes(Path.Combine(readingDir, new string('c', 64) + ".json"), new byte[250]);
+                new AssessmentRepository(database).Record(new NewAssessmentRecord(trialId, null, null, "pangloss", "Coverage",
+                    "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                    tokenJson, "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
+                    DateTimeOffset.UtcNow.AddMinutes(cycle).ToString("O")));
+                Execute(database, $"UPDATE Assessments SET ProposalId = '{proposalId}', InvocationId = '{runName}' WHERE AssessmentId = '{trialId}';");
+                return CommandOutcome<string>.Success("apply");
+            });
+            Assert.True(step3.Succeeded, step3.Refusal?.Message);
+
+            Release(project, data, standId);
+            sizes.Add(DirectoryBytesExcludingMachineDb(data));
+            sidecarSizes.Add(long.Parse(ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText,
+                (database, _) => CommandOutcome<string>.Success(
+                    ClosedProposalEvidence.Size(database).ToString(System.Globalization.CultureInfo.InvariantCulture))).Value!,
+                System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        Assert.Single(Directory.EnumerateDirectories(Path.Combine(data, "baselines")));
+        Assert.True(Directory.Exists(Path.Combine(data, "baselines", BaselineDigest(20))));
+        Assert.Equal((1, 1), (Measure(data).Sources, Measure(data).Runs));
+        Assert.InRange(sizes[19], sizes[0] * 0.8, sizes[0] * 1.2);
+        Assert.All(sidecarSizes, size => Assert.Equal(0L, size));
+        Assert.Single(Directory.EnumerateFiles(Path.Combine(data, "entry-owners", "baselines")));
+        Assert.Single(Directory.EnumerateFiles(Path.Combine(data, "entry-owners", "assessment-sources")));
+    }
+
+    private static long DirectoryBytesExcludingMachineDb(string data) =>
+        new DirectoryInfo(data).EnumerateFiles("*", SearchOption.AllDirectories)
+            .Where(file => !file.Name.StartsWith("motif.db", StringComparison.Ordinal))
+            .Sum(file => file.Length);
+
+    [Fact]
+    public void ReleaseSupersededSourcesInlineRemovesOldSourcesWhilePreservingReferencedAndHeldOnes()
+    {
+        var project = Path.Combine(_root, "inline-sources.fwdata");
+        File.WriteAllText(project, "fixture");
+        var data = Path.Combine(_root, "data-inline-sources");
+        MachineDatabase.Open(data).Dispose();
+        var oldStand = SeedStandaloneCycle(project, data, 1);
+        var pinnedStand = SeedStandaloneCycle(project, data, 2);
+        var lockedStand = SeedStandaloneCycle(project, data, 3);
+        var live = SeedStandaloneCycle(project, data, 4);
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            Execute(database, $"INSERT INTO AssessmentPins VALUES ('{pinnedStand}', 'person', '2026-01-01T00:00:00Z');");
+            return CommandOutcome<string>.Success("pinned");
+        });
+
+        // Step 1 (no lock): superseded standalone run releases its source inline while pinned/protected sources stay.
+        ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            return StorePruneCommand.RunHeld(database, locator, lease, AssessmentRetention.StandaloneRetainedPerKind,
+                data, protectedAssessments: [pinnedStand, lockedStand, live], releaseSupersededSources: true);
+        });
+        Assert.False(Directory.Exists(AgedSourcePath(data, Digest(1))));
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(2))));
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(3))));
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(4))));
+
+        // Step 2: a held shared source lock defers source deletion without blocking.
+        using (AssessmentRunLock.AcquireForFile(AgedSourcePath(data, Digest(3))))
+        {
+            ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
+            {
+                using var lease = ProjectParseLease.TryAcquire(database)!;
+                return StorePruneCommand.RunHeld(database, locator, lease, AssessmentRetention.StandaloneRetainedPerKind,
+                    data, protectedAssessments: [live], releaseSupersededSources: true);
+            });
+            Assert.True(Directory.Exists(AgedSourcePath(data, Digest(3))), "held source stays while reader holds shared source lock");
+        }
+
+        // Step 3: after release, an orphan sweep deletes unpinned sources and keeps pinned and live ones.
+        RunnerStartSweep(project, data);
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(2))));
+        Assert.False(Directory.Exists(AgedSourcePath(data, Digest(3))));
+        Assert.True(Directory.Exists(AgedSourcePath(data, Digest(4))));
+        _ = oldStand;
+    }
+
+    private static string SeedStandaloneCycle(string project, string data, int cycle)
+    {
+        AgedSource(data, Digest(cycle));
+        var invocation = $"run-stand-{cycle:D4}-aaaa";
+        var id = $"standalone-cycle-{cycle}";
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            Execute(database, $"INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES ('{invocation}', " +
+                $"'{{\"source\":\"{Digest(cycle)}\"}}');");
+            new AssessmentRepository(database).Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage",
+                "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
+                DateTimeOffset.UtcNow.AddMinutes(cycle - 30).ToString("O")));
+            Execute(database, $"UPDATE Assessments SET InvocationId = '{invocation}' WHERE AssessmentId = '{id}';");
+            return CommandOutcome<string>.Success("seeded");
+        });
+        return id;
     }
 
     [Fact]
@@ -1023,13 +1229,17 @@ public sealed class StorePruneCommandTests : IDisposable
         return id;
     }
 
-    private static StorePruneCommand.SupersededRelease Release(string project, string data, string live, Action? afterRows = null) =>
-        ProjectStoreCommand.Run<StorePruneCommand.SupersededRelease>(project, MotifProductVersion.CurrentText, (database, locator) =>
+    private static StorePruneCommand.SupersededRelease Release(string project, string data, string live, Action? afterRows = null)
+    {
+        var outcome = ProjectStoreCommand.Run<StorePruneCommand.SupersededRelease>(project, MotifProductVersion.CurrentText, (database, locator) =>
         {
             using var lease = ProjectParseLease.TryAcquire(database)!;
             return CommandOutcome<StorePruneCommand.SupersededRelease>.Success(StorePruneCommand.ReleaseSuperseded(
                 database, locator, lease, [live], data, afterRowsCommitted: afterRows));
-        }).Value!;
+        });
+        Assert.True(outcome.Succeeded, $"{outcome.Refusal?.Message} facts={string.Join(",", outcome.Refusal?.Facts?.Select(p => $"{p.Key}={p.Value}") ?? [])}");
+        return outcome.Value!;
+    }
 
     // A project with a saved Assessment and a machine store beside it, both closed so their files are at rest.
     private (string Project, string Data) SeedStores(string name, int assessments = 1)

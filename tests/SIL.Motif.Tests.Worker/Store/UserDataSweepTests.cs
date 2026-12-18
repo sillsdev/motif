@@ -181,20 +181,24 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
-    public void AnOwnerStoreThatExistsButCannotBeReadStillPinsSourcesAndItsRun()
+    public void AnOwnerStoreThatExistsButCannotBeReadStillPinsItsOwnedSourceAndRunWhileUnownedSweeps()
     {
         AddLiveProject("live", "run-referenced-0001");
-        var run = OwnedRun("run-bad-owner-0003", 30, GarbageStore("bad"));
-        var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('c', 64), ".fwdata", "kept");
+        var badStore = GarbageStore("bad");
+        var run = OwnedRun("run-bad-owner-0003", 30, badStore);
+        var (ownedSource, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('c', 64), ".fwdata", "kept");
+        EntryOwners.Record(Data, "assessment-sources", new string('c', 64), badStore);
+        var (unownedSource, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('d', 64), ".fwdata", "swept");
 
         var result = Sweep();
 
-        Assert.True(File.Exists(source));
+        Assert.True(File.Exists(ownedSource));
+        Assert.False(File.Exists(unownedSource));
         Assert.True(Directory.Exists(run));
-        Assert.Equal(0, result.SourcesRemoved + result.RunsRemoved);
+        Assert.Equal(1, result.SourcesRemoved);
+        Assert.Equal(0, result.RunsRemoved);
         Assert.Equal(1, result.UnreadableStores);
-        Assert.Equal(1, result.Kept!["ownerStoreUnreadable"]);
-        Assert.Equal(1, result.Kept["storeUnreadable"]);
+        Assert.Equal(2, result.Kept!["ownerStoreUnreadable"]);
     }
 
     [Fact]
@@ -218,14 +222,23 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
-    public void AMissingProjectFolderKeepsEveryUnownedEntryAndSaysSo()
+    public void AMissingProjectFolderKeepsItsOwnedEntriesAndLetsUnownedEntriesSweep()
     {
-        _registry.Record("absent", Path.Combine(_root, "unmounted", "p.fwdata"), Now.AddDays(-2));
-        Run("run-orphan-0005", 30);
-        NewSource(Path.Combine(Data, "assessment-sources"), new string('e', 64), ".fwdata", "kept");
+        var fwdata = Path.Combine(_root, "unmounted", "p.fwdata");
+        var missingStore = Path.ChangeExtension(fwdata, ".motif.db");
+        _registry.Record("absent", fwdata, Now.AddDays(-2));
+        var ownedRun = OwnedRun("run-owned-0005", 30, missingStore);
+        var (ownedSource, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('e', 64), ".fwdata", "kept");
+        EntryOwners.Record(Data, "assessment-sources", new string('e', 64), missingStore);
+        var unownedRun = Run("run-orphan-0005", 30);
+        var (unownedSource, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('f', 64), ".fwdata", "gone");
 
         var result = Sweep();
 
+        Assert.True(Directory.Exists(ownedRun));
+        Assert.True(File.Exists(ownedSource));
+        Assert.False(Directory.Exists(unownedRun));
+        Assert.False(File.Exists(unownedSource));
         Assert.Equal(2, result.Kept!["projectFolderMissing"]);
         Assert.False(result.Kept.ContainsKey("unaccounted"));
     }
@@ -234,9 +247,11 @@ public sealed class UserDataSweepTests : IDisposable
     public void ForgettingAMissingProjectNowFreesTheEntriesItWasKeeping()
     {
         var path = Path.Combine(_root, "unmounted", "p.fwdata");
+        var missingStore = Path.ChangeExtension(path, ".motif.db");
         _registry.Record("absent", path, Now.AddDays(-2));
-        var orphan = Run("run-orphan-0005", 30);
+        var orphan = OwnedRun("run-orphan-0005", 30, missingStore);
         var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('e', 64), ".fwdata", "gone");
+        EntryOwners.Record(Data, "assessment-sources", new string('e', 64), missingStore);
 
         var kept = Sweep();
         var forgotten = Sweep(new UserDataSweepOptions { ForgetMissing = new ForgetMissingSelection(false, [path]) });
@@ -245,17 +260,20 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.Equal(1, forgotten.ProjectsForgotten);
         Assert.False(File.Exists(source));
         Assert.False(Directory.Exists(orphan));
+        Assert.Null(EntryOwners.MarkerPathIfPresent(Data, "assessment-sources", new string('e', 64)));
         Assert.Empty(_registry.List());
     }
 
     [Fact]
-    public void ForgettingOneNamedProjectLeavesAnotherMissingProjectBlockingAndListed()
+    public void ForgettingOneNamedProjectLeavesAnotherMissingProjectBlockingItsOwnedEntriesAndListed()
     {
         var named = Path.Combine(_root, "unmounted", "p.fwdata");
         var other = Path.Combine(_root, "other-drive", "q.fwdata");
+        var otherStore = Path.ChangeExtension(other, ".motif.db");
         _registry.Record("named", named, Now.AddDays(-2));
         _registry.Record("other", other, Now.AddDays(-2));
         NewSource(Path.Combine(Data, "assessment-sources"), new string('e', 64), ".fwdata", "kept");
+        EntryOwners.Record(Data, "assessment-sources", new string('e', 64), otherStore);
 
         var result = Sweep(new UserDataSweepOptions { ForgetMissing = new ForgetMissingSelection(false, [named]) });
 
@@ -295,19 +313,24 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [RequiresNonWindowsFact]
-    public void ALinkedMarkerRefusesSourceRemovalAndSaysMarkerLink()
+    public void ALinkedMarkerRefusesItsEntryRemovalAndSaysMarkerLinkWhileOthersSweep()
     {
         AddLiveProject("live", "run-referenced-0001");
         var target = Path.Combine(_root, "marker-target.txt");
         File.WriteAllText(target, Path.Combine(_root, "deleted", "y.motif.db"));
-        var run = Run("run-linked-0008", 1);
-        File.CreateSymbolicLink(run + ".owner", target);
-        var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('f', 64), ".fwdata", "kept");
+        var linkedKey = new string('f', 64);
+        var (linkedSource, _) = NewSource(Path.Combine(Data, "assessment-sources"), linkedKey, ".fwdata", "kept");
+        var ownerRoot = Path.Combine(Data, "entry-owners", "assessment-sources");
+        Directory.CreateDirectory(ownerRoot);
+        File.CreateSymbolicLink(Path.Combine(ownerRoot, linkedKey), target);
+        var (unlinkedSource, _) = NewSource(Path.Combine(Data, "assessment-sources"), new string('e', 64), ".fwdata", "gone");
 
         var result = Sweep();
 
-        Assert.True(File.Exists(source));
+        Assert.True(File.Exists(linkedSource));
+        Assert.False(File.Exists(unlinkedSource));
         Assert.Equal(1, result.Kept!["markerLink"]);
+        Assert.Equal(1, result.SourcesRemoved);
         Assert.False(result.Kept.ContainsKey("unaccounted"));
     }
 
@@ -389,14 +412,18 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
-    public void AProjectLastUsedLongAgoOnAnUnmountedDriveLosesNothingUntilItsFolderHasBeenMissingForTheGrace()
+    public void AProjectLastUsedLongAgoOnAnUnmountedDriveLosesNoneOfItsOwnedEntriesUntilItsFolderHasBeenMissingForTheGrace()
     {
-        _registry.Record("dormant", Path.Combine(_root, "unmounted", "p.fwdata"), Now.AddDays(-45));
-        var baseline = Path.Combine(Data, "baselines", new string('f', 64));
+        var fwdata = Path.Combine(_root, "unmounted", "p.fwdata");
+        var missingStore = Path.ChangeExtension(fwdata, ".motif.db");
+        _registry.Record("dormant", fwdata, Now.AddDays(-45));
+        var baselineKey = new string('f', 64);
+        var baseline = Path.Combine(Data, "baselines", baselineKey);
         Directory.CreateDirectory(baseline);
         File.WriteAllText(Path.Combine(baseline, "x.fwdata"), "kept");
         Age(baseline, 90);
-        var run = Run("run-dormant-0016", 90);
+        EntryOwners.Record(Data, "baselines", baselineKey, missingStore);
+        var run = OwnedRun("run-dormant-0016", 90, missingStore);
         var tight = new UserDataSweepOptions();
 
         var first = Sweep(tight);
@@ -434,24 +461,31 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
-    public void AProjectOnAnAbsentDriveKeepsEveryUnownedEntryUntilItsFolderHasBeenGoneForTheGrace()
+    public void AProjectOnAnAbsentDriveKeepsItsOwnedEntriesUntilItsFolderHasBeenGoneForTheGraceAndLetsUnownedSweep()
     {
-        _registry.Record("absent", Path.Combine(_root, "unmounted", "p.fwdata"), Now.AddDays(-2));
+        var fwdata = Path.Combine(_root, "unmounted", "p.fwdata");
+        var missingStore = Path.ChangeExtension(fwdata, ".motif.db");
+        _registry.Record("absent", fwdata, Now.AddDays(-2));
         var digest = new string('c', 64);
         var baseline = Path.Combine(Data, "baselines", digest);
         Directory.CreateDirectory(baseline);
         File.WriteAllText(Path.Combine(baseline, "x.fwdata"), "kept");
         Age(baseline, 90);
+        EntryOwners.Record(Data, "baselines", digest, missingStore);
+        var unownedBaseline = Path.Combine(Data, "baselines", new string('d', 64));
+        Directory.CreateDirectory(unownedBaseline);
+        File.WriteAllText(Path.Combine(unownedBaseline, "x.fwdata"), "swept");
+        Age(unownedBaseline, 90);
         var run = Run("run-absent-owner-0010", 90);
-        File.WriteAllText(run + ".owner", Path.Combine(_root, "unmounted", "p.motif.db"));
+        File.WriteAllText(run + ".owner", missingStore);
         var young = Run("run-absent-owner-0011", 5);
-        File.WriteAllText(young + ".owner", Path.Combine(_root, "unmounted", "p.motif.db"));
+        File.WriteAllText(young + ".owner", missingStore);
 
         var result = Sweep();
 
         Assert.True(Directory.Exists(baseline));
-        Assert.Equal(1, result.UnreadableStores);
-        Assert.Equal(0, result.BaselinesRemoved);
+        Assert.False(Directory.Exists(unownedBaseline));
+        Assert.Equal(1, result.BaselinesRemoved);
         Assert.True(Directory.Exists(run));
         Assert.True(Directory.Exists(young));
     }
@@ -490,28 +524,91 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.Equal(1, result.RunsRemoved);
     }
 
-    [Theory]
-    [InlineData("Proposals", "DraftJson")]
-    [InlineData("Proposals", "AnchorJson")]
-    [InlineData("ProposalRevisions", "ProposalJson")]
-    [InlineData("Receipts", "ReceiptJson")]
-    public void ABaselineNamedOnlyByProposalMaterialIsKept(string table, string column)
+    [Fact]
+    public void AReceiptOrClosedProposalDoesNotHoldBaselineOrSource()
     {
-        var digest = new string('e', 64);
-        var store = AddLiveProject("proposal-" + table.ToLowerInvariant(), "run-live-0015");
+        var receiptBaseline = new string('1', 64);
+        var receiptSource = new string('2', 64);
+        var closedPropBaseline = new string('3', 64);
+        var closedRevSource = new string('4', 64);
+        var terminalJobBaseline = new string('5', 64);
+        var frozenReportBaseline = new string('6', 64);
+        var store = AddLiveProject("closed-refs", "run-live-closed");
         using (var connection = new SqliteConnection("Data Source=" + store + ";Pooling=False"))
         {
             connection.Open();
-            InsertRow(connection, table, column, "{\"baseline\":\"" + digest + "\"}");
+            InsertRow(connection, "Proposals", "DraftJson", "{\"baseline\":\"" + closedPropBaseline + "\"}",
+                new() { ["ProposalId"] = "prop-closed", ["Status"] = "applied" });
+            InsertRow(connection, "ProposalRevisions", "ProposalJson", "{\"source\":\"" + closedRevSource + "\"}",
+                new() { ["ProposalId"] = "prop-closed", ["IntentDigest"] = "d1" });
+            InsertRow(connection, "Receipts", "ReceiptJson",
+                "{\"baseline\":\"" + receiptBaseline + "\",\"source\":\"" + receiptSource + "\"}",
+                new() { ["ProposalId"] = "prop-closed" });
+            InsertRow(connection, "Jobs", "ResultJson", "{\"baseline\":\"" + terminalJobBaseline + "\"}",
+                new() { ["Status"] = "completed", ["Kind"] = "trial" });
+            InsertRow(connection, "Reports", "ReportJson", "{\"baseline\":\"" + frozenReportBaseline + "\"}",
+                new() { ["Kind"] = "parsimony" });
         }
-        var baseline = Path.Combine(Data, "baselines", digest);
-        Directory.CreateDirectory(baseline);
-        File.WriteAllText(Path.Combine(baseline, "x.fwdata"), "kept");
-        Age(baseline, 90);
+        foreach (var b in new[] { receiptBaseline, closedPropBaseline, terminalJobBaseline, frozenReportBaseline })
+        {
+            var dir = Path.Combine(Data, "baselines", b);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "x.fwdata"), "closed");
+            Age(dir, 90);
+        }
+        foreach (var s in new[] { receiptSource, closedRevSource })
+            NewSource(Path.Combine(Data, "assessment-sources"), s, ".fwdata", "closed");
 
-        Sweep();
+        var result = Sweep();
 
-        Assert.True(Directory.Exists(baseline));
+        Assert.Equal(4, result.BaselinesRemoved);
+        Assert.Equal(2, result.SourcesRemoved);
+        foreach (var b in new[] { receiptBaseline, closedPropBaseline, terminalJobBaseline, frozenReportBaseline })
+            Assert.False(Directory.Exists(Path.Combine(Data, "baselines", b)));
+        foreach (var s in new[] { receiptSource, closedRevSource })
+            Assert.False(Directory.Exists(Path.Combine(Data, "assessment-sources", s)));
+    }
+
+    [Theory]
+    [InlineData("proposed", null)]
+    [InlineData("deferred", null)]
+    [InlineData("applied", "draft-reopened")]
+    public void AnOpenProposalOrActiveJobStillHoldsBaselineAndSource(string status, string? draftName)
+    {
+        var openBaseline = new string('7', 64);
+        var openRevSource = new string('8', 64);
+        var activeJobBaseline = new string('9', 64);
+        var activeJobSource = new string('a', 64);
+        var store = AddLiveProject("open-refs-" + status + "-" + (draftName ?? "none"), "run-live-open");
+        using (var connection = new SqliteConnection("Data Source=" + store + ";Pooling=False"))
+        {
+            connection.Open();
+            InsertRow(connection, "Proposals", "AnchorJson", "{\"baseline\":\"" + openBaseline + "\"}",
+                new() { ["ProposalId"] = "prop-open", ["Status"] = status, ["DraftName"] = draftName });
+            InsertRow(connection, "ProposalRevisions", "ProposalJson", "{\"source\":\"" + openRevSource + "\"}",
+                new() { ["ProposalId"] = "prop-open", ["IntentDigest"] = "d1" });
+            InsertRow(connection, "Jobs", "ResultJson", "{\"baseline\":\"" + activeJobBaseline + "\"}",
+                new() { ["JobId"] = "job-active-1", ["Status"] = "running", ["Kind"] = "trial" });
+            InsertRow(connection, "JobPayloads", "InputJson", "{\"source\":\"" + activeJobSource + "\"}",
+                new() { ["JobId"] = "job-active-1" });
+        }
+        foreach (var b in new[] { openBaseline, activeJobBaseline })
+        {
+            var dir = Path.Combine(Data, "baselines", b);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "x.fwdata"), "kept");
+            Age(dir, 90);
+        }
+        foreach (var s in new[] { openRevSource, activeJobSource })
+            NewSource(Path.Combine(Data, "assessment-sources"), s, ".fwdata", "kept");
+
+        var result = Sweep();
+
+        Assert.Equal(0, result.BaselinesRemoved + result.SourcesRemoved);
+        foreach (var b in new[] { openBaseline, activeJobBaseline })
+            Assert.True(Directory.Exists(Path.Combine(Data, "baselines", b)));
+        foreach (var s in new[] { openRevSource, activeJobSource })
+            Assert.True(Directory.Exists(Path.Combine(Data, "assessment-sources", s)));
     }
 
     [Fact]
@@ -529,7 +626,8 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.True(File.Exists(stamp));
     }
 
-    private static void InsertRow(SqliteConnection connection, string table, string column, string value)
+    private static void InsertRow(SqliteConnection connection, string table, string column, string value,
+        Dictionary<string, string?>? overrides = null)
     {
         using (var pragma = connection.CreateCommand())
         {
@@ -538,6 +636,7 @@ public sealed class UserDataSweepTests : IDisposable
         }
         var columns = new List<string>();
         var values = new List<string>();
+        using var insert = connection.CreateCommand();
         using (var info = connection.CreateCommand())
         {
             info.CommandText = $"PRAGMA table_info({table});";
@@ -545,33 +644,48 @@ public sealed class UserDataSweepTests : IDisposable
             while (reader.Read())
             {
                 var name = reader.GetString(1);
-                if (name == column) { columns.Add(name); values.Add("$value"); continue; }
+                if (name == column)
+                {
+                    columns.Add(name);
+                    values.Add("$value");
+                    continue;
+                }
+                if (overrides is not null && overrides.TryGetValue(name, out var overrideValue))
+                {
+                    columns.Add(name);
+                    var paramName = "$o_" + name;
+                    values.Add(paramName);
+                    insert.Parameters.AddWithValue(paramName, (object?)overrideValue ?? DBNull.Value);
+                    continue;
+                }
                 if (reader.GetInt32(3) == 0 || !reader.IsDBNull(4)) continue;
                 columns.Add(name);
                 values.Add(reader.GetString(2).Contains("INT", StringComparison.OrdinalIgnoreCase) ? "0" : "'x" + columns.Count + "'");
             }
         }
-        using var insert = connection.CreateCommand();
         insert.CommandText = $"INSERT INTO {table} ({string.Join(",", columns)}) VALUES ({string.Join(",", values)});";
         insert.Parameters.AddWithValue("$value", value);
         insert.ExecuteNonQuery();
     }
 
     [Fact]
-    public void AnUnreadableLiveStoreKeepsEveryEntryThatHasNoMissingOwner()
+    public void AnUnreadableLiveStoreKeepsOnlyItsOwnedEntriesAndLetsUnownedSweep()
     {
         var path = Path.Combine(_root, "old", "old.fwdata");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "fwdata");
-        File.WriteAllText(Path.ChangeExtension(path, ".motif.db"), "not a motif store");
+        var badStore = Path.ChangeExtension(path, ".motif.db");
+        File.WriteAllText(badStore, "not a motif store");
         _registry.Record("old", path, Now);
+        var owned = OwnedRun("run-owned-dddd-0006", 30, badStore);
         var unknown = Run("run-unknown-dddd-0006", 30);
 
         var result = Sweep();
 
-        Assert.True(Directory.Exists(unknown));
+        Assert.True(Directory.Exists(owned));
+        Assert.False(Directory.Exists(unknown));
         Assert.Equal(1, result.UnreadableStores);
-        Assert.Equal(0, result.RunsRemoved);
+        Assert.Equal(1, result.RunsRemoved);
     }
 
     [Fact]
@@ -908,6 +1022,126 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.True(Directory.Exists(other));
     }
 
+    [Fact]
+    public void AStartupSweepRemovesOldCaptureStagingAndKeepsFreshOrLockedCaptures()
+    {
+        var captures = Path.Combine(Data, "captures");
+        Directory.CreateDirectory(captures);
+        var oldDir = Path.Combine(captures, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(oldDir);
+        var oldFile = Path.Combine(oldDir, "copy.fwdata");
+        File.WriteAllText(oldFile, "old capture");
+        File.SetLastWriteTimeUtc(oldFile, DateTime.UtcNow.AddHours(-2));
+        Directory.SetLastWriteTimeUtc(oldDir, DateTime.UtcNow.AddHours(-2));
+
+        var oldZip = Path.Combine(captures, Guid.NewGuid().ToString("N") + ".zip");
+        File.WriteAllText(oldZip, "old zip");
+        File.SetLastWriteTimeUtc(oldZip, DateTime.UtcNow.AddHours(-2));
+
+        var freshDir = Path.Combine(captures, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(freshDir);
+        File.WriteAllText(Path.Combine(freshDir, "copy.fwdata"), "fresh");
+
+        var lockedDir = Path.Combine(captures, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(lockedDir);
+        var lockedFile = Path.Combine(lockedDir, "copy.fwdata");
+        File.WriteAllText(lockedFile, "locked");
+        File.SetLastWriteTimeUtc(lockedFile, DateTime.UtcNow.AddHours(-2));
+        Directory.SetLastWriteTimeUtc(lockedDir, DateTime.UtcNow.AddHours(-2));
+        var lockedZip = lockedDir + ".zip";
+        File.WriteAllText(lockedZip, "locked zip");
+        File.SetLastWriteTimeUtc(lockedZip, DateTime.UtcNow.AddHours(-2));
+
+        var trashDir = Path.Combine(captures, "abc.trash-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(trashDir);
+
+        UserDataSweep.OrphanSweepResult result;
+        using (var captureLock = AssessmentRunLock.Create(lockedDir))
+        {
+            Assert.True(captureLock.TryAcquire());
+            result = new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+        }
+
+        Assert.Equal(2, result.Captures);
+        Assert.Equal(1, result.Trash);
+        Assert.False(Directory.Exists(oldDir));
+        Assert.False(File.Exists(oldZip));
+        Assert.False(Directory.Exists(trashDir));
+        Assert.True(Directory.Exists(freshDir));
+        Assert.True(Directory.Exists(lockedDir));
+        Assert.True(File.Exists(lockedZip));
+    }
+
+    [Fact]
+    public void PerEntryOwnershipLetsHealthyAndUnownedEntriesSweepWhileMissingOrUnreadableProjectBlocksOnlyItsOwn()
+    {
+        var missingFw = Path.Combine(_root, "absent-drive", "missing.fwdata");
+        var missingStore = Path.ChangeExtension(missingFw, ".motif.db");
+        _registry.Record("missing", missingFw, Now.AddDays(-2));
+
+        var unreadableStore = GarbageStore("unreadable-owner");
+        var healthyStore = AddLiveProject("healthy", "run-healthy-live");
+
+        var bMissing = new string('1', 64);
+        var bUnreadable = new string('2', 64);
+        var bHealthy = new string('3', 64);
+        var bUnowned = new string('4', 64);
+        var sMissing = new string('5', 64);
+        var sHealthy = new string('6', 64);
+
+        foreach (var b in new[] { bMissing, bUnreadable, bHealthy, bUnowned })
+        {
+            var dir = Path.Combine(Data, "baselines", b);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "x.fwdata"), "baseline");
+            Age(dir, 30);
+        }
+        NewSource(Path.Combine(Data, "assessment-sources"), sMissing, ".fwdata", "missing-owned");
+        NewSource(Path.Combine(Data, "assessment-sources"), sHealthy, ".fwdata", "healthy-owned");
+
+        EntryOwners.Record(Data, "baselines", bMissing, missingStore);
+        EntryOwners.Record(Data, "baselines", bUnreadable, unreadableStore);
+        EntryOwners.Record(Data, "baselines", bHealthy, healthyStore);
+        EntryOwners.Record(Data, "assessment-sources", sMissing, missingStore);
+        EntryOwners.Record(Data, "assessment-sources", sHealthy, healthyStore);
+
+        var result = Sweep();
+
+        Assert.True(Directory.Exists(Path.Combine(Data, "baselines", bMissing)));
+        Assert.True(Directory.Exists(Path.Combine(Data, "baselines", bUnreadable)));
+        Assert.True(Directory.Exists(Path.Combine(Data, "assessment-sources", sMissing)));
+        Assert.False(Directory.Exists(Path.Combine(Data, "baselines", bHealthy)));
+        Assert.False(Directory.Exists(Path.Combine(Data, "baselines", bUnowned)));
+        Assert.False(Directory.Exists(Path.Combine(Data, "assessment-sources", sHealthy)));
+        Assert.Null(EntryOwners.MarkerPathIfPresent(Data, "baselines", bHealthy));
+        Assert.Null(EntryOwners.MarkerPathIfPresent(Data, "assessment-sources", sHealthy));
+        Assert.Equal(2, result.BaselinesRemoved);
+        Assert.Equal(1, result.SourcesRemoved);
+    }
+
+    [Fact]
+    public void EntryOwnerReaderSharesDeleteSoConcurrentRecordReplacementSucceeds()
+    {
+        var key = new string('7', 64);
+        var storeA = Path.Combine(_root, "proj-a.motif.db");
+        var storeB = Path.Combine(_root, "proj-b.motif.db");
+        EntryOwners.Record(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, storeA);
+        var marker = SIL.Motif.Host.MotifDataPaths.EntryOwner(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key);
+
+        // Keep FileShare.ReadWrite | FileShare.Delete open while EntryOwners.Record replaces the marker.
+        using (new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            EntryOwners.Record(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, storeB);
+        }
+
+        Assert.True(EntryOwners.TryReadOwners(
+            Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, out var owners, out var error));
+        Assert.Null(error);
+        Assert.Equal([Path.GetFullPath(storeA), Path.GetFullPath(storeB)], owners);
+        var readLines = EntryOwners.ReadOwnerLines(marker);
+        Assert.Equal([Path.GetFullPath(storeA), Path.GetFullPath(storeB)], readLines);
+    }
+
     private string OwnedRun(string name, string ownerStore, int ageHours)
     {
         var directory = Path.Combine(Data, "assessment-runs", name);
@@ -970,7 +1204,7 @@ public sealed class UserDataSweepTests : IDisposable
     {
         using var command = connection.CreateCommand();
         command.CommandText = "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc) " +
-            "VALUES ($id, 'k', 'trial', 'succeeded', $id, 'now', 'now'); " +
+            "VALUES ($id, 'k', 'trial', 'running', $id, 'now', 'now'); " +
             "INSERT INTO JobPayloads (JobId, InputJson) VALUES ($id, $input);";
         command.Parameters.AddWithValue("$id", "job-" + token[..8] + Guid.NewGuid().ToString("N")[..6]);
         command.Parameters.AddWithValue("$input", "{\"path\":\"/data/x/" + token + "/stats.sqlite\"}");

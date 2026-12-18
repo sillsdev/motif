@@ -84,17 +84,18 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(sourceFolder, "WritingSystemStore"), "*.ldml"));
         var parseId = first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
         Assert.Equal([parseId], second.Value!.AssessmentIds);
-        var fresh = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits);
-        Assert.True(fresh.Succeeded, fresh.Refusal?.Message);
-        var freshId = fresh.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
         var repository = OpenRepository(seeded.FwDataPath);
         Assert.Equal(SIL.Motif.Host.PanGloss.GrammarExportFormats.FwData,
             repository.Get(parseId).Invocation!.GrammarExportFormat);
+        var parseWordsJson = JsonSerializer.Serialize(repository.Get(parseId).Words!.Select(word => word.Correctness));
         var report = SIL.Motif.Commands.ReportCommands.Produce(new SIL.Motif.Commands.Requests.ProduceReportRequest(
             seeded.FwDataPath, "1.0", parseId, "coverage", null, null));
         Assert.True(report.Succeeded, report.Refusal?.Message);
         Assert.Equal(SIL.Motif.Host.PanGloss.GrammarExportFormats.FwData, report.Value!.GrammarExportFormat);
-        Assert.Equal(JsonSerializer.Serialize(repository.Get(parseId).Words!.Select(word => word.Correctness)),
+        var fresh = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits);
+        Assert.True(fresh.Succeeded, fresh.Refusal?.Message);
+        var freshId = fresh.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
+        Assert.Equal(parseWordsJson,
             JsonSerializer.Serialize(repository.Get(freshId).Words!.Select(word => word.Correctness)));
     }
 
@@ -245,12 +246,12 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var bound = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
             new TrialLimits(TimeSpan.FromSeconds(5), ParserWorkLimit.Default), reuseBefore: false);
         var boundId = bound.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
-        var newer = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
-            new TrialLimits(TimeSpan.FromSeconds(2), ParserWorkLimit.Default), reuseBefore: false);
-        Assert.NotEqual(boundId, newer.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
         using (var database = OpenDatabase(seeded.FwDataPath))
             new SIL.Motif.Worker.Store.BeforeAssessmentBindingRepository(database)
                 .Bind(boundId, CurrentBaselineToken(seeded.FwDataPath).SemanticIdentity);
+        var newer = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(2), ParserWorkLimit.Default), reuseBefore: false);
+        Assert.NotEqual(boundId, newer.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
 
         var adopted = AdoptNet(seeded, new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), parser);
         Assert.Equal(TimeSpan.FromSeconds(5), adopted.Limits.PerWordLimit);
@@ -328,11 +329,14 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var root = NewManagedRoot();
         var before = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
             new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
+        SIL.Motif.Worker.Store.AssessmentRecord beforeRecord;
+        using (var beforeDatabase = OpenDatabase(seeded.FwDataPath))
+            beforeRecord = new SIL.Motif.Worker.Store.AssessmentRepository(beforeDatabase)
+                .GetSelected(before.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
         var after = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
             new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), reuseBefore: false);
         using var selectedDatabase = OpenDatabase(seeded.FwDataPath);
         var repository = new SIL.Motif.Worker.Store.AssessmentRepository(selectedDatabase);
-        var beforeRecord = repository.GetSelected(before.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
         var afterRecord = repository.GetSelected(after.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
 
         Assert.True(SIL.Motif.Commands.TrialWorkComparison.AreCompatible(beforeRecord, afterRecord, sameBaseline: true));
@@ -350,10 +354,13 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var root = NewManagedRoot();
         var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
         var before = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits, reuseBefore: false);
+        SIL.Motif.Worker.Store.AssessmentRecord beforeRecord;
+        using (var beforeDatabase = OpenDatabase(seeded.FwDataPath))
+            beforeRecord = new SIL.Motif.Worker.Store.AssessmentRepository(beforeDatabase)
+                .GetSelected(before.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
         var after = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits, reuseBefore: false);
         using var database = OpenDatabase(seeded.FwDataPath);
         var repository = new SIL.Motif.Worker.Store.AssessmentRepository(database);
-        var beforeRecord = repository.GetSelected(before.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
         var afterRecord = repository.GetSelected(after.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
 
         Assert.True(SIL.Motif.Commands.TrialWorkComparison.AreCompatible(beforeRecord, afterRecord, sameBaseline: true));
@@ -367,9 +374,14 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var (parser, request, root) = NetFixture(seeded, "bound-match");
         var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
             new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
-        using var selectedDatabase = OpenDatabase(seeded.FwDataPath);
-        var record = new SIL.Motif.Worker.Store.AssessmentRepository(selectedDatabase).GetSelected(
-            first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
+        SIL.Motif.Worker.Store.AssessmentRecord record;
+        using (var selectedDatabase = OpenDatabase(seeded.FwDataPath))
+        {
+            record = new SIL.Motif.Worker.Store.AssessmentRepository(selectedDatabase).GetSelected(
+                first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
+            new SIL.Motif.Worker.Store.BeforeAssessmentBindingRepository(selectedDatabase)
+                .Bind(record.AssessmentId, CurrentBaselineToken(seeded.FwDataPath).SemanticIdentity);
+        }
         NonUndoableUnitOfWorkHelper.Do(seeded.Cache.ActionHandlerAccessor,
             () => seeded.Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
         new FwDataProjectLoader().SavePrivate(seeded.Cache);

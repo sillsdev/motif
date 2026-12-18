@@ -191,7 +191,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
         Directory.SetLastWriteTimeUtc(directories[4], DateTime.UtcNow);
         using var lease = ProjectParseLease.TryAcquire(_database)!;
 
-        var result = StorePruneCommand.RunHeld(_database, _project, lease, 20, _root);
+        var result = StorePruneCommand.RunHeld(_database, _project, lease, AssessmentRetention.StandaloneRetainedPerKind, _root);
 
         Assert.True(result.Succeeded);
         Assert.Equal(0, result.Value!.InvocationDirectoriesRemoved);
@@ -214,7 +214,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
         try
         {
             using var lease = ProjectParseLease.TryAcquire(_database)!;
-            var result = StorePruneCommand.RunHeld(_database, _project, lease, 20, _root);
+            var result = StorePruneCommand.RunHeld(_database, _project, lease, AssessmentRetention.StandaloneRetainedPerKind, _root);
             Assert.True(result.Succeeded);
             Assert.Equal(1, result.Value!.UnownedDirectoriesKept);
             Assert.Equal(6, result.Value.UnownedBytesKept);
@@ -423,6 +423,18 @@ public sealed class AssessmentRunStoreTests : IDisposable
         Assert.True(File.Exists(loose));
     }
 
+    [Fact]
+    public void RecordSharedSourceOwnerWritesPerEntryOwnerMarkerForProjectStore()
+    {
+        var key = new string('d', 64);
+
+        _store.RecordSharedSourceOwner(key);
+
+        var marker = Path.Combine(_root, "entry-owners", "assessment-sources", key);
+        Assert.True(File.Exists(marker));
+        Assert.Equal([_database.FullPath], File.ReadAllLines(marker));
+    }
+
     private static void Age(string file, string? directory)
     {
         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddHours(-2));
@@ -432,7 +444,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
     private StorePruneResponse PruneAll()
     {
         using var lease = ProjectParseLease.TryAcquire(_database)!;
-        var result = StorePruneCommand.RunHeld(_database, _project, lease, 20, _root, sweepUserData: true);
+        var result = StorePruneCommand.RunHeld(_database, _project, lease, AssessmentRetention.StandaloneRetainedPerKind, _root, sweepUserData: true);
         Assert.True(result.Succeeded, result.Refusal?.Message);
         return result.Value!;
     }
@@ -440,7 +452,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
     private void Prune()
     {
         using var lease = ProjectParseLease.TryAcquire(_database)!;
-        Assert.True(StorePruneCommand.RunHeld(_database, _project, lease, 20, _root).Succeeded);
+        Assert.True(StorePruneCommand.RunHeld(_database, _project, lease, AssessmentRetention.StandaloneRetainedPerKind, _root).Succeeded);
     }
 
     public void Dispose()

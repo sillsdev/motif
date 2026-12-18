@@ -93,6 +93,7 @@ internal static class StoppedWordRetryRunner
                 ImportedSnapshot = first.ImportedSnapshot is { } snapshot && evidence.ImportedSnapshotPath is { } path
                     ? snapshot with { Path = path, TransferOwnership = false } : first.ImportedSnapshot,
                 SharedArtifactDirectory = first.SharedArtifactDirectory,
+                OnSharedArtifactPublished = first.OnSharedArtifactPublished,
                 OnAdmissionWait = onAdmissionWait,
                 ThreadCount = secondPass is null ? 1 : first.ThreadCount,
             };

@@ -88,11 +88,8 @@ internal static class AssessmentRetention
         ProjectParseLease lease, int keepPerKind, IReadOnlyCollection<string> currentEvidence) =>
         SweepStandalone(connection, transaction, lease, keepPerKind, currentEvidence, out _);
 
-    /// <summary>How many standalone Assessments of each kind <c>store prune</c> and every release keep; not a setting.</summary>
-    internal const int StandalonePerKind = 20;
-
-    internal const int ClosedProposalAssessmentsPerKind = 30;
-    internal const int ComputedEvidenceDays = 90;
+    /// <summary>How many standalone Assessments of each kind <c>store prune</c> and every release keep (0 superseded); not a setting.</summary>
+    internal const int StandaloneRetainedPerKind = 1;
 
     /// <summary>The Proposal statuses whose Assessments nothing still needs once they are not cited.</summary>
     private const string ClosedStatuses = "('applied', 'rejected', 'withdrawn', 'superseded')";
@@ -123,30 +120,24 @@ internal static class AssessmentRetention
         CancellationToken cancellationToken = default, Action<string>? progress = null)
     {
         removedInvocations = [];
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(keepPerKind);
+        ArgumentOutOfRangeException.ThrowIfNegative(keepPerKind);
         ArgumentNullException.ThrowIfNull(currentEvidence);
         plan.RecordBindings(BeforeAssessmentBindingRepository.Prunable(connection, transaction));
         var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         var removable = ReadIds(connection, transaction, """
             SELECT AssessmentId FROM (
-                SELECT AssessmentId, ROW_NUMBER() OVER (PARTITION BY Kind ORDER BY SavedUtc DESC, AssessmentId DESC) AS rank,
-                       Kind
+                SELECT AssessmentId, ROW_NUMBER() OVER (PARTITION BY Kind ORDER BY SavedUtc DESC, AssessmentId DESC) AS rank
                 FROM Assessments WHERE ProposalId IS NULL
-            ) WHERE rank > CAST($keep AS INTEGER);
+            ) WHERE rank > CAST($keep AS INTEGER)
+            UNION
+            SELECT a.AssessmentId FROM Assessments a
+            WHERE a.ProposalId IS NULL
+              AND EXISTS (SELECT 1 FROM Baselines)
+              AND json_valid(a.BaselineToken)
+              AND COALESCE(json_extract(a.BaselineToken, '$.BundleDigest'), json_extract(a.BaselineToken, '$.bundleDigest')) IS NOT NULL
+              AND COALESCE(json_extract(a.BaselineToken, '$.BundleDigest'), json_extract(a.BaselineToken, '$.bundleDigest'))
+                  NOT IN (SELECT BundleDigest FROM Baselines);
             """, ("$keep", keepPerKind.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        removable.UnionWith(ReadIds(connection, transaction, $"""
-            SELECT AssessmentId FROM (
-                SELECT a.AssessmentId, a.SavedUtc,
-                       ROW_NUMBER() OVER (PARTITION BY a.ProposalId, a.Kind ORDER BY a.SavedUtc DESC, a.AssessmentId DESC) AS rank
-                FROM Assessments a JOIN Proposals p ON p.ProposalId = a.ProposalId
-                WHERE p.Status IN {ClosedStatuses}
-            ) WHERE rank > {ClosedProposalAssessmentsPerKind}
-                OR julianday(SavedUtc) < julianday('now', '-{ComputedEvidenceDays} days');
-            """));
-        removable.UnionWith(ReadIds(connection, transaction, $"""
-            SELECT AssessmentId FROM Assessments WHERE ProposalId IS NULL
-                AND julianday(SavedUtc) < julianday('now', '-{ComputedEvidenceDays} days');
-            """));
         var artifacts = new List<(string Artifact, string[] Requires)>();
         var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts,
             cancellationToken, progress, plan, "standalone");

@@ -94,18 +94,44 @@ public sealed class UserDataSweep
     private static readonly string[] Families =
         [MotifDataPaths.AssessmentRunsFolder, MotifDataPaths.AssessmentSourcesFolder, MotifDataPaths.BaselinesFolder];
 
-    // Every column that can name a run, source or Baseline; absent tables and columns in older stores are skipped.
-    private static readonly (string Table, string Column)[] ReferenceColumns =
+    private sealed record ReferenceSource(string Table, string Column, string? FromClause = null, string? WhereClause = null);
+
+    private const string ActiveJobStatusSql = "('queued', 'running', 'waiting-for-baseline', 'waiting-for-project-host')";
+    private const string ClosedProposalStatusSql = "('applied', 'rejected', 'withdrawn', 'superseded')";
+    private const string OpenProposalPredicateSql = "(DraftName IS NOT NULL OR Status NOT IN " + ClosedProposalStatusSql + ")";
+
+    // Every live column that can name a run, source or Baseline; closed records and terminal jobs do not pin bytes.
+    private static readonly ReferenceSource[] ReferenceSources =
     [
-        ("Assessments", "InvocationId"), ("Assessments", "ScopeJson"),
-        ("AssessmentInvocations", "InvocationId"), ("AssessmentInvocations", "EvidenceJson"),
-        ("RetainedInvocations", "ArtifactInvocationId"), ("RetainedInvocations", "BaselineFwDataPath"),
-        ("Baselines", "RootDirectory"), ("Baselines", "FwDataPath"), ("Baselines", "BundleDigest"),
-        ("ParsimonyBundles", "BaselineRootDirectory"), ("ParsimonyBundles", "EvidenceDirectory"),
-        ("ParsimonyBundles", "BaselineDigest"), ("ParsimonyBuildClaims", "BaselineRootDirectory"),
-        ("JobPayloads", "InputJson"), ("Jobs", "ResultJson"), ("Reports", "ReportJson"), ("Reports", "EvidenceJson"),
-        ("Proposals", "DraftJson"), ("Proposals", "AnchorJson"), ("ProposalRevisions", "ProposalJson"),
-        ("Receipts", "ReceiptJson"),
+        new("Assessments", "InvocationId"),
+        new("Assessments", "ScopeJson"),
+        new("AssessmentInvocations", "InvocationId"),
+        new("AssessmentInvocations", "EvidenceJson"),
+        new("RetainedInvocations", "ArtifactInvocationId"),
+        new("RetainedInvocations", "BaselineFwDataPath"),
+        new("Baselines", "RootDirectory"),
+        new("Baselines", "FwDataPath"),
+        new("Baselines", "BundleDigest"),
+        new("ParsimonyBundles", "BaselineRootDirectory"),
+        new("ParsimonyBundles", "EvidenceDirectory"),
+        new("ParsimonyBundles", "BaselineDigest"),
+        new("ParsimonyBuildClaims", "BaselineRootDirectory"),
+        new("JobPayloads", "InputJson", "JobPayloads JOIN Jobs ON Jobs.JobId = JobPayloads.JobId",
+            "JobPayloads.InputJson IS NOT NULL AND Jobs.Status IN " + ActiveJobStatusSql),
+        new("Jobs", "ResultJson", null, "ResultJson IS NOT NULL AND Status IN " + ActiveJobStatusSql),
+        new("Reports", "ReportJson", null,
+            "ReportJson IS NOT NULL AND (Kind IS NULL OR Kind NOT IN ('parsimony', 'trial-export-binding')) " +
+            "AND (ProposalId IS NULL OR NOT EXISTS (SELECT 1 FROM Proposals p WHERE p.ProposalId = Reports.ProposalId " +
+            "AND p.DraftName IS NULL AND p.Status IN " + ClosedProposalStatusSql + "))"),
+        new("Reports", "EvidenceJson", null,
+            "EvidenceJson IS NOT NULL AND (Kind IS NULL OR Kind NOT IN ('parsimony', 'trial-export-binding')) " +
+            "AND (ProposalId IS NULL OR NOT EXISTS (SELECT 1 FROM Proposals p WHERE p.ProposalId = Reports.ProposalId " +
+            "AND p.DraftName IS NULL AND p.Status IN " + ClosedProposalStatusSql + "))"),
+        new("Proposals", "DraftJson", null, "DraftJson IS NOT NULL AND " + OpenProposalPredicateSql),
+        new("Proposals", "AnchorJson", null, "AnchorJson IS NOT NULL AND " + OpenProposalPredicateSql),
+        new("ProposalRevisions", "ProposalJson", null,
+            "ProposalJson IS NOT NULL AND EXISTS (SELECT 1 FROM Proposals p WHERE p.ProposalId = ProposalRevisions.ProposalId " +
+            "AND (p.DraftName IS NOT NULL OR p.Status NOT IN " + ClosedProposalStatusSql + "))"),
     ];
 
     private readonly string _root;
@@ -218,10 +244,10 @@ public sealed class UserDataSweep
         }
         using var open = machine;
         return new UserDataSweep(root, new KnownProjectRegistry(machine), alsoLive: storePath is null ? [] : [storePath])
-            .ReleaseCandidates(present, cancellationToken, out deferred);
+            .ReleaseCandidates(family, present, cancellationToken, out deferred);
     }
 
-    private int ReleaseCandidates(IReadOnlyList<string> folders, CancellationToken cancellationToken, out bool deferred)
+    private int ReleaseCandidates(string family, IReadOnlyList<string> folders, CancellationToken cancellationToken, out bool deferred)
     {
         deferred = false;
         // One lock guards every family: a reader publishes sources from a Baseline while it holds the shared lease.
@@ -233,20 +259,23 @@ public sealed class UserDataSweep
             deferred = true;
             return 0;
         }
-        var tokens = TryReadCurrentTokens([], out _);
-        if (tokens is null)
-        {
-            deferred = true;
-            return 0;
-        }
+        var accounting = ReadTokenAccounting([], missingProjectStores: null);
         var removed = 0;
         foreach (var folder in folders)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (tokens.Contains(Path.GetFileName(folder))) continue;
+            var key = EntryKey(folder);
+            if (accounting.Tokens.Contains(key)) continue;
+            if (!TryReadEntryOwners(family, key, runPath: null, out var owners, out var markerFailure) ||
+                OwnerBlockReason(owners, markerFailure, accounting) is not null)
+            {
+                deferred = true;
+                continue;
+            }
             try
             {
                 Delete(folder);
+                EntryOwners.Remove(_root, family, key);
                 removed++;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { deferred = true; }
@@ -260,7 +289,9 @@ public sealed class UserDataSweep
     /// <param name="Sources">Retained source folders no live store names and no parse holds.</param>
     /// <param name="Runs">Run folders no live store names, older than <see cref="OrphanRunAge"/> and not held.</param>
     /// <param name="Failures">Entries that could not be removed, with the reason.</param>
-    public sealed record OrphanSweepResult(int Trash, int Staging, int Sources, int Runs, IReadOnlyList<string> Failures);
+    /// <param name="Captures">Orphaned capture staging files or directories removed from <c>captures/</c>.</param>
+    public sealed record OrphanSweepResult(int Trash, int Staging, int Sources, int Runs, IReadOnlyList<string> Failures,
+        int Captures = 0);
 
     /// <summary>
     /// A run folder is a crash orphan only after this long, because its parse lock is released a moment before its
@@ -269,9 +300,10 @@ public sealed class UserDataSweep
     public static readonly TimeSpan OrphanRunAge = TimeSpan.FromHours(1);
 
     /// <summary>
-    /// Removes what a crashed Assess or Trial left behind: trash and staging folders, retained sources no live store
-    /// names, and old unreferenced runs. It skips anything a live process holds by the existing locks, and removes
-    /// nothing at all when a store cannot be read. Baselines and the live state are never touched.
+    /// Removes what a crashed Assess, Trial or Baseline capture left behind: trash and staging folders, retained
+    /// sources no live store names, old unreferenced runs, and old capture staging entries. It skips anything a live
+    /// process holds by the existing locks, and keeps entries owned by an unreadable or missing store. Baselines and
+    /// live state are never touched.
     /// </summary>
     public OrphanSweepResult SweepOrphans(CancellationToken cancellationToken = default)
     {
@@ -280,7 +312,9 @@ public sealed class UserDataSweep
         var staging = 0;
         var sourcesRemoved = 0;
         var runsRemoved = 0;
-        foreach (var family in Families)
+        var capturesRemoved = 0;
+        var now = _clock.GetUtcNow().UtcDateTime;
+        foreach (var family in Families.Append(MotifDataPaths.CapturesFolder))
         {
             var directory = Path.Combine(_root, family);
             if (!Directory.Exists(directory)) continue;
@@ -291,15 +325,44 @@ public sealed class UserDataSweep
                 if (TryRemove(path)) trash++;
             }
         }
+        var captures = MotifDataPaths.Captures(_root);
+        if (Directory.Exists(captures) && (File.GetAttributes(captures) & FileAttributes.ReparsePoint) == 0)
+        {
+            foreach (var path in Directory.EnumerateFileSystemEntries(captures))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var name = Path.GetFileName(path);
+                if (name.Contains(".trash-", StringComparison.Ordinal)) continue;
+                DateTime newest;
+                try
+                {
+                    var attributes = File.GetAttributes(path);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    newest = (attributes & FileAttributes.Directory) != 0
+                        ? DirectoryNewestWriteTimeUtc(path)
+                        : File.GetLastWriteTimeUtc(path);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    failures.Add(path + ": " + exception.Message);
+                    continue;
+                }
+                if (newest > now) newest = now;
+                if (now - newest < OrphanRunAge) continue;
+                var lockKey = name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? path[..^4] : path;
+                using var captureLease = AssessmentRunLock.Create(lockKey);
+                if (!captureLease.TryAcquire()) continue;
+                if (TryRemove(path)) capturesRemoved++;
+            }
+        }
         var sources = MotifDataPaths.AssessmentSources(_root);
         if (!Directory.Exists(sources) && !Directory.Exists(MotifDataPaths.AssessmentRuns(_root)))
-            return new OrphanSweepResult(trash, 0, 0, 0, failures);
+            return new OrphanSweepResult(trash, 0, 0, 0, failures, capturesRemoved);
         Directory.CreateDirectory(sources);
         using var lease = AssessmentRunLock.CreateSharedSourceLock(sources, exclusive: true);
         // A parse that holds the shared lease may be publishing or reading, so nothing under it is touched.
-        if (!lease.TryAcquire()) return new OrphanSweepResult(trash, 0, 0, 0, failures);
-        var tokens = TryReadCurrentTokens([], out _);
-        if (tokens is null) return new OrphanSweepResult(trash, 0, 0, 0, failures);
+        if (!lease.TryAcquire()) return new OrphanSweepResult(trash, 0, 0, 0, failures, capturesRemoved);
+        var accounting = ReadTokenAccounting([], missingProjectStores: null);
         foreach (var path in Directory.EnumerateDirectories(sources))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -308,19 +371,34 @@ public sealed class UserDataSweep
             {
                 if (TryRemove(path)) staging++;
             }
-            else if (!name.Contains(".trash-", StringComparison.Ordinal) && !tokens.Contains(name) && TryRemove(path))
-                sourcesRemoved++;
+            else if (!name.Contains(".trash-", StringComparison.Ordinal) && !accounting.Tokens.Contains(name))
+            {
+                if (!TryReadEntryOwners(MotifDataPaths.AssessmentSourcesFolder, name, runPath: null, out var owners, out var markerFailure) ||
+                    OwnerBlockReason(owners, markerFailure, accounting) is not null)
+                    continue;
+                if (TryRemove(path))
+                {
+                    try { EntryOwners.Remove(_root, MotifDataPaths.AssessmentSourcesFolder, name); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        failures.Add(path + ": " + exception.Message);
+                    }
+                    sourcesRemoved++;
+                }
+            }
         }
         var runs = MotifDataPaths.AssessmentRuns(_root);
         if (Directory.Exists(runs))
         {
-            var now = _clock.GetUtcNow().UtcDateTime;
             foreach (var path in Directory.EnumerateDirectories(runs))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(path);
-                if (name.Contains(".trash-", StringComparison.Ordinal) || tokens.Contains(name)) continue;
+                if (name.Contains(".trash-", StringComparison.Ordinal) || accounting.Tokens.Contains(name)) continue;
                 if (!File.Exists(path + ".owner") || now - Directory.GetLastWriteTimeUtc(path) < OrphanRunAge) continue;
+                if (!TryReadEntryOwners(MotifDataPaths.AssessmentRunsFolder, name, path, out var owners, out var markerFailure) ||
+                    OwnerBlockReason(owners, markerFailure, accounting) is not null)
+                    continue;
                 using var runLease = AssessmentRunLock.Create(path);
                 if (!runLease.TryAcquire()) continue;
                 if (!TryRemove(path)) continue;
@@ -347,7 +425,7 @@ public sealed class UserDataSweep
                 }
             }
         }
-        return new OrphanSweepResult(trash, staging, sourcesRemoved, runsRemoved, failures);
+        return new OrphanSweepResult(trash, staging, sourcesRemoved, runsRemoved, failures, capturesRemoved);
 
         bool TryRemove(string path)
         {
@@ -389,6 +467,7 @@ public sealed class UserDataSweep
         var liveStores = new Dictionary<string, bool>(PathComparer);
         var forgotten = 0;
         var missingProjects = 0;
+        var missingProjectStores = new HashSet<string>(PathComparer);
         var missing = new List<MissingProject>();
         foreach (var project in _projects.List())
         {
@@ -422,7 +501,11 @@ public sealed class UserDataSweep
                 paths.Add("known-project:" + project.WorkspaceKey);
                 forgotten++;
             }
-            else missingProjects++;
+            else
+            {
+                missingProjects++;
+                missingProjectStores.Add(Path.GetFullPath(store));
+            }
         }
 
         // A source whose use could not be recorded may be in use, so it counts as used just now for this sweep.
@@ -450,38 +533,40 @@ public sealed class UserDataSweep
         }
 
         foreach (var entry in entries)
-            if (entry.OwnerStore is { } owner && TryFullPath(owner, out var ownerPath) && File.Exists(ownerPath))
-                liveStores.TryAdd(ownerPath, false);
+            foreach (var owner in entry.OwnerStores)
+                if (TryFullPath(owner, out var ownerPath) && File.Exists(ownerPath))
+                    liveStores.TryAdd(ownerPath, false);
         foreach (var store in _alsoLive)
             if (TryFullPath(store, out var full) && File.Exists(full)) liveStores.TryAdd(full, false);
         var tokens = new HashSet<string>(StringComparer.Ordinal);
+        var readableStores = new HashSet<string>(PathComparer);
+        var unreadableStoreSet = new HashSet<string>(PathComparer);
         var unreadableStores = 0;
         foreach (var store in liveStores.Keys.ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (ReadStore(store, (_, _, text) => AddTokens(text, tokens))) continue;
+            if (ReadStore(store, (_, _, text) => AddTokens(text, tokens)))
+            {
+                readableStores.Add(store);
+                continue;
+            }
             liveStores[store] = true;
+            unreadableStoreSet.Add(store);
             unreadableStores++;
         }
         var unreadable = missingProjects + unreadableStores;
-        var blockedBy = missingProjects > 0 ? "projectFolderMissing" : "storeUnreadable";
+        var initialAccounting = new TokenAccounting(tokens, readableStores, unreadableStoreSet, missingProjectStores);
 
         var removable = new List<Entry>();
         var keptBy = new Dictionary<Entry, string>();
         foreach (var entry in entries)
         {
             if (tokens.Contains(entry.Key)) { keptBy[entry] = "referenced"; continue; }
-            if (entry.MarkerUnreadable) { keptBy[entry] = "markerUnreadable"; continue; }
-            if (entry.OwnerStore is { } owner)
+            if (OwnerBlockReason(entry.OwnerStores, entry.MarkerFailure, initialAccounting) is { } reason)
             {
-                if (!TryFullPath(owner, out var ownerPath)) { keptBy[entry] = "markerInvalid"; continue; }
-                if (liveStores.TryGetValue(ownerPath, out var ownerUnreadable))
-                {
-                    if (ownerUnreadable) { keptBy[entry] = "ownerStoreUnreadable"; continue; }
-                }
-                else if (Probe(ownerPath) != Presence.Absent) { keptBy[entry] = "ownerStoreUnreadable"; continue; }
+                keptBy[entry] = reason;
+                continue;
             }
-            if (unreadable > 0) { keptBy[entry] = blockedBy; continue; }
             keptBy[entry] = "recent";
             removable.Add(entry);
         }
@@ -495,7 +580,7 @@ public sealed class UserDataSweep
         // One exclusive source lease covers every source removal, so the stores are reread once, not per source.
         WorkerMutexOwner? sourceLease = null;
         string? sourceRefusal = null;
-        HashSet<string>? sourceTokens = null;
+        TokenAccounting? sourceAccounting = null;
         try
         {
             foreach (var entry in ordered.Where(entry => now - entry.LastWriteUtc >= _options.MinimumAge))
@@ -547,15 +632,30 @@ public sealed class UserDataSweep
                 }
                 if (entry.Family is MotifDataPaths.AssessmentSourcesFolder or MotifDataPaths.BaselinesFolder)
                 {
-                    if (sourceTokens is null && sourceRefusal is null) RecheckSources();
-                    if (sourceTokens is null)
+                    if (sourceAccounting is null && sourceRefusal is null) RecheckSources();
+                    if (sourceAccounting is null)
                     {
                         keptBy[entry] = sourceRefusal!;
                         return;
                     }
-                    keptBy[entry] = "referenced";
-                    if (sourceTokens.Contains(entry.Key)) return;
+                    if (sourceAccounting.Tokens.Contains(entry.Key))
+                    {
+                        keptBy[entry] = "referenced";
+                        return;
+                    }
+                    if (OwnerBlockReason(entry.OwnerStores, entry.MarkerFailure, sourceAccounting) is { } ownerBlock)
+                    {
+                        keptBy[entry] = ownerBlock;
+                        return;
+                    }
                 }
+                var runSidecars = new List<string>();
+                if (entry.Family == MotifDataPaths.AssessmentRunsFolder)
+                {
+                    runSidecars.Add(entry.Path + ".owner");
+                    runSidecars.Add(entry.Path + ".prune");
+                }
+                var ownerMarker = EntryOwners.MarkerPathIfPresent(_root, entry.Family, entry.Key);
                 if (_allowed is not null && !_allowed.Contains(entry.Path))
                 {
                     keptBy[entry] = "unplanned";
@@ -564,13 +664,18 @@ public sealed class UserDataSweep
                 if (!_dryRun)
                 {
                     Delete(entry.Path);
-                    foreach (var sidecar in new[] { entry.Path + ".owner", entry.Path + ".prune" })
+                    foreach (var sidecar in runSidecars)
                         if (File.Exists(sidecar) && (_allowed is null || _allowed.Contains(sidecar))) File.Delete(sidecar);
+                    EntryOwners.Remove(_root, entry.Family, entry.Key, _allowed);
                 }
                 removedBy[entry] = reason;
                 paths.Add(entry.Path);
-                foreach (var sidecar in new[] { entry.Path + ".owner", entry.Path + ".prune" })
-                    if (_dryRun && File.Exists(sidecar)) paths.Add(sidecar);
+                if (_dryRun)
+                {
+                    foreach (var sidecar in runSidecars)
+                        if (File.Exists(sidecar)) paths.Add(sidecar);
+                    if (ownerMarker is not null) paths.Add(ownerMarker);
+                }
                 removedBytes += entry.Bytes;
                 remaining -= entry.Bytes;
                 counts[entry.Family] = counts.GetValueOrDefault(entry.Family) + 1;
@@ -601,66 +706,103 @@ public sealed class UserDataSweep
                 sourceLease.Dispose();
                 sourceLease = null;
             }
-            sourceTokens = TryReadCurrentTokens(liveStores.Keys, out var refusal);
-            sourceRefusal = refusal;
+            sourceAccounting = ReadTokenAccounting(liveStores.Keys, missingProjectStores);
+            sourceRefusal = null;
         }
     }
 
-    // Everything a live store names now; null, with a reason, when a store cannot be vouched for.
-    private HashSet<string>? TryReadCurrentTokens(IEnumerable<string> knownStores, out string refusal)
+    // Everything every readable live store names, plus which stores are unreadable or missing their project folder.
+    private TokenAccounting ReadTokenAccounting(IEnumerable<string> knownStores, HashSet<string>? missingProjectStores)
     {
-        refusal = "storeUnreadable";
         var currentTokens = new HashSet<string>(StringComparer.Ordinal);
         var currentStores = new HashSet<string>(knownStores, PathComparer);
+        var unreadable = new HashSet<string>(PathComparer);
+        var missing = missingProjectStores is not null
+            ? new HashSet<string>(missingProjectStores, PathComparer)
+            : new HashSet<string>(PathComparer);
         foreach (var project in _projects.List())
         {
-            var store = Path.ChangeExtension(project.FullFwDataPath, ".motif.db");
-            if (File.Exists(store)) currentStores.Add(Path.GetFullPath(store));
-            else if (!Directory.Exists(Path.GetDirectoryName(project.FullFwDataPath)))
-            {
-                refusal = "projectFolderMissing";
-                return null;
-            }
+            var store = Path.GetFullPath(Path.ChangeExtension(project.FullFwDataPath, ".motif.db"));
+            if (File.Exists(store)) currentStores.Add(store);
+            else if (missingProjectStores is null && !Directory.Exists(Path.GetDirectoryName(project.FullFwDataPath)))
+                missing.Add(store);
         }
         foreach (var store in _alsoLive)
             if (TryFullPath(store, out var full) && File.Exists(full)) currentStores.Add(full);
         var runRoot = MotifDataPaths.AssessmentRuns(_root);
         if (Directory.Exists(runRoot))
+        {
             foreach (var owner in Directory.EnumerateFiles(runRoot, "*.owner"))
             {
-                string store;
                 try
                 {
-                    if ((File.GetAttributes(owner) & FileAttributes.ReparsePoint) != 0)
-                    {
-                        refusal = "markerLink";
-                        return null;
-                    }
-                    store = File.ReadAllText(owner).Trim();
+                    if ((File.GetAttributes(owner) & FileAttributes.ReparsePoint) != 0) continue;
+                    var store = File.ReadAllText(owner).Trim();
+                    if (TryFullPath(store, out var fullStore) && Probe(fullStore) == Presence.Present)
+                        currentStores.Add(fullStore);
                 }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    refusal = "markerUnreadable";
-                    return null;
-                }
-                if (!TryFullPath(store, out var fullStore))
-                {
-                    refusal = "markerInvalid";
-                    return null;
-                }
-                var presence = Probe(fullStore);
-                // A store proven absent names nothing; one that may exist but cannot be seen blocks.
-                if (presence == Presence.Absent) continue;
-                if (presence != Presence.Present)
-                {
-                    refusal = "ownerStoreUnreadable";
-                    return null;
-                }
-                currentStores.Add(fullStore);
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
             }
+        }
+        foreach (var family in new[] { MotifDataPaths.BaselinesFolder, MotifDataPaths.AssessmentSourcesFolder })
+        {
+            var ownerDirectory = Path.Combine(MotifDataPaths.EntryOwners(_root), family);
+            if (!Directory.Exists(ownerDirectory)) continue;
+            try
+            {
+                if ((File.GetAttributes(MotifDataPaths.EntryOwners(_root)) & FileAttributes.ReparsePoint) != 0 ||
+                    (File.GetAttributes(ownerDirectory) & FileAttributes.ReparsePoint) != 0) continue;
+                foreach (var marker in Directory.EnumerateFiles(ownerDirectory))
+                {
+                    try
+                    {
+                        if ((File.GetAttributes(marker) & FileAttributes.ReparsePoint) != 0) continue;
+                        foreach (var store in EntryOwners.ReadOwnerLines(marker))
+                        {
+                            if (TryFullPath(store, out var fullStore) && Probe(fullStore) == Presence.Present)
+                                currentStores.Add(fullStore);
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        var readable = new HashSet<string>(PathComparer);
         foreach (var store in currentStores)
-            if (!ReadStore(store, (_, _, text) => AddTokens(text, currentTokens))) return null;
-        return currentTokens;
+        {
+            if (ReadStore(store, (_, _, text) => AddTokens(text, currentTokens))) readable.Add(store);
+            else unreadable.Add(store);
+        }
+        return new TokenAccounting(currentTokens, readable, unreadable, missing);
+    }
+
+    private static string? OwnerBlockReason(IReadOnlyList<string> owners, string? markerFailure, TokenAccounting accounting)
+    {
+        if (markerFailure is not null) return markerFailure;
+        foreach (var owner in owners)
+        {
+            if (!TryFullPath(owner, out var ownerPath)) return "markerInvalid";
+            if (accounting.MissingProjectStores.Contains(ownerPath)) return "projectFolderMissing";
+            if (accounting.UnreadableStores.Contains(ownerPath)) return "ownerStoreUnreadable";
+            if (!accounting.ReadableStores.Contains(ownerPath) && Probe(ownerPath) != Presence.Absent)
+                return "ownerStoreUnreadable";
+        }
+        return null;
+    }
+
+    private static string EntryKey(string path)
+    {
+        var name = Path.GetFileName(path);
+        return Directory.Exists(path) ? name : name.Split('.')[0];
+    }
+
+    private static DateTime DirectoryNewestWriteTimeUtc(string directory)
+    {
+        var newest = Directory.GetLastWriteTimeUtc(directory);
+        foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.AllDirectories))
+            if (file.LastWriteTimeUtc > newest) newest = file.LastWriteTimeUtc;
+        return newest;
     }
 
     private string MissingMarker(string workspaceKey) => Path.Combine(MotifDataPaths.MissingProjects(_root),
@@ -711,7 +853,7 @@ public sealed class UserDataSweep
     private static bool IsSidecar(string path) => path.EndsWith(".owner", StringComparison.Ordinal) ||
         path.EndsWith(".prune", StringComparison.Ordinal);
 
-    private static Entry Describe(string family, string path, DateTime now)
+    private Entry Describe(string family, string path, DateTime now)
     {
         var attributes = File.GetAttributes(path);
         if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("A link is never followed.");
@@ -729,14 +871,51 @@ public sealed class UserDataSweep
             }
         }
         else bytes = new FileInfo(path).Length;
-        string? owner = null;
-        var markerUnreadable = false;
-        var marker = path + ".owner";
-        if (family == MotifDataPaths.AssessmentRunsFolder && File.Exists(marker))
-            try { owner = File.ReadAllText(marker).Trim(); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { markerUnreadable = true; }
+        TryReadEntryOwners(family, key, family == MotifDataPaths.AssessmentRunsFolder ? path : null,
+            out var owners, out var markerFailure);
         if (newest > now) newest = now;
-        return new Entry(family, path, key, bytes, newest, string.IsNullOrEmpty(owner) ? null : owner, markerUnreadable);
+        return new Entry(family, path, key, bytes, newest, owners, markerFailure);
+    }
+
+    private bool TryReadEntryOwners(string family, string key, string? runPath,
+        out IReadOnlyList<string> owners, out string? markerFailure)
+    {
+        var list = new List<string>();
+        owners = list;
+        markerFailure = null;
+        if (runPath is not null)
+        {
+            var marker = runPath + ".owner";
+            if (File.Exists(marker) || (TryCheckReparsePoint(marker)))
+            {
+                try
+                {
+                    if ((File.GetAttributes(marker) & FileAttributes.ReparsePoint) != 0)
+                    {
+                        markerFailure = "markerLink";
+                        return false;
+                    }
+                    var owner = File.ReadAllText(marker).Trim();
+                    if (owner.Length > 0) list.Add(owner);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    markerFailure = "markerUnreadable";
+                    return false;
+                }
+            }
+        }
+        if (!EntryOwners.TryReadOwners(_root, family, key, out var entryOwners, out markerFailure))
+            return false;
+        foreach (var owner in entryOwners)
+            if (!list.Contains(owner, PathComparer)) list.Add(owner);
+        return true;
+    }
+
+    private static bool TryCheckReparsePoint(string path)
+    {
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+        catch { return false; }
     }
 
     // Rename to a trash name, then delete: a crash leaves trash, never a half-deleted live folder.
@@ -777,7 +956,6 @@ public sealed class UserDataSweep
         ["ParsimonyBundles"] = ("Baseline bundle", "BundleId"), ["ParsimonyBuildClaims"] = ("Baseline build", "BundleId"),
         ["JobPayloads"] = ("Trial job", "JobId"), ["Jobs"] = ("Trial job", "JobId"), ["Reports"] = ("ReviewReport", "ReportId"),
         ["Proposals"] = ("Proposal", "ProposalId"), ["ProposalRevisions"] = ("Proposal", "ProposalId"),
-        ["Receipts"] = ("Receipt", "ReceiptId"),
     };
 
     private const int RetainedEntriesReported = 10;
@@ -844,19 +1022,23 @@ public sealed class UserDataSweep
             if (Pragma(connection, transaction, "application_id") != MotifSchema.ApplicationId ||
                 Pragma(connection, transaction, "user_version") > MotifSchema.CurrentSchema)
                 return false;
-            foreach (var (table, column) in ReferenceColumns)
+            foreach (var source in ReferenceSources)
             {
                 try
                 {
                     using var command = connection.CreateCommand();
                     command.Transaction = transaction;
-                    var id = RetainerKinds[table].IdColumn;
+                    var id = RetainerKinds[source.Table].IdColumn;
+                    var from = source.FromClause ?? source.Table;
+                    var where = source.WhereClause ?? $"{source.Column} IS NOT NULL";
+                    var selectColumn = source.FromClause is null ? source.Column : $"{source.Table}.{source.Column}";
+                    var selectId = source.FromClause is null ? id : $"{source.Table}.{id}";
                     command.CommandText = withIds
-                        ? $"SELECT {column}, {id} FROM {table} WHERE {column} IS NOT NULL;"
-                        : $"SELECT {column} FROM {table} WHERE {column} IS NOT NULL;";
+                        ? $"SELECT {selectColumn}, {selectId} FROM {from} WHERE {where};"
+                        : $"SELECT {selectColumn} FROM {from} WHERE {where};";
                     using var reader = command.ExecuteReader();
                     while (reader.Read())
-                        visit(table, withIds ? Convert.ToString(reader.GetValue(1), CultureInfo.InvariantCulture)! : "",
+                        visit(source.Table, withIds ? Convert.ToString(reader.GetValue(1), CultureInfo.InvariantCulture)! : "",
                             reader.GetValue(0) is byte[] bytes ? System.Text.Encoding.UTF8.GetString(bytes)
                                 : Convert.ToString(reader.GetValue(0), CultureInfo.InvariantCulture)!);
                 }
@@ -899,6 +1081,12 @@ public sealed class UserDataSweep
 
     private static StringComparer PathComparer => HostPaths.Comparer;
 
+    private sealed record TokenAccounting(
+        HashSet<string> Tokens,
+        HashSet<string> ReadableStores,
+        HashSet<string> UnreadableStores,
+        HashSet<string> MissingProjectStores);
+
     private sealed record Entry(string Family, string Path, string Key, long Bytes, DateTime LastWriteUtc,
-        string? OwnerStore, bool MarkerUnreadable);
+        IReadOnlyList<string> OwnerStores, string? MarkerFailure);
 }

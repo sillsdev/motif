@@ -80,22 +80,15 @@ public static class JobWordLists
 
     /// <summary>Deletes list files older than the grace period that no remaining job input names.</summary>
     /// <returns>The number of files removed.</returns>
-    public static int RemoveUnreferenced(MotifDatabase database, IEnumerable<string> remainingInputs, DateTime nowUtc)
+    public static int RemoveUnreferenced(MotifDatabase database, IEnumerable<string> remainingInputs, DateTime nowUtc,
+        IReadOnlySet<string>? allowed = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(remainingInputs);
-        var directory = DirectoryOf(database);
-        if (!Directory.Exists(directory)) return 0;
-        var inputs = remainingInputs.ToArray();
         var removed = 0;
-        foreach (var path in Directory.EnumerateFiles(directory))
+        foreach (var path in FindUnreferenced(DirectoryOf(database), remainingInputs, nowUtc))
         {
-            if (nowUtc - File.GetLastWriteTimeUtc(path) < UnreferencedGrace) continue;
-            var name = Path.GetFileName(path);
-            var sha256 = name.Split('.')[0];
-            if (name.EndsWith(Suffix, StringComparison.Ordinal) &&
-                inputs.Any(input => input.Contains(sha256, StringComparison.Ordinal)))
-                continue;
+            if (allowed is not null && !allowed.Contains(path)) continue;
             try
             {
                 File.Delete(path);
@@ -105,6 +98,47 @@ public static class JobWordLists
             catch (UnauthorizedAccessException) { }
         }
         return removed;
+    }
+
+    /// <summary>Lists <c>.job-inputs</c> files older than the grace period that no remaining job input names.</summary>
+    internal static IReadOnlyList<string> Unretained(Microsoft.Data.Sqlite.SqliteConnection connection,
+        Microsoft.Data.Sqlite.SqliteTransaction? transaction, string databasePath, DateTime nowUtc)
+    {
+        var directory = SIL.Motif.Host.MotifDataPaths.JobInputs(databasePath);
+        if (!Directory.Exists(directory) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+            return [];
+        var inputs = new List<string>();
+        using (var exists = connection.CreateCommand())
+        {
+            exists.Transaction = transaction;
+            exists.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='JobPayloads';";
+            if (exists.ExecuteScalar() is not null)
+            {
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = "SELECT InputJson FROM JobPayloads;";
+                using var reader = command.ExecuteReader();
+                while (reader.Read()) inputs.Add(reader.GetString(0));
+            }
+        }
+        return FindUnreferenced(directory, inputs, nowUtc).ToArray();
+    }
+
+    private static IEnumerable<string> FindUnreferenced(string directory, IEnumerable<string> remainingInputs, DateTime nowUtc)
+    {
+        if (!Directory.Exists(directory) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) yield break;
+        var inputs = remainingInputs.ToArray();
+        foreach (var path in Directory.EnumerateFiles(directory))
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
+            if (nowUtc - File.GetLastWriteTimeUtc(path) < UnreferencedGrace) continue;
+            var name = Path.GetFileName(path);
+            var sha256 = name.Split('.')[0];
+            if (name.EndsWith(Suffix, StringComparison.Ordinal) &&
+                inputs.Any(input => input.Contains(sha256, StringComparison.Ordinal)))
+                continue;
+            yield return path;
+        }
     }
 
     // One folder per store, because several projects' stores may share a parent folder.

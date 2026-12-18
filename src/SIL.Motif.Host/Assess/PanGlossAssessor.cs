@@ -32,6 +32,9 @@ public interface IAssessorCachePathResolver
 
     /// <summary>Drops the run's owner marker once the run folder is gone, so a discarded run leaves nothing behind.</summary>
     void DiscardRunMarker(string directory) { }
+
+    /// <summary>Records this project's store as an owner of a shared source entry under <c>assessment-sources/</c>.</summary>
+    void RecordSharedSourceOwner(string key) { }
 }
 
 /// <summary>Produces the parse results and approved morphology comparisons of one batch invocation.</summary>
@@ -151,7 +154,8 @@ public sealed class PanGlossAssessor : IAssessor
                 { CollectAnalyses = true, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
                     OnAdmissionWait = onAdmissionWait,
                     ImportedSnapshot = importedSnapshot, SharedArtifactDirectory = _paths.SharedArtifactDirectory,
-                    OnSourcePublished = digest => publishedSource = digest };
+                    OnSourcePublished = digest => publishedSource = digest,
+                    OnSharedArtifactPublished = key => _paths.RecordSharedSourceOwner(key) };
             var outcome = await _invoker.RunAsync(batch,
                 "assess:batch", cancellationToken).ConfigureAwait(false);
             artifactLease = (outcome as PanGlossOutcome.Completed)?.ArtifactLease;
