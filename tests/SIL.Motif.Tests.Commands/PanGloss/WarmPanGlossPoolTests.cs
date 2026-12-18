@@ -433,6 +433,8 @@ public sealed class WarmPanGlossPoolTests : IDisposable
     [Fact]
     public async Task AFatalLoadIsFailedWithItsCodeFallsBackThenRetriesAfterTheCooldownAndOnPrewarm()
     {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
         var (grammar, startLog, requestLog) = Project("fatal", new { ServeFatalCode = "bad-grammar" });
         using var pool = Pool(new WarmPanGlossOptions { RetryCooldown = TimeSpan.FromMilliseconds(700) });
 
@@ -446,7 +448,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         Assert.Single(Lines(startLog));
 
         WriteBehaviour(grammar, startLog, requestLog, null);
-        await Task.Delay(800);
+        lane.Advance(TimeSpan.FromMilliseconds(800));
         Assert.IsType<WarmParseResult.Completed>(
             await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None));
         Assert.Equal(2, Lines(startLog).Length);

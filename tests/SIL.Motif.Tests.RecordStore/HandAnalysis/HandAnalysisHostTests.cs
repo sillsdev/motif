@@ -289,8 +289,10 @@ public sealed class HandAnalysisHostTests : IDisposable
         Assert.Equal(HostReadiness.Verifying, status.Readiness);
         Assert.Equal(ReferenceIndexState.Building, status.ReferenceIndex);
         Assert.Null(status.Current);
+        using var waiting = new ManualResetEventSlim();
+        using var gateWaitHook = HandAnalysisHost.GateWaitHook.Set(waiting.Set);
         var second = host.PinAsync(basis, null);
-        await Task.Delay(300);
+        Wait.Bound(waiting, "the second pin reached the busy host gate");
         Assert.False(second.IsCompleted, "a pin must wait for the index it needs, not answer without it");
         release.Set();
         await using var a = await first;

@@ -167,7 +167,9 @@ public readonly struct CanonicalId : IEquatable<CanonicalId>
     /// (big-endian, most significant byte first) followed by 80 cryptographically random bits
     /// (ADR 0012 decision 2). With no prefix, inside a <see cref="DerivedIdScope"/>, it gives the scope's derived id instead.
     /// </summary>
-    public static CanonicalId Mint(string prefix = "")
+    public static CanonicalId Mint(string prefix = "") => MintAt(DateTimeOffset.UtcNow, prefix);
+
+    internal static CanonicalId MintAt(DateTimeOffset utcNow, string prefix = "")
     {
         if (prefix is null)
             throw new ArgumentNullException(nameof(prefix));
@@ -176,7 +178,7 @@ public readonly struct CanonicalId : IEquatable<CanonicalId>
 
         var bytes = new byte[ByteLength];
 
-        var millis = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var millis = utcNow.ToUnixTimeMilliseconds();
         // 48-bit big-endian timestamp in bytes[0..5].
         bytes[0] = (byte)((millis >> 40) & 0xFF);
         bytes[1] = (byte)((millis >> 32) & 0xFF);

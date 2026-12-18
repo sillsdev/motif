@@ -181,7 +181,9 @@ public sealed class MotifUpdateGateTests
     private static async Task<string> ReadChildOutputAsync(Task<string> output, Task<string> error)
     {
         var captures = Task.WhenAll(output, error);
-        await Task.WhenAny(captures, Task.Delay(TimeSpan.FromSeconds(5)));
+        try { await captures.WaitAsync(Wait.Scaled(TimeSpan.FromSeconds(5))); }
+        catch (TimeoutException) { }
+        catch (Exception) { }
         _ = captures.Exception;
         return $"stdout: {CaptureResult(output)}{Environment.NewLine}stderr: {CaptureResult(error)}";
     }

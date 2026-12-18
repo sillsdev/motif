@@ -222,16 +222,16 @@ public class CanonicalIdTests
     public void Mint_IsTimeOrdered_ByFirst48Bits()
     {
         // Leading 6 bytes are a millisecond timestamp: later-minted ids must never sort earlier by raw bytes.
-        var first = CanonicalId.Mint();
-        System.Threading.Thread.Sleep(5);
-        var second = CanonicalId.Mint();
+        var t0 = DateTimeOffset.Parse("2026-01-01T00:00:00.000Z");
+        var first = CanonicalId.MintAt(t0);
+        var second = CanonicalId.MintAt(t0.AddMilliseconds(5));
 
         var firstTimestampBytes = first.ToBytes()[..6];
         var secondTimestampBytes = second.ToBytes()[..6];
 
         Assert.True(
-            CompareBytes(firstTimestampBytes, secondTimestampBytes) <= 0,
-            "A later-minted id's timestamp prefix must not sort before an earlier one's.");
+            CompareBytes(firstTimestampBytes, secondTimestampBytes) < 0,
+            "A later-minted id's timestamp prefix must sort after an earlier one's.");
     }
 
     [Fact]

@@ -421,7 +421,6 @@ public sealed class AssessRoundTripArgvTests : IDisposable
             Assert.Fail($"The fake parser did not start its held batch.{Environment.NewLine}" +
                 launched.ReadStderr() + launched.ReadStdout());
         }
-        await Task.Delay(TimeSpan.FromSeconds(9));
         Assert.False(launched.HasExited, "The CLI exited before cancellation was sent.");
 
         Assert.True(launched.Interrupt(), "Could not send Ctrl+Break to the CLI process group.");

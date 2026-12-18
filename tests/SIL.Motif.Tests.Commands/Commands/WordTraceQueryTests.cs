@@ -8,6 +8,7 @@ using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Contract.Responses;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
@@ -447,14 +448,15 @@ public sealed class WordTraceQueryTests : IDisposable
         {
             Respond = _ => new PanGlossOutcome.Completed(GoldenStandardOutput, string.Empty, TimeSpan.Zero),
         };
-        var tracer = new DelayingTracer(new PanGlossTracer(invoker), TimeSpan.FromMilliseconds(75));
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        var tracer = new SteppingTracer(new PanGlossTracer(invoker), lane, TimeSpan.FromMilliseconds(75));
 
         var outcome = WordTraceQuery.Query(
             new WordTraceRequest(fwDataPath, "sagd"), tracer, CancellationToken.None);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        Assert.True(outcome.Value!.HostCapture!.WallElapsedMs > 0,
-            "A live trace host duration must be measured around the parser invocation.");
+        Assert.Equal(75, outcome.Value!.HostCapture!.WallElapsedMs);
     }
 
     [Fact]
@@ -593,13 +595,13 @@ public sealed class WordTraceQueryTests : IDisposable
         return root;
     }
 
-    private sealed class DelayingTracer(IPanGlossTracer inner, TimeSpan delay) : IPanGlossTracer
+    private sealed class SteppingTracer(IPanGlossTracer inner, SteppedLane lane, TimeSpan step) : IPanGlossTracer
     {
-        public async Task<PanGlossTraceOutcome> TraceAsync(
+        public Task<PanGlossTraceOutcome> TraceAsync(
             string grammarPath, string word, CancellationToken cancellationToken, TimeSpan? timeout = null)
         {
-            await Task.Delay(delay, cancellationToken);
-            return await inner.TraceAsync(grammarPath, word, cancellationToken, timeout);
+            lane.Advance(step);
+            return inner.TraceAsync(grammarPath, word, cancellationToken, timeout);
         }
     }
 }
