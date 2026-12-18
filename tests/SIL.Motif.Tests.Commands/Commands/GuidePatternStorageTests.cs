@@ -687,7 +687,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
 
     private static void StageClaimEdit(string path, string section = "GDR-2")
     {
-        var edit = GdrEditCommands.Edit(new GdrEditRequest(path, section, ChangedClaim));
+        var edit = GdrEditCommands.Edit(new GdrEditRequest(path, section, ChangedClaim), TestActors.Person);
         Assert.True(edit.Succeeded, edit.Refusal?.Code + ": " + edit.Refusal?.Message);
     }
 
@@ -853,7 +853,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Applied(project.Path);
         StageClaimEdit(project.Path);
         Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "wording only"), TestActors.Person).Succeeded);
-        var again = GdrEditCommands.Edit(new GdrEditRequest(project.Path, "GDR-2", "## How it works\n\nA second, different claim."));
+        var again = GdrEditCommands.Edit(new GdrEditRequest(project.Path, "GDR-2", "## How it works\n\nA second, different claim."), TestActors.Person);
         Assert.True(again.Succeeded, again.Refusal?.Message);
 
         Assert.Equal("apply.stale-links", ApplyRefusal(project.Path)!.Value.Code);

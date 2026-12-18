@@ -206,7 +206,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
             form = "mainform", formWs = vernacular, morphType = Id(MoMorphTypeTags.kguidMorphStem),
             gloss = "meaning", analysisWs = analysis,
             msa = new { kind = "stem", category = Id(pristine.Seed.PartOfSpeechId) },
-        })));
+        })), TestActors.Person);
         Assert.True(authored.Succeeded, authored.Refusal?.Message);
         var created = Assert.Single(authored.Value!.Operations, operation => operation.Kind == "lexical/lexDb/createEntries");
         var linked = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-link-variant",
@@ -241,7 +241,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         const string draft = "created-category";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Create and use a category")).Succeeded);
         var category = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, Version, draft,
-            Json(new { name = "New category", ws = analysisWs })));
+            Json(new { name = "New category", ws = analysisWs })), TestActors.Person);
         Assert.True(category.Succeeded, category.Refusal?.Message);
         var created = Assert.Single(category.Value!.Operations, operation => operation.EntityId is not null);
         var set = ProposalCommands.ComposeIntent(new(path, Version, draft, PosVerb,

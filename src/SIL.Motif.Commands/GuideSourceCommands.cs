@@ -67,9 +67,10 @@ public static class GuideSourceCommands
     }
 
     /// <summary>Stages a citation from a section to a source, as a last paragraph of its Discussion.</summary>
-    public static CommandOutcome<GuideSourceLinkResponse> Link(GuideSourceLinkRequest request)
+    public static CommandOutcome<GuideSourceLinkResponse> Link(GuideSourceLinkRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(request.Section) || string.IsNullOrWhiteSpace(request.Source))
             return Refuse<GuideSourceLinkResponse>(RefusalCodes.GuideSourceInvalid, FailureReason.InvalidArgument,
                 "Name the Guide section and the source: guide source link <section-id> <source>.");
@@ -80,7 +81,7 @@ public static class GuideSourceCommands
         var guard = GuideBaseline.Guard<GuideSourceLinkResponse>(request.ProjectPath, "cite a source");
         if (guard is not null) return guard;
         var staged = ProposalCommands.StageGuideLink(request.ProjectPath, request.Section.Trim(), request.Source.Trim(),
-            string.IsNullOrEmpty(at) ? null : at, string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
+            string.IsNullOrEmpty(at) ? null : at, string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim(), actor);
         if (!staged.Succeeded) return CommandOutcome<GuideSourceLinkResponse>.Refused(staged.Refusal!);
         var value = staged.Value!;
         return CommandOutcome<GuideSourceLinkResponse>.Success(new GuideSourceLinkResponse(value.Section, value.Abbreviation, value.Source,

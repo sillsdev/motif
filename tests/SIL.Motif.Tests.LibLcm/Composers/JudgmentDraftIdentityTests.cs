@@ -51,7 +51,7 @@ public sealed class JudgmentDraftIdentityTests : IDisposable
             {
                 recordTypeId = recordType, caseId = CanonicalId.FromGuid(Guid.NewGuid()).Value, writingSystem,
                 form = "zazara", context = "standard dialect", target = new { kind = "surface" },
-            }), ParsimonyCommands.ReviewedNegativeConfirmationPhrase));
+            }), ParsimonyCommands.ReviewedNegativeConfirmationPhrase), TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             ids.Add(staged.Value!.Operations.SelectMany(item => new[] { item.OperationId, item.EntityId })
                 .Where(id => id is not null).Cast<string>().ToHashSet());

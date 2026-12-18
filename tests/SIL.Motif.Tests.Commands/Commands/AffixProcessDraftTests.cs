@@ -25,12 +25,12 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "process", "Add a copying affix")).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "process",
-            JsonSerializer.Serialize(new { name = "process-i", representations = new[] { "i" } })));
+            JsonSerializer.Serialize(new { name = "process-i", representations = new[] { "i" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var phonemeId = Assert.Single(phoneme.Value!.Operations,
             operation => operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
         var naturalClass = ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, "process",
-            JsonSerializer.Serialize(new { name = "process vowels", abbreviation = "PV", members = new[] { phonemeId } })));
+            JsonSerializer.Serialize(new { name = "process vowels", abbreviation = "PV", members = new[] { phonemeId } })), TestActors.Person);
         Assert.True(naturalClass.Succeeded, naturalClass.Refusal?.Message);
         var naturalClassId = Assert.Single(naturalClass.Value!.Operations,
             operation => operation.Kind.EndsWith("/createNaturalClasses", StringComparison.Ordinal)).EntityId!;
@@ -75,7 +75,7 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "headword", "Add an infix")).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "headword",
-            JsonSerializer.Serialize(new { name = "headword-i", representations = new[] { "i" } })));
+            JsonSerializer.Serialize(new { name = "headword-i", representations = new[] { "i" } })), TestActors.Person);
         var phonemeId = Assert.Single(phoneme.Value!.Operations,
             operation => operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
@@ -115,12 +115,12 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "batch", "Add a copying affix")).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "batch",
-            JsonSerializer.Serialize(new { name = "process-i", representations = new[] { "i" } })));
+            JsonSerializer.Serialize(new { name = "process-i", representations = new[] { "i" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var phonemeId = Assert.Single(phoneme.Value!.Operations,
             operation => operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
         var naturalClass = ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, "batch",
-            JsonSerializer.Serialize(new { name = "batch vowels", abbreviation = "BV", members = new[] { phonemeId } })));
+            JsonSerializer.Serialize(new { name = "batch vowels", abbreviation = "BV", members = new[] { phonemeId } })), TestActors.Person);
         Assert.True(naturalClass.Succeeded, naturalClass.Refusal?.Message);
         var naturalClassId = Assert.Single(naturalClass.Value!.Operations,
             operation => operation.Kind.EndsWith("/createNaturalClasses", StringComparison.Ordinal)).EntityId!;
@@ -182,11 +182,11 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "allomorph", "Add a second process form")).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "allomorph",
-            JsonSerializer.Serialize(new { name = "allomorph-i", representations = new[] { "i" } })));
+            JsonSerializer.Serialize(new { name = "allomorph-i", representations = new[] { "i" } })), TestActors.Person);
         var phonemeId = Assert.Single(phoneme.Value!.Operations,
             operation => operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
         var naturalClass = ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, "allomorph",
-            JsonSerializer.Serialize(new { name = "allomorph vowels", abbreviation = "AV", members = new[] { phonemeId } })));
+            JsonSerializer.Serialize(new { name = "allomorph vowels", abbreviation = "AV", members = new[] { phonemeId } })), TestActors.Person);
         var naturalClassId = Assert.Single(naturalClass.Value!.Operations,
             operation => operation.Kind.EndsWith("/createNaturalClasses", StringComparison.Ordinal)).EntityId!;
         var entry = ProposalCommands.ComposeIntent(new(path, Version, "allomorph", "compose-author-affix-process",
@@ -223,18 +223,18 @@ public sealed class AffixProcessDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "restrict", "Restrict a derivational prefix")).Succeeded);
         var classResult = ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, "restrict",
-            JsonSerializer.Serialize(new { category, name = "Class Seven", ws = analysisWs })));
+            JsonSerializer.Serialize(new { category, name = "Class Seven", ws = analysisWs })), TestActors.Person);
         Assert.True(classResult.Succeeded, classResult.Refusal?.Message);
         var classId = Assert.Single(classResult.Value!.Operations, operation => operation.EntityId is not null).EntityId!;
         var derivedResult = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, Version, "restrict",
-            JsonSerializer.Serialize(new { name = "Derived", ws = analysisWs })));
+            JsonSerializer.Serialize(new { name = "Derived", ws = analysisWs })), TestActors.Person);
         Assert.True(derivedResult.Succeeded, derivedResult.Refusal?.Message);
         var derived = Assert.Single(derivedResult.Value!.Operations, operation => operation.EntityId is not null).EntityId!;
         var entry = ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, "restrict", JsonSerializer.Serialize(new
         {
             form = "pag", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
             gloss = "agentive", analysisWs, msa = new { kind = "derivational", category, toCategory = derived },
-        })));
+        })), TestActors.Person);
         Assert.True(entry.Succeeded, entry.Refusal?.Message);
         var msaId = Assert.Single(entry.Value!.Operations,
             operation => operation.Kind == "lexical/lexEntry/createMorphoSyntaxAnalyses").EntityId!;

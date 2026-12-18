@@ -57,7 +57,7 @@ public sealed class DraftEditRaceTests(PristineProjectFixture pristine)
         var composed = WithRacingEdit(() => Assert.True(ProposalCommands.Label(new LabelRequest(path, Version,
                 draftName, "Relabelled while the composer ran")).Succeeded),
             () => ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(path, Version, draftName,
-                JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } }))));
+                JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person));
 
         Assert.Equal("draft.revision-conflict", composed.Refusal?.Code);
         using var draft = JsonDocument.Parse(ReadDraft(path, draftName));
@@ -74,7 +74,7 @@ public sealed class DraftEditRaceTests(PristineProjectFixture pristine)
             () => Assert.True(PendingChanges.Remove(new RemovePendingChangeRequest(path, Version, staged.Revision,
                 staged.Changes[0].ChangeId), TestActors.Person).Succeeded),
             () => ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(path, Version,
-                PendingChanges.DraftName, JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } }))));
+                PendingChanges.DraftName, JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person));
 
         Assert.Equal("draft.revision-conflict", composed.Refusal?.Code);
         var after = PendingChanges.Load(new PendingChangesRequest(path, Version)).Value!;
@@ -89,7 +89,7 @@ public sealed class DraftEditRaceTests(PristineProjectFixture pristine)
         var (path, staged) = StagedChange("composer-first");
 
         var composed = ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(path, Version,
-            PendingChanges.DraftName, JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })));
+            PendingChanges.DraftName, JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         var undone = PendingChanges.Remove(new RemovePendingChangeRequest(path, Version, staged.Revision,
             staged.Changes[0].ChangeId), TestActors.Person);
 

@@ -158,13 +158,13 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         var project = Seed();
         var file = Simple(project, null, Stem("pgl_AAECAwQFBgcICQoLDA0ODw", "zzstem", "zzgloss", NounId(project)));
 
-        var dry = LexiconDocumentImport.Run(new(project.Path, file));
+        var dry = LexiconDocumentImport.Run(new(project.Path, file), TestActors.Person);
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.Equal("dry-run", dry.Value!.Mode);
         Assert.Equal(1, dry.Value.Staged);
         Assert.Equal("fp-abc", dry.Value.SourceGrammarFingerprint);
 
-        var staged = LexiconDocumentImport.Run(new(project.Path, file, "lexdoc"));
+        var staged = LexiconDocumentImport.Run(new(project.Path, file, "lexdoc"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var shown = ProposalCommands.Show(new(project.Path, "0.1.0", staged.Value!.ProposalId!));
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
@@ -201,7 +201,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
                 ["signatures"] = new JsonArray(Id(good), Id(extra)), ["state"] = "active", ["stem"] = "zzmany",
             }));
 
-        var outcome = LexiconDocumentImport.Run(new(project.Path, file, Limit: 200));
+        var outcome = LexiconDocumentImport.Run(new(project.Path, file, Limit: 200), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(1, outcome.Value!.Staged);
@@ -230,7 +230,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         var sig = NounSignature(project);
         var file = Write(Document(project, "zz-Latn-QQ", [sig], Stem(Guid.NewGuid(), "zza", "g", NounId(project))));
 
-        var outcome = LexiconDocumentImport.Run(new(project.Path, file));
+        var outcome = LexiconDocumentImport.Run(new(project.Path, file), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(0, outcome.Value!.Staged);
@@ -277,13 +277,13 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         }
         var english = LexiconDocumentImport.Run(new(project.Path, Write(Document(project, project.Ws, [NounSignature(project)],
             Stem(Guid.NewGuid(), "zzsame", "zzdefaultgloss", NounId(project)), Stem(Guid.NewGuid(), "zzsamees", "zzesgloss", NounId(project)),
-            Stem(known, "zzbyid", "x", NounId(project)), Stem(Guid.NewGuid(), "zznew", "n", NounId(project))))));
+            Stem(known, "zzbyid", "x", NounId(project)), Stem(Guid.NewGuid(), "zznew", "n", NounId(project))))), TestActors.Person);
         Assert.True(english.Succeeded, english.Refusal?.Message);
         Assert.Equal(2, english.Value!.SkippedIdentical);
         Assert.Equal(2, english.Value.Staged);
 
         var spanish = LexiconDocumentImport.Run(new(project.Path, Write(Document(project, "es", [NounSignature(project)],
-            Stem(Guid.NewGuid(), "zzsame", "zzdefaultgloss", NounId(project)), Stem(Guid.NewGuid(), "zzsamees", "zzesgloss", NounId(project))))));
+            Stem(Guid.NewGuid(), "zzsame", "zzdefaultgloss", NounId(project)), Stem(Guid.NewGuid(), "zzsamees", "zzesgloss", NounId(project))))), TestActors.Person);
         Assert.True(spanish.Succeeded, spanish.Refusal?.Message);
         Assert.Equal(1, spanish.Value!.SkippedIdentical);
         Assert.Equal(1, spanish.Value.Staged);
@@ -302,7 +302,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         var file = Write(Document(project, project.Ws, [NounSignature(project)],
             Stem(Guid.NewGuid(), "zzsame", "zzdefaultgloss", NounId(project))));
 
-        var dry = LexiconDocumentImport.Run(new(project.Path, file));
+        var dry = LexiconDocumentImport.Run(new(project.Path, file), TestActors.Person);
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.Equal(0, dry.Value!.SkippedIdentical);
@@ -312,7 +312,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         Assert.Equal("the project", near.Origin);
         Assert.Contains("inflection class", near.Differs);
         Assert.Contains("exception features", near.Differs);
-        Assert.True(LexiconDocumentImport.Run(new(project.Path, file, "lexdoc")).Succeeded);
+        Assert.True(LexiconDocumentImport.Run(new(project.Path, file, "lexdoc"), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -321,7 +321,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         var project = Seed();
         var file = Simple(project, null, Stem(project.Pos, "zzclash", "g", NounId(project)));
 
-        var outcome = LexiconDocumentImport.Run(new(project.Path, file, "clash"));
+        var outcome = LexiconDocumentImport.Run(new(project.Path, file, "clash"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.LexiconDocumentGuidTaken, outcome.Refusal!.Code);
@@ -336,10 +336,10 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         var file = Simple(project, null, Stem(Guid.NewGuid(), "zzold", "g", NounId(project), superseded),
             Stem(Guid.NewGuid(), "zznogloss", "", NounId(project)));
 
-        var dry = LexiconDocumentImport.Run(new(project.Path, file));
+        var dry = LexiconDocumentImport.Run(new(project.Path, file), TestActors.Person);
         Assert.Equal(1, dry.Value!.SkippedSuperseded);
         Assert.Equal(1, dry.Value.UnmappedCount);
-        var refused = LexiconDocumentImport.Run(new(project.Path, file, "none"));
+        var refused = LexiconDocumentImport.Run(new(project.Path, file, "none"), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.LexiconDocumentNothingToStage, refused.Refusal!.Code);
         Assert.Empty(ProposalCommands.List(new(project.Path, "0.1.0")).Value!.Proposals);
@@ -357,7 +357,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         var pages = 0;
         do
         {
-            var page = LexiconDocumentImport.Run(new(project.Path, file, Cursor: cursor, Limit: 12));
+            var page = LexiconDocumentImport.Run(new(project.Path, file, Cursor: cursor, Limit: 12), TestActors.Person);
             Assert.True(page.Succeeded, page.Refusal?.Message);
             Assert.Equal(30, page.Value!.UnmappedCount);
             seen.AddRange(page.Value.Unmapped.Select(item => item.Stem));
@@ -367,9 +367,9 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
 
         Assert.Equal(3, pages);
         Assert.Equal(30, seen.Distinct().Count());
-        var bad = LexiconDocumentImport.Run(new(project.Path, file, Cursor: "not-a-cursor"));
+        var bad = LexiconDocumentImport.Run(new(project.Path, file, Cursor: "not-a-cursor"), TestActors.Person);
         Assert.Equal(RefusalCodes.PagingInvalid, bad.Refusal!.Code);
-        Assert.Equal(RefusalCodes.PagingInvalid, LexiconDocumentImport.Run(new(project.Path, file, Limit: 0)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.PagingInvalid, LexiconDocumentImport.Run(new(project.Path, file, Limit: 0), TestActors.Person).Refusal!.Code);
     }
 
     [Fact]
@@ -385,7 +385,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
             new FwDataProjectLoader().SavePrivate(cache);
         }))
         {
-            var outcome = LexiconDocumentImport.Run(new(project.Path, file, "race"));
+            var outcome = LexiconDocumentImport.Run(new(project.Path, file, "race"), TestActors.Person);
 
             Assert.False(outcome.Succeeded);
             Assert.Equal(RefusalCodes.LexiconDocumentChangedSincePreview, outcome.Refusal!.Code);
@@ -394,7 +394,7 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
     }
 
     private string? CodeOf(Project project, Action<JsonObject> edit) =>
-        LexiconDocumentImport.Run(new(project.Path, Simple(project, edit))).Refusal?.Code;
+        LexiconDocumentImport.Run(new(project.Path, Simple(project, edit)), TestActors.Person).Refusal?.Code;
 
     [Fact]
     public void AnotherSchemaVersionIsRefusedWithItsCodeWhateverItsShape()
@@ -451,9 +451,9 @@ public sealed class LexiconDocumentImportTests(PristineProjectFixture pristine) 
         var project = Seed();
         var path = Path.Combine(_root, "dup.json");
         File.WriteAllText(path, File.ReadAllText(Simple(project)).Replace("\"grammarName\":\"zz\"", "\"grammarName\":\"zz\",\"grammarName\":\"yy\""));
-        Assert.Equal(RefusalCodes.LexiconDocumentInvalid, LexiconDocumentImport.Run(new(project.Path, path)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.LexiconDocumentInvalid, LexiconDocumentImport.Run(new(project.Path, path), TestActors.Person).Refusal!.Code);
         File.WriteAllText(path, "not json");
-        Assert.Equal(RefusalCodes.LexiconDocumentInvalid, LexiconDocumentImport.Run(new(project.Path, path)).Refusal!.Code);
-        Assert.Equal(RefusalCodes.LexiconDocumentFileUnreadable, LexiconDocumentImport.Run(new(project.Path, Path.Combine(_root, "absent.json"))).Refusal!.Code);
+        Assert.Equal(RefusalCodes.LexiconDocumentInvalid, LexiconDocumentImport.Run(new(project.Path, path), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.LexiconDocumentFileUnreadable, LexiconDocumentImport.Run(new(project.Path, Path.Combine(_root, "absent.json")), TestActors.Person).Refusal!.Code);
     }
 }

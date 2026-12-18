@@ -53,7 +53,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         {
             form = "pag", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
             gloss = "agentive", analysisWs = ws, msa = new { kind = "derivational", category, toCategory = category },
-        })));
+        })), TestActors.Person);
         Assert.True(entry.Succeeded, entry.Refusal?.Message);
         var msaId = Assert.Single(entry.Value!.Operations,
             item => item.Kind == "lexical/lexEntry/createMorphoSyntaxAnalyses").EntityId!;
@@ -64,7 +64,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
         {
             form = "kaun", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "eat", analysisWs = ws, msa = new { kind = "stem", category },
-        })));
+        })), TestActors.Person);
         Assert.True(stem.Succeeded, stem.Refusal?.Message);
         var stemMsa = Assert.Single(stem.Value!.Operations,
             item => item.Kind == "lexical/lexEntry/createMorphoSyntaxAnalyses").EntityId!;
@@ -72,7 +72,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
             Intent(new { msa = stemMsa, exceptionFeatures = new[] { featureId } })), TestActors.Person);
 
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "same",
-            Intent(new { name = "a", representations = new[] { "a" } })));
+            Intent(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var phonemeId = Assert.Single(phoneme.Value!.Operations,
             item => item.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!;
@@ -132,7 +132,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
             {
                 form, formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
                 gloss = form, analysisWs = ws, msa = new { kind = "stem", category },
-            })));
+            })), TestActors.Person);
             Assert.True(stem.Succeeded, stem.Refusal?.Message);
             msas.Add(Assert.Single(stem.Value!.Operations,
                 item => item.Kind == "lexical/lexEntry/createMorphoSyntaxAnalyses").EntityId!);
@@ -166,7 +166,7 @@ public sealed class ExceptionFeatureDraftTests(PristineProjectFixture pristine)
             {
                 form, formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
                 gloss = form, analysisWs = ws, msa = new { kind = "stem", category },
-            }))).Succeeded);
+            })), TestActors.Person).Succeeded);
 
         var tagged = ProposalCommands.ComposeIntent(new(path, Version, "query", "compose-tag-stems-by-query",
             Intent(new { query = new { finalLetters = "n" }, exceptionFeature = featureId, gate = "rule" })), TestActors.Person);

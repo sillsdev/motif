@@ -81,7 +81,7 @@ public sealed class ParsimonyCommandsTests : IDisposable
     public void ReviewedNegativeRequiresTheExactHumanConfirmationBeforeOpeningAProject()
     {
         var result = ParsimonyCommands.ConfirmReviewedNegative(new ConfirmReviewedNegativeRequest(
-            Path.Combine(_root, "missing.fwdata"), "1.0", "negative-case", "{}", "yes"));
+            Path.Combine(_root, "missing.fwdata"), "1.0", "negative-case", "{}", "yes"), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("parsimony.negative-confirmation-required", result.Refusal!.Code);
@@ -333,7 +333,7 @@ public sealed class ParsimonyCommandsTests : IDisposable
         Assert.Equal("parsimony.report-damaged", shown.Refusal!.Code);
 
         var disposed = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
-            fwDataPath, "1.0", reportId, "finding-1", "keep", RecordTypeId, "draft"));
+            fwDataPath, "1.0", reportId, "finding-1", "keep", RecordTypeId, "draft"), TestActors.Person);
         Assert.False(disposed.Succeeded);
         Assert.Equal("parsimony.report-damaged", disposed.Refusal!.Code);
     }

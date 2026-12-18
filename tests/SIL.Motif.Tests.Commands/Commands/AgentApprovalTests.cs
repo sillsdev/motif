@@ -112,7 +112,8 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
 
         var result = ProjectStoreCommand.Run(world.Path, Version, (database, project) =>
         {
-            var staged = ProposalCommands.ComposeStepsIntoDraft(database, project, draft, [step]);
+            var staged = ProposalCommands.ComposeStepsIntoDraft(database, project, draft, [step],
+                overMcp ? TestActors.McpAs("lane/agent/session") : TestActors.Person);
             return staged.Succeeded ? CommandOutcome<object>.Success(staged.Value!) : CommandOutcome<object>.Refused(staged.Refusal!);
         });
 
@@ -127,16 +128,17 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         var draft = "typed-" + Interlocked.Increment(ref _drafts);
         Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Typed")).Succeeded);
 
-        var autonomous = ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world), Autonomous: true));
+        var autonomous = ProposalCommands.ComposeEditAnalysisDecision(
+            new(world.Path, Version, draft, StoredAnalysis(world), Autonomous: true), TestActors.Person);
         Assert.Equal(RefusalCodes.ComposeApprovePersonOnly, autonomous.Refusal?.Code);
 
         using (TestActors.EnterAutonomousCli())
             Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
-                ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world))).Refusal?.Code);
+                ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world)), TestActors.Agent).Refusal?.Code);
         using (TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session"))
             Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
-                ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world))).Refusal?.Code);
-        Assert.True(ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world))).Succeeded);
+                ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world)), TestActors.McpAs("lane/agent/session")).Refusal?.Code);
+        Assert.True(ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world)), TestActors.Person).Succeeded);
     }
 
     [Theory]
@@ -162,7 +164,8 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         using var caller = who == "mcp" ? TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session") : null;
         using var guide = GuideCitation.Enter(["GDR-1"]);
         var imported = SIL.Motif.Commands.Records.RecordImportCommand.Run(
-            new RecordImportRequest(world.Path, single, DraftName: who + "-draft", Autonomous: who == "autonomous"));
+            new RecordImportRequest(world.Path, single, DraftName: who + "-draft", Autonomous: who == "autonomous"),
+            who == "mcp" ? TestActors.McpAs("lane/agent/session") : TestActors.Person);
 
         Assert.True(imported.Succeeded, imported.Refusal?.Code + ": " + imported.Refusal?.Message);
         var kinds = JsonSerializer.Serialize(imported.Value!.OperationsByKind);
@@ -257,7 +260,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase
         var created = ProposalCommands.New(new(world.Path, Version, "person-p", "Person"));
         Assert.True(created.Succeeded);
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(world.Path, Version, created.Value!.ProposalId, "A person approves lamp.")).Succeeded);
-        Assert.True(ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, "person-p", StoredAnalysis(world))).Succeeded);
+        Assert.True(ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, "person-p", StoredAnalysis(world)), TestActors.Person).Succeeded);
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(world.Path, Version, "person-p"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var id = finalized.Value!.ProposalId;

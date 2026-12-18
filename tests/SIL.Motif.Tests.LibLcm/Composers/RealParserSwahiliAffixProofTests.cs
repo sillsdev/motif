@@ -101,7 +101,7 @@ public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pris
                 },
                 inflectionClasses = new[] { class12.Value },
                 environments = new[] { beforeConsonant.Value },
-            })));
+            })), TestActors.Person);
         Assert.True(entryComposition.Succeeded, entryComposition.Refusal?.Message);
         var entryOperations = entryComposition.Value!.Operations;
         var entryCreate = Assert.Single(entryOperations, operation => operation.Kind == LexDbEntriesOperationKinds.Create);
@@ -120,7 +120,7 @@ public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pris
                 morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
                 environments = new[] { beforeVowel.Value },
                 inflectionClasses = new[] { class12.Value },
-            })));
+            })), TestActors.Person);
         Assert.True(alternateComposition.Succeeded, alternateComposition.Refusal?.Message);
         var alternateOperations = alternateComposition.Value!.Operations;
         var alternateForm = CanonicalId.Parse(Assert.Single(alternateOperations,

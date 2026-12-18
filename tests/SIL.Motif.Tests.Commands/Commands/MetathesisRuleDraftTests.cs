@@ -26,7 +26,7 @@ public sealed class MetathesisRuleDraftTests(PristineProjectFixture pristine)
         string Phoneme(string letter)
         {
             var composed = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-                JsonSerializer.Serialize(new { name = letter, representations = new[] { letter } })));
+                JsonSerializer.Serialize(new { name = letter, representations = new[] { letter } })), TestActors.Person);
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
             return Assert.Single(composed.Value!.Operations, o => o.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!;
         }
@@ -37,7 +37,7 @@ public sealed class MetathesisRuleDraftTests(PristineProjectFixture pristine)
             {
                 name = "h and m switch", direction = "simultaneous", leftSwitch = new { phoneme = h },
                 rightSwitch = new { phoneme = m },
-            })));
+            })), TestActors.Person);
         Assert.True(composedRule.Succeeded, composedRule.Refusal?.Message);
         Assert.Contains(composedRule.Value!.Operations, o => o.Kind == PhMetathesisRuleStrucChangeOperationKinds.Set);
         Assert.Contains(composedRule.Value.CreatedObjects, o => o.Kind == PhPhonDataPhonRulesOperationKinds.Create);

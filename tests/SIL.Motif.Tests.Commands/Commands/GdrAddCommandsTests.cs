@@ -38,7 +38,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         var path = ProjectWithoutList();
         Assert.Empty(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records);
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, TamilTitle, Markdown: TamilBody, WritingSystem: "en"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, TamilTitle, Markdown: TamilBody, WritingSystem: "en"), TestActors.Person);
 
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.Equal("GDR-1", added.Value!.Abbreviation);
@@ -64,7 +64,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         var path = ProjectWithoutList();
         foreach (var title in new[] { "one", "two", "three" })
         {
-            var added = GdrAddCommands.Add(new GdrAddRequest(path, title));
+            var added = GdrAddCommands.Add(new GdrAddRequest(path, title), TestActors.Person);
             Assert.True(added.Succeeded, added.Refusal?.Message);
         }
 
@@ -78,13 +78,13 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     public void AddThenShowThenEditThenApplyOnASeededGuideKeepsPositionAndParent()
     {
         var path = ProjectWithGdrs();
-        var part = GdrAddCommands.Add(new GdrAddRequest(path, "A new part"));
+        var part = GdrAddCommands.Add(new GdrAddRequest(path, "A new part"), TestActors.Person);
         Assert.True(part.Succeeded, part.Refusal?.Message);
         Assert.False(part.Value!.ListCreated);
         Assert.Equal("GDR-3", part.Value.Abbreviation);
-        var child = GdrAddCommands.Add(new GdrAddRequest(path, "Child", Parent: "GDR-1", After: "GDR-1a", Markdown: "### How it works\n\nbody"));
+        var child = GdrAddCommands.Add(new GdrAddRequest(path, "Child", Parent: "GDR-1", After: "GDR-1a", Markdown: "### How it works\n\nbody"), TestActors.Person);
         Assert.True(child.Succeeded, child.Refusal?.Message);
-        var between = GdrAddCommands.Add(new GdrAddRequest(path, "Between", After: "GDR-1"));
+        var between = GdrAddCommands.Add(new GdrAddRequest(path, "Between", After: "GDR-1"), TestActors.Person);
         Assert.True(between.Succeeded, between.Refusal?.Message);
         Applied(path);
 
@@ -95,7 +95,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, child.Value!.Abbreviation)).Value!;
         Assert.Equal("### How it works\n\nbody", new GdrMarkdownView(shown, "p").Fields.Single(field => field.Name == "discussion").Body);
 
-        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, child.Value.Abbreviation, "### How it works\n\nedited"));
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, child.Value.Abbreviation, "### How it works\n\nedited"), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         Applied(path);
         Assert.Contains("edited", new GdrMarkdownView(GdrQuery.ShowWhole(new GdrShowRequest(path, child.Value.Abbreviation)).Value!, "p").Text);
@@ -120,15 +120,15 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     public void ANumberInAnOpenDraftIsNotTakenAgain()
     {
         var path = ProjectWithGdrs();
-        var first = GdrAddCommands.Add(new GdrAddRequest(path, "one", Draft: null));
-        var second = GdrAddCommands.Add(new GdrAddRequest(path, "two"));
+        var first = GdrAddCommands.Add(new GdrAddRequest(path, "one", Draft: null), TestActors.Person);
+        var second = GdrAddCommands.Add(new GdrAddRequest(path, "two"), TestActors.Person);
         Assert.Equal(["GDR-3", "GDR-4"], [first.Value!.Abbreviation, second.Value!.Abbreviation]);
     }
 
     private string AddDeleteThenAdd(Action<string> beforeSecondAdd, bool clearDescription)
     {
         var path = ProjectWithGdrs();
-        var first = GdrAddCommands.Add(new GdrAddRequest(path, "added"));
+        var first = GdrAddCommands.Add(new GdrAddRequest(path, "added"), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
         Assert.Equal("GDR-3", first.Value!.Abbreviation);
         Applied(path);
@@ -151,7 +151,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         Assert.DoesNotContain(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records, record => record.Abbreviation == "GDR-3");
         beforeSecondAdd(path);
 
-        var second = GdrAddCommands.Add(new GdrAddRequest(path, "after the delete"));
+        var second = GdrAddCommands.Add(new GdrAddRequest(path, "after the delete"), TestActors.Person);
         Assert.True(second.Succeeded, second.Refusal?.Message);
         return second.Value!.Abbreviation;
     }
@@ -160,7 +160,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     public void TheNewGuideListHasThePropertiesFieldWorksGivesACustomList()
     {
         var path = ProjectWithoutList();
-        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "first")).Succeeded);
+        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "first"), TestActors.Person).Succeeded);
         Applied(path);
 
         using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
@@ -201,10 +201,10 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
             vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         });
         Assert.NotEmpty(vernacular);
-        Assert.Equal(RefusalCodes.GdrTitleInvalid, GdrAddCommands.Add(new GdrAddRequest(path, "x", WritingSystem: "zz-unknown")).Refusal!.Code);
-        var vern = GdrAddCommands.Add(new GdrAddRequest(path, "x", WritingSystem: vernacular));
+        Assert.Equal(RefusalCodes.GdrTitleInvalid, GdrAddCommands.Add(new GdrAddRequest(path, "x", WritingSystem: "zz-unknown"), TestActors.Person).Refusal!.Code);
+        var vern = GdrAddCommands.Add(new GdrAddRequest(path, "x", WritingSystem: vernacular), TestActors.Person);
         Assert.True(vern.Succeeded, vern.Refusal?.Message);
-        var after = GdrAddCommands.Add(new GdrAddRequest(path, "after one", After: "GDR-1"));
+        var after = GdrAddCommands.Add(new GdrAddRequest(path, "after one", After: "GDR-1"), TestActors.Person);
         Assert.True(after.Succeeded, after.Refusal?.Message);
         Assert.Null(after.Value!.ParentId);
     }
@@ -213,11 +213,11 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     public void AMarkdownBodyThatCannotBeReadStagesNothingAndABlankTitleIsRefused()
     {
         var path = ProjectWithGdrs();
-        var fenced = GdrAddCommands.Add(new GdrAddRequest(path, "x", Markdown: "```python\nprint(1)\n```"));
+        var fenced = GdrAddCommands.Add(new GdrAddRequest(path, "x", Markdown: "```python\nprint(1)\n```"), TestActors.Person);
         Assert.False(fenced.Succeeded);
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, fenced.Refusal!.Code);
-        Assert.Equal(RefusalCodes.GdrTitleInvalid, GdrAddCommands.Add(new GdrAddRequest(path, " ")).Refusal!.Code);
-        Assert.Equal(RefusalCodes.GdrNotFound, GdrAddCommands.Add(new GdrAddRequest(path, "x", Parent: "GDR-99")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrTitleInvalid, GdrAddCommands.Add(new GdrAddRequest(path, " "), TestActors.Person).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrNotFound, GdrAddCommands.Add(new GdrAddRequest(path, "x", Parent: "GDR-99"), TestActors.Person).Refusal!.Code);
         var attempt = TryApply(path);
         Assert.False(attempt.Succeeded && attempt.Value!.Applied);
     }
@@ -226,14 +226,14 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     public void AListStillNamedGrammarDesignRecordsIsRefused()
     {
         var old = ProjectWithGdrs(SeededGdrs.SeedOldListName);
-        Assert.Equal(RefusalCodes.GdrListNotWritable, GdrAddCommands.Add(new GdrAddRequest(old, "x")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrListNotWritable, GdrAddCommands.Add(new GdrAddRequest(old, "x"), TestActors.Person).Refusal!.Code);
     }
 
     [Fact]
     public void WithTwoGuideListsANewSectionGoesToTheEarliestAndTakesTheNextNumberAcrossBoth()
     {
         var path = ProjectWithGdrs(SeededGdrs.SeedSecondGuideWithRows);
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "new"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "new"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.Equal("GDR-10", added.Value!.Abbreviation);
 
@@ -255,16 +255,16 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
 
         foreach (var refusal in new[]
         {
-            GdrAddCommands.Add(new GdrAddRequest(path, "child", Parent: "GDR-2")).Refusal,
-            GdrAddCommands.Add(new GdrAddRequest(path, "after", After: "GDR-2")).Refusal,
-            GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-2", Parent: "GDR-1")).Refusal,
-            GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-1a", Parent: "GDR-2")).Refusal,
+            GdrAddCommands.Add(new GdrAddRequest(path, "child", Parent: "GDR-2"), TestActors.Person).Refusal,
+            GdrAddCommands.Add(new GdrAddRequest(path, "after", After: "GDR-2"), TestActors.Person).Refusal,
+            GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-2", Parent: "GDR-1"), TestActors.Person).Refusal,
+            GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-1a", Parent: "GDR-2"), TestActors.Person).Refusal,
         })
         {
             Assert.True(RefusalCodes.GdrAmbiguous == refusal!.Code, refusal.Code + ": " + refusal.Message);
             Assert.All(ids, id => Assert.Contains(id, refusal.Message, StringComparison.Ordinal));
         }
-        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "child", Parent: ids[0])).Succeeded);
+        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "child", Parent: ids[0]), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -272,7 +272,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(SeededGdrs.SeedOldNamedList);
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "x"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "x"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
     }
 
@@ -280,7 +280,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     public void TheSameSectionAddedInTwoFreshProjectsGetsDifferentGuids()
     {
         var ids = new[] { ProjectWithoutList(), ProjectWithoutList() }
-            .Select(path => GdrAddCommands.Add(new GdrAddRequest(path, "Frame")).Value!.Id).ToArray();
+            .Select(path => GdrAddCommands.Add(new GdrAddRequest(path, "Frame"), TestActors.Person).Value!.Id).ToArray();
 
         Assert.NotEqual(ids[0], ids[1]);
     }
@@ -290,7 +290,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     {
         var lists = new[] { ProjectWithoutList(), ProjectWithoutList() }.Select(path =>
         {
-            GdrAddCommands.Add(new GdrAddRequest(path, "Frame"));
+            GdrAddCommands.Add(new GdrAddRequest(path, "Frame"), TestActors.Person);
             Applied(path);
             using var reader = BaselineReadCache.Open(BaselineFile(path));
             return Assert.Single(GdrSectionSupport.AllGuideLists(reader.Cache)).Guid;

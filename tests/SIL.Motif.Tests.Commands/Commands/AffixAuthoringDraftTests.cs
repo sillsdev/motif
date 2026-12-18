@@ -34,13 +34,13 @@ public sealed class AffixAuthoringDraftTests(PristineProjectFixture pristine)
         {
             form = "m", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
             gloss = "one", analysisWs = analysis, msa = new { kind = "inflectional", category },
-        })));
+        })), TestActors.Person);
         Assert.True(entry.Succeeded, entry.Refusal?.Message);
         var entryId = entry.Value!.Operations.Single(operation => operation.Kind == LexDbEntriesOperationKinds.Create).EntityId;
         var alternate = ProposalCommands.ComposeAuthorAlternateForm(new(path, Version, "affix", JsonSerializer.Serialize(new
         {
             entry = "entry:" + entryId, form = "mw", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
-        })));
+        })), TestActors.Person);
         Assert.True(alternate.Succeeded, alternate.Refusal?.Message);
         var proposal = Read(path, "affix");
         var createEntry = proposal.Operations.Single(operation => operation.Kind == LexDbEntriesOperationKinds.Create);

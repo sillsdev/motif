@@ -83,7 +83,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var edit = new TextRichStringPayload("CmPossibility.Name", "en", [new TextRun("other", "en")],
             new("", TextRunsDigest.Of([])));
 
-        var result = ProposalCommands.StageGdrMarkdown(path, new(id, [edit], null));
+        var result = ProposalCommands.StageGdrMarkdown(path, new(id, [edit], null), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.NotNull(result.Refusal);
@@ -126,7 +126,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
             });
         var changes = new GdrMarkdownEdits(shown.Record.Id,
             [Edit("CmPossibility.Name", title, "title-new"), Edit("CmPossibility.Description", description, "abstract-new")], paragraphs);
-        var staged = ProposalCommands.StageGdrMarkdown(path, changes);
+        var staged = ProposalCommands.StageGdrMarkdown(path, changes, TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(3, PendingOperations(path));
         Assert.Contains(ReadDraft(path).Operations, operation => operation.Kind == CmPossibilityNameOperationKinds.SetName);
@@ -135,10 +135,10 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
             [new("CmPossibility.Name", "en", title.Runs.Select(Carried).ToArray(), new(title.Text, title.Digest)),
              new("CmPossibility.Description", "en", description.Runs.Select(Carried).ToArray(), new(description.Text, description.Digest))],
             new TextParagraphsPayload("CmPossibility.Discussion", shown.Discussion.Select(item => item.Key).ToArray(), [], [],
-                new Dictionary<string, TextParagraphExpected>())));
+                new Dictionary<string, TextParagraphExpected>())), TestActors.Person);
         Assert.True(restored.Succeeded, restored.Refusal?.Message);
         Assert.Equal(0, PendingOperations(path));
-        staged = ProposalCommands.StageGdrMarkdown(path, changes);
+        staged = ProposalCommands.StageGdrMarkdown(path, changes, TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
 
         Applied(path);
@@ -166,7 +166,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
             new(field, "en", [new TextRun(text, "en")], new(before.Text, before.Digest));
 
         var refused = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id,
-            [Edit("CmPossibility.Name", title, "mine"), Edit("CmPossibility.Description", description, "other")], null));
+            [Edit("CmPossibility.Name", title, "mine"), Edit("CmPossibility.Description", description, "other")], null), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains("Name", refused.Refusal!.Message, StringComparison.OrdinalIgnoreCase);
@@ -181,7 +181,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var edit = new TextRichStringPayload("CmPossibility.Name", "en",
             [new TextRun("caf", "en"), new TextRun("é", "en")], new(title.Text, title.Digest));
-        var staged = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null));
+        var staged = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var operation = Assert.Single(ReadDraft(path).Operations);
         Assert.Equal(CmPossibilityNameOperationKinds.SetName, operation.Kind);
@@ -197,7 +197,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var edit = new TextRichStringPayload("CmPossibility.Name", "en", [], new(title.Text, title.Digest));
-        var staged = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null));
+        var staged = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(CmPossibilityNameOperationKinds.ClearName, Assert.Single(ReadDraft(path).Operations).Kind);
         Applied(path);
@@ -212,7 +212,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var edit = new TextRichStringPayload("CmPossibility.Name", "en", [new TextRun("new", "en")], new(title.Text, title.Digest));
         var result = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null,
-            new GdrMarkdownIdentity(shown.Record.Abbreviation, shown.Record.ParentId, shown.Position + 1)));
+            new GdrMarkdownIdentity(shown.Record.Abbreviation, shown.Record.ParentId, shown.Position + 1)), TestActors.Person);
         Assert.False(result.Succeeded);
         Assert.Equal(RefusalCodes.GdrRecordMoved, result.Refusal!.Code);
         Assert.Equal(0, PendingOperations(path));
@@ -225,7 +225,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var edit = new TextRichStringPayload("CmPossibility.Name", "en", [new TextRun("mine", "en")], new(title.Text, title.Digest));
-        Assert.True(ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null)).Succeeded);
+        Assert.True(ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null), TestActors.Person).Succeeded);
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
             var record = SeededGdrs.Records(cache).PossibilitiesOS[0];
@@ -255,7 +255,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         TextRichStringPayload Edit(string field, RichStringAlternative before, string text) =>
             new(field, "en", [new TextRun(text, "en")], new(before.Text, before.Digest));
         var staged = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id,
-            [Edit("CmPossibility.Name", title, "mine"), Edit("CmPossibility.Description", description, "other")], null));
+            [Edit("CmPossibility.Name", title, "mine"), Edit("CmPossibility.Description", description, "other")], null), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var version = MotifProductVersion.CurrentText;
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, PendingChanges.DraftName));
@@ -307,7 +307,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var title = shown.TitleAlternatives.Single(item => item.WritingSystem == "en");
         var edit = new TextRichStringPayload("CmPossibility.Name", "en", [new TextRun("mine", "en")],
             new(title.Text, title.Digest));
-        var staged = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null));
+        var staged = ProposalCommands.StageGdrMarkdown(path, new(shown.Record.Id, [edit], null), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var first = Apply(path);
         Assert.True(first.Succeeded, first.Refusal?.Message);
@@ -354,7 +354,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var id = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
 
         var refused = ProposalCommands.StageTextRichString(new StageTextRichStringRequest(path, id,
-            new TextRichStringPayload("LexSense.Source", null, [new TextRun("src", "en", "No Such Style")], new("", TextRunsDigest.Of([])))));
+            new TextRichStringPayload("LexSense.Source", null, [new TextRun("src", "en", "No Such Style")], new("", TextRunsDigest.Of([])))), TestActors.Person);
 
         Assert.Equal(RefusalCodes.TextStyleUnknown, refused.Refusal?.Code);
         Assert.Equal(("No Such Style", "character"), (refused.Refusal!.Facts["style"], refused.Refusal.Facts["styleKind"]));
@@ -468,7 +468,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var request = new TextRichStringFieldRequest(path, sense.Id, Definition, "en");
 
         Assert.Equal("mine", ProposalCommands.PendingTextRichString(request).Value!.RichString!.Text);
-        var discarded = ProposalCommands.DiscardTextRichString(request);
+        var discarded = ProposalCommands.DiscardTextRichString(request, TestActors.Person);
         Assert.True(discarded.Succeeded, discarded.Refusal?.Message);
 
         Assert.Null(ProposalCommands.PendingTextRichString(request).Value!.RichString);
@@ -533,7 +533,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         EditDraft(path, draft => draft.Operations.Add(Generated(sense.Id, "en")));
 
         var staged = ProposalCommands.StageTextRichString(new StageTextRichStringRequest(path, sense.Id,
-            Edit(Alternative(sense, "en"), [new TextRun("mine", "en")])));
+            Edit(Alternative(sense, "en"), [new TextRun("mine", "en")])), TestActors.Person);
 
         Assert.False(staged.Succeeded);
         Assert.Contains("slot", staged.Refusal!.Message, StringComparison.OrdinalIgnoreCase);
@@ -570,7 +570,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
 
         Staged(path, sense.Id, Edit(Alternative(sense, "en"), [new TextRun("second", "en")]));
         Assert.Contains(arabic, ProvenanceOperationIds(path));
-        Assert.True(ProposalCommands.DiscardTextRichString(new TextRichStringFieldRequest(path, sense.Id, Definition, "en")).Succeeded);
+        Assert.True(ProposalCommands.DiscardTextRichString(new TextRichStringFieldRequest(path, sense.Id, Definition, "en"), TestActors.Person).Succeeded);
 
         Assert.Equal([arabic], ProvenanceOperationIds(path));
     }
@@ -614,7 +614,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
             new Dictionary<int, string>());
 
         var staged = ProposalCommands.StageTextRichString(new StageTextRichStringRequest(path, sense.Id,
-            Edit(Alternative(sense, "en"), [new TextRun("x", "en", Props: unloadable)])));
+            Edit(Alternative(sense, "en"), [new TextRun("x", "en", Props: unloadable)])), TestActors.Person);
 
         Assert.False(staged.Succeeded);
         Assert.Equal(0, PendingOperations(path));
@@ -642,7 +642,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
         var entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
 
         var staged = ProposalCommands.StageTextRichString(new StageTextRichStringRequest(path, entry,
-            new TextRichStringPayload(Definition, "en", [new TextRun("x", "en")], new("", TextRunsDigest.Of([])))));
+            new TextRichStringPayload(Definition, "en", [new TextRun("x", "en")], new("", TextRunsDigest.Of([])))), TestActors.Person);
 
         Assert.False(staged.Succeeded);
         Assert.Contains("has no field", staged.Refusal!.Message, StringComparison.Ordinal);
@@ -732,7 +732,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
 
     private static ComposedOperationsResponse Staged(string path, string target, TextRichStringPayload richString)
     {
-        var staged = ProposalCommands.StageTextRichString(new StageTextRichStringRequest(path, target, richString));
+        var staged = ProposalCommands.StageTextRichString(new StageTextRichStringRequest(path, target, richString), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         return staged.Value!;
     }

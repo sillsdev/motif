@@ -71,7 +71,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string version = "0.1.0";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Choose a feature value")).Succeeded);
         var structure = ProposalCommands.ComposeAuthorFeatureStructure(new(path, version, draft,
-            JsonSerializer.Serialize(new { msa = msaId })));
+            JsonSerializer.Serialize(new { msa = msaId })), TestActors.Person);
         Assert.True(structure.Succeeded, structure.Refusal?.Message);
         AssertCreatedObjectsMatch(structure.Value!);
         var created = structure.Value!.Operations.Single(o => o.EntityId is not null);
@@ -97,25 +97,25 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, version, draft, "Author sound system")).Succeeded);
         Assert.True(DraftRationale.Write(path, version, draft, "Synthetic vowel context.").Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })));
+            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         AssertCreatedObjectsMatch(phoneme.Value!);
         var createdPhoneme = phoneme.Value!.Operations.Single(o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal));
         var second = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "i", representations = new[] { "i" } })));
+            JsonSerializer.Serialize(new { name = "i", representations = new[] { "i" } })), TestActors.Person);
         Assert.True(second.Succeeded, second.Refusal?.Message);
         AssertCreatedObjectsMatch(second.Value!);
         var naturalClass = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "vowels", abbreviation = "V", members = new[] { createdPhoneme.EntityId } })));
+            JsonSerializer.Serialize(new { name = "vowels", abbreviation = "V", members = new[] { createdPhoneme.EntityId } })), TestActors.Person);
         Assert.True(naturalClass.Succeeded, naturalClass.Refusal?.Message);
         AssertCreatedObjectsMatch(naturalClass.Value!);
         var createdClass = naturalClass.Value!.Operations.Single(o => o.Kind.EndsWith("/createNaturalClasses", StringComparison.Ordinal));
         var environment = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "after a vowel", left = new[] { new { naturalClass = createdClass.EntityId } }, right = Array.Empty<object>() })));
+            JsonSerializer.Serialize(new { name = "after a vowel", left = new[] { new { naturalClass = createdClass.EntityId } }, right = Array.Empty<object>() })), TestActors.Person);
         Assert.True(environment.Succeeded, environment.Refusal?.Message);
         AssertCreatedObjectsMatch(environment.Value!);
         var bad = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "duplicate", abbreviation = "V", members = new[] { createdPhoneme.EntityId } })));
+            JsonSerializer.Serialize(new { name = "duplicate", abbreviation = "V", members = new[] { createdPhoneme.EntityId } })), TestActors.Person);
         Assert.False(bad.Succeeded);
         Assert.Contains("already exists", bad.Refusal!.Message);
         var finalized = ProposalCommands.Finalize(new(path, version, draft));
@@ -148,7 +148,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string draft = "named-environment-class";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Use a named natural class")).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })));
+            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var phonemeCreate = Assert.Single(phoneme.Value!.Operations,
             operation => operation.Kind == PhPhonemeSetPhonemesOperationKinds.Create);
@@ -158,7 +158,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 name = "vowels",
                 abbreviation = "V",
                 members = new[] { phonemeCreate.EntityId },
-            })));
+            })), TestActors.Person);
         Assert.True(naturalClass.Succeeded, naturalClass.Refusal?.Message);
         var classCreate = Assert.Single(naturalClass.Value!.Operations,
             operation => operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create);
@@ -169,7 +169,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 name = "after a vowel",
                 left = new[] { new { naturalClass = "vowels" } },
                 right = Array.Empty<object>(),
-            })));
+            })), TestActors.Person);
 
         Assert.True(environment.Succeeded, environment.Refusal?.Message);
         var representation = Assert.Single(ReadDraftProposal(path, draft).Operations,
@@ -200,7 +200,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string version = "0.1.0";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Correct a staged class")).Succeeded);
         var creation = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "vowels", abbreviation = "V", members = new[] { a.Value, b.Value } })));
+            JsonSerializer.Serialize(new { name = "vowels", abbreviation = "V", members = new[] { a.Value, b.Value } })), TestActors.Person);
         Assert.True(creation.Succeeded, creation.Refusal?.Message);
         var classCreate = Assert.Single(creation.Value!.Operations,
             operation => operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create);
@@ -208,7 +208,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var target = canonicalTarget ? classCreate.EntityId! : "vowels";
         CommandOutcome<ComposedOperationsResponse> Edit(string[] expectedMembers, string[] members) =>
             ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
-                JsonSerializer.Serialize(new { target, expectedMembers, members })));
+                JsonSerializer.Serialize(new { target, expectedMembers, members })), TestActors.Person);
         void AssertReadBack(params CanonicalId[] expected)
         {
             var current = ReadDraftProposal(path, draft);
@@ -267,7 +267,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var environment = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft, JsonSerializer.Serialize(new
         {
             name = "after vowels", left = new[] { new { naturalClass = "vowels" } }, right = Array.Empty<object>(),
-        })));
+        })), TestActors.Person);
         Assert.True(environment.Succeeded, environment.Refusal?.Message);
         var beforeDependant = JsonSerializer.Serialize(ReadDraftProposal(path, draft));
         var dependent = Edit([a.Value], [b.Value]);
@@ -316,20 +316,20 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 target = "vowels",
                 expectedMembers = new[] { aId.Value, bId.Value },
                 members = new[] { aId.Value },
-            })));
+            })), TestActors.Person);
         Assert.True(edit.Succeeded, edit.Refusal?.Message);
 
         var repeated = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
             JsonSerializer.Serialize(new
             {
                 target = "v", expectedMembers = new[] { aId.Value, bId.Value }, members = new[] { bId.Value },
-            })));
+            })), TestActors.Person);
         Assert.True(repeated.Succeeded, repeated.Refusal?.Message);
         Assert.Single(ReadDraftProposal(path, draft).Operations,
             operation => operation.Kind == PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments);
         var beforeRefusal = JsonSerializer.Serialize(ReadDraftProposal(path, draft));
         var stale = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { target = "vowels", expectedMembers = new[] { aId.Value }, members = new[] { bId.Value } })));
+            JsonSerializer.Serialize(new { target = "vowels", expectedMembers = new[] { aId.Value }, members = new[] { bId.Value } })), TestActors.Person);
         Assert.Equal("draft.invalid", stale.Refusal?.Code);
         Assert.Contains("expected member list", stale.Refusal!.Message);
         Assert.Equal(beforeRefusal, JsonSerializer.Serialize(ReadDraftProposal(path, draft)));
@@ -350,7 +350,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 name = "front vowels",
                 abbreviation = "F",
                 members = new[] { aId.Value },
-            })));
+            })), TestActors.Person);
         Assert.True(replacement.Succeeded, replacement.Refusal?.Message);
         var replacementCreate = Assert.Single(replacement.Value!.Operations,
             operation => operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create);
@@ -370,7 +370,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                     },
                 },
                 ruleContexts = Array.Empty<string>(),
-            })));
+            })), TestActors.Person);
 
         Assert.True(relink.Succeeded, relink.Refusal?.Message);
         var relinkOperationId = Assert.Single(relink.Value!.Operations,
@@ -390,7 +390,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             JsonSerializer.Serialize(new
             {
                 target = "vowels", expectedMembers = new[] { aId.Value, bId.Value }, members = new[] { aId.Value },
-            })));
+            })), TestActors.Person);
         Assert.Equal("draft.invalid", dependent.Refusal?.Code);
         Assert.Contains("depends on an edit", dependent.Refusal!.Message);
         Assert.Equal(beforeDependentRefusal, JsonSerializer.Serialize(ReadDraftProposal(path, draft)));
@@ -439,7 +439,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                     name = "after a vowel",
                     left = new[] { new { naturalClass } },
                     right = Array.Empty<object>(),
-                })));
+                })), TestActors.Person);
 
         var ambiguous = Compose("vowels");
         Assert.False(ambiguous.Succeeded);
@@ -452,12 +452,12 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.Equal("draft.invalid", substring.Refusal?.Code);
         Assert.Contains("was not found", substring.Refusal!.Message);
         var duplicateProperty = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
-            """{"name":"one","name":"two","left":[{"naturalClass":"V1"}],"right":[]}"""));
+            """{"name":"one","name":"two","left":[{"naturalClass":"V1"}],"right":[]}"""), TestActors.Person);
         Assert.Equal("draft.invalid", duplicateProperty.Refusal?.Code);
         Assert.Contains("duplicate property 'name'", duplicateProperty.Refusal!.Message);
         var unknown = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
             JsonSerializer.Serialize(new { name = "closed", left = new[] { new { naturalClass = "V1", extra = true } },
-                right = Array.Empty<object>() })));
+                right = Array.Empty<object>() })), TestActors.Person);
         Assert.Equal("draft.invalid", unknown.Refusal?.Code);
 
         var missing = Compose("consonants");
@@ -473,7 +473,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 name = "replacement vowels",
                 abbreviation = "R",
                 members = new[] { phonemeId.Value },
-            })));
+            })), TestActors.Person);
         Assert.True(replacement.Succeeded, replacement.Refusal?.Message);
         var replacementCreate = Assert.Single(replacement.Value!.Operations,
             operation => operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create);
@@ -494,7 +494,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                         },
                     },
                     ruleContexts = Array.Empty<string>(),
-                })));
+                })), TestActors.Person);
 
         var ambiguousEnvironment = Relink("after a vowel");
         Assert.False(ambiguousEnvironment.Succeeded);
@@ -524,7 +524,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string version = "0.1.0";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Build named contexts")).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })));
+            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var phonemeId = Assert.Single(phoneme.Value!.Operations,
             operation => operation.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!;
@@ -598,7 +598,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.True(DraftRationale.Write(path, version, draft,
             "The new typed environment narrows this allomorph without changing its shared users.").Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "a\u0301", representations = new[] { "á" } })));
+            JsonSerializer.Serialize(new { name = "a\u0301", representations = new[] { "á" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         AssertCreatedObjectsMatch(phoneme.Value!);
         var phonemeCreate = Assert.Single(phoneme.Value!.Operations,
@@ -610,7 +610,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 name = "after a\u0301",
                 left = new[] { new { phoneme = phonemeCreate.EntityId! } },
                 right = Array.Empty<object>(),
-            })));
+            })), TestActors.Person);
         Assert.True(environment.Succeeded, environment.Refusal?.Message);
         AssertCreatedObjectsMatch(environment.Value!);
         var environmentCreate = Assert.Single(environment.Value!.Operations,
@@ -623,7 +623,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 field = "phoneEnv",
                 expectedEnvironments = Array.Empty<string>(),
                 environments = new[] { prefix + environmentCreate.EntityId! },
-            })));
+            })), TestActors.Person);
         Assert.True(condition.Succeeded, condition.Refusal?.Message);
         AssertCreatedObjectsMatch(condition.Value!);
         Assert.Empty(condition.Value!.CreatedObjects);
@@ -708,7 +708,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 target = classId.Value,
                 expectedMembers = new[] { aId.Value, bId.Value },
                 members = new[] { aId.Value },
-            })));
+            })), TestActors.Person);
 
         Assert.True(edit.Succeeded, edit.Refusal?.Message);
         AssertCreatedObjectsMatch(edit.Value!);
@@ -775,7 +775,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.True(DraftRationale.Write(path, version, draft,
             "Move only the selected rule context and environment to the corrected class.").Succeeded);
         var replacement = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "corrected class", abbreviation = "NEW", members = new[] { aId.Value } })));
+            JsonSerializer.Serialize(new { name = "corrected class", abbreviation = "NEW", members = new[] { aId.Value } })), TestActors.Person);
         Assert.True(replacement.Succeeded, replacement.Refusal?.Message);
         AssertCreatedObjectsMatch(replacement.Value!);
         var replacementCreate = replacement.Value!.Operations.Single(operation =>
@@ -797,7 +797,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                     },
                 },
                 ruleContexts = new[] { ruleContextId.Value },
-            })));
+            })), TestActors.Person);
 
         Assert.True(relink.Succeeded, relink.Refusal?.Message);
         AssertCreatedObjectsMatch(relink.Value!);
@@ -846,7 +846,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             optional = false,
         });
         var composed = ProposalCommands.ComposeAuthorAffixSlot(
-            new ComposeAuthorAffixSlotRequest(path, version, draft, intent));
+            new ComposeAuthorAffixSlotRequest(path, version, draft, intent), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         AssertCreatedObjectsMatch(composed.Value!);
@@ -868,7 +868,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         string Slot(string name)
         {
             var result = ProposalCommands.ComposeAuthorAffixSlot(new(path, version, draft,
-                JsonSerializer.Serialize(new { category = categoryId, name, ws = "en", optional = false })));
+                JsonSerializer.Serialize(new { category = categoryId, name, ws = "en", optional = false })), TestActors.Person);
             Assert.True(result.Succeeded, result.Refusal?.Message);
             return result.Value!.Operations.Single(op => op.Kind.EndsWith("/createAffixSlots", StringComparison.Ordinal))
                 .EntityId!;
@@ -878,7 +878,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             {
                 category = categoryId, name = "indicative", ws = "en", prefixSlots = Array.Empty<string>(),
                 suffixSlots = Array.Empty<string>(), final = false,
-            })));
+            })), TestActors.Person);
         Assert.True(template.Succeeded, template.Refusal?.Message);
         var templateId = template.Value!.Operations
             .Single(op => op.Kind.EndsWith("/createAffixTemplates", StringComparison.Ordinal)).EntityId!;
@@ -889,7 +889,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             {
                 target = templateId, expectedPrefixSlots = Array.Empty<string>(), prefixSlots = Array.Empty<string>(),
                 expectedSuffixSlots = Array.Empty<string>(), suffixSlots = new[] { second },
-            })));
+            })), TestActors.Person);
         Assert.True(edit.Succeeded, edit.Refusal?.Message);
         var add = Assert.Single(edit.Value!.Operations);
         Assert.EndsWith("/addRefSuffixSlots", add.Kind, StringComparison.Ordinal);
@@ -913,7 +913,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 name = "plural suffix",
                 ws = "en",
                 optional = false,
-            })));
+            })), TestActors.Person);
         Assert.True(slot.Succeeded, slot.Refusal?.Message);
         AssertCreatedObjectsMatch(slot.Value!);
         var slotCreate = slot.Value!.Operations.Single(operation =>
@@ -928,7 +928,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
                 prefixSlots = Array.Empty<string>(),
                 suffixSlots = new[] { slotCreate.EntityId },
                 final = false,
-            })));
+            })), TestActors.Person);
         Assert.True(template.Succeeded, template.Refusal?.Message);
         AssertCreatedObjectsMatch(template.Value!);
 

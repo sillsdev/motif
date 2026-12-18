@@ -28,8 +28,8 @@ public sealed class GuideSourceTrialParityTests(PristineProjectFixture pristine)
         var (path, wordformId) = NewProject(word);
         Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "A Grammar of Koro", Citation: "Smith 1998"), TestActors.Person));
         Staged(GuideSourceCommands.Add(new GuideSourceAddRequest(path, "grammar", "A Second Grammar", Citation: "Jones 2001"), TestActors.Person));
-        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 1")));
-        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-1", "A Second Grammar", At: "p. 2")));
+        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 1"), TestActors.Person));
+        Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-1", "A Second Grammar", At: "p. 2"), TestActors.Person));
         var put = PendingChanges.Put(new PutPendingChangeRequest(path, ProductVersion,
             PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value, word, OriginPage: "Texts")), TestActors.Person);

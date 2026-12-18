@@ -140,7 +140,7 @@ public sealed class GuideLinksQueryTests(PristineProjectFixture pristine)
     public void TheGuideIsReadAsAProposalWouldLeaveItAndTheBaselineKeepsItsOwn()
     {
         var (project, _) = WordsProject();
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(project, "GDR-W", "replaced body with no link"));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(project, "GDR-W", "replaced body with no link"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var proposal = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName)).Value!.ProposalId;
 

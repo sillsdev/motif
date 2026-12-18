@@ -616,7 +616,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
         var proposalId = FinalizeAndTrial("guide-only", draft =>
         {
-            var added = GdrAddCommands.Add(new GdrAddRequest(_fwDataPath, "Stems", Markdown: "### How it works\n\nStems are listed here.", Draft: draft));
+            var added = GdrAddCommands.Add(new GdrAddRequest(_fwDataPath, "Stems", Markdown: "### How it works\n\nStems are listed here.", Draft: draft), TestActors.Person);
             Assert.True(added.Succeeded, added.Refusal?.Message);
         });
 
@@ -870,7 +870,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
             {
                 decision = "misspelled", wordform,
                 intendedForm = new { form = "motifmisspelled", writingSystem = NewLangProjFixture.VernacularTag },
-            }))).Succeeded));
+            })), TestActors.Person).Succeeded));
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, scenario);
 

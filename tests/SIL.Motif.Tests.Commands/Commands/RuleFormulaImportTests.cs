@@ -165,7 +165,7 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
             if (plan.ChangeSet.Changes.Count == 0)
                 return;
             Assert.True(ProposalCommands.New(new(path, Version, draft, "Record import")).Succeeded);
-            var staged = ProposalCommands.StageRecordImport(path, draft, schema, plan);
+            var staged = ProposalCommands.StageRecordImport(path, draft, schema, plan, TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             Assert.Empty(staged.Value!.Lowering.Refusals);
         }

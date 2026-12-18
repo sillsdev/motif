@@ -33,8 +33,9 @@ public static partial class ProposalCommands
     /// read stages nothing. The list is created by the item's operation when the project has none.
     /// </summary>
     public static CommandOutcome<GdrSectionStaged> StageGdrSection(string projectPath, string title, string? parent, string? after,
-        string? markdown, string? writingSystem, string? namedDraft)
+        string? markdown, string? writingSystem, string? namedDraft, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var warnings = new List<string>();
         string? number = null;
         string? parentId = null;
@@ -104,7 +105,7 @@ public static partial class ProposalCommands
                 steps.Add(new ComposeStep(null, "Validate", (_, _) =>
                     (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())));
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                var composed = ComposeStepsIntoDraft(database, project, draftName, steps);
+                var composed = ComposeStepsIntoDraft(database, project, draftName, steps, actor);
                 if (composed.Succeeded && number is not null && long.TryParse(number.AsSpan(4), out var given)) marks.Raise(given);
                 return composed;
             }

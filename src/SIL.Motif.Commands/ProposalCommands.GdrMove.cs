@@ -21,8 +21,9 @@ namespace SIL.Motif.Commands;
 public static partial class ProposalCommands
 {
     /// <summary>Stages the move of one Guide section, with its subtree, in one Draft save, refusing a section the Draft already moves.</summary>
-    public static CommandOutcome<GdrMoveResponse> StageGdrMove(GdrMoveRequest request, string? namedDraft)
+    public static CommandOutcome<GdrMoveResponse> StageGdrMove(GdrMoveRequest request, string? namedDraft, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         string abbreviation = "", id = "";
         string? parentId = null, previousParentId = null;
         var outcome = ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
@@ -89,7 +90,7 @@ public static partial class ProposalCommands
                         (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, repository);
-                return ComposeStepsIntoDraft(database, project, draftName, steps);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {

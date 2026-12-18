@@ -79,7 +79,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
                 [new TextParagraphChange(0, null, "Normal",
                     [new TextRun(section + " plain ", "en"), new TextRun("emphasised", "en", "Emphasis"), new TextRun("ar-" + section, SeededProject.RightToLeftTag)])],
                 [], new Dictionary<string, TextParagraphExpected>());
-            var staged = ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, CanonicalId.FromGuid(RecordId).Value, paragraphs));
+            var staged = ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, CanonicalId.FromGuid(RecordId).Value, paragraphs), TestActors.Person);
             Assert.True(staged.Succeeded, section + ": " + staged.Refusal?.Message);
         }
         Applied(path);
@@ -125,7 +125,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
                  })
         {
             var staged = ProposalCommands.StageTextRichString(new StageTextRichStringRequest(path, target,
-                new TextRichStringPayload("CmDomainQ.ExampleSentences", ws, runs, new("", TextRunsDigest.Of([])))));
+                new TextRichStringPayload("CmDomainQ.ExampleSentences", ws, runs, new("", TextRunsDigest.Of([])))), TestActors.Person);
             Assert.True(staged.Succeeded, ws + ": " + staged.Refusal?.Message);
         }
         Applied(path);
@@ -146,10 +146,10 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
         TextParagraphsPayload Edit(string section, string text) => new("RnGenericRec." + section, [null],
             [new TextParagraphChange(0, null, "Normal", [new TextRun(text, "en")])], [], new Dictionary<string, TextParagraphExpected>());
 
-        Assert.True(ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, record, Edit("Conclusions", "first"))).Succeeded);
-        var third = ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, record, Edit("Conclusions", "second")));
+        Assert.True(ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, record, Edit("Conclusions", "first")), TestActors.Person).Succeeded);
+        var third = ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, record, Edit("Conclusions", "second")), TestActors.Person);
         Assert.True(third.Succeeded, third.Refusal?.Message);
-        Assert.True(ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, record, Edit("Hypothesis", "kept"))).Succeeded);
+        Assert.True(ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, record, Edit("Hypothesis", "kept")), TestActors.Person).Succeeded);
         Applied(path);
 
         using var reloaded = new FwDataProjectLoader().LoadCache(path);
@@ -196,7 +196,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
             Assert.Empty(plan.ChangeSet.Refusals);
             Assert.Equal(2, plan.ChangeSet.Changes.Count);
             Assert.True(ProposalCommands.New(new(path, "0.1.0", "readback", "Record import")).Succeeded);
-            var staged = ProposalCommands.StageRecordImport(path, "readback", schema, plan);
+            var staged = ProposalCommands.StageRecordImport(path, "readback", schema, plan, TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             Assert.Empty(staged.Value!.Lowering.Refusals);
             Assert.Equal(2, staged.Value.Lowering.Operations.Count(operation => operation.Kind == "text/setParagraphs"));

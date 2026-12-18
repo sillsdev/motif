@@ -94,7 +94,7 @@ public sealed class MakeVariantOfDraftTests(PristineProjectFixture pristine)
             form, formWs = vernacular, morphType = Id(MoMorphTypeTags.kguidMorphStem),
             gloss = "meaning " + form, analysisWs = analysis,
             msa = new { kind = "stem", category = Id(pristine.Seed.PartOfSpeechId) },
-        })));
+        })), TestActors.Person);
         Assert.True(authored.Succeeded, authored.Refusal?.Message);
         return Assert.Single(authored.Value!.Operations, operation => operation.Kind == "lexical/lexDb/createEntries");
     }

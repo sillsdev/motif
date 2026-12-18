@@ -273,7 +273,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(newDraft.Succeeded, newDraft.Refusal?.Message);
         var created = ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(
             _fwDataPath, ProductVersion, draftName,
-            JsonSerializer.Serialize(new { name = "x", representations = new[] { "x" } })));
+            JsonSerializer.Serialize(new { name = "x", representations = new[] { "x" } })), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(DraftRationale.Write(_fwDataPath, ProductVersion, draftName,
             "Inspect this before Finalize.").Succeeded);

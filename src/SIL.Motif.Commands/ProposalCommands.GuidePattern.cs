@@ -41,6 +41,7 @@ public static partial class ProposalCommands
     /// </summary>
     internal static CommandOutcome<StagedGuidePattern> StageGuidePattern(GuidePatternAddRequest request, string? namedDraft, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         StagedGuidePattern? staged = null;
         var projectName = Path.GetFileNameWithoutExtension(request.ProjectPath);
         var outcome = ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
@@ -106,7 +107,7 @@ public static partial class ProposalCommands
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps, agent: actor.IsAgent);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -131,6 +132,7 @@ public static partial class ProposalCommands
     /// </summary>
     internal static CommandOutcome<StagedGuidePatternRetirement> StageGuidePatternRetire(string projectPath, string pattern, string? namedDraft, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         StagedGuidePatternRetirement? staged = null;
         var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
@@ -169,7 +171,7 @@ public static partial class ProposalCommands
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps, agent: actor.IsAgent);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -194,6 +196,7 @@ public static partial class ProposalCommands
     /// </summary>
     internal static CommandOutcome<StagedGuidePatternApproval> StageGuidePatternApprove(string projectPath, string pattern, string? namedDraft, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         StagedGuidePatternApproval? staged = null;
         var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
@@ -233,7 +236,7 @@ public static partial class ProposalCommands
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps, agent: actor.IsAgent);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -260,6 +263,7 @@ public static partial class ProposalCommands
     /// </summary>
     internal static CommandOutcome<StagedGuideReaffirm> StageGuideReaffirm(string projectPath, string reason, string? section, string? namedDraft, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         StagedGuideReaffirm? staged = null;
         var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
@@ -318,7 +322,7 @@ public static partial class ProposalCommands
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps, agent: actor.IsAgent);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {

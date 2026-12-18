@@ -382,7 +382,7 @@ public sealed class PhonologicalRuleAlphaImportTests(PristineProjectFixture pris
             var plan = PhonologicalRuleRecordImportTests.PlanEdit(cache, ruleId, document => Rhs(document).Set("right-context", new RecordScalar("a")), out var schema);
             Assert.Empty(plan.ChangeSet.Refusals);
             Assert.True(ProposalCommands.New(new(path, Version, draft, "Record import")).Succeeded);
-            Assert.True(ProposalCommands.StageRecordImport(path, draft, schema, plan).Succeeded);
+            Assert.True(ProposalCommands.StageRecordImport(path, draft, schema, plan, TestActors.Person).Succeeded);
         }
         using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
         using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))

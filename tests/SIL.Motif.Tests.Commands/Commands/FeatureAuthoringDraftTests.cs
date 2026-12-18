@@ -34,7 +34,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
         var msa = stagedMsa ? StageMsa(setup, draft, inflectional) : inflectional ? setup.InflMsa : setup.StemMsa;
         var bytes = File.ReadAllBytes(setup.Path);
         var structure = ProposalCommands.ComposeAuthorFeatureStructure(new(setup.Path, Version, draft,
-            JsonSerializer.Serialize(new { msa })));
+            JsonSerializer.Serialize(new { msa })), TestActors.Person);
         Assert.True(structure.Succeeded, structure.Refusal?.Message);
         var created = Assert.Single(structure.Value!.CreatedObjects);
         Assert.Equal(StructureKind(inflectional), created.Kind);
@@ -42,7 +42,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
         Assert.Equal(msa, ReadDraft(setup.Path, draft).Operations.Single(operation => operation.EntityId == created.Id).Target);
         var before = ReadDraft(setup.Path, draft).Operations.Select(operation => operation.OperationId).ToArray();
         var occupied = ProposalCommands.ComposeAuthorFeatureStructure(new(setup.Path, Version, draft,
-            JsonSerializer.Serialize(new { msa })));
+            JsonSerializer.Serialize(new { msa })), TestActors.Person);
         Assert.False(occupied.Succeeded);
         Assert.Contains("already has a feature structure", occupied.Refusal!.Message);
         Assert.Equal(before, ReadDraft(setup.Path, draft).Operations.Select(operation => operation.OperationId));
@@ -138,7 +138,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
                     morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
                     gloss = "synthetic", analysisWs = setup.Anal,
                     msa = new { kind = "derivational", category = setup.Category, toCategory = setup.Category },
-                })));
+                })), TestActors.Person);
             Assert.True(entry.Succeeded, entry.Refusal?.Message);
             form = Assert.Single(entry.Value!.CreatedObjects,
                 created => created.Kind == LexEntryLexemeFormOperationKinds.CreateLexemeForm).Id;
@@ -212,7 +212,7 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
                 gloss = "synthetic",
                 analysisWs = setup.Anal,
                 msa = new { kind = inflectional ? "inflectional" : "stem", category = setup.Category },
-            })));
+            })), TestActors.Person);
         Assert.True(authored.Succeeded, authored.Refusal?.Message);
         return Assert.Single(authored.Value!.CreatedObjects,
             created => created.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).Id;

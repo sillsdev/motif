@@ -97,7 +97,7 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
     public void AProposalTheImportWroteWholeIsCapturedAsExemptAndOneWithAHandAuthoredOperationIsNot()
     {
         var project = SeededProject(out var entry);
-        var staged = RecordImportCommand.Run(new RecordImportRequest(project, EditedFile(project, entry), "imported"));
+        var staged = RecordImportCommand.Run(new RecordImportRequest(project, EditedFile(project, entry), "imported"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
 
         Assert.True(CapturedAsImport(project, "imported"));
@@ -131,7 +131,7 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
     public void AnEditThatRewritesAnImportedOperationInPlaceMakesTheProposalMixed()
     {
         var project = SeededProject(out var entry);
-        Assert.True(RecordImportCommand.Run(new RecordImportRequest(project, EditedFile(project, entry), "imported")).Succeeded);
+        Assert.True(RecordImportCommand.Run(new RecordImportRequest(project, EditedFile(project, entry), "imported"), TestActors.Person).Succeeded);
         var locator = new ProjectLocator(project, Path.GetFileNameWithoutExtension(project));
         string sense;
         using (var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(locator), locator,
@@ -154,7 +154,7 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
     public void ASplitImportKeepsTheExemptionInItsParts()
     {
         var project = SeededProject(out var entry);
-        Assert.True(RecordImportCommand.Run(new RecordImportRequest(project, EditedFile(project, entry), "imported")).Succeeded);
+        Assert.True(RecordImportCommand.Run(new RecordImportRequest(project, EditedFile(project, entry), "imported"), TestActors.Person).Succeeded);
         var locator = new ProjectLocator(project, Path.GetFileNameWithoutExtension(project));
         string id;
         string[] operations;

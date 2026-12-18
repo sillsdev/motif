@@ -66,7 +66,7 @@ public static partial class ProposalCommands
                     : ComposeStep.From(composer, intent, request.Citation);
                 var warnings = new List<ComposeAdvisory>();
                 var composed = Single(ComposeStepsIntoDraft(database, project, request.DraftName, [step],
-                    agent: request.Autonomous || actor.IsAgent, entryWarnings: warnings));
+                    actor, autonomous: request.Autonomous, entryWarnings: warnings));
                 return composed.Succeeded && warnings.Count > 0
                     ? CommandOutcome<ComposedOperationsResponse>.Success(composed.Value! with { Advisories = warnings })
                     : composed;
@@ -140,8 +140,8 @@ public static partial class ProposalCommands
                     DraftInvalid(exception.Message, ("draftName", request.DraftName)));
             }
             var advisories = IntentAdvisories(steps);
-            var outcome = ComposeStepsIntoDraft(database, project, request.DraftName, steps, describeBatchFailure: true,
-                advisories: advisories, validateOnly: request.ValidateOnly, agent: request.Autonomous || actor.IsAgent);
+            var outcome = ComposeStepsIntoDraft(database, project, request.DraftName, steps, actor,
+                describeBatchFailure: true, advisories: advisories, validateOnly: request.ValidateOnly, autonomous: request.Autonomous);
             if (!outcome.Succeeded)
                 return CommandOutcome<ComposedBatchResponse>.Refused(outcome.Refusal!);
             var response = BatchResponse(request.DraftName, steps, outcome.Value!, advisories);
@@ -193,8 +193,8 @@ public static partial class ProposalCommands
                     DraftInvalid(exception.Message, ("draftName", request.Proposal)));
             }
             var advisories = IntentAdvisories(steps);
-            var outcome = ComposeStepsIntoDraft(database, project, request.Proposal, steps,
-                describeBatchFailure: true, remove: request.Remove, advisories: advisories, agent: request.Autonomous || actor.IsAgent);
+            var outcome = ComposeStepsIntoDraft(database, project, request.Proposal, steps, actor,
+                describeBatchFailure: true, remove: request.Remove, advisories: advisories, autonomous: request.Autonomous);
             return outcome.Succeeded
                 ? CommandOutcome<ComposedBatchResponse>.Success(
                     BatchResponse(request.Proposal, steps, outcome.Value!, advisories))

@@ -147,14 +147,14 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
 
     private Dictionary<string, RecordImportFileRow> Rows(Seed seed)
     {
-        var outcome = RecordImportCommand.Run(Dry(seed));
+        var outcome = RecordImportCommand.Run(Dry(seed), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!.Files!.ToDictionary(row => row.Path);
     }
 
     private void StageFinalizeApply(Seed seed)
     {
-        var staged = RecordImportCommand.Run(Dry(seed, DraftName));
+        var staged = RecordImportCommand.Run(Dry(seed, DraftName), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(seed.Project, DraftName, "Create entries", "The record files describe new entries.");
         var finalized = ProposalCommands.Finalize(new(seed.Project, Version, DraftName));
@@ -229,7 +229,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         Write(seed, "a-variant-of-existing.fw.md", seed.Variant);
         Write(seed, "b-variant-of-new.fw.md", seed.Variant, text => Replace(text, seed.Main, main));
 
-        var outcome = RecordImportCommand.Run(Dry(seed));
+        var outcome = RecordImportCommand.Run(Dry(seed), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var review = outcome.Value!.Dir!.Review!;
@@ -239,7 +239,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         Assert.Equal(new RecordImportBackReferenceRow(existing, 1, 0), Assert.Single(review.FirstBackReferences));
         Assert.True(review.HomographsRenumbered >= 1);
         Assert.Contains(review.FirstHomographs, row => row.Entry == existing && row.Before != row.After);
-        Assert.True(ProjectionJson.ToUtf8Bytes(RecordImportCommand.Run(Dry(seed) with { Rows = null }).Value!).Length <= RecordImportPaging.SummaryBytes);
+        Assert.True(ProjectionJson.ToUtf8Bytes(RecordImportCommand.Run(Dry(seed) with { Rows = null }, TestActors.Person).Value!).Length <= RecordImportPaging.SummaryBytes);
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
             File.WriteAllText(Path.Combine(Folder, "u.fw.md"), RecordFileWriter.Write(read.Document!, schema.Schema));
         }
 
-        var outcome = RecordImportCommand.Run(Dry(seed));
+        var outcome = RecordImportCommand.Run(Dry(seed), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Null(outcome.Value!.Dir!.Review);
@@ -268,7 +268,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         var main = Write(seed, "b-main.fw.md", seed.Main);
         Write(seed, "z-variant.fw.md", seed.Variant, text => Replace(text, seed.Main, main));
         Write(seed, "c-lone.fw.md", seed.Complex);
-        Assert.True(RecordImportCommand.Run(Dry(seed, "edges")).Succeeded);
+        Assert.True(RecordImportCommand.Run(Dry(seed, "edges"), TestActors.Person).Succeeded);
 
         var rows = ProposalCommands.Show(new(seed.Project, Version, "edges", Records: new ShowRecordGrouping("batch-edges"))).Value!.Records!;
 
@@ -287,7 +287,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         Write(seed, "a-complex.fw.md", seed.Complex, text => Replace(text, seed.Main, variant),
             document => Ref(document)["show-complex-forms-in"] = Ref(document)["primary-lexemes"]);
 
-        var dry = RecordImportCommand.Run(Dry(seed, "chain"));
+        var dry = RecordImportCommand.Run(Dry(seed, "chain"), TestActors.Person);
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         var rows = ProposalCommands.Show(new(seed.Project, Version, "chain", Records: new ShowRecordGrouping("batch-edges"))).Value!.Records!;
@@ -374,7 +374,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         Assert.Contains("b-broken.fw.md", rows["a-variant.fw.md"].Reason, StringComparison.Ordinal);
         Assert.Equal("created", rows["d-free.fw.md"].Status);
         Assert.Equal(("refused", RefusalCodes.RecordImportReferenceToRefused), (rows["c-variant-of-variant.fw.md"].Status, rows["c-variant-of-variant.fw.md"].Code));
-        var staged = RecordImportCommand.Run(Dry(seed, DraftName));
+        var staged = RecordImportCommand.Run(Dry(seed, DraftName), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(1, staged.Value!.Dir!.Created);
     }
@@ -395,7 +395,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         Assert.Equal(("refused", RefusalCodes.RecordImportReferenceToRefused), (rows["a-linker.fw.md"].Status, rows["a-linker.fw.md"].Code));
         Assert.Contains("b-broken.fw.md", rows["a-linker.fw.md"].Reason, StringComparison.Ordinal);
         Assert.Equal("created", rows["c-free.fw.md"].Status);
-        var staged = RecordImportCommand.Run(Dry(seed, DraftName));
+        var staged = RecordImportCommand.Run(Dry(seed, DraftName), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(1, staged.Value!.Dir!.Created);
     }
@@ -412,7 +412,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         var reads = new int[1];
         using var counting = RecordImportCommand.FileReads.Set(reads);
 
-        var outcome = RecordImportCommand.Run(Dry(seed));
+        var outcome = RecordImportCommand.Run(Dry(seed), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.All(outcome.Value!.Files!, row => Assert.Equal("created", row.Status));

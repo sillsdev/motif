@@ -18,9 +18,10 @@ public static partial class ProposalCommands
     /// Stages a new Source in the pending changes. A <c>Folder</c> is recorded in the local file at once, because it
     /// never reaches the project; the folder must exist.
     /// </summary>
-    public static CommandOutcome<SourceStageResponse> StageSourceAdd(SourceAddRequest request)
+    public static CommandOutcome<SourceStageResponse> StageSourceAdd(SourceAddRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (request.Folder is not null && !Directory.Exists(request.Folder))
             return CommandOutcome<SourceStageResponse>.Refused(new Refusal(RefusalCodes.SourceFolderMissing,
                 FailureReason.NotFound, $"The folder '{request.Folder}' does not exist on this machine.",
@@ -46,7 +47,7 @@ public static partial class ProposalCommands
                 kind = request.Kind.Trim().ToLowerInvariant(), path = request.Path ?? "", origin = request.Origin ?? "",
                 licence = request.Licence ?? "", filter = request.Filter ?? "",
             },
-            folder);
+            actor, folder);
         if (staged.Succeeded && Path.IsPathRooted(request.Path ?? ""))
             staged = CommandOutcome<SourceStageResponse>.Success(staged.Value! with { Diagnostics = [MachineLocalPath(request.Path!)] });
         if (!staged.Succeeded || kind != "corpus") return staged;
@@ -109,35 +110,37 @@ public static partial class ProposalCommands
     }
 
     /// <summary>Stages a new display name for a Source.</summary>
-    public static CommandOutcome<SourceStageResponse> StageSourceSetName(SourceSetNameRequest request) =>
+    public static CommandOutcome<SourceStageResponse> StageSourceSetName(SourceSetNameRequest request, Actor actor) =>
         StageSource(request.ProjectPath, new SetSourceNameDefinition(), request.Source, "source-set-name",
-            $"Rename Source {request.Source}", new { source = request.Source, name = request.Name });
+            $"Rename Source {request.Source}", new { source = request.Source, name = request.Name }, actor);
 
     /// <summary>Stages a new Context for a Source.</summary>
-    public static CommandOutcome<SourceStageResponse> StageSourceSetContext(SourceSetContextRequest request) =>
+    public static CommandOutcome<SourceStageResponse> StageSourceSetContext(SourceSetContextRequest request, Actor actor) =>
         StageSource(request.ProjectPath, new SetSourceContextDefinition(), request.Source, "source-set-context",
-            $"Change the Context of Source {request.Source}", new { source = request.Source, context = request.Context });
+            $"Change the Context of Source {request.Source}", new { source = request.Source, context = request.Context }, actor);
 
     /// <summary>Stages a new versification for a Source.</summary>
-    public static CommandOutcome<SourceStageResponse> StageSourceSetVersification(SourceSetVersificationRequest request) =>
+    public static CommandOutcome<SourceStageResponse> StageSourceSetVersification(SourceSetVersificationRequest request, Actor actor) =>
         StageSource(request.ProjectPath, new SetSourceVersificationDefinition(), request.Source, "source-set-versification",
             $"Change the versification of Source {request.Source}",
-            new { source = request.Source, versification = request.Versification });
+            new { source = request.Source, versification = request.Versification }, actor);
 
     /// <summary>Stages the removal of a Source (status Removed).</summary>
-    public static CommandOutcome<SourceStageResponse> StageSourceRemove(SourceRemoveRequest request) =>
+    public static CommandOutcome<SourceStageResponse> StageSourceRemove(SourceRemoveRequest request, Actor actor) =>
         StageSource(request.ProjectPath, new SetSourceStatusDefinition(), request.Source, "source-remove",
-            $"Remove Source {request.Source}", new { source = request.Source, status = "Removed" });
+            $"Remove Source {request.Source}", new { source = request.Source, status = "Removed" }, actor);
 
     /// <summary>Stages the restoring of a Removed Source (status Active).</summary>
-    public static CommandOutcome<SourceStageResponse> StageSourceRestore(SourceRestoreRequest request) =>
+    public static CommandOutcome<SourceStageResponse> StageSourceRestore(SourceRestoreRequest request, Actor actor) =>
         StageSource(request.ProjectPath, new SetSourceStatusDefinition(), request.Source, "source-restore",
-            $"Restore Source {request.Source}", new { source = request.Source, status = "Active" });
+            $"Restore Source {request.Source}", new { source = request.Source, status = "Active" }, actor);
 
     private static CommandOutcome<SourceStageResponse> StageSource(
         string projectPath, IComposerDefinition definition, string source, string kind, string summary,
-        object authoredInput, string? folder = null) =>
-        ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
+        object authoredInput, Actor actor, string? folder = null)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             var draftName = PendingChanges.DraftName;
             try
@@ -149,7 +152,7 @@ public static partial class ProposalCommands
                     CitesGuide = false,
                     PendingRow = new PendingRowSpec(SourceChangeFit.Domain, kind, source.Trim(), summary),
                 };
-                var composed = Single(ComposeStepsIntoDraft(database, project, draftName, [step]));
+                var composed = Single(ComposeStepsIntoDraft(database, project, draftName, [step], actor));
                 if (!composed.Succeeded) return CommandOutcome<SourceStageResponse>.Refused(composed.Refusal!);
                 if (folder is not null)
                     ScriptureLocalStore.ForInstallation().SetSourcePath(ProjectWorkspaceKey.Compute(project), source.Trim(), folder);
@@ -165,10 +168,11 @@ public static partial class ProposalCommands
                 return CommandOutcome<SourceStageResponse>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
             }
         });
+    }
 
     /// <summary>Stages clearing the approval at one Occurrence, which returns it to a guess.</summary>
-    public static CommandOutcome<SourceApprovalStageResponse> StageSourceClearApproval(SourceClearApprovalRequest request) =>
-        StageApprovals(request.ProjectPath, request.Source, request.Anchor, false,
+    public static CommandOutcome<SourceApprovalStageResponse> StageSourceClearApproval(SourceClearApprovalRequest request, Actor actor) =>
+        StageApprovals(request.ProjectPath, request.Source, request.Anchor, false, actor,
             (scope, entry) => [(request.Anchor, new { source = request.Source, anchor = request.Anchor, action = SetOccurrenceApprovalDefinition.ClearAction })],
             $"Clear the approval at {request.Anchor} in Source {request.Source}");
 
@@ -176,9 +180,10 @@ public static partial class ProposalCommands
     /// Stages the approval of an Occurrence, and with <c>Bulk</c> of every other Occurrence of the same wordform in the
     /// Source that is not already approved or stale. Everything is staged in the pending Draft; nothing is applied.
     /// </summary>
-    public static CommandOutcome<SourceApprovalStageResponse> StageSourceApprove(SourceApproveRequest request)
+    public static CommandOutcome<SourceApprovalStageResponse> StageSourceApprove(SourceApproveRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         JsonElement? reading = null;
         if (request.Reading is not null)
         {
@@ -194,7 +199,7 @@ public static partial class ProposalCommands
             source = request.Source, anchor, action = SetOccurrenceApprovalDefinition.ApproveAction,
             analysis = request.Analysis, wordform = request.Wordform, reading, bulk,
         };
-        return StageApprovals(request.ProjectPath, request.Source, request.Anchor, true, (scope, entry) =>
+        return StageApprovals(request.ProjectPath, request.Source, request.Anchor, true, actor, (scope, entry) =>
         {
             var anchors = new List<(string, object)> { (request.Anchor, Intent(request.Anchor, false)) };
             if (!request.Bulk) return anchors;
@@ -218,9 +223,11 @@ public static partial class ProposalCommands
     }
 
     private static CommandOutcome<SourceApprovalStageResponse> StageApprovals(
-        string projectPath, string source, string anchor, bool approving,
-        Func<ComposeProjectScope, string, IReadOnlyList<(string Anchor, object Intent)>> plan, string summary) =>
-        ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
+        string projectPath, string source, string anchor, bool approving, Actor actor,
+        Func<ComposeProjectScope, string, IReadOnlyList<(string Anchor, object Intent)>> plan, string summary)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             var draftName = PendingChanges.DraftName;
             try
@@ -236,7 +243,7 @@ public static partial class ProposalCommands
                     PendingRow = new PendingRowSpec(SourceApprovalFit.Domain, approving ? "source-approve" : "source-clear",
                         id, item.Anchor == anchor ? summary : $"Approve {item.Anchor} in Source {id}"),
                 }).ToArray();
-                var composed = ComposeStepsIntoDraft(database, project, draftName, steps);
+                var composed = ComposeStepsIntoDraft(database, project, draftName, steps, actor);
                 if (!composed.Succeeded) return CommandOutcome<SourceApprovalStageResponse>.Refused(composed.Refusal!);
                 var operations = composed.Value!.SelectMany(step => step.Operations).ToArray();
                 var chapters = scope.Approved.Concat(scope.Cleared)
@@ -262,4 +269,5 @@ public static partial class ProposalCommands
                 return CommandOutcome<SourceApprovalStageResponse>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
             }
         });
+    }
 }

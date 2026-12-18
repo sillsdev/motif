@@ -92,7 +92,7 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
             var path = cache.ProjectId.Path;
             Capture(path);
             var folder = Paratext(usfm);
-            var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Test", "English", "MAT", Folder: folder));
+            var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Test", "English", "MAT", Folder: folder), TestActors.Person);
             Assert.True(added.Succeeded, added.Refusal?.Message);
             Applied(path);
             return new(path, folder, lampA, lampB, keeps, lampWordform, extra);
@@ -143,7 +143,7 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
     protected static SourceApprovalStageResponse Stage(World world, string anchor, CanonicalId analysis, bool bulk = false)
     {
         var staged = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", anchor,
-            Analysis: analysis.Value, Bulk: bulk));
+            Analysis: analysis.Value, Bulk: bulk), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Code + ": " + staged.Refusal?.Message);
         return staged.Value!;
     }

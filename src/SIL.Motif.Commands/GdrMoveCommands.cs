@@ -12,9 +12,10 @@ namespace SIL.Motif.Commands;
 public static class GdrMoveCommands
 {
     /// <summary>Stages the move in the pending changes or a named Draft.</summary>
-    public static CommandOutcome<GdrMoveResponse> Move(GdrMoveRequest request)
+    public static CommandOutcome<GdrMoveResponse> Move(GdrMoveRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(request.Id))
             return CommandOutcome<GdrMoveResponse>.Refused(new Refusal(RefusalCodes.GdrEmptyId, FailureReason.InvalidArgument,
                 "Name the section to move, by section number or id."));
@@ -26,6 +27,6 @@ public static class GdrMoveCommands
         if (list.Value.UsesOldListName)
             return CommandOutcome<GdrMoveResponse>.Refused(new Refusal(RefusalCodes.GdrListNotWritable, FailureReason.Refused,
                 "The Guide list is still named 'Grammar Design Records', which Motif reads but does not change. Rename it 'Grammar Guide' in FieldWorks first."));
-        return ProposalCommands.StageGdrMove(request, string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim());
+        return ProposalCommands.StageGdrMove(request, string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim(), actor);
     }
 }

@@ -100,7 +100,7 @@ public static partial class RecordImportCommand
 
     private sealed record DirListing(IReadOnlyList<(string Relative, string Full)> Files, int Ignored);
 
-    private static CommandOutcome<RecordImportResponse> RunDir(RecordImportRequest request)
+    private static CommandOutcome<RecordImportResponse> RunDir(RecordImportRequest request, Actor actor)
     {
         if (PagingRefusal(request, RecordImportPaging.PageSize) is { } paging) return CommandOutcome<RecordImportResponse>.Refused(paging);
         if (request.Strict && request.DraftName is null)
@@ -180,7 +180,7 @@ public static partial class RecordImportCommand
             outcome = CommandOutcome<RecordImportResponse>.Success(Summarize(request, found, ignored, DryRun, null, null));
         else
         {
-            var staged = StageDir(request, found, inputs, ignored);
+            var staged = StageDir(request, found, inputs, ignored, actor);
             if (staged.Succeeded && request.ReportPath is not null) return Reported(found, staged);
             return staged;
         }
@@ -188,7 +188,7 @@ public static partial class RecordImportCommand
     }
 
     private static CommandOutcome<RecordImportResponse> StageDir(RecordImportRequest request, BatchPlan found,
-        IReadOnlyList<DirInput> inputs, int ignored)
+        IReadOnlyList<DirInput> inputs, int ignored, Actor actor)
     {
         var draftName = request.DraftName!;
         var creates = found.Files.Where(file => file.Status == CreatedStatus && file.Record is not null).ToList();
@@ -254,7 +254,7 @@ public static partial class RecordImportCommand
             ["recordImport"] = JsonNode.Parse(summary.GetRawText()),
             ["refusedChanges"] = found.RefusedChanges + found.Count(RefusedStatus),
             ["lexicon"] = lexicon,
-        }), request.Autonomous);
+        }), actor, request.Autonomous);
         if (!outcome.Succeeded)
         {
             var discarded = ProposalCommands.DiscardNamedDraft(

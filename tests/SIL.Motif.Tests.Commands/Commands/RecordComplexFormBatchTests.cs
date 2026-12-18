@@ -74,7 +74,7 @@ public sealed class RecordComplexFormBatchTests(PristineProjectFixture pristine)
             document => Ref(document)["show-complex-forms-in"] = Ref(document)["primary-lexemes"]);
 
         var request = new RecordImportRequest(seed.Project, null, DraftName, null, false, Folder, true, null, null);
-        var staged = RecordImportCommand.Run(request);
+        var staged = RecordImportCommand.Run(request, TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(seed.Project, DraftName, "Create entries", "The record files describe new entries.");
         var finalized = ProposalCommands.Finalize(new(seed.Project, Version, DraftName));

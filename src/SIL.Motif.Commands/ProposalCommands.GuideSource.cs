@@ -33,6 +33,7 @@ public static partial class ProposalCommands
     internal static CommandOutcome<StagedGuideSource> StageGuideSource(string projectPath, GuideSourceKind kind, string title,
         IReadOnlyDictionary<string, string> fields, string? namedDraft, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         string? id = null;
         var (listCreated, kindCreated) = (false, false);
         var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
@@ -71,7 +72,7 @@ public static partial class ProposalCommands
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps, agent: actor.IsAgent);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {
@@ -92,8 +93,9 @@ public static partial class ProposalCommands
     /// Stages the citation line in a section's Discussion: one new last paragraph, <c>Source: &lt;link&gt;, at: &lt;locator&gt;</c>.
     /// The section and the source are read as the Draft will leave the project, so a source staged just before counts.
     /// </summary>
-    internal static CommandOutcome<StagedGuideLink> StageGuideLink(string projectPath, string section, string source, string? at, string? namedDraft)
+    internal static CommandOutcome<StagedGuideLink> StageGuideLink(string projectPath, string section, string source, string? at, string? namedDraft, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         StagedGuideLink? staged = null;
         var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
@@ -141,7 +143,7 @@ public static partial class ProposalCommands
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
-                return ComposeStepsIntoDraft(database, project, draftName, steps);
+                return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {

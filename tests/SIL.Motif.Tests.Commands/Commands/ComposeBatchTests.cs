@@ -139,7 +139,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var batch = ProposalCommands.ComposeBatch(new(path, Version, "closure", BatchJson(intents)), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var independent = ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, "closure",
-            JsonSerializer.Serialize(new { name = "first", abbreviation = "F", members = new[] { firstPhoneme } })));
+            JsonSerializer.Serialize(new { name = "first", abbreviation = "F", members = new[] { firstPhoneme } })), TestActors.Person);
         Assert.True(independent.Succeeded, independent.Refusal?.Message);
         var before = ReadDraft(path, "closure");
         var creators = before.Operations.Where(operation => operation.EntityId is not null)
@@ -793,7 +793,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     {
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Batch comparison")).Succeeded);
         var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, draft,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })));
+            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         return phoneme.Value!.Operations.Single(operation =>
             operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
@@ -828,11 +828,11 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var json = JsonSerializer.Serialize(intent);
         return verb switch
         {
-            "compose-author-phoneme" => ProposalCommands.ComposeAuthorPhoneme(new(path, Version, draft, json)),
-            "compose-author-natural-class" => ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, draft, json)),
-            "compose-author-environment" => ProposalCommands.ComposeAuthorEnvironment(new(path, Version, draft, json)),
+            "compose-author-phoneme" => ProposalCommands.ComposeAuthorPhoneme(new(path, Version, draft, json), TestActors.Person),
+            "compose-author-natural-class" => ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, draft, json), TestActors.Person),
+            "compose-author-environment" => ProposalCommands.ComposeAuthorEnvironment(new(path, Version, draft, json), TestActors.Person),
             "compose-author-phonological-rule" => ProposalCommands.ComposeAuthorPhonologicalRule(
-                new(path, Version, draft, json)),
+                new(path, Version, draft, json), TestActors.Person),
             _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
         };
     }

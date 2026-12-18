@@ -90,7 +90,7 @@ public sealed class AnswerRouteTests : IDisposable
                 return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(_fixture.Project, Version, draft, verb, intent, null, autonomous), actor));
             default:
                 return Erase(ProposalCommands.ComposeEditAnalysisDecision(
-                    new ComposeEditAnalysisDecisionRequest(_fixture.Project, Version, draft, intent, autonomous)));
+                    new ComposeEditAnalysisDecisionRequest(_fixture.Project, Version, draft, intent, autonomous), actor));
         }
     }
 
@@ -406,6 +406,7 @@ public sealed class AnswerRouteTests : IDisposable
     [InlineData("compose")]
     [InlineData("batch")]
     [InlineData("intent")]
+    [InlineData("verb")]
     public void ExplicitAgentActorOverridesPersonAmbientOnEveryBatchComposeRoute(string route)
     {
         var (_, draft) = Setup();
@@ -416,6 +417,23 @@ public sealed class AnswerRouteTests : IDisposable
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var record = Assert.Single(AnswerOperations.Records(Envelope(draft)));
         Assert.Equal(AnswerAuthors.Assistant, record.By);
+    }
+
+    [Theory]
+    [InlineData("compose")]
+    [InlineData("batch")]
+    [InlineData("intent")]
+    [InlineData("verb")]
+    public void ExplicitPersonActorOverridesAgentAmbientOnEveryComposeRoute(string route)
+    {
+        var (_, draft) = Setup();
+
+        using var agent = TestActors.Enter(CallerIdentity.McpPrefix + "ambient");
+        var result = Route(route, draft, Intent("approve"), autonomous: false, TestActors.Person);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        var record = Assert.Single(AnswerOperations.Records(Envelope(draft)));
+        Assert.Equal(AnswerAuthors.Person, record.By);
     }
 
     [Fact]

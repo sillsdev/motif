@@ -35,7 +35,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         var path = Project(styles: false);
         Assert.Empty(StyleNames(path));
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: Body, WritingSystem: "en"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: Body, WritingSystem: "en"), TestActors.Person);
 
         Assert.True(added.Succeeded, added.Refusal?.Code + ": " + added.Refusal?.Message);
         Assert.Equal(["Normal", "Heading 3", "Bulleted List"], added.Value!.StylesCreated);
@@ -75,7 +75,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         var path = Project(styles: true);
         var before = StyleNames(path);
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: Body, WritingSystem: "en"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: Body, WritingSystem: "en"), TestActors.Person);
 
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.Empty(added.Value!.StylesCreated);
@@ -89,7 +89,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     {
         var path = Project(styles: true, keep: ["Normal"]);
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: "### How it works\n\ntext", WritingSystem: "en"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: "### How it works\n\ntext", WritingSystem: "en"), TestActors.Person);
 
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.Equal(["Heading 3"], added.Value!.StylesCreated);
@@ -101,7 +101,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     {
         var path = Project(styles: false);
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: "A [styled]{custom-style=Invented} word.", WritingSystem: "en"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: "A [styled]{custom-style=Invented} word.", WritingSystem: "en"), TestActors.Person);
 
         Assert.False(added.Succeeded);
         Assert.Contains("Invented", added.Refusal!.Message, StringComparison.Ordinal);
@@ -112,7 +112,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     public void EditOnAProjectWithNoStylesStagesTheStylesAndAppliesThem()
     {
         var path = Project(styles: true);
-        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", WritingSystem: "en")).Succeeded);
+        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", WritingSystem: "en"), TestActors.Person).Succeeded);
         Applied(path);
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
@@ -122,7 +122,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         Assert.Empty(StyleNames(path));
 
-        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", Markdown: Body));
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", Markdown: Body), TestActors.Person);
 
         Assert.True(edited.Succeeded, edited.Refusal?.Code + ": " + edited.Refusal?.Message);
         Assert.Equal(["Normal", "Heading 3", "Bulleted List"], edited.Value!.StylesCreated);
@@ -135,7 +135,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     public void EditWithAPipeTableOnAProjectWithNoTableStylesNamesTheTableStylesInStylesCreated()
     {
         var path = Project(styles: true);
-        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", WritingSystem: "en")).Succeeded);
+        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", WritingSystem: "en"), TestActors.Person).Succeeded);
         Applied(path);
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
@@ -144,7 +144,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
 
-        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", Markdown: "### How it works\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"));
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", Markdown: "### How it works\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"), TestActors.Person);
 
         Assert.True(edited.Succeeded, edited.Refusal?.Code + ": " + edited.Refusal?.Message);
         Assert.Contains("Table Header", edited.Value!.StylesCreated);
@@ -159,7 +159,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     {
         var path = Project(styles: false);
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: CodeBody, WritingSystem: "en"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: CodeBody, WritingSystem: "en"), TestActors.Person);
 
         Assert.True(added.Succeeded, added.Refusal?.Code + ": " + added.Refusal?.Message);
         Assert.Equal(["Normal", "Heading 3", "Code"], added.Value!.StylesCreated);
@@ -196,7 +196,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: "### How it works\n\nRun `motif`.", WritingSystem: "en"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: "### How it works\n\nRun `motif`.", WritingSystem: "en"), TestActors.Person);
 
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.Empty(added.Value!.StylesCreated);

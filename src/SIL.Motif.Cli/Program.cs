@@ -611,7 +611,7 @@ try
                 flags.ContainsKey("strict"), flags.GetValueOrDefault("dir"), flags.ContainsKey("rows") || flags.ContainsKey("cursor") ? true : null,
                 flags.ContainsKey("refused-only") ? true : null, flags.GetValueOrDefault("report"),
                 flags.GetValueOrDefault("source"), flags.GetValueOrDefault("revision"), flags.GetValueOrDefault("licence"),
-                flags.ContainsKey("limit") ? importWindow.Limit : null, commandPolicy.AutonomousEnabled)),
+                flags.ContainsKey("limit") ? importWindow.Limit : null, commandPolicy.AutonomousEnabled), actor),
                 flags.GetValueOrDefault("report")));
             break;
 
@@ -629,7 +629,7 @@ try
             }
             result = RenderCommand(SIL.Motif.Commands.Lexicon.LexiconDocumentImport.Run(new LexiconDocumentImportRequest(
                 lexiconProject, lexiconFile, flags.GetValueOrDefault("draft"), flags.GetValueOrDefault("cursor"),
-                flags.ContainsKey("limit") ? lexiconWindow.Limit : null, commandPolicy.AutonomousEnabled)));
+                flags.ContainsKey("limit") ? lexiconWindow.Limit : null, commandPolicy.AutonomousEnabled), actor));
             break;
 
         case "record":
@@ -694,7 +694,7 @@ try
             result = RenderProposal(
                 ComposeWithCitation(composeProject, composeDraftName, composeIntent,
                     () => ProposalCommands.ComposeAuthorLexemeForm(new ComposeAuthorLexemeFormRequest(
-                        composeProject, CliProductVersion(), composeDraftName, composeIntent))),
+                        composeProject, CliProductVersion(), composeDraftName, composeIntent), actor)),
                 successAsJson: false);
             break;
 
@@ -719,34 +719,34 @@ try
                 return Usage("Usage: motif " + verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>'", asJson);
             var soundOutcome = ComposeWithCitation(soundProject, soundDraft, soundIntent, () => verb switch
             {
-                "compose-author-phoneme" => ProposalCommands.ComposeAuthorPhoneme(new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
-                "compose-author-natural-class" => ProposalCommands.ComposeAuthorNaturalClass(new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                "compose-author-phoneme" => ProposalCommands.ComposeAuthorPhoneme(new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
+                "compose-author-natural-class" => ProposalCommands.ComposeAuthorNaturalClass(new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-phonological-rule" => ProposalCommands.ComposeAuthorPhonologicalRule(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-metathesis-rule" => ProposalCommands.ComposeAuthorMetathesisRule(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-inflection-feature" => ProposalCommands.ComposeAuthorInflectionFeature(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-inflection-class" => ProposalCommands.ComposeAuthorInflectionClass(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-stem-name" => ProposalCommands.ComposeAuthorStemName(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-lexical-entry" => ProposalCommands.ComposeAuthorLexicalEntry(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-alternate-form" => ProposalCommands.ComposeAuthorAlternateForm(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-part-of-speech" => ProposalCommands.ComposeAuthorPartOfSpeech(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-affix-slot" => ProposalCommands.ComposeAuthorAffixSlot(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-affix-template" => ProposalCommands.ComposeAuthorAffixTemplate(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-edit-natural-class" => ProposalCommands.ComposeEditNaturalClass(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-relink-natural-class" => ProposalCommands.ComposeRelinkNaturalClass(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-environment" => ProposalCommands.ComposeAuthorEnvironment(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent)),
+                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 _ => throw new InvalidOperationException($"'{verb}' has a compose case label but no composer arm."),
             });
             result = RenderProposal(soundOutcome, successAsJson: false);
@@ -798,7 +798,7 @@ try
             }
             result = RenderProposal(ComposeWithCitation(composeFsProject, composeFsDraftName, composeFsIntent,
                 () => ProposalCommands.ComposeAuthorFeatureStructure(new ComposeAuthorFeatureStructureRequest(
-                    composeFsProject, CliProductVersion(), composeFsDraftName, composeFsIntent))), successAsJson: false);
+                    composeFsProject, CliProductVersion(), composeFsDraftName, composeFsIntent), actor)), successAsJson: false);
             break;
 
         case "compose-edit-adhoc-prohibition":
@@ -809,7 +809,7 @@ try
                     "--project <fwdata> --intent '<closed intent JSON>'", asJson);
             result = RenderProposal(ComposeWithCitation(adhocProject, adhocDraft, adhocIntent,
                 () => ProposalCommands.ComposeEditAdhocProhibition(new ComposeEditAdhocProhibitionRequest(
-                    adhocProject, CliProductVersion(), adhocDraft, adhocIntent))), successAsJson: false);
+                    adhocProject, CliProductVersion(), adhocDraft, adhocIntent), actor)), successAsJson: false);
             break;
 
         case "compose-edit-affix-slot":
@@ -820,7 +820,7 @@ try
                     "--intent '<closed intent JSON>'", asJson);
             result = RenderProposal(ComposeWithCitation(affixSlotProject, affixSlotDraft, affixSlotIntent,
                 () => ProposalCommands.ComposeEditAffixSlot(new ComposeEditAffixSlotRequest(
-                    affixSlotProject, CliProductVersion(), affixSlotDraft, affixSlotIntent))), successAsJson: false);
+                    affixSlotProject, CliProductVersion(), affixSlotDraft, affixSlotIntent), actor)), successAsJson: false);
             break;
 
         case "compose-edit-affix-template":
@@ -831,7 +831,7 @@ try
                     "--intent '<closed intent JSON>'", asJson);
             result = RenderProposal(ComposeWithCitation(affixTemplateProject, affixTemplateDraft, affixTemplateIntent,
                 () => ProposalCommands.ComposeEditAffixTemplate(new ComposeEditAffixTemplateRequest(
-                    affixTemplateProject, CliProductVersion(), affixTemplateDraft, affixTemplateIntent))), successAsJson: false);
+                    affixTemplateProject, CliProductVersion(), affixTemplateDraft, affixTemplateIntent), actor)), successAsJson: false);
             break;
 
         case "compose-edit-inflectional-affix":
@@ -843,7 +843,7 @@ try
             result = RenderProposal(ComposeWithCitation(inflectionalAffixProject, inflectionalAffixDraft,
                 inflectionalAffixIntent, () => ProposalCommands.ComposeEditInflectionalAffix(
                     new ComposeEditInflectionalAffixRequest(inflectionalAffixProject, CliProductVersion(),
-                        inflectionalAffixDraft, inflectionalAffixIntent))), successAsJson: false);
+                        inflectionalAffixDraft, inflectionalAffixIntent), actor)), successAsJson: false);
             break;
 
         case "compose-edit-allomorph-condition":
@@ -855,7 +855,7 @@ try
             result = RenderProposal(ComposeWithCitation(allomorphConditionProject, allomorphConditionDraft,
                 allomorphConditionIntent, () => ProposalCommands.ComposeEditAllomorphCondition(
                     new ComposeEditAllomorphConditionRequest(allomorphConditionProject, CliProductVersion(),
-                        allomorphConditionDraft, allomorphConditionIntent))), successAsJson: false);
+                        allomorphConditionDraft, allomorphConditionIntent), actor)), successAsJson: false);
             break;
 
         case "compose-author-text":
@@ -866,7 +866,7 @@ try
                     "--intent '<closed intent JSON>'", asJson);
             result = RenderProposal(ComposeWithCitation(authorTextProject, authorTextDraft, authorTextIntent,
                 () => ProposalCommands.ComposeAuthorText(new ComposeAuthorTextRequest(
-                    authorTextProject, CliProductVersion(), authorTextDraft, authorTextIntent))), successAsJson: false);
+                    authorTextProject, CliProductVersion(), authorTextDraft, authorTextIntent), actor)), successAsJson: false);
             break;
 
         case "compose-edit-analysis-decision":
@@ -882,7 +882,7 @@ try
             var decisionTsv = decisionTsvPath is null ? null : File.ReadAllText(decisionTsvPath);
             result = RenderProposal(ComposeWithCitation(decisionProject, decisionDraft, decisionIntent,
                 () => ProposalCommands.ComposeEditAnalysisDecision(new ComposeEditAnalysisDecisionRequest(
-                    decisionProject, CliProductVersion(), decisionDraft, decisionIntent, commandPolicy.AutonomousEnabled, decisionTsv))), successAsJson: false);
+                    decisionProject, CliProductVersion(), decisionDraft, decisionIntent, commandPolicy.AutonomousEnabled, decisionTsv), actor)), successAsJson: false);
             break;
 
         case "order-allomorphs":
@@ -894,7 +894,7 @@ try
             result = RenderProposal(ComposeWithCitation(orderAllomorphsProject, orderAllomorphsDraft,
                 orderAllomorphsIntent, () => ProposalCommands.ComposeOrderAllomorphs(
                     new ComposeOrderAllomorphsRequest(orderAllomorphsProject, CliProductVersion(),
-                        orderAllomorphsDraft, orderAllomorphsIntent))), successAsJson: false);
+                        orderAllomorphsDraft, orderAllomorphsIntent), actor)), successAsJson: false);
             break;
 
         case "promote-gloss":
@@ -1773,7 +1773,7 @@ try
                 if (flags.TryGetValue("question", out var reviseQuestion)) intent["question"] = reviseQuestion;
                 result = RenderProposal(ParsimonyCommands.ReviseDisposition(
                     new ReviseParsimonyDispositionRequest(reviseProject, CliProductVersion(), reviseDraft,
-                        intent.ToJsonString())));
+                        intent.ToJsonString()), actor));
                 break;
             }
             if (positionals.Count == 2 && positionals[0] == "retract")
@@ -1794,7 +1794,7 @@ try
                 };
                 result = RenderProposal(ParsimonyCommands.RetractDisposition(
                     new RetractParsimonyDispositionRequest(retractProject, CliProductVersion(), retractDraft,
-                        intent.ToJsonString())));
+                        intent.ToJsonString()), actor));
                 break;
             }
             if (positionals.SequenceEqual(new[] { "expectations" }))
@@ -1835,9 +1835,9 @@ try
                     return Usage(UsageLineFor(negativeCommandName), asJson);
                 result = RenderProposal(retract
                     ? ParsimonyCommands.RetractReviewedNegative(new RetractReviewedNegativeRequest(
-                        negativeProject, CliProductVersion(), negativeDraft, negativeIntent, negativeConfirmation))
+                        negativeProject, CliProductVersion(), negativeDraft, negativeIntent, negativeConfirmation), actor)
                     : ParsimonyCommands.ConfirmReviewedNegative(new ConfirmReviewedNegativeRequest(
-                        negativeProject, CliProductVersion(), negativeDraft, negativeIntent, negativeConfirmation)));
+                        negativeProject, CliProductVersion(), negativeDraft, negativeIntent, negativeConfirmation), actor));
                 break;
             }
             if (positionals.FirstOrDefault() == "record-types")
@@ -1861,7 +1861,7 @@ try
                     new RecordParsimonyDispositionFromFindingRequest(
                         findingProject, CliProductVersion(), dispositionReport, dispositionFinding,
                         dispositionKind, dispositionRecordType, findingDraft,
-                        flags.GetValueOrDefault("reason"), flags.GetValueOrDefault("question"))));
+                        flags.GetValueOrDefault("reason"), flags.GetValueOrDefault("question")), actor));
                 break;
             }
             if (flags.TryGetValue("dry-run", out var candidateDryRunJobId))
@@ -2440,7 +2440,7 @@ try
                     case "link":
                         if (gdrSourceArguments.Length != 2) return Usage(UsageLineFor(gdrSourceName), asJson);
                         result = RenderCommand(GuideSourceCommands.Link(new GuideSourceLinkRequest(gdrSourceProject, gdrSourceArguments[0], gdrSourceArguments[1],
-                            flags.GetValueOrDefault("at"), flags.GetValueOrDefault("draft"))));
+                            flags.GetValueOrDefault("at"), flags.GetValueOrDefault("draft")), actor));
                         break;
                     default:
                         if (gdrSourceArguments.Length != 0) return Usage(UsageLineFor(gdrSourceName), asJson);
@@ -2532,7 +2532,7 @@ try
                     }
                 }
                 result = RenderCommand(GdrAddCommands.Add(new GdrAddRequest(gdrAddProject, gdrAddTitle, flags.GetValueOrDefault("parent"),
-                    flags.GetValueOrDefault("after"), gdrAddBody, flags.GetValueOrDefault("ws"), flags.GetValueOrDefault("draft"))));
+                    flags.GetValueOrDefault("after"), gdrAddBody, flags.GetValueOrDefault("ws"), flags.GetValueOrDefault("draft")), actor));
                 break;
             }
             if (flags.TryGetValue("project", out var gdrMoveProject) && positionals is ["move", var gdrMoveId])
@@ -2546,7 +2546,7 @@ try
                     new[] { "parent", "after", "before", "draft" }.Any(name => flags.ContainsKey(name) && GdrMoveMissingValue(name)))
                     return Usage(UsageLineFor("guide move"), asJson);
                 result = RenderCommand(GdrMoveCommands.Move(new GdrMoveRequest(gdrMoveProject, gdrMoveId, flags.GetValueOrDefault("parent"),
-                    flags.GetValueOrDefault("after"), flags.GetValueOrDefault("before"), flags.GetValueOrDefault("draft"))));
+                    flags.GetValueOrDefault("after"), flags.GetValueOrDefault("before"), flags.GetValueOrDefault("draft")), actor));
                 break;
             }
             if (flags.TryGetValue("project", out var gdrRefreshProject) && positionals is ["refresh-tables"] or ["refresh-tables", _])
@@ -2556,7 +2556,7 @@ try
                     return Usage(UsageLineFor("guide refresh-tables"), asJson);
                 result = RenderCommand(GdrTableCommands.Refresh(new GdrRefreshTablesRequest(gdrRefreshProject,
                     positionals.Count == 2 ? positionals[1] : null, flags.GetValueOrDefault("draft"), flags.GetValueOrDefault("query")),
-                    JobRunnerLaunchOptions.ResolveParserPath()));
+                    actor, JobRunnerLaunchOptions.ResolveParserPath()));
                 break;
             }
             if (flags.TryGetValue("project", out var gdrBatchProject) && positionals is ["decide"] && flags.ContainsKey("from"))
@@ -2583,7 +2583,7 @@ try
                 var gdrRows = GdrEditCommands.ParseDecisions(gdrBatchText);
                 result = gdrRows.Succeeded
                     ? RenderCommand(GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(gdrBatchProject, gdrRows.Value!,
-                        flags.GetValueOrDefault("draft"), flags.ContainsKey("dry-run"))))
+                        flags.GetValueOrDefault("draft"), flags.ContainsKey("dry-run")), actor))
                     : RenderCommand(CommandOutcome<GdrDecideBatchResponse>.Refused(gdrRows.Refusal!));
                 break;
             }
@@ -2613,7 +2613,7 @@ try
                     {
                         return Usage($"The --from-file '{gdrFile}' cannot be read: {exception.Message}", asJson);
                     }
-                    result = RenderCommand(GdrEditCommands.Edit(new GdrEditRequest(gdrEditProject, gdrEditId, gdrMarkdown, gdrDraft)));
+                    result = RenderCommand(GdrEditCommands.Edit(new GdrEditRequest(gdrEditProject, gdrEditId, gdrMarkdown, gdrDraft), actor));
                     break;
                 }
                 if (!flags.TryGetValue("choosing", out var gdrChoosing) || !flags.TryGetValue("over", out var gdrOver) ||
@@ -2627,10 +2627,10 @@ try
                 if (flags.ContainsKey("dry-run"))
                 {
                     result = RenderCommand(GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(gdrEditProject,
-                        [new GdrDecisionRow(1, gdrEditId, gdrChoosing, gdrOver, gdrBecause)], gdrDraft, DryRun: true)));
+                        [new GdrDecisionRow(1, gdrEditId, gdrChoosing, gdrOver, gdrBecause)], gdrDraft, DryRun: true), actor));
                     break;
                 }
-                result = RenderCommand(GdrEditCommands.Decide(new GdrDecideRequest(gdrEditProject, gdrEditId, gdrChoosing, gdrOver, gdrBecause, gdrDraft)));
+                result = RenderCommand(GdrEditCommands.Decide(new GdrDecideRequest(gdrEditProject, gdrEditId, gdrChoosing, gdrOver, gdrBecause, gdrDraft), actor));
                 break;
             }
             if (!flags.TryGetValue("project", out var gdrProject) || positionals.Count is < 1 or > 2 ||
@@ -2740,36 +2740,36 @@ try
                         sourceProject, positionals[1], flags["name"], flags.GetValueOrDefault("versification", ""), flags.GetValueOrDefault("context", ""),
                         flags.GetValueOrDefault("kind", "paratext"), flags.GetValueOrDefault("folder"), flags.GetValueOrDefault("path"),
                         flags.GetValueOrDefault("origin"), flags.GetValueOrDefault("licence"), flags.GetValueOrDefault("filter"),
-                        CorpusProvenanceFromFlags(flags), flags.GetValueOrDefault("bundle"))));
+                        CorpusProvenanceFromFlags(flags), flags.GetValueOrDefault("bundle")), actor));
                     break;
                 case "set-name" when positionals.Count == 3:
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceSetName(
-                        new SourceSetNameRequest(sourceProject, positionals[1], positionals[2])));
+                        new SourceSetNameRequest(sourceProject, positionals[1], positionals[2]), actor));
                     break;
                 case "set-context" when positionals.Count == 3:
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceSetContext(
-                        new SourceSetContextRequest(sourceProject, positionals[1], positionals[2])));
+                        new SourceSetContextRequest(sourceProject, positionals[1], positionals[2]), actor));
                     break;
                 case "set-versification" when positionals.Count == 3:
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceSetVersification(
-                        new SourceSetVersificationRequest(sourceProject, positionals[1], positionals[2])));
+                        new SourceSetVersificationRequest(sourceProject, positionals[1], positionals[2]), actor));
                     break;
                 case "remove" when positionals.Count == 2:
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceRemove(
-                        new SourceRemoveRequest(sourceProject, positionals[1])));
+                        new SourceRemoveRequest(sourceProject, positionals[1]), actor));
                     break;
                 case "restore" when positionals.Count == 2:
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceRestore(
-                        new SourceRestoreRequest(sourceProject, positionals[1])));
+                        new SourceRestoreRequest(sourceProject, positionals[1]), actor));
                     break;
                 case "approve" when positionals.Count == 3:
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceApprove(new SourceApproveRequest(
                         sourceProject, positionals[1], positionals[2], flags.GetValueOrDefault("analysis"),
-                        flags.GetValueOrDefault("wordform"), flags.GetValueOrDefault("reading"), flags.ContainsKey("bulk"))));
+                        flags.GetValueOrDefault("wordform"), flags.GetValueOrDefault("reading"), flags.ContainsKey("bulk")), actor));
                     break;
                 case "clear" when positionals.Count == 3:
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceClearApproval(
-                        new SourceClearApprovalRequest(sourceProject, positionals[1], positionals[2])));
+                        new SourceClearApprovalRequest(sourceProject, positionals[1], positionals[2]), actor));
                     break;
                 default:
                     return Usage(string.Join(" OR ", new[]

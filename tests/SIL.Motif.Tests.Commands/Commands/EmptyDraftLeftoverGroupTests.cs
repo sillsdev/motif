@@ -42,7 +42,7 @@ public sealed class EmptyDraftLeftoverGroupTests(PristineProjectFixture pristine
         var path = LegacyEmptyDraft();
 
         var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "TWO", "Second", "English", "MAT",
-            Folder: Paratext()));
+            Folder: Paratext()), TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Code + ": " + staged.Refusal?.Message);
         Assert.Equal(["scripture"], Groups(path));
@@ -77,7 +77,7 @@ public sealed class EmptyDraftLeftoverGroupTests(PristineProjectFixture pristine
     {
         var world = World_();
         var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(world.Path, "ONE", "First", "English", "MAT",
-            Folder: Paratext()));
+            Folder: Paratext()), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(world.Path);
         var repository = new ProposalRepository(database);

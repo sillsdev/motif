@@ -38,7 +38,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs();
         var before = Markdown(path, "GDR-1");
 
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "replaced body"));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "replaced body"), TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(["discussion"], staged.Value!.Fields);
@@ -55,12 +55,12 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs();
         var markdown = Markdown(path, "GDR-1");
 
-        var same = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", markdown));
+        var same = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", markdown), TestActors.Person);
         Assert.True(same.Succeeded, same.Refusal?.Message);
         Assert.Empty(same.Value!.Fields);
         Assert.Equal(0, same.Value.OperationCount);
 
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", markdown.Replace("title-1", "a better title", StringComparison.Ordinal)));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", markdown.Replace("title-1", "a better title", StringComparison.Ordinal)), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(["title"], staged.Value!.Fields);
         Assert.Equal(1, staged.Value.OperationCount);
@@ -75,7 +75,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var markdown = Markdown(path, "GDR-1");
         Assert.Contains("rightToLeft=1", markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("p128", markdown, StringComparison.Ordinal);
-        var unchanged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", markdown));
+        var unchanged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", markdown), TestActors.Person);
         Assert.True(unchanged.Succeeded, unchanged.Refusal?.Message);
         Assert.Equal(0, unchanged.Value!.OperationCount);
 
@@ -84,7 +84,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.Contains("rightToLeft=1", body, StringComparison.Ordinal);
         var flipped = body.Replace("rightToLeft=1", "rightToLeft=0", StringComparison.Ordinal)
             + "\n\n::: {rightToLeft=1}\nnew right to left\n:::";
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", flipped));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", flipped), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.True(Apply(path).Succeeded);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
@@ -95,7 +95,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.Contains("rightToLeft=1", after, StringComparison.Ordinal);
         Assert.Contains("rightToLeft=0", after, StringComparison.Ordinal);
         Assert.DoesNotContain("p128", after, StringComparison.Ordinal);
-        var again = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", after));
+        var again = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", after), TestActors.Person);
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.Equal(0, again.Value!.OperationCount);
     }
@@ -107,7 +107,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var shown = Show(path, "GDR-1");
         var body = new GdrMarkdownView(shown, "p").Fields.Single(field => field.Name == "discussion").Body;
 
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", body + "\n\nA new closing paragraph."));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", body + "\n\nA new closing paragraph."), TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var preview = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", AsOf: staged.Value!.DraftName)).Value!;
@@ -121,7 +121,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs();
         var markdown = Markdown(path, "GDR-2").Replace("title-2", "title-2 revised", StringComparison.Ordinal);
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(["title"], staged.Value!.Fields);
 
@@ -136,7 +136,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     public void AnEditAppliesWithThePendingChangesAndIsReadBackFromTheProject()
     {
         var path = ProjectWithGdrs();
-        Assert.True(GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "first line\n\nsecond line")).Succeeded);
+        Assert.True(GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "first line\n\nsecond line"), TestActors.Person).Succeeded);
 
         var applied = Apply(path);
         Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
@@ -151,9 +151,9 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(HeadingStyles);
 
-        var first = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "chosen", "other", "it fits the evidence"));
+        var first = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "chosen", "other", "it fits the evidence"), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
-        var second = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "x", "y", "z."));
+        var second = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "x", "y", "z."), TestActors.Person);
         Assert.True(second.Succeeded, second.Refusal?.Message);
 
         var preview = new GdrMarkdownView(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: second.Value!.DraftName)).Value!, "p")
@@ -168,7 +168,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.All(GdrQuery.Check(new GdrCheckRequest(path, Claims: true, RunBlocks: false)).Value!.Sections!,
             section => Assert.Equal((GdrSectionDecision.None, 0, 0), (section.Decision, section.Decisions, section.DecisionsStaged)));
 
-        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "chosen", "other", "it fits the evidence")).Succeeded);
+        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "chosen", "other", "it fits the evidence"), TestActors.Person).Succeeded);
         var staged = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, RunBlocks: false)).Value!.Sections!;
         var two = staged.Single(section => section.Gdr == "GDR-2");
         Assert.Equal((GdrSectionDecision.Staged, 0, 1), (two.Decision, two.Decisions, two.DecisionsStaged));
@@ -180,7 +180,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var after = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, RunBlocks: false)).Value!.Sections!.Single(section => section.Gdr == "GDR-2");
         Assert.Equal((GdrSectionDecision.Recorded, 1, 0), (after.Decision, after.Decisions, after.DecisionsStaged));
 
-        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "x", "y", "z.")).Succeeded);
+        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "x", "y", "z."), TestActors.Person).Succeeded);
         var more = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, RunBlocks: false)).Value!.Sections!.Single(section => section.Gdr == "GDR-2");
         Assert.Equal((GdrSectionDecision.Staged, 1, 1), (more.Decision, more.Decisions, more.DecisionsStaged));
     }
@@ -194,7 +194,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var body = "### How it works\n\nUnparsed attested forms are marked incorrect.\n\n### Grouping commands\n\n```motif-query\n" +
                    "id: variants\ntitle: Variant entries by type\n" +
                    "run: motif query forms --where kind=variant --group variant-type --examples 1000\n```\n";
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, title, Markdown: body, WritingSystem: "en"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, title, Markdown: body, WritingSystem: "en"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var applied = Apply(path);
         Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
@@ -203,7 +203,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.Equal(title, Show(path, id).Record.Title);
 
         var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, id, "nitakuitika is incorrect",
-            "nitakuitika parses", "it is a non-standard form of nitakuitikia"));
+            "nitakuitika parses", "it is a non-standard form of nitakuitikia"), TestActors.Person);
 
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
         var preview = new GdrMarkdownView(GdrQuery.ShowWhole(new GdrShowRequest(path, id, AsOf: decided.Value!.DraftName)).Value!, "p")
@@ -221,7 +221,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(HeadingStyles);
 
-        var refused = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because));
+        var refused = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because), TestActors.Person);
 
         Assert.Equal(RefusalCodes.GdrDecisionInvalid, refused.Refusal!.Code);
     }
@@ -239,7 +239,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         ];
 
         foreach (var markdown in unreadable)
-            Assert.Equal(RefusalCodes.GdrMarkdownInvalid, GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", markdown)).Refusal!.Code);
+            Assert.Equal(RefusalCodes.GdrMarkdownInvalid, GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", markdown), TestActors.Person).Refusal!.Code);
 
         var pending = ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText,
             (database, _) => CommandOutcome<string>.Success(new ProposalRepository(database).FindPendingChangesDraft()?.ProposalJson ?? "")).Value!;
@@ -251,12 +251,12 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs();
 
-        var missing = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "text", "no-such-draft"));
+        var missing = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "text", "no-such-draft"), TestActors.Person);
         Assert.False(missing.Succeeded);
         Assert.Equal("draft.not-found", missing.Refusal!.Code);
 
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, MotifProductVersion.CurrentText, "guide-draft", null, null)).Succeeded);
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "text", "guide-draft"));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "text", "guide-draft"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal("guide-draft", staged.Value!.DraftName);
         Assert.Equal("text", Assert.Single(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", AsOf: "guide-draft")).Value!.Discussion).Runs.Single().Text);
@@ -268,10 +268,10 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     public void ADecisionAfterAStagedEditKeepsItAndASecondEditFromTheBaselineIsRefused()
     {
         var path = ProjectWithGdrs(HeadingStyles);
-        var first = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", Paragraphs));
+        var first = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", Paragraphs), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a", "b", "e.g. it fits \\*well\\*"));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a", "b", "e.g. it fits \\*well\\*"), TestActors.Person);
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
 
         var preview = AsOf(path, "GDR-2", decided.Value!.DraftName);
@@ -280,13 +280,13 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
             .Discussion.SelectMany(paragraph => paragraph.Runs).Select(run => run.Text));
         Assert.Contains("because e.g. it fits *well*.", runs, StringComparison.Ordinal);
 
-        var lost = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", Markdown(path, "GDR-2")));
+        var lost = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", Markdown(path, "GDR-2")), TestActors.Person);
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, lost.Refusal!.Code);
         Assert.Contains("--as-of", lost.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal(preview, AsOf(path, "GDR-2", decided.Value.DraftName));
 
         var again = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2",
-            preview.Replace("After the decisions.", "After the decisions, changed.", StringComparison.Ordinal)));
+            preview.Replace("After the decisions.", "After the decisions, changed.", StringComparison.Ordinal)), TestActors.Person);
         Assert.True(again.Succeeded, again.Refusal?.Message);
         var final = AsOf(path, "GDR-2", again.Value!.DraftName);
         Assert.Contains("changed", final, StringComparison.Ordinal);
@@ -297,10 +297,10 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     public void AFileFromTheBaselineWithANewParagraphIsRefusedWhenADecisionIsStaged()
     {
         var path = ProjectWithGdrs(HeadingStyles);
-        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "it fits")).Succeeded);
+        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "it fits"), TestActors.Person).Succeeded);
         var plain = new GdrMarkdownView(Show(path, "GDR-1"), "p").Fields.Single(field => field.Name == "discussion").Body;
 
-        var refused = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", plain + "\n\nA new paragraph."));
+        var refused = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", plain + "\n\nA new paragraph."), TestActors.Person);
 
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, refused.Refusal!.Code);
         Assert.Contains("--as-of", refused.Refusal.Message, StringComparison.Ordinal);
@@ -330,13 +330,13 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.Equal(StoredBlock, texts(Show(path, "GDR-2")));
         var body = new GdrMarkdownView(Show(path, "GDR-2"), "p").Fields.Single(field => field.Name == "discussion").Body;
 
-        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", body.Replace("After the block.", "After, changed.", StringComparison.Ordinal)));
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", body.Replace("After the block.", "After, changed.", StringComparison.Ordinal)), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         var afterEdit = texts(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: edited.Value!.DraftName)).Value!);
         Assert.Equal(StoredBlock[..6], afterEdit[..6]);
         Assert.Equal("After, changed.", afterEdit[6]);
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a", "b", "it fits"));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a", "b", "it fits"), TestActors.Person);
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
         var afterDecide = texts(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: decided.Value!.DraftName)).Value!);
         Assert.Equal(StoredBlock[..6], afterDecide[..6]);
@@ -358,7 +358,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
 
         Assert.Contains("\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query forms\n```\n", markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("\\`", markdown, StringComparison.Ordinal);
-        var same = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown));
+        var same = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown), TestActors.Person);
         Assert.True(same.Succeeded, same.Refusal?.Message);
         Assert.Empty(same.Value!.Fields);
         Assert.Equal(0, same.Value.OperationCount);
@@ -371,7 +371,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var blocks = "### Evidence\n\nBefore.\n\n```motif-query\nid: forms\ntitle: Forms\n\n\nrun: motif query forms\n```\n\n" +
             "Between.\n\n```motif-show\nquery: forms\nshow: table\n```\n\n### After\n\nEnd.";
 
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", blocks));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", blocks), TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Empty(staged.Value!.Warnings);
@@ -394,7 +394,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var blocks = "### Evidence\n\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query words --in corpus:w.tsv --at file:g.fwdata --where 'form ~ \"a\"'\n```\n\n" +
             "```motif-claim\nid: a-words\nsays: Words with a take it.\nwords: forms\nexpect: morph(text:a)\n```";
 
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", blocks));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", blocks), TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var texts = StagedTexts(path, "GDR-2", staged.Value!);
@@ -410,8 +410,8 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs(HeadingStyles);
         const string body = "### How it works\n\n```motif-claim\nid: a\nsays: s\nwords: w\nexpect: morph(text:a)\n```\n\n```text\nnot a block kind\n```\n";
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural", Markdown: body, WritingSystem: "en"));
-        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", body));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural", Markdown: body, WritingSystem: "en"), TestActors.Person);
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", body), TestActors.Person);
 
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, added.Refusal!.Code);
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, edited.Refusal!.Code);
@@ -428,8 +428,8 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs(HeadingStyles);
         var body = "### How it works\n\n" + fence + "\n";
 
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural", Markdown: body, WritingSystem: "en"));
-        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", body));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Plural", Markdown: body, WritingSystem: "en"), TestActors.Person);
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", body), TestActors.Person);
 
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, added.Refusal?.Code);
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, edited.Refusal?.Code);
@@ -442,14 +442,14 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs();
         var tamil = "தமிழ் உரை முன்பு.\n\n```motif-query\nid: forms\nrun: motif query forms\n```\n\nஉரை பின்பு.\n\n```motif-show\nshow: table\n```";
 
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", tamil));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", tamil), TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Contains(staged.Value!.Warnings, warning => warning.Contains("kept as plain text", StringComparison.Ordinal));
         Assert.Equal(["தமிழ் உரை முன்பு.", "```motif-query", "id: forms", "run: motif query forms", "```", "உரை பின்பு.",
             "```motif-show", "show: table", "```"], StagedTexts(path, "GDR-2", staged.Value));
 
-        var unclosed = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "Text.\n\n```motif-show\nquery: forms"));
+        var unclosed = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "Text.\n\n```motif-show\nquery: forms"), TestActors.Person);
         Assert.True(unclosed.Succeeded, unclosed.Refusal?.Message);
         Assert.NotEmpty(unclosed.Value!.Warnings);
         Assert.Equal(["Text.", "```motif-show", "query: forms"], StagedTexts(path, "GDR-1", unclosed.Value));
@@ -489,7 +489,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
 
             Assert.DoesNotContain("\n```motif-query\n", markdown, StringComparison.Ordinal);
             Assert.Contains("motif-query", markdown, StringComparison.Ordinal);
-            var same = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown));
+            var same = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown), TestActors.Person);
             Assert.True(same.Succeeded, odd + ": " + same.Refusal?.Message);
             Assert.Equal(0, same.Value!.OperationCount);
         }
@@ -503,12 +503,12 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var markdown = Markdown(path, "GDR-2");
 
         Assert.Contains("\n" + string.Join("\n", lines[..5]) + "\n\n" + string.Join("\n", lines[5..]) + "\n", markdown, StringComparison.Ordinal);
-        var same = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown));
+        var same = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown), TestActors.Person);
         Assert.True(same.Succeeded, same.Refusal?.Message);
         Assert.Equal(0, same.Value!.OperationCount);
 
         var other = ProjectWithGdrs();
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(other, "GDR-2", string.Join("\n", lines[..5]) + "\n" + string.Join("\n", lines[5..])));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(other, "GDR-2", string.Join("\n", lines[..5]) + "\n" + string.Join("\n", lines[5..])), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(lines, StagedTexts(other, "GDR-2", staged.Value!));
     }
@@ -518,7 +518,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs();
 
-        var refused = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "Before.\n\n```python\nprint(1)\n```"));
+        var refused = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "Before.\n\n```python\nprint(1)\n```"), TestActors.Person);
 
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, refused.Refusal!.Code);
         Assert.Contains("nothing was staged", refused.Refusal.Message, StringComparison.Ordinal);
@@ -530,11 +530,11 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs();
 
-        var unknown = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-99", "text"));
+        var unknown = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-99", "text"), TestActors.Person);
         Assert.Equal(RefusalCodes.GdrNotFound, unknown.Refusal!.Code);
         Assert.Contains("guide add", unknown.Refusal.Message, StringComparison.Ordinal);
 
-        var noChange = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", Markdown(path, "GDR-1"), "no-such-draft"));
+        var noChange = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", Markdown(path, "GDR-1"), "no-such-draft"), TestActors.Person);
         Assert.Equal("draft.not-found", noChange.Refusal!.Code);
     }
 
@@ -554,7 +554,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(HeadingStyles);
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "accept [alila]{.v}", "reject", "a [word]{.v} test"));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "accept [alila]{.v}", "reject", "a [word]{.v} test"), TestActors.Person);
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
 
         var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: decided.Value!.DraftName)).Value!;
@@ -572,7 +572,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(HeadingStyles);
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a \\[b\\]", "c", "plain words"));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a \\[b\\]", "c", "plain words"), TestActors.Person);
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
 
         var text = string.Concat(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: decided.Value!.DraftName)).Value!
@@ -595,7 +595,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(HeadingStyles);
 
-        var refused = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because));
+        var refused = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because), TestActors.Person);
 
         Assert.Equal(RefusalCodes.GdrDecisionInvalid, refused.Refusal!.Code);
         Assert.StartsWith(named, refused.Refusal.Message, StringComparison.Ordinal);
@@ -615,7 +615,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(HeadingStyles);
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because), TestActors.Person);
 
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
     }
@@ -631,7 +631,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(HeadingStyles);
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because), TestActors.Person);
 
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
         var text = string.Concat(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: decided.Value!.DraftName)).Value!
@@ -648,7 +648,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs(HeadingStyles);
         var before = Pending(path);
 
-        var refused = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because));
+        var refused = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because), TestActors.Person);
 
         Assert.Equal(RefusalCodes.GdrDecisionInvalid, refused.Refusal!.Code);
         Assert.Equal(field, refused.Refusal.Facts["field"]);
@@ -672,7 +672,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
             new GdrDecisionRow(3, "GDR-1", chosen, over, because),
         };
 
-        var refused = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows));
+        var refused = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows), TestActors.Person);
 
         Assert.Equal(RefusalCodes.GdrDecisionsInvalid, refused.Refusal!.Code);
         Assert.Equal("3", refused.Refusal.Facts["row"]);
@@ -691,7 +691,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(HeadingStyles);
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because), TestActors.Person);
 
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
         var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: decided.Value!.DraftName)).Value!;
@@ -710,13 +710,13 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var before = Pending(path);
         var rows = new[] { new GdrDecisionRow(1, "GDR-2", "the <NP> node", "b", "c") };
 
-        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, DryRun: true));
+        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, DryRun: true), TestActors.Person);
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.False(dry.Value!.Staged);
         Assert.Equal("- the \\<NP> node or b, I am choosing the \\<NP> node, because c.", Assert.Single(dry.Value.Rows).Entry);
         Assert.Equal(before, Pending(path));
-        var live = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows));
+        var live = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows), TestActors.Person);
         Assert.True(live.Succeeded, live.Refusal?.Message);
         Assert.Equal(dry.Value.Rows[0].Entry, live.Value!.Rows[0].Entry);
     }
@@ -737,8 +737,8 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(HeadingStyles);
 
-        Assert.False(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "*a", "c", "d*")).Succeeded);
-        var escaped = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a \\* b", "c", "d \\* e"));
+        Assert.False(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "*a", "c", "d*"), TestActors.Person).Succeeded);
+        var escaped = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a \\* b", "c", "d \\* e"), TestActors.Person);
         Assert.True(escaped.Succeeded, escaped.Refusal?.Message);
         var runs = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: escaped.Value!.DraftName)).Value!
             .Discussion.SelectMany(paragraph => paragraph.Runs).ToArray();
@@ -755,7 +755,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithGdrs(HeadingStyles);
 
-        var refused = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because));
+        var refused = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", chosen, over, because), TestActors.Person);
 
         Assert.Equal(RefusalCodes.GdrDecisionInvalid, refused.Refusal!.Code);
         Assert.Contains("inline", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
@@ -840,7 +840,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.True(rows.Succeeded, rows.Refusal?.Message);
         Assert.Equal([1, 3, 4], rows.Value!.Select(row => row.Row).ToArray());
 
-        var staged = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows.Value!));
+        var staged = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows.Value!), TestActors.Person);
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.True(staged.Value!.Staged);
@@ -860,7 +860,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var rows = GdrEditCommands.ParseDecisions(jsonl).Value!;
         var before = Pending(path);
 
-        var refused = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows));
+        var refused = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows), TestActors.Person);
 
         Assert.False(refused.Succeeded, why);
         Assert.Equal(RefusalCodes.GdrDecisionsInvalid, refused.Refusal!.Code);
@@ -874,7 +874,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     public void AnUnknownSectionOrAnUnreadableLineRefusesTheBatchWithItsRow()
     {
         var path = ProjectWithGdrs(HeadingStyles);
-        var missing = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, [new GdrDecisionRow(7, "GDR-99", "a", "b", "c")]));
+        var missing = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, [new GdrDecisionRow(7, "GDR-99", "a", "b", "c")]), TestActors.Person);
         Assert.Equal(RefusalCodes.GdrNotFound, missing.Refusal!.Code);
         Assert.Equal("7", missing.Refusal.Facts["row"]);
 
@@ -899,7 +899,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs(HeadingStyles);
         var before = Pending(path);
 
-        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, [new GdrDecisionRow(1, "GDR-2", "a", "b", "c")], DryRun: true));
+        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, [new GdrDecisionRow(1, "GDR-2", "a", "b", "c")], DryRun: true), TestActors.Person);
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.False(dry.Value!.Staged);
@@ -914,11 +914,11 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         var good = GdrMarkdownImport.Read(Show(path, "GDR-1"), "p", "first body").Edits!;
         var moved = GdrMarkdownImport.Read(Show(path, "GDR-2"), "p", "second body").Edits! with { Identity = new GdrMarkdownIdentity("GDR-99", null, 0) };
 
-        var refused = ProposalCommands.StageGdrMarkdownBatch(path, [good, moved]);
+        var refused = ProposalCommands.StageGdrMarkdownBatch(path, [good, moved], TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.DoesNotContain("first body", Pending(path), StringComparison.Ordinal);
-        Assert.True(ProposalCommands.StageGdrMarkdownBatch(path, [good]).Succeeded);
+        Assert.True(ProposalCommands.StageGdrMarkdownBatch(path, [good], TestActors.Person).Succeeded);
         Assert.Contains("first body", Pending(path), StringComparison.Ordinal);
     }
 
@@ -962,7 +962,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithAWordformChange();
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a", "b", "it fits"));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a", "b", "it fits"), TestActors.Person);
 
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
         Assert.Equal(1, decided.Value!.UnlinkedProposalObjectCount);
@@ -977,7 +977,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithAWordformChange();
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-W", "a", "b", "it fits"));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-W", "a", "b", "it fits"), TestActors.Person);
 
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
         Assert.Equal(0, decided.Value!.UnlinkedProposalObjectCount);
@@ -988,9 +988,9 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     public void ADecisionWhenTheProposalChangesNoObjectGivesNoWarning()
     {
         var path = ProjectWithGdrs(HeadingStyles);
-        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "it fits")).Succeeded);
+        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "it fits"), TestActors.Person).Succeeded);
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "c", "d", "it fits"));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "c", "d", "it fits"), TestActors.Person);
 
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
         Assert.Equal(0, decided.Value!.UnlinkedProposalObjectCount);
@@ -1004,12 +1004,12 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
             "{\"section\":\"GDR-2\",\"choosing\":\"a\",\"over\":\"b\",\"because\":\"one\"}\n" +
             "{\"section\":\"GDR-W\",\"choosing\":\"c\",\"over\":\"d\",\"because\":\"two\"}\n").Value!;
 
-        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, DryRun: true));
+        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, DryRun: true), TestActors.Person);
 
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.Equal([1, 0], dry.Value!.Rows.Select(row => row.UnlinkedProposalObjectCount).ToArray());
         Assert.Equal(_wordform, Assert.Single(dry.Value.Rows[0].UnlinkedProposalObjects).Id);
-        Assert.True(GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows)).Succeeded);
+        Assert.True(GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows), TestActors.Person).Succeeded);
     }
 
     // GDR-E links the entry that owns the allomorph the Draft edits.
@@ -1047,7 +1047,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithAnAllomorphChange(out _, out var draft);
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-E", "a", "b", "it fits", draft));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-E", "a", "b", "it fits", draft), TestActors.Person);
 
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
         Assert.Equal(0, decided.Value!.UnlinkedProposalObjectCount);
@@ -1059,7 +1059,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     {
         var path = ProjectWithAnAllomorphChange(out var allomorph, out var draft);
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a", "b", "it fits", draft));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-2", "a", "b", "it fits", draft), TestActors.Person);
 
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
         Assert.Equal(allomorph, Assert.Single(decided.Value!.UnlinkedProposalObjects).Id);

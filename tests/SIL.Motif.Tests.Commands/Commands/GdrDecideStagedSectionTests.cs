@@ -31,10 +31,10 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
     {
         var path = ProjectWith(HeadingStyles);
         NewDraft(path, "guide-r1");
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body, Draft: "guide-r1"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body, Draft: "guide-r1"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
-        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, added.Value!.Abbreviation, "a", "b", "it fits", "guide-r1"));
+        var decided = GdrEditCommands.Decide(new GdrDecideRequest(path, added.Value!.Abbreviation, "a", "b", "it fits", "guide-r1"), TestActors.Person);
         Assert.True(decided.Succeeded, decided.Refusal?.Message);
         Assert.Equal("guide-r1", decided.Value!.DraftName);
         Assert.Equal(added.Value.Abbreviation, decided.Value.Abbreviation);
@@ -44,7 +44,7 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
         var preview = AsOf(path, added.Value.Id, "guide-r1");
         Assert.Contains("I am choosing a", preview, StringComparison.Ordinal);
         var edited = GdrEditCommands.Edit(new GdrEditRequest(path, added.Value.Id,
-            preview.Replace("First paragraph.", "Edited paragraph.", StringComparison.Ordinal), "guide-r1"));
+            preview.Replace("First paragraph.", "Edited paragraph.", StringComparison.Ordinal), "guide-r1"), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         var final = AsOf(path, added.Value.Abbreviation, "guide-r1");
         Assert.Contains("Edited paragraph.", final, StringComparison.Ordinal);
@@ -57,20 +57,20 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
     public void OneProposalWithAddDecideAndEditGivesTheSameGuideAsAddApplyCaptureDecideApply()
     {
         var oneShot = ProjectWith(HeadingStyles);
-        var one = GdrAddCommands.Add(new GdrAddRequest(oneShot, "Stems", Markdown: Body));
+        var one = GdrAddCommands.Add(new GdrAddRequest(oneShot, "Stems", Markdown: Body), TestActors.Person);
         Assert.True(one.Succeeded, one.Refusal?.Message);
-        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(oneShot, "GDR-1", "a", "b", "it fits")).Succeeded);
+        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(oneShot, "GDR-1", "a", "b", "it fits"), TestActors.Person).Succeeded);
         var edit = GdrEditCommands.Edit(new GdrEditRequest(oneShot, "GDR-1",
-            AsOf(oneShot, "GDR-1", PendingChanges.DraftName) + "\n\nLast paragraph."));
+            AsOf(oneShot, "GDR-1", PendingChanges.DraftName) + "\n\nLast paragraph."), TestActors.Person);
         Assert.True(edit.Succeeded, edit.Refusal?.Message);
         Applied(oneShot);
 
         var twoStep = ProjectWith(HeadingStyles);
-        Assert.True(GdrAddCommands.Add(new GdrAddRequest(twoStep, "Stems", Markdown: Body)).Succeeded);
+        Assert.True(GdrAddCommands.Add(new GdrAddRequest(twoStep, "Stems", Markdown: Body), TestActors.Person).Succeeded);
         Applied(twoStep);
-        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(twoStep, "GDR-1", "a", "b", "it fits")).Succeeded);
+        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(twoStep, "GDR-1", "a", "b", "it fits"), TestActors.Person).Succeeded);
         Applied(twoStep);
-        var second = GdrEditCommands.Edit(new GdrEditRequest(twoStep, "GDR-1", DiscussionOf(twoStep, "GDR-1") + "\n\nLast paragraph."));
+        var second = GdrEditCommands.Edit(new GdrEditRequest(twoStep, "GDR-1", DiscussionOf(twoStep, "GDR-1") + "\n\nLast paragraph."), TestActors.Person);
         Assert.True(second.Succeeded, second.Refusal?.Message);
         Applied(twoStep);
 
@@ -86,7 +86,7 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
     public void ABatchDecidesStagedAndBaselineSectionsAndNamesThemTheSameOnADryRunAndForReal()
     {
         var path = ProjectWith(HeadingStyles, SeededGdrs.Seed);
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Fresh", Markdown: Body));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Fresh", Markdown: Body), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         var rows = new GdrDecisionRow[]
         {
@@ -95,13 +95,13 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
             new(3, added.Value.Abbreviation, "e", "f", "second staged reason"),
         };
 
-        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, DryRun: true));
+        var dry = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows, DryRun: true), TestActors.Person);
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         Assert.False(dry.Value!.Staged);
         Assert.Equal(["GDR-1", added.Value.Abbreviation, added.Value.Abbreviation], dry.Value.Rows.Select(row => row.Abbreviation));
         Assert.DoesNotContain("staged reason", AsOf(path, added.Value.Abbreviation, PendingChanges.DraftName), StringComparison.Ordinal);
 
-        var real = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows));
+        var real = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows), TestActors.Person);
         Assert.True(real.Succeeded, real.Refusal?.Message);
         Assert.True(real.Value!.Staged);
         Assert.Equal(dry.Value.Rows.Select(row => (row.Row, row.Abbreviation)), real.Value.Rows.Select(row => (row.Row, row.Abbreviation)));
@@ -119,17 +119,17 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
         var path = ProjectWith(HeadingStyles);
         NewDraft(path, "guide-r1");
         NewDraft(path, "guide-r2");
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body, Draft: "guide-r1"));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body, Draft: "guide-r1"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
         foreach (var draft in new string?[] { "guide-r2", null })
         {
-            var decide = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "c", draft));
+            var decide = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "c", draft), TestActors.Person);
             Assert.Equal(RefusalCodes.GdrNotFound, decide.Refusal!.Code);
             Assert.Contains("guide add", decide.Refusal.Message, StringComparison.Ordinal);
-            var edit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "text", draft));
+            var edit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "text", draft), TestActors.Person);
             Assert.Equal(RefusalCodes.GdrNotFound, edit.Refusal!.Code);
-            var batch = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, [new(1, "GDR-1", "a", "b", "c")], draft));
+            var batch = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, [new(1, "GDR-1", "a", "b", "c")], draft), TestActors.Person);
             Assert.Equal(RefusalCodes.GdrNotFound, batch.Refusal!.Code);
             Assert.Equal("1", batch.Refusal.Facts["row"]);
         }
@@ -142,13 +142,13 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
         var path = ProjectWith(HeadingStyles);
         var rows = new GdrDecisionRow[] { new(1, "GDR-1", "a", "b", "c") };
 
-        var early = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows));
+        var early = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows), TestActors.Person);
         Assert.Equal(RefusalCodes.GdrNotFound, early.Refusal!.Code);
         Assert.StartsWith("Line 1:", early.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("Nothing was staged", early.Refusal.Message, StringComparison.Ordinal);
 
-        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body)).Succeeded);
-        var late = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows));
+        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body), TestActors.Person).Succeeded);
+        var late = GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(path, rows), TestActors.Person);
         Assert.True(late.Succeeded, late.Refusal?.Message);
     }
 
@@ -156,9 +156,9 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
     public void ARemovedAddLeavesTheDecisionWithNoSectionAndItsOwnDecisionsWereRemovedWithIt()
     {
         var path = ProjectWith(HeadingStyles);
-        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body));
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "c")).Succeeded);
+        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "c"), TestActors.Person).Succeeded);
         var create = GdrQuery.ShowWithOperations(new GdrShowRequest(path, "GDR-1", AsOf: PendingChanges.DraftName))
             .Value!.Operations.Single(operation => operation.Kind == SIL.Motif.Runner.Operations.GdrSectionOperationKinds.Create);
 
@@ -174,9 +174,9 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.NotEmpty(removed.Value!.ForcedDependents);
 
-        var decide = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "c"));
+        var decide = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "a", "b", "c"), TestActors.Person);
         Assert.Equal(RefusalCodes.GdrNotFound, decide.Refusal!.Code);
-        Assert.Equal(RefusalCodes.GdrNotFound, GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "text")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.GdrNotFound, GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "text"), TestActors.Person).Refusal!.Code);
         Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", AsOf: PendingChanges.DraftName)).Refusal!.Code);
     }
 
@@ -184,12 +184,12 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
     public void TwoAddsWithTheSameTitleGetOwnNumbersAndEachTakesItsOwnDecisions()
     {
         var path = ProjectWith(HeadingStyles);
-        var first = GdrAddCommands.Add(new GdrAddRequest(path, "Same title", Markdown: Body));
-        var second = GdrAddCommands.Add(new GdrAddRequest(path, "Same title", Markdown: Body));
+        var first = GdrAddCommands.Add(new GdrAddRequest(path, "Same title", Markdown: Body), TestActors.Person);
+        var second = GdrAddCommands.Add(new GdrAddRequest(path, "Same title", Markdown: Body), TestActors.Person);
         Assert.True(first.Succeeded && second.Succeeded, first.Refusal?.Message + second.Refusal?.Message);
         Assert.NotEqual(first.Value!.Abbreviation, second.Value!.Abbreviation);
 
-        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, second.Value.Abbreviation, "x", "y", "second only")).Succeeded);
+        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, second.Value.Abbreviation, "x", "y", "second only"), TestActors.Person).Succeeded);
 
         Assert.DoesNotContain("second only", AsOf(path, first.Value.Abbreviation, PendingChanges.DraftName), StringComparison.Ordinal);
         Assert.Contains("second only", AsOf(path, second.Value.Abbreviation, PendingChanges.DraftName), StringComparison.Ordinal);

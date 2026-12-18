@@ -29,16 +29,16 @@ public sealed class AddMorphoSyntaxAnalysisDraftTests(PristineProjectFixture pri
         var verb = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "second", "Second class")).Succeeded);
-        var noun = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, Version, "second", Intent(new { name = "Noun", ws })));
+        var noun = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, Version, "second", Intent(new { name = "Noun", ws })), TestActors.Person);
         var nounId = Assert.Single(noun.Value!.Operations, item => item.EntityId is not null).EntityId!;
         var classResult = ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, "second",
-            Intent(new { category = verb, name = "Class 2", ws })));
+            Intent(new { category = verb, name = "Class 2", ws })), TestActors.Person);
         var classId = Assert.Single(classResult.Value!.Operations, item => item.EntityId is not null).EntityId!;
         var entry = ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, "second", Intent(new
         {
             form = "pag", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
             gloss = "agentive", analysisWs = ws, msa = new { kind = "derivational", category = verb, toCategory = nounId },
-        })));
+        })), TestActors.Person);
         var entryId = Assert.Single(entry.Value!.Operations, item => item.Kind == "lexical/lexDb/createEntries").EntityId!;
 
         var nested = ProposalCommands.ComposeIntent(new(path, Version, "second", "compose-add-morphosyntax-analysis", Intent(new

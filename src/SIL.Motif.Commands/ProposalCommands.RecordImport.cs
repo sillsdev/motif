@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
@@ -76,28 +77,30 @@ public static partial class ProposalCommands
     /// lowering refused is reported, not staged.
     /// </summary>
     public static CommandOutcome<RecordImportStaged> StageRecordImport(string projectPath, string draftName,
-        ProjectRecordSchemaResult schema, ProjectRecordPlan plan) =>
+        ProjectRecordSchemaResult schema, ProjectRecordPlan plan, Actor actor) =>
         StageRecordImport(projectPath, draftName, plan.Export?.Base ?? "",
             cache => new RecordChangeSetLowerer(schema, new RecordWritableFields(schema)).Lower(cache, plan),
-            plan.Kind == RecordImportProvenance.LexiconKind);
+            plan.Kind == RecordImportProvenance.LexiconKind, actor);
 
     /// <summary>
     /// Stages what <paramref name="lower"/> returns for the scratch project the compose reads. The caller's delegate is where a
     /// preview is compared with the project as the stage sees it, so it can refuse by throwing <see cref="RecordImportChangedException"/>.
     /// </summary>
     internal static CommandOutcome<RecordImportStaged> StageRecordImport(string projectPath, string draftName,
-        string recordFile, Func<LcmCache, RecordLowering> lower, bool lexicon, JsonElement? recordImport = null, bool agent = false) =>
+        string recordFile, Func<LcmCache, RecordLowering> lower, bool lexicon, Actor actor, JsonElement? recordImport = null, bool autonomous = false) =>
         StageRecordImport(projectPath, draftName, JsonSerializer.SerializeToElement(new { recordFile }), (cache, _) => lower(cache),
             // The count travels with the Draft so a partial stage never reads as a plain success.
             lowering => JsonSerializer.SerializeToElement(new
             {
                 recordFile, recordImport, refusedChanges = lowering.Refusals.Count + lowering.PlanRefusals.Count, lexicon,
-            }), agent);
+            }), actor, autonomous);
 
     /// <summary>Stages with the Draft's recorded input and authored form chosen by the caller, as a folder import records its manifest.</summary>
     internal static CommandOutcome<RecordImportStaged> StageRecordImport(string projectPath, string draftName,
-        JsonElement authored, Func<LcmCache, bool, RecordLowering> lower, Func<RecordLowering, JsonElement> input, bool agent = false) =>
-        ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
+        JsonElement authored, Func<LcmCache, bool, RecordLowering> lower, Func<RecordLowering, JsonElement> input, Actor actor, bool autonomous = false)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             RecordLowering? lowering = null;
             try
@@ -115,7 +118,7 @@ public static partial class ProposalCommands
                     // The empty step makes the batch validate the last operation against the scratch project.
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
-                var outcome = ComposeStepsIntoDraft(database, project, draftName, steps, agent: agent);
+                var outcome = ComposeStepsIntoDraft(database, project, draftName, steps, actor, autonomous: autonomous);
                 return outcome.Succeeded
                     ? CommandOutcome<RecordImportStaged>.Success(new(outcome.Value![0], lowering!))
                     : CommandOutcome<RecordImportStaged>.Refused(outcome.Refusal!);
@@ -125,4 +128,5 @@ public static partial class ProposalCommands
                 return CommandOutcome<RecordImportStaged>.Refused(ProjectStoreCommand.BusyBeforeSave(projectPath));
             }
         });
+    }
 }

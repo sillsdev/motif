@@ -167,7 +167,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "natural-class-keep-from-finding",
             [Case(cache, fixture.PkaWordform, "pka")], [Case(cache, fixture.TkaWordform, "tka")],
             (path, draft) => ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
-                path, ProductVersion, report.ReportId, finding.FindingId, "keep", recordTypeId, draft, reason, null)));
+                path, ProductVersion, report.ReportId, finding.FindingId, "keep", recordTypeId, draft, reason, null), TestActors.Person));
 
         AssertRecipePassed(result);
         Assert.Equal(0, result.Verification.LostApprovedReadings);
@@ -319,12 +319,12 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
                 field = "phoneEnv",
                 expectedEnvironments = expected,
                 environments,
-            })));
+            })), TestActors.Person);
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeOrder(string path, string draft,
         string target, IReadOnlyList<string> expected, IReadOnlyList<string> alternates) =>
         ProposalCommands.ComposeOrderAllomorphs(new ComposeOrderAllomorphsRequest(path, ProductVersion, draft,
-            JsonSerializer.Serialize(new { target, expectedAlternates = expected, alternates })));
+            JsonSerializer.Serialize(new { target, expectedAlternates = expected, alternates })), TestActors.Person);
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeNarrowEnvironment(string path, string draft,
         BroadEnvironmentFixture fixture)
@@ -335,7 +335,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
                 name = "Labial left context",
                 left = new[] { new { naturalClass = fixture.LabialClass } },
                 right = Array.Empty<object>(),
-            })));
+            })), TestActors.Person);
         if (!authored.Succeeded) return authored;
         var environmentId = Assert.Single(authored.Value!.Operations, operation => operation.EntityId is not null)
             .EntityId!;

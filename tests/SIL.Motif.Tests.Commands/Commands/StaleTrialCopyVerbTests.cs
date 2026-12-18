@@ -109,7 +109,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
             title = "After", ws,
             paragraphs = new[] { new { segments = new[] { new { text = Marker + ".", freeTranslation = "t", notes = Array.Empty<string>() } } } },
         });
-        Assert.True(ProposalCommands.ComposeAuthorText(new(path, Version, draft, input)).Succeeded);
+        Assert.True(ProposalCommands.ComposeAuthorText(new(path, Version, draft, input), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, Version, draft, "A text that adds a wordform.").Succeeded);
         var finalized = ProposalCommands.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
@@ -387,7 +387,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
             title = "Prerequisite", ws,
             paragraphs = new[] { new { segments = new[] { new { text = "qvxprereq.", freeTranslation = "t", notes = Array.Empty<string>() } } } },
         });
-        Assert.True(ProposalCommands.ComposeAuthorText(new(path, Version, draft, input)).Succeeded);
+        Assert.True(ProposalCommands.ComposeAuthorText(new(path, Version, draft, input), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, Version, draft, "A prerequisite text.").Succeeded);
         var finalized = ProposalCommands.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);

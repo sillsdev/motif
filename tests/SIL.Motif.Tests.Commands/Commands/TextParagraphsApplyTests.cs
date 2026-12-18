@@ -312,7 +312,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
         var shown = Show(path, "GDR-2");
 
         var refused = ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, shown.Record.Id,
-            Edit([null, null, null], TableRows(shown.DefaultAnalysis), [])));
+            Edit([null, null, null], TableRows(shown.DefaultAnalysis), [])), TestActors.Person);
 
         Assert.Equal(RefusalCodes.TextStyleUnknown, refused.Refusal?.Code);
         Assert.Equal(MotifMarkdownStyles.TableHeader, refused.Refusal!.Facts["style"]);
@@ -328,7 +328,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
         var shown = Show(path, "GDR-2");
 
         var refused = ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, shown.Record.Id,
-            Edit([null], [new TextParagraphChange(0, null, "Normal", [new TextRun("x", shown.DefaultAnalysis, "No Such Style")])], [])));
+            Edit([null], [new TextParagraphChange(0, null, "Normal", [new TextRun("x", shown.DefaultAnalysis, "No Such Style")])], [])), TestActors.Person);
 
         Assert.Equal(RefusalCodes.TextStyleUnknown, refused.Refusal?.Code);
         Assert.Equal(("No Such Style", "character"), (refused.Refusal!.Facts["style"], refused.Refusal.Facts["styleKind"]));
@@ -506,7 +506,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
         var pending = ProposalCommands.PendingTextParagraphs(request);
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
         Assert.Equal([only.Key, null], Assert.IsType<TextParagraphsPayload>(pending.Value!.Paragraphs).Order);
-        Assert.True(ProposalCommands.DiscardTextParagraphs(request).Succeeded);
+        Assert.True(ProposalCommands.DiscardTextParagraphs(request, TestActors.Person).Succeeded);
 
         Assert.Equal(0, PendingOperations(path));
         Assert.Null(ProposalCommands.PendingTextParagraphs(request).Value!.Paragraphs);
@@ -626,7 +626,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
 
     private static ComposedOperationsResponse Staged(string path, string target, TextParagraphsPayload paragraphs)
     {
-        var staged = ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, target, paragraphs));
+        var staged = ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, target, paragraphs), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         return staged.Value!;
     }

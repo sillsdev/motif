@@ -520,7 +520,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         var root = Path.Combine(Path.GetDirectoryName(path)!, "gdr-check-root");
         Directory.CreateDirectory(root);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", "## Forms\n\n" + body));
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", "## Forms\n\n" + body), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
         try

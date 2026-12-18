@@ -26,12 +26,14 @@ public static partial class ProposalCommands
     /// evaluation at Apply; the assistant's becomes an evaluation by the Motif assistant agent.
     /// </summary>
     internal static CommandOutcome<ComposedOperationsResponse> ComposeAnswers(string path, string version, string draftName,
-        IReadOnlyList<AnswerIntent> intents, bool assistant) =>
-        ProjectStoreCommand.Run(path, version, (database, project) =>
+        IReadOnlyList<AnswerIntent> intents, Actor actor, bool autonomous = false)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return ProjectStoreCommand.Run(path, version, (database, project) =>
         {
-            assistant |= IsAgentCall;
+            var assistant = autonomous || actor.IsAgent;
             var session = new AnswerSession(database, project, draftName, assistant);
-            var outcome = ComposeStepsIntoDraft(database, project, draftName, [.. intents.Select(session.Step)], agent: assistant);
+            var outcome = ComposeStepsIntoDraft(database, project, draftName, [.. intents.Select(session.Step)], actor, autonomous: assistant);
             if (!outcome.Succeeded) return CommandOutcome<ComposedOperationsResponse>.Refused(outcome.Refusal!);
             var all = outcome.Value!;
             return CommandOutcome<ComposedOperationsResponse>.Success(all[^1] with
@@ -39,9 +41,7 @@ public static partial class ProposalCommands
                 Operations = [.. all.SelectMany(item => item.Operations)],
             });
         });
-
-    /// <summary>Whether an agent is calling: over MCP, or at the CLI with --autonomous.</summary>
-    private static bool IsAgentCall => SIL.Motif.Host.CallerIdentity.IsAgent;
+    }
 
     // An agent never stages, copies or clears an approval or a spelling status; operation kinds decide.
     internal static Refusal? AgentApprovalRefusal(IEnumerable<OperationEnvelope> operations)

@@ -12,6 +12,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Host;
@@ -612,9 +613,10 @@ public static class ParsimonyCommands
 
     /// <summary>Composes a disposition from one exact finding in the current project's stored Report.</summary>
     public static CommandOutcome<ComposedOperationsResponse> RecordDisposition(
-        RecordParsimonyDispositionFromFindingRequest request)
+        RecordParsimonyDispositionFromFindingRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(request.ReportId) || string.IsNullOrWhiteSpace(request.FindingId) ||
             string.IsNullOrWhiteSpace(request.Disposition) || string.IsNullOrWhiteSpace(request.RecordTypeId) ||
             string.IsNullOrWhiteSpace(request.DraftName))
@@ -658,36 +660,38 @@ public static class ParsimonyCommands
             var finding = matches[0];
 
             return ProposalCommands.ComposeRecordParsimonyDispositionFromFinding(
-                database, project, request, report, finding, evidenceIsCurrent);
+                database, project, request, report, finding, evidenceIsCurrent, actor);
         });
     }
 
     /// <summary>Stages an agent-attributed revision of a saved disposition in a Draft Proposal.</summary>
     public static CommandOutcome<ComposedOperationsResponse> ReviseDisposition(
-        ReviseParsimonyDispositionRequest request)
+        ReviseParsimonyDispositionRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(request.FwDataPath) || string.IsNullOrWhiteSpace(request.ProductVersion) ||
             string.IsNullOrWhiteSpace(request.DraftName) || string.IsNullOrWhiteSpace(request.IntentJson))
             return Refused<ComposedOperationsResponse>(ParsimonyRefusalCodes.DispositionRevisionRequestInvalid,
                 FailureReason.InvalidArgument, "A project, product version, Draft, and revision intent are required.");
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
             ProposalCommands.ComposeReviseParsimonyDisposition(database, project, request.DraftName,
-                request.IntentJson));
+                request.IntentJson, actor));
     }
 
     /// <summary>Stages an agent-attributed retraction of a saved disposition in a Draft Proposal.</summary>
     public static CommandOutcome<ComposedOperationsResponse> RetractDisposition(
-        RetractParsimonyDispositionRequest request)
+        RetractParsimonyDispositionRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(request.FwDataPath) || string.IsNullOrWhiteSpace(request.ProductVersion) ||
             string.IsNullOrWhiteSpace(request.DraftName) || string.IsNullOrWhiteSpace(request.IntentJson))
             return Refused<ComposedOperationsResponse>(ParsimonyRefusalCodes.DispositionRetractionRequestInvalid,
                 FailureReason.InvalidArgument, "A project, product version, Draft, and retraction intent are required.");
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
             ProposalCommands.ComposeRetractParsimonyDisposition(database, project, request.DraftName,
-                request.IntentJson));
+                request.IntentJson, actor));
     }
 
     /// <summary>Lists saved Notebook record types with their portable IDs for explicit selection.</summary>
@@ -778,9 +782,10 @@ public static class ParsimonyCommands
 
     /// <summary>Stages a human-confirmed surface or reading negative in the named Draft.</summary>
     public static CommandOutcome<ComposedOperationsResponse> ConfirmReviewedNegative(
-        ConfirmReviewedNegativeRequest request)
+        ConfirmReviewedNegativeRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (!string.Equals(request.Confirmation, ReviewedNegativeConfirmationPhrase, StringComparison.Ordinal))
             return Refused<ComposedOperationsResponse>(ParsimonyRefusalCodes.NegativeConfirmationRequired,
                 FailureReason.InvalidArgument,
@@ -790,14 +795,15 @@ public static class ParsimonyCommands
             return Refused<ComposedOperationsResponse>(ParsimonyRefusalCodes.NegativeRequestInvalid,
                 FailureReason.InvalidArgument, "A Draft, reviewed-negative intent, and Motif product version are required.");
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
-            ProposalCommands.ComposeRecordReviewedNegative(database, project, request.DraftName, request.IntentJson));
+            ProposalCommands.ComposeRecordReviewedNegative(database, project, request.DraftName, request.IntentJson, actor));
     }
 
     /// <summary>Stages a human-confirmed withdrawal of an exact current reviewed-negative revision head.</summary>
     public static CommandOutcome<ComposedOperationsResponse> RetractReviewedNegative(
-        RetractReviewedNegativeRequest request)
+        RetractReviewedNegativeRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (!string.Equals(request.Confirmation, ReviewedNegativeRetractionConfirmationPhrase, StringComparison.Ordinal))
             return Refused<ComposedOperationsResponse>(ParsimonyRefusalCodes.NegativeConfirmationRequired,
                 FailureReason.InvalidArgument,
@@ -807,7 +813,7 @@ public static class ParsimonyCommands
             return Refused<ComposedOperationsResponse>(ParsimonyRefusalCodes.NegativeRequestInvalid,
                 FailureReason.InvalidArgument, "A Draft, retraction intent, and Motif product version are required.");
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
-            ProposalCommands.ComposeRetractReviewedNegative(database, project, request.DraftName, request.IntentJson));
+            ProposalCommands.ComposeRetractReviewedNegative(database, project, request.DraftName, request.IntentJson, actor));
     }
 
     private static CommandOutcome<ParsimonyReportResponse> ReadReport(MotifDatabase database, string reportId)

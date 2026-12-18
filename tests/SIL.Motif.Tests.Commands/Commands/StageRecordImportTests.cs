@@ -59,7 +59,7 @@ public sealed class StageRecordImportTests(PristineProjectFixture pristine)
         const string draft = "record-import";
         var created = ProposalCommands.New(new(path, Version, draft, "Record import"));
         Assert.True(created.Succeeded, created.Refusal?.Message);
-        var staged = ProposalCommands.StageRecordImport(path, draft, schema, plan);
+        var staged = ProposalCommands.StageRecordImport(path, draft, schema, plan, TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
 
         Assert.Empty(staged.Value!.Lowering.Refusals);
@@ -122,7 +122,7 @@ public sealed class StageRecordImportTests(PristineProjectFixture pristine)
         var fileBefore = SHA256.HashData(File.ReadAllBytes(path));
         const string draft = "custom-import";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Custom import")).Succeeded);
-        var staged = ProposalCommands.StageRecordImport(path, draft, schema, plan);
+        var staged = ProposalCommands.StageRecordImport(path, draft, schema, plan, TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Empty(staged.Value!.Lowering.Refusals);
         var operation = Assert.Single(staged.Value.Lowering.Operations);
