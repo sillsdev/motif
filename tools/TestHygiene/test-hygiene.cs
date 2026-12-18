@@ -170,6 +170,8 @@ internal static class TestHygiene
             "Push is the tests' scoped setter (internal to Contract, visible to the test projects); product code reads settings and an in-process caller layers an environment with AmbientEnvironment.Push", "src/"),
         ("Path.GetTempPath",
             "a temp path is built by MachineScope (TempRoot, Scratch, UniqueScratch), so one module owns where Motif writes temporary files", "src/|tests/"),
+        ("Path.GetTempFileName",
+            "a temp file is placed under MachineScope (UniqueScratch) in src or TestTempDirectory in tests, so it stays inside the scoped temp root and never leaks into the OS temp folder", "src/|tests/"),
         ("UseTempRoot(",
             "UseTempRoot is the tests' scoped temp root (internal to Host, visible to the test projects); product code reads MachineScope.TempRoot", "src/|!src/SIL.Motif.Host/MachineScope.cs"),
         ("~\\bPath\\.GetFullPath\\((?:[^(),]+|\\((?>[^()]+|\\((?<d>)|\\)(?<-d>))*(?(d)(?!))\\))*\\)",

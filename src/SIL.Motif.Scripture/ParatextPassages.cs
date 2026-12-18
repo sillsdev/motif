@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using SIL.Machine.Corpora;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Corpus;
 using SIL.Scripture;
 
@@ -68,7 +69,8 @@ public static class ParatextPassages
     public static UsfmStylesheet ReadStylesheet(byte[]? bytes)
     {
         if (bytes is null) return new UsfmTokenizer().Stylesheet;
-        var path = Path.GetTempFileName();
+        var path = MachineScope.UniqueScratch("motif-stylesheet-", ".sty");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         try
         {
             File.WriteAllBytes(path, bytes);

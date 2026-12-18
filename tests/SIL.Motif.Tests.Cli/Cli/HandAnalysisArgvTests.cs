@@ -13,22 +13,19 @@ public sealed class HandAnalysisArgvTests(PristineProjectFixture pristine)
     [Fact]
     public void MalformedFileReturnsPointerErrorsBeforeOpeningProject()
     {
-        var path = Path.GetTempFileName();
-        try
-        {
-            var input = System.Text.Json.Nodes.JsonNode.Parse(HandAnalysisJson.Serialize(HandAnalysisTestInput.Create(Guid.NewGuid())))!;
-            input["wordform"]!["unexpected"] = true;
-            File.WriteAllText(path, input.ToJsonString());
-            var output = new StringWriter();
-            var error = new StringWriter();
-            var code = SIL.Motif.Cli.Program.Run(["hand-analysis", "check", "--project", path + ".fwdata", "--input", path, "--json"],
-                output, error, new Dictionary<string, string?>(), (_, _) => { });
-            Assert.Equal(1, code);
-            var failure = ProjectionJson.Deserialize<FailureEnvelope>(error.ToString());
-            Assert.Equal("hand-analysis.invalid-link", failure!.Code);
-            Assert.Contains("/wordform/unexpected", string.Join(" ", failure.Detail!.Keys));
-        }
-        finally { File.Delete(path); }
+        using var temp = TestTempDirectory.Create("motif-hand-analysis-argv-");
+        var path = temp.Combine("input.json");
+        var input = System.Text.Json.Nodes.JsonNode.Parse(HandAnalysisJson.Serialize(HandAnalysisTestInput.Create(Guid.NewGuid())))!;
+        input["wordform"]!["unexpected"] = true;
+        File.WriteAllText(path, input.ToJsonString());
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var code = SIL.Motif.Cli.Program.Run(["hand-analysis", "check", "--project", path + ".fwdata", "--input", path, "--json"],
+            output, error, new Dictionary<string, string?>(), (_, _) => { });
+        Assert.Equal(1, code);
+        var failure = ProjectionJson.Deserialize<FailureEnvelope>(error.ToString());
+        Assert.Equal("hand-analysis.invalid-link", failure!.Code);
+        Assert.Contains("/wordform/unexpected", string.Join(" ", failure.Detail!.Keys));
     }
     [Theory]
     [InlineData("approve")]

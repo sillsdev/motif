@@ -1,5 +1,6 @@
 using System.Text;
 using SIL.Motif.Commands.Assess;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Assess;
@@ -27,14 +28,11 @@ public sealed class WordInputNormalizationTests
     [MemberData(nameof(TamilWords))]
     public void AWordsFileCountsEitherFormAsTheSameWord(string word)
     {
-        var path = Path.GetTempFileName();
-        try
-        {
-            File.WriteAllText(path, word + "\t3\n" + Nfd(word) + "\t4\n", new UTF8Encoding(false));
-            var contents = WordListFile.ResolveWithCounts(null, path).Value!;
-            Assert.Equal([word, Nfd(word)], contents.Words);
-            Assert.Equal(7, contents.List!.Counts[Nfd(word)]);
-        }
-        finally { File.Delete(path); }
+        using var temp = TestTempDirectory.Create("motif-word-norm-");
+        var path = temp.Combine("words.tsv");
+        File.WriteAllText(path, word + "\t3\n" + Nfd(word) + "\t4\n", new UTF8Encoding(false));
+        var contents = WordListFile.ResolveWithCounts(null, path).Value!;
+        Assert.Equal([word, Nfd(word)], contents.Words);
+        Assert.Equal(7, contents.List!.Counts[Nfd(word)]);
     }
 }

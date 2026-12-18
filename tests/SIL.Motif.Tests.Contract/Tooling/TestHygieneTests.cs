@@ -152,6 +152,18 @@ public sealed class TestHygieneTests
         Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 
     [Theory]
+    [InlineData("src/SIL.Motif.Host/Sample.cs", "var file = Path.GetTempFileName();", true)]
+    [InlineData("src/SIL.Motif.Scripture/Sample.cs", "var file = System.IO.Path.GetTempFileName();", true)]
+    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "var file = Path.GetTempFileName();", true)]
+    [InlineData("tests/SIL.Motif.Tests.Cli/SampleTests.cs", "var file = Path.GetTempFileName();", true)]
+    [InlineData("tests/SIL.Motif.Tests.LibLcm/SampleTests.cs", "var file = Path.GetTempFileName();", true)]
+    [InlineData("tools/Sample/sample.cs", "var file = Path.GetTempFileName();", false)]
+    [InlineData("src/SIL.Motif.Scripture/Sample.cs", "var file = MachineScope.UniqueScratch(\"motif-sample-\");", false)]
+    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "using var temp = TestTempDirectory.Create(\"motif-sample-\");", false)]
+    public void ARawTempFileNameFailsInSrcAndTestsAndPassesElsewhere(string path, string line, bool refused) =>
+        Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "using var scope = MachineScope.UseTempRoot(root);", true)]
     [InlineData("src/SIL.Motif.Host/MachineScope.cs", "internal static IDisposable UseTempRoot(string directory)", false)]
     [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "using var scope = MachineScope.UseTempRoot(root);", false)]
