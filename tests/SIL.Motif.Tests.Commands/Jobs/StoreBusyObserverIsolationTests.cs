@@ -19,17 +19,15 @@ public sealed class StoreBusyObserverIsolationTests
 
         var first = Task.Run(async () =>
         {
-            JobWait.StoreBusyObserved = mine;
+            using var observer = Contention.ObserveStoreBusy(mine);
             firstSet.SetResult();
             await secondDone.Task;
-            seenByFirst = JobWait.StoreBusyObserved;
-            JobWait.StoreBusyObserved = null;
+            seenByFirst = Contention.CurrentBusyObserver();
         });
         var second = Task.Run(async () =>
         {
             await firstSet.Task;
-            JobWait.StoreBusyObserved = () => { };
-            JobWait.StoreBusyObserved = null;
+            using (Contention.ObserveStoreBusy(() => { })) { }
             secondDone.SetResult();
         });
         await Task.WhenAll(first, second);

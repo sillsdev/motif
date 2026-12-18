@@ -26,6 +26,7 @@ public sealed class CliFailureContractTests
 
         Assert.False(string.IsNullOrWhiteSpace(envelope.Next));
         Assert.DoesNotContain("motif_", envelope.Next, StringComparison.Ordinal);
+        Assert.Equal(reason == FailureReason.Busy, envelope.RetrySafe);
     }
 
     [Fact]

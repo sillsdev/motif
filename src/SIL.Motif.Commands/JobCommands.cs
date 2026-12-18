@@ -59,7 +59,7 @@ public static class JobCommands
     public const string TrialKind = "trial";
 
     /// <summary><c>--wait</c>'s default bound before it gives up and reports the job still unfinished.</summary>
-    public static readonly TimeSpan DefaultWaitTimeout = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan DefaultWaitTimeout = Contention.Budgets.JobWaitDefaultTimeout;
 
     // A Dry Run or Trial measures the stored Baseline; one older than the saved project would test the old grammar.
     internal static Refusal? StaleBaselineRefusal(ProjectLocator project, BaselineRecord? baseline, string measure) =>
@@ -608,17 +608,8 @@ public static class JobCommands
             wakeImmediately: request.WaitForTerminal);
 
     /// <summary>Reports what the durable store currently says about one job.</summary>
-    public static CommandOutcome<JobStatusResponse> Show(ShowJobRequest request)
-    {
-        var shown = ReadShow(request);
-        foreach (var pause in BusyRetry.Backoff)
-        {
-            if (shown.Succeeded || shown.Refusal?.Reason != FailureReason.Busy) break;
-            Thread.Sleep(pause);
-            shown = ReadShow(request);
-        }
-        return shown;
-    }
+    public static CommandOutcome<JobStatusResponse> Show(ShowJobRequest request) =>
+        Contention.RunStoreOutcome(Contention.Budgets.StoreRetry, () => ReadShow(request));
 
     private static CommandOutcome<JobStatusResponse> ReadShow(ShowJobRequest request) =>
         ReadStatus(request, validateOwner: false, expectedKind: null, expectedProposal: null, trackExecution: false);
@@ -1263,7 +1254,7 @@ public static class JobCommands
                 var path = ProjectDatabaseCatalog.DatabasePathFor(locator);
                 if (!File.Exists(path)) continue;
                 var found = new List<GlobalQueueEntry>();
-                BusyRetry.Run(() =>
+                Contention.RunStore(Contention.Budgets.StoreRetry, () =>
                 {
                     found.Clear();
                     using var database = MotifDatabase.OpenExistingReadOnly(path, locator);

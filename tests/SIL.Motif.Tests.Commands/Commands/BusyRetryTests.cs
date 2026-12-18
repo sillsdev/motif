@@ -2,20 +2,29 @@ using System;
 using System.IO;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Timing;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
 public sealed class BusyRetryTests
 {
-    private static IDisposable ShortBackoff() => BusyRetry.BackoffMilliseconds.Set([1, 1, 1]);
+    private static IDisposable ShortBackoff() => Contention.OverrideBackoff(
+        Contention.Budgets.StoreRetryName,
+        TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1));
 
     [Fact]
     public void ALockThatClearsWithinTheBoundLetsTheStepFinish()
     {
         using var backoff = ShortBackoff();
         var calls = 0;
-        BusyRetry.Run(() => { if (++calls < 3) throw new SqliteException("database is locked", 5); });
+        Contention.RunStore(Contention.Budgets.StoreRetry, () =>
+        {
+            if (++calls < 3) throw new SqliteException("database is locked", 5);
+        });
         Assert.Equal(3, calls);
     }
 
@@ -24,7 +33,7 @@ public sealed class BusyRetryTests
     {
         using var backoff = ShortBackoff();
         var calls = 0;
-        BusyRetry.Run(() =>
+        Contention.RunStore(Contention.Budgets.StoreRetry, () =>
         {
             if (++calls < 2) throw new IOException("store", new SqliteException("database is locked", 5));
         });
@@ -37,7 +46,11 @@ public sealed class BusyRetryTests
         using var backoff = ShortBackoff();
         var calls = 0;
         Assert.Throws<SqliteException>(() =>
-            BusyRetry.Run(() => { calls++; throw new SqliteException("database is locked", 5); }));
+            Contention.RunStore(Contention.Budgets.StoreRetry, () =>
+            {
+                calls++;
+                throw new SqliteException("database is locked", 5);
+            }));
         Assert.Equal(4, calls);
     }
 
@@ -46,7 +59,67 @@ public sealed class BusyRetryTests
     {
         using var backoff = ShortBackoff();
         var calls = 0;
-        Assert.Throws<IOException>(() => BusyRetry.Run(() => { calls++; throw new IOException("disk"); }));
+        Assert.Throws<IOException>(() => Contention.RunStore(Contention.Budgets.StoreRetry, () =>
+        {
+            calls++;
+            throw new IOException("disk");
+        }));
         Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task AwaitUsesTimingLaneClockAndReportsHeldOrRefusedWithWaitedMs()
+    {
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch, readStep: TimeSpan.FromMilliseconds(150));
+        using var lane = new SteppedLane(clock);
+        using var installed = TimingLanes.Use(lane);
+        var budget = ContentionBudget.WithDeadline("test-wait", TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(100));
+
+        var attempts = 0;
+        var firstWaitCalls = 0;
+        var waitTask = Task.Run(() => Contention.Await(
+            ContentionResource.StoreWrite,
+            budget,
+            () => ++attempts >= 2,
+            RefusalCodes.ProjectBusy,
+            CancellationToken.None,
+            () => firstWaitCalls++));
+
+        // Let the first attempt arm its timer on SteppedLane, then advance past one poll interval.
+        await Wait.Bound(clock.WaitForTimersAsync(1), "first contention poll timer");
+        lane.Advance(TimeSpan.FromMilliseconds(100));
+
+        var held = Assert.IsType<ContentionResult.Held>(await Wait.Bound(waitTask, "awaited resource released"));
+        Assert.Equal(2, attempts);
+        Assert.Equal(1, firstWaitCalls);
+        Assert.True(held.WaitedMs > 0);
+
+        var alwaysBusy = Contention.Await(
+            ContentionResource.StoreWrite,
+            ContentionBudget.WithDeadline("zero", TimeSpan.Zero, TimeSpan.FromMilliseconds(50)),
+            () => false,
+            RefusalCodes.ProjectBusy,
+            CancellationToken.None);
+        var refused = Assert.IsType<ContentionResult.Refused>(alwaysBusy);
+        Assert.Equal(RefusalCodes.ProjectBusy, refused.Code);
+    }
+
+    [Fact]
+    public void RunStoreOutcomeRetriesBusyRefusalUpToBackoffCount()
+    {
+        using var backoff = ShortBackoff();
+        var calls = 0;
+
+        var outcome = Contention.RunStoreOutcome(Contention.Budgets.StoreRetry, () =>
+        {
+            calls++;
+            return calls < 3
+                ? CommandOutcome<string>.Refused(new Refusal(RefusalCodes.ProjectBusy, FailureReason.Busy, "Busy."))
+                : CommandOutcome<string>.Success("ok");
+        });
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal("ok", outcome.Value);
+        Assert.Equal(3, calls);
     }
 }

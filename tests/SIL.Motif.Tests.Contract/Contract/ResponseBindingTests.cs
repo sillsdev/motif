@@ -95,9 +95,12 @@ public sealed class ResponseBindingTests
             FailureReason.NotFound, "Proposal proposal/absent was not found.", code: "proposal.not-found"));
 
         JsonAssert.HasKey(rendered, "code");
+        JsonAssert.HasKey(rendered, "retrySafe");
         var bound = ProjectionJson.Deserialize<FailureEnvelope>(rendered);
 
         Assert.Equal("proposal.not-found", bound!.Code);
+        Assert.False(bound.RetrySafe);
+        Assert.Null(bound.JobId);
     }
 
     [Fact]
@@ -110,6 +113,8 @@ public sealed class ResponseBindingTests
 
         Assert.Null(bound!.Code);
         Assert.Equal(FailureReason.NotFound, bound.Reason);
+        Assert.False(bound.RetrySafe);
+        Assert.Null(bound.JobId);
     }
 
     [Fact]

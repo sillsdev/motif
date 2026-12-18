@@ -70,7 +70,7 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
         // The runner's write lock outlasts the store's busy timeout and is released once the read has been refused.
         var release = new ManualResetEventSlim();
         var busySeen = 0;
-        JobWait.StoreBusyObserved = () => { Interlocked.Increment(ref busySeen); release.Set(); };
+        using var busyObserver = Contention.ObserveStoreBusy(() => { Interlocked.Increment(ref busySeen); release.Set(); });
         using var shortTimeout = TestPoints.ShortBusyTimeout.Set(databasePath);
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var holder = Task.Run(() =>
@@ -95,7 +95,6 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
         {
             release.Set();
             await holder;
-            JobWait.StoreBusyObserved = null;
         }
     }
 }

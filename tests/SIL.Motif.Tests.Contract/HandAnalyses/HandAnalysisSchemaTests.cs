@@ -226,6 +226,9 @@ public sealed class HandAnalysisSchemaTests
                 new Dictionary<string, string> { ["pointer"] = "/pieces/0" }, code);
             var node = SIL.Motif.Contract.Responses.ProjectionJson.ToNode(envelope)!;
             Assert.True(schema.Evaluate(JsonSerializer.SerializeToElement(node)).IsValid, code);
+            node["jobId"] = "job/1";
+            Assert.True(schema.Evaluate(JsonSerializer.SerializeToElement(node)).IsValid, code + " with jobId");
+            node.AsObject().Remove("jobId");
             node["extra"] = true;
             Assert.False(schema.Evaluate(JsonSerializer.SerializeToElement(node)).IsValid);
             node.AsObject().Remove("extra");

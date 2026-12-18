@@ -43,9 +43,7 @@ public static class StoreCompaction
             var copies = Journal(connection).Equals("wal", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
             var root = Path.GetPathRoot(MachineScope.FullPath(path));
             if (root is null || new DriveInfo(root).AvailableFreeSpace < used * copies + MinimumFreeBytes) return false;
-            using var busy = connection.CreateCommand();
-            busy.CommandText = "PRAGMA busy_timeout = 0;";
-            busy.ExecuteNonQuery();
+            SqliteConnections.SetBusyTimeout(connection, SqliteConnections.NoWaitBusyTimeoutMilliseconds);
             using var vacuum = connection.CreateCommand();
             vacuum.CommandText = "PRAGMA auto_vacuum = INCREMENTAL; VACUUM;";
             vacuum.ExecuteNonQuery();

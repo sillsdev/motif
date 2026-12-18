@@ -47,7 +47,8 @@ public sealed record FailureEnvelope
     [JsonConstructor]
     public FailureEnvelope(FailureReason reason, string message,
         IReadOnlyDictionary<string, string>? detail = null, string? code = null,
-        ParserCompileDiagnostic? parserDiagnostic = null, string? next = null)
+        ParserCompileDiagnostic? parserDiagnostic = null, string? next = null,
+        string? jobId = null)
     {
         Reason = reason;
         Message = string.IsNullOrWhiteSpace(message)
@@ -57,6 +58,10 @@ public sealed record FailureEnvelope
         Code = code;
         ParserDiagnostic = parserDiagnostic;
         Next = next;
+        JobId = !string.IsNullOrWhiteSpace(jobId) ? jobId
+            : detail is not null && detail.TryGetValue("jobId", out var detailJobId) && !string.IsNullOrWhiteSpace(detailJobId)
+                ? detailJobId
+                : null;
     }
 
     /// <summary>Always false, so a reader that captured both streams can tell them apart.</summary>
@@ -82,6 +87,18 @@ public sealed record FailureEnvelope
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonConverter(typeof(DetailConverter))]
     public IReadOnlyDictionary<string, string>? Detail { get; }
+
+    /// <summary>Whether the caller can safely repeat the refused request unchanged without guessing whether a partial write happened.</summary>
+    [JsonPropertyOrder(6)]
+    public bool RetrySafe => IsRetrySafe(Reason);
+
+    /// <summary>The durable job id associated with the refused operation, when one is known.</summary>
+    [JsonPropertyOrder(7)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? JobId { get; }
+
+    /// <summary>Whether a failure with <paramref name="reason"/> is safe to repeat unchanged without guessing partial writes.</summary>
+    public static bool IsRetrySafe(FailureReason reason) => reason == FailureReason.Busy;
 
     private sealed class DetailConverter : JsonConverter<IReadOnlyDictionary<string, string>>
     {

@@ -9,6 +9,7 @@
     "message": "\u003Cstring\u003E",
     "next": "\u003Cstring\u003E",
     "ok": false,
-    "reason": "Busy"
+    "reason": "Busy",
+    "retrySafe": true
   }
 }

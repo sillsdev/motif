@@ -33,7 +33,7 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
         using var release = new ManualResetEventSlim();
         using var waitCancel = new CancellationTokenSource();
         var busySeen = 0;
-        JobWait.StoreBusyObserved = () => { Interlocked.Increment(ref busySeen); release.Set(); };
+        using var busyObserver = Contention.ObserveStoreBusy(() => { Interlocked.Increment(ref busySeen); release.Set(); });
         using var shortTimeout = TestPoints.ShortBusyTimeout.Set(databasePath);
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var holder = Task.Run(() =>
@@ -63,7 +63,6 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
         finally
         {
             waitCancel.Cancel();
-            JobWait.StoreBusyObserved = null;
             release.Set();
             await Wait.Bound(holder, "the lock holder released the lock", TimeSpan.FromSeconds(5));
         }
@@ -97,7 +96,7 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
         using var release = new ManualResetEventSlim();
         using var waitCancel = new CancellationTokenSource();
         var busySeen = 0;
-        JobWait.StoreBusyObserved = () => { Interlocked.Increment(ref busySeen); release.Set(); };
+        using var busyObserver = Contention.ObserveStoreBusy(() => { Interlocked.Increment(ref busySeen); release.Set(); });
         using var shortTimeout = TestPoints.ShortBusyTimeout.Set(databasePath);
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var holder = Task.Run(() =>
@@ -123,7 +122,6 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
         finally
         {
             waitCancel.Cancel();
-            JobWait.StoreBusyObserved = null;
             release.Set();
             await Wait.Bound(holder, "the lock holder released the lock", TimeSpan.FromSeconds(5));
         }

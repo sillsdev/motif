@@ -49,10 +49,11 @@ public sealed class PostApplyLockTests(PristineProjectFixture pristine)
         var holder = HoldWriteLock(database);
         try
         {
-            using var _hook1 = BusyRetry.BackoffMilliseconds.Set([10, 10, 10]);
+            using var _hook1 = Contention.OverrideBackoff(Contention.Budgets.StoreRetryName,
+                TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10));
             var calls = 0;
             var released = false;
-            BusyRetry.Run(() =>
+            Contention.RunStore(Contention.Budgets.StoreRetry, () =>
             {
                 calls++;
                 try { SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(database, [], false); }
@@ -81,9 +82,10 @@ public sealed class PostApplyLockTests(PristineProjectFixture pristine)
         var holder = HoldWriteLock(database);
         try
         {
-            using var _hook2 = BusyRetry.BackoffMilliseconds.Set([10, 10]);
+            using var _hook2 = Contention.OverrideBackoff(Contention.Budgets.StoreRetryName,
+                TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10));
             var thrown = Assert.ThrowsAny<Exception>(() =>
-                BusyRetry.Run(() => SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(database, [], false)));
+                Contention.RunStore(Contention.Budgets.StoreRetry, () => SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(database, [], false)));
             Assert.True(SqliteConnections.IsBusyInChain(thrown), thrown.ToString());
         }
         finally

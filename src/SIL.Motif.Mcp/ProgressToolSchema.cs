@@ -24,9 +24,11 @@ internal static class ProgressToolSchema
                             new JsonObject { ["$ref"] = "#/$defs/Response" },
                             new JsonObject { ["$ref"] = "#/$defs/SourceResponse" }) },
                         ["next"] = new JsonObject { ["type"] = "string" } }, ["additionalProperties"] = false },
-                new JsonObject { ["type"] = "object", ["required"] = new JsonArray("ok", "code", "reason", "message", "facts", "next"),
+                new JsonObject { ["type"] = "object", ["required"] = new JsonArray("ok", "code", "reason", "retrySafe", "message", "facts", "next"),
                     ["properties"] = new JsonObject { ["ok"] = new JsonObject { ["const"] = false },
                         ["code"] = new JsonObject { ["type"] = "string" }, ["reason"] = new JsonObject { ["type"] = "string" },
+                        ["retrySafe"] = new JsonObject { ["type"] = "boolean" },
+                        ["jobId"] = new JsonObject { ["type"] = "string" },
                         ["message"] = new JsonObject { ["type"] = "string" }, ["facts"] = new JsonObject { ["type"] = "object" },
                         ["next"] = new JsonObject { ["type"] = "string" } }, ["additionalProperties"] = false })
         };

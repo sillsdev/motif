@@ -17,6 +17,34 @@ public static class SqliteConnections
     /// <summary>The connection busy timeout used for short-lived worker database sessions.</summary>
     public const int BusyTimeoutMilliseconds = 15000;
 
+    /// <summary>The short SQLite busy timeout used by test probes and cancellation-bounded waits.</summary>
+    internal const int ShortBusyTimeoutMilliseconds = 100;
+
+    /// <summary>The non-waiting SQLite busy timeout used by probes that should fail immediately when another connection holds a lock.</summary>
+    internal const int NoWaitBusyTimeoutMilliseconds = 0;
+
+    internal static void SetBusyTimeout(SqliteConnection connection, int milliseconds)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA busy_timeout = " + milliseconds + ";";
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Sets a temporary <c>busy_timeout</c> on <paramref name="connection"/> and restores the prior setting on dispose.</summary>
+    internal static IDisposable TemporaryBusyTimeout(SqliteConnection connection, int milliseconds)
+    {
+        using var read = connection.CreateCommand();
+        read.CommandText = "PRAGMA busy_timeout;";
+        var previous = Convert.ToInt32(read.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+        SetBusyTimeout(connection, milliseconds);
+        return new RestoreBusyTimeout(connection, previous);
+    }
+
+    private sealed class RestoreBusyTimeout(SqliteConnection connection, int previous) : IDisposable
+    {
+        public void Dispose() => SetBusyTimeout(connection, previous);
+    }
+
     internal static void ConfigureConnection(SqliteConnection connection)
     {
         using var command = connection.CreateCommand();

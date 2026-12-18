@@ -166,30 +166,19 @@ public static class TrialBaselines
             onBaselineUnavailable, expectedParserPath, admission, cancellationToken));
     }
 
-    /// <summary>The waits between before-side attempts after a busy store, about a minute in all.</summary>
-    private static readonly TimeSpan[] DefaultBusyBackoff =
-        [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(25)];
-
-    /// <summary>Lets a test shorten the waits between before-side attempts.</summary>
-    internal static readonly AsyncLocal<IReadOnlyList<TimeSpan>?> BusyBackoffForTests = new();
-
     /// <summary>Reruns a before-side assess while the store is busy; the wait holds the parse lease.</summary>
     // A busy attempt may leave an Assessment; the rerun reuses it or the prune drops it.
     private static CommandOutcome<AssessCommandResponse> AssessRetryingBusy(
-        string fwDataPath, Func<CommandOutcome<AssessCommandResponse>> attempt, Action beforeRetry, CancellationToken cancellationToken)
-    {
-        var backoff = BusyBackoffForTests.Value ?? DefaultBusyBackoff;
-        for (var retry = 0; ; retry++)
-        {
-            try { return attempt(); }
-            catch (Exception exception) when (retry < backoff.Count && SqliteConnections.IsBusyInChain(exception))
-            {
-                ProjectDiagnosticLog.AppendLine(fwDataPath, $"Trial before side: the store is busy ({exception.Message}); retry {retry + 1} of {backoff.Count} in {backoff[retry].TotalSeconds:0.#} s.");
-                if (cancellationToken.WaitHandle.WaitOne(backoff[retry])) cancellationToken.ThrowIfCancellationRequested();
-                beforeRetry();
-            }
-        }
-    }
+        string fwDataPath, Func<CommandOutcome<AssessCommandResponse>> attempt, Action beforeRetry, CancellationToken cancellationToken) =>
+        Contention.RunStoreOutcome(
+            Contention.Budgets.TrialBeforeAssess,
+            attempt,
+            retryBusyOutcome: false,
+            onBusyRetry: (exception, pause, retryNumber, retryCount) =>
+                ProjectDiagnosticLog.AppendLine(fwDataPath,
+                    $"Trial before side: the store is busy ({exception.Message}); retry {retryNumber} of {retryCount} in {pause.TotalSeconds:0.#} s."),
+            beforeRetry: beforeRetry,
+            cancellationToken: cancellationToken);
 
     /// <summary>The refusal when the gate needs an unmeasured before side (any planned case), or null.</summary>
     internal static Refusal? BeforeSideRequired(EnqueueTrialRequest request, string cause) =>
