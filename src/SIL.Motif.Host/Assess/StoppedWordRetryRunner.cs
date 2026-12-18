@@ -23,13 +23,12 @@ namespace SIL.Motif.Host.Assess;
 /// </remarks>
 internal static class StoppedWordRetryRunner
 {
-    internal sealed record Outcome(string Tsv, string Analyses, BatchInvocationEvidence Evidence,
-        IReadOnlySet<int> RetriedIndices);
+    internal sealed record Outcome(BatchInvocationEvidence Evidence, IReadOnlySet<int> RetriedIndices);
 
     /// <summary>Returns the merged evidence, or null when there is nothing to retry or the retry could not be trusted.</summary>
     internal static async Task<Outcome?> RunAsync(
         IPanGlossInvoker invoker, IAssessorCachePathResolver paths, PanGlossRequest.Batch first,
-        BatchInvocationEvidence evidence, string tsv, string analyses, Action<bool>? onAdmissionWait,
+        BatchInvocationEvidence evidence, Action<bool>? onAdmissionWait,
         CancellationToken cancellationToken, TrialLimits? secondPass = null)
     {
         if (evidence.AnalysesPath is null || evidence.AnalysesSha256 is null) return null;
@@ -43,7 +42,7 @@ internal static class StoppedWordRetryRunner
         else retryTime = secondPass.PerWordLimit;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         // A second pass takes every work-capped or timed-out word; the time retry takes a few timed-out ones.
-        var stopped = BatchTsvParser.Parse(tsv).Where(row => secondPass is null
+        var stopped = BatchTsvParser.ReadFile(evidence.TsvPath).Where(row => secondPass is null
                 ? row.Outcome == WordOutcome.TimedOut
                 : row.Outcome is WordOutcome.TimedOut or WordOutcome.Capped)
             .OrderBy(row => row.Index).ToArray();
@@ -62,14 +61,11 @@ internal static class StoppedWordRetryRunner
             if (screen.Settled.Count > 0)
             {
                 var noParse = SettledRows(screen.Settled);
-                var screened = Merge(tsv, analyses, screen.Settled.Select(item => item.Index).ToArray(), noParse.Tsv, noParse.Analyses);
-                if (screened is null)
+                var settledIndices = screen.Settled.Select(item => item.Index).ToArray();
+                if (!MergeIntoFiles(evidence.TsvPath, evidence.AnalysesPath!, settledIndices, noParse.Tsv, noParse.Analyses,
+                    () => KeepFirstPass(evidence)))
                     throw new InvalidDataException("The screen's no-parse rows could not be merged into the first-pass files.");
-                KeepFirstPass(evidence);
                 firstPassKept = true;
-                tsv = screened.Value.Tsv;
-                analyses = screened.Value.Analyses;
-                WriteFiles(evidence, tsv, analyses);
                 evidence = evidence with
                 {
                     TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath),
@@ -78,7 +74,7 @@ internal static class StoppedWordRetryRunner
                 screenedIndices = screen.Settled.Select(item => item.Index).ToHashSet();
                 chosen = chosen.Where(row => !screenedIndices.Contains(row.Index)).ToArray();
             }
-            if (chosen.Length == 0) return new Outcome(tsv, analyses, evidence, screenedIndices);
+            if (chosen.Length == 0) return new Outcome(evidence, screenedIndices);
         }
         var retryLimitMs = retryTime is { } time ? (int)Math.Min(time.TotalMilliseconds, int.MaxValue - 1) : 0;
         var retryWords = chosen.Select(row => row.Word).ToArray();
@@ -90,6 +86,7 @@ internal static class StoppedWordRetryRunner
                 secondPass?.PerWordParserWorkLimit ?? first.PerWordParserWorkLimit, retryDirectory)
             {
                 CollectAnalyses = true,
+                StreamOutputs = true,
                 ImportedSnapshot = first.ImportedSnapshot is { } snapshot && evidence.ImportedSnapshotPath is { } path
                     ? snapshot with { Path = path, TransferOwnership = false } : first.ImportedSnapshot,
                 SharedArtifactDirectory = first.SharedArtifactDirectory,
@@ -108,31 +105,34 @@ internal static class StoppedWordRetryRunner
                     ParserRefusal = outcome as PanGlossOutcome.Refused,
                     MemoryKill = (outcome as PanGlossOutcome.MemoryLimit)?.Kill,
                 };
-            if (outcome is not PanGlossOutcome.Completed { BatchEvidence: { } retry, MorphologyOutput: { } retryAnalyses } done)
+            if (outcome is not PanGlossOutcome.Completed { BatchEvidence: { } retry } done ||
+                retry.AnalysesPath is null || retry.AnalysesSha256 is null)
                 return Failed("the retry run did not complete: " + outcome.Message);
             if (retry.SourceBytesSha256 != evidence.SourceBytesSha256 ||
                 retry.ExecutableBytesSha256 != evidence.ExecutableBytesSha256 ||
-                retry.AnalysesPath is null || retry.AnalysesSha256 is null ||
                 BatchInvocationEvidence.DigestFile(retry.TsvPath) != retry.TsvSha256 ||
-                !BatchInvocationEvidence.TextMatchesDigest(done.Output, retry.TsvSha256) ||
+                BatchInvocationEvidence.DigestFile(retry.AnalysesPath) != retry.AnalysesSha256 ||
+                (!string.IsNullOrEmpty(done.Output) && !BatchInvocationEvidence.TextMatchesDigest(done.Output, retry.TsvSha256)) ||
                 !BatchInvocationEvidence.TextMatchesDigest(done.StandardError, retry.StandardErrorSha256) ||
-                !BatchInvocationEvidence.TextMatchesDigest(retryAnalyses, retry.AnalysesSha256))
+                (done.MorphologyOutput is not null && !BatchInvocationEvidence.TextMatchesDigest(done.MorphologyOutput, retry.AnalysesSha256)))
                 return Failed("the retry run's source, parser or retained files did not match the first pass");
-            var retryRows = BatchTsvParser.Parse(done.Output);
-            if (retryRows.Count != retryWords.Length || retryRows.Where((row, i) =>
+            var retryRows = BatchTsvParser.ReadFile(retry.TsvPath).ToArray();
+            if (retryRows.Length != retryWords.Length || retryRows.Where((row, i) =>
                 row.Index != i || row.Word != retryWords[i]).Any())
                 return Failed("the retry run did not return one ordered row for every retried word");
-            var merged = Merge(tsv, analyses, chosen.Select(row => row.Index).ToArray(), done.Output, retryAnalyses);
-            if (merged is null) return Failed("the retry rows could not be merged into the first-pass files");
             var directory = Path.GetDirectoryName(evidence.TsvPath)!;
             var stderr = Path.Combine(directory, StoppedWordRetry.StandardErrorFileName);
             File.Copy(retry.StandardErrorPath, stderr, overwrite: true);
             if (BatchInvocationEvidence.DigestFile(stderr) != retry.StandardErrorSha256)
                 return Failed("the retained retry diagnostics did not match the completed retry");
-            if (!firstPassKept) KeepFirstPass(evidence);
-            File.Copy(retry.TsvPath, Path.Combine(directory, "retry.tsv"), overwrite: true);
-            File.Copy(retry.AnalysesPath, Path.Combine(directory, "retry-analyses.jsonl"), overwrite: true);
-            WriteFiles(evidence, merged.Value.Tsv, merged.Value.Analyses);
+            if (!MergeFilesIntoTargets(evidence.TsvPath, evidence.AnalysesPath!, chosen.Select(row => row.Index).ToArray(),
+                retry.TsvPath, retry.AnalysesPath, () =>
+                {
+                    if (!firstPassKept) KeepFirstPass(evidence);
+                    File.Copy(retry.TsvPath, Path.Combine(directory, "retry.tsv"), overwrite: true);
+                    File.Copy(retry.AnalysesPath, Path.Combine(directory, "retry-analyses.jsonl"), overwrite: true);
+                }))
+                return Failed("the retry rows could not be merged into the first-pass files");
 
             var recovered = retryRows.Count(row => row.Outcome is not (WordOutcome.TimedOut or WordOutcome.Capped or WordOutcome.MemoryCapped));
             var lines = stopped.Select(row =>
@@ -159,7 +159,7 @@ internal static class StoppedWordRetryRunner
                 SecondPassWorkLimit = secondPass?.PerWordParserWorkLimit,
                 SecondPassSeconds = secondPass is null ? null : System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds,
             };
-            return new Outcome(merged.Value.Tsv, merged.Value.Analyses, evidence with
+            return new Outcome(evidence with
             {
                 TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath),
                 AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath),
@@ -177,7 +177,7 @@ internal static class StoppedWordRetryRunner
             var rows = stopped.Where(row => !screenedIndices.Contains(row.Index)).Select(row => string.Join('\t',
                 row.Index.ToString(CultureInfo.InvariantCulture), row.Word, row.ElapsedMs.ToString(CultureInfo.InvariantCulture),
                 "-", "retry-failed"));
-            return new Outcome(tsv, analyses, evidence with
+            return new Outcome(evidence with
             {
                 StoppedWordRetry = new StoppedWordRetry(retryLimitMs, stopped.Length,
                     chosen.Length, 0, chosen.Length, string.Empty, string.Empty, string.Empty, string.Empty,
@@ -196,13 +196,6 @@ internal static class StoppedWordRetryRunner
         File.Copy(evidence.AnalysesPath!, Path.Combine(directory, "first-pass-analyses.jsonl"), overwrite: true);
     }
 
-    private static void WriteFiles(BatchInvocationEvidence evidence, string tsv, string analyses)
-    {
-        var utf8 = new UTF8Encoding(false);
-        File.WriteAllText(evidence.TsvPath, tsv, utf8);
-        File.WriteAllText(evidence.AnalysesPath!, analyses, utf8);
-    }
-
     /// <summary>The rows of words a sound screen "no" settled: finished, no reading, in the position order <see cref="Merge"/> reads.</summary>
     internal static (string Tsv, string Analyses) SettledRows(IReadOnlyList<(int Index, string Word)> settled) =>
         (string.Concat(settled.Select((item, at) => $"{at}\t{item.Word}\t0\tok\t-\n")),
@@ -213,14 +206,77 @@ internal static class StoppedWordRetryRunner
              analyses = Array.Empty<object>(), unavailable = Array.Empty<string>(),
          }, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n")));
 
+    private static bool MergeIntoFiles(
+        string tsvPath, string analysesPath, IReadOnlyList<int> indices, string retryTsv, string retryAnalyses,
+        Action beforeOverwrite)
+    {
+        using var retryTsvReader = new StringReader(retryTsv);
+        using var retryAnalysesReader = new StringReader(retryAnalyses);
+        return MergeFilesCore(tsvPath, analysesPath, indices, retryTsvReader, retryAnalysesReader, beforeOverwrite);
+    }
+
+    private static bool MergeFilesIntoTargets(
+        string tsvPath, string analysesPath, IReadOnlyList<int> indices, string retryTsvPath, string retryAnalysesPath,
+        Action beforeOverwrite)
+    {
+        using var retryTsvReader = new StreamReader(retryTsvPath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        using var retryAnalysesReader = new StreamReader(retryAnalysesPath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return MergeFilesCore(tsvPath, analysesPath, indices, retryTsvReader, retryAnalysesReader, beforeOverwrite);
+    }
+
+    private static bool MergeFilesCore(
+        string tsvPath, string analysesPath, IReadOnlyList<int> indices, TextReader retryTsvReader, TextReader retryAnalysesReader,
+        Action beforeOverwrite)
+    {
+        var utf8 = new UTF8Encoding(false);
+        var tsvTemp = tsvPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var analysesTemp = analysesPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var tsvReader = new StreamReader(tsvPath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
+            using (var analysesReader = new StreamReader(analysesPath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
+            using (var tsvWriter = new StreamWriter(tsvTemp, append: false, utf8) { NewLine = "\n" })
+            using (var analysesWriter = new StreamWriter(analysesTemp, append: false, utf8) { NewLine = "\n" })
+            {
+                if (!MergeStreams(EnumerateReaderLines(tsvReader), EnumerateReaderLines(analysesReader), indices,
+                    EnumerateReaderLines(retryTsvReader), EnumerateReaderLines(retryAnalysesReader),
+                    tsvWriter, analysesWriter, trailingNewline: true))
+                    return false;
+            }
+            beforeOverwrite();
+            File.Move(tsvTemp, tsvPath, overwrite: true);
+            File.Move(analysesTemp, analysesPath, overwrite: true);
+            return true;
+        }
+        finally
+        {
+            if (File.Exists(tsvTemp)) File.Delete(tsvTemp);
+            if (File.Exists(analysesTemp)) File.Delete(analysesTemp);
+        }
+    }
+
     /// <summary>Replaces the rows at <paramref name="indices"/> with the retry's rows, in retry order, keeping each original index.</summary>
     internal static (string Tsv, string Analyses)? Merge(
         string tsv, string analyses, IReadOnlyList<int> indices, string retryTsv, string retryAnalyses)
     {
-        var position = new Dictionary<int, int>();
+        using var tsvWriter = new StringWriter { NewLine = "\n" };
+        using var analysesWriter = new StringWriter { NewLine = "\n" };
+        if (!MergeStreams(EnumerateStringLines(tsv), EnumerateStringLines(analyses), indices,
+            EnumerateStringLines(retryTsv), EnumerateStringLines(retryAnalyses),
+            tsvWriter, analysesWriter, trailingNewline: tsv.EndsWith('\n')))
+            return null;
+        return (tsvWriter.ToString(), analysesWriter.ToString());
+    }
+
+    private static bool MergeStreams(
+        IEnumerable<string> tsvLines, IEnumerable<string> analysesLines, IReadOnlyList<int> indices,
+        IEnumerable<string> retryTsvLines, IEnumerable<string> retryAnalysesLines,
+        TextWriter outTsv, TextWriter outAnalyses, bool trailingNewline)
+    {
+        var position = new Dictionary<int, int>(indices.Count);
         for (var i = 0; i < indices.Count; i++) position[indices[i]] = i;
         var retryTsvRows = new Dictionary<int, string[]>();
-        foreach (var raw in retryTsv.Split('\n'))
+        foreach (var raw in retryTsvLines)
         {
             var columns = raw.TrimEnd('\r').Split('\t');
             if (columns.Length >= 5 && int.TryParse(columns[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out _) &&
@@ -228,8 +284,8 @@ internal static class StoppedWordRetryRunner
                 retryTsvRows[index] = columns;
         }
         var replaced = new HashSet<int>();
-        var outTsv = new List<string>();
-        foreach (var raw in tsv.Split('\n'))
+        var firstTsv = true;
+        foreach (var raw in tsvLines)
         {
             var line = raw.TrimEnd('\r');
             var columns = line.Split('\t');
@@ -237,26 +293,70 @@ internal static class StoppedWordRetryRunner
                 int.TryParse(columns[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index) &&
                 position.TryGetValue(index, out var at))
             {
-                if (!retryTsvRows.TryGetValue(at, out var row)) return null;
+                if (!retryTsvRows.TryGetValue(at, out var row)) return false;
                 row = (string[])row.Clone();
                 row[0] = index.ToString(CultureInfo.InvariantCulture);
                 line = string.Join('\t', row);
                 replaced.Add(index);
             }
-            outTsv.Add(line);
+            if (!firstTsv) outTsv.Write('\n');
+            outTsv.Write(line);
+            firstTsv = false;
         }
-        if (replaced.Count != indices.Count) return null;
+        if (trailingNewline && !firstTsv) outTsv.Write('\n');
+        if (replaced.Count != indices.Count) return false;
 
-        var retryLines = retryAnalyses.Split('\n').Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
-        var lines = analyses.Split('\n').Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+        var retryLines = new List<string>();
+        foreach (var raw in retryAnalysesLines)
+            if (!string.IsNullOrWhiteSpace(raw)) retryLines.Add(raw);
         var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        var replacements = new Dictionary<int, string>(indices.Count);
         foreach (var index in indices)
         {
-            if (index < 0 || index >= lines.Length || position[index] >= retryLines.Length) return null;
-            if (JsonNode.Parse(retryLines[position[index]]) is not JsonObject node) return null;
+            if (index < 0 || position[index] >= retryLines.Count) return false;
+            if (JsonNode.Parse(retryLines[position[index]]) is not JsonObject node) return false;
             node["index"] = index;
-            lines[index] = node.ToJsonString(options);
+            replacements[index] = node.ToJsonString(options);
         }
-        return (string.Join('\n', outTsv), string.Join('\n', lines) + "\n");
+
+        var lineIndex = 0;
+        var replacedAnalyses = 0;
+        foreach (var raw in analysesLines)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            if (replacements.TryGetValue(lineIndex, out var replacement))
+            {
+                outAnalyses.Write(replacement);
+                replacedAnalyses++;
+            }
+            else
+            {
+                outAnalyses.Write(raw.TrimEnd('\r'));
+            }
+            outAnalyses.Write('\n');
+            lineIndex++;
+        }
+        return replacedAnalyses == indices.Count;
+    }
+
+    private static IEnumerable<string> EnumerateStringLines(string text)
+    {
+        var start = 0;
+        while (start < text.Length)
+        {
+            var nl = text.IndexOf('\n', start);
+            if (nl < 0)
+            {
+                yield return text[start..];
+                yield break;
+            }
+            yield return text[start..nl];
+            start = nl + 1;
+        }
+    }
+
+    private static IEnumerable<string> EnumerateReaderLines(TextReader reader)
+    {
+        while (reader.ReadLine() is { } line) yield return line;
     }
 }

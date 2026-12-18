@@ -104,6 +104,9 @@ public abstract record PanGlossRequest
 
         internal bool WorkColumns { get; init; }
 
+        /// <summary>When true and <see cref="ArtifactDirectory"/> is set, hashes output files by streaming without loading whole-file strings into memory.</summary>
+        internal bool StreamOutputs { get; init; }
+
         /// <summary>PanGloss worker threads for this batch, populated from the machine CPU budget.</summary>
         internal int ThreadCount { get; init; } = PanGlossCpuBudget.DefaultBatchThreadCount;
 
@@ -163,6 +166,18 @@ public abstract record PanGlossRequest
         {
             batchFileDigests = null;
             var outPath = Path.Combine(scratch, "out.tsv");
+            var analysesPath = Path.Combine(scratch, "analyses.jsonl");
+            if (CollectAnalyses && !File.Exists(analysesPath))
+                return new PanGlossOutcome.Incomplete("The batch wrote no requested morphology evidence.", standardError);
+
+            if (ArtifactDirectory is not null && StreamOutputs)
+            {
+                var tsvDigest = File.Exists(outPath) ? BatchInvocationEvidence.DigestFile(outPath) : null;
+                var analysesDigest = CollectAnalyses ? BatchInvocationEvidence.DigestFile(analysesPath) : null;
+                batchFileDigests = new BatchInvocationEvidence.BatchFileDigests(tsvDigest, analysesDigest);
+                return new PanGlossOutcome.Completed(string.Empty, standardError, elapsed);
+            }
+
             BatchInvocationEvidence.TextSnapshot? tsvSnapshot = null;
             var tsv = string.Empty;
             if (File.Exists(outPath))
@@ -174,9 +189,6 @@ public abstract record PanGlossRequest
                     tsv = tsvSnapshot.Text.TrimStart('\uFEFF');
                 }
             }
-            var analysesPath = Path.Combine(scratch, "analyses.jsonl");
-            if (CollectAnalyses && !File.Exists(analysesPath))
-                return new PanGlossOutcome.Incomplete("The batch wrote no requested morphology evidence.", standardError);
             BatchInvocationEvidence.TextSnapshot? analysesSnapshot = null;
             string? morphology = null;
             if (CollectAnalyses)

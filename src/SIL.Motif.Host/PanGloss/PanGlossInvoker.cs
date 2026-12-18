@@ -588,26 +588,39 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         if (batch.OnPartial is null) return;
         var path = Path.Combine(scratch, "analyses.jsonl");
         if (!File.Exists(path)) return;
-        var text = File.ReadAllText(path);
-        var end = text.LastIndexOf('\n');
-        if (end < 0) return;
         var rows = new Dictionary<int, SIL.Motif.Contract.Responses.ParseWordEvidence>();
         var duplicates = new HashSet<int>();
-        foreach (var raw in text[..end].Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        var guidPool = new Dictionary<string, string>(StringComparer.Ordinal);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        while (ReadTerminatedLine(reader) is { } raw)
         {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
             try
             {
                 var line = raw.TrimStart('\uFEFF');
                 var row = System.Text.Json.JsonSerializer.Deserialize<SIL.Motif.Contract.Responses.ParseWordEvidence>(line,
                     SIL.Motif.Host.Parser.ParseMorphEvidence.JsonOptions);
                 if (row is null || row.Index < 0 || row.Index >= batch.Words.Count || row.Word != batch.Words[row.Index]) continue;
-                var normalized = System.Text.Json.JsonSerializer.Serialize(row with { Index = 0 }, SIL.Motif.Host.Parser.ParseMorphEvidence.JsonOptions);
-                _ = SIL.Motif.Host.Parser.ParseMorphEvidence.Read(normalized, [row.Word]);
+                row = SIL.Motif.Host.Parser.ParseMorphEvidence.ValidateAndInternRow(row, row.Index, row.Word, guidPool);
                 if (!rows.TryAdd(row.Index, row)) duplicates.Add(row.Index);
             }
             catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidDataException or NotSupportedException) { }
         }
         foreach (var index in duplicates) rows.Remove(index);
         if (rows.Count != 0) batch.OnPartial(rows.OrderBy(pair => pair.Key).Select(pair => pair.Value).ToArray());
+    }
+
+    // Only newline-terminated lines are complete; a trailing partial line from a killed process is skipped.
+    private static string? ReadTerminatedLine(StreamReader reader)
+    {
+        var buffer = new System.Text.StringBuilder();
+        while (true)
+        {
+            var ch = reader.Read();
+            if (ch < 0) return null;
+            if (ch == '\n') return buffer.ToString();
+            if (ch != '\r') buffer.Append((char)ch);
+        }
     }
 }
