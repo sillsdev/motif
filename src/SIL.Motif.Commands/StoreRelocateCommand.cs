@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
@@ -25,9 +26,12 @@ public sealed record StoreRelocateRequest(string ProjectPath, string? Confirmati
 /// <c>IdentityEvidence</c> says what showed the two paths hold one project: <c>project-guid</c> when the store's
 /// Baselines or the old project file carried the LibLCM project GUID, or <c>name</c> when the caller asserted it.
 /// <c>OldProjectStillExists</c> is <c>true</c> when the file at the old path remains, as after a copy.
+/// <c>TransferredProjectTag</c> is set when the old path's <c>KnownProjects</c> tag moved to <c>NewProjectPath</c>.
+/// <c>RegistrationFailure</c> is set when the machine store could not be updated after the relocation succeeded.
 /// </summary>
 public sealed record StoreRelocateResponse(string StorePath, string OldProjectPath, string NewProjectPath,
-    DateTimeOffset RelocatedUtc, bool Changed, string IdentityEvidence, bool OldProjectStillExists = false);
+    DateTimeOffset RelocatedUtc, bool Changed, string IdentityEvidence, bool OldProjectStillExists = false,
+    string? TransferredProjectTag = null, KnownProjectRegistrationFailure? RegistrationFailure = null);
 
 /// <summary>
 /// Points the Motif store beside a copied or moved project at the project's new path.
@@ -54,9 +58,13 @@ public static partial class StoreRelocateCommand
 
     /// <summary>Points the store beside <see cref="StoreRelocateRequest.ProjectPath"/> at that project.</summary>
     public static CommandOutcome<StoreRelocateResponse> Run(StoreRelocateRequest request) =>
-        Run(request, null);
+        Run(request, null, null);
 
-    internal static CommandOutcome<StoreRelocateResponse> Run(StoreRelocateRequest request, TimeProvider? timeProvider)
+    internal static CommandOutcome<StoreRelocateResponse> Run(StoreRelocateRequest request, TimeProvider? timeProvider) =>
+        Run(request, null, timeProvider);
+
+    internal static CommandOutcome<StoreRelocateResponse> Run(StoreRelocateRequest request, string? managedRoot,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!string.Equals(request.Confirmation, ConfirmationPhrase, StringComparison.Ordinal))
@@ -96,9 +104,20 @@ public static partial class StoreRelocateCommand
                 evidence = CheckSameProject(registration, project, newGuid, storePath, request.MatchByName);
                 return evidence;
             }, Worker.Projects.ProjectWorkspaceKey.Compute, timeProvider: timeProvider);
+            var oldProject = new ProjectLocator(result.OldFwDataPath, project.FieldWorksProjectIdentity);
+            var transferTag = result.Changed &&
+                string.Equals(evidence, "project-guid", StringComparison.Ordinal) &&
+                (!File.Exists(result.OldFwDataPath) ||
+                 string.Equals(FwDataProjectGuid.TryRead(result.OldFwDataPath), newGuid, StringComparison.OrdinalIgnoreCase));
+            var relocation = KnownProjectRecorder.TryRelocate(
+                managedRoot ?? RunnerOptions.ResolveRoot(), oldProject, project, transferTag);
+            var registrationFailure = relocation.Failure is null
+                ? null
+                : new KnownProjectRegistrationFailure(relocation.Failure.Message);
             return CommandOutcome<StoreRelocateResponse>.Success(new StoreRelocateResponse(storePath,
                 result.OldFwDataPath, result.NewFwDataPath, result.RelocatedUtc, result.Changed, evidence,
-                result.Changed && File.Exists(result.OldFwDataPath)));
+                result.Changed && File.Exists(result.OldFwDataPath),
+                relocation.TransferredTag, registrationFailure));
         }
         catch (StoreRelocationRefusedException exception)
         {

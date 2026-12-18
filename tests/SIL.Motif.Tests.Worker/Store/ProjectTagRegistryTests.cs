@@ -151,6 +151,90 @@ public sealed class ProjectTagRegistryTests : IDisposable
         Assert.NotEqual(before, File.ReadAllBytes(path));
     }
 
+    [Fact]
+    public void RelocateMovesTheTagToTheNewPathAndDeletesTheOldRow()
+    {
+        using var machine = MachineDatabase.Open(_root);
+        var registry = new KnownProjectRegistry(machine);
+        var seen = new DateTimeOffset(2026, 10, 24, 0, 0, 0, TimeSpan.Zero);
+        var oldPath = Project("old", "ceb");
+        var newPath = Project("moved", "ceb");
+        registry.RecordWithTag("old", oldPath, seen, "custom");
+
+        var relocated = registry.Relocate("old", "moved", newPath, seen.AddHours(2), transferTag: true);
+
+        Assert.Equal("custom", relocated.TransferredTag);
+        Assert.Equal("custom", relocated.Record.ProjectTag);
+        Assert.Equal(Path.GetFullPath(newPath), relocated.Record.FullFwDataPath);
+        Assert.Null(registry.Find("old"));
+        Assert.Equal("custom", registry.Find("moved")!.ProjectTag);
+    }
+
+    [Fact]
+    public void RelocateMovesTheTagIntoAnExistingTaglessRowWithoutTouchingUnrelatedRows()
+    {
+        using var machine = MachineDatabase.Open(_root);
+        var registry = new KnownProjectRegistry(machine);
+        var seen = new DateTimeOffset(2026, 10, 24, 0, 0, 0, TimeSpan.Zero);
+        var oldPath = Project("old", "ceb");
+        var newPath = Project("moved", "ceb");
+        var otherPath = Project("other", "fra");
+        registry.RecordWithTag("old", oldPath, seen, "custom");
+        registry.RecordWithTag("other", otherPath, seen, "fra");
+        using (var connection = machine.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "INSERT INTO KnownProjects (WorkspaceKey, FullFwDataPath, LastSeenUtc, ProjectTag) " +
+                "VALUES ('moved', $path, $seen, NULL);";
+            command.Parameters.AddWithValue("$path", Path.GetFullPath(newPath));
+            command.Parameters.AddWithValue("$seen", seen.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            command.ExecuteNonQuery();
+        }
+
+        var relocated = registry.Relocate("old", "moved", newPath, seen.AddHours(2), transferTag: true);
+
+        Assert.Equal("custom", relocated.TransferredTag);
+        Assert.Null(registry.Find("old"));
+        Assert.Equal("custom", registry.Find("moved")!.ProjectTag);
+        Assert.Equal("fra", registry.Find("other")!.ProjectTag);
+    }
+
+    [Fact]
+    public void RelocateDoesNotOverwriteADistinctExistingTagOnTheNewPath()
+    {
+        using var machine = MachineDatabase.Open(_root);
+        var registry = new KnownProjectRegistry(machine);
+        var seen = new DateTimeOffset(2026, 10, 24, 0, 0, 0, TimeSpan.Zero);
+        var oldPath = Project("old", "ceb");
+        var newPath = Project("moved", "ceb");
+        registry.RecordWithTag("old", oldPath, seen, "old-tag");
+        registry.RecordWithTag("moved", newPath, seen, "new-tag");
+
+        var relocated = registry.Relocate("old", "moved", newPath, seen.AddHours(2), transferTag: true);
+
+        Assert.Null(relocated.TransferredTag);
+        Assert.Equal("new-tag", relocated.Record.ProjectTag);
+        Assert.Equal("old-tag", registry.Find("old")!.ProjectTag);
+        Assert.Equal("new-tag", registry.Find("moved")!.ProjectTag);
+    }
+
+    [Fact]
+    public void RelocateLeavesTheOldTagAloneWhenTransferTagIsFalse()
+    {
+        using var machine = MachineDatabase.Open(_root);
+        var registry = new KnownProjectRegistry(machine);
+        var seen = new DateTimeOffset(2026, 10, 24, 0, 0, 0, TimeSpan.Zero);
+        var oldPath = Project("old", "ceb");
+        var newPath = Project("moved", "ceb");
+        registry.RecordWithTag("old", oldPath, seen, "ceb");
+
+        var relocated = registry.Relocate("old", "moved", newPath, seen.AddHours(2), transferTag: false);
+
+        Assert.Null(relocated.TransferredTag);
+        Assert.Equal("moved", relocated.Record.ProjectTag);
+        Assert.Equal("ceb", registry.Find("old")!.ProjectTag);
+    }
+
     private string Project(string folder, string vernacular)
     {
         var directory = Path.Combine(_root, folder);

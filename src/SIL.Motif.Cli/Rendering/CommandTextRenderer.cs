@@ -80,7 +80,11 @@ public static class CommandTextRenderer
             StoreRelocateResponse r => string.Format(CultureInfo.CurrentCulture,
                 r.Changed ? CliStrings.StoreRelocateFormat : CliStrings.StoreRelocateUnchangedFormat,
                 r.OldProjectPath, r.NewProjectPath, r.IdentityEvidence) +
-                (r.OldProjectStillExists ? CliStrings.StoreRelocateOldStillExists : "") + Environment.NewLine,
+                (r.OldProjectStillExists ? CliStrings.StoreRelocateOldStillExists : "") +
+                (r.TransferredProjectTag is { } transferredTag
+                    ? string.Format(CultureInfo.CurrentCulture, CliStrings.StoreRelocateTransferredTagFormat, transferredTag)
+                    : "") +
+                Environment.NewLine,
             DryRunProjection p => ProjectionText.Render(p, includeEffects),
             RetirementProposalReviewProjection p => ProjectionText.Render(p),
             RetirementReviewQueryResponse r => RenderRetirementReview(r),

@@ -2,9 +2,11 @@ using SIL.Motif.Tests.TestFixtures;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -277,14 +279,139 @@ public sealed class StoreRelocateCommandTests : IDisposable
         Assert.Empty(Query(StoreOf(Copy), "SELECT RelocationId FROM StoreRelocations;"));
     }
 
+    [Fact]
+    public void RelocatingWithOldArchivedCopyMovesItsTagToTheNewPath()
+    {
+        var managedRoot = Path.Combine(_root, "managed");
+        CopyProject(ProjectGuid);
+        var oldLocator = new ProjectLocator(Original, "Koro");
+        KnownProjectRecorder.SetTag(managedRoot, oldLocator, "koro-tag");
+
+        var result = StoreRelocateCommand.Run(Confirmed(Copy), managedRoot);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Null(result.Value!.RegistrationFailure);
+        Assert.Equal("koro-tag", result.Value.TransferredProjectTag);
+        Assert.Null(KnownProjectRecorder.ReadTag(managedRoot, oldLocator));
+        Assert.Equal("koro-tag", KnownProjectRecorder.ReadTag(managedRoot, new ProjectLocator(Copy, "Koro")));
+    }
+
+    [RequiresSymbolicLinkFact]
+    public void RelocatingWithOldPathAsSymlinkMovesItsTagToTheNewPath()
+    {
+        var managedRoot = Path.Combine(_root, "managed");
+        var realDir = Path.Combine(_root, "real-kor");
+        var linkDir = Path.Combine(_root, "link-kor");
+        Directory.CreateDirectory(realDir);
+        var realFwData = Path.Combine(realDir, "Koro.fwdata");
+        var linkFwData = Path.Combine(linkDir, "Koro.fwdata");
+        File.WriteAllText(realFwData, ProjectText(ProjectGuid, "kor"));
+        Directory.CreateSymbolicLink(linkDir, realDir);
+        var created = ProjectStoreCommand.Run(linkFwData, MotifProductVersion.CurrentText,
+            (_, _) => CommandOutcome<string>.Success("created"));
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        var linkLocator = new ProjectLocator(linkFwData, "Koro");
+        Assert.Null(KnownProjectRecorder.TryRecord(managedRoot, linkLocator));
+
+        var result = StoreRelocateCommand.Run(Confirmed(realFwData), managedRoot);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Null(result.Value!.RegistrationFailure);
+        Assert.Equal("kor", result.Value.TransferredProjectTag);
+        Assert.Null(KnownProjectRecorder.ReadTag(managedRoot, linkLocator));
+        Assert.Equal("kor", KnownProjectRecorder.ReadTag(managedRoot, new ProjectLocator(realFwData, "Koro")));
+    }
+
+    [Fact]
+    public void RelocatingDoesNotStealATagWhenTheOldPathHoldsADifferentProjectGuid()
+    {
+        var managedRoot = Path.Combine(_root, "managed");
+        CopyProject(ProjectGuid);
+        InsertBaseline(StoreOf(Copy), ProjectGuid);
+        File.WriteAllText(Original, ProjectText(OtherGuid, "kor"));
+        File.WriteAllText(Copy, ProjectText(ProjectGuid, "kor"));
+        var oldLocator = new ProjectLocator(Original, "Koro");
+        KnownProjectRecorder.SetTag(managedRoot, oldLocator, "koro");
+        var renamedFolderCopy = Path.Combine(_root, "koro", "Koro.fwdata");
+        Directory.CreateDirectory(Path.GetDirectoryName(renamedFolderCopy)!);
+        File.Copy(Copy, renamedFolderCopy);
+        File.Copy(StoreOf(Copy), StoreOf(renamedFolderCopy));
+        using (var machine = MachineDatabase.Open(managedRoot))
+            new KnownProjectRegistry(machine).RecordWithTag("third", Path.Combine(_root, "third", "Other.fwdata"),
+                DateTimeOffset.UtcNow, "kor");
+        Directory.CreateDirectory(Path.Combine(_root, "third"));
+        File.WriteAllText(Path.Combine(_root, "third", "Other.fwdata"), ProjectText(OtherGuid, "kor"));
+
+        var result = StoreRelocateCommand.Run(Confirmed(renamedFolderCopy), managedRoot);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Null(result.Value!.TransferredProjectTag);
+        Assert.NotNull(result.Value.RegistrationFailure);
+        Assert.Equal("koro", KnownProjectRecorder.ReadTag(managedRoot, oldLocator));
+        Assert.Null(KnownProjectRecorder.ReadTag(managedRoot, new ProjectLocator(renamedFolderCopy, "Koro")));
+    }
+
+    [Fact]
+    public void RelocatingDoesNotOverwriteADistinctTagOnTheNewPath()
+    {
+        var managedRoot = Path.Combine(_root, "managed");
+        CopyProject(ProjectGuid);
+        var oldLocator = new ProjectLocator(Original, "Koro");
+        var newLocator = new ProjectLocator(Copy, "Koro");
+        KnownProjectRecorder.SetTag(managedRoot, oldLocator, "old-tag");
+        KnownProjectRecorder.SetTag(managedRoot, newLocator, "new-tag");
+
+        var result = StoreRelocateCommand.Run(Confirmed(Copy), managedRoot);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Null(result.Value!.RegistrationFailure);
+        Assert.Null(result.Value.TransferredProjectTag);
+        Assert.Equal("old-tag", KnownProjectRecorder.ReadTag(managedRoot, oldLocator));
+        Assert.Equal("new-tag", KnownProjectRecorder.ReadTag(managedRoot, newLocator));
+    }
+
+    [Fact]
+    public void RelocatingWithMatchByNameDoesNotTransferTheOldPathsTag()
+    {
+        var managedRoot = Path.Combine(_root, "managed");
+        CopyProject(ProjectGuid);
+        File.Delete(Original);
+        var oldLocator = new ProjectLocator(Original, "Koro");
+        KnownProjectRecorder.SetTag(managedRoot, oldLocator, "custom");
+
+        var result = StoreRelocateCommand.Run(Confirmed(Copy) with { MatchByName = true }, managedRoot);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Null(result.Value!.RegistrationFailure);
+        Assert.Null(result.Value.TransferredProjectTag);
+        Assert.Equal("custom", KnownProjectRecorder.ReadTag(managedRoot, oldLocator));
+    }
+
+    [Fact]
+    public void RelocatingStillSucceedsWhenTheMachineStoreIsUnusable()
+    {
+        var managedRoot = Path.Combine(_root, "managed");
+        Directory.CreateDirectory(Path.Combine(managedRoot, "motif.db"));
+        CopyProject(ProjectGuid);
+
+        var result = StoreRelocateCommand.Run(Confirmed(Copy), managedRoot);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.True(result.Value!.Changed);
+        Assert.Null(result.Value.TransferredProjectTag);
+        Assert.NotNull(result.Value.RegistrationFailure);
+    }
+
     private StoreRelocateRequest Confirmed(string project) =>
         new(project, StoreRelocateCommand.ConfirmationPhrase);
 
     private static string StoreOf(string project) => Path.ChangeExtension(project, ".motif.db");
 
-    private static string ProjectText(string guid) =>
+    private static string ProjectText(string guid, string? vernacular = null) =>
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<languageproject>\n" +
-        $"<rt class=\"LangProject\" guid=\"{guid}\" lastModified=\"2026-01-01\">\n</rt>\n</languageproject>\n";
+        $"<rt class=\"LangProject\" guid=\"{guid}\" lastModified=\"2026-01-01\">\n" +
+        (vernacular is null ? "" : $"<CurVernWss><Uni>{vernacular}</Uni></CurVernWss>\n") +
+        "</rt>\n</languageproject>\n";
 
     // A project and its store made in one folder, then both copied to another, as a person copies a project.
     private void CopyProject(string copyGuid)

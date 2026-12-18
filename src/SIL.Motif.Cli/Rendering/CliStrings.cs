@@ -11,6 +11,7 @@ internal static class CliStrings
     internal static string StoreRestoreFormat => Resources.GetString(nameof(StoreRestoreFormat))!;
     internal static string StoreRelocateFormat => Resources.GetString(nameof(StoreRelocateFormat))!;
     internal static string StoreRelocateOldStillExists => Resources.GetString(nameof(StoreRelocateOldStillExists))!;
+    internal static string StoreRelocateTransferredTagFormat => Resources.GetString(nameof(StoreRelocateTransferredTagFormat))!;
     internal static string StoreRelocateUnchangedFormat => Resources.GetString(nameof(StoreRelocateUnchangedFormat))!;
     internal static string WorkerStopStopped => Resources.GetString(nameof(WorkerStopStopped))!;
     internal static string WorkerStopSkipped => Resources.GetString(nameof(WorkerStopSkipped))!;
