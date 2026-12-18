@@ -431,7 +431,7 @@ public sealed class BacklogCommandsTests : IDisposable
         Add(project, "blocked", blockedBy: ["pangloss#891"]);
         Assert.True(Show(project, "BI-1").Blocked);
 
-        Assert.True(BacklogCommands.Unlink(new UnlinkBacklogItemRequest(project, V, "BI-1", BlockedBy: "pangloss#891")).Succeeded);
+        Assert.True(BacklogCommands.Unlink(new UnlinkBacklogItemRequest(project, V, "BI-1", BlockedBy: "pangloss#891"), TestActors.Person).Succeeded);
 
         Assert.False(Show(project, "BI-1").Blocked);
     }
@@ -452,7 +452,7 @@ public sealed class BacklogCommandsTests : IDisposable
         Assert.Empty(BacklogCommands.List(new ListBacklogRequest(project, V, NeedsDecision: "lead")).Value!.Items);
         Assert.Single(BacklogCommands.List(new ListBacklogRequest(project, V, NeedsDecision: "any")).Value!.Items);
 
-        Assert.True(BacklogCommands.Unlink(new UnlinkBacklogItemRequest(project, V, "BI-2", NeedsDecision: "owner", Answer: "Yes.")).Succeeded);
+        Assert.True(BacklogCommands.Unlink(new UnlinkBacklogItemRequest(project, V, "BI-2", NeedsDecision: "owner", Answer: "Yes."), TestActors.Person).Succeeded);
 
         var decided = Show(project, "BI-2").Links.Single(link => link.Kind == "needs-decision");
         Assert.True(decided.Cleared);
@@ -566,7 +566,7 @@ public sealed class BacklogCommandsTests : IDisposable
 
         Assert.Equal("backlog.not-found", Code(BacklogCommands.Show(new ShowBacklogItemRequest(project, V, "BI-9"))));
         Assert.Equal("backlog.not-found", Code(Link(project, "BI-1", blockedBy: "BI-9")));
-        Assert.Equal("backlog.label-unknown", Code(BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-1", ["nope"]))));
+        Assert.Equal("backlog.label-unknown", Code(BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-1", ["nope"]), TestActors.Person)));
         Assert.Equal("backlog.invalid", Code(BacklogCommands.Add(new AddBacklogItemRequest(project, V, " "), TestActors.Person)));
     }
 
@@ -577,9 +577,9 @@ public sealed class BacklogCommandsTests : IDisposable
         Add(project, "a");
         Add(project, "b");
         BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(project, V, "area:noun", "Nouns"));
-        BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-1", ["area:noun"]));
-        BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-2", ["area:noun"]));
-        BacklogCommands.RemoveLabels(new RemoveBacklogLabelRequest(project, V, "BI-2", ["area:noun"]));
+        BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-1", ["area:noun"]), TestActors.Person);
+        BacklogCommands.AddLabels(new AddBacklogLabelRequest(project, V, "BI-2", ["area:noun"]), TestActors.Person);
+        BacklogCommands.RemoveLabels(new RemoveBacklogLabelRequest(project, V, "BI-2", ["area:noun"]), TestActors.Person);
 
         var labels = BacklogCommands.ListLabels(new ListBacklogLabelsRequest(project, V)).Value!.Labels;
 
@@ -608,16 +608,12 @@ public sealed class BacklogCommandsTests : IDisposable
     {
         var project = NewProject();
         Add(project, "a person's item");
-        BacklogItemView mine;
-        using (TestActors.Enter(CallerIdentity.McpPrefix + "tam/agent/s42"))
-        {
-            var agent = TestActors.McpAs("tam/agent/s42");
-            mine = Add(project, "an agent's item", actor: agent);
-            Assert.Equal("backlog.not-yours", Code(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", Title: "x"), agent)));
-            Assert.True(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-2", Title: "y"), agent).Succeeded);
-        }
+        var agent = TestActors.McpAs("tam/agent/s42");
+        var mine = Add(project, "an agent's item", actor: agent);
+        Assert.Equal("backlog.not-yours", Code(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", Title: "x"), agent)));
+        Assert.True(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-2", Title: "y"), agent).Succeeded);
 
-        Assert.Equal(("s42", CallerIdentity.McpPrefix + "tam/agent/s42"), (mine.CreatedSession, mine.CreatedBy));
+        Assert.Equal(("s42", Actor.McpPrefix + "tam/agent/s42"), (mine.CreatedSession, mine.CreatedBy));
         Assert.True(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-2", Title: "z"), TestActors.Person).Succeeded);
     }
 

@@ -94,7 +94,7 @@ public static partial class ProposalCommands
     public static CommandOutcome<ComposedBatchResponse> ComposeBatch(ComposeBatchRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        return DiscardEmptyDraftAfterRefusal(request.FwDataPath, request.ProductVersion, request.DraftName,
+        return DiscardEmptyDraftAfterRefusal(request.FwDataPath, request.ProductVersion, request.DraftName, actor,
             ComposeBatchInto(request, actor));
     }
 
@@ -525,7 +525,7 @@ public static partial class ProposalCommands
     }
 
     private static CommandOutcome<ComposedBatchResponse> DiscardEmptyDraftAfterRefusal(string fwDataPath,
-        string productVersion, string draftName, CommandOutcome<ComposedBatchResponse> outcome)
+        string productVersion, string draftName, Actor actor, CommandOutcome<ComposedBatchResponse> outcome)
     {
         if (outcome.Succeeded || outcome.Refusal!.Code is "draft.not-found" || string.IsNullOrWhiteSpace(draftName))
             return outcome;
@@ -539,7 +539,7 @@ public static partial class ProposalCommands
                     : []);
         });
         if (!repository.Succeeded || repository.Value is not [var emptyId, var emptyRevision]) return outcome;
-        var discarded = DiscardDraft(new DiscardDraftRequest(fwDataPath, productVersion, draftName, emptyRevision), CanonicalId.Parse(emptyId));
+        var discarded = DiscardDraft(new DiscardDraftRequest(fwDataPath, productVersion, draftName, emptyRevision), CanonicalId.Parse(emptyId), actor);
         if (!discarded.Succeeded) return outcome;
         var refusal = outcome.Refusal!;
         return CommandOutcome<ComposedBatchResponse>.Refused(new Refusal(refusal.Code, refusal.Reason,

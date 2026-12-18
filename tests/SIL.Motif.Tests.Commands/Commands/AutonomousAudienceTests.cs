@@ -2,6 +2,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -106,7 +107,7 @@ public sealed class AutonomousAudienceTests
     public void TheCliDoesNotDiscardThePendingChangesDraftByName()
     {
         var outcome = ProposalCommands.DiscardNamedDraft(
-            new DiscardDraftRequest("unused.fwdata", "0.1.0", PendingChanges.DraftName));
+            new DiscardDraftRequest("unused.fwdata", "0.1.0", PendingChanges.DraftName), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.DraftDiscardPendingChanges, outcome.Refusal!.Code);

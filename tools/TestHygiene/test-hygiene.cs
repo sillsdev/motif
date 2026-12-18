@@ -197,7 +197,7 @@ internal static class TestHygiene
         ("new ProjectBackupService(",
             "LibLCM's backup writer saves the project it is given, so it needs the lease; only FieldWorksBackup (which opens under the lease), the loader and LcmGraphWriter may build one", "src/|!src/SIL.Motif.Host/LcmUtils/FwDataProjectLoader.cs|!src/SIL.Motif.Host/LcmUtils/FieldWorksBackup.cs|!src/SIL.Motif.RecordStore.Lcm/LcmGraphWriter.cs"),
         ("Actor.Person(",
-            "an actor is made once at the entry point (the CLI or the MCP server) and passed down, so no code can make itself a person", "src/|!src/SIL.Motif.Cli/Program.cs|!src/SIL.Motif.Mcp/MotifMcpServer.cs|!src/SIL.Motif.Contract/Requests/Actor.cs"),
+            "an actor is made once at the entry point (the CLI or the MCP server) and passed down, so no code can make itself a person", "src/|!src/SIL.Motif.Cli/Program.cs|!src/SIL.Motif.Contract/Requests/Actor.cs"),
         ("Actor.Agent(",
             "an actor is made once at the entry point (the CLI or the MCP server) and passed down, so no code can make itself an agent", "src/|!src/SIL.Motif.Cli/Program.cs|!src/SIL.Motif.Mcp/MotifMcpServer.cs|!src/SIL.Motif.Contract/Requests/Actor.cs"),
         ("new Mutex(",

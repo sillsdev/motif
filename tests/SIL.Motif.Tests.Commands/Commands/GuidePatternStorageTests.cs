@@ -124,10 +124,6 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
     private static CommandOutcome<GuidePatternAddResponse> AddAs(Seeded project, Actor actor, string section = "GDR-2", params string[] forms) =>
         GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, section, forms.Length > 0 ? forms : [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]]), actor);
 
-    private static IDisposable Agent(string name = "agent-a") => TestActors.Enter(CallerIdentity.McpPrefix + name);
-
-    private static IDisposable Person() => TestActors.Enter(CallerIdentity.CliPrefix + "person");
-
     [Fact]
     public void AStagedPatternIsAppliedAndReadBackWithItsFormsNarrowingAndTaggedStamps()
     {
@@ -262,24 +258,17 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.True(AddAs(project, TestActors.McpAs("lane-a")).Succeeded);
         Applied(project.Path);
         var id = OnlyPattern(project.Path)["id"]!.GetValue<string>();
-        var draftId = "";
-        using (Agent("lane-a"))
-        {
-            var created = ProposalCommands.New(new NewDraftRequest(project.Path, MotifProductVersion.CurrentText, "retire-draft", "Retire"), TestActors.McpAs("lane-a"));
-            Assert.True(created.Succeeded, created.Refusal?.Message);
-            draftId = created.Value!.ProposalId;
-            var staged = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id, "retire-draft"), TestActors.McpAs("lane-a"));
-            Assert.True(staged.Succeeded, staged.Refusal?.Code + ": " + staged.Refusal?.Message);
-        }
+        var created = ProposalCommands.New(new NewDraftRequest(project.Path, MotifProductVersion.CurrentText, "retire-draft", "Retire"), TestActors.McpAs("lane-a"));
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        var draftId = created.Value!.ProposalId;
+        var staged = GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, id, "retire-draft"), TestActors.McpAs("lane-a"));
+        Assert.True(staged.Succeeded, staged.Refusal?.Code + ": " + staged.Refusal?.Message);
         Assert.True(GuidePatternCommands.Approve(new GuidePatternApproveRequest(project.Path, id), TestActors.Person).Succeeded);
         Applied(project.Path);
         Assert.Equal("approved", OnlyPattern(project.Path)["tier"]!.GetValue<string>());
 
-        using (Agent("lane-a"))
-        {
-            var refused = PendingChangesWorkflow.Apply(new ApplyRequest(project.Path, MotifProductVersion.CurrentText, draftId, TestActors.McpAs("lane-a"), Attribution: new ApplyAttribution("Retire the pattern")));
-            Assert.Equal(RefusalCodes.GuidePatternApprovedPersonOnly, refused.Refusal?.Code);
-        }
+        var refused = PendingChangesWorkflow.Apply(new ApplyRequest(project.Path, MotifProductVersion.CurrentText, draftId, TestActors.McpAs("lane-a"), Attribution: new ApplyAttribution("Retire the pattern")));
+        Assert.Equal(RefusalCodes.GuidePatternApprovedPersonOnly, refused.Refusal?.Code);
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
         Assert.Equal("approved", OnlyPattern(project.Path)["tier"]!.GetValue<string>());
     }
@@ -329,7 +318,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, agents), TestActors.McpAs("lane-a")).Succeeded);
         Applied(project.Path);
         Assert.Equal("retired", PatternsOf(project.Path).Single(p => p!["id"]!.GetValue<string>() == agents)!["state"]!.GetValue<string>());
-        using (Person()) Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, persons), TestActors.Person).Succeeded);
+        Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(project.Path, persons), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -985,17 +974,14 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
         Assert.True(thrown.Message.Contains(message, StringComparison.Ordinal), kind + ": " + thrown.Message);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void NoOtherWriteRouteChangesAPatternItemOrAFormForAPersonOrAnAgent(bool agent)
+    [Fact]
+    public void NoOtherWriteRouteChangesAPatternItemOrAForm()
     {
         var project = Project();
         Assert.True(Add(project).Succeeded);
         Applied(project.Path);
         var pattern = OnlyPattern(project.Path);
         using var cache = new FwDataProjectLoader().LoadCache(project.Path);
-        using var identity = agent ? Agent() : Person();
         var section = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
             .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-1");
         var stray = SeededStrayItem.Add(cache, "GDR-2", "Evidence: expected, 1 word(s)", SeededStrayItem.OldEvidenceLines);

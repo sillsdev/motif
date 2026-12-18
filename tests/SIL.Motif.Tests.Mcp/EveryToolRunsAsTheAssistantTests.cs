@@ -21,9 +21,8 @@ public sealed class EveryToolRunsAsTheAssistantTests
             InputSchema = Schema.Object(),
             Run = (boundContext, _, _) =>
             {
-                seen[tool.Name] = CallerIdentity.McpCaller is not null &&
-                    boundContext.Actor.IsAgent &&
-                    boundContext.Actor.Identity == CallerIdentity.McpCaller;
+                seen[tool.Name] = boundContext.Actor.IsAgent &&
+                    boundContext.Actor.Identity == context.Activity.Caller;
                 return Task.FromResult(ToolOutcome.Ok(System.Text.Json.Nodes.JsonValue.Create("ok")!));
             },
         }, tool.Name, tool.Description, "concise")).ToArray();

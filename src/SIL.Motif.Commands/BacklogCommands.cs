@@ -67,7 +67,7 @@ public static partial class BacklogCommands
             var caller = actor.Identity;
             var created = repository.Add(new BacklogRepository.NewItem(request.Title.Trim(), Clean(request.Intent), Clean(request.Scope),
                 Clean(request.WordSet), Words(request.Words, request.Effect), request.Effect?.Trim().ToLowerInvariant(), request.Rung,
-                request.Question, parent, request.At, caller, Session(), request.Cites?.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).ToList()));
+                request.Question, parent, request.At, caller, Session(actor), request.Cites?.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).ToList()));
             foreach (var label in labels) repository.AddLabel(created.ItemId, label);
             foreach (var blocker in blockers) repository.AddLink(created.ItemId, BacklogLinkKinds.BlockedBy, blocker, null, caller);
             if (request.Guide is not null)
@@ -85,7 +85,7 @@ public static partial class BacklogCommands
         {
             var repository = new BacklogRepository(database);
             if (Find(repository, request.ItemId) is not { } item) return NotFound<BacklogItemResponse>(request.ItemId);
-            if (NotYours(item) is { } notYours) return notYours.As<BacklogItemResponse>();
+            if (NotYours(item, actor) is { } notYours) return notYours.As<BacklogItemResponse>();
             if (request.Title is not null && string.IsNullOrWhiteSpace(request.Title)) return Invalid<BacklogItemResponse>("The title cannot be empty.");
             if (request.Parent is not null && request.NoParent) return Invalid<BacklogItemResponse>("Give a parent or no-parent, not both.");
             if (request.Rung is < 1 || request.At is < 1) return Invalid<BacklogItemResponse>("The rung and the position count from 1.");
@@ -131,7 +131,7 @@ public static partial class BacklogCommands
                 return Invalid<BacklogItemResponse>("Give superseded-by or merged-into, not both.");
             var repository = new BacklogRepository(database);
             if (Find(repository, request.ItemId) is not { } item) return NotFound<BacklogItemResponse>(request.ItemId);
-            if (NotYours(item) is { } notYours) return notYours.As<BacklogItemResponse>();
+            if (NotYours(item, actor) is { } notYours) return notYours.As<BacklogItemResponse>();
             var world = World.Read(repository);
             if (world.View(item).Status == "closed")
                 return Refused<BacklogItemResponse>(RefusalCodes.BacklogAlreadyClosed, FailureReason.Refused,
@@ -164,14 +164,15 @@ public static partial class BacklogCommands
     }
 
     /// <summary>Puts labels on an item.</summary>
-    public static CommandOutcome<BacklogItemResponse> AddLabels(AddBacklogLabelRequest request)
+    public static CommandOutcome<BacklogItemResponse> AddLabels(AddBacklogLabelRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var repository = new BacklogRepository(database);
             if (Find(repository, request.ItemId) is not { } item) return NotFound<BacklogItemResponse>(request.ItemId);
-            if (NotYours(item) is { } notYours) return notYours.As<BacklogItemResponse>();
+            if (NotYours(item, actor) is { } notYours) return notYours.As<BacklogItemResponse>();
             var labels = Names(request.Labels);
             if (labels.Count == 0) return Invalid<BacklogItemResponse>("Name at least one label.");
             if (UnknownLabel(repository, labels) is { } unknown) return unknown.As<BacklogItemResponse>();
@@ -181,14 +182,15 @@ public static partial class BacklogCommands
     }
 
     /// <summary>Takes labels off an item.</summary>
-    public static CommandOutcome<BacklogItemResponse> RemoveLabels(RemoveBacklogLabelRequest request)
+    public static CommandOutcome<BacklogItemResponse> RemoveLabels(RemoveBacklogLabelRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var repository = new BacklogRepository(database);
             if (Find(repository, request.ItemId) is not { } item) return NotFound<BacklogItemResponse>(request.ItemId);
-            if (NotYours(item) is { } notYours) return notYours.As<BacklogItemResponse>();
+            if (NotYours(item, actor) is { } notYours) return notYours.As<BacklogItemResponse>();
             var labels = Names(request.Labels);
             if (labels.Count == 0) return Invalid<BacklogItemResponse>("Name at least one label.");
             foreach (var label in labels) repository.RemoveLabel(item.ItemId, label);
@@ -223,7 +225,7 @@ public static partial class BacklogCommands
                 return Invalid<BacklogItemResponse>("Give one link: blocked-by, found-during, follow-up-of, resolved-by, guide or needs-decision.");
             var repository = new BacklogRepository(database);
             if (Find(repository, request.ItemId) is not { } item) return NotFound<BacklogItemResponse>(request.ItemId);
-            if (NotYours(item) is { } notYours) return notYours.As<BacklogItemResponse>();
+            if (NotYours(item, actor) is { } notYours) return notYours.As<BacklogItemResponse>();
             var (kind, value) = given[0];
             value = value.Trim();
             var by = actor.Identity;
@@ -278,9 +280,10 @@ public static partial class BacklogCommands
     }
 
     /// <summary>Removes a link; for a needs-decision link, records the decision.</summary>
-    public static CommandOutcome<BacklogItemResponse> Unlink(UnlinkBacklogItemRequest request)
+    public static CommandOutcome<BacklogItemResponse> Unlink(UnlinkBacklogItemRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var given = Given(request.BlockedBy, request.FoundDuring, request.FollowUpOf, request.ResolvedBy, request.Guide, request.NeedsDecision);
@@ -288,7 +291,7 @@ public static partial class BacklogCommands
                 return Invalid<BacklogItemResponse>("Give one link to remove: blocked-by, found-during, follow-up-of, resolved-by, guide or needs-decision.");
             var repository = new BacklogRepository(database);
             if (Find(repository, request.ItemId) is not { } item) return NotFound<BacklogItemResponse>(request.ItemId);
-            if (NotYours(item) is { } notYours) return notYours.As<BacklogItemResponse>();
+            if (NotYours(item, actor) is { } notYours) return notYours.As<BacklogItemResponse>();
             var (kind, value) = given[0];
             value = value.Trim();
             if (ItemPattern.IsMatch(value) || GuidePattern.IsMatch(value)) value = value.ToUpperInvariant();
@@ -945,7 +948,7 @@ public static partial class BacklogCommands
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     // The session the call is logged under: an MCP identity's last part, or MOTIF_SESSION at the CLI.
-    private static string? Session() => CallerIdentity.McpCaller is { } mcp ? mcp[(mcp.LastIndexOf('/') + 1)..]
+    private static string? Session(Actor actor) => actor.McpCaller is { } mcp ? mcp[(mcp.LastIndexOf('/') + 1)..]
         : MotifSettings.Text(MotifSettings.Session) is { Length: > 0 } session ? session : null;
 
     private static Refusal? UnknownLabel(BacklogRepository repository, IReadOnlyList<string> labels)
@@ -957,9 +960,9 @@ public static partial class BacklogCommands
     }
 
     // An MCP caller changes only items it created; a person at the CLI may change any (as for a Proposal).
-    private static Refusal? NotYours(BacklogItemRow item)
+    private static Refusal? NotYours(BacklogItemRow item, Actor actor)
     {
-        if (CallerIdentity.MayChange(item.CreatedBy)) return null;
+        if (actor.MayChange(item.CreatedBy)) return null;
         return new Refusal(RefusalCodes.BacklogNotYours, FailureReason.Refused,
             $"{item.ItemId} was created by {item.CreatedBy}, not by this caller. Only its creator may change it over MCP; ask the person to run it from the CLI.",
             Fact(("itemId", item.ItemId), ("creator", item.CreatedBy)));

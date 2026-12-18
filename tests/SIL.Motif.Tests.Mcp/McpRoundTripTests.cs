@@ -2395,8 +2395,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     private static JsonElement[] AssertDraftComposers(string projectPath, string draftName, string proposalId,
         string[] expectedComposers)
     {
-        using var person = TestActors.Enter("cli:test");
-        var review = ProposalReview.Read(new ProposalReviewRequest(projectPath, proposalId));
+        var review = ProposalReview.Read(new ProposalReviewRequest(projectPath, proposalId), TestActors.Person);
         Assert.True(review.Succeeded, review.Refusal?.Message);
         Assert.True(review.Value!.IsDraft);
         Assert.Equal(draftName, review.Value.DraftName);

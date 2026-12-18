@@ -13,13 +13,14 @@ namespace SIL.Motif.Commands;
 public static partial class BacklogCommands
 {
     /// <summary>Puts labels on a Draft or Proposal.</summary>
-    public static CommandOutcome<ProposalMetaResponse> AddProposalLabels(AddProposalLabelRequest request)
+    public static CommandOutcome<ProposalMetaResponse> AddProposalLabels(AddProposalLabelRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var repository = new BacklogRepository(database);
-            if (OwnProposal(database, repository, request.ProposalId, out var id) is { } refusal) return refusal.As<ProposalMetaResponse>();
+            if (OwnProposal(database, repository, request.ProposalId, actor, out var id) is { } refusal) return refusal.As<ProposalMetaResponse>();
             var labels = Names(request.Labels);
             if (labels.Count == 0) return Invalid<ProposalMetaResponse>("Name at least one label.");
             if (UnknownLabel(repository, labels) is { } unknown) return unknown.As<ProposalMetaResponse>();
@@ -29,13 +30,14 @@ public static partial class BacklogCommands
     }
 
     /// <summary>Takes labels off a Draft or Proposal.</summary>
-    public static CommandOutcome<ProposalMetaResponse> RemoveProposalLabels(RemoveProposalLabelRequest request)
+    public static CommandOutcome<ProposalMetaResponse> RemoveProposalLabels(RemoveProposalLabelRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var repository = new BacklogRepository(database);
-            if (OwnProposal(database, repository, request.ProposalId, out var id) is { } refusal) return refusal.As<ProposalMetaResponse>();
+            if (OwnProposal(database, repository, request.ProposalId, actor, out var id) is { } refusal) return refusal.As<ProposalMetaResponse>();
             var labels = Names(request.Labels);
             if (labels.Count == 0) return Invalid<ProposalMetaResponse>("Name at least one label.");
             foreach (var label in labels) repository.RemoveLabel(id, label);
@@ -54,7 +56,7 @@ public static partial class BacklogCommands
             if (given.Count != 1)
                 return Invalid<ProposalMetaResponse>("Give one link: resolves, blocked-by, found-during, follow-up-of, guide or needs-decision.");
             var repository = new BacklogRepository(database);
-            if (OwnProposal(database, repository, request.ProposalId, out var id) is { } refusal) return refusal.As<ProposalMetaResponse>();
+            if (OwnProposal(database, repository, request.ProposalId, actor, out var id) is { } refusal) return refusal.As<ProposalMetaResponse>();
             var (kind, value) = given[0];
             value = value.Trim();
             var by = actor.Identity;
@@ -67,7 +69,7 @@ public static partial class BacklogCommands
                         return Refused<ProposalMetaResponse>(RefusalCodes.BacklogAlreadyClosed, FailureReason.Refused,
                             $"{item.ItemId} is already closed as {world.View(item).Outcome}. Add a new item that is a follow-up of it instead.", item.ItemId);
                     // The link decides when the item reads Done, so the caller must be allowed to change the item too.
-                    if (NotYours(item) is { } notYours) return notYours.As<ProposalMetaResponse>();
+                    if (NotYours(item, actor) is { } notYours) return notYours.As<ProposalMetaResponse>();
                     value = item.ItemId;
                     break;
                 case BacklogLinkKinds.BlockedBy:
@@ -106,16 +108,17 @@ public static partial class BacklogCommands
     }
 
     /// <summary>Removes a link from a Draft or Proposal; for a needs-decision link, records the decision.</summary>
-    public static CommandOutcome<ProposalMetaResponse> UnlinkProposal(UnlinkProposalRequest request)
+    public static CommandOutcome<ProposalMetaResponse> UnlinkProposal(UnlinkProposalRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var given = ProposalGiven(request.Resolves, request.BlockedBy, request.FoundDuring, request.FollowUpOf, request.Guide, request.NeedsDecision);
             if (given.Count != 1)
                 return Invalid<ProposalMetaResponse>("Give one link to remove: resolves, blocked-by, found-during, follow-up-of, guide or needs-decision.");
             var repository = new BacklogRepository(database);
-            if (OwnProposal(database, repository, request.ProposalId, out var id) is { } refusal) return refusal.As<ProposalMetaResponse>();
+            if (OwnProposal(database, repository, request.ProposalId, actor, out var id) is { } refusal) return refusal.As<ProposalMetaResponse>();
             var (kind, value) = given[0];
             value = value.Trim();
             if (ItemPattern.IsMatch(value) || GuidePattern.IsMatch(value)) value = value.ToUpperInvariant();
@@ -142,14 +145,14 @@ public static partial class BacklogCommands
     }
 
     // The Proposal a name or id means, or a refusal: not found, or not the caller's own over MCP.
-    private static Refusal? OwnProposal(MotifDatabase database, BacklogRepository repository, string name, out string id)
+    private static Refusal? OwnProposal(MotifDatabase database, BacklogRepository repository, string name, Actor actor, out string id)
     {
         id = "";
         if (string.IsNullOrWhiteSpace(name) || repository.FindProposal(name) is not { } found)
             return new Refusal(RefusalCodes.ProposalNotFound, FailureReason.NotFound,
                 $"Proposal '{name}' was not found. Use a Draft name or an id that proposals returns.", Fact(("proposalId", name ?? "")));
         id = found.ProposalId;
-        return ProposalCommands.RefusalIfNotYours(new ProposalRepository(database), CanonicalId.Parse(found.ProposalId), name);
+        return ProposalCommands.RefusalIfNotYours(new ProposalRepository(database), CanonicalId.Parse(found.ProposalId), name, actor);
     }
 
     private static CommandOutcome<ProposalMetaResponse> ProposalShown(BacklogRepository repository, string id, string note) =>

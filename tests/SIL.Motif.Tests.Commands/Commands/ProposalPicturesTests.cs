@@ -306,7 +306,7 @@ public sealed class ProposalPicturesTests(PristineProjectFixture pristine)
     {
         var (path, id) = Finalized("freeze");
         var picture = ProposalPictures.Add(new AddPictureRequest(path, Version, id, Real(8, 8))).Value!.PictureId;
-        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id), TestActors.Person).Succeeded);
 
         Assert.Equal("proposal.closed", ProposalPictures.Add(new AddPictureRequest(path, Version, id, Real(8, 8))).Refusal?.Code);
         Assert.Equal("proposal.closed", ProposalPictures.Remove(new RemovePictureRequest(path, Version, id, picture)).Refusal?.Code);
@@ -314,7 +314,7 @@ public sealed class ProposalPicturesTests(PristineProjectFixture pristine)
 
         Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "thaw", id), TestActors.Person).Succeeded);
         Assert.True(ProposalPictures.Add(new AddPictureRequest(path, Version, id, Real(8, 8))).Succeeded);
-        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id), TestActors.Person).Succeeded);
 
         Assert.True(ProposalLifecycleCommand.Delete(new DeleteProposalRequest(path, id)).Succeeded);
         Assert.Equal(0L, PictureRows(path));

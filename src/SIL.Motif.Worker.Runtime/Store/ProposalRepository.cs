@@ -193,7 +193,7 @@ public interface IProposalRepository
     bool DiscardDraft(string draftName, string? expectedJson = null);
 
     /// <summary>
-    /// Who created the Proposal or Draft, as <see cref="CallerIdentity"/> recorded it; <see langword="null"/> for one
+    /// Who created the Proposal or Draft, as <see cref="Actor"/> recorded it; <see langword="null"/> for one
     /// made before creators were recorded. Throws <see cref="KeyNotFoundException"/> when there is none.
     /// </summary>
     string? CreatorOf(CanonicalId proposalId);

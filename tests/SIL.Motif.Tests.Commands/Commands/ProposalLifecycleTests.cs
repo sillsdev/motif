@@ -32,7 +32,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     public void ReopeningWithADraftNameNamesTheDraft()
     {
         var (path, id) = Finalized("named-reopen");
-        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id), TestActors.Person).Succeeded);
 
         var reopened = ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id, "my-draft"), TestActors.Person);
 
@@ -56,7 +56,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     {
         var (path, id) = Finalized("declined");
 
-        var declined = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id));
+        var declined = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id), TestActors.Person);
         Assert.True(declined.Succeeded, declined.Refusal?.Message);
         Assert.Equal("rejected", Record(path, id).Status);
 
@@ -73,7 +73,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     {
         var (path, id) = Finalized("declined-with-reason");
 
-        var declined = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "Needs another analysis."));
+        var declined = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "Needs another analysis."), TestActors.Person);
 
         Assert.True(declined.Succeeded, declined.Refusal?.Message);
         var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person);
@@ -86,10 +86,10 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     public void AnUndeferredProposalIsWaitingAgainAndTheConversationRecordsIt()
     {
         var (path, id) = Finalized("undeferred");
-        Assert.True(ProposalCommands.Defer(new DeferRequest(path, Version, id)).Succeeded);
+        Assert.True(ProposalCommands.Defer(new DeferRequest(path, Version, id), TestActors.Person).Succeeded);
         Assert.Equal("deferred", Record(path, id).Status);
 
-        var back = ProposalCommands.Undefer(new UndeferRequest(path, Version, id));
+        var back = ProposalCommands.Undefer(new UndeferRequest(path, Version, id), TestActors.Person);
 
         Assert.True(back.Succeeded, back.Refusal?.Message);
         Assert.Equal("proposed", back.Value!.Status);
@@ -104,10 +104,10 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     public void AnUndeferNoteNeverHidesAPersonsNewerComment()
     {
         var (path, id) = Finalized("undefer-comment");
-        Assert.True(ProposalCommands.Defer(new DeferRequest(path, Version, id)).Succeeded);
+        Assert.True(ProposalCommands.Defer(new DeferRequest(path, Version, id), TestActors.Person).Succeeded);
         Assert.True(ProposalComments.Add(new AddCommentRequest(path, Version, id, "Please look again", "")).Succeeded);
 
-        Assert.True(ProposalCommands.Undefer(new UndeferRequest(path, Version, id)).Succeeded);
+        Assert.True(ProposalCommands.Undefer(new UndeferRequest(path, Version, id), TestActors.Person).Succeeded);
 
         Assert.True(ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!.CommentsChanged);
     }
@@ -122,7 +122,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         using (var database = ProjectMotifDatabase.Open(path))
             new ProposalRepository(database).SetStatus(CanonicalId.Parse(id), status, null);
 
-        var refused = ProposalCommands.Undefer(new UndeferRequest(path, Version, id));
+        var refused = ProposalCommands.Undefer(new UndeferRequest(path, Version, id), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal("proposal.invalid-status", refused.Refusal!.Code);
@@ -136,7 +136,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         using (var database = ProjectMotifDatabase.Open(path))
             new ProposalRepository(database).SetStatus(CanonicalId.Parse(id), "applied", null);
 
-        var declined = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "Not applicable."));
+        var declined = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "Not applicable."), TestActors.Person);
 
         Assert.False(declined.Succeeded);
         var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person);
@@ -150,7 +150,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         var path = NewProject();
         var id = Draft(path, "draft-declined");
 
-        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id), TestActors.Person).Succeeded);
 
         var record = Record(path, id);
         Assert.Null(record.DraftName);
@@ -164,7 +164,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         var path = NewProject();
         var id = Draft(path, "draft-declined-why");
 
-        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "Not this one.")).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "Not this one."), TestActors.Person).Succeeded);
 
         var record = Record(path, id);
         Assert.Null(record.DraftName);
@@ -178,7 +178,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     {
         var (path, id) = Finalized("withdrawn");
 
-        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id), TestActors.Person).Succeeded);
         Assert.Equal("withdrawn", Record(path, id).Status);
 
         Assert.True(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id), TestActors.Person).Succeeded);
@@ -194,7 +194,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         Assert.True(DraftRationale.Write(path, Version, "empty-withdrawal", "No change was needed.").Succeeded);
 
         var withdrawn = ProposalLifecycleCommand.Withdraw(
-            new WithdrawProposalRequest(path, created.Value!.ProposalId));
+            new WithdrawProposalRequest(path, created.Value!.ProposalId), TestActors.Person);
 
         Assert.True(withdrawn.Succeeded, withdrawn.Refusal?.Message);
         Assert.Equal("withdrawn", withdrawn.Value!.Status);
@@ -212,7 +212,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         var path = NewProject();
         var id = Draft(path, "draft-withdrawn");
 
-        var withdrawn = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id));
+        var withdrawn = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id), TestActors.Person);
 
         Assert.True(withdrawn.Succeeded, withdrawn.Refusal?.Message);
         var record = Record(path, id);
@@ -261,9 +261,9 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
                 ProposalRoles.PendingChanges);
 
         Assert.Equal("proposal.pending-changes",
-            ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id.Value)).Refusal?.Code);
+            ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id.Value), TestActors.Person).Refusal?.Code);
         Assert.Equal("proposal.pending-changes",
-            ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id.Value)).Refusal?.Code);
+            ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id.Value), TestActors.Person).Refusal?.Code);
     }
 
     [Fact]
@@ -294,7 +294,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
             revision = DraftRevision.Compute(new ProposalRepository(database).GetDraft("discarded").ProposalJson);
         Assert.True(ProposalCommands.Label(new LabelRequest(path, Version, "discarded", "changed")).Succeeded);
 
-        var stale = ProposalCommands.DiscardDraft(new DiscardDraftRequest(path, Version, "discarded", revision));
+        var stale = ProposalCommands.DiscardDraft(new DiscardDraftRequest(path, Version, "discarded", revision), TestActors.Person);
 
         Assert.Equal("draft.revision-conflict", stale.Refusal?.Code);
         using (var database = ProjectMotifDatabase.Open(path))
@@ -305,7 +305,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     public void TheDefaultListShowsAReopenedProposalUntilItsDraftIsDiscarded()
     {
         var (path, id) = Finalized("listed");
-        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id), TestActors.Person).Succeeded);
         Assert.DoesNotContain(id, ListedIds(path));
 
         Assert.True(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id), TestActors.Person).Succeeded);
@@ -314,7 +314,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         string revision;
         using (var database = ProjectMotifDatabase.Open(path))
             revision = DraftRevision.Compute(new ProposalRepository(database).GetDraft("review/" + id).ProposalJson);
-        var discarded = ProposalCommands.DiscardDraft(new DiscardDraftRequest(path, Version, "review/" + id, revision));
+        var discarded = ProposalCommands.DiscardDraft(new DiscardDraftRequest(path, Version, "review/" + id, revision), TestActors.Person);
         Assert.True(discarded.Succeeded, discarded.Refusal?.Message);
         Assert.DoesNotContain(id, ListedIds(path));
     }
@@ -323,7 +323,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     public void ApplyingAReopenedProposalByIdIsRefusedBecauseItHasAnOpenDraft()
     {
         var (path, id) = Finalized("apply-reopened");
-        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id)).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id), TestActors.Person).Succeeded);
         Assert.True(ProposalLifecycleCommand.Reopen(new ReopenProposalRequest(path, id), TestActors.Person).Succeeded);
 
         var applied = ProposalCommands.Apply(new ApplyRequest(path, Version, id, TestActors.Person));
@@ -342,7 +342,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         var trial = Queue(JobCommands.EnqueueTrial(new EnqueueTrialRequest(path, Version, withdrawn, Words: ["word"])));
         var other = Queue(JobCommands.EnqueueTrial(new EnqueueTrialRequest(path, Version, kept, Words: ["word"])));
 
-        var result = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, withdrawn));
+        var result = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, withdrawn), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal(new[] { dryRun, trial }.Order(), result.Value!.CancelledJobIds!.Order());
@@ -357,7 +357,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         var (path, id) = Finalized("declined-jobs");
         var trial = Queue(JobCommands.EnqueueTrial(new EnqueueTrialRequest(path, Version, id, Words: ["word"])));
 
-        var result = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "No."));
+        var result = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "No."), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal(trial, Assert.Single(result.Value!.CancelledJobIds!));
@@ -373,7 +373,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         using (var database = ProjectMotifDatabase.Open(path))
             new JobRepository(database).Transition(trial, JobStatus.Running);
 
-        var result = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id));
+        var result = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Null(result.Value!.CancelledJobIds);
@@ -405,7 +405,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     {
         var (path, id) = Finalized("no-jobs");
 
-        var result = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id));
+        var result = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Null(result.Value!.CancelledJobIds);

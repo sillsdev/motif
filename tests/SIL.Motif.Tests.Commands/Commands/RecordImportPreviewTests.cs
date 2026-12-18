@@ -307,7 +307,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         var (project, file, _) = Fixture();
         // The Draft is gone by the time the stage reads it, so the stage fails and the discard has nothing to remove.
         using var discarding = RecordImportCommand.BeforeStage.Set(() =>
-            Assert.True(ProposalCommands.DiscardNamedDraft(new(project, "0.1.0", "import-stuck", null)).Succeeded));
+            Assert.True(ProposalCommands.DiscardNamedDraft(new(project, "0.1.0", "import-stuck", null), TestActors.Person).Succeeded));
 
         var failed = RecordImportCommand.Run(new(project, file, "import-stuck", null, Limit: 25), TestActors.Person);
 

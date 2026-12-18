@@ -511,7 +511,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     }
 
     [Fact]
-    public void ExplicitActorOverridesAmbientCallerIdentityAcrossPendingChangeOperations()
+    public void ExplicitActorControlsAuthorshipAcrossPendingChangeOperations()
     {
         var scenario = NewScenario("explicit-actor-pending");
         Guid analysisId = Guid.Empty;
@@ -536,7 +536,6 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var explicitPerson = TestActors.PersonAs("explicit-person");
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
 
-        // Explicit agent with default ambient person.
         var agentSpellingRefused = PendingChanges.Put(new PutPendingChangeRequest(scenario.Path, ProductVersion,
             initial.Revision, new ChangeIntent("agent-spelling", "incorrect-spelling", scenario.WordformId, scenario.Word)),
             explicitAgent);
@@ -549,40 +548,31 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         Assert.True(agentStaged.Succeeded, agentStaged.Refusal?.Message);
         Assert.Equal((explicitAgent.Identity, true), Authorship(scenario.Path)[agentRemovalId]);
 
-        // Explicit person inside ambient agent scope.
         var personSpellingId = CanonicalId.Mint().Value;
-        using (TestActors.Enter(McpActor.Identity))
-        {
-            var personStaged = PendingChanges.Put(new PutPendingChangeRequest(scenario.Path, ProductVersion,
-                agentStaged.Value!.Revision, new ChangeIntent(personSpellingId, "incorrect-spelling", scenario.WordformId, scenario.Word)),
-                explicitPerson);
-            Assert.True(personStaged.Succeeded, personStaged.Refusal?.Message);
-            Assert.Equal((explicitPerson.Identity, false), Authorship(scenario.Path)[personSpellingId]);
+        var personStaged = PendingChanges.Put(new PutPendingChangeRequest(scenario.Path, ProductVersion,
+            agentStaged.Value!.Revision, new ChangeIntent(personSpellingId, "incorrect-spelling", scenario.WordformId, scenario.Word)),
+            explicitPerson);
+        Assert.True(personStaged.Succeeded, personStaged.Refusal?.Message);
+        Assert.Equal((explicitPerson.Identity, false), Authorship(scenario.Path)[personSpellingId]);
 
-            var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-                personStaged.Value!.Revision, "assessment-accept", WordformId: scenario.WordformId), explicitPerson);
-            Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
-            var acceptedId = Assert.Single(accepted.Value!.Changes, change => change.Kind == "add-candidate").ChangeId;
-            Assert.Equal((explicitPerson.Identity, false), Authorship(scenario.Path)[acceptedId]);
+        var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
+            personStaged.Value!.Revision, "assessment-accept", WordformId: scenario.WordformId), explicitPerson);
+        Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
+        var acceptedId = Assert.Single(accepted.Value!.Changes, change => change.Kind == "add-candidate").ChangeId;
+        Assert.Equal((explicitPerson.Identity, false), Authorship(scenario.Path)[acceptedId]);
 
-            // Bulk --all-agent-staged as explicit person keeps person changes.
-            var bulkByPerson = PendingChanges.Remove(new RemovePendingChangeRequest(scenario.Path, ProductVersion,
-                accepted.Value.Revision, AllAgentStaged: true), explicitPerson);
-            Assert.True(bulkByPerson.Succeeded, bulkByPerson.Refusal?.Message);
-            Assert.DoesNotContain(bulkByPerson.Value!.Changes, change => change.ChangeId == agentRemovalId);
-            Assert.Contains(bulkByPerson.Value.Changes, change => change.ChangeId == personSpellingId);
-        }
+        // Bulk --all-agent-staged as explicit person keeps person changes.
+        var bulkByPerson = PendingChanges.Remove(new RemovePendingChangeRequest(scenario.Path, ProductVersion,
+            accepted.Value.Revision, AllAgentStaged: true), explicitPerson);
+        Assert.True(bulkByPerson.Succeeded, bulkByPerson.Refusal?.Message);
+        Assert.DoesNotContain(bulkByPerson.Value!.Changes, change => change.ChangeId == agentRemovalId);
+        Assert.Contains(bulkByPerson.Value.Changes, change => change.ChangeId == personSpellingId);
 
-        // Ambient is default/person, explicit Actor is agent.
         var refusedPersonRemove = RemoveAs(scenario.Path, personSpellingId, explicitAgent);
         Assert.Equal(RefusalCodes.AgentHumanOnly, refusedPersonRemove.Refusal?.Code);
 
-        // Ambient is agent, explicit Actor is person.
-        using (TestActors.Enter(McpActor.Identity))
-        {
-            var allowedPersonRemove = RemoveAs(scenario.Path, personSpellingId, explicitPerson);
-            Assert.True(allowedPersonRemove.Succeeded, allowedPersonRemove.Refusal?.Message);
-        }
+        var allowedPersonRemove = RemoveAs(scenario.Path, personSpellingId, explicitPerson);
+        Assert.True(allowedPersonRemove.Succeeded, allowedPersonRemove.Refusal?.Message);
     }
 
     private Scenario NewScenario(string word)

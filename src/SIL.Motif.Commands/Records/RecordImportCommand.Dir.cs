@@ -258,7 +258,7 @@ public static partial class RecordImportCommand
         if (!outcome.Succeeded)
         {
             var discarded = ProposalCommands.DiscardNamedDraft(
-                new(request.ProjectPath, MotifProductVersion.CurrentText, draftName, null));
+                new(request.ProjectPath, MotifProductVersion.CurrentText, draftName, null), actor);
             if (discarded.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(outcome.Refusal!);
             var facts = new Dictionary<string, string>(outcome.Refusal!.Facts)
             {

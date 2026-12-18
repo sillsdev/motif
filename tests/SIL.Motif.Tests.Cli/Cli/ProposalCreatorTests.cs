@@ -18,6 +18,8 @@ public sealed class ProposalCreatorTests : IDisposable
     private const string Version = "1.0";
     private const string Mine = "mcp:lane/agent/session-a";
     private const string Theirs = "mcp:lane/agent/session-b";
+    private static readonly Actor MineActor = Actor.Agent(Mine);
+    private static readonly Actor TheirsActor = Actor.Agent(Theirs);
     private readonly string _root = MachineScope.UniqueScratch("motif-creator-");
 
     public ProposalCreatorTests()
@@ -34,36 +36,33 @@ public sealed class ProposalCreatorTests : IDisposable
     {
         NewDraft(name, actor);
         // The project has no Guide, so the gloss is staged as a person, who need not cite a section.
-        using (TestActors.Enter("person:test"))
-            Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(Project, Version, name, CanonicalId.Mint().Value, "en", "hello"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(Project, Version, name, CanonicalId.Mint().Value, "en", "hello"), TestActors.Person).Succeeded);
         DraftRationale.Author(Project, name, "a label", "a comment");
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(Project, Version, name));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         return finalized.Value!.ProposalId;
     }
 
-    private CommandOutcome<DraftDiscardedResponse> Discard(string name) =>
-        ProposalCommands.DiscardNamedDraft(new DiscardDraftRequest(Project, Version, name));
+    private CommandOutcome<DraftDiscardedResponse> Discard(string name, Actor actor) =>
+        ProposalCommands.DiscardNamedDraft(new DiscardDraftRequest(Project, Version, name), actor);
 
     private IProposalRepository Repository => new ProposalRepository(ProjectMotifDatabase.Open(Project));
 
     [Fact]
     public void AnMcpCallerDiscardsItsOwnDraft()
     {
-        using (TestActors.Enter(Mine)) NewDraft("mine", Actor.Agent(Mine));
+        NewDraft("mine", MineActor);
 
-        using (TestActors.Enter(Mine))
-            Assert.True(Discard("mine").Succeeded);
+        Assert.True(Discard("mine", MineActor).Succeeded);
         Assert.False(Repository.DraftNameExists("mine"));
     }
 
     [Fact]
     public void AnMcpCallerCannotDiscardAnotherCallersDraftAndTheRefusalNamesTheCreator()
     {
-        using (TestActors.Enter(Theirs)) NewDraft("theirs", Actor.Agent(Theirs));
+        NewDraft("theirs", TheirsActor);
 
-        CommandOutcome<DraftDiscardedResponse> refused;
-        using (TestActors.Enter(Mine)) refused = Discard("theirs");
+        var refused = Discard("theirs", MineActor);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.ProposalNotYours, refused.Refusal!.Code);
@@ -75,15 +74,15 @@ public sealed class ProposalCreatorTests : IDisposable
     [Fact]
     public void TheCliDiscardsADraftAnMcpCallerCreated()
     {
-        using (TestActors.Enter(Theirs)) NewDraft("theirs", Actor.Agent(Theirs));
+        NewDraft("theirs", TheirsActor);
 
-        Assert.True(Discard("theirs").Succeeded);
+        Assert.True(Discard("theirs", TestActors.Person).Succeeded);
     }
 
     [Fact]
     public void ADraftMadeBeforeCreatorsWereRecordedReadsUnknownAndIsSomeoneElsesToAnMcpCaller()
     {
-        using (TestActors.Enter(Mine)) NewDraft("old", Actor.Agent(Mine));
+        NewDraft("old", MineActor);
         using (var db = ProjectMotifDatabase.Open(Project).OpenConnection())
         {
             using var clear = db.CreateCommand();
@@ -93,8 +92,7 @@ public sealed class ProposalCreatorTests : IDisposable
         var id = Repository.GetDraft("old").ProposalId;
         Assert.Null(Repository.CreatorOf(id));
 
-        CommandOutcome<DraftDiscardedResponse> refused;
-        using (TestActors.Enter(Mine)) refused = Discard("old");
+        var refused = Discard("old", MineActor);
 
         Assert.Equal(RefusalCodes.ProposalNotYours, refused.Refusal!.Code);
         Assert.Equal("unknown", refused.Refusal.Facts["creator"]);
@@ -103,12 +101,10 @@ public sealed class ProposalCreatorTests : IDisposable
     [Fact]
     public void DiscardEmptyDraftsOverMcpKeepsTheOthersAndDiscardsItsOwn()
     {
-        using (TestActors.Enter(Mine)) NewDraft("mine", Actor.Agent(Mine));
-        using (TestActors.Enter(Theirs)) NewDraft("theirs", Actor.Agent(Theirs));
+        NewDraft("mine", MineActor);
+        NewDraft("theirs", TheirsActor);
 
-        CommandOutcome<EmptyDraftsDiscardedResponse> swept;
-        using (TestActors.Enter(Mine))
-            swept = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(Project, Version));
+        var swept = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(Project, Version), MineActor);
 
         Assert.Equal(["mine"], swept.Value!.Discarded);
         Assert.Equal(RefusalCodes.ProposalNotYours, Assert.Single(swept.Value.Kept).Code);
@@ -118,50 +114,39 @@ public sealed class ProposalCreatorTests : IDisposable
     [Fact]
     public void AnMcpCallerDefersItsOwnProposalButNotAnothers()
     {
-        string own, other;
-        using (TestActors.Enter(Mine)) own = FinalizedProposal("own", Actor.Agent(Mine));
-        using (TestActors.Enter(Theirs)) other = FinalizedProposal("other", Actor.Agent(Theirs));
+        var own = FinalizedProposal("own", MineActor);
+        var other = FinalizedProposal("other", TheirsActor);
 
-        using (TestActors.Enter(Mine))
-        {
-            Assert.True(ProposalCommands.Defer(new DeferRequest(Project, Version, own)).Succeeded);
-            var refused = ProposalCommands.Defer(new DeferRequest(Project, Version, other));
-            Assert.Equal(RefusalCodes.ProposalNotYours, refused.Refusal!.Code);
-            Assert.Equal(Theirs, refused.Refusal.Facts["creator"]);
-        }
-        Assert.True(ProposalCommands.Defer(new DeferRequest(Project, Version, other)).Succeeded);
+        Assert.True(ProposalCommands.Defer(new DeferRequest(Project, Version, own), MineActor).Succeeded);
+        var refused = ProposalCommands.Defer(new DeferRequest(Project, Version, other), MineActor);
+        Assert.Equal(RefusalCodes.ProposalNotYours, refused.Refusal!.Code);
+        Assert.Equal(Theirs, refused.Refusal.Facts["creator"]);
+        Assert.True(ProposalCommands.Defer(new DeferRequest(Project, Version, other), TestActors.Person).Succeeded);
     }
 
     [Fact]
     public void AnMcpCallerCannotSupersedeUndeferRejectOrWithdrawAnotherCallersRow()
     {
-        string a, b, c, d;
-        using (TestActors.Enter(Theirs))
-        {
-            a = FinalizedProposal("a", Actor.Agent(Theirs));
-            b = FinalizedProposal("b", Actor.Agent(Theirs));
-            c = FinalizedProposal("c", Actor.Agent(Theirs));
-            d = FinalizedProposal("d", Actor.Agent(Theirs));
-            Assert.True(ProposalCommands.Defer(new DeferRequest(Project, Version, b)).Succeeded);
-        }
-        string mine;
-        using (TestActors.Enter(Mine)) mine = FinalizedProposal("mine", Actor.Agent(Mine));
+        var a = FinalizedProposal("a", TheirsActor);
+        var b = FinalizedProposal("b", TheirsActor);
+        var c = FinalizedProposal("c", TheirsActor);
+        var d = FinalizedProposal("d", TheirsActor);
+        Assert.True(ProposalCommands.Defer(new DeferRequest(Project, Version, b), TheirsActor).Succeeded);
+        var mine = FinalizedProposal("mine", MineActor);
 
-        using (TestActors.Enter(Mine))
-        {
-            Assert.Equal(RefusalCodes.ProposalNotYours,
-                ProposalCommands.Supersede(new SupersedeRequest(Project, Version, a, mine)).Refusal!.Code);
-            Assert.Equal(RefusalCodes.ProposalNotYours, ProposalCommands.Undefer(new UndeferRequest(Project, Version, b)).Refusal!.Code);
-            var rejected = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(Project, c, null));
-            Assert.Equal(RefusalCodes.ProposalNotYours, rejected.Refusal!.Code);
-            Assert.Equal(Theirs, rejected.Refusal.Facts["creator"]);
-            Assert.Equal(RefusalCodes.ProposalNotYours,
-                ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(Project, d)).Refusal!.Code);
-            Assert.Equal(RefusalCodes.ProposalNotYours,
-                ProposalCommands.Withdraw(new RejectRequest(Project, Version, d)).Refusal!.Code);
-        }
-        Assert.True(ProposalCommands.Supersede(new SupersedeRequest(Project, Version, a, mine)).Succeeded);
-        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(Project, d)).Succeeded);
+        Assert.Equal(RefusalCodes.ProposalNotYours,
+            ProposalCommands.Supersede(new SupersedeRequest(Project, Version, a, mine), MineActor).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ProposalNotYours, ProposalCommands.Undefer(new UndeferRequest(Project, Version, b), MineActor).Refusal!.Code);
+        var rejected = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(Project, c, null), MineActor);
+        Assert.Equal(RefusalCodes.ProposalNotYours, rejected.Refusal!.Code);
+        Assert.Equal(Theirs, rejected.Refusal.Facts["creator"]);
+        Assert.Equal(RefusalCodes.ProposalNotYours,
+            ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(Project, d), MineActor).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ProposalNotYours,
+            ProposalCommands.Withdraw(new RejectRequest(Project, Version, d), MineActor).Refusal!.Code);
+
+        Assert.True(ProposalCommands.Supersede(new SupersedeRequest(Project, Version, a, mine), TestActors.Person).Succeeded);
+        Assert.True(ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(Project, d), TestActors.Person).Succeeded);
     }
 
     public void Dispose()

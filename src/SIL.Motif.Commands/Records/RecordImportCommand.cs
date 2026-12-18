@@ -130,7 +130,7 @@ public static partial class RecordImportCommand
         {
             // A Draft this command made and could not fill is not left behind.
             var discarded = ProposalCommands.DiscardNamedDraft(
-                new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, null));
+                new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, null), actor);
             if (discarded.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(staged.Refusal!);
             var facts = new Dictionary<string, string>(staged.Refusal!.Facts)
             {

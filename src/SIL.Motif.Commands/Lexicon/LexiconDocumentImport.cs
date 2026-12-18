@@ -99,7 +99,7 @@ public static class LexiconDocumentImport
         if (!staged.Succeeded)
         {
             // A Draft this command made and could not fill is not left behind.
-            var discarded = ProposalCommands.DiscardNamedDraft(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, null));
+            var discarded = ProposalCommands.DiscardNamedDraft(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, null), actor);
             var leftover = discarded.Succeeded ? " The empty Draft was discarded." : $" The empty Draft '{request.DraftName}' could not be discarded; discard it with discard-draft.";
             return changed
                 ? Refused(RefusalCodes.LexiconDocumentChangedSincePreview, FailureReason.Refused,

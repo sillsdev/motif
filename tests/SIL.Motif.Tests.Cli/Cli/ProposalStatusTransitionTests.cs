@@ -58,7 +58,7 @@ public sealed class ProposalStatusTransitionTests
     {
         var id = CommitFreshProposal();
 
-        var result = ProposalCommands.Defer(new DeferRequest(_fwDataPath, ProductVersion, id));
+        var result = ProposalCommands.Defer(new DeferRequest(_fwDataPath, ProductVersion, id), TestActors.Person);
         Assert.True(result.Succeeded);
         Assert.Equal(ManifestStatus.Deferred, result.Value!.Status);
 
@@ -69,12 +69,12 @@ public sealed class ProposalStatusTransitionTests
     public void Reject_IsAllowedFromProposedAndFromDeferred()
     {
         var proposed = CommitFreshProposal("straight");
-        Assert.True(ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, proposed)).Succeeded);
+        Assert.True(ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, proposed), TestActors.Person).Succeeded);
         Assert.Equal(ManifestStatus.Rejected, GetRecord(proposed).Status);
 
         var deferred = CommitFreshProposal("later");
-        Assert.True(ProposalCommands.Defer(new DeferRequest(_fwDataPath, ProductVersion, deferred)).Succeeded);
-        Assert.True(ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, deferred)).Succeeded);
+        Assert.True(ProposalCommands.Defer(new DeferRequest(_fwDataPath, ProductVersion, deferred), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, deferred), TestActors.Person).Succeeded);
         Assert.Equal(ManifestStatus.Rejected, GetRecord(deferred).Status);
     }
 
@@ -82,7 +82,7 @@ public sealed class ProposalStatusTransitionTests
     public void Reject_ANotFoundProposal_Refuses()
     {
         var result = ProposalCommands.Reject(
-            new RejectRequest(_fwDataPath, ProductVersion, CanonicalId.Mint().Value));
+            new RejectRequest(_fwDataPath, ProductVersion, CanonicalId.Mint().Value), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("proposal.not-found", result.Refusal!.Code);
@@ -95,7 +95,7 @@ public sealed class ProposalStatusTransitionTests
         var id = CommitFreshProposal();
         SetStatusRaw(id, ManifestStatus.Applied);
 
-        var result = ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, id));
+        var result = ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, id), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("proposal.invalid-status", result.Refusal!.Code);
@@ -111,7 +111,7 @@ public sealed class ProposalStatusTransitionTests
         var replacementId = CommitFreshProposal("new");
 
         var result = ProposalCommands.Supersede(new SupersedeRequest(
-            _fwDataPath, ProductVersion, id, replacementId));
+            _fwDataPath, ProductVersion, id, replacementId), TestActors.Person);
 
         Assert.True(result.Succeeded);
         Assert.Equal(ManifestStatus.Superseded, result.Value!.Status);
@@ -126,7 +126,7 @@ public sealed class ProposalStatusTransitionTests
     {
         var id = CommitFreshProposal();
 
-        var result = ProposalCommands.Supersede(new SupersedeRequest(_fwDataPath, ProductVersion, id, id));
+        var result = ProposalCommands.Supersede(new SupersedeRequest(_fwDataPath, ProductVersion, id, id), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("proposal.supersede-self", result.Refusal!.Code);
@@ -140,7 +140,7 @@ public sealed class ProposalStatusTransitionTests
         var id = CommitFreshProposal();
         var missing = CanonicalId.Mint().Value;
 
-        var result = ProposalCommands.Supersede(new SupersedeRequest(_fwDataPath, ProductVersion, id, missing));
+        var result = ProposalCommands.Supersede(new SupersedeRequest(_fwDataPath, ProductVersion, id, missing), TestActors.Person);
 
         Assert.False(result.Succeeded);
         Assert.Equal("proposal.not-found", result.Refusal!.Code);
@@ -155,11 +155,11 @@ public sealed class ProposalStatusTransitionTests
     public void Supersede_IsAllowedFromRejected_SoAReplacementCanPointAtHoweverItEnded()
     {
         var id = CommitFreshProposal("old");
-        Assert.True(ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, id)).Succeeded);
+        Assert.True(ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, id), TestActors.Person).Succeeded);
         var replacementId = CommitFreshProposal("new");
 
         Assert.True(ProposalCommands.Supersede(new SupersedeRequest(
-            _fwDataPath, ProductVersion, id, replacementId)).Succeeded);
+            _fwDataPath, ProductVersion, id, replacementId), TestActors.Person).Succeeded);
 
         Assert.Equal(ManifestStatus.Superseded, GetRecord(id).Status);
     }

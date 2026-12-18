@@ -30,7 +30,6 @@ public sealed class ApplyAdmissionProbeTests : IDisposable
         var content = new Proposal(new Dictionary<string, string>(), saved.Id, null, [approval]);
         var manifest = new ManifestDocument { ProposalId = saved.Id.Value };
 
-        using var agent = TestActors.EnterAutonomousCli();
         var decision = ApplyAuthorization.Evaluate(fixture.Database, fixture.Project, record, content, manifest, TestActors.Agent, null, null,
             ApplyAdmissionPhase.Readiness);
 

@@ -52,7 +52,6 @@ public sealed class ApplyPendingChangesAuthorizationTests : IDisposable
         draft.Operations.Add(Operation("one", "approval"));
         draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(new { changeId = "approval", word = "cat" }));
         Save(fixture, draft);
-        using var caller = TestActors.EnterAutonomousCli();
         var refusal = Pending(fixture, target, TestActors.Agent)!;
         Assert.Equal("You have 1 change not applied yet (word 'cat'). 'remove-pending-change --all-agent-staged' removes only changes an agent staged; a person must remove or apply any change a person staged.", refusal.Message);
     }

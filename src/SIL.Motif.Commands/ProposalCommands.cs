@@ -691,22 +691,30 @@ public static partial class ProposalCommands
     /// reopened from exactly at its prior committed revision
     /// (<see cref="ProposalRepository.DiscardDraft(string, string?)"/>).
     /// </summary>
-    public static CommandOutcome<DraftDiscardedResponse> DiscardDraft(DiscardDraftRequest request) =>
-        DiscardDraft(request, emptyDraftId: null);
+    public static CommandOutcome<DraftDiscardedResponse> DiscardDraft(DiscardDraftRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return DiscardDraft(request, emptyDraftId: null, actor);
+    }
 
     /// <summary>
     /// Discards a Draft the caller names, as the CLI offers it. The pending-changes Draft is the person's own and is
-    /// refused here; the window discards it through <see cref="DiscardDraft(DiscardDraftRequest)"/>.
+    /// refused here; the window discards it through <see cref="DiscardDraft(DiscardDraftRequest, Actor)"/>.
     /// </summary>
-    public static CommandOutcome<DraftDiscardedResponse> DiscardNamedDraft(DiscardDraftRequest request) =>
-        request.DraftName == PendingChanges.DraftName
+    public static CommandOutcome<DraftDiscardedResponse> DiscardNamedDraft(DiscardDraftRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return request.DraftName == PendingChanges.DraftName
             ? CommandOutcome<DraftDiscardedResponse>.Refused(new Refusal(RefusalCodes.DraftDiscardPendingChanges,
                 FailureReason.Refused,
                 "The pending-changes Draft holds a person's unapplied changes. Apply or discard it in the window.",
                 Fact(("draftName", request.DraftName))))
-            : DiscardDraft(request);
+            : DiscardDraft(request, actor);
+    }
 
-    private static CommandOutcome<DraftDiscardedResponse> DiscardDraft(DiscardDraftRequest request, CanonicalId? emptyDraftId)
+    private static CommandOutcome<DraftDiscardedResponse> DiscardDraft(DiscardDraftRequest request, CanonicalId? emptyDraftId, Actor actor)
     {
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
@@ -714,7 +722,7 @@ public static partial class ProposalCommands
             {
                 var repository = new ProposalRepository(database);
                 var draft = repository.GetDraft(request.DraftName);
-                if (RefusalIfNotYours(repository, draft.ProposalId, request.DraftName) is { } notYours)
+                if (RefusalIfNotYours(repository, draft.ProposalId, request.DraftName, actor) is { } notYours)
                     return CommandOutcome<DraftDiscardedResponse>.Refused(notYours);
                 if (request.ExpectedRevision is not null &&
                     DraftRevision.Compute(draft.ProposalJson) != request.ExpectedRevision)
@@ -852,11 +860,15 @@ public static partial class ProposalCommands
     private static readonly string[] SupersedableFrom = ProposalLifecycle.AllowedFromWire(ProposalTransition.Supersede);
 
     /// <summary>Moves a Proposal to <c>deferred</c>: still wanted, not currently applicable (ADR 0007 decision 3).</summary>
-    public static CommandOutcome<ProposalStatusChangedResponse> Defer(DeferRequest request) =>
-        TransitionStatus(
+    public static CommandOutcome<ProposalStatusChangedResponse> Defer(DeferRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return TransitionStatus(
             request.FwDataPath, request.ProductVersion, request.ProposalId, ManifestStatus.Deferred,
             DeferrableFrom, null,
-            (repository, id, _) => repository.Transition(id, DeferrableFrom, ManifestStatus.Deferred), ownOnly: true);
+            (repository, id, _) => repository.Transition(id, DeferrableFrom, ManifestStatus.Deferred), actor, ownOnly: true);
+    }
 
     /// <summary>The system Comment an undefer leaves, so the Proposal's conversation shows it came back.</summary>
     public const string UndeferNote = "Brought back to Waiting.";
@@ -865,36 +877,54 @@ public static partial class ProposalCommands
     /// Moves a Deferred Proposal back to <c>proposed</c>, the open state it was deferred from, and records a system
     /// Comment saying so. Any evidence released at the Deferral is not restored; a new Trial measures again.
     /// </summary>
-    public static CommandOutcome<ProposalStatusChangedResponse> Undefer(UndeferRequest request) =>
-        TransitionStatus(
+    public static CommandOutcome<ProposalStatusChangedResponse> Undefer(UndeferRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return TransitionStatus(
             request.FwDataPath, request.ProductVersion, request.ProposalId, ManifestStatus.Proposed,
             UndeferrableFrom, null,
             (repository, id, _) => repository.TransitionWithSystemNote(id, UndeferrableFrom, ManifestStatus.Proposed, UndeferNote),
-            ownOnly: true);
+            actor, ownOnly: true);
+    }
 
     /// <summary>Moves a Proposal to <c>rejected</c>: not wanted, as opposed to wanted later.</summary>
-    public static CommandOutcome<ProposalStatusChangedResponse> Reject(RejectRequest request) =>
-        TransitionStatus(
+    public static CommandOutcome<ProposalStatusChangedResponse> Reject(RejectRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return TransitionStatus(
             request.FwDataPath, request.ProductVersion, request.ProposalId, ManifestStatus.Rejected,
             RejectableFrom, null,
-            (repository, id, _) => repository.Transition(id, RejectableFrom, ManifestStatus.Rejected));
+            (repository, id, _) => repository.Transition(id, RejectableFrom, ManifestStatus.Rejected), actor);
+    }
 
     /// <summary>Declines a Proposal and saves the person's reason as one store transaction.</summary>
-    public static CommandOutcome<ProposalStatusChangedResponse> RejectWithComment(RejectRequest request, string reason) =>
-        TransitionStatus(request.FwDataPath, request.ProductVersion, request.ProposalId, ManifestStatus.Rejected,
+    public static CommandOutcome<ProposalStatusChangedResponse> RejectWithComment(RejectRequest request, string reason, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return TransitionStatus(request.FwDataPath, request.ProductVersion, request.ProposalId, ManifestStatus.Rejected,
             RejectableFrom, null,
-            (repository, id, tidy) => repository.TransitionWithComment(id, RejectableFrom, ManifestStatus.Rejected, tidy(reason)));
+            (repository, id, tidy) => repository.TransitionWithComment(id, RejectableFrom, ManifestStatus.Rejected, tidy(reason)), actor);
+    }
 
     /// <summary>Moves an open Proposal to <c>withdrawn</c>: its author took it back; it can be reopened as a Draft.</summary>
-    public static CommandOutcome<ProposalStatusChangedResponse> Withdraw(RejectRequest request) =>
-        TransitionStatus(
+    public static CommandOutcome<ProposalStatusChangedResponse> Withdraw(RejectRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return TransitionStatus(
             request.FwDataPath, request.ProductVersion, request.ProposalId, ManifestStatus.Withdrawn,
             WithdrawableFrom, null,
-            (repository, id, _) => repository.Transition(id, WithdrawableFrom, ManifestStatus.Withdrawn), ownOnly: true);
+            (repository, id, _) => repository.Transition(id, WithdrawableFrom, ManifestStatus.Withdrawn), actor, ownOnly: true);
+    }
 
     /// <summary>Marks a Proposal <c>superseded</c> by another, naming which one replaced it.</summary>
-    public static CommandOutcome<ProposalStatusChangedResponse> Supersede(SupersedeRequest request)
+    public static CommandOutcome<ProposalStatusChangedResponse> Supersede(SupersedeRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         string supersededById;
         try
         {
@@ -946,14 +976,14 @@ public static partial class ProposalCommands
 
                 return repository.Transition(
                     id, SupersedableFrom, ManifestStatus.Superseded, supersededById);
-            }, ownOnly: true);
+            }, actor, ownOnly: true);
     }
 
     /// <summary>Moves a Proposal to a new status, refusing if its current status is not an allowed origin.</summary>
     private static CommandOutcome<ProposalStatusChangedResponse> TransitionStatus(
         string fwDataPath, string productVersion, string proposalId, string newStatus, string[] allowedFrom,
         string? relatedProposalId, Func<ProposalRepository, CanonicalId, Func<string, string>, StatusTransitionOutcome> persist,
-        bool ownOnly = false)
+        Actor actor, bool ownOnly = false)
     {
         return ProjectStoreCommand.Run(fwDataPath, productVersion, (database, project) =>
         {
@@ -980,7 +1010,7 @@ public static partial class ProposalCommands
                     return CommandOutcome<ProposalStatusChangedResponse>.Refused(ProposalNotFound(id));
                 }
 
-                if (ownOnly && RefusalIfNotYours(repository, canonicalId, id) is { } notYours)
+                if (ownOnly && RefusalIfNotYours(repository, canonicalId, id, actor) is { } notYours)
                     return CommandOutcome<ProposalStatusChangedResponse>.Refused(notYours);
                 if (Array.IndexOf(allowedFrom, record.Status) < 0) return InvalidStatus(record.Status);
 
