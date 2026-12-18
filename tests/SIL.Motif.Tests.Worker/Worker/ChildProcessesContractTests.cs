@@ -560,6 +560,43 @@ public sealed class ChildProcessesContractTests : IDisposable
         Assert.Null(startInfo.StandardErrorEncoding);
     }
 
+    [RequiresUnixFact]
+    public async Task ResidentChildInterruptDeliversSigintAndStopsAChildCleanly()
+    {
+        var ready = Path.Combine(_directory, "interrupt-ready");
+        const string script =
+            "trap 'printf \"got-int\\n\"; exit 0' INT; : > \"$1\"; while :; do sleep 1; done";
+        var spec = new ProcessSpec("/bin/sh", ["-c", script, "contract-test", ready]) { Interruptible = true };
+        using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
+        using var child = new ChildProcesses(job).Start(spec);
+        using var output = new StreamReader(child.Output, System.Text.Encoding.UTF8);
+        var outputTask = output.ReadToEndAsync();
+        await Wait.UntilAsync(() => File.Exists(ready), timeout: BoundedWait);
+
+        Assert.True(child.Interrupt());
+        await child.Exited.WaitAsync(BoundedWait);
+
+        Assert.True(child.HasExited);
+        Assert.Equal(0, child.ExitCode);
+        Assert.Equal("got-int\n", await outputTask.WaitAsync(BoundedWait));
+        Assert.False(child.Interrupt());
+        child.Dispose();
+        Assert.False(child.Interrupt());
+    }
+
+    [Fact]
+    public async Task ResidentChildInterruptAfterExitAndAfterDisposeIsANoop()
+    {
+        using var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
+        var child = new ChildProcesses(job).Start(new ProcessSpec(FakeParser.ExecutablePath, ["0"]) { Interruptible = true });
+
+        await child.Exited.WaitAsync(BoundedWait);
+
+        Assert.False(child.Interrupt());
+        child.Dispose();
+        Assert.False(child.Interrupt());
+    }
+
     // A job whose group holds a survivor after the root exits, as a Windows job object does.
     private sealed class SurvivorJob(ScriptedChild child, bool survivorEndsOnTerminate)
         : PanGlossContainmentJob(new(null, null, false, "", "", "", []))
@@ -620,6 +657,7 @@ public sealed class ChildProcessesContractTests : IDisposable
 
         public override PanGlossChildProcess Start(ProcessStartInfo startInfo) => inner.Start(startInfo);
         public override void Terminate(PanGlossChildProcess process) => inner.Terminate(process);
+        internal override bool Interrupt(PanGlossChildProcess process) => inner.Interrupt(process);
 
         internal override async Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken)
         {

@@ -27,6 +27,12 @@ internal static class DetachedChild
             var start = spec.Describe(redirectInput: redirect);
             start.RedirectStandardOutput = redirect;
             start.RedirectStandardError = redirect;
+            if (!redirect)
+            {
+                // Unredirected Windows streams cannot carry a non-null encoding; Process.Start throws otherwise.
+                start.StandardOutputEncoding = null;
+                start.StandardErrorEncoding = null;
+            }
             var process = Process.Start(start);
             if (process is null) return "the operating system returned no process";
             if (!redirect) process.Dispose();

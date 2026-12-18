@@ -408,19 +408,22 @@ public sealed class AssessRoundTripArgvTests : IDisposable
             "assess", project, "--words", wordsPath, "--json");
         start.Environment["MOTIF_TEST_ASSESS_BUDGET_PROJECT"] = project;
         using var launched = InterruptibleCli.Start(start);
-        var process = launched.Process;
 
         int? parserId = null;
         await Wait.ForAsync(() =>
         {
             if (File.Exists(heartbeat) && TryReadProcessId(parserIdPath) is { } parsedId) parserId = parsedId;
-            return parserId is not null || process.HasExited;
+            return parserId is not null || launched.HasExited;
         }, TimeSpan.FromSeconds(30));
-        Assert.True(parserId is not null,
-            $"The fake parser did not start its held batch.{Environment.NewLine}" +
-            launched.ReadStderr() + launched.ReadStdout());
+        if (parserId is null)
+        {
+            if (!launched.HasExited) launched.Stop();
+            await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(1)));
+            Assert.Fail($"The fake parser did not start its held batch.{Environment.NewLine}" +
+                launched.ReadStderr() + launched.ReadStdout());
+        }
         await Task.Delay(TimeSpan.FromSeconds(9));
-        Assert.False(process.HasExited, "The CLI exited before cancellation was sent.");
+        Assert.False(launched.HasExited, "The CLI exited before cancellation was sent.");
 
         Assert.True(launched.Interrupt(), "Could not send Ctrl+Break to the CLI process group.");
         await launched.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));

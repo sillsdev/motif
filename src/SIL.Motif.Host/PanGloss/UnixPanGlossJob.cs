@@ -20,6 +20,7 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
     private const string ShellPath = "/bin/sh";
     private const short SpawnSetProcessGroup = 2;
     private const int KillSignal = 9;
+    private const int InterruptSignal = 2;
 
     /// <summary>The wrapper reads this to end of file; the parent holds the only write end.</summary>
     private const int ParentWatchDescriptor = 9;
@@ -149,7 +150,9 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
                 _cgroup is not null && _memoryLimitBytes is { } limit
                     ? () => UnixCgroup.ReadMemoryKill(_cgroup.Path, limit) : null, watchPipe,
                 // Once the leader is reaped its pid may be reused, so a group already empty then is never signalled again.
-                reaped: () => ReleaseIfEmpty(processId))
+                reaped: () => ReleaseIfEmpty(processId),
+                outputEncoding: startInfo.StandardOutputEncoding,
+                errorEncoding: startInfo.StandardErrorEncoding)
             { InteractiveInput = inputPipe, InteractiveOutput = outputPipe };
             return new PanGlossChildProcess(child);
         }
@@ -178,6 +181,16 @@ internal class UnixPanGlossJob : PanGlossContainmentJob
     {
         ArgumentNullException.ThrowIfNull(process);
         TerminateAll();
+    }
+
+    internal override bool Interrupt(PanGlossChildProcess process)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        if (_disposed || process.HasExited) return false;
+        lock (_groupsGate)
+            if (!_processGroups.Contains(process.Id)) return false;
+        // Signal the process group (-pgid) like a terminal Ctrl+C; the parent-watch background job ignores SIGINT.
+        return Signal(-process.Id, InterruptSignal) == 0;
     }
 
     internal override async Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken)
@@ -382,13 +395,19 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
     private readonly Func<PanGlossMemoryKill?>? _cgroupMemoryKill;
     private readonly Stream? _parentWatch;
     private readonly Action? _reaped;
+    private readonly Encoding? _outputEncoding;
+    private readonly Encoding? _errorEncoding;
+    private int _reapedFlag;
     private bool _disposed;
 
     internal UnixPanGlossChildProcess(int processId, FileStream? stdout, FileStream? stderr, Action kill,
         IProcessGroupMemory? groupMemory = null, ulong memoryLimitBytes = 0,
-        Func<PanGlossMemoryKill?>? cgroupMemoryKill = null, Stream? parentWatch = null, Action? reaped = null)
+        Func<PanGlossMemoryKill?>? cgroupMemoryKill = null, Stream? parentWatch = null, Action? reaped = null,
+        Encoding? outputEncoding = null, Encoding? errorEncoding = null)
     {
         _reaped = reaped;
+        _outputEncoding = outputEncoding;
+        _errorEncoding = errorEncoding;
         _cgroupMemoryKill = cgroupMemoryKill;
         _parentWatch = parentWatch;
         Id = processId;
@@ -427,7 +446,7 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
         }
     }
 
-    public bool HasExited => _waitStatus.IsCompleted;
+    public bool HasExited => Volatile.Read(ref _reapedFlag) != 0 || _waitStatus.IsCompleted;
 
     public async Task WaitForExitAsync(CancellationToken cancellationToken) =>
         _ = await _waitStatus.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -439,10 +458,10 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
 
     internal Task StopContainmentMonitoringAsync() => _memoryWatchdog?.StopAsync() ?? Task.CompletedTask;
 
-    public Task<string> ReadStandardOutputAsync() => ReadAsync(_stdout);
+    public Task<string> ReadStandardOutputAsync() => ReadAsync(_stdout, _outputEncoding);
     public async Task<string> ReadStandardErrorAsync()
     {
-        var standardError = await ReadAsync(_stderr).ConfigureAwait(false);
+        var standardError = await ReadAsync(_stderr, _errorEncoding).ConfigureAwait(false);
         if (_memoryWatchdog is not null)
             await _memoryWatchdog.WaitForCompletionAsync(CancellationToken.None).ConfigureAwait(false);
         return _memoryWatchdog?.FailureReason is { } failure
@@ -472,17 +491,18 @@ internal sealed class UnixPanGlossChildProcess : IPanGlossChildProcess
             if (UnixNative.LastError == 4) continue;
             throw new IOException("Could not wait for the parser process.", UnixNative.LastError);
         }
+        Interlocked.Exchange(ref _reapedFlag, 1);
         _reaped?.Invoke();
         return status;
     }
 
-    private async Task<string> ReadAsync(FileStream? stream)
+    private async Task<string> ReadAsync(FileStream? stream, Encoding? encoding)
     {
         await _waitStatus.ConfigureAwait(false);
         if (stream is null) return string.Empty;
         await stream.FlushAsync().ConfigureAwait(false);
         stream.Position = 0;
-        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true,
+        using var reader = new StreamReader(stream, encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true,
             bufferSize: 4096, leaveOpen: true);
         return await reader.ReadToEndAsync().ConfigureAwait(false);
     }
