@@ -266,10 +266,11 @@ internal static class EntryOwners
             foreach (var candidate in Directory.EnumerateFiles(familyRoot))
             {
                 if (!Path.GetFileName(candidate).StartsWith(oldPrefix, HostPaths.Comparison)) continue;
-                if (IsReparsePoint(candidate) || !File.Exists(candidate)) continue;
+                if (!File.Exists(candidate)) continue;
                 DateTime writeUtc;
                 try
                 {
+                    if (IsReparsePoint(candidate)) continue;
                     using var probe = new FileStream(candidate, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                     writeUtc = File.GetLastWriteTimeUtc(candidate);
                 }
@@ -303,7 +304,12 @@ internal static class EntryOwners
                 if (name.StartsWith(tmpPrefix, HostPaths.Comparison) ||
                     (includeOld && name.StartsWith(oldPrefix, HostPaths.Comparison)))
                 {
-                    if (!IsReparsePoint(artifact)) TryDeleteQuietly(artifact);
+                    try
+                    {
+                        if (!IsReparsePoint(artifact)) TryDeleteQuietly(artifact);
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
                 }
             }
         }
