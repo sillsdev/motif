@@ -398,7 +398,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
             note.Text);
 
         // The history read shows it.
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, "1.0", proposalId));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, "1.0", proposalId), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var viewed = Assert.Single(shown.Value!.Comments!);
         Assert.Equal(note.Text, viewed.Markdown);

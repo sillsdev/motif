@@ -26,7 +26,7 @@ public sealed class WordsPairsTests : IDisposable
 
     private static JsonObject Ok(SubjectQueryRequest request)
     {
-        var outcome = SubjectQueryCommand.Run(request);
+        var outcome = SubjectQueryCommand.Run(request, TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -100,9 +100,8 @@ public sealed class WordsPairsTests : IDisposable
     public void AnAgentsOutOutsideTheAllowedRootsIsRefusedAndNothingIsWritten()
     {
         var path = Path.Combine(_folder, "agent-pairs.jsonl");
-        using var agent = TestActors.Enter("mcp:test");
 
-        var outcome = SubjectQueryCommand.Run(Request(Words()) with { Out = path, Format = "jsonl" });
+        var outcome = SubjectQueryCommand.Run(Request(Words()) with { Out = path, Format = "jsonl" }, TestActors.Mcp);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.ReadOutOutsideAllowedRoots, outcome.Refusal!.Code);
@@ -124,7 +123,7 @@ public sealed class WordsPairsTests : IDisposable
             _ => Request(Words()) with { Select = "form" },
         };
 
-        var outcome = SubjectQueryCommand.Run(request);
+        var outcome = SubjectQueryCommand.Run(request, TestActors.Person);
 
         Assert.Equal(flag, outcome.Refusal!.Facts!["argument"]);
     }
@@ -132,15 +131,15 @@ public sealed class WordsPairsTests : IDisposable
     [Fact]
     public void ThePairFlagsNeedPair_AndOtherSubjectsRefusePair()
     {
-        Assert.Equal("x", SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", In: Words(), X: "an")).Refusal!.Facts!["argument"]);
-        Assert.Equal("pair", SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", Pair: "suffix")).Refusal!.Facts!["argument"]);
+        Assert.Equal("x", SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", In: Words(), X: "an"), TestActors.Person).Refusal!.Facts!["argument"]);
+        Assert.Equal("pair", SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", Pair: "suffix"), TestActors.Person).Refusal!.Facts!["argument"]);
     }
 
     [Fact]
     public void AnUnknownDifferOrGroupIsRefusedNamingTheChoices()
     {
-        Assert.Equal("pair", SubjectQueryCommand.Run(Request(Words(), pair: "infix")).Refusal!.Facts!["argument"]);
-        Assert.Equal("group", SubjectQueryCommand.Run(Request(Words(), group: "tokens")).Refusal!.Facts!["argument"]);
+        Assert.Equal("pair", SubjectQueryCommand.Run(Request(Words(), pair: "infix"), TestActors.Person).Refusal!.Facts!["argument"]);
+        Assert.Equal("group", SubjectQueryCommand.Run(Request(Words(), group: "tokens"), TestActors.Person).Refusal!.Facts!["argument"]);
     }
 
     [Fact]
@@ -186,7 +185,7 @@ public sealed class WordsPairsTests : IDisposable
     {
         var text = string.Concat(Enumerable.Range(0, 190).SelectMany(index => new[] { $"baseaaaaaaaaaaaaaaaa{index:D3}\t1\n", $"baseaaaaaaaaaaaaaaaa{index:D3}x{index:D3}\t1\n" }));
 
-        var outcome = SubjectQueryCommand.Run(Request(Words(text), group: "base") with { Limit = 200 });
+        var outcome = SubjectQueryCommand.Run(Request(Words(text), group: "base") with { Limit = 200 }, TestActors.Person);
 
         Assert.Equal("words.pairs-over-budget", outcome.Refusal!.Code);
         Assert.True(int.Parse(outcome.Refusal.Facts!["bytes"]) > int.Parse(outcome.Refusal.Facts["budgetBytes"]));

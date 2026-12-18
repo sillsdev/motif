@@ -4,6 +4,7 @@ using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Projection;
@@ -48,29 +49,31 @@ public static class SubjectRunner
     public static IReadOnlyList<string> Names => ReadSubjects.All.Select(subject => subject.Name).ToArray();
 
     /// <summary>Reads one subject at <paramref name="at"/>.</summary>
-    public static CommandOutcome<JsonObject> Run(string? projectPath, string? at, SubjectQuery query, SubjectOut? output,
+    public static CommandOutcome<JsonObject> Run(string? projectPath, string? at, SubjectQuery query, SubjectOut? output, Actor actor,
         CancellationToken cancellationToken = default, AllomorphAttestation? attested = null)
     {
-        var outcome = RunMany(projectPath, at, [query], output, cancellationToken, attested);
+        ArgumentNullException.ThrowIfNull(actor);
+        var outcome = RunMany(projectPath, at, [query], output, actor, cancellationToken, attested);
         return outcome.Succeeded ? outcome.Value![0] : CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
     }
 
     /// <summary>Answers every query from one open of the state, each with its own outcome, in order.</summary>
     public static CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>> RunMany(string? projectPath, string? at,
-        IReadOnlyList<SubjectQuery> queries, SubjectOut? output, CancellationToken cancellationToken = default, AllomorphAttestation? attested = null)
+        IReadOnlyList<SubjectQuery> queries, SubjectOut? output, Actor actor, CancellationToken cancellationToken = default, AllomorphAttestation? attested = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var next = $"motif query {queries.FirstOrDefault()?.Subject ?? "entries"} --project <fwdata> --at baseline";
         if (!QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at, States, next, out var state, out var refusal))
             return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Refused(refusal);
         var projectName = string.IsNullOrWhiteSpace(projectPath) ? null : Path.GetFileNameWithoutExtension(projectPath);
         return Open(projectPath, state, (cache, stamp) =>
         {
-            var answers = queries.Select(query => Read(cache, query, output, stamp, projectName, attested, projectPath)).ToList();
+            var answers = queries.Select(query => Read(cache, query, output, actor, stamp, projectName, attested, projectPath)).ToList();
             return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Success(answers);
         }, cancellationToken);
     }
 
-    private static CommandOutcome<JsonObject> Read(LcmCache cache, SubjectQuery query, SubjectOut? output, Action<JsonObject> stamp, string? projectName,
+    private static CommandOutcome<JsonObject> Read(LcmCache cache, SubjectQuery query, SubjectOut? output, Actor actor, Action<JsonObject> stamp, string? projectName,
         AllomorphAttestation? attested, string? projectPath)
     {
         var subject = ReadSubjects.Find(query.Subject);
@@ -102,7 +105,7 @@ public static class SubjectRunner
             var page = SubjectEngine.Page(plan, result, header);
             return GuideSubject.OverBudget(subject, page) is { } over ? CommandOutcome<JsonObject>.Refused(over) : CommandOutcome<JsonObject>.Success(page);
         }
-        return WriteOut(plan, result, output, header);
+        return WriteOut(plan, result, output, actor, header);
     }
 
     /// <summary>Plans and runs one subject query against an open project: the plan and every row it matched, before any page is cut.</summary>
@@ -189,7 +192,7 @@ public static class SubjectRunner
         };
     }
 
-    internal static CommandOutcome<JsonObject> WriteOut(SubjectPlan plan, SubjectResult result, SubjectOut output, JsonObject header)
+    internal static CommandOutcome<JsonObject> WriteOut(SubjectPlan plan, SubjectResult result, SubjectOut output, Actor actor, JsonObject header)
     {
         if (plan.Group.Count > 0)
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, "--out writes rows, never groups; drop --group, or read the groups without --out.", "out", [], plan.Subject.Example + " --out rows.tsv");
@@ -197,9 +200,9 @@ public static class SubjectRunner
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"--format is tsv, jsonl or words, not {output.Format}.", "format", ["tsv", "jsonl", "words"], plan.Subject.Example + " --out rows.tsv --format tsv");
         if (File.Exists(output.Path) && !output.Force)
             return SubjectEngine.Refuse<JsonObject>(plan.Subject, $"{output.Path} exists; add --force to replace it.", "out", [], plan.Subject.Example + $" --out {output.Path} --force");
-        if (SubjectFiles.Guard(output.Path, output.Force, null) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
+        if (SubjectFiles.Guard(output.Path, output.Force, null, actor) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
         var kept = result.Rows.Skip(plan.Offset).Take(output.Limit ?? int.MaxValue).ToList();
-        if (!SubjectFiles.TryWriteStream(output.Path, output.Force, null, writer =>
+        if (!SubjectFiles.TryWriteStream(output.Path, output.Force, null, actor, writer =>
             {
                 WriteRows(writer, plan, kept, output.Format);
             }, out var sha256, out var error))

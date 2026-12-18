@@ -56,9 +56,10 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
     /// Reads the parse of <paramref name="source"/> (<c>corpus:&lt;paths&gt;</c>, <c>file:&lt;words&gt;</c> or <c>texts</c>) at <paramref name="at"/>
     /// through the corpus forms engine, which <paramref name="engine"/> replaces in a test.
     /// </summary>
-    internal static CommandOutcome<AllomorphAttestation> Collect(string? projectPath, string? at, string source, SubjectDescriptor subject,
+    internal static CommandOutcome<AllomorphAttestation> Collect(string? projectPath, string? at, string source, SubjectDescriptor subject, Actor actor,
         CancellationToken cancellationToken, Func<CorpusFormsRequest, CommandOutcome<CorpusFormsResponse>>? engine = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var next = subject.Example + " --in corpus:<paths> --select +forms";
         if (string.IsNullOrWhiteSpace(projectPath) && !(at?.StartsWith("file:", StringComparison.Ordinal) ?? false))
             return SubjectEngine.Refuse<AllomorphAttestation>(subject, "--in counts the words that parse through each allomorph: give --project <fwdata>.", "project", [], next + " --project <fwdata>");
@@ -81,7 +82,7 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
             }
             var request = new CorpusFormsRequest(corpusPath, Limit: int.MaxValue, ProjectPath: projectPath, Sum: "tokens", At: state)
             { ReadParse = true, WithParse = true };
-            var outcome = engine is null ? CorpusQueryCommand.Forms(request, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null) : engine(request);
+            var outcome = engine is null ? CorpusQueryCommand.Forms(request, actor, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null) : engine(request);
             if (!outcome.Succeeded) return CommandOutcome<AllomorphAttestation>.Refused(outcome.Refusal!);
             var response = outcome.Value!;
             var counts = Count(response.Rows.Where(row => row.Parse is { State: not RowParse.Absent }).Select(row => (row.Tokens, row.Parse!.Readings)));

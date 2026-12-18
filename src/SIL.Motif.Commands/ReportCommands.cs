@@ -4,6 +4,7 @@ using System.Linq;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Worker.Store;
@@ -45,11 +46,15 @@ public static class ReportCommands
     /// the Assessment was not collected in a way the kind can report from (pinned by
     /// `ACorrectnessReportOverACoverageAssessment_RefusesNamingTheReason`).
     /// </summary>
-    public static CommandOutcome<ReportResponse> Produce(ProduceReportRequest request) =>
-        ReadWhole.Within(ProduceStored(request), request.Out, request.Force, request.FwDataPath, all => all.Text.Split('\n').Length,
+    public static CommandOutcome<ReportResponse> Produce(ProduceReportRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return ReadWhole.Within(ProduceStored(request), request.Out, request.Force, request.FwDataPath, actor, all => all.Text.Split('\n').Length,
             (all, receipt) => all with { Text = "", SelectionWords = [], Out = receipt },
             RefusalCodes.ReportOverBudget, "report", "Write it to a file with --out <file>.",
-            all => OutFileGuard.WriteText(request.Out!, request.Force, all.Text, all.Text.Split('\n').Length, request.FwDataPath));
+            all => OutFileGuard.WriteText(request.Out!, request.Force, all.Text, all.Text.Split('\n').Length, request.FwDataPath, actor));
+    }
 
     private static CommandOutcome<ReportResponse> ProduceStored(ProduceReportRequest request)
     {

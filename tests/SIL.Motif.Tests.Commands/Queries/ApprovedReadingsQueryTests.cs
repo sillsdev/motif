@@ -4,6 +4,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -115,7 +116,7 @@ public sealed class ApprovedReadingsQueryTests : IDisposable
         var file = Path.Combine(_folder, "approved.jsonl");
         File.WriteAllText(file, approved);
         return CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, GrammarPath: grammar ? grammarPath : null, ProjectPath: "p.fwdata", Approved: file),
-            null, default, new Recorded(recording ?? Recording), Path.Combine(_folder, "cache"), catalog: Catalog());
+            TestActors.Person, null, default, new Recorded(recording ?? Recording), Path.Combine(_folder, "cache"), catalog: Catalog());
     }
 
     [Fact]

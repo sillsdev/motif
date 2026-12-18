@@ -76,7 +76,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         var declined = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "Needs another analysis."));
 
         Assert.True(declined.Succeeded, declined.Refusal?.Message);
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Equal("Needs another analysis.", Assert.Single(shown.Value!.Comments!).Markdown);
         Assert.False(ProposalComments.Add(new AddCommentRequest(path, Version, id, "Too late", "")).Succeeded);
@@ -94,7 +94,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         Assert.True(back.Succeeded, back.Refusal?.Message);
         Assert.Equal("proposed", back.Value!.Status);
         Assert.Equal("proposed", Record(path, id).Status);
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id)).Value!;
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!;
         var note = Assert.Single(shown.Comments!);
         Assert.Equal(("system", ProposalCommands.UndeferNote), (note.Kind, note.Markdown));
         Assert.False(shown.CommentsChanged);
@@ -109,7 +109,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
 
         Assert.True(ProposalCommands.Undefer(new UndeferRequest(path, Version, id)).Succeeded);
 
-        Assert.True(ProposalCommands.Show(new ShowProposalRequest(path, Version, id)).Value!.CommentsChanged);
+        Assert.True(ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!.CommentsChanged);
     }
 
     [Theory]
@@ -139,7 +139,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         var declined = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "Not applicable."));
 
         Assert.False(declined.Succeeded);
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Empty(shown.Value!.Comments!);
     }
@@ -169,7 +169,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         var record = Record(path, id);
         Assert.Null(record.DraftName);
         Assert.Equal("rejected", record.Status);
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person);
         Assert.Equal("Not this one.", Assert.Single(shown.Value!.Comments!).Markdown);
     }
 

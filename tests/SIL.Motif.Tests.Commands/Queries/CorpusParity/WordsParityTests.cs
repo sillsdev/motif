@@ -80,7 +80,7 @@ public sealed class WordsParityTests
     {
         using var fixture = new CorpusParityFixture();
         var request = Words(fixture, Now(fixture), vs: Base(fixture)) with { Sort = "change" };
-        var outcome = WordsSubject.Run(request, null, default, Engine(fixture));
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, Engine(fixture));
         Assert.Contains("change.kind", outcome.Refusal!.Message);
         Assert.Contains("change.kind", outcome.Refusal.Facts["next"]);
     }
@@ -92,7 +92,7 @@ public sealed class WordsParityTests
 
     private static JsonNode Answer(CorpusParityFixture fixture, SubjectQueryRequest request)
     {
-        var outcome = WordsSubject.Run(request, null, default, Engine(fixture));
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, Engine(fixture));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -183,7 +183,7 @@ public sealed class WordsParityTests
         var item = Cases[name];
         var request = item.Request(fixture);
         var output = request.Out is null ? null : new SubjectOut(request.Out, request.Format ?? "tsv", request.Force);
-        var outcome = WordsSubject.Run(request, output, default, Engine(fixture));
+        var outcome = WordsSubject.Run(request, output, TestActors.Person, default, Engine(fixture));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var answer = JsonNode.Parse(CorpusFamilyParityCapture.Scrub(outcome.Value!.ToJsonString(), fixture.Folder))!;
         var actual = CorpusParityFlat.Lines(answer).ToDictionary(line => line.Path, line => line.Value, StringComparer.Ordinal);
@@ -292,7 +292,7 @@ public sealed class WordsParityTests
         File.WriteAllText(corpus, "தமிழ்\t4\nkaon\t2\n", new System.Text.UTF8Encoding(false));
         var path = Path.Combine(fixture.Folder, "rows." + format);
         var request = Words(fixture, out_: path, format: format) with { In = "corpus:" + corpus };
-        var outcome = WordsSubject.Run(request, new SubjectOut(path, format, false), default, Engine(fixture));
+        var outcome = WordsSubject.Run(request, new SubjectOut(path, format, false), TestActors.Person, default, Engine(fixture));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var text = File.ReadAllText(path, System.Text.Encoding.UTF8);
         Assert.Contains("தமிழ்", text, StringComparison.Ordinal);
@@ -305,7 +305,7 @@ public sealed class WordsParityTests
         using var fixture = new CorpusParityFixture();
         foreach (var (old, spelling) in new[] { ("twin.inCorpus is true", "twin.in-corpus") })
         {
-            var outcome = WordsSubject.Run(Words(fixture, Now(fixture), old, twin: ["$1x"]), null, default, _ => throw new InvalidOperationException("the engine must not run"));
+            var outcome = WordsSubject.Run(Words(fixture, Now(fixture), old, twin: ["$1x"]), null, TestActors.Person, default, _ => throw new InvalidOperationException("the engine must not run"));
             Assert.False(outcome.Succeeded);
             Assert.Contains(spelling, outcome.Refusal!.Message, StringComparison.Ordinal);
         }
@@ -326,7 +326,7 @@ public sealed class WordsParityTests
             Where = argument == "where" ? text : null, Select = argument == "select" ? text : null,
             Group = argument == "group" ? text : null, Sort = argument == "sort" ? text : null,
         };
-        var outcome = WordsSubject.Run(request, null, default, _ => throw new InvalidOperationException("the engine must not run"));
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, _ => throw new InvalidOperationException("the engine must not run"));
         Assert.False(outcome.Succeeded);
         Assert.Contains(named + " is retired", outcome.Refusal!.Message, StringComparison.Ordinal);
         Assert.Contains("+parse", outcome.Refusal!.Message, StringComparison.Ordinal);
@@ -343,7 +343,7 @@ public sealed class WordsParityTests
     {
         using var fixture = new CorpusParityFixture();
         var request = Words(fixture, "retire:" + CorpusParityFixture.Sm);
-        var outcome = WordsSubject.Run(request, null, default, Engine(fixture));
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, Engine(fixture));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Null(outcome.Value!["whatIf"]!["words"]);
         var rows = outcome.Value["rows"]!.AsArray();
@@ -359,7 +359,7 @@ public sealed class WordsParityTests
     public void AGroupNamesItsColumnsAndCountsTypes()
     {
         using var fixture = new CorpusParityFixture();
-        var outcome = WordsSubject.Run(Words(fixture, Now(fixture), group: "parse.state", select: null), null, default, Engine(fixture));
+        var outcome = WordsSubject.Run(Words(fixture, Now(fixture), group: "parse.state", select: null), null, TestActors.Person, default, Engine(fixture));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var first = outcome.Value!["groups"]![0]!.AsObject();
         Assert.Equal(["parseState", "count", "types", "tokens"], first.Select(pair => pair.Key));
@@ -373,15 +373,15 @@ public sealed class WordsParityTests
     {
         using var fixture = new CorpusParityFixture();
         var request = Words(fixture, where: "tokens > 5", select: "tokens,form", limit: 3) with { Sort = "form" };
-        var first = WordsSubject.Run(request, null, default, Engine(fixture)).Value!;
+        var first = WordsSubject.Run(request, null, TestActors.Person, default, Engine(fixture)).Value!;
         var firstForms = first["rows"]!.AsArray().Select(row => row!["form"]!.GetValue<string>()).ToList();
         Assert.Equal(["cappedw", "dupe", "kulishana"], firstForms);
         Assert.Equal(["tokens", "form"], first["rows"]![0]!.AsObject().Select(pair => pair.Key));
-        var second = WordsSubject.Run(request with { Cursor = first["nextCursor"]!.GetValue<string>() }, null, default, Engine(fixture)).Value!;
+        var second = WordsSubject.Run(request with { Cursor = first["nextCursor"]!.GetValue<string>() }, null, TestActors.Person, default, Engine(fixture)).Value!;
         var secondForms = second["rows"]!.AsArray().Select(row => row!["form"]!.GetValue<string>()).ToList();
         Assert.True(string.CompareOrdinal(firstForms[^1], secondForms[0]) < 0);
         Assert.Equal(secondForms.Order(StringComparer.Ordinal), secondForms);
-        var having = WordsSubject.Run(Words(fixture, Now(fixture), group: "readings") with { Having = "count > 4" }, null, default, Engine(fixture)).Value!;
+        var having = WordsSubject.Run(Words(fixture, Now(fixture), group: "readings") with { Having = "count > 4" }, null, TestActors.Person, default, Engine(fixture)).Value!;
         Assert.All(having["groups"]!.AsArray(), item => Assert.True(item!["count"]!.GetValue<int>() > 4));
     }
 
@@ -389,7 +389,7 @@ public sealed class WordsParityTests
     public void ShapeAndSyllablesAreSelectableAndMatchWhatWhereAndGroupCompute()
     {
         using var fixture = new CorpusParityFixture();
-        var rows = WordsSubject.Run(Words(fixture, where: "tokens > 5", select: "form,shape,syllables", limit: 10) with { Sort = "form" }, null, default, Engine(fixture)).Value!["rows"]!.AsArray();
+        var rows = WordsSubject.Run(Words(fixture, where: "tokens > 5", select: "form,shape,syllables", limit: 10) with { Sort = "form" }, null, TestActors.Person, default, Engine(fixture)).Value!["rows"]!.AsArray();
         Assert.Equal(["form", "shape", "syllables"], rows[0]!.AsObject().Select(pair => pair.Key));
         Assert.All(rows, row =>
         {
@@ -399,7 +399,7 @@ public sealed class WordsParityTests
         });
         Assert.Equal("CVCVCCVCV", rows.Single(row => row!["form"]!.GetValue<string>() == "kulishana")!["shape"]!.GetValue<string>());
         var shapes = rows.Select(row => row!["shape"]!.GetValue<string>()).Distinct().ToList();
-        var byShape = WordsSubject.Run(Words(fixture, where: "tokens > 5", group: "shape"), null, default, Engine(fixture)).Value!["groups"]!.AsArray();
+        var byShape = WordsSubject.Run(Words(fixture, where: "tokens > 5", group: "shape"), null, TestActors.Person, default, Engine(fixture)).Value!["groups"]!.AsArray();
         Assert.Equal(shapes.Order(StringComparer.Ordinal), byShape.Select(group => group!["shape"]!.GetValue<string>()).Order(StringComparer.Ordinal));
     }
 
@@ -409,7 +409,7 @@ public sealed class WordsParityTests
         using var fixture = new CorpusParityFixture();
         string Message(SubjectQueryRequest request)
         {
-            var outcome = WordsSubject.Run(request, null, default, Engine(fixture));
+            var outcome = WordsSubject.Run(request, null, TestActors.Person, default, Engine(fixture));
             Assert.False(outcome.Succeeded);
             Assert.Contains("next", outcome.Refusal!.Facts!.Keys);
             return outcome.Refusal.Message;
@@ -430,10 +430,10 @@ public sealed class WordsParityTests
         var path = Path.Combine(fixture.Folder, "kept.txt");
         File.WriteAllText(path, "keep");
         var request = Words(fixture, out_: path, format: "words");
-        var refused = WordsSubject.Run(request, new SubjectOut(path, "words", false), default, _ => throw new InvalidOperationException("the engine must not run"));
+        var refused = WordsSubject.Run(request, new SubjectOut(path, "words", false), TestActors.Person, default, _ => throw new InvalidOperationException("the engine must not run"));
         Assert.False(refused.Succeeded);
         Assert.Equal("keep", File.ReadAllText(path));
-        Assert.True(WordsSubject.Run(request, new SubjectOut(path, "words", true), default, Engine(fixture)).Succeeded);
+        Assert.True(WordsSubject.Run(request, new SubjectOut(path, "words", true), TestActors.Person, default, Engine(fixture)).Succeeded);
         Assert.StartsWith("tofauti", File.ReadAllText(path), StringComparison.Ordinal);
     }
 
@@ -468,7 +468,7 @@ public sealed class WordsParityTests
         public void InTextsReadsTheWordTypesOfTheProjectsTextsWithTheirTokens()
         {
             var project = GroupCorpusFixture.Create(pristine);
-            var outcome = WordsSubject.Run(new SubjectQueryRequest(project, "words", In: "texts", Limit: 20), null, default);
+            var outcome = WordsSubject.Run(new SubjectQueryRequest(project, "words", In: "texts", Limit: 20), null, TestActors.Person, default);
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             Assert.Equal("texts", outcome.Value!["in"]!.GetValue<string>());
             Assert.Equal("texts", outcome.Value["corpus"]!["source"]!.GetValue<string>());

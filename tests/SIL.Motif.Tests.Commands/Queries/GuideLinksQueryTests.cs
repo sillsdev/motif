@@ -34,7 +34,7 @@ public sealed class GuideLinksQueryTests(PristineProjectFixture pristine)
 
     private JsonObject Read(string subject, string? where = null, string? select = null)
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(_file, subject, At: "file:" + _file, Where: where, Select: select));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(_file, subject, At: "file:" + _file, Where: where, Select: select), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -80,7 +80,7 @@ public sealed class GuideLinksQueryTests(PristineProjectFixture pristine)
     {
         foreach (var (subject, where) in new[] { ("guide", "id is GDR-404"), ("entries", "guide is GDR-404"), ("objects", "guide in GDR-2,GDR-404") })
         {
-            var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(_file, subject, At: "file:" + _file, Where: where));
+            var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(_file, subject, At: "file:" + _file, Where: where), TestActors.Person);
             Assert.False(outcome.Succeeded);
             Assert.Equal(RefusalCodes.GdrNotFound, outcome.Refusal!.Code);
         }
@@ -142,7 +142,7 @@ public sealed class GuideLinksQueryTests(PristineProjectFixture pristine)
         var (project, _) = WordsProject();
         var staged = GdrEditCommands.Edit(new GdrEditRequest(project, "GDR-W", "replaced body with no link"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
-        var proposal = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName)).Value!.ProposalId;
+        var proposal = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName), TestActors.Person).Value!.ProposalId;
 
         var before = GuideSubject.ReadAt(project, null, "words", (index, _) => CommandOutcome<JsonObject>.Success(
             new JsonObject { ["links"] = Assert.Single(index.Sections, section => section.Number == "GDR-W").Links.Count }));
@@ -177,14 +177,14 @@ public sealed class GuideLinksQueryTests(PristineProjectFixture pristine)
 
     private JsonObject Run(SubjectQueryRequest request)
     {
-        var outcome = SubjectQueryCommand.Run(request);
+        var outcome = SubjectQueryCommand.Run(request, TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         return outcome.Value!;
     }
 
     private static Refusal Refused(SubjectQueryRequest request)
     {
-        var outcome = SubjectQueryCommand.Run(request);
+        var outcome = SubjectQueryCommand.Run(request, TestActors.Person);
         Assert.False(outcome.Succeeded);
         return outcome.Refusal!;
     }

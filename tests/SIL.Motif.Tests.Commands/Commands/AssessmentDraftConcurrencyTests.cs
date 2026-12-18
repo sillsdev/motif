@@ -42,7 +42,7 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
         Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
         Assert.Equal(words.Length, assessed.Value!.Words.Count);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(projectPath, version, draftName));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(projectPath, version, draftName), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Contains(gloss, shown.Value!.Operations.Single().AfterJson, StringComparison.Ordinal);
     }

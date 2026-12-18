@@ -40,29 +40,29 @@ public sealed class SubjectOutLimitTests(PristineProjectFixture pristine) : IDis
     [MemberData(nameof(SubjectsAndFormats))]
     public void AFileHoldsTheLimitedPageTheCursorNamesAndSaysHowManyExist(string subject, string format)
     {
-        var all = SubjectQueryCommand.Run(Request(subject) with { Limit = 200 }).Value!;
+        var all = SubjectQueryCommand.Run(Request(subject) with { Limit = 200 }, TestActors.Person).Value!;
         var total = all["total"]!.GetValue<int>();
         Assert.True(total >= 2, $"{subject} needs two rows to cut");
 
         var path = Path.Combine(_folder, $"{subject}-{format}-page.txt");
-        var written = SubjectQueryCommand.Run(Request(subject) with { Limit = 1, Out = path, Format = format });
+        var written = SubjectQueryCommand.Run(Request(subject) with { Limit = 1, Out = path, Format = format }, TestActors.Person);
         Assert.True(written.Succeeded, written.Refusal?.Message);
         Assert.Single(Lines(path, format));
         Assert.Equal(1, written.Value!["out"]!["rows"]!.GetValue<int>());
         Assert.Equal(total, written.Value["total"]!.GetValue<int>());
         Assert.NotNull(written.Value["nextCursor"]);
-        var onStdout = SubjectQueryCommand.Run(Request(subject) with { Limit = 1 }).Value!;
+        var onStdout = SubjectQueryCommand.Run(Request(subject) with { Limit = 1 }, TestActors.Person).Value!;
         Assert.Equal(onStdout["nextCursor"]!.GetValue<string>(), written.Value["nextCursor"]!.GetValue<string>());
 
         var second = Path.Combine(_folder, $"{subject}-{format}-second.txt");
         var cursor = written.Value["nextCursor"]!.GetValue<string>();
-        var next = SubjectQueryCommand.Run(Request(subject) with { Limit = 1, Cursor = cursor, Out = second, Format = format });
+        var next = SubjectQueryCommand.Run(Request(subject) with { Limit = 1, Cursor = cursor, Out = second, Format = format }, TestActors.Person);
         Assert.True(next.Succeeded, next.Refusal?.Message);
         Assert.Single(Lines(second, format));
         Assert.NotEqual(Lines(path, format)[0], Lines(second, format)[0]);
 
         var every = Path.Combine(_folder, $"{subject}-{format}-all.txt");
-        var whole = SubjectQueryCommand.Run(Request(subject) with { Out = every, Format = format });
+        var whole = SubjectQueryCommand.Run(Request(subject) with { Out = every, Format = format }, TestActors.Person);
         Assert.True(whole.Succeeded, whole.Refusal?.Message);
         Assert.Equal(total, Lines(every, format).Length);
         Assert.Equal(total, whole.Value!["out"]!["rows"]!.GetValue<int>());
@@ -71,7 +71,7 @@ public sealed class SubjectOutLimitTests(PristineProjectFixture pristine) : IDis
         Assert.Equal(Lines(second, format)[0], Lines(every, format)[1]);
 
         var fromCursor = Path.Combine(_folder, $"{subject}-{format}-tail.txt");
-        var tail = SubjectQueryCommand.Run(Request(subject) with { Cursor = cursor, Out = fromCursor, Format = format });
+        var tail = SubjectQueryCommand.Run(Request(subject) with { Cursor = cursor, Out = fromCursor, Format = format }, TestActors.Person);
         Assert.Equal(total - 1, Lines(fromCursor, format).Length);
         Assert.Equal(total - 1, tail.Value!["out"]!["rows"]!.GetValue<int>());
     }
@@ -87,21 +87,21 @@ public sealed class SubjectOutLimitTests(PristineProjectFixture pristine) : IDis
         foreach (var format in new[] { "words", "tsv", "jsonl" })
         {
             var path = Path.Combine(_folder, "w-" + format);
-            var page = SubjectQueryCommand.Run(Words(path, 2, format: format));
+            var page = SubjectQueryCommand.Run(Words(path, 2, format: format), TestActors.Person);
             Assert.True(page.Succeeded, page.Refusal?.Message);
             Assert.Equal(2, Lines(path, format).Length);
             Assert.Equal(2, page.Value!["out"]!["rows"]!.GetValue<int>());
             Assert.Equal(5, page.Value["total"]!.GetValue<int>());
             var cursor = page.Value["nextCursor"]!.GetValue<string>();
-            Assert.Equal(SubjectQueryCommand.Run(Words(null, 2)).Value!["nextCursor"]!.GetValue<string>(), cursor);
+            Assert.Equal(SubjectQueryCommand.Run(Words(null, 2), TestActors.Person).Value!["nextCursor"]!.GetValue<string>(), cursor);
 
             var rest = Path.Combine(_folder, "r-" + format);
-            var tail = SubjectQueryCommand.Run(Words(rest, null, cursor, format));
+            var tail = SubjectQueryCommand.Run(Words(rest, null, cursor, format), TestActors.Person);
             Assert.Equal(3, Lines(rest, format).Length);
             Assert.Null(tail.Value!["nextCursor"]);
 
             var every = Path.Combine(_folder, "a-" + format);
-            Assert.True(SubjectQueryCommand.Run(Words(every, null, format: format)).Succeeded);
+            Assert.True(SubjectQueryCommand.Run(Words(every, null, format: format), TestActors.Person).Succeeded);
             Assert.Equal(5, Lines(every, format).Length);
         }
     }
@@ -112,17 +112,17 @@ public sealed class SubjectOutLimitTests(PristineProjectFixture pristine) : IDis
         var corpus = Path.Combine(_folder, "forms.tsv");
         File.WriteAllText(corpus, "aaa\t5\nbbb\t4\nccc\t3\nddd\t2\neee\t1\n", new UTF8Encoding(false));
         var page = Path.Combine(_folder, "forms-page.jsonl");
-        var cut = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, "tokens > 0", Limit: 2, Out: page));
+        var cut = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, "tokens > 0", Limit: 2, Out: page), TestActors.Person);
         Assert.True(cut.Succeeded, cut.Refusal?.Message);
         Assert.Equal(2, File.ReadAllLines(page).Length);
         Assert.Equal(2, cut.Value!.RowsWritten!.Words);
         Assert.Equal(5, cut.Value.Matched);
         var tail = Path.Combine(_folder, "forms-tail.jsonl");
-        var rest = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, "tokens > 0", Cursor: cut.Value.NextCursor, Out: tail));
+        var rest = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, "tokens > 0", Cursor: cut.Value.NextCursor, Out: tail), TestActors.Person);
         Assert.Equal(3, File.ReadAllLines(tail).Length);
         Assert.Contains("ccc", File.ReadAllLines(tail)[0], StringComparison.Ordinal);
         var every = Path.Combine(_folder, "forms-all.jsonl");
-        Assert.True(CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, "tokens > 0", Out: every)).Succeeded);
+        Assert.True(CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, "tokens > 0", Out: every), TestActors.Person).Succeeded);
         Assert.Equal(5, File.ReadAllLines(every).Length);
         Assert.True(rest.Succeeded);
     }
@@ -134,7 +134,7 @@ public sealed class SubjectOutLimitTests(PristineProjectFixture pristine) : IDis
         var corpus = Path.Combine(_folder, "nfc.tsv");
         File.WriteAllText(corpus, composed + "\t3\n", new UTF8Encoding(false));
 
-        var answer = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", Where: "tokens > 0", In: "corpus:" + corpus, Select: "form"));
+        var answer = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", Where: "tokens > 0", In: "corpus:" + corpus, Select: "form"), TestActors.Person);
 
         Assert.True(answer.Succeeded, answer.Refusal?.Message);
         var form = (string)answer.Value!["rows"]!.AsArray().Single()!["form"]!;

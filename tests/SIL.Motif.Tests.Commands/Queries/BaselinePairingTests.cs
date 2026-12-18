@@ -5,6 +5,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -87,7 +88,7 @@ public sealed class BaselinePairingTests : IDisposable
 
     private CommandOutcome<CorpusFormsResponse> Run(string? where, Func<string, WordformInventory> wordforms, string? groupBy = null, params (string Word, int Tokens)[] words) =>
         CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(words), where, GrammarPath: Grammar("at", "latin"), GroupBy: groupBy, BaselineGrammarPath: Grammar("vs", "tamil")),
-            null, default, new Recorded(), Path.Combine(_folder, "cache"), wordforms: wordforms);
+            TestActors.Person, null, default, new Recorded(), Path.Combine(_folder, "cache"), wordforms: wordforms);
 
     private static CorpusFormsResponse Ok(CommandOutcome<CorpusFormsResponse> outcome) => outcome.Refusal is null
         ? outcome.Value!

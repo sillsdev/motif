@@ -45,9 +45,10 @@ internal static class AffectedSubject
     private const int OperationsShown = 25;
     private static readonly QueryStateKind[] States = [QueryStateKind.Proposal];
 
-    internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output,
+    internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output, Actor actor,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var subject = ReadSubjects.Affected;
         var next = subject.Example;
         if (string.IsNullOrWhiteSpace(request.ProjectPath))
@@ -89,7 +90,7 @@ internal static class AffectedSubject
                 header["trial"] = FrozenBy(database, project, state.Value, AffectedSet.Digest(set.Rows.Select(row => row.Form)));
                 return output is null
                     ? CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan.Value, result.Value!, header))
-                    : SubjectRunner.WriteOut(plan.Value, result.Value!, output, header);
+                    : SubjectRunner.WriteOut(plan.Value, result.Value!, output, actor, header);
             });
     }
 

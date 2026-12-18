@@ -175,7 +175,7 @@ public sealed class CommandsRefusalsTests : IDisposable
 
         Assert.True(result.Succeeded);
         Assert.Equal("rationale", result.Value!.Field);
-        var shown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, "d"));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, "d"), TestActors.Person);
         Assert.Equal("a reviewer-facing rationale", shown.Value!.Rationale!.Markdown);
     }
 
@@ -642,7 +642,7 @@ public sealed class CommandsRefusalsTests : IDisposable
         DeleteCommittedRevision(proposalId);
 
         var result =
-            ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId));
+            ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;

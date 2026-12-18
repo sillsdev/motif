@@ -560,13 +560,14 @@ public static class ParsimonyCommands
     /// Reads a stored Parsimony Report without invoking PanGloss. The answer is cut to the 8 KB read budget (header, counts, the findings that
     /// fit, and a next step); <c>out</c> writes the whole Report to a file and leaves a header answer with the receipt.
     /// </summary>
-    public static CommandOutcome<ParsimonyReportResponse> Show(ShowParsimonyReportRequest request)
+    public static CommandOutcome<ParsimonyReportResponse> Show(ShowParsimonyReportRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var whole = ReadStored(request);
         if (!whole.Succeeded) return whole;
         var report = whole.Value!;
         if (request.Out is null) return CommandOutcome<ParsimonyReportResponse>.Success(ParsimonyReportBudget.Bound(report));
-        var written = OutFileGuard.WriteJson(request.Out, request.Force, report, report.Findings.Count, request.FwDataPath);
+        var written = OutFileGuard.WriteJson(request.Out, request.Force, report, report.Findings.Count, request.FwDataPath, actor);
         return written.Refusal is not null ? CommandOutcome<ParsimonyReportResponse>.Refused(written.Refusal)
             : CommandOutcome<ParsimonyReportResponse>.Success(report with
             {
@@ -747,9 +748,10 @@ public static class ParsimonyCommands
 
     /// <summary>Reads the saved, exact positive and negative expectation input from the project.</summary>
     public static CommandOutcome<ParsimonyExpectationProjection> ReadExpectations(
-        ReadParsimonyExpectationsRequest request)
+        ReadParsimonyExpectationsRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(request.FwDataPath))
             return Refused<ParsimonyExpectationProjection>("project.invalid", FailureReason.InvalidArgument,
                 "A FieldWorks project path is required.");
@@ -758,7 +760,7 @@ public static class ParsimonyCommands
             var project = ProjectStoreCommand.Locate(request.FwDataPath);
             var projection = ProjectReadCache.ReadSaved(project, (_, cache) =>
                 ParsimonyExpectationProjectionBuilder.Build(cache));
-            return ReadPaging.Page(projection, projection.RowTotal, request.Limit, request.Cursor, request.Out, request.Force, request.FwDataPath,
+            return ReadPaging.Page(projection, projection.RowTotal, request.Limit, request.Cursor, request.Out, request.Force, request.FwDataPath, actor,
                 (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
                 (page, receipt) => page with { Out = receipt }, request.NextStep);
         }

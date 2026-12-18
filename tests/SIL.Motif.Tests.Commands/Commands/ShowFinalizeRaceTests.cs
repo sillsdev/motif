@@ -59,7 +59,7 @@ public sealed class ShowFinalizeRaceTests(PristineProjectFixture pristine)
         var committed = repository.GetFinalized(CanonicalId.Parse(created.Value.ProposalId));
         Assert.Null(committed.Record.DraftName);
         Assert.NotNull(committed.Record.IntentDigest);
-        var after = ProposalCommands.Show(new ShowProposalRequest(path, version, name));
+        var after = ProposalCommands.Show(new ShowProposalRequest(path, version, name), TestActors.Person);
         Assert.False(after.Succeeded);
         Assert.Equal("proposal.not-found", after.Refusal!.Code);
     }

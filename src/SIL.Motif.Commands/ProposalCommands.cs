@@ -1541,8 +1541,11 @@ public static partial class ProposalCommands
         }
     }
 
-    public static CommandOutcome<ProposalDetailProjection> Show(ShowProposalRequest request) =>
-        ShowSelectRefusal(request) is { } selectRefusal ? CommandOutcome<ProposalDetailProjection>.Refused(selectRefusal) :
+    public static CommandOutcome<ProposalDetailProjection> Show(ShowProposalRequest request, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        return ShowSelectRefusal(request) is { } selectRefusal ? CommandOutcome<ProposalDetailProjection>.Refused(selectRefusal) :
         ProjectStoreCommand.ReadExisting(request.FwDataPath,
             CommandOutcome<ProposalDetailProjection>.Refused(ProposalLoadRefusal(new KeyNotFoundException($"Proposal '{request.ProposalId}' was not found."))),
             (database, project) =>
@@ -1552,7 +1555,7 @@ public static partial class ProposalCommands
                 request.WithCurrent || request.Select is not null ? seen => content = seen : null);
             if (!result.Succeeded) return result;
             var detail = result.Value!;
-            if (request.Select is not null && content is not null) return ShowIntents(request, detail, content);
+            if (request.Select is not null && content is not null) return ShowIntents(request, detail, content, actor);
             var meta = BacklogCommands.ProposalMetaReader(database)(detail.ProposalId);
             detail = detail with
             {
@@ -1577,13 +1580,14 @@ public static partial class ProposalCommands
             // A record grouping lists files, not operations, so no operation row is left to carry entries.
             if (request.Records is { } grouping) return GroupByRecord(detail, grouping);
             var attached = ProposalCurrentValues.Attach(database, project, detail, request.WithCurrent ? content : null);
-            return request.OutPath is null ? CommandOutcome<ProposalDetailProjection>.Success(attached) : ShowWhole(request, attached);
+            return request.OutPath is null ? CommandOutcome<ProposalDetailProjection>.Success(attached) : ShowWhole(request, attached, actor);
         });
+    }
 
     // The whole detail, extensions included, goes to the file; the reply is the header and the receipt.
-    private static CommandOutcome<ProposalDetailProjection> ShowWhole(ShowProposalRequest request, ProposalDetailProjection detail)
+    private static CommandOutcome<ProposalDetailProjection> ShowWhole(ShowProposalRequest request, ProposalDetailProjection detail, Actor actor)
     {
-        var written = OutFileGuard.WriteJson(request.OutPath!, request.Force, detail.WithTotal(), detail.Operations.Count, request.FwDataPath);
+        var written = OutFileGuard.WriteJson(request.OutPath!, request.Force, detail.WithTotal(), detail.Operations.Count, request.FwDataPath, actor);
         if (written.Refusal is not null) return CommandOutcome<ProposalDetailProjection>.Refused(written.Refusal);
         return CommandOutcome<ProposalDetailProjection>.Success(detail with
         {
@@ -2789,12 +2793,14 @@ public static partial class ProposalCommands
         string.Equals(MachineScope.FullPath(requestedPath), MachineScope.FullPath(fwDataPath), HostPaths.Comparison);
 
     /// <summary>The applied-change log one page at a time: as many entries as fit the read budget, or <c>limit</c> from <c>cursor</c>; <c>out</c> writes them all.</summary>
-    public static CommandOutcome<AppliedLogProjection> Log(LogRequest request)
+    public static CommandOutcome<AppliedLogProjection> Log(LogRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         var whole = BuildAppliedLog(request.FwDataPath);
         if (!whole.Succeeded) return whole;
         var all = whole.Value!;
-        return ReadPaging.Page(all, all.Entries.Count, request.Limit, request.Cursor, request.Out, request.Force, request.FwDataPath,
+        return ReadPaging.Page(all, all.Entries.Count, request.Limit, request.Cursor, request.Out, request.Force, request.FwDataPath, actor,
             (page, offset, count) => page.Window(offset, count), (page, step) => page.WithNextStep(step),
             (page, receipt) => page with { Out = receipt }, request.NextStep);
     }

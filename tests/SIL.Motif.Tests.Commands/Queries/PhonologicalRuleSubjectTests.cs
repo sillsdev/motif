@@ -69,7 +69,7 @@ public sealed class PhonologicalRuleSubjectTests(PristineProjectFixture pristine
     private static JsonObject Read(string file, string select, int? limit = null)
     {
         var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "objects", "file:" + file, "class is phonological_rule", select,
-            Limit: limit ?? SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit));
+            Limit: limit ?? SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -84,7 +84,7 @@ public sealed class PhonologicalRuleSubjectTests(PristineProjectFixture pristine
         do
         {
             var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "objects", "file:" + file, "class is phonological_rule", "label,+detail",
-                Cursor: cursor));
+                Cursor: cursor), TestActors.Person);
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             var page = outcome.Value!;
             var rows = page["rows"]!.AsArray();

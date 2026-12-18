@@ -75,7 +75,7 @@ internal static class SubjectQueryTool
             var slots = items.Select((item, index) => item is JsonObject line
                 ? SubjectQueryCommand.ParseBatchLine(index + 1, line.ToJsonString(), subject)
                 : SubjectQueryCommand.ParseBatchLine(index + 1, "[]", subject)).ToList();
-            var batch = SubjectQueryCommand.RunBatch(context.ProjectPath, args.Optional("at"), slots, cancellation, args.Optional("in"));
+            var batch = SubjectQueryCommand.RunBatch(context.ProjectPath, args.Optional("at"), slots, context.Actor, cancellation, args.Optional("in"));
             return batch.Succeeded
                 ? ToolOutcome.Ok(new JsonArray([.. batch.Value!.Select(line => (JsonNode)line)]))
                 : ToolOutcome.Refused(batch.Refusal!);
@@ -101,7 +101,7 @@ internal static class SubjectQueryTool
             args.Optional("segments"), args.Flag("split_hyphens"), args.Flag("affected"),
             args.Copy()["budget_ms"] is { } budgetNode ? budgetNode.GetValue<long>() : null,
             args.Optional("expect_loss"), args.Optional("expect_changed"), args.Optional("expect_gold_doubled"));
-        var outcome = SubjectQueryCommand.Run(request, cancellation);
+        var outcome = SubjectQueryCommand.Run(request, context.Actor, cancellation);
         return ToolOutcome.From(outcome, outcome.Succeeded ? MoreRows(outcome.Value!) : null);
     }
 

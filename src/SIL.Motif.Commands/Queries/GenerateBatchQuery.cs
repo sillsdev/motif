@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Baselines;
@@ -60,21 +61,22 @@ public static class GenerateBatchQuery
 
     /// <summary>Generates with the located parser.</summary>
     public static CommandOutcome<GenerateBatchResponse> Run(
-        GenerateBatchRequest request, CancellationToken cancellationToken = default) =>
-        Run(request, PanGlossExecutable.TryLocate(), cancellationToken);
+        GenerateBatchRequest request, Actor actor, CancellationToken cancellationToken = default) =>
+        Run(request, actor, PanGlossExecutable.TryLocate(), cancellationToken);
 
     /// <summary>Generates with an explicitly selected parser.</summary>
     public static CommandOutcome<GenerateBatchResponse> Run(
-        GenerateBatchRequest request, string? parserPath, CancellationToken cancellationToken = default, Action<string>? notice = null)
+        GenerateBatchRequest request, Actor actor, string? parserPath, CancellationToken cancellationToken = default, Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (Check(request) is { } invalid) return invalid;
+        ArgumentNullException.ThrowIfNull(actor);
+        if (Check(request, actor) is { } invalid) return invalid;
         if (parserPath is null)
             return CommandOutcome<GenerateBatchResponse>.Refused(new Refusal(RefusalCodes.WordTraceParserUnavailable,
                 FailureReason.Refused, PanGlossExecutable.NotFoundMessage, ParserNotFoundFact.Mark(null, true)));
         var (version, versionWarning) = ParserVersionNote.Read(parserPath);
         using var invoker = new PanGlossInvoker(parserPath);
-        var outcome = Run(request, invoker, version, cancellationToken, notice);
+        var outcome = Run(request, actor, invoker, version, cancellationToken, notice);
         return WithVersionWarning(outcome, versionWarning);
     }
 
@@ -84,8 +86,9 @@ public static class GenerateBatchQuery
         versionWarning is null ? outcome : outcome.Map(response => response with { Warnings = [versionWarning] });
 
     internal static CommandOutcome<GenerateBatchResponse> Run(
-        GenerateBatchRequest request, IPanGlossInvoker invoker, string parserVersion, CancellationToken cancellationToken, Action<string>? notice = null)
+        GenerateBatchRequest request, Actor actor, IPanGlossInvoker invoker, string parserVersion, CancellationToken cancellationToken, Action<string>? notice = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var proposalId = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
         return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
@@ -109,7 +112,7 @@ public static class GenerateBatchQuery
             if (planned.TooMany) return Invalid($"The batch has more than {MaxLines.ToString(CultureInfo.InvariantCulture)} lines.");
 
             var grammarHash = BatchInvocationEvidence.DigestSource(grammarPath);
-            return Generate(request, invoker, parserVersion, grammarPath, grammarHash, traced.Described, planned,
+            return Generate(request, actor, invoker, parserVersion, grammarPath, grammarHash, traced.Described, planned,
                 cancellationToken);
         });
     }
@@ -125,10 +128,11 @@ public static class GenerateBatchQuery
         return scaled > MaxWallClock || scaled < BaseWallClock ? MaxWallClock : scaled;
     }
 
-    internal static CommandOutcome<GenerateBatchResponse> Generate(GenerateBatchRequest request, IPanGlossInvoker invoker,
+    internal static CommandOutcome<GenerateBatchResponse> Generate(GenerateBatchRequest request, Actor actor, IPanGlossInvoker invoker,
         string parserVersion, string grammarPath, string grammarHash, string tracedAgainst, Planned planned,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var outPath = MachineScope.FullPath(request.OutPath);
         var tally = new Tally();
         string? stopReason = null, stopMessage = null;
@@ -136,7 +140,7 @@ public static class GenerateBatchQuery
         string temporaryArtifact;
         try
         {
-            var (_, started, begun) = OutFileGuard.Begin(outPath, request.Force, request.ProjectPath);
+            var (_, started, begun) = OutFileGuard.Begin(outPath, request.Force, request.ProjectPath, actor);
             if (begun is not null) return CommandOutcome<GenerateBatchResponse>.Refused(begun);
             temporaryArtifact = started;
             writer = new GenerateBatchArtifact.Writer(outPath, temporaryArtifact);
@@ -207,7 +211,7 @@ public static class GenerateBatchQuery
                     }
                 }
                 writer.Finish();
-                if (OutFileGuard.Commit(outPath, temporaryArtifact, request.Force, request.ProjectPath) is { } committed)
+                if (OutFileGuard.Commit(outPath, temporaryArtifact, request.Force, request.ProjectPath, actor) is { } committed)
                     return CommandOutcome<GenerateBatchResponse>.Refused(committed);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -693,7 +697,7 @@ public static class GenerateBatchQuery
             _ => Refuse(RefusalCodes.ExplainFormsUnfinished, FailureReason.Refused, outcome.Message),
         };
 
-    private static CommandOutcome<GenerateBatchResponse>? Check(GenerateBatchRequest request)
+    private static CommandOutcome<GenerateBatchResponse>? Check(GenerateBatchRequest request, Actor actor)
     {
         if (string.IsNullOrWhiteSpace(request.BatchPath)) return Invalid("Name the batch file with --batch.");
         if (string.IsNullOrWhiteSpace(request.OutPath)) return Invalid("Name the artifact file the full rows go to with --out.");
@@ -704,7 +708,7 @@ public static class GenerateBatchQuery
         if (File.Exists(request.OutPath) && !request.Force)
             return Refuse(RefusalCodes.QueryWriteWordsExists, FailureReason.InvalidArgument,
                 $"out: '{request.OutPath}' exists; nothing was written. Give --force to overwrite it or name another file.");
-        if (OutFileGuard.Check(request.OutPath, request.Force, request.ProjectPath) is { } confined)
+        if (OutFileGuard.Check(request.OutPath, request.Force, request.ProjectPath, actor) is { } confined)
             return CommandOutcome<GenerateBatchResponse>.Refused(confined);
         var proposal = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
         if (proposal is not null && !CanonicalId.TryParse(proposal, out _))

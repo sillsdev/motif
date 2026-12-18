@@ -70,7 +70,7 @@ public sealed class QueryInTextsSelectionTests(PristineProjectFixture pristine) 
 
     private static JsonObject Read(string path, string? @in)
     {
-        var outcome = WordsSubject.Run(new SubjectQueryRequest(path, "words", In: @in, Limit: 50), null, default);
+        var outcome = WordsSubject.Run(new SubjectQueryRequest(path, "words", In: @in, Limit: 50), null, TestActors.Person, default);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -142,7 +142,7 @@ public sealed class QueryInTextsSelectionTests(PristineProjectFixture pristine) 
         var (path, _, _, _) = Project();
         var unknown = Guid.NewGuid();
 
-        var outcome = WordsSubject.Run(new SubjectQueryRequest(path, "words", In: $"texts:{unknown:D}"), null, default);
+        var outcome = WordsSubject.Run(new SubjectQueryRequest(path, "words", In: $"texts:{unknown:D}"), null, TestActors.Person, default);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("query.text-not-found", outcome.Refusal!.Code);
@@ -156,7 +156,7 @@ public sealed class QueryInTextsSelectionTests(PristineProjectFixture pristine) 
     {
         var (path, _, _, _) = Project();
 
-        var outcome = WordsSubject.Run(new SubjectQueryRequest(path, "words", In: "texts:not-a-guid"), null, default);
+        var outcome = WordsSubject.Run(new SubjectQueryRequest(path, "words", In: "texts:not-a-guid"), null, TestActors.Person, default);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("query.invalid", outcome.Refusal!.Code);

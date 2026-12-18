@@ -52,7 +52,7 @@ public sealed class AdhocProhibitionSubjectQueryTests(PristineProjectFixture pri
     {
         var file = pristine.CopyProjectFile();
         var seeded = Seed(file);
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "objects", "file:" + file, "class is adhoc_prohibition", Columns, Limit: 50));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "objects", "file:" + file, "class is adhoc_prohibition", Columns, Limit: 50), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var rows = outcome.Value!["rows"]!.AsArray().Select(row => row!.AsObject()).ToArray();
         Assert.Equal(2, rows.Length);
@@ -76,7 +76,7 @@ public sealed class AdhocProhibitionSubjectQueryTests(PristineProjectFixture pri
     {
         var file = pristine.CopyProjectFile();
         Seed(file);
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "objects", "file:" + file, "class is phoneme", Columns, Limit: 5));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "objects", "file:" + file, "class is phoneme", Columns, Limit: 5), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         foreach (var row in outcome.Value!["rows"]!.AsArray())
         {

@@ -6,6 +6,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Worker.Store;
 
@@ -58,9 +59,10 @@ public static class HypothesisCommands
     }
 
     /// <summary>Records a test. A PASS needs 20 predicted forms and no attested Trial loss.</summary>
-    public static CommandOutcome<HypothesisResponse> RecordTest(RecordHypothesisTestRequest request)
+    public static CommandOutcome<HypothesisResponse> RecordTest(RecordHypothesisTestRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var ledger = new HypothesisRepository(database);
@@ -76,7 +78,7 @@ public static class HypothesisCommands
             FormsQueryResponse? scored = null;
             if (result.Query is not null || result.Saved is not null)
             {
-                var run = Score(request, result);
+                var run = Score(request, result, actor);
                 if (!run.Succeeded) return CommandOutcome<HypothesisResponse>.Refused(run.Refusal!);
                 scored = run.Value!;
                 var derived = Derive(scored, result);
@@ -113,7 +115,7 @@ public static class HypothesisCommands
     }
 
     // The document's query runs as a query does; only the document may carry the scorer members.
-    private static CommandOutcome<FormsQueryResponse> Score(RecordHypothesisTestRequest request, HypothesisTestResult result)
+    private static CommandOutcome<FormsQueryResponse> Score(RecordHypothesisTestRequest request, HypothesisTestResult result, Actor actor)
     {
         QueryRecord record;
         try
@@ -136,7 +138,7 @@ public static class HypothesisCommands
         {
             return CommandOutcome<FormsQueryResponse>.Refused(refused.Refusal);
         }
-        return FormsQueryCommand.Run(new FormsQueryRequest(request.FwDataPath, request.ProductVersion, record));
+        return FormsQueryCommand.Run(new FormsQueryRequest(request.FwDataPath, request.ProductVersion, record), actor);
     }
 
     // A control score gives the counts and verdict a test records; without one the query only measures.
@@ -307,9 +309,10 @@ public static class HypothesisCommands
     }
 
     /// <summary>The neighbour check: what the ledger already says about a change, environment, host class and slot.</summary>
-    public static CommandOutcome<HypothesisNeighboursResponse> Neighbours(HypothesisNeighboursRequest request)
+    public static CommandOutcome<HypothesisNeighboursResponse> Neighbours(HypothesisNeighboursRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         var change = Squash(request.Change);
         var environment = Squash(request.Environment);
         var hostClass = Squash(request.HostClass);
@@ -326,7 +329,7 @@ public static class HypothesisCommands
             (database, _) =>
         {
             var whole = NeighboursOf(new HypothesisRepository(database), query, change, environment, hostClass, slot);
-            return ReadPaging.Page(whole, whole.Neighbours.Count, request.Limit, request.Cursor, request.Out, request.Force, request.FwDataPath,
+            return ReadPaging.Page(whole, whole.Neighbours.Count, request.Limit, request.Cursor, request.Out, request.Force, request.FwDataPath, actor,
                 (page, offset, count) => page.Window(offset, count), (page, step) => page.WithNextStep(step),
                 (page, receipt) => page with { Out = receipt }, request.NextStep);
         });
@@ -380,9 +383,10 @@ public static class HypothesisCommands
     /// Generates the decision record or the speaker-question log from the ledger, so neither is written by hand. The
     /// question log never shows the predicted answers.
     /// </summary>
-    public static CommandOutcome<HypothesisReportResponse> Report(HypothesisReportRequest request)
+    public static CommandOutcome<HypothesisReportResponse> Report(HypothesisReportRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         var kind = request.Kind?.Trim().ToLowerInvariant();
         if (kind is not ("decisions" or "questions"))
             return Invalid<HypothesisReportResponse>("The report kind is 'decisions' or 'questions'.");
@@ -392,16 +396,16 @@ public static class HypothesisCommands
         {
             var ledger = new HypothesisRepository(database);
             var all = ledger.List(null, 0, int.MaxValue).Page;
-            return ReportWithinBudget(request, kind == "decisions" ? DecisionRecord(ledger, all) : QuestionLog(all));
+            return ReportWithinBudget(request, kind == "decisions" ? DecisionRecord(ledger, all) : QuestionLog(all), actor);
         });
     }
 
     // The record fits the reply, or goes to the file --out names, or is refused naming --out.
-    private static CommandOutcome<HypothesisReportResponse> ReportWithinBudget(HypothesisReportRequest request, HypothesisReportResponse record) =>
-        ReadWhole.Within(CommandOutcome<HypothesisReportResponse>.Success(record), request.Out, request.Force, request.FwDataPath, all => all.Count,
+    private static CommandOutcome<HypothesisReportResponse> ReportWithinBudget(HypothesisReportRequest request, HypothesisReportResponse record, Actor actor) =>
+        ReadWhole.Within(CommandOutcome<HypothesisReportResponse>.Success(record), request.Out, request.Force, request.FwDataPath, actor, all => all.Count,
             (all, receipt) => all with { Text = "", Out = receipt }, RefusalCodes.HypothesisReportOverBudget, $"{record.Kind} record",
             "Write it to a file with --out <file>.",
-            all => OutFileGuard.WriteText(request.Out!, request.Force, all.Text, all.Count, request.FwDataPath));
+            all => OutFileGuard.WriteText(request.Out!, request.Force, all.Text, all.Count, request.FwDataPath, actor));
 
     /// <summary>The <c>rule-hypothesis-test</c> thresholds: 20 hits, 2x best control, losses recorded.</summary>
     private static string? PassProblem(HypothesisTestResult result, IReadOnlyDictionary<string, int> controls, int best)

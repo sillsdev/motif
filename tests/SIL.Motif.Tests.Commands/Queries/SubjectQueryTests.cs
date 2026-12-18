@@ -19,7 +19,7 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
 
     private JsonObject Read(string subject, string? where = null, string? select = null, string? group = null, string? having = null, int limit = 25)
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, where, select, group, having, Limit: limit));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, where, select, group, having, Limit: limit), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -51,7 +51,7 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
 
         JsonArray Rows(string subject, string where, string select)
         {
-            var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + file, where, select, null, null, Limit: 25));
+            var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + file, where, select, null, null, Limit: 25), TestActors.Person);
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             return outcome.Value!["rows"]!.AsArray();
         }
@@ -130,15 +130,15 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
         try
         {
             var request = new SubjectQueryRequest(null, "senses", "file:" + _file, Select: "id,gloss", Out: path);
-            var receipt = SubjectQueryCommand.Run(request).Value!["out"]!.AsObject();
+            var receipt = SubjectQueryCommand.Run(request, TestActors.Person).Value!["out"]!.AsObject();
             var lines = File.ReadAllText(path).Split('\n', StringSplitOptions.RemoveEmptyEntries);
             Assert.Equal("id\tgloss", lines[0]);
             Assert.Equal(lines.Length - 1, receipt["rows"]!.GetValue<int>());
             Assert.Equal("sha256:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant(),
                 receipt["sha256"]!.GetValue<string>());
-            Assert.False(SubjectQueryCommand.Run(request).Succeeded);
-            Assert.True(SubjectQueryCommand.Run(request with { Force = true }).Succeeded);
-            Assert.False(SubjectQueryCommand.Run(request with { Group = "entry", Force = true }).Succeeded);
+            Assert.False(SubjectQueryCommand.Run(request, TestActors.Person).Succeeded);
+            Assert.True(SubjectQueryCommand.Run(request with { Force = true }, TestActors.Person).Succeeded);
+            Assert.False(SubjectQueryCommand.Run(request with { Group = "entry", Force = true }, TestActors.Person).Succeeded);
         }
         finally { File.Delete(path); }
     }
@@ -152,7 +152,7 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
             SubjectQueryCommand.ParseBatchLine(2, "{\"nope\":1}", "entries"),
             SubjectQueryCommand.ParseBatchLine(3, "{\"subject\":\"senses\",\"limit\":1}", "entries"),
         };
-        var lines = SubjectQueryCommand.RunBatch(null, "file:" + _file, slots).Value!;
+        var lines = SubjectQueryCommand.RunBatch(null, "file:" + _file, slots, TestActors.Person).Value!;
         Assert.Single(lines[0]["result"]!["rows"]!.AsArray());
         Assert.Equal("query.invalid", lines[1]["refusal"]!["code"]!.GetValue<string>());
         Assert.Equal("senses", lines[2]["result"]!["subject"]!.GetValue<string>());
@@ -163,7 +163,7 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
     [InlineData("senses", "gloss ~ (")]
     public void ABadWhereIsRefusedWithATypedCode(string subject, string where)
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, where));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, where), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.StartsWith("query.", outcome.Refusal!.Code);
     }

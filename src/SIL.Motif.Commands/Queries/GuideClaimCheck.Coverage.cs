@@ -2,6 +2,7 @@ using System.Globalization;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
 
@@ -56,14 +57,15 @@ public static partial class GuideClaimCheck
     /// (no claim ran, the claims read more than one corpus, a refusal, a cold parse index) the answer says why and counts nothing.
     /// </summary>
     public static GdrGuideRemainder Remainder(IReadOnlyList<GdrClaimSource> sources, IReadOnlyList<GdrClaimRun> runs, string projectPath, TimeSpan timeout,
-        string? parserPath, bool buildIndex, string? atGrammar) => Remainder(sources, runs, projectPath, timeout, parserPath, buildIndex, atGrammar, null);
+        Actor actor, string? parserPath, bool buildIndex, string? atGrammar) => Remainder(sources, runs, projectPath, timeout, actor, parserPath, buildIndex, atGrammar, null);
 
     internal static GdrGuideRemainder Remainder(IReadOnlyList<GdrClaimSource> sources, IReadOnlyList<GdrClaimRun> runs, string projectPath, TimeSpan timeout,
-        string? parserPath, bool buildIndex, string? atGrammar, Seams? seams)
+        Actor actor, string? parserPath, bool buildIndex, string? atGrammar, Seams? seams)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(runs);
         ArgumentNullException.ThrowIfNull(projectPath);
+        ArgumentNullException.ThrowIfNull(actor);
         if (sources.Count != runs.Count) throw new ArgumentException("Every claim source has exactly one run.", nameof(runs));
         var ran = sources.Where((_, index) => runs[index].Status == GdrQueryBlockStatus.Ok).ToArray();
         var notCounted = sources.Count - ran.Length;
@@ -85,9 +87,9 @@ public static partial class GuideClaimCheck
         }
         var shapes = requests.Select(request => (request.CorpusPath, request.FoldCase, request.ProjectPath, request.GrammarPath, request.At)).Distinct().Count();
         if (shapes > 1) return Not($"the claims' words blocks read {shapes.ToString(CultureInfo.InvariantCulture)} different corpora, so one remainder is not defined; give them one corpus");
-        var universe = Run(requests[0] with { Where = null }, timeout, parserPath, buildIndex, seams, "the corpus", out var universeFailure);
+        var universe = Run(requests[0] with { Where = null }, timeout, actor, parserPath, buildIndex, seams, "the corpus", out var universeFailure);
         if (universe is null) return Not(universeFailure!.Code is { } c ? c + ": " + universeFailure.Message : universeFailure.Message);
-        var left = Run(requests[0] with { Where = string.Join(" and ", wheres.Distinct(StringComparer.Ordinal).Select(where => $"not ({where})")) }, timeout, parserPath,
+        var left = Run(requests[0] with { Where = string.Join(" and ", wheres.Distinct(StringComparer.Ordinal).Select(where => $"not ({where})")) }, timeout, actor, parserPath,
             buildIndex, seams, "the words no claim covers", out var leftFailure);
         if (left is null) return Not(leftFailure!.Code is { } code ? code + ": " + leftFailure.Message : leftFailure.Message);
         var complete = ParseComplete(left) && universe.ReadingsInfo?.Complete != false;

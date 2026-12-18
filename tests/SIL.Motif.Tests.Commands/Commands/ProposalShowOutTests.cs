@@ -36,11 +36,11 @@ public sealed class ProposalShowOutTests(PristineProjectFixture pristine)
     {
         var (path, id) = BigProposal();
         var file = Path.Combine(Path.GetDirectoryName(path)!, "ops.json");
-        var whole = ProposalCommands.Show(new ShowProposalRequest(path, Version, id)).Value!;
+        var whole = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!;
         var page = ReadBudgetFit(path, id);
         Assert.True(page.OperationsTruncated);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, OutPath: file));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, OutPath: file), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         using var written = JsonDocument.Parse(File.ReadAllText(file));
@@ -56,7 +56,7 @@ public sealed class ProposalShowOutTests(PristineProjectFixture pristine)
 
     private static ProposalDetailProjection ReadBudgetFit(string path, string id)
     {
-        var detail = ProposalCommands.Show(new ShowProposalRequest(path, Version, id)).Value!;
+        var detail = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!;
         return SIL.Motif.Contract.Query.Subjects.ReadBudget.Fit(ResultPaging.HeavyRowLimit, rows => detail.Window(0, rows));
     }
 
@@ -66,7 +66,7 @@ public sealed class ProposalShowOutTests(PristineProjectFixture pristine)
         var (path, id) = BigProposal();
         var file = Path.Combine(Path.GetDirectoryName(path)!, "nested", "ops.json");
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, OutPath: file));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, OutPath: file), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var receipt = shown.Value!.Out!;
@@ -85,13 +85,13 @@ public sealed class ProposalShowOutTests(PristineProjectFixture pristine)
         var file = Path.Combine(Path.GetDirectoryName(path)!, "ops.json");
         File.WriteAllText(file, "keep");
 
-        var refused = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, OutPath: file));
+        var refused = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, OutPath: file), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.PagingInvalid, refused.Refusal!.Code);
         Assert.Contains("--force", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal("keep", File.ReadAllText(file));
-        var forced = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, OutPath: file, Force: true));
+        var forced = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, OutPath: file, Force: true), TestActors.Person);
         Assert.True(forced.Succeeded, forced.Refusal?.Message);
         Assert.NotEqual("keep", File.ReadAllText(file));
     }
@@ -102,8 +102,8 @@ public sealed class ProposalShowOutTests(PristineProjectFixture pristine)
         var (path, id) = BigProposal();
         var file = Path.Combine(Path.GetDirectoryName(path)!, "ops.json");
 
-        var records = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Records: new ShowRecordGrouping(), OutPath: file));
-        var force = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Force: true));
+        var records = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Records: new ShowRecordGrouping(), OutPath: file), TestActors.Person);
+        var force = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, Force: true), TestActors.Person);
 
         Assert.Equal(RefusalCodes.ProposalSelectInvalid, records.Refusal!.Code);
         Assert.Equal(RefusalCodes.ProposalSelectInvalid, force.Refusal!.Code);

@@ -124,7 +124,7 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
         foreach (var id in new[] { passed, proposed })
             Assert.True(HypothesisCommands.Link(new LinkHypothesisRequest(project, "1.0", id, [], "GDR-8", "Analysis", null)).Succeeded);
         Assert.True(HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(project, "1.0", passed,
-            new HypothesisTestResult("PASS", 25, 60, new Dictionary<string, int> { ["l"] = 20 }, TrialAttestedLosses: 0))).Succeeded);
+            new HypothesisTestResult("PASS", 25, 60, new Dictionary<string, int> { ["l"] = 20 }, TrialAttestedLosses: 0)), TestActors.Person).Succeeded);
         Assert.True(HypothesisCommands.Decide(new DecideHypothesisRequest(project, "1.0", passed, "passed", "Held.", null, null)).Succeeded);
 
         var links = new HypothesisRepository(_database).PassedGdrLinks();

@@ -26,18 +26,17 @@ public sealed class OutFileGuardTests : IDisposable
 
     public static TheoryData<string> Agents => new() { "mcp", "cli-autonomous" };
 
-    private static IDisposable Agent(string kind) => kind == "mcp" ? TestActors.Enter("mcp:test") : TestActors.EnterAutonomousCli();
+    private static Actor AgentActor(string kind) => kind == "mcp" ? TestActors.Mcp : TestActors.Agent;
 
-    private static CommandOutcome<SIL.Motif.Contract.Parsimony.ParsimonyMeasureCatalogResponse> Measures(string path, bool force = false) =>
-        ParsimonyViewsCommand.Measures(new ListParsimonyMeasuresRequest("project.fwdata", "1.0.0", Out: path, Force: force));
+    private static CommandOutcome<SIL.Motif.Contract.Parsimony.ParsimonyMeasureCatalogResponse> Measures(string path, Actor actor, bool force = false) =>
+        ParsimonyViewsCommand.Measures(new ListParsimonyMeasuresRequest("project.fwdata", "1.0.0", Out: path, Force: force), actor);
 
     [Theory]
     [MemberData(nameof(Agents))]
     public void AnAbsolutePathOutsideTheAllowedRootsIsRefusedAndNothingIsWritten(string kind)
     {
         var file = Path.Combine(_outside, "stolen.json");
-        using var _ = Agent(kind);
-        var refused = Measures(file);
+        var refused = Measures(file, AgentActor(kind));
         Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, refused.Refusal!.Code);
         Assert.Contains(Path.GetFullPath(MachineScope.TempRoot).TrimEnd(Path.DirectorySeparatorChar), refused.Refusal.Message, StringComparison.Ordinal);
         Assert.False(Directory.Exists(_outside));
@@ -48,8 +47,7 @@ public sealed class OutFileGuardTests : IDisposable
     public void ADotDotEscapeFromAnAllowedRootIsRefused(string kind)
     {
         var file = Path.Combine(_root, "..", "..", "..", "motif-escape-" + Guid.NewGuid().ToString("N") + ".json");
-        using var _ = Agent(kind);
-        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, Measures(file).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, Measures(file, AgentActor(kind)).Refusal!.Code);
         Assert.False(File.Exists(Path.GetFullPath(file)));
     }
 
@@ -61,8 +59,7 @@ public sealed class OutFileGuardTests : IDisposable
         var link = Path.Combine(_root, "link");
         try { Directory.CreateSymbolicLink(link, _outside); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return; }
-        using var _ = Agent(kind);
-        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, Measures(Path.Combine(link, "x.json")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, Measures(Path.Combine(link, "x.json"), AgentActor(kind)).Refusal!.Code);
         Assert.Empty(Directory.GetFiles(_outside));
     }
 
@@ -72,8 +69,7 @@ public sealed class OutFileGuardTests : IDisposable
     {
         var foreign = Path.Combine(_root, "notes.txt");
         File.WriteAllText(foreign, "mine");
-        using var _ = Agent(kind);
-        Assert.Equal(RefusalCodes.ReadOutNotMotifFile, Measures(foreign, force: true).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ReadOutNotMotifFile, Measures(foreign, AgentActor(kind), force: true).Refusal!.Code);
         Assert.Equal("mine", File.ReadAllText(foreign));
     }
 
@@ -82,30 +78,29 @@ public sealed class OutFileGuardTests : IDisposable
     public void AFileInTheTempFolderIsWrittenAndMayBeReplacedWithForceWhileUnchanged(string kind)
     {
         var file = Path.Combine(_root, "deep", "measures.json");
-        using var _ = Agent(kind);
-        Assert.True(Measures(file).Succeeded);
+        var actor = AgentActor(kind);
+        Assert.True(Measures(file, actor).Succeeded);
         Assert.True(File.Exists(file));
-        Assert.False(Measures(file).Succeeded);
-        Assert.True(Measures(file, force: true).Succeeded);
+        Assert.False(Measures(file, actor).Succeeded);
+        Assert.True(Measures(file, actor, force: true).Succeeded);
         File.AppendAllText(file, "edited");
-        Assert.Equal(RefusalCodes.ReadOutNotMotifFile, Measures(file, force: true).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ReadOutNotMotifFile, Measures(file, actor, force: true).Refusal!.Code);
     }
 
     [Theory]
     [MemberData(nameof(Agents))]
     public void AnAgentCannotReplaceTheReceiptLedger(string kind)
     {
-        using var _ = Agent(kind);
-        Assert.True(Measures(Path.Combine(_root, "a.json")).Succeeded);
-        Assert.Equal(RefusalCodes.ReadOutReservedName, Measures(Path.Combine(_root, ".motif-out-receipts.json"), force: true).Refusal!.Code);
+        var actor = AgentActor(kind);
+        Assert.True(Measures(Path.Combine(_root, "a.json"), actor).Succeeded);
+        Assert.Equal(RefusalCodes.ReadOutReservedName, Measures(Path.Combine(_root, ".motif-out-receipts.json"), actor, force: true).Refusal!.Code);
     }
 
     [Theory]
     [MemberData(nameof(Agents))]
     public void ATempFileOutsideTheMotifOutFolderIsRefused(string kind)
     {
-        using var _ = Agent(kind);
-        var refused = Measures(MachineScope.UniqueScratch("motif-not-in-subfolder-", ".json"));
+        var refused = Measures(MachineScope.UniqueScratch("motif-not-in-subfolder-", ".json"), AgentActor(kind));
         Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, refused.Refusal!.Code);
     }
 
@@ -122,8 +117,7 @@ public sealed class OutFileGuardTests : IDisposable
             Directory.CreateSymbolicLink(outer, inner);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return; }
-        using var _ = Agent(kind);
-        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, Measures(Path.Combine(outer, "x.json")).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, Measures(Path.Combine(outer, "x.json"), AgentActor(kind)).Refusal!.Code);
         Assert.Empty(Directory.GetFiles(_outside));
     }
 
@@ -133,11 +127,11 @@ public sealed class OutFileGuardTests : IDisposable
     {
         var foreign = Path.Combine(_root, "receipt.json");
         File.WriteAllText(foreign, "mine");
-        using var _ = Agent(kind);
+        var actor = AgentActor(kind);
         ProposalTrialRequest Ask(string receipt) => new("project.fwdata", "pid", MaxDoubled: 0, WriteReceipt: receipt);
         Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots,
-            SIL.Motif.Commands.Review.ProposalTrialReads.Run(Ask(Path.Combine(_outside, "r.json"))).Refusal!.Code);
-        Assert.Equal(RefusalCodes.ReadOutNotMotifFile, SIL.Motif.Commands.Review.ProposalTrialReads.Run(Ask(foreign)).Refusal!.Code);
+            SIL.Motif.Commands.Review.ProposalTrialReads.Run(Ask(Path.Combine(_outside, "r.json")), actor).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ReadOutNotMotifFile, SIL.Motif.Commands.Review.ProposalTrialReads.Run(Ask(foreign), actor).Refusal!.Code);
         Assert.Equal("mine", File.ReadAllText(foreign));
         Assert.False(Directory.Exists(_outside));
     }
@@ -176,11 +170,11 @@ public sealed class OutFileGuardTests : IDisposable
     {
         var foreign = Path.Combine(_root, "notes.txt");
         File.WriteAllText(foreign, "mine");
-        Assert.True(Measures(foreign, force: true).Succeeded);
+        Assert.True(Measures(foreign, TestActors.Person, force: true).Succeeded);
         Assert.NotEqual("mine", File.ReadAllText(foreign));
-        Assert.Equal(RefusalCodes.ReadOutIsDirectory, Measures(_root, force: true).Refusal!.Code);
+        Assert.Equal(RefusalCodes.ReadOutIsDirectory, Measures(_root, TestActors.Person, force: true).Refusal!.Code);
         Directory.CreateDirectory(_outside);
-        Assert.True(Measures(Path.Combine(_outside, "ok.json")).Succeeded);
+        Assert.True(Measures(Path.Combine(_outside, "ok.json"), TestActors.Person).Succeeded);
     }
 
     [Theory]
@@ -189,11 +183,11 @@ public sealed class OutFileGuardTests : IDisposable
     {
         var existing = Path.Combine(_root, "rows.jsonl");
         File.WriteAllText(existing, "keep");
-        using var _ = Agent(kind);
-        Assert.NotNull(OutFileGuard.Check(existing, false, null));
-        Assert.NotNull(OutFileGuard.WriteFile(existing, [1], false, null));
+        var actor = AgentActor(kind);
+        Assert.NotNull(OutFileGuard.Check(existing, false, null, actor));
+        Assert.NotNull(OutFileGuard.WriteFile(existing, [1], false, null, actor));
         Assert.Equal("keep", File.ReadAllText(existing));
-        Assert.NotNull(OutFileGuard.Begin(existing, false, null).Refusal);
+        Assert.NotNull(OutFileGuard.Begin(existing, false, null, actor).Refusal);
     }
 
     [Fact]
@@ -202,9 +196,9 @@ public sealed class OutFileGuardTests : IDisposable
         var existing = Path.Combine(_outside, "rows.jsonl");
         Directory.CreateDirectory(_outside);
         File.WriteAllText(existing, "keep");
-        Assert.NotNull(OutFileGuard.WriteFile(existing, [1], false, null));
+        Assert.NotNull(OutFileGuard.WriteFile(existing, [1], false, null, TestActors.Person));
         Assert.Equal("keep", File.ReadAllText(existing));
-        Assert.Null(OutFileGuard.WriteFile(existing, [1], true, null));
+        Assert.Null(OutFileGuard.WriteFile(existing, [1], true, null, TestActors.Person));
     }
 
     [Theory]
@@ -213,11 +207,11 @@ public sealed class OutFileGuardTests : IDisposable
     {
         var trend = Path.Combine(_root, "trend.tsv");
         File.WriteAllText(trend, "foreign\n");
-        using var _ = Agent(kind);
-        Assert.Equal(RefusalCodes.ReadOutNotMotifFile, OutFileGuard.Check(trend, true, null)!.Code);
+        var actor = AgentActor(kind);
+        Assert.Equal(RefusalCodes.ReadOutNotMotifFile, OutFileGuard.Check(trend, true, null, actor)!.Code);
         var own = Path.Combine(_root, "own-trend.tsv");
-        Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("a\n"), true, null));
-        Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("a\nb\n"), true, null));
+        Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("a\n"), true, null, actor));
+        Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("a\nb\n"), true, null, actor));
         Assert.Equal("a\nb\n", File.ReadAllText(own));
         Assert.Equal("foreign\n", File.ReadAllText(trend));
     }
@@ -226,28 +220,28 @@ public sealed class OutFileGuardTests : IDisposable
     [MemberData(nameof(Agents))]
     public void ProjectCopyDestinationsAreConfinedAndANonEmptyFolderThatIsNotMotifsIsRefused(string kind)
     {
-        using var _ = Agent(kind);
-        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.CheckDirectory(_outside, null, motifOnly: true)!.Code);
+        var actor = AgentActor(kind);
+        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.CheckDirectory(_outside, null, actor, motifOnly: true)!.Code);
         var foreign = Path.Combine(_root, "foreign");
         Directory.CreateDirectory(foreign);
         File.WriteAllText(Path.Combine(foreign, "x.txt"), "x");
-        Assert.Equal(RefusalCodes.ReadOutNotMotifFile, OutFileGuard.CheckDirectory(foreign, null, motifOnly: true)!.Code);
-        Assert.Null(OutFileGuard.CheckDirectory(Path.Combine(_root, "fresh"), null, motifOnly: true));
+        Assert.Equal(RefusalCodes.ReadOutNotMotifFile, OutFileGuard.CheckDirectory(foreign, null, actor, motifOnly: true)!.Code);
+        Assert.Null(OutFileGuard.CheckDirectory(Path.Combine(_root, "fresh"), null, actor, motifOnly: true));
     }
 
     [Theory]
     [MemberData(nameof(Agents))]
     public void TheLedgerFileCannotBeNamedAndAHardlinkIsReplacedNotWrittenThrough(string kind)
     {
-        using var _ = Agent(kind);
-        Assert.Equal(RefusalCodes.ReadOutReservedName, OutFileGuard.WriteFile(Path.Combine(_root, ".motif-out-receipts.json"), [1], true, null)!.Code);
+        var actor = AgentActor(kind);
+        Assert.Equal(RefusalCodes.ReadOutReservedName, OutFileGuard.WriteFile(Path.Combine(_root, ".motif-out-receipts.json"), [1], true, null, actor)!.Code);
         Assert.False(File.Exists(Path.Combine(_root, ".motif-out-receipts.json")));
         var own = Path.Combine(_root, "own.json");
-        Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("one"), false, null));
+        Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("one"), false, null, actor));
         var linked = Path.Combine(_root, "linked.json");
         if (HostPlatform.IsWindows) return;
         if (ToolProcess.Run(new ProcessStartInfo("ln", [own, linked])).ExitCode != 0) return;
-        Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("two"), true, null));
+        Assert.Null(OutFileGuard.WriteFile(own, System.Text.Encoding.UTF8.GetBytes("two"), true, null, actor));
         Assert.Equal("two", File.ReadAllText(own));
         Assert.Equal("one", File.ReadAllText(linked));
     }
@@ -256,10 +250,33 @@ public sealed class OutFileGuardTests : IDisposable
     [MemberData(nameof(Agents))]
     public void ALedgerThatCannotBeWrittenRefusesTheWriteLoudly(string kind)
     {
-        using var _ = Agent(kind);
         Directory.CreateDirectory(Path.Combine(_root, ".motif-out-receipts.json"));
-        var refused = OutFileGuard.WriteFile(Path.Combine(_root, "x.json"), [1], false, null);
+        var refused = OutFileGuard.WriteFile(Path.Combine(_root, "x.json"), [1], false, null, AgentActor(kind));
         Assert.Equal(RefusalCodes.ReadOutLedgerUnwritable, refused!.Code);
         Assert.False(File.Exists(Path.Combine(_root, "x.json")));
+    }
+
+    [Fact]
+    public void ExplicitActorOverridesAmbientCallerIdentityInBothDirections()
+    {
+        var outsideFile = Path.Combine(_outside, "explicit-override.json");
+        var outsideDir = Path.Combine(_outside, "dir");
+
+        using (CallerIdentity.Enter(TestActors.Person))
+        {
+            Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.Check(outsideFile, false, null, TestActors.Agent)!.Code);
+            Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.WriteFile(outsideFile, [1], false, null, TestActors.Mcp)!.Code);
+            Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.CheckDirectory(outsideDir, null, TestActors.Agent)!.Code);
+            Assert.False(File.Exists(outsideFile));
+        }
+
+        Directory.CreateDirectory(_outside);
+        using (CallerIdentity.Enter(TestActors.Mcp))
+        {
+            Assert.Null(OutFileGuard.Check(outsideFile, false, null, TestActors.Person));
+            Assert.Null(OutFileGuard.CheckDirectory(outsideDir, null, TestActors.Person));
+            Assert.Null(OutFileGuard.WriteFile(outsideFile, [1], false, null, TestActors.Person));
+            Assert.True(File.Exists(outsideFile));
+        }
     }
 }

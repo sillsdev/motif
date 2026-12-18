@@ -21,9 +21,10 @@ public static class RecordExportCommand
     private const int NamedTargets = 10;
 
     /// <summary>Runs the export described by <paramref name="request"/>.</summary>
-    public static CommandOutcome<RecordExportResponse> Run(RecordExportRequest request)
+    public static CommandOutcome<RecordExportResponse> Run(RecordExportRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         Guid? record = null;
         if (request.RecordId is not null)
         {
@@ -41,10 +42,10 @@ public static class RecordExportCommand
         var located = ProjectStoreCommand.LocateProject(request.ProjectPath);
         if (!located.Succeeded) return CommandOutcome<RecordExportResponse>.Refused(located.Refusal!);
         return ProjectStoreCommand.RunOperation(request.ProjectPath, () =>
-            ProjectReadCache.ReadSaved(located.Value!, (_, cache) => Export(cache, request, record)));
+            ProjectReadCache.ReadSaved(located.Value!, (_, cache) => Export(cache, request, record, actor)));
     }
 
-    private static CommandOutcome<RecordExportResponse> Export(LcmCache cache, RecordExportRequest request, Guid? record)
+    private static CommandOutcome<RecordExportResponse> Export(LcmCache cache, RecordExportRequest request, Guid? record, Actor actor)
     {
         var kindName = request.Kind ?? DefaultKind;
         ProjectRecordSchemaResult? schema = null;
@@ -85,16 +86,16 @@ public static class RecordExportCommand
         var targets = record is null
             ? written.Select(export => (Export: export, Path: Path.Combine(request.OutPath, export.Guid.ToString("D") + ".md"))).ToList()
             : written.Select(export => (Export: export, Path: request.OutPath)).ToList();
-        if (record is null && OutFileGuard.CheckDirectory(request.OutPath, request.ProjectPath) is { } confined)
+        if (record is null && OutFileGuard.CheckDirectory(request.OutPath, request.ProjectPath, actor) is { } confined)
             return CommandOutcome<RecordExportResponse>.Refused(confined);
-        if (BlockedTargets(targets.Select(target => target.Path).ToList(), request.Force, request.ProjectPath) is { } blocked)
+        if (BlockedTargets(targets.Select(target => target.Path).ToList(), request.Force, request.ProjectPath, actor) is { } blocked)
             return blocked;
         if (LeftoverBackups(targets.Select(target => target.Path).ToList(), record is null) is { } leftover)
             return leftover;
         IReadOnlyList<string>? leftWarnings = null;
         try
         {
-            var (refusal, warnings) = WriteAll(targets.Select(target => (target.Path, target.Export.Text!)).ToList(), request.Force, request.ProjectPath);
+            var (refusal, warnings) = WriteAll(targets.Select(target => (target.Path, target.Export.Text!)).ToList(), request.Force, request.ProjectPath, actor);
             if (refusal is not null) return CommandOutcome<RecordExportResponse>.Refused(refusal);
             leftWarnings = warnings;
         }
@@ -119,9 +120,9 @@ public static class RecordExportCommand
     }
 
     /// <summary>Asks the guard about every target before any is written, and names each blocking one.</summary>
-    private static CommandOutcome<RecordExportResponse>? BlockedTargets(IReadOnlyList<string> paths, bool force, string project)
+    private static CommandOutcome<RecordExportResponse>? BlockedTargets(IReadOnlyList<string> paths, bool force, string project, Actor actor)
     {
-        var blocked = paths.Select(path => (Path: path, Check: OutFileGuard.PrepareWithCause(path, force, project)))
+        var blocked = paths.Select(path => (Path: path, Check: OutFileGuard.PrepareWithCause(path, force, project, actor)))
             .Where(target => target.Check.Refusal is not null).ToList();
         if (blocked.Count == 0) return null;
         var first = blocked[0].Check;
@@ -167,8 +168,9 @@ public static class RecordExportCommand
     /// has succeeded: set-aside files that cannot be deleted are returned as warnings, never undone.
     /// </summary>
     internal static (Refusal? Refusal, IReadOnlyList<string> Warnings) WriteAll(IReadOnlyList<(string Path, string Text)> files, bool force, string project,
-        Func<string, string, bool, string, Refusal?>? commit = null)
+        Actor actor, Func<string, string, bool, string, Actor, Refusal?>? commit = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         commit ??= OutFileGuard.Commit;
         var started = new List<(string Full, string Temp)>();
         var moved = new List<string>();
@@ -178,7 +180,7 @@ public static class RecordExportCommand
         {
             foreach (var (path, text) in files)
             {
-                var (full, temp, refusal) = OutFileGuard.Begin(path, force, project);
+                var (full, temp, refusal) = OutFileGuard.Begin(path, force, project, actor);
                 if (refusal is not null) return (refusal, []);
                 started.Add((full, temp));
                 File.WriteAllBytes(temp, new UTF8Encoding(false).GetBytes(text));
@@ -198,7 +200,7 @@ public static class RecordExportCommand
                         File.Move(full, backup);
                         setAside.Add((full, backup));
                     }
-                    if (commit(full, temp, force, project) is { } refusal) return (Undone(refusal, moved, setAside, ledgers), []);
+                    if (commit(full, temp, force, project, actor) is { } refusal) return (Undone(refusal, moved, setAside, ledgers), []);
                     moved.Add(full);
                 }
             }

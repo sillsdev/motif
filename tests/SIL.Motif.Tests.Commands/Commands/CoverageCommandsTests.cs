@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Worker.Corpus.Ledger;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -98,19 +99,19 @@ public sealed class CoverageCommandsTests : IDisposable
         var words = Enumerable.Range(0, 200).Select(i => $"word{i:000}").ToArray();
         var request = Write(words.Select(word => Row(word, 5, "Open", cls: "compounding")).ToArray(), words.Select(word => (word, 5L)).ToArray(), limit: 200);
 
-        var refused = CoverageCommands.Measure(request, NoStore);
+        var refused = CoverageCommands.Measure(request, TestActors.Person, NoStore);
         Assert.Equal("coverage.over-budget", refused.Refusal!.Code);
         Assert.Equal("200", refused.Refusal.Facts!["rows"]);
         Assert.Equal("8192", refused.Refusal.Facts["budgetBytes"]);
         Assert.Contains("--out", refused.Refusal.Message, StringComparison.Ordinal);
 
         var file = Path.Combine(_root, "coverage.json");
-        var written = Succeeded(CoverageCommands.Measure(request with { Out = file }, NoStore));
+        var written = Succeeded(CoverageCommands.Measure(request with { Out = file }, TestActors.Person, NoStore));
         Assert.Empty(written.Open.Ranked);
         Assert.Equal((file, 200), (written.Out!.Path, written.Out.Rows));
         Assert.Contains("word199", File.ReadAllText(file), StringComparison.Ordinal);
-        Assert.False(CoverageCommands.Measure(request with { Out = file }, NoStore).Succeeded);
-        Assert.Equal(200, Succeeded(CoverageCommands.Measure(request with { Out = file, Force = true }, NoStore)).Out!.Rows);
+        Assert.False(CoverageCommands.Measure(request with { Out = file }, TestActors.Person, NoStore).Succeeded);
+        Assert.Equal(200, Succeeded(CoverageCommands.Measure(request with { Out = file, Force = true }, TestActors.Person, NoStore)).Out!.Rows);
     }
 
     [Fact]
@@ -120,7 +121,7 @@ public sealed class CoverageCommandsTests : IDisposable
         var rows = words.Select((word, i) => Row(word, 5, "Open", cls: $"Inflection.Class.Mechanism.{i % 30:00}")).ToArray();
         var request = Write(rows, words.Select(word => (word, 5L)).ToArray(), limit: null);
 
-        var report = Succeeded(CoverageCommands.Measure(request, NoStore));
+        var report = Succeeded(CoverageCommands.Measure(request, TestActors.Person, NoStore));
 
         Assert.True(ReadBudget.EmittedBytes(report) <= ReadBudget.Bytes);
         Assert.Equal(CoverageCommands.MechanismCap, report.Open.ByMechanism.Count);
@@ -139,7 +140,7 @@ public sealed class CoverageCommandsTests : IDisposable
         var rows = words.Select((word, i) => Row(word, 5, "Open", cls: new string('m', 70) + $"-{i:000}")).ToArray();
         var request = Write(rows, words.Select(word => (word, 5L)).ToArray(), limit: null, tokens: true);
 
-        var report = Succeeded(CoverageCommands.Measure(request, NoStore));
+        var report = Succeeded(CoverageCommands.Measure(request, TestActors.Person, NoStore));
 
         Assert.True(ReadBudget.EmittedBytes(report) <= ReadBudget.Bytes);
         Assert.True(report.Open.Ranked.Count >= 1);
@@ -155,7 +156,7 @@ public sealed class CoverageCommandsTests : IDisposable
         var hugeRevision = new string('r', 9000);
         var live = new LiveParse(new Dictionary<string, TypeCheck>(), hugeRevision, false, 0, 0, 0, 0);
 
-        var outcome = CoverageCommands.Measure(request, _ => CommandOutcome<MeasureInputs>.Success(new(live, null)));
+        var outcome = CoverageCommands.Measure(request, TestActors.Person, _ => CommandOutcome<MeasureInputs>.Success(new(live, null)));
 
         Assert.Equal(RefusalCodes.CoverageOverBudget, outcome.Refusal!.Code);
         Assert.Contains("--out", outcome.Refusal.Message, StringComparison.Ordinal);
@@ -168,9 +169,9 @@ public sealed class CoverageCommandsTests : IDisposable
         var rows = words.Select((word, i) => Row(word, 5, "Open", cls: $"Inflection.Class.Mechanism.{i % 30:00}")).ToArray();
         var request = Write(rows, words.Select(word => (word, 5L)).ToArray(), limit: 200);
 
-        Assert.Equal(RefusalCodes.CoverageOverBudget, CoverageCommands.Measure(request, NoStore).Refusal!.Code);
+        Assert.Equal(RefusalCodes.CoverageOverBudget, CoverageCommands.Measure(request, TestActors.Person, NoStore).Refusal!.Code);
         var file = Path.Combine(_root, "all.json");
-        var whole = Succeeded(CoverageCommands.Measure(request with { Limit = null, Out = file }, NoStore));
+        var whole = Succeeded(CoverageCommands.Measure(request with { Limit = null, Out = file }, TestActors.Person, NoStore));
         Assert.Equal(200, whole.Out!.Rows);
     }
 
@@ -179,7 +180,7 @@ public sealed class CoverageCommandsTests : IDisposable
     {
         var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)]);
 
-        var report = Succeeded(CoverageCommands.Measure(request, NoStore));
+        var report = Succeeded(CoverageCommands.Measure(request, TestActors.Person, NoStore));
 
         Assert.Equal(1, report.SchemaVersion);
         Assert.Equal(2, report.Measured.TypesNotParsed);
@@ -202,7 +203,7 @@ public sealed class CoverageCommandsTests : IDisposable
         var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)]);
 
         var report = Succeeded(CoverageCommands.Measure(request,
-            Checks(("alpha", Complete(true, Reading(1, 2))), ("beta", Complete(false)))));
+            TestActors.Person, Checks(("alpha", Complete(true, Reading(1, 2))), ("beta", Complete(false)))));
 
         Assert.Equal("fail", report.Done.Verdict);
         Assert.Equal("fail", report.Done.Accounted.Verdict);
@@ -221,7 +222,7 @@ public sealed class CoverageCommandsTests : IDisposable
             [("alpha", 3), ("beta", 2)]);
 
         var report = Succeeded(CoverageCommands.Measure(request,
-            Checks(("alpha", Complete(true, Reading(1, 2))), ("beta", Complete(false)))));
+            TestActors.Person, Checks(("alpha", Complete(true, Reading(1, 2))), ("beta", Complete(false)))));
 
         Assert.Equal("pass", report.Done.Accounted.Verdict);
         Assert.Empty(report.Done.Accounted.Reasons);
@@ -238,7 +239,7 @@ public sealed class CoverageCommandsTests : IDisposable
             [("a", 5), ("b", 4), ("c", 3)], limit: 2);
 
         var report = Succeeded(CoverageCommands.Measure(request,
-            Checks(("a", Complete(false)), ("b", Complete(false)), ("c", Complete(false)))));
+            TestActors.Person, Checks(("a", Complete(false)), ("b", Complete(false)), ("c", Complete(false)))));
 
         Assert.Equal(["a", "b"], report.Open.Ranked.Select(item => item.Word));
         Assert.Equal(3, report.Open.RankedTotal);
@@ -253,8 +254,8 @@ public sealed class CoverageCommandsTests : IDisposable
         var frequency = new[] { ("a", 3L), ("s", 1L) };
         var checks = Checks(("a", Complete(true, Reading(1, 2))), ("s", Complete(false)));
 
-        var without = Succeeded(CoverageCommands.Measure(Write(rows, frequency), checks));
-        var with = Succeeded(CoverageCommands.Measure(Write(rows, frequency, tokens: true), checks));
+        var without = Succeeded(CoverageCommands.Measure(Write(rows, frequency), TestActors.Person, checks));
+        var with = Succeeded(CoverageCommands.Measure(Write(rows, frequency, tokens: true), TestActors.Person, checks));
 
         Assert.Null(without.TokenShare);
         Assert.Equal(0.25, with.TokenShare);
@@ -267,7 +268,7 @@ public sealed class CoverageCommandsTests : IDisposable
     {
         var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)], limit);
 
-        var refusal = CoverageCommands.Measure(request, NoStore).Refusal;
+        var refusal = CoverageCommands.Measure(request, TestActors.Person, NoStore).Refusal;
 
         Assert.Equal(RefusalCodes.CoverageInvalidRequest, refusal?.Code);
     }
@@ -278,14 +279,14 @@ public sealed class CoverageCommandsTests : IDisposable
         var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)]);
 
         Assert.Equal(RefusalCodes.CoverageInvalidRequest,
-            CoverageCommands.Measure(request with { FrequencyFormat = "csv" }, NoStore).Refusal?.Code);
+            CoverageCommands.Measure(request with { FrequencyFormat = "csv" }, TestActors.Person, NoStore).Refusal?.Code);
 
         File.WriteAllText(request.FrequencyPath, "word\tcount\n" + Frequency(("alpha", 3), ("beta", 2)));
-        Assert.True(CoverageCommands.Measure(request with { FrequencyFormat = "tsv-header" }, NoStore).Succeeded);
+        Assert.True(CoverageCommands.Measure(request with { FrequencyFormat = "tsv-header" }, TestActors.Person, NoStore).Succeeded);
 
         var jsonPath = Path.Combine(_root, "freq.json");
         File.WriteAllText(jsonPath, "{\"alpha\":3,\"beta\":2}");
-        Assert.True(CoverageCommands.Measure(request with { FrequencyPath = jsonPath }, NoStore).Succeeded);
+        Assert.True(CoverageCommands.Measure(request with { FrequencyPath = jsonPath }, TestActors.Person, NoStore).Succeeded);
     }
 
     [Fact]
@@ -294,13 +295,13 @@ public sealed class CoverageCommandsTests : IDisposable
         var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)]);
 
         Assert.Equal(RefusalCodes.CoverageFileUnreadable,
-            CoverageCommands.Measure(request with { LedgerPath = Path.Combine(_root, "none.tsv") }, NoStore).Refusal?.Code);
+            CoverageCommands.Measure(request with { LedgerPath = Path.Combine(_root, "none.tsv") }, TestActors.Person, NoStore).Refusal?.Code);
         Assert.Equal(RefusalCodes.CoverageSidecarMissing,
-            CoverageCommands.Measure(request with { SidecarPath = Path.Combine(_root, "none.json") }, NoStore).Refusal?.Code);
+            CoverageCommands.Measure(request with { SidecarPath = Path.Combine(_root, "none.json") }, TestActors.Person, NoStore).Refusal?.Code);
         Assert.Equal(RefusalCodes.CoverageFileUnreadable,
-            CoverageCommands.Measure(request with { FrequencyPath = Path.Combine(_root, "none.tsv") }, NoStore).Refusal?.Code);
+            CoverageCommands.Measure(request with { FrequencyPath = Path.Combine(_root, "none.tsv") }, TestActors.Person, NoStore).Refusal?.Code);
         Assert.Equal(RefusalCodes.CoverageInvalidRequest,
-            CoverageCommands.Measure(request with { LedgerPath = " " }, NoStore).Refusal?.Code);
+            CoverageCommands.Measure(request with { LedgerPath = " " }, TestActors.Person, NoStore).Refusal?.Code);
     }
 
     public static TheoryData<string> AllRefusalCodes()
@@ -345,7 +346,7 @@ public sealed class CoverageCommandsTests : IDisposable
         };
         var (run, store) = Case();
 
-        var refusal = CoverageCommands.Measure(run, store).Refusal;
+        var refusal = CoverageCommands.Measure(run, TestActors.Person, store).Refusal;
 
         Assert.NotNull(refusal);
         Assert.StartsWith("coverage.", refusal.Code, StringComparison.Ordinal);
@@ -367,7 +368,7 @@ public sealed class CoverageCommandsTests : IDisposable
     {
         var request = Write(LedgerText(Row("a", 1, "Unverified"), Row("b", 0, "Unverified")), Sidecar(2, 1), "a\t1\n");
 
-        var refusal = CoverageCommands.Measure(request, NoStore).Refusal;
+        var refusal = CoverageCommands.Measure(request, TestActors.Person, NoStore).Refusal;
 
         Assert.Equal(RefusalCodes.CoverageBadTokens, refusal?.Code);
         Assert.Equal("3", refusal?.Facts?["row"]);
@@ -387,7 +388,7 @@ public sealed class CoverageCommandsTests : IDisposable
 
         void Check(CoverageRequest run, string file, string hint)
         {
-            var message = CoverageCommands.Measure(run, NoStore).Refusal!.Message;
+            var message = CoverageCommands.Measure(run, TestActors.Person, NoStore).Refusal!.Message;
             Assert.True(message.Contains(file, StringComparison.Ordinal), message);
             Assert.True(message.Contains("Next:", StringComparison.Ordinal), message);
             Assert.True(message.Contains(hint, StringComparison.OrdinalIgnoreCase), message);
@@ -410,14 +411,14 @@ public sealed class CoverageCommandsTests : IDisposable
         var missingAudit = Path.Combine(_root, "audti");
         var missingProtected = Path.Combine(_root, "protcted.tsv");
 
-        var audit = CoverageCommands.Measure(request with { AuditDirectory = missingAudit }, NoStore).Refusal;
-        var protectedSet = CoverageCommands.Measure(request with { ProtectedSetPath = missingProtected }, NoStore).Refusal;
+        var audit = CoverageCommands.Measure(request with { AuditDirectory = missingAudit }, TestActors.Person, NoStore).Refusal;
+        var protectedSet = CoverageCommands.Measure(request with { ProtectedSetPath = missingProtected }, TestActors.Person, NoStore).Refusal;
 
         Assert.Equal(RefusalCodes.CoverageFileUnreadable, audit?.Code);
         Assert.Contains(missingAudit, audit!.Message, StringComparison.Ordinal);
         Assert.Equal(RefusalCodes.CoverageFileUnreadable, protectedSet?.Code);
         Assert.Contains(missingProtected, protectedSet!.Message, StringComparison.Ordinal);
-        Assert.True(CoverageCommands.Measure(request, NoStore).Succeeded);
+        Assert.True(CoverageCommands.Measure(request, TestActors.Person, NoStore).Succeeded);
     }
 
     [Fact]
@@ -427,7 +428,7 @@ public sealed class CoverageCommandsTests : IDisposable
         var rows = Enumerable.Range(0, count).Select(n => Row("w" + n, 2, "Open", cls: "m" + n.ToString("D3"))).ToArray();
         var request = Write(rows, Enumerable.Range(0, count).Select(n => ("w" + n, 2L)).ToArray(), limit: 1);
 
-        var open = Succeeded(CoverageCommands.Measure(request, NoStore)).Open;
+        var open = Succeeded(CoverageCommands.Measure(request, TestActors.Person, NoStore)).Open;
 
         Assert.Equal(CoverageCommands.MechanismCap, open.ByMechanism.Count);
         Assert.Equal(count, open.MechanismTotal);
@@ -490,7 +491,7 @@ public sealed class CoverageCommandsTests : IDisposable
     {
         var corpus = Path.Combine(_root, "corpus.tsv");
         File.WriteAllText(corpus, string.Concat(corpusWords.Select(word => word + "\t1\n")));
-        return CoverageCommands.Coverage(request, null, null, default, builder, Path.Combine(_root, "index-cache"),
+        return CoverageCommands.Coverage(request, TestActors.Person, null, null, default, builder, Path.Combine(_root, "index-cache"),
             _ => CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(corpus, [])));
     }
 
@@ -581,7 +582,7 @@ public sealed class CoverageCommandsTests : IDisposable
         var corpus = Path.Combine(_root, "corpus.tsv");
         File.WriteAllText(corpus, "alpha\t1\nbeta\t1\n");
 
-        var outcome = CoverageCommands.Coverage(request, Path.Combine(_root, "no-such-pangloss"), null, default, null,
+        var outcome = CoverageCommands.Coverage(request, TestActors.Person, Path.Combine(_root, "no-such-pangloss"), null, default, null,
             Path.Combine(_root, "index-cache"), _ => CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(corpus, [])));
 
         Assert.False(outcome.Succeeded);
@@ -608,7 +609,7 @@ public sealed class CoverageCommandsTests : IDisposable
     {
         var request = Write(TwoTypes(), [("alpha", 3), ("beta", 2)]);
 
-        var refusal = CoverageCommands.Coverage(request, null, null, default, new Recorded("none", []), Path.Combine(_root, "index-cache"),
+        var refusal = CoverageCommands.Coverage(request, TestActors.Person, null, null, default, new Recorded("none", []), Path.Combine(_root, "index-cache"),
             _ => CommandOutcome<ResolvedCorpus>.Refused(new Refusal(RefusalCodes.CorpusNoSource, FailureReason.InvalidArgument,
                 "No corpus: pass --corpus <words.tsv>."))).Refusal;
 

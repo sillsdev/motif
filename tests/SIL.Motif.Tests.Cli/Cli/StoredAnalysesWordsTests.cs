@@ -70,7 +70,7 @@ public sealed class StoredAnalysesWordsTests(PristineProjectFixture pristine) : 
 
     private static JsonObject Read(string path, string where, string select, string? @in = null, int limit = 25)
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "words", null, where, select, Limit: limit, In: @in ?? "texts"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "words", null, where, select, Limit: limit, In: @in ?? "texts"), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         return outcome.Value!;
     }

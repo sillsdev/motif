@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Requests;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -90,11 +91,11 @@ public sealed class WordsExportCompareTests : IDisposable
     }
 
     private CommandOutcome<CorpusFormsResponse> Engine(CorpusFormsRequest request) =>
-        CorpusQueryCommand.Forms(request, null, default, _builder, Path.Combine(_folder, "cache"));
+        CorpusQueryCommand.Forms(request, TestActors.Person, null, default, _builder, Path.Combine(_folder, "cache"));
 
     private CommandOutcome<JsonObject> Run(string corpus, string? at, string? vs = null, string? group = null, string? signature = null, string? where = null, SubjectOut? output = null) =>
         WordsSubject.Run(new SubjectQueryRequest(null, "words", at is null ? null : "file:" + Grammar(at), where, null, group, null, 0, null, 20, null, output?.Path, output?.Format,
-            false, false, "corpus:" + corpus, vs, null, false, null, signature), output, default, Engine);
+            false, false, "corpus:" + corpus, vs, null, false, null, signature), output, TestActors.Person, default, Engine);
 
     private string Export(string corpus, string grammar, string? where = null)
     {
@@ -205,7 +206,7 @@ public sealed class WordsExportCompareTests : IDisposable
 
     private CommandOutcome<JsonObject> Judge(string corpus, string vs, string? loss = null, string? changed = null, string? gold = null, string at = "now") =>
         WordsSubject.Run(new SubjectQueryRequest(null, "words", "file:" + Grammar(at), null, null, null, null, 0, null, 2, null, null, null,
-            false, false, "corpus:" + corpus, vs, null, false, null, null, ExpectLoss: loss, ExpectChanged: changed, ExpectGoldDoubled: gold), null, default, Engine);
+            false, false, "corpus:" + corpus, vs, null, false, null, null, ExpectLoss: loss, ExpectChanged: changed, ExpectGoldDoubled: gold), null, TestActors.Person, default, Engine);
 
     [Fact]
     public void AnUndeclaredLostWordIsNamedAndTheExpectationsAreNotMet()
@@ -316,7 +317,7 @@ public sealed class WordsExportCompareTests : IDisposable
     [Fact]
     public void ExpectationsWithoutVsAreRefusedAndNameTheFlag()
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", "file:x", ExpectLoss: Declared("l.txt", "a")));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", "file:x", ExpectLoss: Declared("l.txt", "a")), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Equal("expect-loss", outcome.Refusal!.Facts["argument"]);
     }
@@ -333,7 +334,7 @@ public sealed class WordsExportCompareTests : IDisposable
             new SubjectQueryRequest(null, "words", "file:x", Vs: "baseline", ExpectGoldDoubled: blank),
         })
         {
-            var outcome = SubjectQueryCommand.Run(request);
+            var outcome = SubjectQueryCommand.Run(request, TestActors.Person);
             Assert.False(outcome.Succeeded);
             Assert.StartsWith("expect-", outcome.Refusal!.Facts["argument"]);
             Assert.Contains("blank", outcome.Refusal.Message);
@@ -348,7 +349,7 @@ public sealed class WordsExportCompareTests : IDisposable
     {
         var request = new SubjectQueryRequest(null, "words", "file:x", Vs: "baseline", ExpectLoss: Declared("l.txt", "a"),
             Where: narrowing == "where" ? "tokens > 1" : null, Sample: narrowing == "sample" ? "5" : null, FoldCase: narrowing == "fold-case");
-        var outcome = SubjectQueryCommand.Run(request);
+        var outcome = SubjectQueryCommand.Run(request, TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Equal(narrowing, outcome.Refusal!.Facts["argument"]);
         Assert.Contains("whole word list", outcome.Refusal.Message);
@@ -455,7 +456,7 @@ public sealed class WordsExportCompareTests : IDisposable
     [InlineData("select", "form,signatures")]
     public void TheRetiredSignaturesRefusalNamesTheParsesCommandToRun(string argument, string text)
     {
-        var outcome = WordsSubject.Run(new SubjectQueryRequest(null, "words", null, argument == "where" ? text : null, argument == "select" ? text : null, In: "corpus:x.tsv"), null, default, Engine);
+        var outcome = WordsSubject.Run(new SubjectQueryRequest(null, "words", null, argument == "where" ? text : null, argument == "select" ? text : null, In: "corpus:x.tsv"), null, TestActors.Person, default, Engine);
         var next = outcome.Refusal!.Facts["next"];
         Assert.Equal("motif query words --in corpus:<words.tsv> --project <fwdata> --at baseline --select form,+parse", next);
         Assert.Equal(argument, outcome.Refusal.Facts["argument"]);
@@ -469,7 +470,7 @@ public sealed class WordsExportCompareTests : IDisposable
         var corpus = Corpus(Words);
         var path = Path.Combine(_folder, "whatif.export");
         var outcome = WordsSubject.Run(new SubjectQueryRequest(null, "words", at, null, null, null, null, 0, null, 20, null, path, "export", false, false, "corpus:" + corpus, null, null, false, null, null),
-            new SubjectOut(path, "export", true), default, Engine);
+            new SubjectOut(path, "export", true), TestActors.Person, default, Engine);
         Assert.Equal("query.invalid", outcome.Refusal!.Code);
         Assert.Contains("baseline", outcome.Refusal.Facts["next"]);
         Assert.False(File.Exists(path));

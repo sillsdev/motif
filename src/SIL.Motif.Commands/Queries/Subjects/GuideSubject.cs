@@ -312,8 +312,9 @@ internal static class GuideSubject
     /// Baseline, each with whether the Proposal edits it and the objects it is affected through. A Proposal touching nothing the Guide
     /// cites answers with no rows.
     /// </summary>
-    internal static CommandOutcome<JsonObject> RunAffected(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output)
+    internal static CommandOutcome<JsonObject> RunAffected(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var subject = ReadSubjects.Guide;
         var next = "motif query guide --project <fwdata> --at <proposalId> --affected";
         if (string.IsNullOrWhiteSpace(request.ProjectPath))
@@ -348,7 +349,7 @@ internal static class GuideSubject
                         var result = SubjectEngine.Run(plan.Value, Rows(cache, index, plan.Value.Needed, Named(query.Where, "cites"), Named(query.Where, "pattern"), hits));
                         if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
                         var header = new JsonObject { ["at"] = proposal, ["vs"] = QueryState.BaselineText, ["affected"] = hits.Count, ["guideState"] = GuideSectionsAffected.BaselineState };
-                        if (output is not null) return SubjectRunner.WriteOut(plan.Value, result.Value!, output, header);
+                        if (output is not null) return SubjectRunner.WriteOut(plan.Value, result.Value!, output, actor, header);
                         var page = SubjectEngine.Page(plan.Value, result.Value!, header);
                         return OverBudget(subject, page, next + " --select id,number,reason") is { } over ? CommandOutcome<JsonObject>.Refused(over) : CommandOutcome<JsonObject>.Success(page);
                     });

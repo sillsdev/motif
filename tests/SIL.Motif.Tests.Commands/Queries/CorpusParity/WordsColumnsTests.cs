@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -25,7 +26,7 @@ public sealed class WordsColumnsTests
         new(project, "words", at, where, select, group, null, 0, null, limit, null, null, null, false, false, @in ?? "corpus:" + f.Corpus(), vs);
 
     private static CommandOutcome<JsonObject> Run(CorpusParityFixture f, SubjectQueryRequest request, WordsStore? store = null) =>
-        WordsSubject.Run(request, null, default, forms => f.Forms(forms with
+        WordsSubject.Run(request, null, TestActors.Person, default, forms => f.Forms(forms with
         {
             At = null, Vs = null, GrammarPath = QueryState.FilePathOf(forms.At), BaselineGrammarPath = QueryState.FilePathOf(forms.Vs),
         }), store);
@@ -288,7 +289,7 @@ public sealed class WordsColumnsTests
     {
         var path = Path.Combine(f.Folder, "parse." + format);
         var request = Request(f, "p.fwdata", "file:" + f.Grammar("now"), where: where, select: "form,+parse");
-        var outcome = WordsSubject.Run(request, new SubjectOut(path, format, true), default, forms => f.Forms(forms with
+        var outcome = WordsSubject.Run(request, new SubjectOut(path, format, true), TestActors.Person, default, forms => f.Forms(forms with
         {
             At = null, Vs = null, GrammarPath = QueryState.FilePathOf(forms.At), BaselineGrammarPath = QueryState.FilePathOf(forms.Vs),
         }));
@@ -434,8 +435,8 @@ public sealed class WordsMorphReadTests : IDisposable
         });
         var request = new SubjectQueryRequest(null, "words", "file:" + grammar, $"morph(msa:{Appl})", "form,tokens", Limit: 50, In: "corpus:" + Path.Combine(_folder, "words.tsv"));
 
-        var outcome = WordsSubject.Run(request, null, default, forms => CorpusQueryCommand.Forms(forms with { At = null, GrammarPath = grammar, ProjectPath = "p.fwdata" },
-            null, default, new Recorded(recording), Path.Combine(_folder, "cache"), catalog: catalog));
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => CorpusQueryCommand.Forms(forms with { At = null, GrammarPath = grammar, ProjectPath = "p.fwdata" },
+            TestActors.Person, null, default, new Recorded(recording), Path.Combine(_folder, "cache"), catalog: catalog));
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         Assert.Equal(["pika", "pikia"], outcome.Value!["rows"]!.AsArray().Select(row => (string)row!["form"]!).Order(StringComparer.Ordinal));
@@ -447,8 +448,8 @@ public sealed class WordsMorphReadTests : IDisposable
         var grammar = Path.Combine(_folder, "grammar.fwdata");
         File.WriteAllText(grammar, "grammar");
         var request = new SubjectQueryRequest(project, "words", "file:" + grammar, where, select, Limit: 50, In: "corpus:" + Path.Combine(_folder, "words.tsv"));
-        return WordsSubject.Run(request, null, default, forms => CorpusQueryCommand.Forms(forms with { At = null, GrammarPath = grammar, ProjectPath = project },
-            null, default, new Recorded(recording), Path.Combine(_folder, "cache"), catalog: catalog));
+        return WordsSubject.Run(request, null, TestActors.Person, default, forms => CorpusQueryCommand.Forms(forms with { At = null, GrammarPath = grammar, ProjectPath = project },
+            TestActors.Person, null, default, new Recorded(recording), Path.Combine(_folder, "cache"), catalog: catalog));
     }
 
     private static MorphCatalog Catalog() => MorphCatalog.From(new (string, string, string, string?)[]

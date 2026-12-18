@@ -236,7 +236,7 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
     [InlineData(long.MaxValue)]
     public void ABudgetOutsideOneMillisecondToADayIsRefusedNeverPassedToATimer(long budgetMs)
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest("project.fwdata", "affected", At: "proposal-1", BudgetMs: budgetMs));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest("project.fwdata", "affected", At: "proposal-1", BudgetMs: budgetMs), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Contains("--budget-ms", outcome.Refusal!.Message);

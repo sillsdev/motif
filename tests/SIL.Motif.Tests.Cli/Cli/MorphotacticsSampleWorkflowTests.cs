@@ -238,7 +238,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, ProductVersion, draft));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             var proposalId = finalized.Value!.ProposalId;
-            var proposal = ProposalCommands.Show(new ShowProposalRequest(projectPath, ProductVersion, proposalId));
+            var proposal = ProposalCommands.Show(new ShowProposalRequest(projectPath, ProductVersion, proposalId), TestActors.Person);
             Assert.True(proposal.Succeeded, proposal.Refusal?.Message);
             var slotId = CanonicalId.Parse(proposal.Value!.Operations
                 .Single(operation => operation.EntityId is not null).EntityId!);
@@ -387,7 +387,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, ProductVersion, draft));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             var proposalId = finalized.Value!.ProposalId;
-            var proposal = ProposalCommands.Show(new ShowProposalRequest(projectPath, ProductVersion, proposalId));
+            var proposal = ProposalCommands.Show(new ShowProposalRequest(projectPath, ProductVersion, proposalId), TestActors.Person);
             Assert.True(proposal.Succeeded, proposal.Refusal?.Message);
             var templateId = CanonicalId.Parse(proposal.Value!.Operations
                 .Single(operation => operation.Kind == PartOfSpeechAffixTemplatesOperationKinds.Create)

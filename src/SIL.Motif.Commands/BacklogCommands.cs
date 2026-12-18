@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
@@ -390,9 +391,10 @@ public static partial class BacklogCommands
     // ---- Export and import --------------------------------------------------------------------------------------
 
     /// <summary>Writes the labels and items as JSONL: a header, labels, then items parent first. With no file it prints them if they fit the read budget.</summary>
-    public static CommandOutcome<BacklogExportResponse> Export(ExportBacklogRequest request)
+    public static CommandOutcome<BacklogExportResponse> Export(ExportBacklogRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.ReadExisting(request.FwDataPath,
             CommandOutcome<BacklogExportResponse>.Success(new(request.Out, 0, 0, null)), (database, project) =>
         {
@@ -422,7 +424,7 @@ public static partial class BacklogCommands
             if (File.Exists(request.Out) && !request.Force) return Invalid<BacklogExportResponse>($"The file '{request.Out}' exists. Pass --force to replace it.");
             try
             {
-                if (OutFileGuard.WriteFile(request.Out, new UTF8Encoding(false).GetBytes(text.ToString()), request.Force, request.FwDataPath) is { } blocked)
+                if (OutFileGuard.WriteFile(request.Out, new UTF8Encoding(false).GetBytes(text.ToString()), request.Force, request.FwDataPath, actor) is { } blocked)
                     return CommandOutcome<BacklogExportResponse>.Refused(blocked);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

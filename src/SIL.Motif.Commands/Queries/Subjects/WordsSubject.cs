@@ -177,20 +177,22 @@ internal static class WordsSubject
     private static readonly string[] Sources = ["corpus", "corpus:<paths>", "file:<words>", "texts", "texts:<guids>", "examples"];
 
     /// <summary>Reads the pairs of the words' source (<c>--pair</c>), paged as words are.</summary>
-    internal static CommandOutcome<JsonObject> RunPairs(SubjectQueryRequest request, SubjectOut? output)
+    internal static CommandOutcome<JsonObject> RunPairs(SubjectQueryRequest request, SubjectOut? output, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var next = ReadSubjects.Words.Example;
         if (request.Limit is < 1 or > ResultPaging.MaxLimit)
             return Refuse($"--limit is a whole number from 1 to {ResultPaging.MaxLimit}; to read every row, write them with --out rows.tsv.", "limit", [], next);
         if (!ResultPaging.TryOffset(request.Cursor, out var offset))
             return Refuse("--cursor must be the nextCursor a previous page returned.", "cursor", [], next);
-        return WordsPairs.Run(request, output, offset, request.Limit);
+        return WordsPairs.Run(request, output, offset, request.Limit, actor);
     }
 
     /// <summary>Reads the subject; <paramref name="engine"/> replaces the corpus forms engine in a test.</summary>
-    internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectOut? output, CancellationToken cancellationToken,
+    internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectOut? output, Actor actor, CancellationToken cancellationToken,
         Func<CorpusFormsRequest, CommandOutcome<CorpusFormsResponse>>? engine = null, WordsStore? store = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         store ??= WordsStore.Project;
         var subject = ReadSubjects.Words;
         var next = subject.Example;
@@ -341,7 +343,7 @@ internal static class WordsSubject
                     WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
                 };
                 var outcome = engine is null
-                    ? CorpusQueryCommand.Forms(forms, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
+                    ? CorpusQueryCommand.Forms(forms, actor, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
                     : engine(forms);
                 if (!outcome.Succeeded) return CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
                 var response = ProjectionJson.ToNode(outcome.Value!)!.AsObject();
@@ -389,7 +391,7 @@ internal static class WordsSubject
                     var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, output is null ? limit ?? rowsWanted : request.Limit ?? int.MaxValue, output is null);
                     if (!joined.Succeeded) return joined;
                 }
-                return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit, limit is null ? rowsWanted : null)) : WriteOut(answer, request, output, offset, outcome.Value!.Export, label);
+                return output is null ? CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit, limit is null ? rowsWanted : null)) : WriteOut(answer, request, output, offset, outcome.Value!.Export, label, actor);
             }
             CommandOutcome<JsonObject> page = Attempt(chunks[0]);
             for (var step = 1; step < chunks.Length && page.Succeeded && page.Value!["nextCursor"] is not null; step++)
@@ -465,9 +467,9 @@ internal static class WordsSubject
             System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![\w.-])(parse\.state|readings)(?![\w-])", System.Text.RegularExpressions.RegexOptions.CultureInvariant));
 
     // The rows written one line each in the requested format, then the answer without them and with the receipt.
-    private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output, int offset, WordsExportBody? export, string source)
+    private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output, int offset, WordsExportBody? export, string source, Actor actor)
     {
-        if (SubjectFiles.Guard(output.Path, output.Force, request.ProjectPath) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
+        if (SubjectFiles.Guard(output.Path, output.Force, request.ProjectPath, actor) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
         var matched = ((JsonArray)answer["rows"]!).Count;
         var rows = ((JsonArray)answer["rows"]!).Skip(offset).Take(output.Limit ?? int.MaxValue).Select(row => row!.AsObject()).ToList();
         var columns = rows.Count > 0 ? rows[0].Select(pair => pair.Key).ToList()
@@ -479,7 +481,7 @@ internal static class WordsSubject
             var listed = rows.Select(row => held[row["form"]!.GetValue<string>()]).ToList();
             var projectGuid = string.IsNullOrWhiteSpace(request.ProjectPath) ? null : FwDataProjectGuid.TryRead(request.ProjectPath);
             var header = WordsExportFile.HeaderOf(export.GrammarDigest, request.At!, source, request.Where, request.Sample, listed.Count, projectGuid);
-            if (!SubjectFiles.TryWriteStream(output.Path, output.Force, request.ProjectPath, writer => WordsExportFile.Write(writer, header, listed), out var digest, out var failure)) return Refuse(failure, "out", [], ReadSubjects.Words.Example);
+            if (!SubjectFiles.TryWriteStream(output.Path, output.Force, request.ProjectPath, actor, writer => WordsExportFile.Write(writer, header, listed), out var digest, out var failure)) return Refuse(failure, "out", [], ReadSubjects.Words.Example);
             answer.Remove("rows");
             answer["out"] = SubjectFiles.Receipt(output.Path, output.Format, listed.Count, digest);
             if (offset + rows.Count < matched) answer["nextCursor"] = ResultPaging.Cursor(offset + rows.Count);
@@ -505,7 +507,7 @@ internal static class WordsSubject
             else text.Append(string.Join('\t', columns.Select(column => column == WordsAnswer.ParsePreset && row[column] is { } parses ? SubjectRunner.RawJson(parses) : SubjectRunner.Cell(row[column], output.Format == "words" ? ',' : ';')))).Append('\n');
         }
         var bytes = new UTF8Encoding(false).GetBytes(text.ToString());
-        if (!SubjectFiles.TryWrite(output.Path, output.Force, request.ProjectPath, bytes, out var error)) return Refuse(error, "out", [], ReadSubjects.Words.Example);
+        if (!SubjectFiles.TryWrite(output.Path, output.Force, request.ProjectPath, actor, bytes, out var error)) return Refuse(error, "out", [], ReadSubjects.Words.Example);
         answer.Remove("rows");
         answer["out"] = SubjectFiles.Receipt(output.Path, output.Format, rows.Count, bytes);
         if (offset + rows.Count < matched) answer["nextCursor"] = ResultPaging.Cursor(offset + rows.Count);

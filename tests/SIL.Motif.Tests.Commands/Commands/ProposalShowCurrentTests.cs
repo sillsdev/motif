@@ -28,7 +28,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
     {
         var draft = GlossDraft("current", _project.Seed.FirstSenseId);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft, WithCurrent: true));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft, WithCurrent: true), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var current = Assert.Single(Assert.Single(shown.Value!.Operations).Current!);
@@ -43,7 +43,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
     {
         var draft = GlossDraft("plain", _project.Seed.FirstSenseId);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft), TestActors.Person);
 
         Assert.Null(Assert.Single(shown.Value!.Operations).Current);
     }
@@ -55,7 +55,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, Version, draft,
             CanonicalId.Mint().Value, "en", "elsewhere"), TestActors.Person).Succeeded);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft, WithCurrent: true));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft, WithCurrent: true), TestActors.Person);
 
         var operations = shown.Value!.Operations;
         Assert.Equal(1, operations.Count(operation => operation.Current is { Count: > 0 }));
@@ -68,7 +68,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
         var draft = GlossDraft("unreadable", _project.Seed.FirstSenseId);
         File.WriteAllText(_project.FwDataPath, "not a project");
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft, WithCurrent: true));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft, WithCurrent: true), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.NotNull(shown.Value!.CurrentUnavailable);
@@ -87,7 +87,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
             })), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, "merge"));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, "merge"), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var entries = Assert.Single(shown.Value!.Operations).Entries!;
@@ -96,7 +96,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
         Assert.Equal([SeededProject.FirstForm, SeededProject.SecondForm], entries.Select(entry => entry.Headword));
         Assert.All(entries, entry => Assert.False(string.IsNullOrEmpty(entry.MorphType)));
         Assert.Null(Assert.Single(ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version,
-            GlossDraft("gloss", _project.Seed.FirstSenseId))).Value!.Operations).Entries);
+            GlossDraft("gloss", _project.Seed.FirstSenseId)), TestActors.Person).Value!.Operations).Entries);
     }
 
     private string MergeDraft(string name)
@@ -118,7 +118,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
         var draft = MergeDraft("merge-unreadable");
         File.WriteAllText(_project.FwDataPath, "not a project");
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var operation = Assert.Single(shown.Value!.Operations);
@@ -131,7 +131,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
     {
         var draft = MergeDraft("merge-current");
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft, WithCurrent: true));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft, WithCurrent: true), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var operation = Assert.Single(shown.Value!.Operations);

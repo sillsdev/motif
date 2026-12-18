@@ -7,6 +7,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Tests.Commands.Review;
 using Xunit;
 using Xunit.Abstractions;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands.Affected;
 
@@ -34,7 +35,7 @@ public sealed class AffectedScaleBudgetTests(ITestOutputHelper output)
         {
             using var peak = new HeapPeak();
             using var budget = new BudgetedWork(Headroom);
-            var outcome = SubjectRunner.WriteOut(plan.Value!, result.Value!, new SubjectOut(path, "tsv", true), new JsonObject());
+            var outcome = SubjectRunner.WriteOut(plan.Value!, result.Value!, new SubjectOut(path, "tsv", true), TestActors.Person, new JsonObject());
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             Assert.Equal(Words + 1, File.ReadLines(path).Count());
             output.WriteLine($"peak above start: {(peak.Peak - start) >> 20} MB; file {new FileInfo(path).Length >> 20} MB");

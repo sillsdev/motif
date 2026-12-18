@@ -32,7 +32,7 @@ public sealed class ReadingsSubjectTests
         TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
         using var directory = new TempDirectory();
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         foreach (var name in new[] { "expect-retired.jsonl", "expect-added.jsonl", "remapped.jsonl" })
@@ -65,11 +65,11 @@ public sealed class ReadingsSubjectTests
         using var fixture = new ReviewAcceptanceFixture();
         TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
         using var directory = new TempDirectory();
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
 
         // Rig script logic: lower-case then NFC, one row per word, first wins.
-        var rows = SubjectQueryCommand.Run(Request(fixture.Project, where: "bucket is sense")).Value!;
+        var rows = SubjectQueryCommand.Run(Request(fixture.Project, where: "bucket is sense"), TestActors.Person).Value!;
         var expected = new List<(string Word, JsonNode? Before, JsonNode? After)>();
         var seen = new HashSet<string>();
         foreach (var row in rows["rows"]!.AsArray())
@@ -98,7 +98,7 @@ public sealed class ReadingsSubjectTests
         using var fixture = new ReviewAcceptanceFixture();
         TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "side is retired"));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "side is retired"), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var row = outcome.Value!["rows"]!.AsArray().Single(item => item!["word"]!.ToString().Equals("lost", StringComparison.OrdinalIgnoreCase))!.AsObject();
@@ -118,7 +118,7 @@ public sealed class ReadingsSubjectTests
         var scratch = SIL.Motif.Worker.Jobs.TrialScratchPath.ForJob(job);
         try
         {
-            var entryId = SubjectQueryCommand.Run(Request(fixture.Project, select: "word,morph")).Value!["rows"]!.AsArray()
+            var entryId = SubjectQueryCommand.Run(Request(fixture.Project, select: "word,morph"), TestActors.Person).Value!["rows"]!.AsArray()
                 .Select(row => row!["morph"]!.AsArray().FirstOrDefault()?.ToString()).First(id => !string.IsNullOrEmpty(id))!;
             Directory.CreateDirectory(scratch);
             var copy = Path.Combine(scratch, "copy.fwdata");
@@ -130,7 +130,7 @@ public sealed class ReadingsSubjectTests
                 new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().SavePrivate(cache);
             }
 
-            var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "guide is GDR-R", select: "word,morph,guide"));
+            var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "guide is GDR-R", select: "word,morph,guide"), TestActors.Person);
 
             Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
             var rows = outcome.Value!["rows"]!.AsArray();
@@ -140,7 +140,7 @@ public sealed class ReadingsSubjectTests
                 Assert.Contains(entryId, row!["morph"]!.AsArray().Select(item => item!.ToString()));
                 Assert.Equal("GDR-R", row["guide"]!.AsArray().Single()!["name"]!.ToString());
             });
-            Assert.Equal(RefusalCodes.GdrNotFound, SubjectQueryCommand.Run(Request(fixture.Project, where: "guide is GDR-404")).Refusal!.Code);
+            Assert.Equal(RefusalCodes.GdrNotFound, SubjectQueryCommand.Run(Request(fixture.Project, where: "guide is GDR-404"), TestActors.Person).Refusal!.Code);
         }
         finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
     }
@@ -151,7 +151,7 @@ public sealed class ReadingsSubjectTests
         using var fixture = new ReviewAcceptanceFixture();
         TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, group: "guide"));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, group: "guide"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("group", outcome.Refusal!.Facts["argument"]);
@@ -163,7 +163,7 @@ public sealed class ReadingsSubjectTests
         using var fixture = new ReviewAcceptanceFixture();
         TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, select: "word,guide"));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, select: "word,guide"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.QueryStateUnavailable, outcome.Refusal!.Code);
@@ -181,9 +181,9 @@ public sealed class ReadingsSubjectTests
         TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
         var rows = GoldenEntries(golden).ToArray();
 
-        var bySignature = SubjectQueryCommand.Run(Request(fixture.Project, where: $"bucket is {side}", group: "signature")).Value!["groups"]!.AsArray()
+        var bySignature = SubjectQueryCommand.Run(Request(fixture.Project, where: $"bucket is {side}", group: "signature"), TestActors.Person).Value!["groups"]!.AsArray()
             .ToDictionary(group => group!["signature"]!.ToString(), group => group!["count"]!.GetValue<int>());
-        var byMorph = SubjectQueryCommand.Run(Request(fixture.Project, where: $"bucket is {side}", group: "morph")).Value!["groups"]!.AsArray()
+        var byMorph = SubjectQueryCommand.Run(Request(fixture.Project, where: $"bucket is {side}", group: "morph"), TestActors.Person).Value!["groups"]!.AsArray()
             .ToDictionary(group => group!["morph"]!.ToString(), group => group!["count"]!.GetValue<int>());
 
         Assert.Equal(rows.GroupBy(entries => string.Join(" + ", entries)).ToDictionary(group => group.Key, group => group.Count()), bySignature);
@@ -196,10 +196,10 @@ public sealed class ReadingsSubjectTests
         using var fixture = new ReviewAcceptanceFixture();
         TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
         using var directory = new TempDirectory();
-        Assert.True(SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests")).Succeeded);
+        Assert.True(SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person).Succeeded);
         var file = JsonNode.Parse(File.ReadAllLines(Path.Combine(directory.Path, "sense-changes.jsonl")).Single())!;
 
-        var row = SubjectQueryCommand.Run(Request(fixture.Project, where: "bucket is sense", select: "word,count,sense-before,sense-after")).Value!["rows"]!.AsArray().Single()!;
+        var row = SubjectQueryCommand.Run(Request(fixture.Project, where: "bucket is sense", select: "word,count,sense-before,sense-after"), TestActors.Person).Value!["rows"]!.AsArray().Single()!;
 
         Assert.Equal(file["word"]!.ToString(), row["word"]!.ToString().ToLowerInvariant());
         Assert.Equal((long)file["count"]!, long.Parse(row["count"]!.ToString()));
@@ -232,11 +232,11 @@ public sealed class ReadingsSubjectTests
         TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
         TrialReadingDeltaTests.MoveBaseline(fixture.Project);
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.QueryTrialBaselineMoved, outcome.Refusal!.Code);
-        Assert.True(SubjectQueryCommand.Run(Request(fixture.Project, vs: null)).Succeeded);
+        Assert.True(SubjectQueryCommand.Run(Request(fixture.Project, vs: null), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public sealed class ReadingsSubjectTests
         using var directory = new TempDirectory();
         File.WriteAllText(Path.Combine(directory.Path, "sense-changes.jsonl"), "stale\n");
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var sense = outcome.Value!["senseChanges"]!;
@@ -269,7 +269,7 @@ public sealed class ReadingsSubjectTests
         File.WriteAllText(Path.Combine(directory.Path, "expect-added.jsonl"), "old-added\n");
         Directory.CreateDirectory(Path.Combine(directory.Path, "remapped.jsonl"));
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("old-retired\n", File.ReadAllText(Path.Combine(directory.Path, "expect-retired.jsonl")));
@@ -296,7 +296,7 @@ public sealed class ReadingsSubjectTests
         using var directory = new TempDirectory();
 
         var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(fixture.Project, "readings", "trial:" + job,
-            Out: directory.Path, Format: "manifests", In: "trial:" + job, Vs: "baseline"));
+            Out: directory.Path, Format: "manifests", In: "trial:" + job, Vs: "baseline"), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var manifests = outcome.Value!["manifests"]!.AsArray();
@@ -315,7 +315,7 @@ public sealed class ReadingsSubjectTests
         using var fixture = new ReviewAcceptanceFixture();
         using var directory = new TempDirectory();
 
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(fixture.Project, "entries", Out: directory.Path, Format: "manifests"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(fixture.Project, "entries", Out: directory.Path, Format: "manifests"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.QueryFormatSubject, outcome.Refusal!.Code);
@@ -328,7 +328,7 @@ public sealed class ReadingsSubjectTests
         TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
         using var directory = new TempDirectory();
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "word is 'lost'", output: directory.Path, format: "manifests"));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "word is 'lost'", output: directory.Path, format: "manifests"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Empty(Directory.GetFileSystemEntries(directory.Path));
@@ -343,7 +343,7 @@ public sealed class ReadingsSubjectTests
         var blocked = Path.Combine(directory.Path, "expect-retired.jsonl");
         Directory.CreateDirectory(blocked);
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.TrialDeltaManifestUnwritable, outcome.Refusal!.Code);
@@ -364,7 +364,7 @@ public sealed class ReadingsSubjectTests
         using var fixture = new ReviewAcceptanceFixture();
         TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, @in: "trial:job/evicted", at: "trial:job/evicted"));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, @in: "trial:job/evicted", at: "trial:job/evicted"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.TrialExportUnavailable, outcome.Refusal!.Code);
@@ -389,7 +389,7 @@ public sealed class ReadingsSubjectTests
         });
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project));
+        var outcome = SubjectQueryCommand.Run(Request(fixture.Project), TestActors.Person);
 
         Assert.Equal(RefusalCodes.TrialExportUnavailable, outcome.Refusal!.Code);
         Assert.Contains("completed at", outcome.Refusal.Message);

@@ -168,7 +168,7 @@ public sealed class ProposalCommandOutcomeTests
     public void SplittingOneOperationIntoTwoGroups_RefusesAsADuplicateAssignment()
     {
         var sourceId = CommitOneOperationProposal("split-source");
-        var shown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, sourceId));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, sourceId), TestActors.Person);
         Assert.True(shown.Succeeded);
         var operationId = shown.Value!.Operations.Single().OperationId;
 

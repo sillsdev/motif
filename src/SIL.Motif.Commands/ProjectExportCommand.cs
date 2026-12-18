@@ -16,9 +16,10 @@ namespace SIL.Motif.Commands;
 public static class ProjectExportCommand
 {
     /// <summary>Writes the backup, or refuses and writes none, pinned by `ANameThatIsNotAFwbackupIsRefusedAndNothingIsWritten`.</summary>
-    public static CommandOutcome<ProjectExportedResponse> ExportBackup(ProjectExportRequest request)
+    public static CommandOutcome<ProjectExportedResponse> ExportBackup(ProjectExportRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(request.Out) || request.Out is "true")
             return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument, "A .fwbackup path or an existing folder is required (--out).");
         var located = ProjectStoreCommand.LocateProject(request.ProjectPath);
@@ -36,9 +37,9 @@ public static class ProjectExportCommand
         if (!intoFolder && !target.EndsWith(FieldWorksBackup.Extension, StringComparison.OrdinalIgnoreCase))
             return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument,
                 "--out must be a .fwbackup path, such as /backups/Koro.fwbackup, or an existing folder.", ("out", target));
-        if (!intoFolder && OutFileGuard.Prepare(target, request.Force, source).Refusal is { } early)
+        if (!intoFolder && OutFileGuard.Prepare(target, request.Force, source, actor).Refusal is { } early)
             return CommandOutcome<ProjectExportedResponse>.Refused(early);
-        if (intoFolder && OutFileGuard.CheckDirectory(target, source) is { } confined)
+        if (intoFolder && OutFileGuard.CheckDirectory(target, source, actor) is { } confined)
             return CommandOutcome<ProjectExportedResponse>.Refused(confined);
 
         var staging = Directory.CreateTempSubdirectory("motif-fwbackup-").FullName;
@@ -76,7 +77,7 @@ public static class ProjectExportCommand
             created = opened.Value!;
 
             var final = intoFolder ? Path.Combine(target, Path.GetFileName(created.Path)) : target;
-            var refusal = OutFileGuard.WriteWith(final, request.Force, source, temporary => File.Copy(created.Path, temporary, true));
+            var refusal = OutFileGuard.WriteWith(final, request.Force, source, actor, temporary => File.Copy(created.Path, temporary, true));
             if (refusal is not null) return CommandOutcome<ProjectExportedResponse>.Refused(refusal);
             var included = new List<string>();
             if (request.IncludeConfigurationSettings) included.Add("configuration-settings");

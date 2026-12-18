@@ -13,7 +13,7 @@ public sealed class SubjectQueryTextTests(PristineProjectFixture pristine)
     {
         _ = rich;
         var flags = new Dictionary<string, string> { ["at"] = "file:" + file, ["where"] = "id is " + rich.SuffixEntry, ["select"] = select };
-        var result = SubjectQueryCli.Run(["entries"], flags, asJson: false)!;
+        var result = SubjectQueryCli.Run(["entries"], flags, asJson: false, TestActors.Person)!;
         Assert.Equal(0, result.ExitCode);
         return result.Output;
     }
@@ -51,7 +51,7 @@ public sealed class SubjectQueryTextTests(PristineProjectFixture pristine)
         var file = pristine.CopyProjectFile();
         var rich = RichGrammarFixture.Add(file);
         var flags = new Dictionary<string, string> { ["at"] = "file:" + file, ["where"] = "class is affix_template", ["select"] = "id,label,+detail" };
-        var text = SubjectQueryCli.Run(["objects"], flags, asJson: false)!.Output;
+        var text = SubjectQueryCli.Run(["objects"], flags, asJson: false, TestActors.Person)!.Output;
         Assert.Contains("SeededTemplate", text);
         Assert.Contains(CanonicalId.FromGuid(rich.Template).Value, text);
         Assert.Contains("  detail\t", text);

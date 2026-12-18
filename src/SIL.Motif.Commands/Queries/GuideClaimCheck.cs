@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
 
@@ -38,20 +39,21 @@ public static partial class GuideClaimCheck
     /// words are approved. <paramref name="atGrammar"/> is the grammar to read instead of each block's own (<c>--at</c>).
     /// </summary>
     public static (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) Check(
-        IReadOnlyList<GdrClaimSource> sources, string projectPath, bool run, TimeSpan timeout, string? parserPath, string? approvedPath, bool buildIndex = false,
+        IReadOnlyList<GdrClaimSource> sources, string projectPath, bool run, TimeSpan timeout, Actor actor, string? parserPath, string? approvedPath, bool buildIndex = false,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? projectApproved = null, string? atGrammar = null) =>
-        Check(sources, projectPath, run, timeout, parserPath, approvedPath, buildIndex, null, projectApproved, atGrammar);
+        Check(sources, projectPath, run, timeout, actor, parserPath, approvedPath, buildIndex, null, projectApproved, atGrammar);
 
     /// <summary>The evaluator of a corpus-forms request; tests stand in a recorded parse for it.</summary>
     internal sealed record Seams(Func<CorpusFormsRequest, CancellationToken, CommandOutcome<CorpusFormsResponse>> Forms, MorphCatalog? Catalog = null);
 
     /// <summary>As the public overload; <paramref name="seams"/> stand in for the evaluator in tests.</summary>
     internal static (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) Check(
-        IReadOnlyList<GdrClaimSource> sources, string projectPath, bool run, TimeSpan timeout, string? parserPath, string? approvedPath, bool buildIndex, Seams? seams,
+        IReadOnlyList<GdrClaimSource> sources, string projectPath, bool run, TimeSpan timeout, Actor actor, string? parserPath, string? approvedPath, bool buildIndex, Seams? seams,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? projectApproved = null, string? atGrammar = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(projectPath);
+        ArgumentNullException.ThrowIfNull(actor);
         var runs = new List<GdrClaimRun>();
         var findings = new List<GdrSyncFinding>();
         var noted = new HashSet<string>();
@@ -87,7 +89,7 @@ public static partial class GuideClaimCheck
                 runs.Add(Made(GdrQueryBlockStatus.Skipped, null, "not run (--no-run)"));
                 continue;
             }
-            var outcome = Evaluate(source, projectPath, timeout, parserPath, approvedPath, buildIndex, seams, projectApproved, atGrammar);
+            var outcome = Evaluate(source, projectPath, timeout, actor, parserPath, approvedPath, buildIndex, seams, projectApproved, atGrammar);
             if (outcome.Failure is { } failure)
             {
                 runs.Add(Made(failure.Status, failure.Code, failure.Message));
@@ -138,7 +140,7 @@ public static partial class GuideClaimCheck
     private static Evaluated Failed(string status, string? code, string message) =>
         new(new Failure(status, code, message), null, [], [], [], 0, []);
 
-    private static Evaluated Evaluate(GdrClaimSource source, string projectPath, TimeSpan timeout, string? parserPath, string? approvedPath, bool buildIndex, Seams? seams,
+    private static Evaluated Evaluate(GdrClaimSource source, string projectPath, TimeSpan timeout, Actor actor, string? parserPath, string? approvedPath, bool buildIndex, Seams? seams,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? projectApproved, string? atGrammar)
     {
         var claim = source.Claim;
@@ -161,9 +163,9 @@ public static partial class GuideClaimCheck
         var approvals = approved is not null ? "file" : held is not null ? "project" : "none";
         request = request with { Limit = WordLimit, Sum = "tokens" };
 
-        var all = Run(request with { Approved = approved, ApprovedAnalyses = held }, timeout, parserPath, buildIndex, seams, claim.Words, out var allFailure);
+        var all = Run(request with { Approved = approved, ApprovedAnalyses = held }, timeout, actor, parserPath, buildIndex, seams, claim.Words, out var allFailure);
         if (all is null) return Failed(allFailure!.Status, allFailure.Code, allFailure.Message);
-        var fitting = Run(request with { Where = $"({wordsWhere}) and ({claim.Expect})" }, timeout, parserPath, buildIndex, seams, claim.Words + " + expect", out var fitFailure);
+        var fitting = Run(request with { Where = $"({wordsWhere}) and ({claim.Expect})" }, timeout, actor, parserPath, buildIndex, seams, claim.Words + " + expect", out var fitFailure);
         var noneFit = fitting is null && fitFailure!.Code == RefusalCodes.QuerySeqItemUnknown && Positive(claim.Expect);
         if (fitting is null && !noneFit) return Failed(fitFailure!.Status, fitFailure.Code, fitFailure.Message);
         if (noneFit && Typo(claim.Expect, request, projectPath, seams) is { } typo) return Failed(GdrQueryBlockStatus.Refused, typo.Code, typo.Message);
@@ -207,12 +209,12 @@ public static partial class GuideClaimCheck
             {
                 var listFile = Path.Combine(folder, "forms.tsv");
                 File.WriteAllText(listFile, string.Concat(forms.Select(form => form + "\t1\n")), new UTF8Encoding(false));
-                var tried = Run(request with { CorpusPath = listFile, Where = claim.Expect, Sum = null, Limit = FormLimit }, timeout, parserPath, buildIndex, seams,
+                var tried = Run(request with { CorpusPath = listFile, Where = claim.Expect, Sum = null, Limit = FormLimit }, timeout, actor, parserPath, buildIndex, seams,
                     "the Examples, Exceptions and never forms", out var triedFailure);
                 if (tried is null && triedFailure!.Code != RefusalCodes.QuerySeqItemUnknown) return Failed(triedFailure.Status, triedFailure.Code, triedFailure.Message);
                 // A positive predicate over a morph no listed form has means none fits; under not or or that cannot be told.
                 if (tried is null && !Positive(claim.Expect)) unverifiable = "the Examples, Exceptions and never forms could not be tested: a morph the expect names is absent from their readings.";
-                else if (tried is null && !ListedParseComplete(request with { CorpusPath = listFile }, timeout, parserPath, buildIndex, seams, claim.Expect))
+                else if (tried is null && !ListedParseComplete(request with { CorpusPath = listFile }, timeout, actor, parserPath, buildIndex, seams, claim.Expect))
                     unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
                 else if (tried is not null && !ParseComplete(tried)) unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
                 else
@@ -225,14 +227,14 @@ public static partial class GuideClaimCheck
             }
             finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
         }
-        var outsideFound = OutsideCheck(request, claim, all, approved, held, timeout, parserPath, buildIndex, seams, complete);
+        var outsideFound = OutsideCheck(request, claim, all, approved, held, timeout, actor, parserPath, buildIndex, seams, complete);
         return new Evaluated(null, new Counts(all.Rows.Count, fit, unverified, doesNot, predicted, unknown, complete, all.Totals?.Tokens ?? all.Rows.Sum(row => row.Tokens)), unlisted, examplesNot.Distinct().ToArray(), exceptionsFit.Distinct().ToArray(),
             unverifiable is null ? neverForms.Length : 0, neverAccepted, unverifiable, approvals, outsideFound);
     }
 
     // The reverse check: approved words outside the words block, tried as a small corpus of their own.
     private static Outside? OutsideCheck(CorpusFormsRequest request, GuideClaimDefinition claim, CorpusFormsResponse all, string? approvedFile,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? held, TimeSpan timeout, string? parserPath, bool buildIndex, Seams? seams, bool wordsComplete)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? held, TimeSpan timeout, Actor actor, string? parserPath, bool buildIndex, Seams? seams, bool wordsComplete)
     {
         IEnumerable<string> approvedWords;
         if (held is not null) approvedWords = held.Keys;
@@ -252,7 +254,7 @@ public static partial class GuideClaimCheck
             var listFile = Path.Combine(folder, "outside.tsv");
             File.WriteAllText(listFile, string.Concat(tried.Select(form => form + "\t1\n")), new UTF8Encoding(false));
             var response = Run(request with { CorpusPath = listFile, Where = claim.Expect, Sum = null, Limit = OutsideLimit, Approved = approvedFile, ApprovedAnalyses = held },
-                timeout, parserPath, buildIndex, seams, "the approved words outside " + claim.Words, out var failure);
+                timeout, actor, parserPath, buildIndex, seams, "the approved words outside " + claim.Words, out var failure);
             var truncated = outsideWords.Length > tried.Length;
             if (response is null)
                 return failure!.Code == RefusalCodes.QuerySeqItemUnknown && Positive(claim.Expect) ? new Outside(0, [], wordsComplete && !truncated) : new Outside(0, [], false, failure.Message);
@@ -264,12 +266,12 @@ public static partial class GuideClaimCheck
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
     }
 
-    internal static CorpusFormsResponse? Run(CorpusFormsRequest request, TimeSpan timeout, string? parserPath, bool buildIndex, Seams? seams, string what, out Failure? failure)
+    internal static CorpusFormsResponse? Run(CorpusFormsRequest request, TimeSpan timeout, Actor actor, string? parserPath, bool buildIndex, Seams? seams, string what, out Failure? failure)
     {
         failure = null;
         using var cancellation = new CancellationTokenSource();
         var work = Task.Run(() => seams?.Forms(request, cancellation.Token) ??
-            CorpusQueryCommand.Forms(request, parserPath, cancellation.Token, allowIndexBuild: buildIndex), CancellationToken.None);
+            CorpusQueryCommand.Forms(request, actor, parserPath, cancellation.Token, allowIndexBuild: buildIndex), CancellationToken.None);
         try
         {
             if (!work.Wait(timeout))
@@ -323,9 +325,9 @@ public static partial class GuideClaimCheck
     private static readonly Regex PatternRegex = new("""form\s*~\s*(?:"(?<double>(?:[^"\\]|\\.)*)"|'(?<single>[^']*)')""", RegexOptions.CultureInvariant);
 
     // A negated probe is refused as incomplete first, so the refusal that returns tells whether the parse is whole.
-    private static bool ListedParseComplete(CorpusFormsRequest request, TimeSpan timeout, string? parserPath, bool buildIndex, Seams? seams, string expect)
+    private static bool ListedParseComplete(CorpusFormsRequest request, TimeSpan timeout, Actor actor, string? parserPath, bool buildIndex, Seams? seams, string expect)
     {
-        var probe = Run(request with { Where = $"not ({expect})", Sum = null, Limit = FormLimit }, timeout, parserPath, buildIndex, seams, "the listed forms", out var failure);
+        var probe = Run(request with { Where = $"not ({expect})", Sum = null, Limit = FormLimit }, timeout, actor, parserPath, buildIndex, seams, "the listed forms", out var failure);
         return probe is null ? failure?.Code == RefusalCodes.QuerySeqItemUnknown : ParseComplete(probe);
     }
 

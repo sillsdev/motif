@@ -21,7 +21,7 @@ public sealed class QueryDefaultPageBudgetTests(PristineProjectFixture pristine)
         Directory.CreateDirectory(root);
         var tool = AgentTools.All.Single(candidate => candidate.Name == "motif_query");
         var context = new ServerContext(path, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(root, null)),
-            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null);
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null).ForActor(TestActors.Mcp);
         var args = new JsonObject { ["project"] = path, ["from"] = "objects", ["at"] = "file:" + path, ["select"] = "label,+detail" };
         var outcome = await tool.Run(context, new ToolArgs(args, tool.ArgumentNames), CancellationToken.None);
         Assert.Null(outcome.Refusal);

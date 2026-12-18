@@ -26,7 +26,7 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     private JsonObject Read(string subject, string? where = null, string? select = null, string? group = null, bool foldCase = false)
     {
         _ = Rich;
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, where, select, group, Limit: 200, FoldCase: foldCase));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, subject, "file:" + _file, where, select, group, Limit: 200, FoldCase: foldCase), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -260,7 +260,7 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public void NoColumnIsAlwaysNull()
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Select: "id,+attested"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Select: "id,+attested"), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.False(Read("entries")!.ContainsKey("notMeasured"));
     }
@@ -268,7 +268,7 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public void ALimitAboveTheBudgetPointsAtOut()
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Limit: 500));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Limit: 500), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Contains("--out", outcome.Refusal!.Message);
     }
@@ -436,7 +436,7 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     public void PronunciationInAWritingSystemTheProjectDoesNotHaveIsRefused()
     {
         _ = Rich;
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "pronunciation@zz exists"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "pronunciation@zz exists"), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Contains("zz is not a vernacular or pronunciation writing system", outcome.Refusal!.Message, StringComparison.Ordinal);
     }
@@ -525,7 +525,7 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     public void LexemeFormInAWritingSystemTheProjectDoesNotHaveIsRefused()
     {
         _ = Rich;
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "citation-form@zz is x"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "citation-form@zz is x"), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Contains("zz is not a vernacular writing system", outcome.Refusal!.Message, StringComparison.Ordinal);
     }
@@ -534,11 +534,11 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     public void AWritingSystemTheProjectDoesNotHaveIsRefusedWithTheOnesItHas()
     {
         _ = Rich;
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "form@zz ~ x"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "form@zz ~ x"), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Equal("query.invalid", outcome.Refusal!.Code);
         Assert.Contains("zz is not a vernacular writing system", outcome.Refusal.Message, StringComparison.Ordinal);
-        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(null, "senses", "file:" + _file, "form@ta ~ x")).Succeeded);
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(null, "senses", "file:" + _file, "form@ta ~ x"), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -557,7 +557,7 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
         AddTamilAlternatives();
         var groups = Read("entries", "morph-type is suffix", group: "form@ta")["groups"]!.AsArray();
         Assert.Contains(groups, group => group!["form@ta"]!.GetValue<string>() == IndependentVowel + "ம்");
-        var bySort = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "form@ta exists", "id", Sort: "form@ta:desc", Limit: 200));
+        var bySort = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, "form@ta exists", "id", Sort: "form@ta:desc", Limit: 200), TestActors.Person);
         Assert.True(bySort.Succeeded, bySort.Refusal?.Message);
         Assert.Equal([Id(Rich.SuffixEntry)], Ids(bySort.Value!));
         Assert.Empty(Ids(Read("entries", "form@ta ~ \"a@b\" or headword is \"form@TA\"")));
@@ -569,12 +569,12 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
     public void ANearMissColumnRefusalPointsAtTheWritingSystemColumns(string where, string argument)
     {
         _ = Rich;
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, where));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, where), TestActors.Person);
         Assert.False(outcome.Succeeded);
         Assert.Contains("form@<ws>", outcome.Refusal!.Message, StringComparison.Ordinal);
         Assert.Contains("+forms@<ws>", outcome.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal(argument, outcome.Refusal.Facts!["argument"]);
-        var group = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Group: "form@"));
+        var group = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Group: "form@"), TestActors.Person);
         Assert.Contains("form@<ws>", group.Refusal!.Message, StringComparison.Ordinal);
     }
 }

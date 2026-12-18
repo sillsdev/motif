@@ -91,7 +91,7 @@ public sealed class ExplainOutputTests
     {
         var response = new WhyNotResponse("w", "baseline", "pangloss.whynot", ["no_morph_match"], [], null, new WhyNotBound(0, 0, 0));
         var request = new ExplainRequest("p.fwdata", Word: "w", Expect: ["a"]);
-        var shaped = ExplainOutput.Shape(request, response);
+        var shaped = ExplainOutput.Shape(request, response, TestActors.Person);
         Assert.True(shaped.Succeeded);
         Assert.Equal(ProjectionJson.Serialize(response), ProjectionJson.Serialize(shaped.Value));
     }
@@ -103,7 +103,7 @@ public sealed class ExplainOutputTests
             new RejectionTraceProducer("1", "b", "f", "m", null, null),
             new RejectionTraceSearch("complete", "complete", 1, 2, []) { WorkCap = new RejectionTraceWorkCap("bounded", 10) },
             new RejectionTraceCapture("full", [], new(0, "exact"), new(0, "exact"), new(0, "exact")), [], [], new RejectionTraceBound(1, 0, 0, 0, 0, 0));
-        var shaped = ExplainOutput.Shape(new ExplainRequest("p.fwdata", Word: "w", MaxPaths: 1), traced);
+        var shaped = ExplainOutput.Shape(new ExplainRequest("p.fwdata", Word: "w", MaxPaths: 1), traced, TestActors.Person);
         Assert.Equal(ProjectionJson.Serialize(traced), ProjectionJson.Serialize(shaped.Value));
         var json = shaped.Value!;
         Assert.NotNull(json["search"]!["status"]);
@@ -189,12 +189,12 @@ public sealed class ExplainOutputTests
         var path = MachineScope.UniqueScratch("explain-out-", ".json");
         try
         {
-            var (receipt, refusal) = ExplainOutput.WriteFull(Big(200), path, false);
+            var (receipt, refusal) = ExplainOutput.WriteFull(Big(200), path, false, TestActors.Person);
             Assert.Null(refusal);
             Assert.Equal((int)new FileInfo(path).Length, receipt!["bytes"]!.GetValue<int>());
             Assert.Equal(200, JsonNode.Parse(File.ReadAllText(path))!["paths"]!.AsArray().Count);
-            Assert.Equal("explain.request-invalid", ExplainOutput.WriteFull(Big(1), path, false).Refusal!.Code);
-            Assert.Null(ExplainOutput.WriteFull(Big(1), path, true).Refusal);
+            Assert.Equal("explain.request-invalid", ExplainOutput.WriteFull(Big(1), path, false, TestActors.Person).Refusal!.Code);
+            Assert.Null(ExplainOutput.WriteFull(Big(1), path, true, TestActors.Person).Refusal);
         }
         finally { File.Delete(path); }
     }
@@ -215,7 +215,7 @@ public sealed class ExplainQueueTests(PristineProjectFixture pristine) : IDispos
         using var held = ProjectParseLease.TryAcquire(database)!;
         using var _hook1 = ProjectParseLease.QueuePatience.Set(TimeSpan.FromMilliseconds(300));
         {
-            var outcome = ExplainQuery.Run(new ExplainRequest(_project.FwDataPath, Word: SeededProject.FirstForm), parser);
+            var outcome = ExplainQuery.Run(new ExplainRequest(_project.FwDataPath, Word: SeededProject.FirstForm), TestActors.Person, parser);
 
             Assert.False(outcome.Succeeded);
             Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.ParseAlreadyRunning, outcome.Refusal!.Code);
@@ -236,7 +236,7 @@ public sealed class ExplainQueueTests(PristineProjectFixture pristine) : IDispos
         cancel.CancelAfter(TimeSpan.FromMilliseconds(200));
         var clock = System.Diagnostics.Stopwatch.StartNew();
 
-        var outcome = ExplainQuery.Run(new ExplainRequest(_project.FwDataPath, Word: SeededProject.FirstForm), parser, cancel.Token);
+        var outcome = ExplainQuery.Run(new ExplainRequest(_project.FwDataPath, Word: SeededProject.FirstForm), TestActors.Person, parser, cancel.Token);
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), "the wait ignored the cancellation");
         Assert.False(outcome.Succeeded);
@@ -253,7 +253,7 @@ public sealed class ExplainOutFileEncodingTests
         var path = MachineScope.UniqueScratch("", ".json");
         try
         {
-            var (receipt, refusal) = ExplainOutput.WriteFull(new JsonObject { ["word"] = "தமிழ்" }, path, force: false);
+            var (receipt, refusal) = ExplainOutput.WriteFull(new JsonObject { ["word"] = "தமிழ்" }, path, force: false, TestActors.Person);
             Assert.Null(refusal);
             Assert.NotNull(receipt);
             var text = File.ReadAllText(path, System.Text.Encoding.UTF8);

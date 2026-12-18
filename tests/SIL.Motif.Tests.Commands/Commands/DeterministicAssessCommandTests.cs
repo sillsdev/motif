@@ -89,7 +89,7 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             repository.Get(parseId).Invocation!.GrammarExportFormat);
         var parseWordsJson = JsonSerializer.Serialize(repository.Get(parseId).Words!.Select(word => word.Correctness));
         var report = SIL.Motif.Commands.ReportCommands.Produce(new SIL.Motif.Commands.Requests.ProduceReportRequest(
-            seeded.FwDataPath, "1.0", parseId, "coverage", null, null));
+            seeded.FwDataPath, "1.0", parseId, "coverage", null, null), TestActors.Person);
         Assert.True(report.Succeeded, report.Refusal?.Message);
         Assert.Equal(SIL.Motif.Host.PanGloss.GrammarExportFormats.FwData, report.Value!.GrammarExportFormat);
         var fresh = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits);

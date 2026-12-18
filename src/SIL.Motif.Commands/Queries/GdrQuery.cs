@@ -35,23 +35,25 @@ public static class GdrQuery
     /// Lists the records one page at a time: as many as fit the read budget, or <c>limit</c> of them from <c>cursor</c>, with the total and
     /// the next step; <c>out</c> writes them all. With no Baseline the list is empty and says so.
     /// </summary>
-    public static CommandOutcome<GdrListResponse> List(GdrListRequest request)
+    public static CommandOutcome<GdrListResponse> List(GdrListRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var whole = ListWhole(request);
         if (!whole.Succeeded) return whole;
         var all = whole.Value!;
-        return ReadPaging.Page(all, all.Records.Count, request.Limit, request.Cursor, request.Out, request.Force, request.ProjectPath,
+        return ReadPaging.Page(all, all.Records.Count, request.Limit, request.Cursor, request.Out, request.Force, request.ProjectPath, actor,
             (page, offset, rows) => page.Window(offset, rows), (page, step) => page.WithNextStep(step),
             (page, receipt) => page with { Out = receipt }, request.NextStep);
     }
 
     /// <summary>Reads one record's Discussion a page of paragraphs at a time, with the section's title, abstract, styles and writing systems on every page.</summary>
-    public static CommandOutcome<GdrShowResponse> Show(GdrShowRequest request)
+    public static CommandOutcome<GdrShowResponse> Show(GdrShowRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var whole = ShowWhole(request);
         if (!whole.Succeeded) return whole;
         var all = whole.Value!;
-        return ReadPaging.Page(all, all.Discussion.Count, request.Limit, request.Cursor, request.Out, request.Force, request.ProjectPath,
+        return ReadPaging.Page(all, all.Discussion.Count, request.Limit, request.Cursor, request.Out, request.Force, request.ProjectPath, actor,
             (page, offset, rows) => page.Window(offset, rows), (page, step) => page.WithNextStep(step),
             (page, receipt) => page with { Out = receipt }, request.NextStep);
     }
@@ -60,8 +62,9 @@ public static class GdrQuery
     /// The whole section as FieldWorks Markdown, which <c>guide edit</c> takes back. It prints only when it fits the read budget; over it, or
     /// with <c>out</c>, the whole document goes to the file and the answer is a receipt that names the round trip.
     /// </summary>
-    public static CommandOutcome<string> ShowMarkdown(GdrShowRequest request, string projectName)
+    public static CommandOutcome<string> ShowMarkdown(GdrShowRequest request, string projectName, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var shown = ShowWhole(request with { Limit = null, Cursor = null });
         if (!shown.Succeeded) return CommandOutcome<string>.Refused(shown.Refusal!);
         var text = new SIL.Motif.Host.Gdr.GdrMarkdownView(shown.Value!, projectName).Text;
@@ -86,7 +89,7 @@ public static class GdrQuery
             return CommandOutcome<string>.Refused(OutUnwritable($"--out '{full}' exists. Pass --force to replace it.", full));
         try
         {
-            if (OutFileGuard.WriteFile(request.Out, bytes, request.Force, request.ProjectPath) is { } refused) return CommandOutcome<string>.Refused(refused);
+            if (OutFileGuard.WriteFile(request.Out, bytes, request.Force, request.ProjectPath, actor) is { } refused) return CommandOutcome<string>.Refused(refused);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -134,16 +137,18 @@ public static class GdrQuery
     /// without a section, links to deleted objects, and examples that no longer parse as their section says, read from the
     /// Trial and Assessment rows already stored. It parses nothing. The warning count is what the loop's completion test reads.
     /// </summary>
-    public static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, string? parserPath = null) => Check(request, parserPath, null);
+    public static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, Actor actor, string? parserPath = null) =>
+        Check(request, actor, parserPath, null);
 
-    internal static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup)
+    internal static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, Actor actor, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (request.Wording) return WordingScan(request);
         if (request.File is not null || request.Allow is not null)
             return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument, "--file and --allow go with --wording."));
         ProposalAfterGrammar? after = null;
-        try { return CheckAt(request, parserPath, afterLookup, a => after = a); }
+        try { return CheckAt(request, actor, parserPath, afterLookup, a => after = a); }
         finally { after?.Dispose(); }
     }
 
@@ -197,7 +202,7 @@ public static class GdrQuery
         return CommandOutcome<GdrCheckResponse>.Success(new GdrCheckResponse(true, true, [], [], new GdrSyncCounts(0, scanned, 0, 0, 0, [])) { Wording = wording });
     }
 
-    private static CommandOutcome<GdrCheckResponse> CheckAt(GdrCheckRequest request, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup,
+    private static CommandOutcome<GdrCheckResponse> CheckAt(GdrCheckRequest request, Actor actor, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup,
         Action<ProposalAfterGrammar> keep)
     {
         IReadOnlyList<GdrQueryBlockSource>? sources = null;
@@ -289,14 +294,14 @@ public static class GdrQuery
         // A saved table is compared with its block's own run: no query runs twice, and --no-run and --timeout hold.
         var evidence = new Dictionary<string, GuideEvidenceResult>(StringComparer.Ordinal);
         var blocks = GdrQueryBlockCheck.Check(sources, request.ProjectPath, request.RunBlocks,
-            TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), parserPath, evidence, request.BuildIndex);
+            TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), actor, parserPath, evidence, request.BuildIndex);
         Dictionary<string, GuideEvidenceResult> kept;
         lock (evidence) kept = new(evidence);
         var advice = request.RunBlocks && savedTables is { Count: > 0 }
             ? GdrSavedTableAdvice.Findings(savedTables, response.Baseline?.BundleDigest, table => kept.GetValueOrDefault(GdrQueryBlockCheck.EvidenceKey(table.Gdr, table.Query.Id)))
             : [];
         (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings)? claims = claimSources is null ? null : GuideClaimCheck.Check(claimSources, request.ProjectPath, request.RunBlocks,
-            TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), parserPath, request.Approved, request.BuildIndex, projectApproved, atGrammar);
+            TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), actor, parserPath, request.Approved, request.BuildIndex, projectApproved, atGrammar);
         var findings = response.Findings.Concat(blocks.Findings).Concat(advice).Concat(claims?.Findings ?? (IReadOnlyList<GdrSyncFinding>)[]).ToArray();
         var whole = response with { Findings = findings, InSync = findings.All(finding => finding.Code is GdrSyncCodes.FrameMissing or GdrSyncCodes.FrameSlotConflict), QueryBlocks = blocks.Runs, Claims = claims?.Runs, At = atLabel };
         if (claims is null) return CommandOutcome<GdrCheckResponse>.Success(whole);
@@ -304,16 +309,16 @@ public static class GdrQuery
         whole = whole with
         {
             Sections = GuideClaimCheck.Sections(recordKeys, claimSources!, claims.Value.Runs, findings, GuideClaimCheck.Decisions(request.ProjectPath, decisionRows, stagedDiscussions)),
-            Remainder = request.RunBlocks ? GuideClaimCheck.Remainder(claimSources!, claims.Value.Runs, request.ProjectPath, blockTimeout, parserPath, request.BuildIndex, atGrammar)
+            Remainder = request.RunBlocks ? GuideClaimCheck.Remainder(claimSources!, claims.Value.Runs, request.ProjectPath, blockTimeout, actor, parserPath, request.BuildIndex, atGrammar)
                 : new GdrGuideRemainder(null, null, null, null, 0, claimSources!.Count, null, "not run (--no-run)"),
         };
-        return PageCheck(whole, request.Limit, request.Cursor, request.Out, request.Force, request.ProjectPath, request.NextStep);
+        return PageCheck(whole, request.Limit, request.Cursor, request.Out, request.Force, request.ProjectPath, actor, request.NextStep);
     }
 
     /// <summary>One page of a claims check, its findings capped to their share of the read budget; refused, never cut, when the page is still over it.</summary>
-    internal static CommandOutcome<GdrCheckResponse> PageCheck(GdrCheckResponse whole, int? limit, string? cursor, string? outPath, bool force, string? project, Func<string, string>? nextStep)
+    internal static CommandOutcome<GdrCheckResponse> PageCheck(GdrCheckResponse whole, int? limit, string? cursor, string? outPath, bool force, string? project, Actor actor, Func<string, string>? nextStep)
     {
-        var paged = ReadPaging.Page(whole, whole.Sections!.Count, limit, cursor, outPath, force, project,
+        var paged = ReadPaging.Page(whole, whole.Sections!.Count, limit, cursor, outPath, force, project, actor,
             (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
             (page, receipt) => page with { Out = receipt }, nextStep,
             (all, offset, rows) => all.Window(offset, rows, capFindings: true));

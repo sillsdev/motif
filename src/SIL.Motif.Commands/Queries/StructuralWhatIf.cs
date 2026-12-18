@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Worker.Store;
@@ -193,13 +194,16 @@ internal static class StructuralWhatIf
     }
 
     /// <summary>Writes every affected word, one line each, through the one write path. Without <paramref name="force"/> the file is created only if absent; a refusal when the guard stops it.</summary>
-    public static Refusal? Write(string path, IReadOnlyList<StructuralWord> words, bool force, string? project) =>
-        OutFileGuard.WriteWith(path, force, project, temporary =>
+    public static Refusal? Write(string path, IReadOnlyList<StructuralWord> words, bool force, string? project, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return OutFileGuard.WriteWith(path, force, project, actor, temporary =>
         {
             using var writer = new StreamWriter(temporary, false, new System.Text.UTF8Encoding(false)) { NewLine = "\n" };
             foreach (var word in words)
                 writer.Write(string.Join('\t', word.Outcome, word.Word, word.Tokens.ToString(CultureInfo.InvariantCulture), string.Join(',', word.Operations)) + "\n");
         });
+    }
 
     private static Plan Classify(DraftStep step, StructureMap? structure, PlacementOverlay? overlay)
     {

@@ -45,7 +45,7 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
         var name = Path.GetFileNameWithoutExtension(project);
         var backup = Path.Combine(NewOutFolder(), name + ".fwbackup");
 
-        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup, "for the author"));
+        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup, "for the author"), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal(backup, result.Value!.BackupPath);
@@ -72,7 +72,7 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
         var project = NewProject();
         var folder = NewOutFolder();
 
-        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, folder, "ready"));
+        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, folder, "ready"), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var file = Path.GetFileName(result.Value!.BackupPath);
@@ -89,9 +89,9 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
         File.WriteAllText(Path.Combine(supporting, "notes.txt"), "kept");
         var folder = NewOutFolder();
 
-        var without = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, Path.Combine(folder, "a.fwbackup")));
+        var without = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, Path.Combine(folder, "a.fwbackup")), TestActors.Person);
         var with = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, Path.Combine(folder, "b.fwbackup"),
-            IncludeSupportingFiles: true));
+            IncludeSupportingFiles: true), TestActors.Person);
 
         Assert.True(without.Succeeded && with.Succeeded, without.Refusal?.Message + with.Refusal?.Message);
         Assert.DoesNotContain(Entries(without.Value!.BackupPath), entry => entry.EndsWith("notes.txt", StringComparison.Ordinal));
@@ -107,11 +107,11 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
         var backup = Path.Combine(NewOutFolder(), "x.fwbackup");
         File.WriteAllText(backup, "old");
 
-        var refused = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup));
+        var refused = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal("old", File.ReadAllText(backup));
 
-        var forced = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup, Force: true));
+        var forced = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup, Force: true), TestActors.Person);
         Assert.True(forced.Succeeded, forced.Refusal?.Message);
         Assert.NotEqual("old", File.ReadAllText(backup));
     }
@@ -122,7 +122,7 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
         var project = NewProject();
         var path = Path.Combine(NewOutFolder(), "x.zip");
 
-        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, path));
+        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, path), TestActors.Person);
 
         Assert.Equal(RefusalCodes.ProjectInvalid, result.Refusal?.Code);
         Assert.False(File.Exists(path));
@@ -134,8 +134,7 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
         var project = NewProject();
         var path = Path.Combine(NewOutFolder(), "x.fwbackup");
 
-        using var agent = TestActors.Enter(CallerIdentity.McpPrefix + "lane/agent/session");
-        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, path));
+        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, path), TestActors.McpAs("lane/agent/session"));
 
         Assert.False(result.Succeeded);
         Assert.StartsWith("read.out", result.Refusal!.Code);
@@ -148,7 +147,7 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
         var project = NewProject();
         var before = File.ReadAllBytes(project);
 
-        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, Path.Combine(NewOutFolder(), "x.fwbackup")));
+        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, Path.Combine(NewOutFolder(), "x.fwbackup")), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Equal(before, File.ReadAllBytes(project));
@@ -162,7 +161,7 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
 
         CommandOutcome<SIL.Motif.Contract.Responses.ProjectExportedResponse> result;
         using (new FileStream(project + ".lock", FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-            result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup));
+            result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup), TestActors.Person);
 
         Assert.Equal(RefusalCodes.ProjectInUse, result.Refusal?.Code);
         Assert.False(File.Exists(backup));

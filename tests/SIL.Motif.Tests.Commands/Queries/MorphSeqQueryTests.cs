@@ -4,6 +4,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -111,7 +112,7 @@ public sealed class MorphSeqQueryTests : IDisposable
         File.WriteAllText(grammarPath, "grammar");
         var corpusPath = words is null ? Corpus() : Path.Combine(_folder, "words.tsv");
         return CorpusQueryCommand.Forms(new CorpusFormsRequest(corpusPath, where, GrammarPath: grammar ? grammarPath : null, ProjectPath: project, Limit: limit),
-            null, default, new Recorded(recording ?? Recording(capped), capped || recording is not null), Path.Combine(_folder, "cache" + (recording is null ? "" : "-own")), catalog: withCatalog ? catalog ?? Catalog() : null,
+            TestActors.Person, null, default, new Recorded(recording ?? Recording(capped), capped || recording is not null), Path.Combine(_folder, "cache" + (recording is null ? "" : "-own")), catalog: withCatalog ? catalog ?? Catalog() : null,
             entryOfForm: item => item.Value == "fany" ? Entries[0] : item.Value == "ish" ? Entries[1] : null);
     }
 
@@ -139,7 +140,7 @@ public sealed class MorphSeqQueryTests : IDisposable
         Assert.NotEqual(Recording(false), nowRecording);
         var builder = new ByGrammar(Recording(false), nowRecording);
         CommandOutcome<CorpusFormsResponse> Forms(string where, string? vs) => CorpusQueryCommand.Forms(
-            new CorpusFormsRequest(Corpus(), where, GrammarPath: now, ProjectPath: "p.fwdata", BaselineGrammarPath: vs), null, default, builder,
+            new CorpusFormsRequest(Corpus(), where, GrammarPath: now, ProjectPath: "p.fwdata", BaselineGrammarPath: vs), TestActors.Person, null, default, builder,
             Path.Combine(_folder, "cache-vs"), catalog: Catalog(), entryOfForm: item => item.Value == "fany" ? Entries[0] : item.Value == "ish" ? Entries[1] : null);
         var chain = $"seq(msa:{Caus}, msa:{Root})";
         Assert.Empty(Matched(Forms(chain, null)));
@@ -491,7 +492,7 @@ public sealed class MorphSeqQueryTests : IDisposable
         return Assert.Single(Assert.Single(outcome.Value!.Rows, row => row.Form == "plain").MorphSeq!);
     }
 
-    private CommandOutcome<CorpusFormsResponse> RunReading(CorpusFormsRequest request) => CorpusQueryCommand.Forms(request with { Where = "readings > 0" }, null, default,
+    private CommandOutcome<CorpusFormsResponse> RunReading(CorpusFormsRequest request) => CorpusQueryCommand.Forms(request with { Where = "readings > 0" }, TestActors.Person, null, default,
         new Recorded(Recording(false), false), Path.Combine(_folder, "cache-lexicon"), read: new CatalogRead());
 
     [Fact]

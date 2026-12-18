@@ -351,7 +351,7 @@ public sealed partial class TrialReadingDeltaTests
 
         var kinds = Kinds(fixture.Project, job, composed);
         var rows = SIL.Motif.Commands.Queries.Subjects.SubjectQueryCommand.Run(new SIL.Motif.Contract.Requests.SubjectQueryRequest(fixture.Project, "readings",
-            Where: "word is " + composed, Select: "word,change-id,alert", In: "trial:" + job));
+            Where: "word is " + composed, Select: "word,change-id,alert", In: "trial:" + job), TestActors.Person);
 
         Assert.Equal(["misspelled-gained"], kinds);
         Assert.True(rows.Succeeded, rows.Refusal?.Message);
@@ -403,7 +403,7 @@ public sealed partial class TrialReadingDeltaTests
         });
         Assert.True(published.Succeeded, published.Refusal?.Message);
 
-        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report));
+        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report), TestActors.Person);
 
         Assert.True(answer.Succeeded, answer.Refusal?.Message);
         Assert.True(answer.Value!.Json.Length > ProposalTrialRequest.BudgetBytes);
@@ -434,7 +434,7 @@ public sealed partial class TrialReadingDeltaTests
         File.WriteAllText(Path.ChangeExtension(fixture.Project, ".motif.toml"), "[alerts]\ndoubled-slop = 9\n");
 
         var read = TrialReadingDelta.ReadAlerts(fixture.Project, job);
-        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report));
+        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report), TestActors.Person);
 
         Assert.Null(read.Value!.Result);
         Assert.Contains("doubled-slop", read.Value.Unavailable);
@@ -449,7 +449,7 @@ public sealed partial class TrialReadingDeltaTests
     {
         using var fixture = new ReviewAcceptanceFixture();
 
-        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report));
+        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report), TestActors.Person);
 
         Assert.True(answer.Succeeded, answer.Refusal?.Message);
         var alerts = JsonNode.Parse(answer.Value!.Json)!["alerts"];

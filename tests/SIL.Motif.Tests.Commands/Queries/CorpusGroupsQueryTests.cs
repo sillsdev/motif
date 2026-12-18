@@ -4,6 +4,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -26,7 +27,7 @@ public sealed class CorpusGroupsQueryTests : IDisposable
 
     private static string Row(string form, int count, string state) => form + "\t" + count + "\t" + state + "\n";
 
-    private static CommandOutcome<CorpusFormsResponse> Forms(CorpusFormsRequest request) => CorpusQueryCommand.Forms(request);
+    private static CommandOutcome<CorpusFormsResponse> Forms(CorpusFormsRequest request) => CorpusQueryCommand.Forms(request, TestActors.Person);
 
     [Fact]
     public void GroupByAColumnCountsTypesAndTokensPerValueAndTotalsTheMatches()
@@ -242,7 +243,7 @@ public sealed class CorpusGroupsQueryTests : IDisposable
         var recording = string.Join("\n", Line("kaonan", ["kaon", "an"]), Line("kaonin", ["kaon", "in"], ["kaonin"])) + "\n";
         var grammar = Write("g.json", "g");
         CommandOutcome<CorpusFormsResponse> Go(string group, string? where = null) => CorpusQueryCommand.Forms(
-            new CorpusFormsRequest(Listed(), where, GrammarPath: grammar, GroupBy: group, Sum: "tokens"), null, default, new Recorded(recording), Path.Combine(_folder, "cache"));
+            new CorpusFormsRequest(Listed(), where, GrammarPath: grammar, GroupBy: group, Sum: "tokens"), TestActors.Person, null, default, new Recorded(recording), Path.Combine(_folder, "cache"));
         var state = Go("parse.state");
         Assert.True(state.Succeeded, state.Refusal?.Message);
         Assert.Equal(new[] { ("failed", 4, 12L), ("parsed", 2, 4L) }, state.Value!.Groups!.Groups.Select(group => (group.Key, group.Types, group.Tokens)));
@@ -267,7 +268,7 @@ public sealed class CorpusGroupsQueryTests : IDisposable
         var recording = string.Join("\n", Flagged(Line("kaonan", ["kaon", "an"]), "capped"), Flagged(Line("kaonin", ["kaon", "in"]), "timedOut"),
             Line("baha", ["baha"])) + "\n";
         var grammar = Write("g.json", "g");
-        var response = CorpusQueryCommand.Forms(new CorpusFormsRequest(Listed(), GrammarPath: grammar, GroupBy: "parse.state"), null, default,
+        var response = CorpusQueryCommand.Forms(new CorpusFormsRequest(Listed(), GrammarPath: grammar, GroupBy: "parse.state"), TestActors.Person, null, default,
             new Recorded(recording), Path.Combine(_folder, "cache-states")).Value!;
         var states = response.Groups!.Groups.ToDictionary(group => group.Key, group => group.Types);
         Assert.Equal(1, states["capped"]);
@@ -297,7 +298,7 @@ public sealed class CorpusGroupsQueryTests : IDisposable
     {
         var file = Write("have.txt", "old\n");
         var grammar = Write("g.json", "g");
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Listed(), GrammarPath: grammar, GroupBy: "parse.state", WriteWords: file), null, default,
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Listed(), GrammarPath: grammar, GroupBy: "parse.state", WriteWords: file), TestActors.Person, null, default,
             new Throwing(), Path.Combine(_folder, "cache-early"));
         Assert.Equal(RefusalCodes.QueryWriteWordsExists, outcome.Refusal!.Code);
         Assert.Equal(["old"], File.ReadAllLines(file));

@@ -55,7 +55,7 @@ public sealed class CorpusFormsSwitchTests
         });
         Assert.True(old.Succeeded, old.Refusal?.Message);
         var request = Words(fixture, Now(fixture), "tokens > 0", vs: Base(fixture), out_: newPath, format: "jsonl");
-        var outcome = WordsSubject.Run(request, new SubjectOut(newPath, "jsonl", false), default, Engine(fixture));
+        var outcome = WordsSubject.Run(request, new SubjectOut(newPath, "jsonl", false), TestActors.Person, default, Engine(fixture));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var before = Lines(oldPath);
         var written = Lines(newPath);
@@ -71,7 +71,7 @@ public sealed class CorpusFormsSwitchTests
     {
         var before = f.Forms(old with { CorpusPath = f.Corpus() });
         Assert.True(before.Succeeded, before.Refusal?.Message);
-        var after = WordsSubject.Run(request, null, default, Engine(f));
+        var after = WordsSubject.Run(request, null, TestActors.Person, default, Engine(f));
         Assert.True(after.Succeeded, after.Refusal?.Message);
         return (SIL.Motif.Contract.Responses.ProjectionJson.ToNode(before.Value!)!.AsObject(), after.Value!);
     }
@@ -112,7 +112,7 @@ public sealed class CorpusFormsSwitchTests
         var old = fixture.Forms(OldAt(fixture, "tokens > 5") with { CorpusPath = fixture.Corpus(), WriteWords = oldPath, WithCounts = counts });
         Assert.True(old.Succeeded, old.Refusal?.Message);
         var request = Words(fixture, Now(fixture), "tokens > 5", out_: newPath, format: "words", select: counts ? "form,tokens" : "form");
-        Assert.True(WordsSubject.Run(request, new SubjectOut(newPath, "words", false), default, Engine(fixture)).Succeeded);
+        Assert.True(WordsSubject.Run(request, new SubjectOut(newPath, "words", false), TestActors.Person, default, Engine(fixture)).Succeeded);
         Assert.Equal(File.ReadAllBytes(oldPath), File.ReadAllBytes(newPath));
     }
 
@@ -125,7 +125,7 @@ public sealed class CorpusFormsSwitchTests
         var old = fixture.Forms(OldAt(fixture, "tokens > 2") with { CorpusPath = fixture.Corpus(), Sample = 4, Seed = 7, WriteWords = oldPath, WithCounts = true });
         Assert.True(old.Succeeded, old.Refusal?.Message);
         var request = Words(fixture, Now(fixture), "tokens > 2", out_: newPath, format: "words", select: "form,tokens", sample: "4:7");
-        Assert.True(WordsSubject.Run(request, new SubjectOut(newPath, "words", false), default, Engine(fixture)).Succeeded);
+        Assert.True(WordsSubject.Run(request, new SubjectOut(newPath, "words", false), TestActors.Person, default, Engine(fixture)).Succeeded);
         Assert.Equal(File.ReadAllBytes(oldPath), File.ReadAllBytes(newPath));
     }
 
@@ -136,7 +136,7 @@ public sealed class CorpusFormsSwitchTests
         var old = fixture.Forms(OldAt(fixture) with { CorpusPath = fixture.Corpus(), Approved = fixture.Approved(), ProjectPath = "p.fwdata" });
         Assert.True(old.Succeeded, old.Refusal?.Message);
         var request = Words(fixture, Now(fixture), vs: "approved:" + fixture.Approved());
-        var outcome = WordsSubject.Run(request, null, default, f => fixture.Forms(f with { At = null, Vs = null, GrammarPath = fixture.Grammar("now"), Approved = f.Vs![9..], ProjectPath = "p.fwdata" }));
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, f => fixture.Forms(f with { At = null, Vs = null, GrammarPath = fixture.Grammar("now"), Approved = f.Vs![9..], ProjectPath = "p.fwdata" }));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var before = SIL.Motif.Contract.Responses.ProjectionJson.ToNode(old.Value!)!["approved"]!["totals"]!.ToJsonString();
         Assert.Equal(before, outcome.Value!["approved"]!["totals"]!.ToJsonString());
@@ -150,7 +150,7 @@ public sealed class CorpusFormsSwitchTests
         File.WriteAllText(second, "extra\t3\n");
         var list = fixture.Corpus() + "," + second;
         var old = fixture.Forms(OldAt(fixture, "tokens > 0") with { CorpusPath = list });
-        var now = WordsSubject.Run(Words(fixture, Now(fixture), "tokens > 0") with { In = "corpus:" + list }, null, default, Engine(fixture));
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), "tokens > 0") with { In = "corpus:" + list }, null, TestActors.Person, default, Engine(fixture));
         Assert.True(old.Succeeded && now.Succeeded, old.Refusal?.Message + now.Refusal?.Message);
         Assert.Equal(old.Value!.Matched, now.Value!["total"]!.GetValue<int>());
         Assert.Contains("extra", now.Value["rows"]!.AsArray().Select(row => row!["form"]!.GetValue<string>()));
@@ -165,7 +165,7 @@ public sealed class CorpusFormsSwitchTests
         var request = Words(fixture, where: "tokens > 5") with { Limit = 3 };
         for (var page = 0; page < 5; page++)
         {
-            var outcome = WordsSubject.Run(request, null, default, Engine(fixture));
+            var outcome = WordsSubject.Run(request, null, TestActors.Person, default, Engine(fixture));
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             Assert.Equal(old.Value!.Matched, outcome.Value!["total"]!.GetValue<int>());
             forms.AddRange(outcome.Value["rows"]!.AsArray().Select(row => row!["form"]!.GetValue<string>()));
@@ -181,7 +181,7 @@ public sealed class CorpusFormsSwitchTests
     public void CauseNeedsTheGrammarAndTheProjectLikeTheOldGroup()
     {
         using var fixture = new CorpusParityFixture();
-        var noState = WordsSubject.Run(Words(fixture, null, "readings > 1", group: "cause"), null, default, Engine(fixture));
+        var noState = WordsSubject.Run(Words(fixture, null, "readings > 1", group: "cause"), null, TestActors.Person, default, Engine(fixture));
         Assert.False(noState.Succeeded);
         Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.QueryReadingsNeedsGrammar, noState.Refusal!.Code);
     }
@@ -190,13 +190,13 @@ public sealed class CorpusFormsSwitchTests
     public void MorphSeqGroupsPageWithTheCursorInTheSameOrderAsOnePage()
     {
         using var fixture = new CorpusParityFixture();
-        var whole = WordsSubject.Run(Words(fixture, Now(fixture), "readings > 0", group: "morph-seq") with { Limit = 200 }, null, default, Engine(fixture));
+        var whole = WordsSubject.Run(Words(fixture, Now(fixture), "readings > 0", group: "morph-seq") with { Limit = 200 }, null, TestActors.Person, default, Engine(fixture));
         Assert.True(whole.Succeeded, whole.Refusal?.Message);
         var request = Words(fixture, Now(fixture), "readings > 0", group: "morph-seq") with { Limit = 5 };
         var keys = new List<string>();
         for (var page = 0; page < 10; page++)
         {
-            var answer = WordsSubject.Run(request, null, default, Engine(fixture));
+            var answer = WordsSubject.Run(request, null, TestActors.Person, default, Engine(fixture));
             Assert.True(answer.Succeeded, answer.Refusal?.Message);
             keys.AddRange(GroupsOf(answer.Value!).Select(group => group["morphSeq"]!.GetValue<string>()));
             if (answer.Value!["nextCursor"] is not { } next) break;
@@ -209,7 +209,7 @@ public sealed class CorpusFormsSwitchTests
     public void GroupMorphSeqListsOneGroupPerSequenceAndAWordWithTwoSequencesIsInBoth()
     {
         using var fixture = new CorpusParityFixture();
-        var now = WordsSubject.Run(Words(fixture, Now(fixture), "readings > 0", group: "morph-seq") with { Limit = 200 }, null, default, Engine(fixture));
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), "readings > 0", group: "morph-seq") with { Limit = 200 }, null, TestActors.Person, default, Engine(fixture));
         Assert.True(now.Succeeded, now.Refusal?.Message);
         var groups = GroupsOf(now.Value!).ToList();
         Assert.Equal(14, groups.Count);
@@ -220,7 +220,7 @@ public sealed class CorpusFormsSwitchTests
     public void GroupRealizesListsEachMorphemeTheRealizesNamesAndTheFirstCarriesWords()
     {
         using var fixture = new CorpusParityFixture();
-        var now = WordsSubject.Run(Words(fixture, Now(fixture), "realizes(" + CorpusParityFixture.Sm + ", attested)", group: "realizes"), null, default, Engine(fixture));
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), "realizes(" + CorpusParityFixture.Sm + ", attested)", group: "realizes"), null, TestActors.Person, default, Engine(fixture));
         Assert.True(now.Succeeded, now.Refusal?.Message);
         var groups = GroupsOf(now.Value!).ToList();
         Assert.NotEmpty(groups);
@@ -231,7 +231,7 @@ public sealed class CorpusFormsSwitchTests
     public void GroupRealizesRefusesAQueryWithNoRealizes()
     {
         using var fixture = new CorpusParityFixture();
-        var now = WordsSubject.Run(Words(fixture, Now(fixture), "tokens > 0", group: "realizes"), null, default, Engine(fixture));
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), "tokens > 0", group: "realizes"), null, TestActors.Person, default, Engine(fixture));
         Assert.False(now.Succeeded);
     }
 
@@ -256,7 +256,7 @@ public sealed class CorpusFormsSwitchTests
     {
         using var fixture = new CorpusParityFixture();
         var old = fixture.Forms(OldAt(fixture, where, vs: true) with { CorpusPath = fixture.Corpus() });
-        var now = WordsSubject.Run(Words(fixture, Now(fixture), where, vs: Base(fixture)), null, default, Engine(fixture));
+        var now = WordsSubject.Run(Words(fixture, Now(fixture), where, vs: Base(fixture)), null, TestActors.Person, default, Engine(fixture));
         Assert.True(old.Succeeded == now.Succeeded, $"old ({old.Succeeded}): {old.Refusal?.Message} | new ({now.Succeeded}): {now.Refusal?.Message}");
         if (now.Succeeded) Assert.Equal(old.Value!.Matched, now.Value!["total"]!.GetValue<int>());
         else Assert.Equal(old.Refusal!.Code, now.Refusal!.Code);
@@ -266,12 +266,12 @@ public sealed class CorpusFormsSwitchTests
     public void ChangeKindNotSameFiltersLikeNotChangeKindEqualsSame()
     {
         using var fixture = new CorpusParityFixture();
-        var notSame = WordsSubject.Run(Words(fixture, Now(fixture), "change.kind not same", vs: Base(fixture)), null, default, Engine(fixture));
-        var negated = WordsSubject.Run(Words(fixture, Now(fixture), "not change.kind = same", vs: Base(fixture)), null, default, Engine(fixture));
-        var same = WordsSubject.Run(Words(fixture, Now(fixture), "change.kind = same", vs: Base(fixture)), null, default, Engine(fixture));
+        var notSame = WordsSubject.Run(Words(fixture, Now(fixture), "change.kind not same", vs: Base(fixture)), null, TestActors.Person, default, Engine(fixture));
+        var negated = WordsSubject.Run(Words(fixture, Now(fixture), "not change.kind = same", vs: Base(fixture)), null, TestActors.Person, default, Engine(fixture));
+        var same = WordsSubject.Run(Words(fixture, Now(fixture), "change.kind = same", vs: Base(fixture)), null, TestActors.Person, default, Engine(fixture));
         Assert.True(notSame.Succeeded && negated.Succeeded && same.Succeeded);
         Assert.Equal(negated.Value!["total"]!.GetValue<int>(), notSame.Value!["total"]!.GetValue<int>());
-        var all = WordsSubject.Run(Words(fixture, Now(fixture), "tokens >= 0", vs: Base(fixture)), null, default, Engine(fixture));
+        var all = WordsSubject.Run(Words(fixture, Now(fixture), "tokens >= 0", vs: Base(fixture)), null, TestActors.Person, default, Engine(fixture));
         Assert.Equal(all.Value!["total"]!.GetValue<int>(), notSame.Value["total"]!.GetValue<int>() + same.Value!["total"]!.GetValue<int>());
         Assert.NotEqual(0, same.Value["total"]!.GetValue<int>() * notSame.Value["total"]!.GetValue<int>());
     }

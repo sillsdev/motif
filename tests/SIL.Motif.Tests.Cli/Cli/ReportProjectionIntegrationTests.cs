@@ -93,7 +93,7 @@ public sealed class ReportProjectionIntegrationTests
         }
 
         var result = ReportCommands.Produce(new ProduceReportRequest(
-            _fwDataPath, ProductVersion, assessmentId, "correctness", null, null));
+            _fwDataPath, ProductVersion, assessmentId, "correctness", null, null), TestActors.Person);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var report = result.Value!;
@@ -149,8 +149,8 @@ public sealed class ReportProjectionIntegrationTests
         Assert.Equal(proposalId, Assert.Single(listJson.Value!.Proposals).ProposalId);
 
         // show
-        var showText = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId));
-        var showJson = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId));
+        var showText = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person);
+        var showJson = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person);
         Assert.True(showText.Succeeded);
         Assert.True(showJson.Succeeded);
         Assert.Contains(showJson.Value!.Operations, operation => operation.Target == canonicalId.Value);
@@ -178,8 +178,8 @@ public sealed class ReportProjectionIntegrationTests
         Assert.Equal(proposalId, applyJson.Value.ProposalId);
 
         // log
-        var logText = ProposalCommands.Log(new LogRequest(_fwDataPath));
-        var logJson = ProposalCommands.Log(new LogRequest(_fwDataPath));
+        var logText = ProposalCommands.Log(new LogRequest(_fwDataPath), TestActors.Person);
+        var logJson = ProposalCommands.Log(new LogRequest(_fwDataPath), TestActors.Person);
         Assert.True(logText.Succeeded);
         Assert.True(logJson.Succeeded);
         Assert.Empty(Assert.Single(logJson.Value!.Entries).User);

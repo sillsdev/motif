@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using SIL.Motif.Contract.Requests;
 
 namespace SIL.Motif.Commands.Queries.Subjects;
 
@@ -7,20 +8,21 @@ namespace SIL.Motif.Commands.Queries.Subjects;
 internal static class SubjectFiles
 {
     /// <summary>Writes <paramref name="bytes"/> through the one write path, so a failed write never leaves half a file; false with the reason when it cannot.</summary>
-    public static bool TryWrite(string path, bool force, string? project, byte[] bytes, out string error) =>
-        TryWriteTemp(path, force, project, temp => File.WriteAllBytes(temp, bytes), out error);
+    public static bool TryWrite(string path, bool force, string? project, Actor actor, byte[] bytes, out string error) =>
+        TryWriteTemp(path, force, project, actor, temp => File.WriteAllBytes(temp, bytes), out error);
 
     /// <summary>The refusal that stops this caller writing <paramref name="path"/> (outside an agent's roots, a directory, or a file Motif did not write), or null.</summary>
-    public static SIL.Motif.Contract.Commands.Refusal? Guard(string path, bool force, string? project) => OutFileGuard.Prepare(path, force, project).Refusal;
+    public static SIL.Motif.Contract.Commands.Refusal? Guard(string path, bool force, string? project, Actor actor) =>
+        OutFileGuard.Prepare(path, force, project, actor).Refusal;
 
     /// <summary>
     /// Streams what <paramref name="write"/> writes to a file beside the target and moves it into place through the one write path, so a failed write
     /// never leaves half a file and no copy of the whole file is ever in memory; false with the reason when it cannot. The digest is of the bytes as written.
     /// </summary>
-    public static bool TryWriteStream(string path, bool force, string? project, Action<TextWriter> write, out string sha256, out string error)
+    public static bool TryWriteStream(string path, bool force, string? project, Actor actor, Action<TextWriter> write, out string sha256, out string error)
     {
         var digest = "";
-        var written = TryWriteTemp(path, force, project, temp =>
+        var written = TryWriteTemp(path, force, project, actor, temp =>
         {
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
             using (var writer = new StreamWriter(file, new System.Text.UTF8Encoding(false), 1 << 16))
@@ -32,15 +34,16 @@ internal static class SubjectFiles
         return written;
     }
 
-    private static bool TryWriteTemp(string path, bool force, string? project, Action<string> fill, out string error)
+    private static bool TryWriteTemp(string path, bool force, string? project, Actor actor, Action<string> fill, out string error)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         error = "";
-        var (full, temp, refusal) = OutFileGuard.Begin(path, force, project);
+        var (full, temp, refusal) = OutFileGuard.Begin(path, force, project, actor);
         if (refusal is not null) { error = refusal.Message; return false; }
         try
         {
             fill(temp);
-            if (OutFileGuard.Commit(full, temp, force, project) is { } refused) { error = refused.Message; return false; }
+            if (OutFileGuard.Commit(full, temp, force, project, actor) is { } refused) { error = refused.Message; return false; }
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)

@@ -119,7 +119,7 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         var grammar = Path.Combine(_folder, "grammar.json");
         File.WriteAllText(grammar, "grammar");
         return CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(extra), where, GrammarPath: grammar, Limit: limit, WhatIfDraft: "my-draft", Out: outPath, Force: force),
-            null, default, new Recorded(Recording(extra)), Path.Combine(_folder, "cache"), catalog: Catalog(), structural: new StructuralInputs(steps, Structure()));
+            TestActors.Person, null, default, new Recorded(Recording(extra)), Path.Combine(_folder, "cache"), catalog: Catalog(), structural: new StructuralInputs(steps, Structure()));
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         var grammar = Path.Combine(_folder, "grammar.json");
         File.WriteAllText(grammar, "grammar");
         var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), null, GrammarPath: grammar, ProjectPath: bad, WhatIfDraft: "my-draft"),
-            null, default, new Recorded(Recording()), Path.Combine(_folder, "cache"), catalog: Catalog(),
+            TestActors.Person, null, default, new Recorded(Recording()), Path.Combine(_folder, "cache"), catalog: Catalog(),
             structural: new StructuralInputs([Step("op1", "lexical/lexEntry/remove", Entries[0])], null));
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.QueryDraftUnreadable, outcome.Refusal!.Code);
@@ -259,7 +259,7 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         var corpus = Path.Combine(_folder, "placement.tsv");
         File.WriteAllText(corpus, string.Concat(PlacementWords.Concat(compound ? ["tuka"] : []).Select((word, at) => word + "\t" + (100 - at) + "\n")));
         var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, null, GrammarPath: grammar, WhatIfDraft: "my-draft"),
-            null, default, new Recorded(recording ?? (compound ? PlacementRecording() + Line("tuka", [(StemA, "tu"), (StemB, "ka")]) + "\n" : PlacementRecording())), Path.Combine(_folder, "cache"), catalog: PlacementCatalog(), structural: new StructuralInputs(steps, structure));
+            TestActors.Person, null, default, new Recorded(recording ?? (compound ? PlacementRecording() + Line("tuka", [(StemA, "tu"), (StemB, "ka")]) + "\n" : PlacementRecording())), Path.Combine(_folder, "cache"), catalog: PlacementCatalog(), structural: new StructuralInputs(steps, structure));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!.WhatIfDraft!;
     }

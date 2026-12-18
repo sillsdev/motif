@@ -120,14 +120,14 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         var staged = GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "replaced body"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
 
-        var shown = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         var embedded = Assert.Single(shown.Value!.GuideSections!.Sections);
         Assert.Equal("changed", embedded.Reason);
         Assert.Equal(GuideSectionsAffected.BaselineState, shown.Value.GuideSections!.GuideState);
         Assert.Equal(SeededGdrs.LinksRecord, embedded.Number);
 
-        var query = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: shown.Value.ProposalId, Affected: true, Vs: "baseline"));
+        var query = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: shown.Value.ProposalId, Affected: true, Vs: "baseline"), TestActors.Person);
         Assert.True(query.Succeeded, query.Refusal?.Code + ": " + query.Refusal?.Message);
         var row = Assert.Single(query.Value!["rows"]!.AsArray())!;
         Assert.Equal(embedded.Id, row["id"]!.GetValue<string>());
@@ -227,18 +227,18 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         Assert.True(GdrEditCommands.Edit(new GdrEditRequest(project, "GDR-1", "first body"), TestActors.Person).Succeeded);
         var staged = GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "second body"), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
-        var proposal = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName)).Value!.ProposalId;
+        var proposal = ProposalCommands.Show(new ShowProposalRequest(project, "test", staged.Value!.DraftName), TestActors.Person).Value!.ProposalId;
 
-        var first = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: proposal, Affected: true, Limit: 1));
+        var first = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: proposal, Affected: true, Limit: 1), TestActors.Person);
         Assert.True(first.Succeeded, first.Refusal?.Message);
         Assert.Single(first.Value!["rows"]!.AsArray());
         var cursor = first.Value["nextCursor"]?.GetValue<string>();
         Assert.False(string.IsNullOrEmpty(cursor));
-        var second = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: proposal, Affected: true, Limit: 1, Cursor: cursor));
+        var second = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: proposal, Affected: true, Limit: 1, Cursor: cursor), TestActors.Person);
         Assert.True(second.Succeeded, second.Refusal?.Message);
         Assert.NotEqual(first.Value["rows"]![0]!["id"]!.GetValue<string>(), second.Value!["rows"]![0]!["id"]!.GetValue<string>());
 
-        var unknown = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: proposal, Affected: true, Where: "id is GDR-nope"));
+        var unknown = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: proposal, Affected: true, Where: "id is GDR-nope"), TestActors.Person);
         Assert.False(unknown.Succeeded);
         Assert.Equal(RefusalCodes.GdrNotFound, unknown.Refusal!.Code);
     }
@@ -263,7 +263,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
             await runner.WhenIdleAsync();
             var dryRun = JobCommands.WaitForDryRun(new WaitForDryRunRequest(project, version, proposal, queued.Value!.JobId, TimeSpan.FromMinutes(2)));
             Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
-            var shown = ProposalCommands.Show(new ShowProposalRequest(project, version, proposal));
+            var shown = ProposalCommands.Show(new ShowProposalRequest(project, version, proposal), TestActors.Person);
             Assert.True(shown.Succeeded, shown.Refusal?.Message);
             var listed = Assert.Single(dryRun.Value!.GuideSections!.Sections);
             Assert.Equal(SeededGdrs.LinksRecord, listed.Number);
@@ -289,10 +289,10 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         var (project, cache) = Seeded(withBaseline: true);
         cache.Dispose();
 
-        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "entries", At: "p", Affected: true)).Succeeded);
-        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", Affected: true)).Succeeded);
-        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: "baseline", Affected: true)).Succeeded);
-        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: "p", Vs: "approved:x.jsonl", Affected: true)).Succeeded);
-        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", Vs: "baseline")).Succeeded);
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "entries", At: "p", Affected: true), TestActors.Person).Succeeded);
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", Affected: true), TestActors.Person).Succeeded);
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: "baseline", Affected: true), TestActors.Person).Succeeded);
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: "p", Vs: "approved:x.jsonl", Affected: true), TestActors.Person).Succeeded);
+        Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", Vs: "baseline"), TestActors.Person).Succeeded);
     }
 }

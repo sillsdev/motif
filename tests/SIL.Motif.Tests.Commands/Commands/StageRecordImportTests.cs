@@ -68,7 +68,7 @@ public sealed class StageRecordImportTests(PristineProjectFixture pristine)
         Assert.Equal(1, staged.Value.Composed.OperationCount);
         Assert.Equal(draft, staged.Value.Composed.DraftName);
 
-        var shown = ProposalCommands.Show(new(path, Version, created.Value!.ProposalId));
+        var shown = ProposalCommands.Show(new(path, Version, created.Value!.ProposalId), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Equal("Draft", shown.Value!.Status, ignoreCase: true);
         var stored = Assert.Single(shown.Value.Operations);

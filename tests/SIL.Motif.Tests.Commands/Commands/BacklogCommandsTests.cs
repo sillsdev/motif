@@ -103,7 +103,7 @@ public sealed class BacklogCommandsTests : IDisposable
         Add(source, "two");
         Close(source, "BI-2", drop: "not wanted");
         var file = Path.Combine(_root, "backlog.jsonl");
-        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(source, V, file)).Succeeded);
+        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(source, V, file), TestActors.Person).Succeeded);
 
         var target = NewProject("target");
         var imported = BacklogCommands.Import(new ImportBacklogRequest(target, V, file));
@@ -119,12 +119,12 @@ public sealed class BacklogCommandsTests : IDisposable
     {
         var project = NewProject();
         Add(project, "one");
-        var small = BacklogCommands.Export(new ExportBacklogRequest(project, V));
+        var small = BacklogCommands.Export(new ExportBacklogRequest(project, V), TestActors.Person);
         Assert.True(small.Succeeded, small.Refusal?.Message);
         Assert.Equal(1, small.Value!.Items);
 
         for (var item = 0; item < 40; item++) Add(project, "item " + item + " " + new string('x', 300));
-        var refused = BacklogCommands.Export(new ExportBacklogRequest(project, V));
+        var refused = BacklogCommands.Export(new ExportBacklogRequest(project, V), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal("backlog.export-over-budget", refused.Refusal!.Code);
         Assert.Contains("--out", refused.Refusal.Message, StringComparison.Ordinal);
@@ -133,11 +133,11 @@ public sealed class BacklogCommandsTests : IDisposable
         Assert.Contains("41 item(s)", refused.Refusal.Message, StringComparison.Ordinal);
 
         var file = Path.Combine(_root, "big.jsonl");
-        var written = BacklogCommands.Export(new ExportBacklogRequest(project, V, file));
+        var written = BacklogCommands.Export(new ExportBacklogRequest(project, V, file), TestActors.Person);
         Assert.True(written.Succeeded, written.Refusal?.Message);
         Assert.Equal(41, written.Value!.Items);
         Assert.True(new FileInfo(file).Length > SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
-        Assert.False(BacklogCommands.Export(new ExportBacklogRequest(project, V, file)).Succeeded);
+        Assert.False(BacklogCommands.Export(new ExportBacklogRequest(project, V, file), TestActors.Person).Succeeded);
     }
 
     [Fact]
@@ -151,19 +151,19 @@ public sealed class BacklogCommandsTests : IDisposable
         Close(project, "BI-2", answer: "Not now.");
         Close(project, "BI-1", done: true);
         var file = Path.Combine(_root, "backlog.jsonl");
-        var export = BacklogCommands.Export(new ExportBacklogRequest(project, V, file));
+        var export = BacklogCommands.Export(new ExportBacklogRequest(project, V, file), TestActors.Person);
         Assert.Equal((1, 2), (export.Value!.Labels, export.Value.Items));
         var first = File.ReadAllText(file);
 
         var again = BacklogCommands.Import(new ImportBacklogRequest(project, V, file));
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.Equal((0, 2), (again.Value!.Imported, again.Value.Unchanged));
-        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(project, V, file, Force: true)).Succeeded);
+        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(project, V, file, Force: true), TestActors.Person).Succeeded);
         Assert.Equal(first, File.ReadAllText(file));
 
         var other = NewProject("other");
         Assert.True(BacklogCommands.Import(new ImportBacklogRequest(other, V, file)).Succeeded);
-        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(other, V, Path.Combine(_root, "other.jsonl"))).Succeeded);
+        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(other, V, Path.Combine(_root, "other.jsonl")), TestActors.Person).Succeeded);
         Assert.Equal(first.Split('\n')[1..], File.ReadAllText(Path.Combine(_root, "other.jsonl")).Split('\n')[1..]);
         var show = Show(other, "BI-2");
         Assert.Equal("BI-1", show.Parent);
@@ -184,7 +184,7 @@ public sealed class BacklogCommandsTests : IDisposable
         Add(source, "dropped");
         Assert.True(Close(source, "BI-3", drop: "no", supersededBy: "BI-1").Succeeded);
         var file = Path.Combine(_root, "valid.jsonl");
-        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(source, V, file)).Succeeded);
+        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(source, V, file), TestActors.Person).Succeeded);
         return file;
     }
 
@@ -285,7 +285,7 @@ public sealed class BacklogCommandsTests : IDisposable
 
         Assert.Equal(2, BacklogCommands.List(new ListBacklogRequest(project, V)).Value!.Total);
         Assert.Equal("BI-2", Show(project, "BI-1").Parent);
-        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(project, V, Path.Combine(_root, "loop.jsonl"))).Succeeded);
+        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(project, V, Path.Combine(_root, "loop.jsonl")), TestActors.Person).Succeeded);
     }
 
     [Fact]

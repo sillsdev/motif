@@ -109,7 +109,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
 
     private static JsonObject Guide(string path, string where = "number is GDR-2", string select = "id,number,pattern-count,pattern-state,+patterns")
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "guide", At: "file:" + path, Where: where, Select: select));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "guide", At: "file:" + path, Where: where, Select: select), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         return outcome.Value!.AsObject();
     }

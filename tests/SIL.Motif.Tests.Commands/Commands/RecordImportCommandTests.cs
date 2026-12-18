@@ -240,7 +240,7 @@ public sealed class RecordImportCommandTests(PristineProjectFixture pristine) : 
         Assert.Equal("draft", outcome.Value!.Mode);
         Assert.Equal("import-one", outcome.Value.DraftName);
         Assert.Equal(1, outcome.Value.OperationCount);
-        var shown = ProposalCommands.Show(new(project, "0.1.0", outcome.Value.ProposalId!));
+        var shown = ProposalCommands.Show(new(project, "0.1.0", outcome.Value.ProposalId!), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Equal("Draft", shown.Value!.Status, ignoreCase: true);
         Assert.Equal(outcome.Value.Operations[0].OperationId, Assert.Single(shown.Value.Operations).OperationId);

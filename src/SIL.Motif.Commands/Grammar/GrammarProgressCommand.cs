@@ -29,7 +29,7 @@ namespace SIL.Motif.Commands.Grammar;
 /// unavailable with the reason, and one measured before the project was last saved says it is stale and how old.
 /// </summary>
 /// <remarks>
-/// The measures are the ordered <c>Rows</c> of <see cref="Run(GrammarProgressRequest)"/>;
+/// The measures are the ordered <c>Rows</c> of <see cref="Run(GrammarProgressRequest, Actor)"/>;
 /// a measure added later, such as a may-parse screen over the whole corpus, is one more row there and changes no shape.
 /// </remarks>
 public static class GrammarProgressCommand
@@ -40,9 +40,10 @@ public static class GrammarProgressCommand
     private static readonly JsonSerializerOptions ValueOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     /// <summary>Reads the progress measures of the project.</summary>
-    public static CommandOutcome<GrammarProgressResponse> Run(GrammarProgressRequest request)
+    public static CommandOutcome<GrammarProgressResponse> Run(GrammarProgressRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         var whole = Run(request, DateTimeOffset.UtcNow, null);
         if (!whole.Succeeded) return whole;
         if (ReadPaging.Offset(request.Cursor, out var offset) is { } invalidCursor)
@@ -55,7 +56,7 @@ public static class GrammarProgressCommand
         {
             var written = OutFileGuard.WriteJson(path, request.Force,
                 request.Limit is null && offset == 0 ? report : report.Window(offset, request.Limit ?? int.MaxValue),
-                ReadFile.RowsWritten(report.Measures.Count, offset, request.Limit), request.ProjectPath);
+                ReadFile.RowsWritten(report.Measures.Count, offset, request.Limit), request.ProjectPath, actor);
             if (written.Refusal is not null) return CommandOutcome<GrammarProgressResponse>.Refused(written.Refusal);
             report = report with { Out = written.Receipt };
         }

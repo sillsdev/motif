@@ -86,7 +86,7 @@ public sealed class RealizesPossibleTests : IDisposable
     {
         var grammar = new ReplayGrammar { OnEffects = _ => RecordedRealizes.FillForms(RecordedRealizes.KatRoot, "kat") };
         var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words("kat", "kad", "kata", "rad"), Where: $"realizes({KatEntry}:{KatMsa}, possible)",
-            GrammarPath: "unused"), null, CancellationToken.None, null, realizesGrammar: grammar);
+            GrammarPath: "unused"), TestActors.Person, null, CancellationToken.None, null, realizesGrammar: grammar);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(["kad", "kat", "kata"], outcome.Value!.Rows.Select(row => row.Form).Order(StringComparer.Ordinal));
@@ -103,17 +103,17 @@ public sealed class RealizesPossibleTests : IDisposable
     {
         var complete = new ReplayGrammar { OnEffects = _ => RecordedRealizes.FillForms(RecordedRealizes.KatNoRules, "kat") };
         var kept = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words("kat", "kad", "rad"), Where: $"not realizes({KatEntry}:{KatMsa}, possible)",
-            GrammarPath: ProcessFreeGrammar()), null, CancellationToken.None, null, realizesGrammar: complete);
+            GrammarPath: ProcessFreeGrammar()), TestActors.Person, null, CancellationToken.None, null, realizesGrammar: complete);
         Assert.Equal(["kad", "rad"], kept.Value!.Rows.Select(row => row.Form).Order(StringComparer.Ordinal));
 
         var withRule = new ReplayGrammar { OnEffects = _ => RecordedRealizes.FillForms(RecordedRealizes.KatRoot, "kat") };
         var surviving = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words("kat", "kad", "rad"), Where: $"not realizes({KatEntry}:{KatMsa}, possible)",
-            GrammarPath: ProcessFreeGrammar()), null, CancellationToken.None, null, realizesGrammar: withRule);
+            GrammarPath: ProcessFreeGrammar()), TestActors.Person, null, CancellationToken.None, null, realizesGrammar: withRule);
         Assert.Equal(RefusalCodes.QueryRealizesNegationIncomplete, surviving.Refusal!.Code);
 
         var incomplete = new ReplayGrammar { OnEffects = _ => RecordedRealizes.FillForms(RecordedRealizes.PrefixTa, "ta+", "ta+") };
         var refused = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words("tada"), Where: $"not realizes({TaEntry}:{TaMsa}, possible)",
-            GrammarPath: "unused"), null, CancellationToken.None, null, realizesGrammar: incomplete);
+            GrammarPath: "unused"), TestActors.Person, null, CancellationToken.None, null, realizesGrammar: incomplete);
         Assert.Equal(RefusalCodes.QueryRealizesNegationIncomplete, refused.Refusal!.Code);
         Assert.Contains("form_partial", refused.Refusal.Facts!["reasons"]);
     }
@@ -139,7 +139,7 @@ public sealed class RealizesPossibleTests : IDisposable
     {
         var grammar = new ReplayGrammar { OnEffects = _ => throw new InvalidOperationException() };
         var one = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words("kat"), Where: $"realizes({KatEntry}, possible)", GrammarPath: "unused"),
-            null, CancellationToken.None, null, realizesGrammar: grammar);
+            TestActors.Person, null, CancellationToken.None, null, realizesGrammar: grammar);
         Assert.Equal(RefusalCodes.QueryRealizesNeedsIdentity, one.Refusal!.Code);
         Assert.Empty(grammar.Effected);
     }
@@ -234,7 +234,7 @@ public sealed class RealizesPossibleTests : IDisposable
     {
         var grammar = new ReplayGrammar { OnEffects = _ => RecordedRealizes.FillForms(RecordedRealizes.KatRoot, "kat") };
         var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Words("kat", "kad"), Where: $"realizes({KatEntry}:{KatMsa}, possible)",
-            GrammarPath: "unused", ProjectPath: Path.Combine(_folder, "no-such-project.fwdata")), null, CancellationToken.None, null, realizesGrammar: grammar);
+            GrammarPath: "unused", ProjectPath: Path.Combine(_folder, "no-such-project.fwdata")), TestActors.Person, null, CancellationToken.None, null, realizesGrammar: grammar);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
     }

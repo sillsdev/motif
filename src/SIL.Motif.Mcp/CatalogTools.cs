@@ -331,7 +331,8 @@ internal static class CatalogTools
             .Where(method => method.GetParameters().FirstOrDefault()?.ParameterType == command.RequestType &&
                 method.ReturnType.IsGenericType && method.ReturnType.GetGenericArguments()[0] == command.ResponseType &&
                 method.GetParameters().Skip(1).All(parameter => parameter.HasDefaultValue || parameter.ParameterType == typeof(Actor)))
-            .OrderBy(method => method.GetParameters().Length).FirstOrDefault()
+            .OrderByDescending(method => method.GetParameters().Any(parameter => parameter.ParameterType == typeof(Actor)))
+            .ThenBy(method => method.GetParameters().Count(parameter => parameter.ParameterType != typeof(Actor))).FirstOrDefault()
             ?? throw new InvalidOperationException($"No typed handler found for '{command.Name}'.");
     }
 
@@ -368,7 +369,7 @@ internal static class CatalogTools
         var method = Handler(command);
         if (request is GdrShowRequest whole && gdrFormat == "fw-md")
         {
-            var read = await Task.Run(() => GdrQuery.ShowMarkdown(whole, Path.GetFileNameWithoutExtension(context.ProjectPath)), cancellation);
+            var read = await Task.Run(() => GdrQuery.ShowMarkdown(whole, Path.GetFileNameWithoutExtension(context.ProjectPath), context.Actor), cancellation);
             return read.Refusal is { } unread ? ToolOutcome.Refused(unread) : ToolOutcome.Ok(JsonValue.Create(read.Value!)!);
         }
         var parameters = method.GetParameters().Select((parameter, index) => index == 0 ? request :

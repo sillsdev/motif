@@ -17,19 +17,20 @@ public static class ProposalTrialReads
     private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "stoppedRows", "lossLists"];
 
     /// <summary>Answers <paramref name="request"/> in the one mode its flags name.</summary>
-    public static CommandOutcome<ProposalTrialAnswer> Run(ProposalTrialRequest request, string? parserPath = null)
+    public static CommandOutcome<ProposalTrialAnswer> Run(ProposalTrialRequest request, Actor actor, string? parserPath = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (Validate(request) is { } invalid) return Refuse(invalid);
+        ArgumentNullException.ThrowIfNull(actor);
+        if (Validate(request, actor) is { } invalid) return Refuse(invalid);
         var review = new ReviewReadRequest("project", request.ProposalId, request.JobId, request.ReportId, Latest: request.Latest);
         if (request.Latest)
         {
             var latest = TrialReviewReads.ReadStored(request.ProjectPath, review, parserPath);
             return latest.Succeeded ? Answer(Compact(latest.Value!)) : Refuse(latest.Refusal!);
         }
-        if (request.RefreshReport) return Refresh(request, review, parserPath);
-        if (request.Out is not null) return Out(request, review, parserPath);
-        if (request.AsksForCheck()) return CheckOnly(request, review, parserPath);
+        if (request.RefreshReport) return Refresh(request, review, actor, parserPath);
+        if (request.Out is not null) return Out(request, review, actor, parserPath);
+        if (request.AsksForCheck()) return CheckOnly(request, review, actor, parserPath);
         return Summary(request, review, parserPath, request.Limit ?? ProposalTrialRequest.DefaultLimit);
     }
 
@@ -41,8 +42,10 @@ public static class ProposalTrialReads
     }
 
     /// <summary>The refusal a flag combination earns before anything is read, or null.</summary>
-    public static Refusal? Validate(ProposalTrialRequest request)
+    public static Refusal? Validate(ProposalTrialRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         static Refusal Bad(string message, params string[] allowed) => new(RefusalCodes.TrialCheckInvalid, FailureReason.InvalidArgument,
             message, allowed.Length == 0 ? null : new Dictionary<string, string> { ["allowed"] = string.Join(",", allowed) });
         if (string.IsNullOrWhiteSpace(request.ProjectPath) || string.IsNullOrWhiteSpace(request.ProposalId))
@@ -63,7 +66,7 @@ public static class ProposalTrialReads
             return Bad("--expect-loss and --expect-declared-sets need --refresh-report.", "refresh-report");
         if ((request.KeepCase || request.WriteReceipt is not null) && !request.AsksForCheck())
             return Bad("--keep-case and --write-receipt need a check expectation.", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled");
-        if (request.WriteReceipt is not null && OutFileGuard.Check(request.WriteReceipt, true, request.ProjectPath) is { } receiptConfined)
+        if (request.WriteReceipt is not null && OutFileGuard.Check(request.WriteReceipt, true, request.ProjectPath, actor) is { } receiptConfined)
             return receiptConfined;
         if (request.Limit is not null && (request.Out is not null || request.AsksForCheck() || request.RefreshReport))
             return Bad("--limit is for reads only; --out, a check and --refresh-report are whole.", "limit");
@@ -73,7 +76,7 @@ public static class ProposalTrialReads
         return null;
     }
 
-    private static CommandOutcome<ProposalTrialAnswer> Refresh(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath)
+    private static CommandOutcome<ProposalTrialAnswer> Refresh(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
     {
         IReadOnlyList<string>? declared = null;
         if (request.ExpectLoss is not null)
@@ -90,7 +93,7 @@ public static class ProposalTrialReads
         if (request.Out is null) return Answer(summary.Json!);
         var refreshedId = ReportIdOf(produced.Value!);
         var written = Out(request with { RefreshReport = false, JobId = null, ReportId = refreshedId }, review with { JobId = null, ReportId = refreshedId },
-            parserPath);
+            actor, parserPath);
         return written.Succeeded ? Answer(summary.Json!) : written;
     }
 
@@ -143,26 +146,26 @@ public static class ProposalTrialReads
         }
     }
 
-    private static CommandOutcome<ProposalTrialAnswer> CheckOnly(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath)
+    private static CommandOutcome<ProposalTrialAnswer> CheckOnly(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
     {
-        var checkedRun = RunCheck(request, review, parserPath, bounded: true);
+        var checkedRun = RunCheck(request, review, actor, parserPath, bounded: true);
         if (checkedRun.Refusal is not null) return Refuse(checkedRun.Refusal);
         return Answer(checkedRun.Body!.ToJsonString(), checkedRun.Green);
     }
 
-    private static CommandOutcome<ProposalTrialAnswer> Out(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath)
+    private static CommandOutcome<ProposalTrialAnswer> Out(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
     {
         var select = request.Select ?? "report,rows";
         var parts = select.Split(',');
         Check? held = null;
         if (request.AsksForCheck())
         {
-            held = RunCheck(request, review, parserPath, bounded: false);
+            held = RunCheck(request, review, actor, parserPath, bounded: false);
             if (held.Refusal is not null) return Refuse(held.Refusal);
         }
         var selection = new TrialRowsSelection(parts.Contains("report"), parts.Contains("rows"), held?.Body?.ToJsonString());
-        if (OutFileGuard.Check(request.Out!, request.Force, request.ProjectPath) is { } confined) return Refuse(confined);
-        var written = TrialReportRowsExport.Write(request.ProjectPath, review, request.Out!, selection, parserPath, request.Force);
+        if (OutFileGuard.Check(request.Out!, request.Force, request.ProjectPath, actor) is { } confined) return Refuse(confined);
+        var written = TrialReportRowsExport.Write(request.ProjectPath, review, request.Out!, selection, actor, parserPath, request.Force);
         if (!written.Succeeded)
         {
             if (request.WriteReceipt is not null && held?.Receipt == true) TryDelete(request.WriteReceipt);
@@ -181,7 +184,7 @@ public static class ProposalTrialReads
 
     private sealed record Check(JsonObject? Body, JsonObject? Summary, bool Green, bool Receipt, Refusal? Refusal);
 
-    private static Check RunCheck(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath, bool bounded)
+    private static Check RunCheck(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath, bool bounded)
     {
         var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
         if (!read.Succeeded) return new(null, null, false, false, read.Refusal);
@@ -189,7 +192,7 @@ public static class ProposalTrialReads
             new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The Proposal has no saved Trial report to check."));
         var (expectations, problem) = Expectations(request);
         if (problem is not null) return new(null, null, false, false, problem);
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(request.ProjectPath, JobId: report.Pins.TrialJobId), expectations!,
+        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(request.ProjectPath, JobId: report.Pins.TrialJobId), expectations!, actor,
             new ManifestOptions(false, request.KeepCase), request.WriteReceipt, null, bounded ? Vet : null);
         if (!delta.Succeeded) return new(null, null, false, false, delta.Refusal);
         var body = ProjectionJson.ToNode(delta.Value!)!.AsObject();

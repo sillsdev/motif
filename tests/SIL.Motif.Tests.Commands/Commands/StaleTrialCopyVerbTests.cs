@@ -191,7 +191,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         using var _ = scratch;
         var builder = new RecordingParse();
         var query = new QueryRecord(QuerySources.Forms, [], [], At: proposalId);
-        var outcome = FormsQueryCommand.RunBuilt(new FormsQueryRequest(path, "test", query), null, null, builder,
+        var outcome = FormsQueryCommand.RunBuilt(new FormsQueryRequest(path, "test", query), TestActors.Person, null, null, builder,
             Path.Combine(_root, "parse-cache"));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var state = Assert.Single(outcome.Value!.Sides!.States);
@@ -261,7 +261,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         File.WriteAllText(batch, "{\"id\":\"r1\",\"entry\":\"" + CanonicalId.FromGuid(Guid.NewGuid()).Value + "\"}\n");
 
         var outcome = GenerateBatchQuery.Run(new GenerateBatchRequest(path, batch, Path.Combine(_root, "out.jsonl"), proposalId),
-            invoker, "test", CancellationToken.None);
+            TestActors.Person, invoker, "test", CancellationToken.None);
 
         if (invoker.Requests.Count > 0) AssertTracedAfterGrammar(invoker, decoy);
         else Assert.DoesNotContain("trial copy", outcome.Refusal?.Message ?? "", StringComparison.OrdinalIgnoreCase);
@@ -286,8 +286,8 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         var (path, proposalId, scratch, _) = ProjectWithAStaleTrialCopy();
         using var _ = scratch;
 
-        var grammar = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "entries", At: proposalId));
-        var lexicon = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "msas", At: proposalId));
+        var grammar = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "entries", At: proposalId), TestActors.Person);
+        var lexicon = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "msas", At: proposalId), TestActors.Person);
         var group = GroupQueryCommand.Run(new GroupRequest(path, "suffix", Ending: "d", AsOf: proposalId));
 
         Assert.True(grammar.Succeeded, grammar.Refusal?.Message);
@@ -434,7 +434,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         var invoker = Recording();
 
         RejectionTraceQuery.Parse(new ParseTraceRequest(path, Word, proposalId), invoker, CancellationToken.None);
-        var grammar = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "entries", At: proposalId));
+        var grammar = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "entries", At: proposalId), TestActors.Person);
 
         Assert.Equal(copy, GrammarOf(Assert.Single(invoker.Requests).Request));
         Assert.True(grammar.Succeeded, grammar.Refusal?.Message);
@@ -469,7 +469,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         using var _ = scratch;
 
         var outcome = ResolveWith(path, proposalId, FakeParser.ExecutablePath);
-        var viaVerbs = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "entries", At: proposalId));
+        var viaVerbs = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "entries", At: proposalId), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Contains("parser-changed", outcome.Value!.Reasons);

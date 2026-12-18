@@ -43,13 +43,13 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
         var fwDataPath = CreateProject();
         SaveReport(fwDataPath, "report/big", "bundle/big", "2026-10-01T09:00:00.0000000+00:00");
 
-        var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", "report/big"));
+        var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", "report/big"), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         AssertCut(shown.Value!, "report/big");
 
         var file = Path.Combine(_root, "whole.json");
-        var written = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", "report/big", file));
+        var written = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", "report/big", file), TestActors.Person);
         Assert.True(written.Succeeded, written.Refusal?.Message);
         Assert.Equal(Findings, written.Value!.Out!.Rows);
         var whole = JsonSerializer.Deserialize<ParsimonyReportResponse>(File.ReadAllText(file),

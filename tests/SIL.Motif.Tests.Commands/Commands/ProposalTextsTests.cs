@@ -313,7 +313,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
 
     private static SIL.Motif.Contract.Responses.ProposalDetailProjection Show(string path, string id)
     {
-        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id));
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person);
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         return shown.Value!;
     }

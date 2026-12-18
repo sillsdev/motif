@@ -46,7 +46,7 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
         var attested = new AllomorphAttestation(counts, new JsonObject { ["in"] = "corpus:x" });
         var query = new SubjectQuery("entries", "headword is " + SeededProject.FirstForm + " or headword is " + SeededProject.SecondForm, "id,headword,+forms", [], null, 0, "headword", 25, null);
 
-        var outcome = SubjectRunner.Run(null, "file:" + _file, query, null, default, attested);
+        var outcome = SubjectRunner.Run(null, "file:" + _file, query, null, TestActors.Person, default, attested);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var rows = outcome.Value!["rows"]!.AsArray().Select(row => row!.AsObject()).ToList();
@@ -71,7 +71,7 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
         Assert.Equal(7, attested.Of(CanonicalId.FromGuid(lexeme).Value).Tokens);
         Assert.Equal(7, attested.Of(CanonicalId.FromGuid(other).Value).Tokens);
         var query = new SubjectQuery("entries", null, "id,headword,+forms", [], null, 0, null, 25, null);
-        var outcome = SubjectRunner.Run(null, "file:" + _file, query, null, default, attested);
+        var outcome = SubjectRunner.Run(null, "file:" + _file, query, null, TestActors.Person, default, attested);
         var forms = outcome.Value!["rows"]!.AsArray().SelectMany(row => row!["forms"]!.AsArray()).ToList();
         Assert.Contains(forms, form => form!["attested"]!["tokens"]!.GetValue<long>() == 7);
         Assert.All(forms, form => Assert.Equal(attested.Of(form!["id"]!.GetValue<string>()).Tokens, form["attested"]!["tokens"]!.GetValue<long>()));
@@ -84,7 +84,7 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
         var attested = new AllomorphAttestation(counts, new JsonObject { ["in"] = new string('x', 200) });
         var query = new SubjectQuery("entries", null, "id,headword,+forms,+senses,+msas", [], null, 0, null, 200, null);
 
-        var outcome = SubjectRunner.Run(null, "file:" + _file, query, null, default, attested);
+        var outcome = SubjectRunner.Run(null, "file:" + _file, query, null, TestActors.Person, default, attested);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(outcome.Value!.ToJsonString()) <= 8 * 1024 + 512);
@@ -94,7 +94,7 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
     [Fact]
     public void ASourceWithoutFormsIsRefusedBeforeAnyParse()
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Select: "id", In: "corpus:/nonexistent/words.txt"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Select: "id", In: "corpus:/nonexistent/words.txt"), TestActors.Person);
 
         Assert.Contains("+forms", outcome.Refusal!.Message);
     }
@@ -104,7 +104,7 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
     {
         var query = new SubjectQuery("entries", null, "id,+forms", [], null, 0, null, 25, null);
 
-        var outcome = SubjectRunner.Run(null, "file:" + _file, query, null);
+        var outcome = SubjectRunner.Run(null, "file:" + _file, query, null, TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Null(outcome.Value!["attested"]);
@@ -116,8 +116,8 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
     {
         var attested = new AllomorphAttestation(new Dictionary<string, AllomorphCount>(), new JsonObject());
 
-        var noForms = SubjectRunner.Run(null, "file:" + _file, new SubjectQuery("entries", null, "id", [], null, 0, null, 25, null), null, default, attested);
-        var msas = SubjectRunner.Run(null, "file:" + _file, new SubjectQuery("msas", null, null, [], null, 0, null, 25, null), null, default, attested);
+        var noForms = SubjectRunner.Run(null, "file:" + _file, new SubjectQuery("entries", null, "id", [], null, 0, null, 25, null), null, TestActors.Person, default, attested);
+        var msas = SubjectRunner.Run(null, "file:" + _file, new SubjectQuery("msas", null, null, [], null, 0, null, 25, null), null, TestActors.Person, default, attested);
 
         Assert.Equal("query.invalid", noForms.Refusal!.Code);
         Assert.Contains("+forms", noForms.Refusal.Message);
@@ -127,8 +127,8 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
     [Fact]
     public void ASourceOnAnotherSubjectOrWithVsIsRefusedBeforeAnyParse()
     {
-        var senses = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "senses", "file:" + _file, In: "corpus:x"));
-        var vs = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, In: "corpus:x", Vs: "baseline"));
+        var senses = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "senses", "file:" + _file, In: "corpus:x"), TestActors.Person);
+        var vs = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, In: "corpus:x", Vs: "baseline"), TestActors.Person);
 
         Assert.False(senses.Succeeded);
         Assert.False(vs.Succeeded);

@@ -5,6 +5,7 @@ using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Store;
@@ -58,11 +59,12 @@ internal static class TrialReceiptFile
     }
 
     /// <summary>Writes the receipt, replacing any earlier file; null on success, else the refusal.</summary>
-    internal static Refusal? Write(string path, TrialReceipt receipt, string? project = null)
+    internal static Refusal? Write(string path, TrialReceipt receipt, Actor actor, string? project = null)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         try
         {
-            return OutFileGuard.WriteFile(path, new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(receipt, Options) + "\n"), true, project);
+            return OutFileGuard.WriteFile(path, new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(receipt, Options) + "\n"), true, project, actor);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

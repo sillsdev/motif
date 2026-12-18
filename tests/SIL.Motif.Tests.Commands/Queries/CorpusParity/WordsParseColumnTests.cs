@@ -2,6 +2,7 @@ using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Requests;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -13,7 +14,7 @@ public sealed class WordsParseColumnTests
 
     private static System.Text.Json.Nodes.JsonArray Rows(CorpusParityFixture f, SubjectQueryRequest request)
     {
-        var outcome = WordsSubject.Run(request, null, default, forms => f.Forms(forms with { At = null, GrammarPath = QueryState.FilePathOf(forms.At) }));
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => f.Forms(forms with { At = null, GrammarPath = QueryState.FilePathOf(forms.At) }));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!["rows"]!.AsArray();
     }
@@ -35,7 +36,7 @@ public sealed class WordsParseColumnTests
         using var fixture = new CorpusParityFixture();
         var asked = new List<int?>();
         var request = Request(fixture, "form,parse.state") with { Limit = null };
-        var outcome = WordsSubject.Run(request, null, default, forms =>
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms =>
         {
             asked.Add(forms.Limit);
             return fixture.Forms(forms with { At = null, GrammarPath = QueryState.FilePathOf(forms.At) });
@@ -51,7 +52,7 @@ public sealed class WordsParseColumnTests
         using var fixture = new CorpusParityFixture();
         var asked = new List<int?>();
         var request = Request(fixture, "form,tokens") with { Limit = null, At = null };
-        WordsSubject.Run(request, null, default, forms => { asked.Add(forms.Limit); return fixture.Forms(forms); });
+        WordsSubject.Run(request, null, TestActors.Person, default, forms => { asked.Add(forms.Limit); return fixture.Forms(forms); });
         Assert.Single(asked);
     }
 
@@ -60,7 +61,7 @@ public sealed class WordsParseColumnTests
     {
         using var fixture = new CorpusParityFixture();
         var request = Request(fixture, "form,parse.state");
-        var outcome = WordsSubject.Run(request, null, default, forms => fixture.Forms(forms with { At = null, GrammarPath = QueryState.FilePathOf(forms.At) }));
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms with { At = null, GrammarPath = QueryState.FilePathOf(forms.At) }));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var limits = outcome.Value!["parseLimits"]!.AsObject();
         Assert.Equal(20_000_000, limits["work"]!["work"]!.GetValue<long>());

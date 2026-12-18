@@ -37,15 +37,15 @@ public static partial class ProposalCommands
         if (outcome.Succeeded && DraftComposers.TryGetValue(request.Verb, out var composer) && composer.WritesDraftRationale)
         {
             using var document = JsonDocument.Parse(request.IntentJson);
-            if (composer.DraftRationale(document.RootElement) is { } text) SetRationaleIfNone(request, text);
+            if (composer.DraftRationale(document.RootElement) is { } text) SetRationaleIfNone(request, text, actor);
         }
         return outcome;
     }
 
     // One Rationale for the whole Draft, never over the author's own, however the composer was reached.
-    private static void SetRationaleIfNone(ComposeIntentRequest request, string text)
+    private static void SetRationaleIfNone(ComposeIntentRequest request, string text, Actor actor)
     {
-        var shown = Show(new ShowProposalRequest(request.FwDataPath, request.ProductVersion, request.DraftName));
+        var shown = Show(new ShowProposalRequest(request.FwDataPath, request.ProductVersion, request.DraftName), actor);
         if (!shown.Succeeded || !string.IsNullOrWhiteSpace(shown.Value!.Rationale?.Markdown)) return;
         _ = ProposalTexts.SetRationale(new SetRationaleRequest(
             request.FwDataPath, request.ProductVersion, shown.Value.ProposalId, text));

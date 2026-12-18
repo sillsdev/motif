@@ -3,6 +3,7 @@ using System.Text.Json;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Query.Corpus;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -25,7 +26,7 @@ public sealed class CorpusFormsOutFormatTests : IDisposable
     private string Write(string name, string? format)
     {
         var path = Path.Combine(_folder, name);
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "tokens > 0", Out: path, Format: format));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "tokens > 0", Out: path, Format: format), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return path;
     }
@@ -71,7 +72,7 @@ public sealed class CorpusFormsOutFormatTests : IDisposable
     [Fact]
     public void AFormatWithoutOutOrOfAnUnknownKindIsRefused()
     {
-        Assert.False(CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "tokens > 0", Format: "tsv")).Succeeded);
-        Assert.False(CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "tokens > 0", Out: Path.Combine(_folder, "x"), Format: "xml")).Succeeded);
+        Assert.False(CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "tokens > 0", Format: "tsv"), TestActors.Person).Succeeded);
+        Assert.False(CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "tokens > 0", Out: Path.Combine(_folder, "x"), Format: "xml"), TestActors.Person).Succeeded);
     }
 }

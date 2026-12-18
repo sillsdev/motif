@@ -45,7 +45,7 @@ public sealed class QueryCebPerformanceTests(ITestOutputHelper output)
             var conditions = group == "change.right"
                 ? new[] { new QueryCondition("kind", "is", "alternate"), new QueryCondition("change", "is", "d>r") }
                 : new[] { new QueryCondition("kind", "is", "alternate") };
-            var (outcome, allocated) = WorkBudget.Measure(() => FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", conditions, [group]))));
+            var (outcome, allocated) = WorkBudget.Measure(() => FormsQueryCommand.Run(new(path, "1.0", new QueryRecord("forms", conditions, [group])), TestActors.Person));
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             output.WriteLine($"command_{group}_bytes={allocated} groups={outcome.Value!.Result.Groups.Count}");
         }

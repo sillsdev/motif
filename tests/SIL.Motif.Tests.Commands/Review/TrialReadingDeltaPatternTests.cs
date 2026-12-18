@@ -31,7 +31,7 @@ public sealed partial class TrialReadingDeltaTests
         });
 
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            new TrialExpectations([], [], MaxDoubled: 0)).Value!;
+            new TrialExpectations([], [], MaxDoubled: 0), TestActors.Person).Value!;
 
         try { Directory.Delete(scratch, true); } catch (IOException) { }
         Assert.Contains(AmbiguityPatternCover.PatternsUnavailable, delta.Limitations);
@@ -57,7 +57,7 @@ public sealed partial class TrialReadingDeltaTests
         });
 
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            new TrialExpectations([], [], MaxDoubled: 0)).Value!;
+            new TrialExpectations([], [], MaxDoubled: 0), TestActors.Person).Value!;
 
         try { Directory.Delete(scratch, true); } catch (IOException) { }
         Assert.Contains(AmbiguityPatternCover.PatternsUnavailable, delta.Limitations);
@@ -103,7 +103,7 @@ public sealed partial class TrialReadingDeltaTests
             ProposalCompareExports.OtherProposalJson(proposal)));
 
         var gate = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            new TrialExpectations([], [], MaxDoubled: 100, MaxDoubledFrac: 1)).Value!.Expectations!;
+            new TrialExpectations([], [], MaxDoubled: 100, MaxDoubledFrac: 1), TestActors.Person).Value!.Expectations!;
 
         Assert.Equal(ReadingExpectationStates.Unmeasured, gate.State);
         Assert.Contains("run a new Trial", gate.Reason);
@@ -117,7 +117,7 @@ public sealed partial class TrialReadingDeltaTests
         Change(fixture.Project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located, 'b'));
 
         var gate = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            new TrialExpectations([], [], MaxDoubled: 100, MaxDoubledFrac: 1)).Value!.Expectations!;
+            new TrialExpectations([], [], MaxDoubled: 100, MaxDoubledFrac: 1), TestActors.Person).Value!.Expectations!;
 
         Assert.Equal(ReadingExpectationStates.Unmeasured, gate.State);
         Assert.Contains("measured Baseline", gate.Reason);

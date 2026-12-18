@@ -50,7 +50,7 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
     [Fact]
     public void FormsWithoutTheFlagReadsTheSourcesAndSaysSo()
     {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \"kaon.*\"", ProjectPath: Project(Words("W1"))));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \"kaon.*\"", ProjectPath: Project(Words("W1"))), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(2, outcome.Value!.Matched);
@@ -63,7 +63,7 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
     {
         var project = Project(Words("W1"), Words("W2", "corpus", "other.tsv"));
 
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest("source:w2", "form ~ \".*\"", ProjectPath: project));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest("source:w2", "form ~ \".*\"", ProjectPath: project), TestActors.Person);
 
         Assert.Equal(1, outcome.Value!.Matched);
         Assert.Equal("Sources: W2", outcome.Value.Corpus.Origin);
@@ -74,7 +74,7 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
     {
         var project = Project(Words("W1"), Words("N1", "non-word", "other.tsv"), Words("R1", "corpus", "other.tsv", "Removed"));
 
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: project));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: project), TestActors.Person);
 
         Assert.Equal(3, outcome.Value!.Matched);
         Assert.Equal("Sources: W1", outcome.Value.Corpus.Origin);
@@ -109,7 +109,7 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
         var project = Project(Words("W1"));
         var other = Path.Combine(Path.GetDirectoryName(project)!, "corpora", "other.tsv");
 
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(other, "form ~ \".*\"", ProjectPath: project));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(other, "form ~ \".*\"", ProjectPath: project), TestActors.Person);
 
         Assert.Equal(1, outcome.Value!.Matched);
         Assert.Null(outcome.Value.Corpus.Origin);
@@ -118,7 +118,7 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
     [Fact]
     public void PairsWithoutTheFlagReadsTheSources()
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(Project(Words("W1")), "words", Pair: "suffix"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(Project(Words("W1")), "words", Pair: "suffix"), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("Sources: W1", (string?)outcome.Value!["corpus"]!["origin"]);
@@ -127,7 +127,7 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
     [Fact]
     public void WithNoSourceTheRefusalIsCorpusNoSourceAndNamesSourceAdd()
     {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Project()));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Project()), TestActors.Person);
 
         Assert.Equal("corpus.no-source", outcome.Refusal!.Code);
         Assert.Contains("source add", outcome.Refusal.Message);
@@ -136,7 +136,7 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
     [Fact]
     public void AnUnknownSourceIsRefusedAsNotFound()
     {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest("source:nope", "form ~ \".*\"", ProjectPath: Project(Words("W1"))));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest("source:nope", "form ~ \".*\"", ProjectPath: Project(Words("W1"))), TestActors.Person);
 
         Assert.Equal("source.not-found", outcome.Refusal!.Code);
     }
@@ -144,7 +144,7 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
     [Fact]
     public void ASourcePathThatIsMissingIsRefusedByName()
     {
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Project(Words("W1", path: "gone.tsv"))));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(null, "form ~ \".*\"", ProjectPath: Project(Words("W1", path: "gone.tsv"))), TestActors.Person);
 
         Assert.Contains("gone.tsv", outcome.Refusal!.Message);
         Assert.Contains("does not exist", outcome.Refusal.Message);
@@ -153,7 +153,7 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
     [Fact]
     public void WithNoProjectOrSourceThePairsRefusalNamesTheInFlag()
     {
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", Pair: "suffix"));
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "words", Pair: "suffix"), TestActors.Person);
 
         Assert.Contains("--in corpus:<paths>", outcome.Refusal!.Message);
     }

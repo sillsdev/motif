@@ -40,16 +40,17 @@ namespace SIL.Motif.Commands;
 public static class ProjectCopyCommand
 {
     /// <summary>Copies the project and captures the copy's Baseline under the real managed root.</summary>
-    public static CommandOutcome<ProjectCopiedResponse> Copy(ProjectCopyRequest request) => Copy(request, null);
+    public static CommandOutcome<ProjectCopiedResponse> Copy(ProjectCopyRequest request, Actor actor) => Copy(request, actor, null);
 
     /// <summary>Copies the project and captures the copy's Baseline under an explicit managed root.</summary>
-    public static CommandOutcome<ProjectCopiedResponse> Copy(ProjectCopyRequest request, string? managedRoot) =>
-        Copy(request, managedRoot, File.Delete);
+    public static CommandOutcome<ProjectCopiedResponse> Copy(ProjectCopyRequest request, Actor actor, string? managedRoot) =>
+        Copy(request, actor, managedRoot, File.Delete);
 
     // The file remover is a seam, so a test can make one rollback delete fail.
-    internal static CommandOutcome<ProjectCopiedResponse> Copy(ProjectCopyRequest request, string? managedRoot, Action<string> deleteFile)
+    internal static CommandOutcome<ProjectCopiedResponse> Copy(ProjectCopyRequest request, Actor actor, string? managedRoot, Action<string> deleteFile)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(request.To))
             return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument, "A destination .fwdata path is required (--to).");
         var located = ProjectStoreCommand.LocateProject(request.ProjectPath);
@@ -67,7 +68,7 @@ public static class ProjectCopyCommand
             return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument,
                 "The destination must be a .fwdata path, such as /scratch/tam/tam.fwdata.", ("to", destination));
         var destinationFolder = Path.GetDirectoryName(destination)!;
-        if (OutFileGuard.CheckDirectory(destinationFolder, null, motifOnly: true) is { } confined)
+        if (OutFileGuard.CheckDirectory(destinationFolder, null, actor, motifOnly: true) is { } confined)
             return CommandOutcome<ProjectCopiedResponse>.Refused(confined);
         var sourceFolder = Path.GetDirectoryName(source)!;
         var comparison = HostPaths.Comparison;

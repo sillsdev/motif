@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.Gdr;
 using Xunit;
+using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
@@ -45,7 +46,7 @@ public sealed class WordsPatternColumnTests
     private static CommandOutcome<JsonObject> Run(CorpusParityFixture f, WordsStore store, string select = "form,pattern", string? where = null, string? at = null,
         string? project = "p.fwdata", string? sort = null) =>
         WordsSubject.Run(new SubjectQueryRequest(project, "words", at ?? "file:" + f.Grammar("now"), where, select, null, sort, 0, null, 50, null, null, null, false, false, "corpus:" + f.Corpus()),
-            null, default, request => f.Forms(request with { At = null, GrammarPath = QueryState.FilePathOf(request.At), ProjectPath = "p.fwdata" }), store);
+            null, TestActors.Person, default, request => f.Forms(request with { At = null, GrammarPath = QueryState.FilePathOf(request.At), ProjectPath = "p.fwdata" }), store);
 
     private static Dictionary<string, string[]> Covered(JsonObject answer) =>
         answer["rows"]!.AsArray().ToDictionary(row => row!["form"]!.ToString(), row => row!["pattern"]!.AsArray().Select(id => id!.ToString()).ToArray());

@@ -54,7 +54,7 @@ public sealed class ParsimonyCommandsTests : IDisposable
         }
 
         var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(
-            fwDataPath, "1.0", reportId));
+            fwDataPath, "1.0", reportId), TestActors.Person);
 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Equal(reportId, shown.Value!.ReportId);
@@ -314,7 +314,7 @@ public sealed class ParsimonyCommandsTests : IDisposable
         var reportId = "report/damaged-parsimony";
         SaveReport(fwDataPath, reportId, ReportJson(node => node.Remove("notes"), null));
 
-        var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", reportId));
+        var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", reportId), TestActors.Person);
 
         Assert.False(shown.Succeeded);
         Assert.Equal("parsimony.report-damaged", shown.Refusal!.Code);
@@ -328,7 +328,7 @@ public sealed class ParsimonyCommandsTests : IDisposable
         var reportId = "report/damaged-parsimony";
         SaveReport(fwDataPath, reportId, ReportJson(damage, findings));
 
-        var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", reportId));
+        var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", reportId), TestActors.Person);
         Assert.False(shown.Succeeded);
         Assert.Equal("parsimony.report-damaged", shown.Refusal!.Code);
 
