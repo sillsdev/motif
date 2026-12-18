@@ -398,7 +398,7 @@ public sealed class ParserWaitProgressTests : IDisposable
 
         try
         {
-            await failedAcquisition.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(failedAcquisition.Task, "the queue reported a failed slot acquisition", TimeSpan.FromSeconds(10));
             var duringWait = _jobs.Get(claim.JobId)!;
             var waiting = JsonSerializer.Deserialize<JobStageProgress>(duringWait.ProgressJson!, MotifJson.CreateOptions());
             Assert.Equal("waiting-for-parser-slot", waiting!.Stage);
@@ -411,7 +411,8 @@ public sealed class ParserWaitProgressTests : IDisposable
 
             firstSlot.Release();
             secondSlot.Release();
-            Assert.Equal(23, await pending.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Equal(23, await Wait.Bound(pending, "the queued work completed after slots were released",
+                TimeSpan.FromSeconds(10)));
             // The queue removes its record after the caller has the result, and Exists opens nothing.
             await Wait.UntilAsync(() => !File.Exists(holderPath), "The queue never removed its holder record");
 
@@ -460,12 +461,12 @@ public sealed class ParserWaitProgressTests : IDisposable
 
         try
         {
-            await failedAcquisition.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(failedAcquisition.Task, "the queue reported a failed slot acquisition", TimeSpan.FromSeconds(10));
             Assert.Equal("waiting-for-parser-slot", JsonSerializer.Deserialize<JobStageProgress>(
                 _jobs.Get(claim.JobId)!.ProgressJson!, MotifJson.CreateOptions())!.Stage);
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending)
-                .WaitAsync(TimeSpan.FromSeconds(10));
+            await Wait.Bound(Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending),
+                "the cancelled queue item ended", TimeSpan.FromSeconds(10));
 
             Assert.Equal(originalJson, _jobs.Get(claim.JobId)!.ProgressJson);
             Assert.Equal(0, Volatile.Read(ref workCount));

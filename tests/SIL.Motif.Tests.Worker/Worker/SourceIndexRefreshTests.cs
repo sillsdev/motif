@@ -192,7 +192,7 @@ public sealed class SourceIndexRefreshTests : IDisposable
         Task<Exception?>? worker = null;
         try
         {
-            await held.Task.WaitAsync(Wait.Scaled(Wait.Default));
+            await Wait.Bound(held.Task, "the gate holder acquired the startup gate");
             worker = Task.Run<Exception?>(() =>
             {
                 // Cancel on the waiting thread: a late test continuation would lose to the gate's own wait budget.
@@ -203,7 +203,7 @@ public sealed class SourceIndexRefreshTests : IDisposable
                 };
                 return Record.Exception(() => { outcome = SourceIndexRefresh.Run(_database, cancellation.Token); });
             });
-            await waiting.Task.WaitAsync(Wait.Scaled(Wait.Default));
+            await Wait.Bound(waiting.Task, "the source-index worker started waiting on the gate");
             await Wait.UntilAsync(() => worker.IsCompleted,
                 "Source indexing stayed blocked behind the stalled project open");
             if (cancel)
@@ -252,15 +252,15 @@ public sealed class SourceIndexRefreshTests : IDisposable
         Task? opener = null;
         try
         {
-            await acquired.Task.WaitAsync(Wait.Scaled(Wait.Default));
+            await Wait.Bound(acquired.Task, "the gate holder acquired the startup gate");
             var sibling = Path.Combine(folder, "lexicon.fwdata");
             if (!File.Exists(sibling))
             {
                 File.WriteAllText(sibling, "separate file");
-                await Task.Run(() =>
+                await Wait.Bound(Task.Run(() =>
                 {
                     using var gate = ProjectStartupGate.Enter(sibling);
-                }).WaitAsync(Wait.Scaled(Wait.Default));
+                }), "the distinct-case sibling entered the startup gate");
             }
             opener = Task.Run(() =>
             {
@@ -274,7 +274,7 @@ public sealed class SourceIndexRefreshTests : IDisposable
             });
             await Task.WhenAny(opener, waiting.Task).WaitAsync(Wait.Scaled(Wait.Default));
             Assert.True(waiting.Task.IsCompletedSuccessfully, "The alias opener never waited behind the holder");
-            await opener.WaitAsync(Wait.Scaled(Wait.Default));
+            await Wait.Bound(opener, "the alias opener finished entering the gate");
         }
         finally
         {

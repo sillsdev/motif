@@ -83,7 +83,8 @@ public sealed class UnixWorkerMutexTests
             await WaitForFileAsync(readyPath, child);
             await File.WriteAllTextAsync(startPath, string.Empty);
             await RunCompetingWorkerAsync(lockName, Path.Combine(scratch, "parent-ready"), startPath, occupancyPath);
-            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            await Wait.Bound(child.WaitForExitAsync(),
+                "the competing child mutex test process exited", TimeSpan.FromSeconds(30));
 
             Assert.True(child.ExitCode == 0, $"Child test failed. stdout: {await output} stderr: {await error}");
             Assert.True(File.Exists(lockPath));
@@ -152,9 +153,10 @@ public sealed class UnixWorkerMutexTests
             var parentWorker = RunLockStressWorkerAsync(lockName, Path.Combine(scratch, "parent-ready"), startPath);
             await WaitForFileAsync(Path.Combine(scratch, "parent-ready"), children[0].Process);
             await File.WriteAllTextAsync(startPath, string.Empty);
-            await parentWorker.WaitAsync(TimeSpan.FromSeconds(90));
+            await Wait.Bound(parentWorker, "the parent lock-stress worker finished", TimeSpan.FromSeconds(90));
             foreach (var child in children)
-                await child.Process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(90));
+                await Wait.Bound(child.Process.WaitForExitAsync(),
+                    "the child lock-stress worker exited", TimeSpan.FromSeconds(90));
 
             foreach (var child in children)
                 Assert.True(child.Process.ExitCode == 0,

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
@@ -21,7 +22,7 @@ public sealed class CancelledBatchPartialResultsTests
 
         var run = PanGlossInvoker.LaunchAsync("fake-pangloss", batch, job, TimeSpan.FromHours(1), cancel.Token,
             onStarted: _ => cancel.Cancel());
-        var outcome = await run.WaitAsync(TimeSpan.FromSeconds(60));
+        var outcome = await Wait.Bound(run, "the cancelled batch completed", TimeSpan.FromSeconds(60));
 
         Assert.IsType<PanGlossOutcome.Cancelled>(outcome);
         Assert.False(scope.Unconfirmed);

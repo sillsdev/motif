@@ -3170,9 +3170,11 @@ public sealed class ParsimonyBaselineReportTests : IDisposable
         try
         {
             pending = handler.RunAsync(claim, cancellation.Token);
-            var importStage = await importStageStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            var importStage = await Wait.Bound(importStageStarted.Task,
+                "the parsimony facts stage started", TimeSpan.FromSeconds(60));
             Assert.Equal("facts", importStage.Stage);
-            Assert.Equal("parsimony-grammar-facts", await waitStarted.Task.WaitAsync(TimeSpan.FromSeconds(60)));
+            Assert.Equal("parsimony-grammar-facts", await Wait.Bound(waitStarted.Task,
+                "the parsimony queue reported waiting on parser slots", TimeSpan.FromSeconds(60)));
 
             var waiting = await WaitForStageProgressAsync(job.JobId, "waiting-for-parser-slot");
 

@@ -441,7 +441,8 @@ public sealed class BaselineBundleReceiverTests : IDisposable
 
         try
         {
-            firstIncoming = await firstIncomingReady.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            firstIncoming = await Wait.Bound(firstIncomingReady.Task,
+                "the first incoming publication directory was created", TimeSpan.FromSeconds(10));
             secondTask = new BaselineBundleReceiver().PublishVerifiedAsync(
                 second, Token(second.Sha256), target, CancellationToken.None);
 
@@ -495,7 +496,8 @@ public sealed class BaselineBundleReceiverTests : IDisposable
 
         try
         {
-            firstIncoming = await firstIncomingReady.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            firstIncoming = await Wait.Bound(firstIncomingReady.Task,
+                "the first incoming publication directory was created", TimeSpan.FromSeconds(10));
             waiterTask = new BaselineBundleReceiver().PublishVerifiedAsync(
                 waiting, Token(waiting.Sha256), target, cancelWaiter.Token);
             Assert.False(waiterTask.IsCompleted, "A publication waiter should remain pending while its root is owned.");
@@ -556,7 +558,8 @@ public sealed class BaselineBundleReceiverTests : IDisposable
 
         try
         {
-            firstIncoming = await firstIncomingReady.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            firstIncoming = await Wait.Bound(firstIncomingReady.Task,
+                "the first incoming publication directory was created", TimeSpan.FromSeconds(60));
             var secondReceiver = new BaselineBundleReceiver(beforePublicationMove: _ =>
             {
                 secondReachedMove.TrySetResult();
@@ -565,7 +568,8 @@ public sealed class BaselineBundleReceiverTests : IDisposable
             });
             secondTask = RunOnDedicatedThread(() => secondReceiver.PublishVerifiedAsync(
                 second, Token(second.Sha256), secondTarget, CancellationToken.None));
-            await secondReachedMove.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            await Wait.Bound(secondReachedMove.Task,
+                "the second publication reached the move hook", TimeSpan.FromSeconds(60));
             Assert.False(secondTask.IsCompleted, "The second publication hook should precede its directory move.");
             Assert.True(Directory.Exists(firstIncoming));
         }

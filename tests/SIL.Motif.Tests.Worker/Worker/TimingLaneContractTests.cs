@@ -22,9 +22,9 @@ public sealed class TimingLaneContractTests
             ticks.TrySetResult();
             return true;
         }, stop.Token);
-        await ticks.Task.WaitAsync(BoundedWait);
+        await Wait.Bound(ticks.Task, "the real watch ticked", BoundedWait);
         stop.Cancel();
-        await watching.WaitAsync(BoundedWait);
+        await Wait.Bound(watching, "the real watch stopped after cancel", BoundedWait);
 
         Assert.False(ticked.OnPool);
         Assert.Equal("mt-cwatch", ticked.Name);
@@ -39,7 +39,7 @@ public sealed class TimingLaneContractTests
             called = (Thread.CurrentThread.IsThreadPoolThread, Thread.CurrentThread.Name);
             return 7;
         });
-        var result = await block.WaitAsync(BoundedWait);
+        var result = await Wait.Bound(block, "the real block completed", BoundedWait);
 
         Assert.Equal(7, result);
         Assert.False(called.OnPool);
@@ -57,7 +57,7 @@ public sealed class TimingLaneContractTests
             fired = (Thread.CurrentThread.IsThreadPoolThread, Thread.CurrentThread.Name);
             done.SetResult();
         });
-        await done.Task.WaitAsync(BoundedWait);
+        await Wait.Bound(done.Task, "the real after timer fired", BoundedWait);
 
         Assert.False(fired.OnPool);
         Assert.Equal("mt-fire", fired.Name);
@@ -71,7 +71,7 @@ public sealed class TimingLaneContractTests
         using var first = RealLane.Instance.After(TimeSpan.FromMilliseconds(5), () => throw new InvalidOperationException());
         using var second = RealLane.Instance.After(TimeSpan.FromMilliseconds(20), done.SetResult);
 
-        await done.Task.WaitAsync(BoundedWait);
+        await Wait.Bound(done.Task, "the second after timer fired after the first threw", BoundedWait);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public sealed class TimingLaneContractTests
             using var first = RealLane.Instance.After(TimeSpan.FromMilliseconds(5), () => release.Wait());
             using var next = RealLane.Instance.After(TimeSpan.FromMilliseconds(30), second.SetResult);
 
-            await second.Task.WaitAsync(BoundedWait);
+            await Wait.Bound(second.Task, "the second after timer fired while the first blocked", BoundedWait);
         }
         finally { release.Set(); }
     }
@@ -97,7 +97,7 @@ public sealed class TimingLaneContractTests
         using var longest = RealLane.Instance.After(TimeSpan.FromSeconds(4_294_967), () => { });
         using var next = RealLane.Instance.After(TimeSpan.FromMilliseconds(10), done.SetResult);
 
-        await done.Task.WaitAsync(BoundedWait);
+        await Wait.Bound(done.Task, "the next after timer fired after an oversized delay", BoundedWait);
     }
 
     [Fact]
@@ -188,8 +188,8 @@ public sealed class TimingLaneContractTests
     public async Task ABlockThatThrowsFaultsItsTask()
     {
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            RealLane.Instance.Block<int>("contract-fault", () => throw new InvalidOperationException("boom"))
-                .WaitAsync(BoundedWait));
+            Wait.Bound(RealLane.Instance.Block<int>("contract-fault", () => throw new InvalidOperationException("boom")),
+                "the faulting block settled", BoundedWait));
 
         Assert.Equal("boom", failure.Message);
     }
@@ -200,8 +200,8 @@ public sealed class TimingLaneContractTests
         var ticks = 0;
         var lasts = 0;
 
-        await RealLane.Instance.Watch("contract-end", TimeSpan.FromMilliseconds(1), () => ++ticks < 3, CancellationToken.None,
-            last: () => lasts++).WaitAsync(BoundedWait);
+        await Wait.Bound(RealLane.Instance.Watch("contract-end", TimeSpan.FromMilliseconds(1), () => ++ticks < 3, CancellationToken.None,
+            last: () => lasts++), "the watch finished after returning false", BoundedWait);
 
         Assert.Equal(3, ticks);
         Assert.Equal(1, lasts);
@@ -217,7 +217,7 @@ public sealed class TimingLaneContractTests
             stop.Token, tickFirst: false, last: () => lasts++);
 
         stop.Cancel();
-        await watching.WaitAsync(BoundedWait);
+        await Wait.Bound(watching, "the wait-first watch stopped on cancel", BoundedWait);
 
         Assert.Equal(0, ticks);
         Assert.Equal(1, lasts);
@@ -235,9 +235,9 @@ public sealed class TimingLaneContractTests
             return true;
         }, stop.Token, tickFirst: false);
 
-        await second.Task.WaitAsync(BoundedWait);
+        await Wait.Bound(second.Task, "the wait-first watch ticked twice", BoundedWait);
         stop.Cancel();
-        await watching.WaitAsync(BoundedWait);
+        await Wait.Bound(watching, "the wait-first watch stopped after cancel", BoundedWait);
 
         Assert.True(ticks >= 2);
     }
@@ -259,7 +259,8 @@ public sealed class TimingLaneContractTests
         var watching = RealLane.Instance.Watch("contract-throw", TimeSpan.FromMilliseconds(1),
             () => throw new InvalidOperationException("tick"), CancellationToken.None);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => watching.WaitAsync(BoundedWait));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Wait.Bound(watching, "the throwing watch faulted", BoundedWait));
     }
 
     [Fact]

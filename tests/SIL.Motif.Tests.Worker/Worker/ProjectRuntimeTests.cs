@@ -137,10 +137,10 @@ public sealed class ProjectRuntimeTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
         var later = gate.AcquireOperationAsync(CancellationToken.None);
         held.Dispose();
-        using var laterLease = await later.WaitAsync(Patience);
+        using var laterLease = await Wait.Bound(later, "the later operation acquired the gate", Patience);
         laterLease.Dispose();
         var dispose = Task.Run(gate.Dispose);
-        await dispose.WaitAsync(Patience);
+        await Wait.Bound(dispose, "the gate disposed after the later lease was released", Patience);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => gate.AcquireOperationAsync(CancellationToken.None));
     }
 
@@ -229,18 +229,18 @@ public sealed class ProjectRuntimeTests : IDisposable
             if (key == firstKey)
             {
                 entered.Set();
-                release.Wait(Patience);
+                Wait.Bound(release, "the test released the blocked project recovery", Patience);
             }
             return new WorkerRecoveryCoordinator(new WorkerRecovery(jobs, _clock),
                 new WorkspaceCleaner(ownership));
         }, new ProjectRuntimeActivity(), _clock);
 
         var openingFirst = Task.Run(() => registry.GetOrOpen(first));
-        Assert.True(entered.Wait(Patience));
+        Wait.Bound(entered, "the first project recovery entered", Patience);
         var openingSecond = Task.Run(() => registry.GetOrOpen(second));
-        await openingSecond.WaitAsync(Patience);
+        await Wait.Bound(openingSecond, "the second project opened without waiting for the first", Patience);
         release.Set();
-        await openingFirst.WaitAsync(Patience);
+        await Wait.Bound(openingFirst, "the first project finished opening after release", Patience);
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public sealed class ProjectRuntimeTests : IDisposable
             if (key == blockedKey)
             {
                 entered.Set();
-                release.Wait(Patience);
+                Wait.Bound(release, "the test released the blocked project recovery", Patience);
             }
             return new WorkerRecoveryCoordinator(new WorkerRecovery(jobs, _clock),
                 new WorkspaceCleaner(ownership));
@@ -266,7 +266,7 @@ public sealed class ProjectRuntimeTests : IDisposable
         var probe = registry.GetOrOpen(Project("C:/workspace/dispose-probe.fwdata", "probe"));
         Assert.True(registry.TryGet(probe.WorkspaceKey, out _));
         var opening = Task.Run(() => registry.GetOrOpen(project));
-        Assert.True(entered.Wait(Patience));
+        Wait.Bound(entered, "the blocked project recovery entered", Patience);
         var disposing = Task.Run(registry.Dispose);
 
         await Wait.ForAsync(() => !registry.TryGet(probe.WorkspaceKey, out _), Patience);
@@ -274,18 +274,18 @@ public sealed class ProjectRuntimeTests : IDisposable
 
         var escaping = Task.Run(() => registry.GetOrOpen(project));
         release.Set();
-        var opened = await opening.WaitAsync(Patience);
+        var opened = await Wait.Bound(opening, "the in-flight project open completed", Patience);
         Exception? escapeFailure = null;
         try
         {
-            (await escaping.WaitAsync(Patience)).Dispose();
+            (await Wait.Bound(escaping, "the escaping open settled after disposal", Patience)).Dispose();
         }
         catch (ObjectDisposedException exception)
         {
             escapeFailure = exception;
         }
         Assert.IsType<ObjectDisposedException>(escapeFailure);
-        await disposing.WaitAsync(Patience);
+        await Wait.Bound(disposing, "the registry finished disposing", Patience);
         Assert.Equal(ProjectRuntimeAdmission.Disposed, opened.Admission);
         Assert.False(registry.TryGet(ProjectWorkspaceKey.Compute(project), out _));
     }
