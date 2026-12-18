@@ -245,7 +245,7 @@ public static class MemoryBudget
     /// <summary>The key of a first open: the full normalised path, so two projects that share a file name are two projects.</summary>
     internal static string Key(string projectPath)
     {
-        return SIL.Motif.Host.Platform.HostPaths.Key(Path.GetFullPath(projectPath));
+        return SIL.Motif.Host.Platform.HostPaths.Key(MachineScope.FullPath(projectPath));
     }
 
     /// <summary>Room a project's first open may use beyond the budget before its cost is known.</summary>

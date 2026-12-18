@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Output;
@@ -21,13 +22,13 @@ public static class AssessmentSourceFolders
     public static PrivateProjectCopy Copy(string sourceFwData, string destinationFwData)
     {
         File.Copy(sourceFwData, destinationFwData);
-        var from = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sourceFwData))!, Store);
+        var from = Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(sourceFwData))!, Store);
         if (Directory.Exists(from))
         {
             var files = Directory.EnumerateFiles(from, "*.ldml", SearchOption.TopDirectoryOnly).ToArray();
             if (files.Length > 0)
             {
-                var to = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destinationFwData))!, Store);
+                var to = Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(destinationFwData))!, Store);
                 Directory.CreateDirectory(to);
                 foreach (var file in files) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
             }
@@ -86,7 +87,7 @@ public static class AssessmentSourceFolders
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            var full = Path.GetFullPath(folder);
+            var full = MachineScope.FullPath(folder);
             lock (TouchGate) TouchFailed.Add(full);
             if (InvocationOutput.FirstInScope("touch:" + full))
                 InvocationOutput.Notice(NoticeKinds.Warning, "warning: could not record a use of retained source '" + full + "': " + exception.Message);

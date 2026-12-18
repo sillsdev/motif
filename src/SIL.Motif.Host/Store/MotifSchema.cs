@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
@@ -238,7 +239,7 @@ public static class MotifSchema
     private static void ThrowInjectedStorageFault(SqliteConnection connection)
     {
         if (TestPoints.StorageUnavailable.Value is { } target &&
-            string.Equals(Path.GetFullPath(target), Path.GetFullPath(connection.DataSource), HostPaths.Comparison))
+            string.Equals(MachineScope.FullPath(target), MachineScope.FullPath(connection.DataSource), HostPaths.Comparison))
             throw new SqliteException("disk I/O error", 10);
     }
 

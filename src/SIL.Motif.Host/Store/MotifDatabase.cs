@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
 
@@ -116,7 +117,7 @@ public sealed partial class MotifDatabase : IDisposable
                 var metadata = MotifSchema.ReadMetadata(connection);
                 EnsureLocatorMatches(metadata.Project, project, path);
                 if (workerVersion < metadata.MinimumWorkerVersion)
-                    throw new MotifStoreVersionException(Path.GetFullPath(path),
+                    throw new MotifStoreVersionException(MachineScope.FullPath(path),
                         $"Worker {workerVersion} is older than database minimum {metadata.MinimumWorkerVersion}. " +
                         "Install the newer Motif, or restore a pre-upgrade backup with motif store restore.")
                     { Newer = true };
@@ -134,7 +135,7 @@ public sealed partial class MotifDatabase : IDisposable
         {
             using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
             {
-                DataSource = Path.GetFullPath(path), Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 1
+                DataSource = MachineScope.FullPath(path), Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 1
             }.ToString());
             connection.Open();
             using var command = connection.CreateCommand();
@@ -167,7 +168,7 @@ public sealed partial class MotifDatabase : IDisposable
         using var lease = MotifSqliteStore.AcquireExistingReadLease(path);
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = Path.GetFullPath(path),
+            DataSource = MachineScope.FullPath(path),
             Mode = SqliteOpenMode.ReadOnly,
             Pooling = false,
             DefaultTimeout = 1,
@@ -183,7 +184,7 @@ public sealed partial class MotifDatabase : IDisposable
             command.CommandText = "PRAGMA user_version;";
             var schema = Convert.ToInt32(command.ExecuteScalar());
             if (schema > 0 && schema < MotifSchema.CurrentSchema)
-                throw new MotifStoreVersionException(Path.GetFullPath(path), StoreUpgradeMessages.Format(
+                throw new MotifStoreVersionException(MachineScope.FullPath(path), StoreUpgradeMessages.Format(
                     "OlderStore", descriptor.Name, Path.GetFileName(path), schema, MotifSchema.CurrentSchema))
                 { Upgradable = true };
             if (schema != MotifSchema.CurrentSchema)
@@ -212,7 +213,7 @@ public sealed partial class MotifDatabase : IDisposable
     // No backup is written of another project's store, or of one this worker may not read.
     private static void RefuseOtherProjectOrNewerWorker(string path, ProjectLocator project, Version workerVersion)
     {
-        using var connection = OpenReadOnlyUnpooled(Path.GetFullPath(path));
+        using var connection = OpenReadOnlyUnpooled(MachineScope.FullPath(path));
         (ProjectLocator Project, Version MinimumWorkerVersion) metadata;
         try
         {
@@ -225,7 +226,7 @@ public sealed partial class MotifDatabase : IDisposable
         }
         EnsureLocatorMatches(metadata.Project, project, path);
         if (workerVersion < metadata.MinimumWorkerVersion)
-            throw new MotifStoreVersionException(Path.GetFullPath(path), StoreUpgradeMessages.Get("NewerWorker"))
+            throw new MotifStoreVersionException(MachineScope.FullPath(path), StoreUpgradeMessages.Get("NewerWorker"))
             { Newer = true };
     }
 
@@ -233,6 +234,6 @@ public sealed partial class MotifDatabase : IDisposable
     {
         if (!StringComparer.OrdinalIgnoreCase.Equals(stored.FullFwDataPath, requested.FullFwDataPath) ||
             !StringComparer.Ordinal.Equals(stored.FieldWorksProjectIdentity, requested.FieldWorksProjectIdentity))
-            throw StoreProjectMismatch.Create(Path.GetFullPath(path), stored.FullFwDataPath);
+            throw StoreProjectMismatch.Create(MachineScope.FullPath(path), stored.FullFwDataPath);
     }
 }

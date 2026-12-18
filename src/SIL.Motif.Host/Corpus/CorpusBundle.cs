@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -42,7 +43,7 @@ public sealed record CorpusBundle(
     /// <exception cref="InvalidDataException">The bundle is missing something required.</exception>
     public static CorpusBundle ReadFile(string bundlePath)
     {
-        var full = Path.GetFullPath(bundlePath);
+        var full = MachineScope.FullPath(bundlePath);
         if (!File.Exists(full))
             throw new FileNotFoundException($"No corpus bundle at '{full}'.", full);
 
@@ -94,7 +95,7 @@ public sealed record CorpusBundle(
 
                 // Resolved against the bundle's own directory, not the caller's cwd, so a bundle stays portable.
                 if (source is DocumentSource.File file && !Path.IsPathRooted(file.Path))
-                    source = new DocumentSource.File(Path.GetFullPath(Path.Combine(baseDirectory, file.Path)));
+                    source = new DocumentSource.File(MachineScope.FullPath(Path.Combine(baseDirectory, file.Path)));
 
                 entries.Add(new BundleEntry(
                     source,

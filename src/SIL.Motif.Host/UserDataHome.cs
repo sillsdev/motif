@@ -23,12 +23,12 @@ public static class UserDataHome
         get
         {
             if (MotifSettings.NonBlank(MotifSettings.UserDataHome) is { } configured)
-                return System.IO.Path.GetFullPath(configured);
+                return MachineScope.FullPath(configured);
             if (HostPlatform.IsWindows)
                 return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var xdg = MotifSettings.XdgDataHome();
             if (!string.IsNullOrWhiteSpace(xdg) && System.IO.Path.IsPathRooted(xdg))
-                return System.IO.Path.GetFullPath(xdg);
+                return MachineScope.FullPath(xdg);
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             return string.IsNullOrEmpty(home) ? string.Empty : System.IO.Path.Combine(home, ".local", "share");
         }

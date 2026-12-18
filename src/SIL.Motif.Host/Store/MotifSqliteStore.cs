@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Threading;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.LcmUtils;
@@ -158,7 +159,7 @@ internal sealed class MotifSqliteStore : IDisposable
         TimeSpan? ownershipPatience = null)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        var fullPath = Path.GetFullPath(path);
+        var fullPath = MachineScope.FullPath(path);
         var directory = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
 
@@ -243,7 +244,7 @@ internal sealed class MotifSqliteStore : IDisposable
     public static MotifSqliteStore OpenExistingReadOnly(string path, MotifSqliteStoreDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        var fullPath = Path.GetFullPath(path);
+        var fullPath = MachineScope.FullPath(path);
         FileStream? useLease = null;
         try
         {
@@ -475,7 +476,7 @@ internal sealed class MotifSqliteStore : IDisposable
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentNullException.ThrowIfNull(act);
-        var fullPath = Path.GetFullPath(path);
+        var fullPath = MachineScope.FullPath(path);
         using var ownership = AcquireOwnership(fullPath, ownershipPatience ?? DefaultOwnershipPatience);
         if (!File.Exists(fullPath)) throw new FileNotFoundException("The Motif database does not exist.", fullPath);
         using var useLease = AcquireExclusiveUseLease(fullPath);
@@ -514,7 +515,7 @@ internal sealed class MotifSqliteStore : IDisposable
     /// <exception cref="MotifStoreLockException">Another Motif process holds the store open.</exception>
     public static T WithExclusiveFiles<T>(string path, TimeSpan? ownershipPatience, Func<T> act)
     {
-        var fullPath = Path.GetFullPath(path);
+        var fullPath = MachineScope.FullPath(path);
         using var ownership = AcquireOwnership(fullPath, ownershipPatience ?? DefaultOwnershipPatience);
         using var useLease = AcquireExclusiveUseLease(fullPath);
         return act();
@@ -649,7 +650,7 @@ internal sealed class MotifSqliteStore : IDisposable
 
     private static bool HasShortTestTimeout(string path) =>
         TestPoints.ShortBusyTimeout.Value is { } shortFor &&
-        string.Equals(Path.GetFullPath(shortFor), Path.GetFullPath(path), HostPaths.Comparison);
+        string.Equals(MachineScope.FullPath(shortFor), MachineScope.FullPath(path), HostPaths.Comparison);
 
     private void RemoveConnection(SqliteConnection connection)
     {

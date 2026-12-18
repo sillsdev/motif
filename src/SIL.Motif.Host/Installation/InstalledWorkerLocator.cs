@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.Motif.Host.Platform;
 
@@ -25,10 +26,10 @@ internal static class InstalledWorkerLocator
 
     internal static bool IsWorkerUnder(string installDirectory, string executablePath)
     {
-        var root = Path.GetFullPath(installDirectory).TrimEnd(Path.DirectorySeparatorChar,
+        var root = MachineScope.FullPath(installDirectory).TrimEnd(Path.DirectorySeparatorChar,
             Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var comparison = HostPaths.Comparison;
-        var full = Path.GetFullPath(executablePath);
+        var full = MachineScope.FullPath(executablePath);
         return full.StartsWith(root, comparison) && IsWorkerFile(full);
     }
 

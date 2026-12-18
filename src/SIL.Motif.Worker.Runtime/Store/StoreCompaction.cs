@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Store;
@@ -40,7 +41,7 @@ public static class StoreCompaction
             if (free < MinimumFreeBytes || free * 4 < size) return false;
             var used = size - free;
             var copies = Journal(connection).Equals("wal", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
-            var root = Path.GetPathRoot(Path.GetFullPath(path));
+            var root = Path.GetPathRoot(MachineScope.FullPath(path));
             if (root is null || new DriveInfo(root).AvailableFreeSpace < used * copies + MinimumFreeBytes) return false;
             using var busy = connection.CreateCommand();
             busy.CommandText = "PRAGMA busy_timeout = 0;";

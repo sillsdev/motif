@@ -102,7 +102,7 @@ internal static class TrialScratchRetention
     {
         try
         {
-            var parent = Path.GetDirectoryName(Path.GetFullPath(directory));
+            var parent = Path.GetDirectoryName(MachineScope.FullPath(directory));
             if (parent is null || (File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0 ||
                 !Directory.Exists(directory) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return;
             using var lease = Lock(directory);

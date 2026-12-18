@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel;
 
 namespace SIL.Motif.Host.LcmUtils;
@@ -129,7 +130,7 @@ public class ScratchCacheFactory
         if (string.IsNullOrWhiteSpace(sourceFwDataPath)) throw new ArgumentException("Required.", nameof(sourceFwDataPath));
         if (string.IsNullOrWhiteSpace(destinationRoot)) throw new ArgumentException("Required.", nameof(destinationRoot));
 
-        var fullSource = System.IO.Path.GetFullPath(sourceFwDataPath);
+        var fullSource = MachineScope.FullPath(sourceFwDataPath);
         var sourceFolder = System.IO.Path.GetDirectoryName(fullSource)
             ?? throw new ArgumentException($"Could not determine the project folder from '{sourceFwDataPath}'.", nameof(sourceFwDataPath));
 
@@ -148,7 +149,7 @@ public class ScratchCacheFactory
         CancellationToken cancellationToken = default)
     {
         var privateCopy = CopyToDirectory(sourceFwDataPath, destinationRoot, coordinateProjectFile, cancellationToken);
-        var fullSource = System.IO.Path.GetFullPath(sourceFwDataPath);
+        var fullSource = MachineScope.FullPath(sourceFwDataPath);
 
         try
         {

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
@@ -252,7 +253,7 @@ internal static class ClosedProposalEvidence
                     bound.Add(reader.GetString(0)[ExportBindingPrefix.Length..]);
         }
         var doomed = new List<string>();
-        var exports = MotifDatabase.TrialExportDirectory(Path.GetFullPath(databasePath));
+        var exports = MotifDatabase.TrialExportDirectory(MachineScope.FullPath(databasePath));
         try
         {
             if (Directory.Exists(exports) && (File.GetAttributes(exports) & FileAttributes.ReparsePoint) == 0)
@@ -269,7 +270,7 @@ internal static class ClosedProposalEvidence
     /// <summary>The bytes the sidecar folders hold now.</summary>
     internal static long Size(MotifDatabase database)
     {
-        var full = Path.GetFullPath(database.FullPath);
+        var full = MachineScope.FullPath(database.FullPath);
         long total = 0;
         foreach (var directory in new[] { MotifDatabase.TrialExportDirectory(full),
                      SIL.Motif.Host.MotifDataPaths.ReviewEvidence(full),

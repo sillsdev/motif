@@ -26,7 +26,7 @@ public sealed class AssessmentRunStore : IAssessorCachePathResolver
     {
         _report = report ?? ReportCleanup;
         _ownership = ownership ?? throw new ArgumentNullException(nameof(ownership));
-        _projectStorePath = projectStorePath is null ? null : Path.GetFullPath(projectStorePath);
+        _projectStorePath = projectStorePath is null ? null : MachineScope.FullPath(projectStorePath);
     }
 
     /// <inheritdoc />
@@ -382,7 +382,7 @@ public sealed class AssessmentRunStore : IAssessorCachePathResolver
                 UNION ALL SELECT BaselineFwDataPath FROM RetainedInvocations;
                 """;
             using var reader = command.ExecuteReader();
-            var prefix = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            var prefix = MachineScope.FullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
             var comparison = HostPaths.Comparison;
             while (reader.Read())
@@ -390,7 +390,7 @@ public sealed class AssessmentRunStore : IAssessorCachePathResolver
                 if (reader.IsDBNull(0)) continue;
                 var path = reader.GetString(0);
                 if (string.IsNullOrWhiteSpace(path)) return ReferenceState.Unknown;
-                if (Path.GetFullPath(path).StartsWith(prefix, comparison)) return ReferenceState.Referenced;
+                if (MachineScope.FullPath(path).StartsWith(prefix, comparison)) return ReferenceState.Referenced;
             }
             return ReferenceState.Unreferenced;
         }

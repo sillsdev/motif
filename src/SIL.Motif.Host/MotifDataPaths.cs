@@ -134,7 +134,7 @@ public static class MotifDataPaths
     /// </summary>
     public static string? TrySldrCache() =>
         MotifSettings.NonBlank(MotifSettings.UserDataHome) is { } configured
-            ? SldrCacheIn(Path.GetFullPath(configured))
+            ? SldrCacheIn(MachineScope.FullPath(configured))
             : null;
 
     /// <summary>The per-user folder holding tunnel process registry records.</summary>
@@ -211,16 +211,16 @@ public static class MotifDataPaths
     public static string ReviewReadings(string storePath) => storePath + ReviewReadingsSuffix;
 
     /// <summary>The captured review inputs sidecar folder for <paramref name="storePath"/>.</summary>
-    public static string ReviewInputs(string storePath) => Path.GetFullPath(storePath) + ReviewInputsSuffix;
+    public static string ReviewInputs(string storePath) => MachineScope.FullPath(storePath) + ReviewInputsSuffix;
 
     /// <summary>The partial before-evidence sidecar folder for <paramref name="storePath"/>.</summary>
-    public static string ReviewBefore(string storePath) => Path.GetFullPath(storePath) + ReviewBeforeSuffix;
+    public static string ReviewBefore(string storePath) => MachineScope.FullPath(storePath) + ReviewBeforeSuffix;
 
     /// <summary>The review evidence ledger sidecar folder for <paramref name="storePath"/>.</summary>
-    public static string ReviewEvidence(string storePath) => Path.GetFullPath(storePath) + ReviewEvidenceSuffix;
+    public static string ReviewEvidence(string storePath) => MachineScope.FullPath(storePath) + ReviewEvidenceSuffix;
 
     /// <summary>The job word lists sidecar folder for <paramref name="storePath"/>.</summary>
-    public static string JobInputs(string storePath) => Path.GetFullPath(storePath) + JobInputsSuffix;
+    public static string JobInputs(string storePath) => MachineScope.FullPath(storePath) + JobInputsSuffix;
 
     /// <summary>The store backups folder beside a project with <paramref name="projectStem"/>.</summary>
     public static string Backups(string parentDirectory, string projectStem) =>
@@ -228,7 +228,7 @@ public static class MotifDataPaths
 
     /// <summary>The store backups folder for the project at <paramref name="fwDataPath"/> and its store.</summary>
     public static string BackupsFor(string storePath, string fwDataPath) => Backups(
-        Path.GetDirectoryName(Path.GetFullPath(storePath))!,
+        Path.GetDirectoryName(MachineScope.FullPath(storePath))!,
         Path.GetFileNameWithoutExtension(fwDataPath));
 
     /// <summary>The Apply restore-point folder beside a project with <paramref name="projectStem"/>.</summary>

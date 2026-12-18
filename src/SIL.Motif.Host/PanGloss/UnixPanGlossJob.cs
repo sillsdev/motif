@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -567,7 +568,7 @@ internal sealed class UnixCgroup(string path) : IDisposable
                 var mountPoint = UnescapeMountPath(before[4]);
                 if (current != mountRoot && !current.StartsWith(mountRoot.TrimEnd('/') + "/", StringComparison.Ordinal)) continue;
                 var relative = current[mountRoot.Length..].TrimStart('/');
-                var parent = System.IO.Path.GetFullPath(System.IO.Path.Combine(mountPoint, relative));
+                var parent = MachineScope.FullPath(System.IO.Path.Combine(mountPoint, relative));
                 var controllers = File.ReadAllText(System.IO.Path.Combine(parent, "cgroup.controllers"));
                 var enabled = File.ReadAllText(System.IO.Path.Combine(parent, "cgroup.subtree_control"))
                     .Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(value => value.TrimStart('+')).ToArray();

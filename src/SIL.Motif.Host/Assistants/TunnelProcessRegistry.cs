@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
@@ -7,7 +8,7 @@ namespace SIL.Motif.Host.Assistants;
 /// <summary>Serializes per-owner tunnel identities and recovers tunnels whose owning app has exited.</summary>
 public sealed class TunnelProcessRegistry(string directory)
 {
-    private readonly string _directory = Path.GetFullPath(directory);
+    private readonly string _directory = MachineScope.FullPath(directory);
 
     /// <summary>The per-user location used by the desktop app and its supervisor.</summary>
     public static string DefaultDirectory => MotifDataPaths.TunnelProcesses;

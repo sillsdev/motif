@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel;
 
 namespace SIL.Motif.Host.LcmUtils;
@@ -19,7 +20,7 @@ public sealed class FileProjectId : IProjectIdentifier
 
     internal FileProjectId(string fwDataPath, BackendProviderType type)
     {
-        Path = System.IO.Path.GetFullPath(fwDataPath);
+        Path = MachineScope.FullPath(fwDataPath);
         Name = System.IO.Path.GetFileNameWithoutExtension(Path);
         Type = type;
     }

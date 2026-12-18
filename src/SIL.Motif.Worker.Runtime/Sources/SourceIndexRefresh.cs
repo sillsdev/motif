@@ -323,12 +323,12 @@ public static class SourceIndexRefresh
         var repository = new SourceIndexRepository(database);
         var previous = repository.ReadState(sourceId);
         var files = before ?? [];
-        var identity = new SourceIndexIdentity(folder is null ? "" : Path.GetFullPath(folder), contextText,
+        var identity = new SourceIndexIdentity(folder is null ? "" : MachineScope.FullPath(folder), contextText,
             versification, status, writingSystem, projectIdentity.Serialize(), files, error)
             { UnavailableInputs = unavailableInputs };
         var currentFolder = SourceProviders.Versions(kind).Folder(ProjectWorkspaceKey.Compute(database.Project), sourceId);
         if (!projectIdentity.MatchesMetadata(database.Project.FullFwDataPath) ||
-            (currentFolder is null ? "" : Path.GetFullPath(currentFolder)) != identity.Folder) return false;
+            (currentFolder is null ? "" : MachineScope.FullPath(currentFolder)) != identity.Folder) return false;
         if (before is not null && !identity.FolderCurrent(currentFolder)) return false;
         var versions = SourceProviders.Versions(kind);
         return repository.Publish(new(sourceId, kind, Guid.NewGuid().ToString("N"), "",
@@ -384,7 +384,7 @@ public static class SourceIndexRefresh
     internal static bool Build(MotifDatabase database, SourceListEntry source, string folder, string writingSystem,
         ProgressSourceIdentity projectIdentity, IWordTokeniser tokeniser, CancellationToken cancellationToken = default, LcmCache? cache = null)
     {
-        folder = Path.GetFullPath(folder);
+        folder = MachineScope.FullPath(folder);
         var repository = new SourceIndexRepository(database);
         var previous = repository.ReadState(source.Id);
         var files = SourceIndexIdentity.Metadata(folder);

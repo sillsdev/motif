@@ -11,7 +11,7 @@ internal static class AssessmentSourceArtifactStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workerRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
-        var fullRoot = Path.GetFullPath(workerRoot);
+        var fullRoot = MachineScope.FullPath(workerRoot);
         var destination = AssessmentSourceFolders.Publish(
             MotifDataPaths.AssessmentSources(fullRoot), sourcePath);
         Verify(destination, sourceIdentity);

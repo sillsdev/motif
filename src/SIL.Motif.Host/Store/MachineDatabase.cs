@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using Microsoft.Data.Sqlite;
 
 namespace SIL.Motif.Host.Store;
@@ -66,12 +67,12 @@ public sealed class MachineDatabase : IDisposable
         };
 
     /// <summary>The folder that holds the machine store's pre-upgrade backups, beside <c>motif.db</c>.</summary>
-    public static string BackupsRoot(string root) => Path.Combine(Path.GetFullPath(root), DatabaseName + "-backups");
+    public static string BackupsRoot(string root) => Path.Combine(MachineScope.FullPath(root), DatabaseName + "-backups");
 
     // Copies the held store into motif.db-backups/pre-upgrade-schemaN-time, receipt last, and reads the copy back.
     private static StoreSafetyBackup BackUpBeforeRebuild(string path, TimeProvider? clock)
     {
-        path = Path.GetFullPath(path);
+        path = MachineScope.FullPath(path);
         var now = clock?.GetUtcNow() ?? DateTimeOffset.UtcNow;
         var schema = ReadSchema(path);
         var name = $"{StoreBackups.PreUpgrade}-schema{schema.ToString(System.Globalization.CultureInfo.InvariantCulture)}-{StoreBackups.Stamp(now)}";

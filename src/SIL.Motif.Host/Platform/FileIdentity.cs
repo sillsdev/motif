@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -35,7 +36,7 @@ public readonly partial record struct FileIdentity(ulong Volume, ulong Index, ul
     /// <param name="pathFallback">Whether a Windows file whose ids cannot be read is named by its canonical path.</param>
     public static FileIdentity? Read(string path, bool followLinks = true, bool pathFallback = false)
     {
-        path = Path.GetFullPath(path);
+        path = MachineScope.FullPath(path);
         if (HostPlatform.IsWindows) return ReadWindows(path, pathFallback);
         if (HostPlatform.IsLinux) return ReadLinux(AtCurrentWorkingDirectory, path, followLinks ? 0 : AtSymlinkNoFollow, path);
         if (HostPlatform.IsMacOS) return ReadMac(path, followLinks);

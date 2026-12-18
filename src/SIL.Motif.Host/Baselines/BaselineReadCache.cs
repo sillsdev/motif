@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Security;
@@ -49,7 +50,7 @@ public sealed class BaselineReadCache : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
         ArgumentNullException.ThrowIfNull(environment);
 
-        var copiesRoot = Path.Combine(Path.GetFullPath(environment.TemporaryRoot), CopiesFolder);
+        var copiesRoot = Path.Combine(MachineScope.FullPath(environment.TemporaryRoot), CopiesFolder);
         Directory.CreateDirectory(copiesRoot);
         if (GetEntryState(copiesRoot, out var copiesAttributes) != EntryState.Present ||
             (copiesAttributes & FileAttributes.Directory) == 0 ||
@@ -89,7 +90,7 @@ public sealed class BaselineReadCache : IDisposable
     internal static int SweepStale(BaselineReadCacheEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(environment);
-        var copiesRoot = Path.Combine(Path.GetFullPath(environment.TemporaryRoot), CopiesFolder);
+        var copiesRoot = Path.Combine(MachineScope.FullPath(environment.TemporaryRoot), CopiesFolder);
         if (!TryGetAttributes(copiesRoot, out var rootAttributes) ||
             (rootAttributes & FileAttributes.Directory) == 0 ||
             (rootAttributes & FileAttributes.ReparsePoint) != 0)

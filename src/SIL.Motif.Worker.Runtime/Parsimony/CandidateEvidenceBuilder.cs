@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -407,7 +408,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                 Path.Combine(copyRoot, "baseline"));
             try
             {
-                var baselinePath = Path.GetFullPath(baselineCache.ProjectId.Path);
+                var baselinePath = MachineScope.FullPath(baselineCache.ProjectId.Path);
                 var baselineWords = TextWordsProjectionBuilder.Build(baselineCache, laneToken);
                 var baselineEvidence = EvidenceProjectionBuilder.Build(baselineCache, baselineWords, scope, laneToken);
                 var baselineJudgments = HumanJudgmentReader.Read(baselineCache);
@@ -432,7 +433,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                 {
                     candidateEvidence = reconstructedEvidence;
                     _loader.Save(candidate);
-                    candidatePath = Path.GetFullPath(candidate.ProjectId.Path);
+                    candidatePath = MachineScope.FullPath(candidate.ProjectId.Path);
                     candidateSourceSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(candidatePath);
                 }
                 else

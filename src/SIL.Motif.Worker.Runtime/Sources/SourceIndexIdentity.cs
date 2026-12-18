@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Worker.Baselines;
@@ -33,7 +34,7 @@ internal sealed record SourceIndexIdentity(string Folder, string Context, string
     internal static SourceFolderInputs ObserveFolder(string? folder)
     {
         if (folder is null) return new("", []);
-        folder = Path.GetFullPath(folder);
+        folder = MachineScope.FullPath(folder);
         try
         {
             var files = Directory.EnumerateFiles(folder).OrderBy(Path.GetFileName, StringComparer.Ordinal)
@@ -69,7 +70,7 @@ internal sealed record SourceIndexIdentity(string Folder, string Context, string
 
     public bool Current(string projectPath, string? folder) => ProjectCurrent(projectPath) && FolderCurrent(folder);
 
-    public bool FolderCurrent(string? folder) => (folder is null ? "" : Path.GetFullPath(folder)) == Folder &&
+    public bool FolderCurrent(string? folder) => (folder is null ? "" : MachineScope.FullPath(folder)) == Folder &&
         Files.SequenceEqual(Directory.Exists(Folder) ? Metadata(Folder) : []);
 
     public string Serialize() => JsonSerializer.Serialize(this);

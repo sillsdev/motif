@@ -1,4 +1,5 @@
-﻿using SIL.LCModel;
+﻿using SIL.Motif.Host;
+using SIL.LCModel;
 using SIL.Motif.Host.LcmUtils;
 
 namespace SIL.Motif.Host.Parser;
@@ -41,7 +42,7 @@ public sealed class PanGlossCandidateExporter : IPanGlossCandidateExporter
         if (string.IsNullOrWhiteSpace(writableScratchRoot))
             throw new ArgumentException("Required.", nameof(writableScratchRoot));
 
-        _writableScratchRoot = Path.GetFullPath(writableScratchRoot)
+        _writableScratchRoot = MachineScope.FullPath(writableScratchRoot)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         _loader = loader ?? new FwDataProjectLoader();
     }
@@ -62,7 +63,7 @@ public sealed class PanGlossCandidateExporter : IPanGlossCandidateExporter
                 "The candidate cache has no backing project path, so it cannot be saved and copied.");
         }
 
-        var candidateFolder = Path.GetDirectoryName(Path.GetFullPath(candidatePath))
+        var candidateFolder = Path.GetDirectoryName(MachineScope.FullPath(candidatePath))
             ?? throw new InvalidOperationException(
                 $"Could not determine the candidate's project folder from '{candidatePath}'.");
 
@@ -89,7 +90,7 @@ public sealed class PanGlossCandidateExporter : IPanGlossCandidateExporter
     private bool IsWithinWritableRoot(string candidateFolder)
     {
         string full;
-        try { full = Path.GetFullPath(candidateFolder); }
+        try { full = MachineScope.FullPath(candidateFolder); }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException) { return false; }
 
         var relative = Path.GetRelativePath(_writableScratchRoot, full);

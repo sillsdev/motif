@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Contract.Settings;
@@ -68,12 +69,12 @@ public static class PanGlossExecutable
     internal static IReadOnlyList<string> PlacesSearched(
         string? configuredPath, string applicationDirectory, string fileName, string? repositoryRoot)
     {
-        if (!string.IsNullOrWhiteSpace(configuredPath)) return [Path.GetFullPath(configuredPath)];
+        if (!string.IsNullOrWhiteSpace(configuredPath)) return [MachineScope.FullPath(configuredPath)];
 
-        var besideMotif = Path.GetFullPath(Path.Combine(applicationDirectory, fileName));
+        var besideMotif = MachineScope.FullPath(Path.Combine(applicationDirectory, fileName));
         if (repositoryRoot is null) return [besideMotif];
 
-        var sibling = Path.GetFullPath(Path.Combine(repositoryRoot, "..", "PanGloss"));
+        var sibling = MachineScope.FullPath(Path.Combine(repositoryRoot, "..", "PanGloss"));
         return
         [
             Path.Combine(sibling, "dist", "<version>", fileName),
@@ -101,7 +102,7 @@ public static class PanGlossExecutable
         string fileName, string? repositoryRoot)
     {
         var paths = !string.IsNullOrWhiteSpace(located)
-            ? [Path.GetFullPath(located)]
+            ? [MachineScope.FullPath(located)]
             : ProbedPaths(configuredPath, applicationDirectory, fileName, repositoryRoot);
         var probes = paths.Take(MaxProbedPaths)
             .Select(path => path + " (" + (ParserIdentity.RejectionOf(path) ?? "not usable") + ")");
@@ -114,7 +115,7 @@ public static class PanGlossExecutable
     private static List<string> ProbedPaths(
         string? configuredPath, string applicationDirectory, string fileName, string? repositoryRoot)
     {
-        if (!string.IsNullOrWhiteSpace(configuredPath)) return [Path.GetFullPath(configuredPath)];
+        if (!string.IsNullOrWhiteSpace(configuredPath)) return [MachineScope.FullPath(configuredPath)];
         var paths = new List<string>();
         if (repositoryRoot is not null)
         {
@@ -124,11 +125,11 @@ public static class PanGlossExecutable
             if (Directory.Exists(dist))
                 paths.AddRange(Directory.EnumerateDirectories(dist)
                     .Where(version => pinned is null || Path.GetFileName(version) == "v" + pinned)
-                    .Select(version => Path.GetFullPath(Path.Combine(version, fileName))));
-            paths.Add(Path.GetFullPath(Path.Combine(root, "rust", "target", "release", fileName)));
+                    .Select(version => MachineScope.FullPath(Path.Combine(version, fileName))));
+            paths.Add(MachineScope.FullPath(Path.Combine(root, "rust", "target", "release", fileName)));
             if (paths.Count > MaxProbedPaths - 1) paths.RemoveRange(MaxProbedPaths - 1, paths.Count - (MaxProbedPaths - 1));
         }
-        paths.Add(Path.GetFullPath(Path.Combine(applicationDirectory, fileName)));
+        paths.Add(MachineScope.FullPath(Path.Combine(applicationDirectory, fileName)));
         return paths;
     }
 
@@ -144,7 +145,7 @@ public static class PanGlossExecutable
         return releaseCopies.Append(Path.Combine(panGlossRoot, "rust", "target", "release", fileName))
             .Where(File.Exists)
             .OrderByDescending(File.GetLastWriteTimeUtc)
-            .Select(Path.GetFullPath)
+            .Select(path => MachineScope.FullPath(path))
             .FirstOrDefault();
     }
 
@@ -165,7 +166,7 @@ public static class PanGlossExecutable
     }
 
     private static string? ExistingFile(string path) =>
-        File.Exists(path) ? Path.GetFullPath(path) : null;
+        File.Exists(path) ? MachineScope.FullPath(path) : null;
 
     // The marker pair avoids treating an arbitrary parent directory as the repository root.
     private static string? TryFindRepositoryRoot()

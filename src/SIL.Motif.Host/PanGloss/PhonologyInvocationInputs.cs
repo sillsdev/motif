@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
@@ -37,7 +38,7 @@ internal sealed record PhonologyInvocationInputs(string GrammarPath, string Gram
             ValidateContext(example.Context);
             examples[i] = example with { Expected = Array.AsReadOnly(expected) };
         }
-        return request with { GrammarPath = Path.GetFullPath(request.GrammarPath), Examples = Array.AsReadOnly(examples), Inputs = null };
+        return request with { GrammarPath = MachineScope.FullPath(request.GrammarPath), Examples = Array.AsReadOnly(examples), Inputs = null };
     }
 
     internal static void ValidateContext(PhonologyGenerationContext? context)

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.PanGloss;
 using System.Diagnostics;
@@ -92,7 +93,7 @@ public sealed class BaselineScratchFactory
                 "Published Baseline .fwdata file was not found.", publishedFwDataPath);
         }
 
-        var baselineDirectory = Path.GetDirectoryName(Path.GetFullPath(publishedFwDataPath))
+        var baselineDirectory = Path.GetDirectoryName(MachineScope.FullPath(publishedFwDataPath))
             ?? throw new ArgumentException(
                 $"Could not determine the published Baseline directory from '{publishedFwDataPath}'.",
                 nameof(publishedFwDataPath));
@@ -246,7 +247,7 @@ public sealed class BaselineScratchFactory
     /// </summary>
     internal static string WindowsExtendedPath(string path)
     {
-        path = Path.GetFullPath(path);
+        path = MachineScope.FullPath(path);
         if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
             return path;
         return path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;

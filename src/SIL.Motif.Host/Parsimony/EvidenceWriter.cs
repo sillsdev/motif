@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Text;
@@ -903,7 +904,7 @@ public static class EvidenceWriter
         catch (SqliteException exception)
         {
             connection.Dispose();
-            var fullPath = Path.GetFullPath(path);
+            var fullPath = MachineScope.FullPath(path);
             var parent = Path.GetDirectoryName(fullPath)!;
             var mode = HostPlatform.IsWindows ? "unknown" :
                 Convert.ToString((int)File.GetUnixFileMode(parent), 8);

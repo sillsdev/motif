@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
@@ -415,7 +416,7 @@ public sealed class WarmPanGlossPool : IDisposable
         return false;
     }
 
-    private static string Normalize(string projectKey) => Path.GetFullPath(projectKey);
+    private static string Normalize(string projectKey) => MachineScope.FullPath(projectKey);
 
     /// <summary>PanGloss's own per-word guard for a parse without a limit: 50,000,000 attempts times 100.</summary>
     private const long ParserDefaultWork = 5_000_000_000;

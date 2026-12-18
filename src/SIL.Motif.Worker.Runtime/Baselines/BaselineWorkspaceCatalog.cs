@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 
@@ -12,7 +13,7 @@ internal sealed class BaselineWorkspaceCatalog
     {
         ArgumentNullException.ThrowIfNull(ownership);
         _ownership = ownership;
-        _workerRoot = Path.GetFullPath(ownership.WorkerRoot)
+        _workerRoot = MachineScope.FullPath(ownership.WorkerRoot)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 

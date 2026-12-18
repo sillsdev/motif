@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -49,7 +50,7 @@ public static class PanGlossInvocationStore
     public static string Directory()
     {
         if (Relocated.Value is { } relocated) return relocated;
-        return MotifDataPaths.PanGlossInvocations(Path.GetFullPath(MotifDataPaths.ResolveWorkerRoot()));
+        return MotifDataPaths.PanGlossInvocations(MachineScope.FullPath(MotifDataPaths.ResolveWorkerRoot()));
     }
 
     /// <summary>Files every run made from this async flow under <paramref name="scope"/> until the returned handle is disposed.</summary>

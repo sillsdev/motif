@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using System.Xml;
 
@@ -93,8 +94,8 @@ public static class ProjectTags
         ArgumentException.ThrowIfNullOrWhiteSpace(folderPath);
         ArgumentNullException.ThrowIfNull(isTaken);
 
-        var fullPath = Path.GetFullPath(folderPath);
-        var languageCode = LanguageCodeFrom(ReadMainVernacular(Path.GetFullPath(languagePath)));
+        var fullPath = MachineScope.FullPath(folderPath);
+        var languageCode = LanguageCodeFrom(ReadMainVernacular(MachineScope.FullPath(languagePath)));
         if (languageCode is null)
             throw new ProjectTagException(ProjectTagProblem.Unavailable, string.Empty, fullPath);
         if (!IsValid(languageCode))
@@ -132,7 +133,7 @@ public static class ProjectTags
         try { return Default(languagePath, folderPath, isTaken); }
         catch (ProjectTagException exception) when (exception.Problem == ProjectTagProblem.Taken)
         {
-            var language = LanguageCodeFrom(ReadMainVernacular(Path.GetFullPath(languagePath)))!;
+            var language = LanguageCodeFrom(ReadMainVernacular(MachineScope.FullPath(languagePath)))!;
             for (var number = 2; number < 1000; number++)
             {
                 var candidate = language + "-" + number.ToString(CultureInfo.InvariantCulture);
