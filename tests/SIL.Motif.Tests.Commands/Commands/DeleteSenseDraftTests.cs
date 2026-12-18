@@ -106,7 +106,7 @@ public sealed class DeleteSenseDraftTests(PristineProjectFixture pristine)
 
         using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "delete senses");
         var dry = ProposalDryRunner.Run(scratch, proposal);
-        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var root = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryId);
         Assert.Equal([senses[0]], root.SensesOS.Select(sense => sense.Guid));

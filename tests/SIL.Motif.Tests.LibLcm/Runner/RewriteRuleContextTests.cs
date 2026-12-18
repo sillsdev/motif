@@ -44,7 +44,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
         var proposal = Proposal([move]);
 
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-rule-order-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-rule-order-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(new[] { secondId, firstId }, data.PhonRulesOS.Select(rule => CanonicalId.FromGuid(rule.Guid)));
         Assert.Equal(first.Guid, data.PhonRulesOS[1].Guid);
@@ -151,7 +151,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
             [], [new(Phoneme: sound.PhonemeM)], [new(Boundary: "word")], [new(Boundary: "word")]));
         var insertionProposal = Proposal(insertion);
         var insertionDryRun = ScratchDryRun.Of(cache, insertionProposal);
-        ProposalApplier.Apply(cache, insertionProposal, insertionDryRun.Anchor, "rewrite-rule-composer-tests");
+        ProposalApplier.Apply(cache, insertionProposal, insertionDryRun.Anchor, "rewrite-rule-composer-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var insertionRuleId = insertion.Single(operation => operation.Kind == PhPhonDataPhonRulesOperationKinds.Create)
             .EntityId!.Value;
         var insertionRule = Assert.IsAssignableFrom<IPhRegularRule>(cache.ServiceLocator
@@ -171,7 +171,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
             new(insertionRuleId, null)));
         var deletionProposal = Proposal(deletion);
         var deletionDryRun = ScratchDryRun.Of(cache, deletionProposal);
-        ProposalApplier.Apply(cache, deletionProposal, deletionDryRun.Anchor, "rewrite-rule-composer-tests");
+        ProposalApplier.Apply(cache, deletionProposal, deletionDryRun.Anchor, "rewrite-rule-composer-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var deletionRuleId = deletion.Single(operation => operation.Kind == PhPhonDataPhonRulesOperationKinds.Create)
             .EntityId!.Value;
         var deletionRule = Assert.IsAssignableFrom<IPhRegularRule>(cache.ServiceLocator
@@ -290,7 +290,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
 
         var ruleId = operations.Single(operation =>
             operation.Kind == PhPhonDataPhonRulesOperationKinds.Create).EntityId!.Value;
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-context-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-context-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var rule = Assert.IsAssignableFrom<IPhRegularRule>(cache.ServiceLocator.ObjectRepository.GetObject(ruleId.ToGuid()));
         Assert.Equal(wordBoundary.ToGuid(), Assert.IsAssignableFrom<IPhSimpleContextBdry>(
             Assert.Single(rule.RightHandSidesOS).LeftContextOA).FeatureStructureRA!.Guid);
@@ -390,7 +390,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
         var dryRun = ScratchDryRun.Of(cache, proposal);
         Assert.NotEmpty(dryRun.ExpectedEffects);
         var rollback = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(cache, proposal,
-            dryRun.Anchor, "rewrite-rule-composer-tests", "Rollback the complete rule", afterOperation: (_, operation) =>
+            dryRun.Anchor, "rewrite-rule-composer-tests", "Rollback the complete rule", SIL.Motif.Contract.Requests.ApplyModes.Person, afterOperation: (_, operation) =>
             {
                 if (operation.OperationId == enable.OperationId)
                     throw new InvalidOperationException("injected complete-rule rollback");
@@ -398,7 +398,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
         Assert.Equal("injected complete-rule rollback", rollback.Message);
         Assert.Empty(SoundSystemSnapshots.Compare(before, SoundSystemSnapshots.Read(cache)));
 
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-rule-composer-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-rule-composer-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var ruleId = operations.Single(operation => operation.Kind == PhPhonDataPhonRulesOperationKinds.Create)
             .EntityId!.Value;
         Assert.Equal(new[] { first.Guid, ruleId.ToGuid(), second.Guid }, data.PhonRulesOS.Select(rule => rule.Guid));
@@ -454,7 +454,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
         Assert.Empty(SoundSystemSnapshots.Compare(before, SoundSystemSnapshots.Read(cache)));
 
         var rollback = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(cache, proposal,
-            dryRun.Anchor, "rewrite-context-tests", "Rollback context creation", afterOperation: (_, operation) =>
+            dryRun.Anchor, "rewrite-context-tests", "Rollback context creation", SIL.Motif.Contract.Requests.ApplyModes.Person, afterOperation: (_, operation) =>
             {
                 if (operation.Kind == PhSegmentRuleStrucDescOperationKinds.Create)
                     throw new InvalidOperationException("injected context rollback");
@@ -462,7 +462,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
         Assert.Equal("injected context rollback", rollback.Message);
         Assert.Empty(SoundSystemSnapshots.Compare(before, SoundSystemSnapshots.Read(cache)));
 
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-context-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-context-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var after = SoundSystemSnapshots.Read(cache);
         Assert.Contains(SoundSystemSnapshots.Compare(before, after), effect =>
             effect.CanonicalId == CanonicalId.FromGuid(cache.LangProject.PhonologicalDataOA.Guid) &&
@@ -513,7 +513,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
         var proposal = Proposal([ruleCreate, rhsCreate]);
 
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-context-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-context-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var rule = Assert.IsAssignableFrom<IPhRegularRule>(cache.ServiceLocator.GetInstance<ICmObjectRepository>()
             .GetObject(ruleCreate.EntityId!.Value.ToGuid()));
@@ -617,7 +617,7 @@ public sealed class RewriteRuleContextTests(PristineProjectFixture pristine)
                 cache.ServiceLocator.GetInstance<IPhSimpleContextSegFactory>().Create()));
 
         var error = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache,
-            built.Proposal, dryRun.Anchor, "rewrite-context-tests"));
+            built.Proposal, dryRun.Anchor, "rewrite-context-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains("Footprint drift detected", error.Message, StringComparison.Ordinal);
     }

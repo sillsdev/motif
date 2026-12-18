@@ -59,7 +59,7 @@ public sealed class AuthorAdhocProhibitionParserTests(PristineProjectFixture pri
             var candidate = await ParseAtAsync(invoker, scratch.PeekCache().ProjectId.Path, "pabago", "bago");
             Assert.Equal(WordOutcome.NoAnalysis, candidate["pabago"]);
             Assert.Equal(WordOutcome.Analysed, candidate["bago"]);
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
             loader.Save(_cache);
             Assert.Equal(candidate, await ParseAsync(invoker, "pabago", "bago"));
         }

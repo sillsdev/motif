@@ -49,7 +49,7 @@ public sealed class MergePhonemeEveryPositionTests(PristineProjectFixture pristi
             "Synthetic process");
         var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0", ["grammar"] = "1.0", ["lists"] = "1.0" },
             CanonicalId.Mint(), null, AuthorAffixProcessComposer.Build(cache, intent));
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "merge-phoneme-tests");
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "merge-phoneme-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var created = proposal.Operations.Single(operation => operation.Kind == LexEntryLexemeFormOperationKinds.CreateLexemeForm).EntityId!.Value;
         var process = (IMoAffixProcess)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(created.ToGuid());
         var inserts = process.OutputOS.OfType<IMoInsertPhones>().ToArray();

@@ -64,7 +64,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
         Assert.Empty(Assert.Single(dryRun.ExpectedEffects).Before);
         Assert.Equal(Opinions.noopinion, _analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(Opinions.approves, _analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
         Assert.Single(Assert.Single(receipt.ActualEffects).After);
@@ -85,7 +85,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Single(_wordform.AnalysesOC);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var created = Assert.Single(_wordform.AnalysesOC, item => item.Guid == proposedAnalysis.ToGuid());
         var bundle = Assert.Single(created.MorphBundlesOS);
@@ -145,7 +145,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
         Assert.Same(second.Third, second.Segment.AnalysesRS[2]);
         Assert.DoesNotContain(CanonicalId.FromGuid(_analysis.Guid).Value, effect.After.Keys);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Empty(_wordform.AnalysesOC);
         AssertThreeWordAlignment(first.Segment, first.First, _wordform, first.Third);
@@ -175,7 +175,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
             "sha256:" + new string('0', 64), "test", "test", SnapshotFields.ProjectionVersion,
             "20260101T000000Z");
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "tester"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains(_analysis, _wordform.AnalysesOC);
         Assert.Equal(3, occurrence.Segment.AnalysesRS.Count);
@@ -194,7 +194,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             occurrence.Segment.AnalysesRS[1] = occurrence.Third);
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains(_analysis, _wordform.AnalysesOC);
         Assert.Equal(3, occurrence.Segment.AnalysesRS.Count);
@@ -227,7 +227,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         var preview = Assert.Single(dryRun.ExpectedEffects);
         Assert.Contains(preview.After.Values, value => value.Contains("unknown-root", StringComparison.Ordinal));
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var created = Assert.Single(_wordform.AnalysesOC, analysis => analysis.Guid == id.ToGuid());
         Assert.Equal(2, created.MorphBundlesOS.Count);
@@ -279,13 +279,13 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
         var reject = Proposal("analysis/wfiAnalysis/addRefEvaluations", target,
             new { member = "defaultUserDisapproves" });
         var rejectDryRun = ScratchDryRun.Of(_cache, reject);
-        ProposalApplier.Apply(_cache, reject, rejectDryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, reject, rejectDryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(Opinions.disapproves, _analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
 
         var clear = Proposal("analysis/wfiAnalysis/removeRefEvaluations", target,
             new { member = "defaultUserDisapproves" });
         var clearDryRun = ScratchDryRun.Of(_cache, clear);
-        ProposalApplier.Apply(_cache, clear, clearDryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, clear, clearDryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(Opinions.noopinion, _analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
     }
 
@@ -424,7 +424,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
         var first = AnalysisChangeComposer.Build(_cache, intent);
         Assert.Equal(first[0].EntityId, AnalysisChangeComposer.Build(_cache, intent)[0].EntityId);
         var proposal = new Proposal(new Dictionary<string, string> { ["analysis"] = "1.0" }, CanonicalId.Mint(), null, first);
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var created = _wordform.AnalysesOC.Single(item => item.Guid == first[0].EntityId!.Value.ToGuid());
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => created.MorphBundlesOS.Clear());
 
@@ -432,7 +432,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
         Assert.NotEqual(first[0].EntityId, again[0].EntityId);
         Assert.Equal(again[0].EntityId, AnalysisChangeComposer.Build(_cache, intent)[0].EntityId);
         var second = new Proposal(new Dictionary<string, string> { ["analysis"] = "1.0" }, CanonicalId.Mint(), null, again);
-        ProposalApplier.Apply(_cache, second, ScratchDryRun.Of(_cache, second).Anchor, "tester");
+        ProposalApplier.Apply(_cache, second, ScratchDryRun.Of(_cache, second).Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Contains(_wordform.AnalysesOC, item => item.Guid == again[0].EntityId!.Value.ToGuid());
     }
 
@@ -456,7 +456,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Single(_wordform.AnalysesOC);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var created = Assert.Single(_wordform.AnalysesOC, item => item.Guid == operations[0].EntityId!.Value.ToGuid());
         Assert.Equal(Opinions.approves, created.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
@@ -622,7 +622,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
             "sha256:" + new string('0', 64), "test", "test", SnapshotFields.ProjectionVersion,
             "20260101T000000Z");
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "tester"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(Opinions.noopinion, _analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));
     }
@@ -645,7 +645,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
             "sha256:" + new string('0', 64), "test", "test", SnapshotFields.ProjectionVersion,
             "20260101T000000Z");
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "tester"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.DoesNotContain(_wordform.AnalysesOC, analysis => analysis.Guid == candidateId.ToGuid());
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));
     }
@@ -659,7 +659,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             _cache.LangProject.DefaultUserAgent.SetEvaluation(_analysis, Opinions.disapproves));
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(Opinions.disapproves, _analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));
     }
@@ -796,7 +796,7 @@ public sealed class WfiAnalysisSeededProjectTests(PristineProjectFixture pristin
             CanonicalId.Mint(), null, operations);
 
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var created = Assert.Single(wordform.AnalysesOC);
         Assert.Equal(source.LexemeFormOA.Guid, Assert.Single(created.MorphBundlesOS).MorphRA!.Guid);
@@ -838,7 +838,7 @@ public sealed class WfiAnalysisSeededProjectTests(PristineProjectFixture pristin
             CanonicalId.Mint(), null, operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
 
-        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester");
+        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Empty(wordform.AnalysesOC);
         Assert.Same(wordform, Assert.Single(segment.AnalysesRS));

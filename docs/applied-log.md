@@ -25,7 +25,7 @@ Name    = Motif|<format>|<timestamp>|<user>|<intentDigest>|<mode>|<description>
 
 Every field before the description is fixed-width or constrained, so the description is a free tail
 and **no escaping is needed**: parse by splitting on the first six `|` and taking the remainder. Format 1, written before the mode was
-recorded, has no `<mode>` field (parse on the first five `|`) and reads as `person`.
+recorded, has no `<mode>` field (parse on the first five `|`) and reads as `unknown`.
 
 An entry whose `Name` does not start with `Motif|` is not recognized by the parser and is treated as a
 foreign `CmResource`: ignored, never rewritten.

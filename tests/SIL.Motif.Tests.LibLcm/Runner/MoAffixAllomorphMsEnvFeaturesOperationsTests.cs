@@ -57,7 +57,7 @@ public sealed class MoAffixAllomorphMsEnvFeaturesOperationsTests : IDisposable
         Assert.Equal(create.EntityId!.Value.Value, Assert.Single(effect.After).Value);
         Assert.Null(Get<IMoAffixAllomorph>(_cache, form).MsEnvFeaturesOA);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "inflection-features-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "inflection-features-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(create.EntityId.Value.ToGuid(), Get<IMoAffixAllomorph>(_cache, form).MsEnvFeaturesOA!.Guid);
         Assert.Empty(Get<IMoAffixAllomorph>(_cache, form).MsEnvFeaturesOA!.FeatureSpecsOC);
@@ -151,7 +151,7 @@ public sealed class MoAffixAllomorphMsEnvFeaturesOperationsTests : IDisposable
         var digest = BaselineSemanticDigest.Compute(_cache);
 
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-            "inflection-features-tests", string.Empty,
+            "inflection-features-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person,
             afterOperation: (_, _) => throw new InvalidOperationException("injected after the create")));
 
         Assert.Null(Get<IMoAffixAllomorph>(_cache, form).MsEnvFeaturesOA);

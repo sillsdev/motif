@@ -92,7 +92,7 @@ public sealed class AuthorFeatureValueEndToEndTests
 
         // --- applied and saved ---
         var receipt = ProposalApplier.Apply(
-            cache, proposal, dryRun.Anchor, "motif-tests", "AuthorFeatureValue end-to-end test");
+            cache, proposal, dryRun.Anchor, "motif-tests", "AuthorFeatureValue end-to-end test", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(receipt.AlreadyApplied);
         loader.Save(cache);
 

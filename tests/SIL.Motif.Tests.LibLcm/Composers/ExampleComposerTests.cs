@@ -268,7 +268,7 @@ public sealed class ExampleComposerTests : IDisposable
     private void ApplyAll(IReadOnlyList<OperationEnvelope> operations)
     {
         var proposal = Proposal(operations);
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "example-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "example-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     /// <summary>A project writing system other than the default vernacular and analysis ones.</summary>

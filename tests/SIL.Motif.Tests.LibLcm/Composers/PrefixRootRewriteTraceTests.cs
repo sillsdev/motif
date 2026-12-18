@@ -475,7 +475,7 @@ public sealed class PrefixRootRewriteTraceTests(PristineProjectFixture pristine,
         var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" },
             CanonicalId.Mint(), null, operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "prefix-root-rewrite-trace-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "prefix-root-rewrite-trace-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     private static ToolProcessResult Run(string executable, params string[] arguments)

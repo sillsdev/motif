@@ -142,7 +142,7 @@ public sealed class ParsimonyDispositionRevisionComposerTests : IDisposable
             .ToDictionary(group => group, _ => "1.0", StringComparer.Ordinal);
         var proposal = new Proposal(versions, proposalId, null, operations);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "reviewer");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "reviewer", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     private CanonicalId AddRecordType()

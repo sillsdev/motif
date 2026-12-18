@@ -126,7 +126,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Null(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA);
         Assert.Equal(3, dryRun.ExpectedEffects.Count);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-only-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-only-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
         var structure = Get<IMoInflAffMsa>(reopened, msa).InflFeatsOA!;
@@ -197,7 +197,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         if (scenario == "category" && !stagedStructure)
             Assert.False(Exists(_cache, create.EntityId!.Value));
         var before = BaselineSemanticDigest.Compute(_cache);
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-drift-tests"));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-drift-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(before, BaselineSemanticDigest.Compute(_cache));
         if (scenario != "collision") Assert.False(Exists(_cache, selection[0].EntityId!.Value));
         if (stagedStructure) Assert.Null(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA);
@@ -215,7 +215,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         var proposal = Proposal(selection.Prepend(create).ToArray());
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         var (otherEntry, _, _) = AddStem(_cache, "unrelated", _category);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-unrelated-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-unrelated-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.True(Exists(_cache, otherEntry));
         Assert.Equal(values[0].ToGuid(), Assert.IsAssignableFrom<IFsClosedValue>(
             Assert.Single(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.FeatureSpecsOC)).ValueRA.Guid);
@@ -283,7 +283,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
             }
         });
         var before = BaselineSemanticDigest.Compute(_cache);
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "staged-feature-tests"));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "staged-feature-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(before, BaselineSemanticDigest.Compute(_cache));
         Assert.False(Exists(_cache, msaCreate.EntityId!.Value));
         Assert.False(Exists(_cache, selection[0].EntityId!.Value));
@@ -311,7 +311,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
             _ => FsClosedValueValueOperationKinds.SetValue,
         };
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-            "feature-rollback-tests", string.Empty, (_, operation) =>
+            "feature-rollback-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person, (_, operation) =>
             {
                 if (operation.Kind != failKind) return;
                 if (stage == "final-validation")
@@ -352,7 +352,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         var selection = Selection(CanonicalId.FromGuid(structureId.ToGuid()), feature, structureCreator: create.OperationId);
         var proposal = Proposal(selection.Prepend(create).Reverse().ToArray());
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-identity-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-identity-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(structureId.ToGuid(), Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.Guid);
         Assert.True(structureId.SpellingEquals(create.EntityId!.Value));
     }
@@ -374,7 +374,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         Assert.Empty(structure.FeatureSpecsOC);
         Assert.All(operations.Where(operation => operation.EntityId is not null),
             operation => Assert.Equal(Id(structure), operation.Target));
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-owner-move-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "feature-owner-move-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Null(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA);
         Assert.Equal(create.EntityId!.Value.ToGuid(), Get<IMoInflAffMsa>(_cache, otherMsa).InflFeatsOA!.Guid);
         var spec = Assert.IsAssignableFrom<IFsClosedValue>(Assert.Single(structure.FeatureSpecsOC));
@@ -395,7 +395,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         var obsolete = evaluated.Anchor with { ProjectionVersion = "7" };
         var before = BaselineSemanticDigest.Compute(_cache);
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, obsolete, "feature-projection-tests"));
+            ProposalApplier.Apply(_cache, proposal, obsolete, "feature-projection-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("projection version 7", refusal.Message);
         Assert.Contains("version " + SnapshotFields.ProjectionVersion, refusal.Message);
         Assert.Contains("fresh Dry Run", refusal.Message);
@@ -405,7 +405,7 @@ public sealed class InflFeatsSafetyTests : IDisposable
         Assert.DoesNotContain(ProjectAppliedLog.ReadAll(_cache), applied => applied.ProposalId == proposal.ProposalId.ToGuid());
         var recaptured = ScratchDryRun.Of(_cache, proposal);
         Assert.Equal(SnapshotFields.ProjectionVersion, recaptured.Anchor.ProjectionVersion);
-        ProposalApplier.Apply(_cache, proposal, recaptured.Anchor, "feature-projection-tests");
+        ProposalApplier.Apply(_cache, proposal, recaptured.Anchor, "feature-projection-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(create.EntityId.Value.ToGuid(), Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.Guid);
         Assert.Equal(selection[0].EntityId!.Value.ToGuid(), Assert.Single(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.FeatureSpecsOC).Guid);
     }

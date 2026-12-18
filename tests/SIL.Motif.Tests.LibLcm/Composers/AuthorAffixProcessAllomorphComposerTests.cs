@@ -67,7 +67,7 @@ public sealed class AuthorAffixProcessAllomorphComposerTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Empty(SoundSystemSnapshots.Compare(before, SoundSystemSnapshots.Read(_cache)));
         Assert.Equal(dryRun.Anchor.FootprintDigest, FootprintProbe.ComputeCurrentFootprintDigest(_cache, proposal));
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, Tag);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, Tag, "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var reloaded = Get<ILexEntry>(_cache, entry);
         var alternate = Assert.IsAssignableFrom<IMoAffixProcess>(Assert.Single(reloaded.AlternateFormsOS));
@@ -231,11 +231,11 @@ public sealed class AuthorAffixProcessAllomorphComposerTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         AddAlternate(entry, Intent(entry, 2));
         Assert.NotEqual(dryRun.Anchor.FootprintDigest, FootprintProbe.ComputeCurrentFootprintDigest(_cache, proposal));
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, Tag));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, Tag, "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         var existing = Assert.Single(Get<ILexEntry>(_cache, entry).AlternateFormsOS);
         var again = Proposal(AuthorAffixProcessAllomorphComposer.Build(_cache,
             Intent(entry, 3) with { Placement = new Placement(Id(existing), null) }));
-        ProposalApplier.Apply(_cache, again, ScratchDryRun.Of(_cache, again).Anchor, Tag);
+        ProposalApplier.Apply(_cache, again, ScratchDryRun.Of(_cache, again).Anchor, Tag, "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(2, Get<ILexEntry>(_cache, entry).AlternateFormsOS.Count);
     }
 
@@ -332,7 +332,7 @@ public sealed class AuthorAffixProcessAllomorphComposerTests : IDisposable
     private CanonicalId AddAlternate(CanonicalId entry, AuthorAffixProcessAllomorphIntent intent)
     {
         var proposal = Proposal(AuthorAffixProcessAllomorphComposer.Build(_cache, intent));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, Tag);
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, Tag, "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         return Created(proposal, LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms);
     }
 

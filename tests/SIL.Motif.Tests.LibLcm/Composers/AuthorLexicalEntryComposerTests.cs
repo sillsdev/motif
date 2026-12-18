@@ -56,7 +56,7 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.CanonicalId == senseId &&
             effect.Field == SnapshotFields.LexSenseDefinition);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-lexical-entry-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-lexical-entry-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         AssertStemEntry(_cache, entryId, msaId, senseId, category.Guid, nounClass.Guid);
 
         new FwDataProjectLoader().SavePrivate(_cache);
@@ -78,7 +78,7 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
 
         var proposal = Proposal(AuthorLexicalEntryComposer.Build(_cache, intent));
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-lexical-entry-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-lexical-entry-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var entry = (ILexEntry)Repository(_cache).GetObject(
             proposal.Operations.Single(o => o.Kind == LexDbEntriesOperationKinds.Create).EntityId!.Value.ToGuid());
@@ -98,7 +98,7 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
             "NMLZ", Anal(_cache), new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, Id(from), Id(to)));
 
         var proposal = Proposal(AuthorLexicalEntryComposer.Build(_cache, intent));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "author-lexical-entry-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "author-lexical-entry-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var msa = Assert.IsAssignableFrom<IMoDerivAffMsa>(Repository(_cache).GetObject(proposal.Operations
             .Single(o => o.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).EntityId!.Value.ToGuid()));
@@ -176,7 +176,7 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
 
         var exception = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(
-            _cache, proposal, dryRun.Anchor, "author-lexical-entry-tests", string.Empty,
+            _cache, proposal, dryRun.Anchor, "author-lexical-entry-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person,
             afterOperation: (_, operation) =>
             {
                 if (operation.Kind == LexicalSenseOperationKinds.SetGloss)
@@ -275,7 +275,7 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
         var id = CanonicalId.Mint();
         var proposal = Proposal([new(CanonicalId.Mint(), LexEntryMorphoSyntaxAnalysesOperationKinds.Create,
             target: Id(entry), entityId: id, after: JsonSerializer.SerializeToElement(new { @class = concreteClass }))]);
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "msa-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "msa-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var created = Repository(_cache).GetObject(id.ToGuid());
         Assert.Equal(concreteClass, created.ClassName);
         Assert.Equal(entry.Guid, created.Owner?.Guid);
@@ -291,12 +291,12 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
                 SIL.LCModel.Core.Text.TsStringUtils.MakeString("Other definition", _cache.DefaultVernWs)));
         var set = Proposal([new(CanonicalId.Mint(), LexSenseDefinitionOperationKinds.SetDefinition,
             target: Id(sense), after: JsonSerializer.SerializeToElement(new { ws = Anal(_cache), text = "e\u0301" }))]);
-        ProposalApplier.Apply(_cache, set, ScratchDryRun.Of(_cache, set).Anchor, "definition-tests");
+        ProposalApplier.Apply(_cache, set, ScratchDryRun.Of(_cache, set).Anchor, "definition-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var before = LexSenseAuthoringSnapshotter.Snapshot(_cache, sense);
         Assert.Equal("\u00e9", before.AlternativesFields[SnapshotFields.LexSenseDefinition][Anal(_cache)]);
         var clear = Proposal([new(CanonicalId.Mint(), LexSenseDefinitionOperationKinds.ClearDefinition,
             target: Id(sense), after: JsonSerializer.SerializeToElement(new { ws = Anal(_cache) }))]);
-        ProposalApplier.Apply(_cache, clear, ScratchDryRun.Of(_cache, clear).Anchor, "definition-tests");
+        ProposalApplier.Apply(_cache, clear, ScratchDryRun.Of(_cache, clear).Anchor, "definition-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var after = LexSenseAuthoringSnapshotter.Snapshot(_cache, sense);
         Assert.False(after.AlternativesFields[SnapshotFields.LexSenseDefinition].ContainsKey(Anal(_cache)));
         Assert.Equal("Other definition", after.AlternativesFields[SnapshotFields.LexSenseDefinition][Vern(_cache)]);
@@ -318,10 +318,10 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             entry.SensesOS.Add(_cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create()));
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "sense-tests"));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "sense-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.False(Repository(_cache).IsValidObjectId(member.ToGuid()));
         var refreshed = Proposal([Create(new Placement(Id(entry.SensesOS.Last()), null))]);
-        ProposalApplier.Apply(_cache, refreshed, ScratchDryRun.Of(_cache, refreshed).Anchor, "sense-tests");
+        ProposalApplier.Apply(_cache, refreshed, ScratchDryRun.Of(_cache, refreshed).Anchor, "sense-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(member.ToGuid(), entry.SensesOS.Last().Guid);
     }
 

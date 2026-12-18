@@ -21,7 +21,7 @@ public sealed class ApplyEffectSummaryTests
             new Dictionary<string, string>(), new Dictionary<string, string> { ["warning"] = warning },
             JsonSerializer.SerializeToElement(new { warning }))).ToArray();
         var receipt = new Receipt(id, "intent", false, "baseline", "Applied.", effects, "digest",
-            new AppliedLogEntry(id.ToGuid(), 1, "now", "person", "intent", "Applied."));
+            new AppliedLogEntry(id.ToGuid(), 1, "now", "person", "intent", "Applied.", SIL.Motif.Contract.Requests.ApplyModes.Unknown));
 
         var projection = ApplyProjectionBuilder.Build(id.Value, receipt);
 

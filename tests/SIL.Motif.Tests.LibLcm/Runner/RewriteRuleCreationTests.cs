@@ -35,7 +35,7 @@ public sealed class RewriteRuleCreationTests(PristineProjectFixture pristine)
             sequenceEffect.After.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value));
         Assert.Empty(SoundSystemSnapshots.Compare(before, SoundSystemSnapshots.Read(cache)));
 
-        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-rule-tests");
+        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-rule-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(receipt.AlreadyApplied);
         var rule = Assert.IsAssignableFrom<IPhRegularRule>(cache.ServiceLocator
             .GetInstance<ICmObjectRepository>().GetObject(ids.Rule.ToGuid()));
@@ -168,7 +168,7 @@ public sealed class RewriteRuleCreationTests(PristineProjectFixture pristine)
         AddExistingRule(cache, "Concurrent rule");
 
         var exception = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(
-            cache, proposal, dryRun.Anchor, "rewrite-rule-tests"));
+            cache, proposal, dryRun.Anchor, "rewrite-rule-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Contains("Footprint drift detected", exception.Message, StringComparison.Ordinal);
         Assert.Equal(2, data.PhonRulesOS.Count);
@@ -186,7 +186,7 @@ public sealed class RewriteRuleCreationTests(PristineProjectFixture pristine)
         var dryRun = ScratchDryRun.Of(cache, proposal);
 
         var exception = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(
-            cache, proposal, dryRun.Anchor, "rewrite-rule-tests", string.Empty,
+            cache, proposal, dryRun.Anchor, "rewrite-rule-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person,
             afterOperation: (_, operation) =>
             {
                 if (operation.Kind == PhRegularRuleRightHandSidesOperationKinds.Create)

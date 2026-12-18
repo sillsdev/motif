@@ -111,7 +111,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         var from = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
         var add = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
             AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", null)));
-        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests", "", ApplyModes.Person);
         var fromWs = cache.WritingSystemFactory.GetWsFromStr(from);
         var services = cache.ServiceLocator;
         IPhEnvironment environment = null!;
@@ -152,7 +152,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         Proposal stored;
         using (var database = ProjectMotifDatabase.Open(path))
             stored = new ProposalRepository(database).GetFinalized(CanonicalId.Parse(finalized.Value!.ProposalId)).Item2;
-        ProposalApplier.Apply(cache, stored, ScratchDryRun.Of(cache, stored).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, stored, ScratchDryRun.Of(cache, stored).Anchor, "motif-tests", "", ApplyModes.Person);
 
         Assert.Equal("ta-Latn", cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id);
         Assert.Equal("/ K A _ #", environment.StringRepresentation.Text);
@@ -305,7 +305,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
     private static void Apply(LcmCache cache, RewriteEnvironmentsPlan plan)
     {
         var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, plan.Operations);
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests", "", ApplyModes.Person);
     }
 
     // Seeds phonemes a, k and pulli (pulli has no new code), class V and one environment.
@@ -316,7 +316,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         var from = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
         var add = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
             AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", null)));
-        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests", "", ApplyModes.Person);
         var fromWs = cache.WritingSystemFactory.GetWsFromStr(from);
         var toWs = cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
         var services = cache.ServiceLocator;

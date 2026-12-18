@@ -55,7 +55,7 @@ public sealed class EditMorphotacticsComposerTests : IDisposable
         var unrelatedName = slot.Name.BestAnalysisAlternative.Text;
         var proposal = Proposal(EditAffixSlotComposer.Build(_cache, intent));
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.True(slot.Optional);
         Assert.Equal(unrelatedName, slot.Name.BestAnalysisAlternative.Text);
@@ -87,7 +87,7 @@ public sealed class EditMorphotacticsComposerTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         var effect = Assert.Single(dryRun.ExpectedEffects);
         Assert.Equal(SnapshotFields.MoInflAffixTemplatePrefixSlots, effect.Field);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal([second.Guid, first.Guid], template.PrefixSlotsRS.Select(item => item.Guid));
         Assert.Equal([suffix.Guid], template.SuffixSlotsRS.Select(item => item.Guid));
@@ -110,7 +110,7 @@ public sealed class EditMorphotacticsComposerTests : IDisposable
             MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots], operations.Select(op => op.Kind));
         var proposal = Proposal(operations.ToArray());
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Empty(template.PrefixSlotsRS);
         Assert.Equal([fv.Guid, post.Guid], template.SuffixSlotsRS.Select(item => item.Guid));
@@ -160,7 +160,7 @@ public sealed class EditMorphotacticsComposerTests : IDisposable
 
         var proposal = Proposal(operations.ToArray());
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal([parentSlot.Guid, own.Guid, existing.Guid], template.SuffixSlotsRS.Select(item => item.Guid));
     }
 
@@ -184,7 +184,7 @@ public sealed class EditMorphotacticsComposerTests : IDisposable
 
         var proposal = Proposal([operation]);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal([parentSlot.Guid], msa.SlotsRC.Select(item => item.Guid));
         Assert.Same(originalCategory, msa.PartOfSpeechRA);

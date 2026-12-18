@@ -51,7 +51,7 @@ public sealed class LangProjectTextsOperationsTests : IDisposable
         Assert.Equal("3", effect.After["words"]);
         Assert.Equal("2", effect.After["segments"]);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var text = Assert.Single(_cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances(),
             item => item.Guid == textId.ToGuid());
@@ -79,7 +79,7 @@ public sealed class LangProjectTextsOperationsTests : IDisposable
             CanonicalId.Mint(), null, [createWord, createText]);
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var text = _cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(textId.ToGuid());
         Assert.Equal(wordform.ToGuid(), InterlinearTextReader.ReadWordforms(text).First().Wordform.Guid);
@@ -158,7 +158,7 @@ public sealed class LangProjectTextsOperationsTests : IDisposable
             _cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(_sita.ToGuid()).Delete());
         var texts = _cache.ServiceLocator.GetInstance<ITextRepository>().Count;
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Equal(texts, _cache.ServiceLocator.GetInstance<ITextRepository>().Count);
     }
@@ -170,7 +170,7 @@ public sealed class LangProjectTextsOperationsTests : IDisposable
         var segment = CanonicalId.Mint();
         var proposal = Proposal(textId, Payload(textId, CanonicalId.Mint(), CanonicalId.Mint(), (segment, [_sita, _mutu])));
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var text = _cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(textId.ToGuid());
         var fields = TextOwningSnapshots.Read(_cache, text).AlternativesFields[SnapshotFields.LangProjectTexts];
@@ -190,7 +190,7 @@ public sealed class LangProjectTextsOperationsTests : IDisposable
         var proposal = Proposal(textId, Payload(textId, CanonicalId.Mint(), paragraphId,
             (firstSegment, [_sita, _mutu]), (secondSegment, [_mutu, _sita, _sita])));
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var projection = TextWordsProjectionBuilder.Build(_cache, CancellationToken.None, new HashSet<Guid> { textId.ToGuid() });
 
@@ -246,7 +246,7 @@ public sealed class LangProjectTextsOperationsTests : IDisposable
             CanonicalId.Mint(), null, [createText, createSecond, createFirst]);
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(2, InterlinearTextReader.ReadWordforms(
             _cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(textId.ToGuid())).Count());
@@ -270,7 +270,7 @@ public sealed class LangProjectTextsOperationsTests : IDisposable
         var wordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().Count;
         var texts = _cache.ServiceLocator.GetInstance<ITextRepository>().Count;
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Equal(wordforms, _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().Count);
         Assert.Equal(texts, _cache.ServiceLocator.GetInstance<ITextRepository>().Count);

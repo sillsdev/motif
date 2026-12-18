@@ -117,7 +117,7 @@ public sealed class CreatedAffixRetargetDraftTests(PristineProjectFixture pristi
         }
         using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "created affix retirement");
         var dry = ProposalDryRunner.Run(scratch, proposal);
-        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(createdId, bundle.MorphRA!.Guid);
         if (includeAdhoc) Assert.Equal(createdId, rule!.FirstAllomorphRA!.Guid);
         Assert.False(retired.IsValidObject);

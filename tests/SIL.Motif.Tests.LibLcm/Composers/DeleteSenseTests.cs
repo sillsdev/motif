@@ -372,7 +372,7 @@ public sealed class DeleteSenseTests : IDisposable
     private void ApplyAll(IReadOnlyList<OperationEnvelope> operations)
     {
         var proposal = Proposal(operations);
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "delete-sense-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "delete-sense-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     private IReadOnlyList<OperationEnvelope> Compose(Guid target, Guid owner) =>

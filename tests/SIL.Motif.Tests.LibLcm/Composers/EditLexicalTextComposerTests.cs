@@ -140,7 +140,7 @@ public sealed class EditLexicalTextComposerTests(PristineProjectFixture pristine
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
             () => Accessor(cache, target, "definition").set_String(cache.DefaultAnalWs,
                 TsStringUtils.MakeString("edited elsewhere", cache.DefaultAnalWs)));
-        var refusal = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dry.Anchor, "test"));
+        var refusal = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dry.Anchor, "test", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.Equal("edited elsewhere", Text(cache, Accessor(cache, target, "definition"), ws));
     }
@@ -171,7 +171,7 @@ public sealed class EditLexicalTextComposerTests(PristineProjectFixture pristine
     {
         var proposal = Proposal(operations);
         var dry = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dry.Anchor, "test");
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "test", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
     private static string Text(LcmCache cache, ITsMultiString accessor, string ws) =>
         accessor.get_String(cache.WritingSystemFactory.GetWsFromStr(ws))?.Text ?? "";

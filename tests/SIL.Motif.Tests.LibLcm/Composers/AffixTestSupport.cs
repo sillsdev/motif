@@ -21,7 +21,7 @@ internal static class AffixTestSupport
     public static Proposal ApplyOps(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
     {
         var proposal = Proposal(operations);
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "affix-tests");
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "affix-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         return proposal;
     }
 

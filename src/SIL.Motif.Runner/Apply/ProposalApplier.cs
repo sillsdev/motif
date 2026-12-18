@@ -86,8 +86,8 @@ public static class ProposalApplier
         Proposal proposal,
         BoundDryRunAnchor anchor,
         string applierIdentity,
-        string description = "",
-        string mode = ApplyModes.Person,
+        string description,
+        string mode,
         ApplyNote? note = null,
         IReadOnlyList<ExpectedEffect>? dryRunEffects = null,
         Action<LcmCache>? checkAfterState = null) =>
@@ -100,8 +100,9 @@ public static class ProposalApplier
         BoundDryRunAnchor anchor,
         string applierIdentity,
         string description,
+        string mode,
         Action<int, OperationEnvelope>? afterOperation) =>
-        Apply(cache, proposal, anchor, applierIdentity, description, ApplyModes.Person, null, afterOperation, null, null);
+        Apply(cache, proposal, anchor, applierIdentity, description, mode, null, afterOperation, null, null);
 
     private static Receipt Apply(
         LcmCache cache,

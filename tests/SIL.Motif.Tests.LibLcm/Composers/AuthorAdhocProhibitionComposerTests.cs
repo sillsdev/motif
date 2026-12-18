@@ -36,7 +36,7 @@ public sealed class AuthorAdhocProhibitionComposerTests : IDisposable
         Assert.Empty(effect.Before);
         Assert.Single(effect.After);
         Assert.Empty(_cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var created = Assert.IsAssignableFrom<IMoMorphAdhocProhib>(Assert.Single(_cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC));
         Assert.Equal(a.MorphoSyntaxAnalysesOC.Single().Guid, created.FirstMorphemeRA.Guid);
         Assert.Equal(b.MorphoSyntaxAnalysesOC.Single().Guid, Assert.Single(created.RestOfMorphsRS).Guid);
@@ -51,7 +51,7 @@ public sealed class AuthorAdhocProhibitionComposerTests : IDisposable
         var (a, b, c) = Seed();
         var proposal = Proposal(AuthorAdhocProhibitionComposer.Build(_cache,
             new("allomorph", Id(a.LexemeFormOA), [Id(b.LexemeFormOA), Id(c.LexemeFormOA)], "adjacent-to-left")));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var created = Assert.IsAssignableFrom<IMoAlloAdhocProhib>(Assert.Single(_cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC));
         Assert.Equal(a.LexemeFormOA.Guid, created.FirstAllomorphRA.Guid);
         Assert.Equal([b.LexemeFormOA.Guid, c.LexemeFormOA.Guid], created.RestOfAllosRS.Select(x => x.Guid));
@@ -179,7 +179,7 @@ public sealed class AuthorAdhocProhibitionComposerTests : IDisposable
         var proposal = Proposal(Build("allomorph", a, [b], "anywhere"));
         var dry = ScratchDryRun.Of(_cache, proposal);
         Apply(Build("allomorph", a, [b], "anywhere"));
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public sealed class AuthorAdhocProhibitionComposerTests : IDisposable
     private void Apply(IReadOnlyList<OperationEnvelope> operations)
     {
         var proposal = Proposal(operations);
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     private static string Code(Action action) => Assert.ThrowsAny<ProposalRefusalException>(action).Code;

@@ -59,7 +59,7 @@ internal static class ProposalAppliedRecord
                 using var document = JsonDocument.Parse(reader.GetString(1));
                 var entry = document.RootElement.GetProperty("AppliedLogEntry");
                 found[reader.GetString(0)] = (entry.GetProperty("User").GetString()!, entry.GetProperty("TimestampUtc").GetString()!,
-                    entry.TryGetProperty("Mode", out var mode) ? mode.GetString()! : SIL.Motif.Contract.Requests.ApplyModes.Person);
+                    ReadMode(entry));
             }
             catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
             {
@@ -115,10 +115,16 @@ internal static class ProposalAppliedRecord
             effect.GetProperty("CanonicalId").GetProperty("Value").GetString()!, effect.GetProperty("Field").GetString()!,
             Alternatives(effect.GetProperty("Before")), Alternatives(effect.GetProperty("After")))).ToArray();
         return new AppliedRecordView(entry.GetProperty("TimestampUtc").GetString()!,
-            entry.TryGetProperty("Mode", out var mode) ? mode.GetString()! : SIL.Motif.Contract.Requests.ApplyModes.Person,
+            ReadMode(entry),
             entry.GetProperty("Description").GetString()!, entry.GetProperty("User").GetString()!,
             root.GetProperty("IntentDigest").GetString()!, effects, []) { Composers = ComposersOf(root) };
     }
+
+    private static string ReadMode(JsonElement entry) =>
+        entry.TryGetProperty("Mode", out var mode) && mode.ValueKind == JsonValueKind.String &&
+        mode.GetString() is { Length: > 0 } value
+            ? value
+            : SIL.Motif.Contract.Requests.ApplyModes.Unknown;
 
     private static Dictionary<string, string> Alternatives(JsonElement element) =>
         element.EnumerateObject().ToDictionary(item => item.Name, item => item.Value.GetString() ?? "", StringComparer.Ordinal);

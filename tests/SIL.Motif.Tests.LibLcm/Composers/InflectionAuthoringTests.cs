@@ -45,7 +45,7 @@ public sealed class InflectionAuthoringTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.Field == SnapshotFields.FsFeatureSystemFeatures);
         Assert.Contains(dryRun.ExpectedEffects, effect => effect.Field == SnapshotFields.FsClosedFeatureValues);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "inflection-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "inflection-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var feature = Assert.IsAssignableFrom<IFsClosedFeature>(Objects.GetObject(featureId.ToGuid()));
         Assert.Equal(_cache.LangProject.MsFeatureSystemOA.Guid, feature.Owner?.Guid);
         Assert.Equal("num", feature.Abbreviation.get_String(_cache.DefaultAnalWs).Text);
@@ -239,12 +239,12 @@ public sealed class InflectionAuthoringTests : IDisposable
         var proposal = Proposal([Rename("Authored")]);
         var evidence = ScratchDryRun.Of(_cache, proposal);
         Apply([Rename("Concurrent")]);
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, evidence.Anchor, "inflection-tests"));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, evidence.Anchor, "inflection-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         var current = OperationHandlerRegistry.Resolve(kind, "inflection-tests")
             .ReadCurrentFootprint(_cache, proposal.Operations[0]);
         Assert.Equal("Concurrent", current.Before[Ws]);
         var digest = SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(proposal);
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "inflection-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "inflection-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(digest, SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(proposal));
         Assert.Equal("Authored", OperationHandlerRegistry.Resolve(kind, "inflection-tests")
             .ReadCurrentFootprint(_cache, proposal.Operations[0]).Before[Ws]);
@@ -259,7 +259,7 @@ public sealed class InflectionAuthoringTests : IDisposable
         var child = Created(operations, MoInflClassSubclassesOperationKinds.Create);
         var proposal = Proposal(operations);
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal,
-            ScratchDryRun.Of(_cache, proposal).Anchor, "inflection-tests", "", (_, op) =>
+            ScratchDryRun.Of(_cache, proposal).Anchor, "inflection-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person, (_, op) =>
             { if (op.Kind == MoInflClassAbbreviationOperationKinds.SetAbbreviation) throw new InvalidOperationException("injected"); }));
         Assert.False(Objects.IsValidObjectId(child.ToGuid()));
         Assert.Empty(((IMoInflClass)Objects.GetObject(parent.ToGuid())).SubclassesOC);
@@ -325,7 +325,7 @@ public sealed class InflectionAuthoringTests : IDisposable
             if (moveFeature) _cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add((IFsClosedFeature)Objects.GetObject(feature.ToGuid()));
             else ((IFsClosedFeature)Objects.GetObject(other.ToGuid())).ValuesOC.Add((IFsSymFeatVal)Objects.GetObject(value.ToGuid()));
         });
-        var refusal = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, evidence.Anchor, "inflection-tests"));
+        var refusal = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, evidence.Anchor, "inflection-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("Footprint drift", refusal.Message, StringComparison.Ordinal);
         Assert.All(operations.Where(op => op.EntityId is not null), op => Assert.False(Objects.IsValidObjectId(op.EntityId!.Value.ToGuid())));
     }
@@ -364,7 +364,7 @@ public sealed class InflectionAuthoringTests : IDisposable
         var featureId = Created(featureOps, FsFeatureSystemFeaturesOperationKinds.Create);
         var featureProposal = Proposal(featureOps);
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, featureProposal,
-            ScratchDryRun.Of(_cache, featureProposal).Anchor, "inflection-tests", "", (_, op) =>
+            ScratchDryRun.Of(_cache, featureProposal).Anchor, "inflection-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person, (_, op) =>
             { if (op.Kind == FsSymFeatValNameOperationKinds.SetName) throw new InvalidOperationException("injected"); }));
         Assert.False(Objects.IsValidObjectId(featureId.ToGuid()));
         Assert.All(featureOps.Where(op => op.EntityId is not null), op => Assert.False(Objects.IsValidObjectId(op.EntityId!.Value.ToGuid())));
@@ -378,7 +378,7 @@ public sealed class InflectionAuthoringTests : IDisposable
         var stemId = Created(nameOps, PartOfSpeechStemNamesOperationKinds.Create);
         var proposal = Proposal(nameOps);
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal,
-            ScratchDryRun.Of(_cache, proposal).Anchor, "inflection-tests", "", (_, op) =>
+            ScratchDryRun.Of(_cache, proposal).Anchor, "inflection-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person, (_, op) =>
             { if (op.Kind == FsClosedValueValueOperationKinds.SetValue) throw new InvalidOperationException("injected"); }));
         Assert.False(Objects.IsValidObjectId(stemId.ToGuid()));
         Assert.All(nameOps.Where(op => op.EntityId is not null), op => Assert.False(Objects.IsValidObjectId(op.EntityId!.Value.ToGuid())));
@@ -409,7 +409,7 @@ public sealed class InflectionAuthoringTests : IDisposable
     private Proposal Apply(IReadOnlyList<OperationEnvelope> operations)
     {
         var proposal = Proposal(operations);
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "inflection-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "inflection-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         return proposal;
     }
 

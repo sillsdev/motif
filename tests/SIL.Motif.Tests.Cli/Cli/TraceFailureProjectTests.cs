@@ -166,7 +166,7 @@ public sealed class TraceFailureProjectTests(PristineProjectFixture pristine, IT
     {
         var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "trace-failure-fixture");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "trace-failure-fixture", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     private static IEnumerable<TraceStep> Walk(TraceStep step) => new[] { step }.Concat(step.Children.SelectMany(Walk));

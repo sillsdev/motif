@@ -30,7 +30,7 @@ public sealed class RemoveAlternateFormTests : IDisposable
         var (entry, forms) = EntryWithAlternates("tuig", "tinuig", "tuyig");
         var operations = Compose(entry, forms[0]);
         var proposal = Proposal(operations);
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "remove-form-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "remove-form-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal([forms[1]], Entry(entry).AlternateFormsOS.Select(form => form.Guid));
         Assert.False(Repository.IsValidObjectId(forms[0]));

@@ -106,7 +106,7 @@ public sealed class RecordSourceValidatedDecisionComposerTests : IDisposable
         var spelling = _wordform.SpellingStatus;
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var agent = Assert.Single(_cache.LangProject.AnalyzingAgentsOC, candidate => candidate.Version == "swh-2026-10");
         Assert.False(agent.Human);
@@ -154,7 +154,7 @@ public sealed class RecordSourceValidatedDecisionComposerTests : IDisposable
         var spellingBefore = (_wordform.SpellingStatus, typo.SpellingStatus);
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var agent = Assert.Single(_cache.LangProject.AnalyzingAgentsOC, candidate => candidate.Version == "swh-2026-10");
         Assert.False(agent.Human);

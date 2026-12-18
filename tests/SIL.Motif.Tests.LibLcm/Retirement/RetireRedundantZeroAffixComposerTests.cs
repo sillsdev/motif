@@ -56,7 +56,7 @@ public sealed class RetireRedundantZeroAffixComposerTests(PristineProjectFixture
         }, CanonicalId.Mint(), null, operations.Reverse().ToArray());
         var dryRun = DryRunPatchedProject(cache, proposal);
         Assert.Equal(2, dryRun.ExpectedEffects.Count);
-        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "zero-affix-retirement-tests");
+        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "zero-affix-retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(2, receipt.ActualEffects.Count);
         Assert.True(fixture.Slot.Optional);
@@ -206,7 +206,7 @@ public sealed class RetireRedundantZeroAffixComposerTests(PristineProjectFixture
         var proposal = Proposal(cache, project.Fixture.Entry);
         var dryRun = DryRunPatchedProject(cache, proposal);
         var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor,
-            "zero-affix-retirement-tests");
+            "zero-affix-retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal(2, receipt.ActualEffects.Count);
         Assert.True(project.Fixture.Slot.Optional);
@@ -246,7 +246,7 @@ public sealed class RetireRedundantZeroAffixComposerTests(PristineProjectFixture
             () => fixture.Entry.LexemeFormOA!.Form.set_String(cache.DefaultVernWs, "meaningful"));
 
         Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor,
-            "zero-affix-retirement-tests"));
+            "zero-affix-retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Equal("meaningful", fixture.Entry.LexemeFormOA!.Form.get_String(cache.DefaultVernWs)!.Text);
         Assert.True(cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(fixture.Entry.Guid, out _));
@@ -265,7 +265,7 @@ public sealed class RetireRedundantZeroAffixComposerTests(PristineProjectFixture
             item => item.Kind == MoInflAffMsaSlotsOperationKinds.RemoveRefSlots);
 
         var error = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(cache, proposal,
-            dryRun.Anchor, "zero-affix-retirement-tests", "Inject failure after slot removal.", afterOperation: (_, operation) =>
+            dryRun.Anchor, "zero-affix-retirement-tests", "Inject failure after slot removal.", SIL.Motif.Contract.Requests.ApplyModes.Person, afterOperation: (_, operation) =>
             {
                 if (operation.OperationId == removal.OperationId)
                     throw new InvalidOperationException("injected zero-affix rollback");
@@ -503,7 +503,7 @@ public sealed class RetireRedundantZeroAffixParserAcceptanceTests(PristineProjec
 
         var proposal = RetireRedundantZeroAffixComposerTests.Proposal(cache, fixture.Entry);
         var dryRun = RetireRedundantZeroAffixComposerTests.DryRunPatchedProject(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "pinned-zero-affix-retirement");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "pinned-zero-affix-retirement", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         Assert.All(ownedIds, id => Assert.False(repository.TryGetObject(id, out _)));

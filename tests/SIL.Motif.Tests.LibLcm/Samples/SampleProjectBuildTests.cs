@@ -126,7 +126,7 @@ public sealed class SampleProjectBuildTests
                 Assert.NotEmpty(dryRun.ExpectedEffects);
                 Assert.Equal(2, dryScratch.PeekCache().LangProject.PhonologicalDataOA.PhonemeSetsOS.Single()
                     .BoundaryMarkersOC.Count);
-                var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "genesis tests", "Add first rule");
+                var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "genesis tests", "Add first rule", SIL.Motif.Contract.Requests.ApplyModes.Person);
                 Assert.False(receipt.AlreadyApplied);
                 loader.Save(live);
             }

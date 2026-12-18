@@ -153,7 +153,7 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
         using (var reverseTarget = new FwDataProjectLoader().LoadScratchCopy(projectPath))
         {
             var reverseDryRun = DryRun(reverseTarget, reversed);
-            ProposalApplier.Apply(reverseTarget, reversed, reverseDryRun.Anchor, "numeral-reversed-array");
+            ProposalApplier.Apply(reverseTarget, reversed, reverseDryRun.Anchor, "numeral-reversed-array", "", ApplyModes.Person);
             AssertApplied(reverseTarget, fixture, concordClass, invarClass, zero);
         }
 

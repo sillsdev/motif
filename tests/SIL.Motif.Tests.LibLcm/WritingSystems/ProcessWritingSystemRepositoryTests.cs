@@ -319,7 +319,7 @@ public sealed class ProcessWritingSystemRepositoryTests
                 var add = new SIL.Motif.Contract.Model.Proposal(new Dictionary<string, string> { ["writingSystems"] = "1.0" },
                     SIL.Motif.Contract.Ids.CanonicalId.Mint(), null,
                     SIL.Motif.Runner.Composers.AddVernacularWritingSystemComposer.Build(cache, new(tag, null)));
-                SIL.Motif.Runner.Apply.ProposalApplier.Apply(cache, add, SIL.Motif.Tests.TestFixtures.ScratchDryRun.Of(cache, add).Anchor, "motif-tests");
+                SIL.Motif.Runner.Apply.ProposalApplier.Apply(cache, add, SIL.Motif.Tests.TestFixtures.ScratchDryRun.Of(cache, add).Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
                 loader.Save(cache);
             }
 

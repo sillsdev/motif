@@ -48,7 +48,7 @@ public sealed class SetEntryDoNotParseComposerTests(PristineProjectFixture prist
             Assert.Equal(SnapshotFields.LexEntryDoNotUseForParsing, effect.Field);
             Assert.Equal(before ? "true" : "false", effect.Before["value"]);
             Assert.Equal(after ? "true" : "false", effect.After["value"]);
-            ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests");
+            ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         }
     }
 
@@ -94,7 +94,7 @@ public sealed class SetEntryDoNotParseComposerTests(PristineProjectFixture prist
         var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null, operations);
         var dry = ScratchDryRun.Of(_cache, proposal);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => entry.DoNotUseForParsing = true);
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
     }
 
     [Fact]

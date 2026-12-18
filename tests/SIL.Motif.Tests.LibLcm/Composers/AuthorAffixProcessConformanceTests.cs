@@ -46,7 +46,7 @@ public sealed class AuthorAffixProcessConformanceTests : IDisposable
         var ordinary = Proposal(AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("ka",
             _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultVernWs), CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem),
             "STEM", _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultAnalWs), new(LexicalEntryMsaKind.Stem, Id(_category)))));
-        ProposalApplier.Apply(_cache, ordinary, ScratchDryRun.Of(_cache, ordinary).Anchor, "affix-core-parser-tests");
+        ProposalApplier.Apply(_cache, ordinary, ScratchDryRun.Of(_cache, ordinary).Anchor, "affix-core-parser-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var intent = Intent() with
         {
             MorphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix),
@@ -54,7 +54,7 @@ public sealed class AuthorAffixProcessConformanceTests : IDisposable
             Output = [new(Copy: "stem"), new(Insert: [Id(multigraph), Id(multigraph), Id(hyphen)]), new(Copy: "stem")],
         };
         var proposal = Proposal(AuthorAffixProcessComposer.Build(_cache, intent));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "affix-core-parser-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "affix-core-parser-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         new FwDataProjectLoader().SavePrivate(_cache);
         var importedPath = Path.Combine(Path.GetDirectoryName(_cache.ProjectId.Path)!, "authored-affix-process.json");
         using var invoker = new PanGlossInvoker();

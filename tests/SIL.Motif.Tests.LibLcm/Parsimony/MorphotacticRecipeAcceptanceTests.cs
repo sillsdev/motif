@@ -899,7 +899,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
             .Distinct(StringComparer.Ordinal).ToDictionary(group => group, _ => "1.0", StringComparer.Ordinal);
         var proposal = new Proposal(versions, proposalId, null, operations);
         var dryRun = ScratchDryRun.Of(cache, proposal);
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "linguist");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "linguist", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Contains(HumanJudgmentReader.Read(cache).Judgments,
             judgment => judgment.Judgment.Body is ReviewedNegativeJudgment negative && negative.CaseId == caseId);
     }

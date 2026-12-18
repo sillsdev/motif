@@ -31,7 +31,7 @@ public sealed class MakeVariantOfComposerTests : IDisposable
         Assert.Empty(effect.Before);
         Assert.Single(effect.After);
         Assert.Empty(variant.EntryRefsOS);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var reference = Assert.Single(variant.EntryRefsOS);
         Assert.Equal(LexEntryRefTags.krtVariant, reference.RefType);
         Assert.Equal(main.Guid, Assert.Single(reference.ComponentLexemesRS).Guid);
@@ -51,7 +51,7 @@ public sealed class MakeVariantOfComposerTests : IDisposable
             expected = fieldWorksVariant.MakeVariantOf(main, type);
         });
         var proposal = Proposal(MakeVariantOfComposer.Build(_cache, new(Id(variant), Id(main), Id(type))));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var actual = Assert.Single(variant.EntryRefsOS);
         Assert.Equal(expected.RefType, actual.RefType);
         Assert.Equal(expected.HideMinorEntry, actual.HideMinorEntry);
@@ -72,7 +72,7 @@ public sealed class MakeVariantOfComposerTests : IDisposable
             main.SensesOS.Add(sense);
         });
         var proposal = Proposal(MakeVariantOfComposer.Build(_cache, new(Id(variant), Id(sense), Id(type))));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(sense.Guid, Assert.Single(Assert.Single(variant.EntryRefsOS).ComponentLexemesRS).Guid);
     }
 
@@ -132,7 +132,7 @@ public sealed class MakeVariantOfComposerTests : IDisposable
         var proposal = Proposal(MakeVariantOfComposer.Build(_cache, new(Id(variant), Id(main), Id(type))));
         var dry = ScratchDryRun.Of(_cache, proposal);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => variant.MakeVariantOf(main, type));
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
     }
 
     private static string Message(Action action) => Assert.ThrowsAny<ProposalRefusalException>(action).Message;

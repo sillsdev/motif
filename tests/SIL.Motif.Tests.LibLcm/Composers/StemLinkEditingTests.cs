@@ -149,7 +149,7 @@ public sealed class StemLinkEditingTests(PristineProjectFixture pristine)
             effect.Field == SnapshotFields.MoStemMsaInflectionClass && effect.After.Values.Contains(cls.Value));
         Assert.Contains(dryRun.ExpectedEffects, effect =>
             effect.Field == SnapshotFields.MoStemAllomorphStemName && effect.After.Values.Contains(name.Value));
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "stem-link-tests");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "stem-link-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var digest = BaselineSemanticDigest.Compute(cache);
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
@@ -173,7 +173,7 @@ public sealed class StemLinkEditingTests(PristineProjectFixture pristine)
         var before = BaselineSemanticDigest.Compute(cache);
         var reached = false;
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(cache, valid, dryRun.Anchor,
-            "stem-link-tests", "", (index, _) =>
+            "stem-link-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person, (index, _) =>
             {
                 if (index != 2) return;
                 Assert.Equal(cls.ToGuid(), Get<IMoStemMsa>(cache, msa).InflectionClassRA.Guid);
@@ -202,7 +202,7 @@ public sealed class StemLinkEditingTests(PristineProjectFixture pristine)
         var anchor = ScratchDryRun.Of(cache, Proposal(setFirst)).Anchor;
         var before = BaselineSemanticDigest.Compute(cache);
         var refusal = Assert.Throws<ContractParseException>(() =>
-            ProposalApplier.Apply(cache, Proposal(both), anchor, "stem-link-tests"));
+            ProposalApplier.Apply(cache, Proposal(both), anchor, "stem-link-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("address the same target, field, and member slot", refusal.Message);
         Assert.Contains(setFirst[0].OperationId.Value, refusal.Message);
         Assert.Contains(setSecond[0].OperationId.Value, refusal.Message);
@@ -226,7 +226,7 @@ public sealed class StemLinkEditingTests(PristineProjectFixture pristine)
         var anchor = ScratchDryRun.Of(cache, Proposal(setFirst)).Anchor;
         var before = BaselineSemanticDigest.Compute(cache);
         var refusal = Assert.Throws<ContractParseException>(() =>
-            ProposalApplier.Apply(cache, Proposal(both), anchor, "stem-link-tests"));
+            ProposalApplier.Apply(cache, Proposal(both), anchor, "stem-link-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("address the same target, field, and member slot", refusal.Message);
         Assert.Throws<ContractParseException>(() => ScratchDryRun.Of(cache, Proposal(both)));
         Assert.Null(Get<IMoStemMsa>(cache, msa).InflectionClassRA);

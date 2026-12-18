@@ -45,7 +45,7 @@ public sealed class ApplyDryRunWarningParityTests(PristineProjectFixture pristin
         Assert.Contains(dryRun.ExpectedEffects, effect =>
             effect.Field == ExpectedEffect.WarningField && effect.After["warning"].Contains("unclassed stems", StringComparison.Ordinal));
 
-        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", dryRunEffects: dryRun.ExpectedEffects);
+        var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person, dryRunEffects: dryRun.ExpectedEffects);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.Empty(cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC);
@@ -63,7 +63,7 @@ public sealed class ApplyDryRunWarningParityTests(PristineProjectFixture pristin
         var anchor = dryRun.Anchor with { EffectDigest = ExpectedEffectSetDigest.Compute(forged) };
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(cache, proposal, anchor, "tester", dryRunEffects: forged));
+            ProposalApplier.Apply(cache, proposal, anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person, dryRunEffects: forged));
 
         Assert.Equal(PreconditionKind.EffectDrift, refusal.Kind);
         Assert.Contains($"kind '{first.Field}'", refusal.Message, StringComparison.Ordinal);

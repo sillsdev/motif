@@ -70,7 +70,7 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         var effect = Assert.Single(run.ExpectedEffects);
         Assert.Equal("ta-Latn", Assert.Single(effect.After).Key);
         Assert.StartsWith("current@", effect.After["ta-Latn"], StringComparison.Ordinal);
-        ProposalApplier.Apply(cache, add, run.Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, add, run.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Apply(cache, SetDefaultVernacularComposer.Build(cache, new("ta-latn")));
         Assert.Equal("ta-Latn", cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id);
@@ -95,7 +95,7 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
     private static void Apply(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
     {
         var proposal = Propose(operations);
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         var effect = Assert.Single(addRun.ExpectedEffects);
         Assert.Equal(SnapshotFields.LangProjectWritingSystemVernacular, effect.Field);
         Assert.Equal("absent", effect.Before["ta-Latn"]);
-        ProposalApplier.Apply(cache, add, addRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, add, addRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var current = () => cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Select(ws => ws.Id).ToList();
         Assert.Equal(original, current()[0]);
@@ -119,7 +119,7 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         var make = Propose(SetDefaultVernacularComposer.Build(cache, new("ta-Latn")));
         var makeRun = ScratchDryRun.Of(cache, make);
         Assert.Equal(original, makeRun.ExpectedEffects.Single().Before["default"]);
-        ProposalApplier.Apply(cache, make, makeRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, make, makeRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal("ta-Latn", current()[0]);
         Assert.Equal("ta-Latn", cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id);

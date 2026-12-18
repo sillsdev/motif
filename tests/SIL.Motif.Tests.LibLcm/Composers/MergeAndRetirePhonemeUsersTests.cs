@@ -43,7 +43,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
         var script = cache.DefaultVernWs;
         var add = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
             AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", null)));
-        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests");
+        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var latin = cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
         var services = cache.ServiceLocator;
         IPhPhoneme Make(IPhPhonemeSet set, string name, string scriptCode, string? latinCode)
@@ -359,7 +359,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
             [new(Copy: "c"), new(Insert: [Id(used)]), new(Copy: "rest")], "Synthetic process");
         var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0", ["grammar"] = "1.0", ["lists"] = "1.0" },
             CanonicalId.Mint(), null, AuthorAffixProcessComposer.Build(cache, intent));
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "retire-phoneme-tests");
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "retire-phoneme-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var refusal = Assert.Throws<RetirePhonemeRefusal>(() =>
             RetirePhonemeComposer.Build(cache, new(Id(used), DropReferences: true)));

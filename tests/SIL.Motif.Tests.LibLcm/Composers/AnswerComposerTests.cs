@@ -244,7 +244,7 @@ public sealed class AnswerComposerTests : IDisposable
         var proposal = new Proposal(new Dictionary<string, string> { ["analysis"] = "1.0", ["texts"] = "1.0" },
             CanonicalId.Mint(), null, operations);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     private IWfiWordform Seed(string form)

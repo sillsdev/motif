@@ -197,7 +197,7 @@ public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pris
             var classControlDryRun = DryRun(classControlProject, removeOnlyClassRestriction);
             Assert.Equal(beforeControlDigest, BaselineSemanticDigest.Compute(classControlProject));
             ProposalApplier.Apply(classControlProject, removeOnlyClassRestriction, classControlDryRun.Anchor,
-                "swahili-class-control");
+                "swahili-class-control", "", ApplyModes.Person);
             Assert.Empty(Assert.IsAssignableFrom<IMoAffixAllomorph>(
                 Get<ILexEntry>(classControlProject, mPrefix.Entry).LexemeFormOA).InflectionClassesRC);
             Assert.Equal(beforeConsonant.ToGuid(), Assert.Single(Assert.IsAssignableFrom<IMoAffixAllomorph>(
@@ -312,7 +312,7 @@ public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pris
         var digest = BaselineSemanticDigest.Compute(cache);
         var dryRun = DryRun(cache, proposal);
         Assert.Equal(digest, BaselineSemanticDigest.Compute(cache));
-        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "swahili-proof-fixture");
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "swahili-proof-fixture", "", ApplyModes.Person);
         return proposal;
     }
 

@@ -139,7 +139,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
             Assert.Equal(expectedEffects.Order(StringComparer.Ordinal),
                 dryRun.ExpectedEffects.Select(effect => effect.Field).Order(StringComparer.Ordinal));
             Assert.Equal(expectedEffects.Length, dryRun.ExpectedEffects.Count);
-            var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "reviewer");
+            var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "reviewer", "", ApplyModes.Person);
             Assert.False(receipt.AlreadyApplied);
             Assert.Equal(expectedEffects.Order(StringComparer.Ordinal),
                 receipt.ActualEffects.Select(effect => effect.Field).Order(StringComparer.Ordinal));

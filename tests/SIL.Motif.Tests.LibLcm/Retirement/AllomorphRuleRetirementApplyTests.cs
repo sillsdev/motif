@@ -178,7 +178,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         {
             using var faulted = new FwDataProjectLoader().LoadScratchCopy(projectPath);
             Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(faulted, stored, anchor,
-                string.Empty, "rollback", (index, _) =>
+                string.Empty, "rollback", SIL.Motif.Contract.Requests.ApplyModes.Person, (index, _) =>
                 {
                     if (index == failingIndex) throw new InvalidOperationException("injected apply fault");
                 }));

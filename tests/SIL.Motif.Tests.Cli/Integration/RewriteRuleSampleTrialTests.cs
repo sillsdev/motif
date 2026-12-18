@@ -163,7 +163,7 @@ public sealed class RewriteRuleSampleTrialTests(ITestOutputHelper output)
                 var dryRun = ScratchDryRun.Of(cache, proposal);
                 Assert.Contains(dryRun.ExpectedEffects, effect =>
                     effect.Field == SIL.Motif.Model.Snapshot.SnapshotFields.PhPhonDataPhonRules);
-                ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-rule-sample");
+                ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rewrite-rule-sample", "", ApplyModes.Person);
                 loader.Save(cache);
             }
 

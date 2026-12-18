@@ -97,7 +97,8 @@ public sealed class ProposalDiscussionRepositoryTests : IDisposable
         _proposals.SetRationale(id, "two");
 
         _proposals.RecordAppliedReceipt(new Receipt(id, Digest, false, "baseline", "applied", Array.Empty<ExpectedEffect>(),
-            "sha256:effect", new AppliedLogEntry(id.ToGuid(), 1, "2026-09-25T00:00:00Z", "tester", Digest[7..], "test")));
+            "sha256:effect", new AppliedLogEntry(id.ToGuid(), 1, "2026-09-25T00:00:00Z", "tester", Digest[7..], "test",
+                SIL.Motif.Contract.Requests.ApplyModes.Unknown)));
 
         Assert.Empty(_discussion.ListRationaleRevisions(id));
         Assert.Equal("two", _proposals.Get(id).Rationale);

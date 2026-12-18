@@ -73,7 +73,7 @@ public sealed class TwoAgentsOneBaselineTests : IDisposable
         Assert.NotEqual(dryRunA.Anchor.IntentDigest, dryRunB.Anchor.IntentDigest);
 
         // Agent A applies first, in authored order: succeeds, and the live project moves.
-        var receiptA = ProposalApplier.Apply(_cache, proposalA, dryRunA.Anchor, "agent-a");
+        var receiptA = ProposalApplier.Apply(_cache, proposalA, dryRunA.Anchor, "agent-a", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(receiptA.AlreadyApplied);
 
         var wsHandle = _cache.WritingSystemFactory.GetWsFromStr(wsTag);
@@ -82,7 +82,7 @@ public sealed class TwoAgentsOneBaselineTests : IDisposable
 
         // Agent B's baseline has now moved underneath it: apply must refuse drift, not blindly overwrite.
         var ex = Assert.Throws<PreconditionRefusal>(
-            () => ProposalApplier.Apply(_cache, proposalB, dryRunB.Anchor, "agent-b"));
+            () => ProposalApplier.Apply(_cache, proposalB, dryRunB.Anchor, "agent-b", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("drift", ex.Message, StringComparison.OrdinalIgnoreCase);
 
         // Before mutation, proven: agent A's text stands, agent B's text is absent, one log entry exists.

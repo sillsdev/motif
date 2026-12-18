@@ -53,7 +53,7 @@ public sealed class GeneratedBasicFieldOperationsTests : IDisposable
         // --- set ---
         var setProposal = BuildProposal(MoFormFormOperationKinds.SetForm, target, new { ws = wsTag, text = "zzMotifTestForm" });
         var setDryRun = ScratchDryRun.Of(_cache, setProposal);
-        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests");
+        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(setReceipt.AlreadyApplied);
         var wsHandleForSet = _cache.WritingSystemFactory.GetWsFromStr(wsTag);
@@ -65,7 +65,7 @@ public sealed class GeneratedBasicFieldOperationsTests : IDisposable
         // --- clear: no save/reload between halves -- DryRun's baseline already reflects the set. ---
         var clearProposal = BuildProposal(MoFormFormOperationKinds.ClearForm, target, new { ws = wsTag });
         var clearDryRun = ScratchDryRun.Of(_cache, clearProposal);
-        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests");
+        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(clearReceipt.AlreadyApplied);
         var wsHandleForClear = _cache.WritingSystemFactory.GetWsFromStr(wsTag);
@@ -86,14 +86,14 @@ public sealed class GeneratedBasicFieldOperationsTests : IDisposable
 
         var setProposal = BuildProposal(LexEntryCommentOperationKinds.SetComment, target, new { ws = wsTag, text = "zzMotifTestComment" });
         var setDryRun = ScratchDryRun.Of(_cache, setProposal);
-        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests");
+        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(setReceipt.AlreadyApplied);
         Assert.Equal("zzMotifTestComment", entry.Comment.get_String(wsHandle).Text);
 
         var clearProposal = BuildProposal(LexEntryCommentOperationKinds.ClearComment, target, new { ws = wsTag });
         var clearDryRun = ScratchDryRun.Of(_cache, clearProposal);
-        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests");
+        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(clearReceipt.AlreadyApplied);
         Assert.True(string.IsNullOrEmpty(entry.Comment.get_String(wsHandle).Text));
@@ -111,7 +111,7 @@ public sealed class GeneratedBasicFieldOperationsTests : IDisposable
 
         var setProposal = BuildProposal(LexEntryDoNotUseForParsingOperationKinds.SetDoNotUseForParsing, target, new { value = true });
         var setDryRun = ScratchDryRun.Of(_cache, setProposal);
-        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests");
+        var setReceipt = ProposalApplier.Apply(_cache, setProposal, setDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(setReceipt.AlreadyApplied);
         Assert.True(entry.DoNotUseForParsing);
@@ -121,7 +121,7 @@ public sealed class GeneratedBasicFieldOperationsTests : IDisposable
 
         var clearProposal = BuildProposal(LexEntryDoNotUseForParsingOperationKinds.ClearDoNotUseForParsing, target, new { });
         var clearDryRun = ScratchDryRun.Of(_cache, clearProposal);
-        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests");
+        var clearReceipt = ProposalApplier.Apply(_cache, clearProposal, clearDryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(clearReceipt.AlreadyApplied);
         Assert.False(entry.DoNotUseForParsing);
@@ -136,7 +136,7 @@ public sealed class GeneratedBasicFieldOperationsTests : IDisposable
 
         var clearProposal = BuildProposal(LexicalSenseOperationKinds.ClearGloss, target, new { ws = wsTag });
         var dryRun = ScratchDryRun.Of(_cache, clearProposal);
-        var receipt = ProposalApplier.Apply(_cache, clearProposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, clearProposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.True(string.IsNullOrEmpty(sense.Gloss.get_String(wsHandle).Text));

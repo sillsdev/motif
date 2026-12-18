@@ -120,7 +120,7 @@ public sealed class SetActiveParserComposerTests(PristineProjectFixture pristine
         Assert.Equal("XAmple", effect.Before["value"]);
         Assert.Equal("HC", effect.After["value"]);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.Equal("HC", _cache.LangProject.MorphologicalDataOA.ActiveParser);

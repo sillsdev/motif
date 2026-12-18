@@ -47,7 +47,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Empty(SoundSystemSnapshots.Compare(before, SoundSystemSnapshots.Read(_cache)));
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "deriv-restriction-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "deriv-restriction-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var reloaded = Get<IMoDerivAffMsa>(_cache, msa);
         Assert.Equal(inflectionClass.ToGuid(), reloaded.FromInflectionClassRA!.Guid);
         Assert.Empty(Get<ILexEntry>(_cache, entry).AlternateFormsOS);

@@ -38,7 +38,7 @@ public sealed class MoveSenseToEntryTests : IDisposable
 
         var proposal = Proposal(operations.Reverse().ToArray());
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "move-sense-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "move-sense-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var entryId = operations.Single(op => op.Kind == LexDbEntriesOperationKinds.Create).EntityId!.Value;
         var created = (ILexEntry)Repository.GetObject(entryId.ToGuid());
@@ -79,7 +79,7 @@ public sealed class MoveSenseToEntryTests : IDisposable
         });
 
         var proposal = Proposal(Compose(root.Senses[1], "tinuig"));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "move-sense-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "move-sense-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var moved = (ILexSense)Repository.GetObject(root.Senses[1]);
         var created = (ILexEntry)moved.Owner;
@@ -99,7 +99,7 @@ public sealed class MoveSenseToEntryTests : IDisposable
     {
         var root = Root("bisagra", sharedAnalysis: false, "hinge", "bisan");
         var proposal = Proposal(Compose(root.Senses[1], "bisan"));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "move-sense-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "move-sense-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var old = Entry(root.Entry);
         var only = Assert.Single(old.SensesOS);
@@ -118,7 +118,7 @@ public sealed class MoveSenseToEntryTests : IDisposable
         var intent = new MoveSenseToEntryIntent(Id(root.Senses[1]), "kaayu", Vern(), Id(MoMorphTypeTags.kguidMorphStem),
             new LexicalEntryMsa(LexicalEntryMsaKind.Stem, Id(other)));
         var proposal = Proposal(MoveSenseToEntryComposer.Build(_cache, intent));
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "move-sense-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "move-sense-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var created = (ILexEntry)((ILexSense)Repository.GetObject(root.Senses[1])).Owner;
         Assert.Equal(other.Guid, ((IMoStemMsa)Assert.Single(created.MorphoSyntaxAnalysesOC)).PartOfSpeechRA.Guid);
 
@@ -226,7 +226,7 @@ public sealed class MoveSenseToEntryTests : IDisposable
         var proposal = Proposal([.. first, .. second]);
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "move-sense-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "move-sense-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.Equal([root.Senses[0]], Entry(root.Entry).SensesOS.Select(sense => sense.Guid));
         Assert.Equal(root.Msa, Assert.Single(Entry(root.Entry).MorphoSyntaxAnalysesOC).Guid);

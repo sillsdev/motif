@@ -157,7 +157,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         {
             var proposal = ProposalJsonParser.Parse(json);
             var dryRun = ScratchDryRun.Of(applied, proposal);
-            SIL.Motif.Runner.Apply.ProposalApplier.Apply(applied, proposal, dryRun.Anchor, "motif-tests");
+            SIL.Motif.Runner.Apply.ProposalApplier.Apply(applied, proposal, dryRun.Anchor, "motif-tests", "", ApplyModes.Person);
             new FwDataProjectLoader().SavePrivate(applied);
             foreach (var target in targets)
                 Assert.False(applied.ServiceLocator.GetInstance<IMoAdhocProhibRepository>().GetObject(target).Disabled);
@@ -2114,7 +2114,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         using (var live = new ScratchCacheFactory(loader).CreateFromFileCopy(source, liveRoot))
         {
             var dryRun = ScratchDryRun.Of(live, applied);
-            SIL.Motif.Runner.Apply.ProposalApplier.Apply(live, applied, dryRun.Anchor, "export-reading-identity");
+            SIL.Motif.Runner.Apply.ProposalApplier.Apply(live, applied, dryRun.Anchor, "export-reading-identity", "", ApplyModes.Person);
             loader.Save(live);
             appliedSource = live.ProjectId.Path;
             projection = TextWordsProjectionBuilder.Build(live, CancellationToken.None);
@@ -2207,7 +2207,8 @@ public sealed class TrialJobHandlerTests : IDisposable
         if (apply)
         {
             var receipt = new Receipt(id, digest, false, "baseline", "applied", Array.Empty<ExpectedEffect>(),
-                "sha256:effect", new AppliedLogEntry(id.ToGuid(), 1, "2026-09-25T00:00:00Z", "tester", digest[7..], "test"));
+                "sha256:effect", new AppliedLogEntry(id.ToGuid(), 1, "2026-09-25T00:00:00Z", "tester", digest[7..], "test",
+                    SIL.Motif.Contract.Requests.ApplyModes.Unknown));
             _proposals.RecordAppliedReceipt(receipt);
         }
         else _proposals.DiscardDraft("discarded");

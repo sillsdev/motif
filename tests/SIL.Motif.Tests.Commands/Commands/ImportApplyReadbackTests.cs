@@ -450,7 +450,7 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
         var failing = new OperationEnvelope(CanonicalId.Mint(), imported.Kind, imported.Target, after: malformed.RootElement.Clone());
         var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null, [imported, failing]);
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(cache, proposal, AnchorFor(cache, proposal), "motif-tests"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(cache, proposal, AnchorFor(cache, proposal), "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         Assert.Equal("zzgloss", Gloss(cache, seeded));
         Assert.Empty(ProjectAppliedLog.ReadAll(cache));

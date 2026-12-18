@@ -282,7 +282,8 @@ public sealed class ProposalRepositoryTests : IDisposable
 
     private static Receipt ReceiptFor(CanonicalId id, string digest) => new(id, digest, false,
         "baseline", "applied", Array.Empty<ExpectedEffect>(), "sha256:effect",
-        new AppliedLogEntry(id.ToGuid(), 1, "2026-09-25T00:00:00Z", "tester", digest[7..], "test"));
+        new AppliedLogEntry(id.ToGuid(), 1, "2026-09-25T00:00:00Z", "tester", digest[7..], "test",
+            SIL.Motif.Contract.Requests.ApplyModes.Unknown));
 
     [Fact]
     public void SavesRevisionDecisionAndListsCurrentProposal()

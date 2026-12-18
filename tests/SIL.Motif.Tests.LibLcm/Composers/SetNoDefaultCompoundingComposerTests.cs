@@ -151,7 +151,7 @@ public sealed class SetNoDefaultCompoundingComposerTests(PristineProjectFixture 
         Assert.Equal("false", effect.Before[BooleanFieldAlternatives.Key]);
         Assert.Equal("true", effect.After[BooleanFieldAlternatives.Key]);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.True(NoDefaultCompoundingParserParameters.Read(_cache.LangProject.MorphologicalDataOA.ParserParameters));

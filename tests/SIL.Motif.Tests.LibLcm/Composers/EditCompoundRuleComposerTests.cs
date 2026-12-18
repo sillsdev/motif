@@ -96,7 +96,7 @@ public sealed class EditCompoundRuleComposerTests : IDisposable
         Assert.Equal(SnapshotFields.MoCompoundRuleDisabled, effect.Field);
         Assert.Equal("false", effect.Before[BooleanFieldAlternatives.Key]);
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         Assert.False(receipt.AlreadyApplied);
         Assert.True(rule.Disabled);
@@ -113,7 +113,7 @@ public sealed class EditCompoundRuleComposerTests : IDisposable
             "sha256:" + new string('0', 64), "test", "test", SnapshotFields.ProjectionVersion, "20260101T000000Z");
 
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, anchor,
-            "motif-tests", "", (_, _) => throw new InvalidOperationException("stop after the field write")));
+            "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person, (_, _) => throw new InvalidOperationException("stop after the field write")));
 
         Assert.False(rule.Disabled);
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));
@@ -190,7 +190,7 @@ public sealed class EditCompoundRuleComposerTests : IDisposable
     private void Apply(IReadOnlyList<OperationEnvelope> operations)
     {
         var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, operations);
-        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     private static string Code(Action action) => Assert.ThrowsAny<SIL.Motif.Runner.Execution.ProposalRefusalException>(action).Code;
@@ -282,7 +282,7 @@ public sealed class EditCompoundRuleComposerTests : IDisposable
         var dry = ScratchDryRun.Of(_cache, proposal);
         Assert.Equal(before, _cache.LangProject.MorphologicalDataOA.ParserParameters);
 
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "compound-flags-tests");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "compound-flags-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var parameters = _cache.LangProject.MorphologicalDataOA.ParserParameters;
         Assert.True(CompoundRuleBeforeCompoundingParserParameters.Read(parameters, rule.Guid, BeforeCompoundingOption.InflectBeforeCompounding));
@@ -295,7 +295,7 @@ public sealed class EditCompoundRuleComposerTests : IDisposable
         Assert.Empty(EditCompoundRuleComposer.Build(_cache, new EditCompoundRuleIntent(Id(rule), null, null, InflectBeforeCompounding: true)));
         var clear = EditCompoundRuleComposer.Build(_cache, new EditCompoundRuleIntent(Id(rule), null, null, InflectBeforeCompounding: false));
         ProposalApplier.Apply(_cache, new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, clear),
-            ScratchDryRun.Of(_cache, new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, clear)).Anchor, "compound-flags-tests");
+            ScratchDryRun.Of(_cache, new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, clear)).Anchor, "compound-flags-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         parameters = _cache.LangProject.MorphologicalDataOA.ParserParameters;
         Assert.False(CompoundRuleBeforeCompoundingParserParameters.Read(parameters, rule.Guid, BeforeCompoundingOption.InflectBeforeCompounding));
         Assert.True(CompoundRuleBeforeCompoundingParserParameters.Read(parameters, rule.Guid, BeforeCompoundingOption.DeriveBeforeCompounding));

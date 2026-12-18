@@ -218,7 +218,7 @@ public sealed class WorkerRecoveryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var jobs = new JobRepository(database);
 
-        Assert.Throws<InvalidOperationException>(() => jobs.Create(NewJob() with { JobId = "apply", Kind = JobKinds.Apply }));
+        Assert.Throws<InvalidOperationException>(() => jobs.Create(NewJob() with { JobId = "apply", Kind = "apply" }));
     }
 
     [Fact]

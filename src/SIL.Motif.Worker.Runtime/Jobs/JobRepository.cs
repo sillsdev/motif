@@ -995,13 +995,15 @@ public sealed class JobRepository
         return Retry(terminalJobId, current.Version, newJobId);
     }
 
+    private const string ApplyJobKind = "apply";
+
     private JobRecord Normalize(JobRecord requested)
     {
         if (string.IsNullOrWhiteSpace(requested.JobId)) throw new ArgumentException("A job id is required.");
         if (string.IsNullOrWhiteSpace(requested.ProjectKey)) throw new ArgumentException("A project key is required.");
         var kind = requested.Kind.Trim();
         if (kind.Length == 0) throw new ArgumentException("A job kind is required.");
-        if (string.Equals(kind, JobKinds.Apply, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(kind, ApplyJobKind, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Apply is synchronous and cannot be represented as a queued job.");
         if (requested.Status != JobStatus.Queued) throw new ArgumentException("New jobs must start queued.");
         if (requested.Attempt < 1) throw new ArgumentOutOfRangeException(nameof(requested.Attempt));
@@ -1212,7 +1214,7 @@ public sealed class JobRepository
     {
         if (string.IsNullOrWhiteSpace(jobId) || string.IsNullOrWhiteSpace(projectKey) || string.IsNullOrWhiteSpace(lineage) ||
             string.IsNullOrWhiteSpace(kind) || !string.Equals(kind, kind.Trim(), StringComparison.Ordinal) ||
-            string.Equals(kind, JobKinds.Apply, StringComparison.OrdinalIgnoreCase) || attempt < 1 || version < 0)
+            string.Equals(kind, ApplyJobKind, StringComparison.OrdinalIgnoreCase) || attempt < 1 || version < 0)
             throw new InvalidDataException("The persisted job identity or lifecycle fields are malformed.");
         JobJson.ValidateStructured(input, nameof(input));
         if (result is not null) JobJson.ValidateStructured(result, nameof(result));

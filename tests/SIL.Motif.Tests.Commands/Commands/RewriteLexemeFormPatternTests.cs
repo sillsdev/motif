@@ -139,7 +139,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
         NonUndoableUnitOfWorkHelper.Do(live.ActionHandlerAccessor, () =>
             entry.LexemeFormOA.Form.set_String(live.DefaultVernWs, "changed behind the draft"));
 
-        var refused = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(live, proposal, dry.Anchor, "tester"));
+        var refused = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(live, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(RefusalCodes.ApplyPreconditionFailed, refused.Code);
     }
 

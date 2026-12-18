@@ -79,7 +79,7 @@ public sealed class AuthorTextScaleTests(PristineProjectFixture pristine, ITestO
         {
             var watch = Stopwatch.StartNew();
             long lastMilliseconds = 0, lastAllocated = GC.GetTotalAllocatedBytes(false);
-            return ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", string.Empty, (_, operation) =>
+            return ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person, (_, operation) =>
             {
                 var elapsed = watch.ElapsedMilliseconds;
                 var allocated = GC.GetTotalAllocatedBytes(false);

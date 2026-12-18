@@ -80,7 +80,7 @@ public sealed class InflFeatsReviewSafetyTests : IDisposable
         Receipt? receipt = null;
         Assert.Throws<PreconditionRefusal>(() =>
         {
-            receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "closed-domain-tests");
+            receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "closed-domain-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         });
         Assert.Null(receipt);
         Assert.Equal(postDriftDigest, BaselineSemanticDigest.Compute(_cache));
@@ -91,7 +91,7 @@ public sealed class InflFeatsReviewSafetyTests : IDisposable
         else Assert.Empty(Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.FeatureSpecsOC);
 
         var fresh = ScratchDryRun.Of(_cache, proposal);
-        var applied = ProposalApplier.Apply(_cache, proposal, fresh.Anchor, "closed-domain-tests");
+        var applied = ProposalApplier.Apply(_cache, proposal, fresh.Anchor, "closed-domain-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(applied.AlreadyApplied);
         Assert.DoesNotContain(applied.ActualEffects, effect =>
             effect.CanonicalId == feature || domain.ValuesOC.Any(value => value.Guid == effect.CanonicalId.ToGuid()));
@@ -122,7 +122,7 @@ public sealed class InflFeatsReviewSafetyTests : IDisposable
         var proposal = Proposal([operation]);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         AssertNativeComplexRequirement(_cache, msa, incumbent, feature, values[0]);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "native-complex-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "native-complex-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Single(receipt.ActualEffects);
         Assert.Equal(operation.Target!.Value, receipt.ActualEffects[0].CanonicalId);
         var editedText = edit switch
@@ -162,7 +162,7 @@ public sealed class InflFeatsReviewSafetyTests : IDisposable
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         AssertNativeComplexRequirement(_cache, msa, incumbent, nestedFeature, nestedValues[0]);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "native-complex-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "native-complex-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var closed = Assert.IsAssignableFrom<IFsClosedValue>(Assert.Single(
             Get<IMoInflAffMsa>(_cache, msa).InflFeatsOA!.FeatureSpecsOC, spec => spec.FeatureRA.Guid == feature.ToGuid()));
         Assert.Equal(feature.ToGuid(), closed.FeatureRA.Guid);

@@ -67,7 +67,7 @@ public sealed class InflectionAuthoringParserTests(PristineProjectFixture pristi
     {
         var proposal = new Proposal(new Dictionary<string, string>
             { ["lists"] = "1.0", ["grammar"] = "1.0", ["lexical"] = "1.0" }, CanonicalId.Mint(), null, operations);
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "synthetic-inflection-parser-tests");
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "synthetic-inflection-parser-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         return proposal;
     }
 

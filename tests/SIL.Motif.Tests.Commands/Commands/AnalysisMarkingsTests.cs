@@ -675,7 +675,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
         {
             using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), name))
-                ProposalApplier.Apply(cache, proposal, ProposalDryRunner.Run(scratch, proposal).Anchor, "tester");
+                ProposalApplier.Apply(cache, proposal, ProposalDryRunner.Run(scratch, proposal).Anchor, "tester", "", ApplyModes.Person);
             new FwDataProjectLoader().Save(cache);
         }
         repository.Finalize(name, IntentDigest.Compute(proposal), ProposalCommands.BuildProposalJson(

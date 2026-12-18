@@ -185,9 +185,3 @@ public sealed record JobRecord(
         ClaimToken is not null && LeaseUntilUtc is not null &&
         string.CompareOrdinal(LeaseUntilUtc, nowUtc) > 0;
 }
-
-/// <summary>Names of kinds that have special lifecycle policy.</summary>
-public static class JobKinds
-{
-    public const string Apply = "apply";
-}

@@ -75,7 +75,7 @@ public sealed class EditCliticAttachmentTests : IDisposable
         Assert.Equal(Id(msa), effect.CanonicalId);
         Assert.Equal(2, effect.Before.Count);
         Assert.Equal(2, effect.After.Count);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(new[] { noun.Guid, pronoun.Guid }.Order(), msa.FromPartsOfSpeechRC.Select(item => item.Guid).Order());
     }
 
@@ -88,7 +88,7 @@ public sealed class EditCliticAttachmentTests : IDisposable
         Assert.Empty(EditCliticAttachmentComposer.Build(_cache, new(Id(msa), Ids(noun), Ids(noun))));
         var proposal = Proposal(EditCliticAttachmentComposer.Build(_cache, new(Id(msa), Ids(noun), [])));
         var dry = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Empty(msa.FromPartsOfSpeechRC);
     }
 
@@ -178,7 +178,7 @@ public sealed class EditCliticAttachmentTests : IDisposable
         var proposal = Proposal(morphType.Concat(attachment).ToArray());
         var dry = ScratchDryRun.Of(_cache, proposal);
         Assert.Equal(2, dry.ExpectedEffects.Count);
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(MoMorphTypeTags.kguidMorphEnclitic, entry.LexemeFormOA.MorphTypeRA.Guid);
         Assert.Equal(new[] { noun.Guid, adverb.Guid }.Order(), msa.FromPartsOfSpeechRC.Select(item => item.Guid).Order());
     }

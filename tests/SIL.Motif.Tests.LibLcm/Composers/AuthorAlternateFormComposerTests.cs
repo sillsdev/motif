@@ -103,7 +103,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
         var operations = AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mw", [environment], [class12]));
         var proposal = Proposal(operations.Reverse().ToArray());
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "alternate-form-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "alternate-form-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var reloadedEntry = Get<ILexEntry>(_cache, entry);
         var alternate = Assert.IsAssignableFrom<IMoAffixAllomorph>(Assert.Single(reloadedEntry.AlternateFormsOS));
@@ -734,7 +734,7 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
         var digest = BaselineSemanticDigest.Compute(_cache);
 
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-            "alternate-form-tests", string.Empty, afterOperation: (_, operation) =>
+            "alternate-form-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person, afterOperation: (_, operation) =>
             {
                 if (operation.Kind == MoAffixFormInflectionClassesOperationKinds.AddRefInflectionClasses)
                     throw new InvalidOperationException("injected after the link");

@@ -65,7 +65,7 @@ public sealed class LexEntryLexemeFormOperationsTests : IDisposable
 
         // No dispose/reload needed: the DryRun ran on a throwaway copy, so this cache never saw it.
 
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(receipt.AlreadyApplied);
 
         var entryRepo = _cache.ServiceLocator.GetInstance<ILexEntryRepository>();
@@ -94,7 +94,7 @@ public sealed class LexEntryLexemeFormOperationsTests : IDisposable
         var fwDataPath = _cache.ProjectId.Path;
         _cache.Dispose();
         _cache = _loader.LoadScratchCopy(fwDataPath);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryGuid);
         Assert.IsAssignableFrom<IMoAffixAllomorph>(entry.LexemeFormOA);
@@ -118,7 +118,7 @@ public sealed class LexEntryLexemeFormOperationsTests : IDisposable
         var fwDataPath = _cache.ProjectId.Path;
         _cache.Dispose();
         _cache = _loader.LoadScratchCopy(fwDataPath);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryGuid);
         Assert.Equal(newFormId.ToGuid(), entry.LexemeFormOA.Guid);
@@ -139,7 +139,7 @@ public sealed class LexEntryLexemeFormOperationsTests : IDisposable
         Assert.Empty(effect.After);
 
         // No dispose/reload needed: the DryRun ran on a throwaway copy, so this cache never saw it.
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(receipt.AlreadyApplied);
 
         var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryGuid);
@@ -192,7 +192,7 @@ public sealed class LexEntryLexemeFormOperationsTests : IDisposable
         var footprintDigest = FootprintProbe.ComputeCurrentFootprintDigest(_cache, proposal);
         var anchor = DummyAnchor(proposal) with { FootprintDigest = footprintDigest };
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "motif-tests"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
         var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryGuid);
         Assert.Null(entry.LexemeFormOA); // op1's create was rolled back

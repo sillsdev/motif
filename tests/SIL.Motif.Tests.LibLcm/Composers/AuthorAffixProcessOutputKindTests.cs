@@ -83,7 +83,7 @@ public sealed class AuthorAffixProcessOutputKindTests : IDisposable
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.Empty(SoundSystemSnapshots.Compare(before, SoundSystemSnapshots.Read(_cache)));
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-output-kind-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-output-kind-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var process = (IMoAffixProcess)Repository.GetObject(Created(operations, LexEntryLexemeFormOperationKinds.CreateLexemeForm).ToGuid());
         Assert.Equal(["MoModifyFromInput", "MoInsertNC", "MoInsertNC", "MoCopyFromInput"], process.OutputOS.Select(part => part.ClassName));
@@ -148,7 +148,7 @@ public sealed class AuthorAffixProcessOutputKindTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Setup(() => _classValue.ValueRA = _otherValue);
         var failure = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-output-kind-tests"));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-output-kind-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Contains("Footprint drift", failure.Message, StringComparison.Ordinal);
     }
 

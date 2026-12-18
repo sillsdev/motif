@@ -51,7 +51,7 @@ public sealed class AuthorLexicalEntryRestrictionTests : IDisposable
         var intent = Prefix(new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _category), [class12], [environment]);
         var proposal = Proposal(AuthorLexicalEntryComposer.Build(_cache, intent).Reverse().ToArray());
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "restriction-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "restriction-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var entryId = Created(proposal, LexDbEntriesOperationKinds.Create);
         var entry = Get<ILexEntry>(_cache, entryId);
         var form = Assert.IsAssignableFrom<IMoAffixAllomorph>(entry.LexemeFormOA);
@@ -180,7 +180,7 @@ public sealed class AuthorLexicalEntryRestrictionTests : IDisposable
         var digest = BaselineSemanticDigest.Compute(_cache);
 
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-            "restriction-tests", string.Empty, afterOperation: (index, _) =>
+            "restriction-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person, afterOperation: (index, _) =>
             {
                 if (index == proposal.Operations.Count) throw new InvalidOperationException("injected after every write");
             }));

@@ -63,7 +63,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         Assert.True(recorded.Same(AdhocReferenceState.Read(rule)));
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(rule.IsValidObject);
     }
 
@@ -76,7 +76,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         var proposal = Proposal(DeleteAdhocProhibitionComposer.Build(_cache, new(Id(rule))));
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => rule.Adjacency = 2);
-        Assert.ThrowsAny<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests"));
+        Assert.ThrowsAny<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.True(rule.IsValidObject);
     }
 
@@ -97,7 +97,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         var proposal = Proposal(EditAdhocProhibitionReferencesComposer.Build(_cache, new(Id(rule), null, after)));
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => rule.Adjacency = 2);
-        Assert.ThrowsAny<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests"));
+        Assert.ThrowsAny<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Equal(entries[0].LexemeFormOA.Guid, rule.FirstAllomorphRA.Guid);
     }
 
@@ -146,7 +146,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         var proposal = Proposal(DeleteAdhocProhibitionComposer.Build(_cache, new(Id(rule), expected)));
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.True(rule.IsValidObject);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.False(rule.IsValidObject);
         Assert.True(process.IsValidObject);
         Assert.True(other.IsValidObject);
@@ -206,7 +206,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         Assert.True(process.IsValidObject);
         Assert.Equal(processId.ToGuid(), first.FirstAllomorphRA.Guid);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal(survivor.Guid, entry.LexemeFormOA.Guid);
         Assert.Empty(entry.AlternateFormsOS);
         Assert.All(graph, member => Assert.False(Exists(_cache, member)));
@@ -233,7 +233,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         var other = _cache.LangProject.LexDbOA.Entries.First(item => item.Guid != entry.Guid).LexemeFormOA;
         Rule(process, other);
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.True(process.IsValidObject);
     }
 
@@ -248,7 +248,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             survivor.Form.set_String(_cache.DefaultVernWs, "different"));
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests"));
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "process-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.True(process.IsValidObject);
         Assert.Equal(process.Guid, entry.LexemeFormOA.Guid);
     }
@@ -262,7 +262,7 @@ public sealed class ProcessReplacementTests(PristineProjectFixture pristine) : I
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         var prior = ProjectAppliedLog.ReadAll(_cache).Count;
         Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
-            "process-tests", "", (_, _) => throw new InvalidOperationException("injected failure")));
+            "process-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person, (_, _) => throw new InvalidOperationException("injected failure")));
         Assert.All(members, member => Assert.True(Exists(_cache, member)));
         Assert.Equal(prior, ProjectAppliedLog.ReadAll(_cache).Count);
     }

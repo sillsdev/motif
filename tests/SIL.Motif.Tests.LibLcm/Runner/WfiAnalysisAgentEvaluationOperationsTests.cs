@@ -43,7 +43,7 @@ public sealed class WfiAnalysisAgentEvaluationOperationsTests : IDisposable
         Assert.Equal($"{AgentName}|{Version}|human=False", effect.After["agent:" + agentId.Value]);
         Assert.False(_cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(agentId.ToGuid(), out _));
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var agent = Assert.IsAssignableFrom<ICmAgent>(_cache.ServiceLocator.GetInstance<ICmObjectRepository>()
             .GetObject(agentId.ToGuid()));
@@ -183,7 +183,7 @@ public sealed class WfiAnalysisAgentEvaluationOperationsTests : IDisposable
         var before = SIL.Motif.Runner.Snapshotting.AnalysisFieldSnapshots.Read(analysis);
 
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
         var predicted = Assert.Single(dryRun.ExpectedEffects);
         var actual = Assert.Single(receipt.ActualEffects);
@@ -234,7 +234,7 @@ public sealed class WfiAnalysisAgentEvaluationOperationsTests : IDisposable
     private void Apply(Proposal proposal)
     {
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester");
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
     private static Opinions HumanOpinion(IWfiAnalysis analysis) =>
