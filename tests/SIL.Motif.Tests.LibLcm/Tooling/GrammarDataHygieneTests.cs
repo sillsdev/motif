@@ -17,12 +17,10 @@ public sealed class GrammarDataHygieneTests
 {
     // Hang guards, paid only when something hangs: 30 minutes x MOTIF_TEST_DEADLINE_SCALE, as on a loaded machine.
     private static readonly TimeSpan ChildProcessTimeout = Wait.Scaled(TimeSpan.FromMinutes(30));
-    private static readonly TimeSpan ChildProcessCleanupTimeout = Wait.Scaled(TimeSpan.FromMinutes(30));
     private static readonly TimeSpan IoDrainTimeout = Wait.Scaled(TimeSpan.FromMinutes(1));
     // Elapses in full on a passing run, because the test expects this timeout to kill a child that never exits.
     private static readonly TimeSpan NonExitingChildTimeout = Wait.Scaled(TimeSpan.FromSeconds(15));
     private const int MaximumChildInputCharacters = 1024 * 1024;
-    private const int MaximumCapturedChildOutputCharacters = 64 * 1024;
 
     [Fact]
     public void RuntimeProjectAndStorePathsAreRejectedIncludingForceAddedIgnoredOutput()
@@ -392,38 +390,16 @@ public sealed class GrammarDataHygieneTests
     public async Task ProcessHelperBoundsAndReapsANonExitingChild()
     {
         var temp = NewTemp();
-        Process? child = null;
-        var childId = 0;
-        var childStartedAtUtcTicks = 0L;
-        Task<(int ExitCode, string Output, string Error, bool TimedOut, bool ChildExited)>? run = null;
         try
         {
             var script = "$stdinText = [Console]::In.ReadToEnd(); [Console]::Out.WriteLine('child-ready:' + $stdinText.Trim()); [Console]::Error.WriteLine('child-error-ready'); [System.Threading.ManualResetEventSlim]::new($false).Wait()";
-            run = RunProcessAsync("pwsh", ["-NoProfile", "-Command", script], temp, "private input marker\n", new Dictionary<string, string?>(), NonExitingChildTimeout, process =>
-            {
-                child = process;
-                childId = process.Id;
-                childStartedAtUtcTicks = process.StartTime.ToUniversalTime().Ticks;
-            });
-            var result = await run.WaitAsync(ChildProcessTimeout + NonExitingChildTimeout);
+            var result = await RunProcessAsync("pwsh", ["-NoProfile", "-Command", script], temp, "private input marker\n", new Dictionary<string, string?>(), NonExitingChildTimeout);
             Assert.True(result.TimedOut, $"non-exiting child was not timed out; exit: {result.ExitCode}\nstdout: {result.Output}\nstderr: {result.Error}");
             Assert.True(result.ChildExited, $"timed-out child was not reaped; stdout: {result.Output}\nstderr: {result.Error}");
             Assert.Contains("child-ready:private input marker", result.Output);
             Assert.Contains("child-error-ready", result.Error);
         }
-        finally
-        {
-            Exception? cleanupError = null;
-            try { await StopChildTreeAsync(child, childId, childStartedAtUtcTicks); }
-            catch (Exception exception) { cleanupError = exception; }
-            try
-            {
-                if (run is not null) await run.WaitAsync(ChildProcessCleanupTimeout);
-            }
-            catch (Exception exception) { cleanupError ??= exception; }
-            finally { DeleteTemp(temp); }
-            if (cleanupError is not null) throw new InvalidOperationException("The bounded child-process regression could not finish cleanup.", cleanupError);
-        }
+        finally { DeleteTemp(temp); }
     }
 
     private static byte[] RuntimePayload(string temp)
@@ -570,8 +546,7 @@ public sealed class GrammarDataHygieneTests
         string cwd,
         string input,
         IDictionary<string, string?> environment,
-        TimeSpan timeout,
-        Action<Process>? processStarted = null)
+        TimeSpan timeout)
     {
         if (input.Length > MaximumChildInputCharacters) throw new ArgumentOutOfRangeException(nameof(input), "Child-process input exceeds the bounded test-helper limit.");
         if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeout));
@@ -579,136 +554,30 @@ public sealed class GrammarDataHygieneTests
         foreach (var argument in args) start.ArgumentList.Add(argument);
         ToolProcess.ScrubRepositoryTargeting(start);
         foreach (var pair in environment) start.Environment[pair.Key] = pair.Value;
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"Could not start child process '{file}'.");
-        processStarted?.Invoke(process);
-        using var ioCancellation = new CancellationTokenSource();
-        var outputTask = CaptureChildOutputAsync(process.StandardOutput, ioCancellation.Token);
-        var errorTask = CaptureChildOutputAsync(process.StandardError, ioCancellation.Token);
-        var inputTask = WriteChildInputAsync(process.StandardInput, input, ioCancellation.Token);
-        var exitTask = process.WaitForExitAsync();
+        using var child = TestChildren.Start(start, keepInput: input.Length > 0);
+        var inputTask = input.Length > 0 ? WriteChildInputAsync(child.Input, input) : Task.CompletedTask;
         var timedOut = false;
-        Exception? processIoError = null;
-        try { await Task.WhenAll(inputTask, exitTask, outputTask, errorTask).WaitAsync(timeout); }
-        catch (TimeoutException) { timedOut = true; }
-        catch (Exception exception) { processIoError = exception.GetBaseException(); }
-
-        if (timedOut)
-        {
-            Exception? terminationError = null;
-            try
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException) when (process.HasExited) { }
-            catch (InvalidOperationException exception) { terminationError = exception; }
-            catch (System.ComponentModel.Win32Exception) when (process.HasExited) { }
-            catch (System.ComponentModel.Win32Exception exception) when (!process.HasExited) { terminationError = exception; }
-
-            try { await process.WaitForExitAsync().WaitAsync(ChildProcessCleanupTimeout); }
-            catch (TimeoutException exception)
-            {
-                ioCancellation.Cancel();
-                process.StandardOutput.Dispose();
-                process.StandardError.Dispose();
-                process.StandardInput.Dispose();
-                try { await Task.WhenAll(inputTask, outputTask, errorTask).WaitAsync(IoDrainTimeout); }
-                catch (Exception) { }
-                var output = CompletedOutputOrDiagnostic(outputTask, "stdout");
-                var error = CompletedOutputOrDiagnostic(errorTask, "stderr");
-                throw new TimeoutException($"Child '{file}' did not exit within {timeout} or cleanup within {ChildProcessCleanupTimeout}. Termination error: {terminationError?.Message ?? "none"}.\nstdout: {output}\nstderr: {error}", exception);
-            }
-            processIoError ??= terminationError;
-
-            try { await Task.WhenAll(inputTask, outputTask, errorTask).WaitAsync(ChildProcessCleanupTimeout); }
-            catch (TimeoutException)
-            {
-                ioCancellation.Cancel();
-                process.StandardOutput.Dispose();
-                process.StandardError.Dispose();
-                process.StandardInput.Dispose();
-                try { await Task.WhenAll(inputTask, outputTask, errorTask).WaitAsync(IoDrainTimeout); }
-                catch (Exception) { }
-            }
-            catch (Exception exception) { processIoError ??= exception.GetBaseException(); }
-        }
-
-        var childExited = process.HasExited;
-        if (!childExited)
-        {
-            ioCancellation.Cancel();
-            process.StandardOutput.Dispose();
-            process.StandardError.Dispose();
-            process.StandardInput.Dispose();
-            throw new TimeoutException($"Child '{file}' has not exited; stdout: {CompletedOutputOrDiagnostic(outputTask, "stdout")}\nstderr: {CompletedOutputOrDiagnostic(errorTask, "stderr")}");
-        }
-
-        var capturedOutput = CompletedOutputOrDiagnostic(outputTask, "stdout");
-        var capturedError = CompletedOutputOrDiagnostic(errorTask, "stderr");
-        if (timedOut && processIoError is not null) capturedError += $"\n[child I/O or termination diagnostic: {processIoError.Message}]";
-        if (processIoError is not null && !timedOut)
-            throw new InvalidOperationException($"Child '{file}' I/O failed.\nstdout: {capturedOutput}\nstderr: {capturedError}", processIoError);
-        return (process.ExitCode, capturedOutput, capturedError, timedOut, childExited);
-    }
-
-    private static async Task WriteChildInputAsync(StreamWriter input, string text, CancellationToken cancellationToken)
-    {
-        await input.WriteAsync(text.AsMemory(), cancellationToken);
-        await input.FlushAsync(cancellationToken);
-        input.Close();
-    }
-
-    private static async Task<string> CaptureChildOutputAsync(StreamReader reader, CancellationToken cancellationToken)
-    {
-        var output = new StringBuilder();
-        var buffer = new char[4096];
-        var truncated = false;
         try
         {
-            while (true)
-            {
-                var read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken);
-                if (read == 0) break;
-                var take = Math.Min(read, MaximumCapturedChildOutputCharacters - output.Length);
-                if (take > 0) output.Append(buffer, 0, take);
-                if (take < read) truncated = true;
-            }
+            await Task.WhenAll(inputTask, child.Exited).WaitAsync(timeout);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { truncated = true; }
-        if (truncated) output.AppendLine().Append("[captured output truncated after ").Append(MaximumCapturedChildOutputCharacters).Append(" characters]");
-        return output.ToString();
+        catch (TimeoutException)
+        {
+            timedOut = true;
+            Assert.True(child.Stop(), $"Child '{file}' did not exit within cleanup grace after timing out at {timeout}.");
+            try { await inputTask.WaitAsync(IoDrainTimeout); }
+            catch (IOException) { }
+        }
+        var output = await child.Output.WaitAsync(IoDrainTimeout);
+        var error = await child.Error.WaitAsync(IoDrainTimeout);
+        return (child.ExitCode, output, error, timedOut, child.HasExited);
     }
 
-    private static string CompletedOutputOrDiagnostic(Task<string> capture, string stream)
+    private static async Task WriteChildInputAsync(Stream inputStream, string text)
     {
-        if (!capture.IsCompleted) return $"<{stream} capture did not finish before the cleanup deadline>";
-        try { return capture.GetAwaiter().GetResult(); }
-        catch (Exception exception) { return $"<{stream} capture failed: {exception.GetBaseException().Message}>"; }
-    }
-
-    private static async Task StopChildTreeAsync(Process? child, int childId, long childStartedAtUtcTicks)
-    {
-        if (child is not null)
-        {
-            try
-            {
-                child.Kill(entireProcessTree: true);
-                await child.WaitForExitAsync().WaitAsync(ChildProcessCleanupTimeout);
-                return;
-            }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
-            catch (TimeoutException) { }
-        }
-        if (childId <= 0 || childStartedAtUtcTicks <= 0) return;
-        try
-        {
-            using var process = Process.GetProcessById(childId);
-            if (process.StartTime.ToUniversalTime().Ticks != childStartedAtUtcTicks) return;
-            try { process.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) when (process.HasExited) { }
-            await process.WaitForExitAsync().WaitAsync(ChildProcessCleanupTimeout);
-        }
-        catch (ArgumentException) { }
+        await using var writer = new StreamWriter(inputStream, new UTF8Encoding(false), leaveOpen: false);
+        await writer.WriteAsync(text);
+        await writer.FlushAsync();
     }
 
     private static string FindRepository()

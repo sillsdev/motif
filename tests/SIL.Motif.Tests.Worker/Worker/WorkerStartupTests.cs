@@ -43,17 +43,15 @@ public sealed class WorkerStartupTests
         start.ArgumentList.Add("1000");
         start.ArgumentList.Add(RunnerOptions.NoParserArgument);
 
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("The isolated job runner did not start.");
+        using var process = TestChildren.Start(start);
         stagedFiles.MarkChildStarted();
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
         var exitLimit = Wait.Scaled(TimeSpan.FromSeconds(15));
-        if (!stagedFiles.WaitForRetirement(process.WaitForExit, process.Kill, exitLimit))
-            Assert.Fail("The isolated job runner did not retire when idle. " + await error);
+        if (!stagedFiles.WaitForRetirement(process.Exited.Wait, () => _ = process.Stop(), exitLimit))
+            Assert.Fail("The isolated job runner did not retire when idle. " + await process.Error);
 
-        var stderr = await error;
+        var stderr = await process.Error;
         Assert.True(process.ExitCode == 0, $"The job runner exited with {process.ExitCode}. {stderr}");
-        var ready = (await output).Trim();
+        var ready = (await process.Output).Trim();
         Assert.True(ready.Length > 0 && !ready.StartsWith("existing runner:", StringComparison.Ordinal),
             $"The isolated job runner did not announce ownership. stdout: {ready}. stderr: {stderr}");
     }

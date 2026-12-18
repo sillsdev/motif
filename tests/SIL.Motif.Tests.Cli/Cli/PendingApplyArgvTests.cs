@@ -1,6 +1,5 @@
 using SIL.Motif.Host;
 using System.Diagnostics;
-using System.ComponentModel;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -611,28 +610,17 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var apply = CliProcess.Start(runner.Options, "apply", "--all-pending", "--project", path, "--json");
         CliProcess.UnderFaultHost(apply, "--no-runner");
         apply.Environment[failAfterReceipt ? "MOTIF_TEST_FAIL_AFTER_RECEIPT_FOR" : "MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR"] = path;
-        using var process = Process.Start(apply)!;
-        var outputTask = process.StandardOutput.ReadToEndAsync();
-        var errorTask = process.StandardError.ReadToEndAsync();
-        Process? worker = null;
+        using var process = TestChildren.Start(apply);
+        TestChild? worker = null;
         try
         {
             // Started as the CLI's own kick would be, so a runner still retiring from Measure hands the job over.
-            await WaitForDryRunJobAsync(path, process, errorTask);
+            await WaitForDryRunJobAsync(path, process);
             worker = StartWorker(runner.Options with { IdleTimeout = TimeSpan.FromMinutes(5) }, path);
-            await WaitForPendingProposalAnchorAsync(path, added.Value.DraftId!, process, errorTask);
-            try
-            {
-                await process.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
-            }
-            catch (TimeoutException)
-            {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync();
-                throw;
-            }
-            var output = await outputTask;
-            var error = await errorTask;
+            await WaitForPendingProposalAnchorAsync(path, added.Value.DraftId!, process);
+            await Wait.Bound(process.Exited, "the pending apply CLI to exit", TimeSpan.FromMinutes(30));
+            var output = await process.Output;
+            var error = await process.Error;
 
             if (failAfterReceipt)
             {
@@ -675,38 +663,31 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         }
         finally
         {
-            if (worker is not null)
-            {
-                try
-                {
-                    if (!worker.HasExited) worker.Kill(entireProcessTree: true);
-                }
-                catch (InvalidOperationException) { }
-                catch (Win32Exception) { }
-                await worker.WaitForExitAsync().WaitAsync(Wait.Scaled(TimeSpan.FromMinutes(30)));
-                worker.Dispose();
-            }
+            worker?.Dispose();
         }
     }
 
-    private static Process StartWorker(JobRunnerLaunchOptions options, string wakeProjectPath)
+    private static TestChild StartWorker(JobRunnerLaunchOptions options, string wakeProjectPath)
     {
         var start = new ProcessStartInfo(options.WorkerExecutable!) { UseShellExecute = false };
         foreach (var argument in ProcessRunnerLauncher.LaunchArguments(options))
             start.ArgumentList.Add(argument);
         start.ArgumentList.Add(RunnerOptions.WakeProjectArgument);
         start.ArgumentList.Add(wakeProjectPath);
-        return Process.Start(start)!;
+        return TestChildren.Start(start);
     }
 
     // Any state counts: a runner still alive from an earlier job may already have taken it.
-    private static async Task WaitForDryRunJobAsync(string projectPath, Process process, Task<string> errorTask)
+    private static async Task WaitForDryRunJobAsync(string projectPath, TestChild process)
     {
         if (await Wait.ForAsync(() => HasDryRunJob(projectPath) || process.HasExited, TimeSpan.FromSeconds(60)) &&
             HasDryRunJob(projectPath)) return;
         if (process.HasExited)
+        {
+            await Wait.Bound(process.Exited, "the exited CLI to finish draining");
             throw new InvalidOperationException(
-                $"The CLI exited with code {process.ExitCode} before queueing its Dry Run. stderr: {await errorTask}");
+                $"The CLI exited with code {process.ExitCode} before queueing its Dry Run. stderr: {await process.Error}");
+        }
         throw new TimeoutException("The CLI never queued its Dry Run.");
     }
 
@@ -732,14 +713,17 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     }
 
     private static async Task WaitForPendingProposalAnchorAsync(
-        string projectPath, string proposalId, Process process, Task<string> errorTask)
+        string projectPath, string proposalId, TestChild process)
     {
         if (await Wait.ForAsync(() => PendingProposalHasAnchor(projectPath, proposalId) || process.HasExited,
                 TimeSpan.FromSeconds(60)) && PendingProposalHasAnchor(projectPath, proposalId)) return;
         if (process.HasExited)
+        {
+            await Wait.Bound(process.Exited, "the exited CLI to finish draining");
             throw new InvalidOperationException(
                 $"The CLI exited with code {process.ExitCode} before writing the pending Proposal's Dry Run " +
-                $"anchor. stderr: {await errorTask}");
+                $"anchor. stderr: {await process.Error}");
+        }
         throw new TimeoutException("The CLI never wrote the pending Proposal's Dry Run anchor.");
     }
 
