@@ -1959,4 +1959,238 @@ public sealed class TrialReviewArgvTests
         Assert.NotEqual(0, run.ExitCode);
         Assert.DoesNotContain("Project file not found", run.Output + run.Error, StringComparison.Ordinal);
     }
+
+    private static (string Project, string Proposal, string Job, string Root, string[] Stopped, string[] Lost) SeedMixedStoppedTrial(
+        int stoppedCount = 30, int lostCount = 5, bool publishExport = true)
+    {
+        var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null);
+        var a = reader.Capture(new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]))
+            with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
+        ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
+            new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
+        var stoppedWords = Enumerable.Range(0, stoppedCount).Select(i => "stop-" + i.ToString("D3")).ToArray();
+        var lostWords = Enumerable.Range(0, lostCount).Select(i => "lost-" + i.ToString("D3")).ToArray();
+        var allWords = stoppedWords.Concat(lostWords).ToArray();
+        var seed = SeedTrial(_ => (
+            stoppedWords.Select(w => new TrialReviewObservation("case-" + w, w, "analysed", Analysed(w)))
+                .Concat(lostWords.Select(w => new TrialReviewObservation("case-" + w, w, "analysed", Parsed(w, a))))
+                .ToArray(),
+            stoppedWords.Select(w => new TrialReviewObservation("case-" + w, w, "timed-out", TimedOut(w)))
+                .Concat(lostWords.Select(w => new TrialReviewObservation("case-" + w, w, "no-analysis", Parsed(w))))
+                .ToArray()),
+            allWords, expectedLosses: lostWords, publishExport: publishExport);
+        return (seed.Project, seed.Proposal, seed.Job, seed.Root, stoppedWords, lostWords);
+    }
+
+    [Theory]
+    [InlineData("report,stopped")]
+    [InlineData("stopped,report")]
+    public void OutSelectReportStoppedWritesReportAndAllStoppedRowsWithoutWitnessesRetirementOrLossRows(string select)
+    {
+        var seed = SeedMixedStoppedTrial(stoppedCount: 30, lostCount: 5, publishExport: true);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "report-stopped.jsonl");
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            var exit = SIL.Motif.Cli.Program.Run(
+                ["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", file, "--select", select, "--json"],
+                output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+            Assert.True(exit == 0, error + output.ToString());
+
+            using var receipt = JsonDocument.Parse(output.ToString());
+            Assert.Equal(select, receipt.RootElement.GetProperty("select").GetString());
+            Assert.Equal(31, receipt.RootElement.GetProperty("rows").GetInt32());
+            Assert.Equal(30, receipt.RootElement.GetProperty("stoppedRows").GetInt32());
+            Assert.False(receipt.RootElement.TryGetProperty("witnessRows", out _));
+            Assert.False(receipt.RootElement.TryGetProperty("retirementRows", out _));
+            Assert.False(receipt.RootElement.TryGetProperty("signatureRows", out _));
+            Assert.False(receipt.RootElement.TryGetProperty("lossLists", out _));
+
+            var parsed = File.ReadAllLines(file).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+            Assert.Equal(31, parsed.Length);
+            Assert.Equal("report", parsed[0].GetProperty("kind").GetString());
+            var reportNode = parsed[0].GetProperty("row").GetProperty("report");
+            Assert.Equal(ReportView.StoppedWordsShown, reportNode.GetProperty("stoppedWords").GetArrayLength());
+            Assert.Equal(30, reportNode.GetProperty("stoppedWordsTotal").GetInt32());
+
+            var stoppedRows = parsed.Skip(1).ToArray();
+            Assert.All(stoppedRows, line => Assert.Equal("stopped", line.GetProperty("kind").GetString()));
+            Assert.Equal(seed.Stopped, stoppedRows.Select(line => line.GetProperty("row").GetProperty("word").GetString()));
+            Assert.DoesNotContain(parsed, line => line.GetProperty("kind").GetString() is "witness" or "retirement" or "loss");
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutSelectReportStoppedSucceedsWithoutRetainedWitnessExport()
+    {
+        var seed = SeedMixedStoppedTrial(stoppedCount: 3, lostCount: 0, publishExport: false);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "no-export-stopped.jsonl");
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            var exit = SIL.Motif.Cli.Program.Run(
+                ["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", file, "--select", "report,stopped", "--json"],
+                output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+            Assert.True(exit == 0, error + output.ToString());
+            var parsed = File.ReadAllLines(file).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+            Assert.Equal(4, parsed.Length);
+            Assert.Equal("report", parsed[0].GetProperty("kind").GetString());
+            Assert.Equal(3, parsed.Count(line => line.GetProperty("kind").GetString() == "stopped"));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutSelectReportStoppedDoesNotReadWitnessPages()
+    {
+        var seed = SeedMixedStoppedTrial(stoppedCount: 3, lostCount: 0, publishExport: true);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "no-witness-read.jsonl");
+            var outcome = TrialReportRowsExport.Write(
+                seed.Project,
+                new ReviewReadRequest("project", seed.Proposal, seed.Job),
+                file,
+                TestActors.Person,
+                interceptPage: null,
+                interceptWitnessPage: _ => throw new InvalidOperationException("Witness pages must not be read for report,stopped."),
+                selection: new TrialRowsSelection(Report: true, Rows: false, Stopped: true));
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            Assert.Equal(3, outcome.Value!.StoppedRows);
+            Assert.Equal(0, outcome.Value.WitnessRows);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void OutSelectStoppedWritesOnlyStoppedRows()
+    {
+        var seed = SeedMixedStoppedTrial(stoppedCount: 30, lostCount: 5, publishExport: true);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "stopped-only.jsonl");
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            var exit = SIL.Motif.Cli.Program.Run(
+                ["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", file, "--select", "stopped", "--json"],
+                output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+            Assert.True(exit == 0, error + output.ToString());
+
+            using var receipt = JsonDocument.Parse(output.ToString());
+            Assert.Equal("stopped", receipt.RootElement.GetProperty("select").GetString());
+            Assert.Equal(30, receipt.RootElement.GetProperty("rows").GetInt32());
+            Assert.Equal(30, receipt.RootElement.GetProperty("stoppedRows").GetInt32());
+            Assert.False(receipt.RootElement.TryGetProperty("witnessRows", out _));
+            Assert.False(receipt.RootElement.TryGetProperty("retirementRows", out _));
+            Assert.False(receipt.RootElement.TryGetProperty("lossLists", out _));
+
+            var parsed = File.ReadAllLines(file).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+            Assert.Equal(30, parsed.Length);
+            Assert.All(parsed, line => Assert.Equal("stopped", line.GetProperty("kind").GetString()));
+            Assert.Equal(seed.Stopped, parsed.Select(line => line.GetProperty("row").GetProperty("word").GetString()));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("rows,stopped", false)]
+    [InlineData("report,rows,stopped", true)]
+    public void OutSelectRowsAndStoppedNeverDuplicatesStoppedRows(string select, bool expectReport)
+    {
+        var seed = SeedMixedStoppedTrial(stoppedCount: 30, lostCount: 5, publishExport: true);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "dedup.jsonl");
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            var exit = SIL.Motif.Cli.Program.Run(
+                ["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", file, "--select", select, "--json"],
+                output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+            Assert.True(exit == 0, error + output.ToString());
+
+            using var receipt = JsonDocument.Parse(output.ToString());
+            Assert.Equal(select, receipt.RootElement.GetProperty("select").GetString());
+            Assert.Equal(30, receipt.RootElement.GetProperty("stoppedRows").GetInt32());
+            Assert.Equal(35, receipt.RootElement.GetProperty("witnessRows").GetInt32());
+            Assert.Equal(5, receipt.RootElement.GetProperty("retirementRows").GetInt32());
+
+            var parsed = File.ReadAllLines(file).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+            Assert.Equal(expectReport ? 1 : 0, parsed.Count(line => line.GetProperty("kind").GetString() == "report"));
+            Assert.Equal(30, parsed.Count(line => line.GetProperty("kind").GetString() == "stopped"));
+            Assert.Equal(5, parsed.Count(line => line.GetProperty("kind").GetString() == "retirement"));
+            Assert.Equal(35, parsed.Count(line => line.GetProperty("kind").GetString() == "witness"));
+            Assert.Equal(seed.Stopped, parsed.Where(line => line.GetProperty("kind").GetString() == "stopped")
+                .Select(line => line.GetProperty("row").GetProperty("word").GetString()));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("bogus")]
+    [InlineData("report,bogus")]
+    [InlineData("report,")]
+    [InlineData(",stopped")]
+    [InlineData("report,,stopped")]
+    [InlineData("report, stopped")]
+    [InlineData("REPORT")]
+    public void InvalidOutSelectTokenRefusesWithUpdatedAllowedHint(string invalidSelect)
+    {
+        var refusal = ProposalTrialReads.Validate(
+            new SIL.Motif.Contract.Requests.ProposalTrialRequest("absent.fwdata", "proposal/one", Out: "out.jsonl", Select: invalidSelect),
+            TestActors.Person);
+        Assert.NotNull(refusal);
+        Assert.Equal(RefusalCodes.TrialCheckInvalid, refusal.Code);
+        Assert.Contains("report", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("rows", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("stopped", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("report,rows,stopped", refusal.Facts!["allowed"]);
+
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exit = SIL.Motif.Cli.Program.Run(
+            ["proposal", "trial", "--project", "absent.fwdata", "proposal/one", "--out", "out.jsonl", "--select", invalidSelect, "--json"],
+            output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+        Assert.NotEqual(0, exit);
+        var text = output.ToString() + error;
+        Assert.Contains("InvalidArgument", text, StringComparison.Ordinal);
+        Assert.Contains("report", text, StringComparison.Ordinal);
+        Assert.Contains("rows", text, StringComparison.Ordinal);
+        Assert.Contains("stopped", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("report", 1, 0, 0, 0, 0)]
+    [InlineData("rows", 0, 30, 5, 5, 35)]
+    [InlineData("report,rows", 1, 30, 5, 5, 35)]
+    public void ExistingOutSelectModesRemainUnchanged(string select, int reportCount, int stoppedCount, int retirementCount, int lossCount, int witnessCount)
+    {
+        var seed = SeedMixedStoppedTrial(stoppedCount: 30, lostCount: 5, publishExport: true);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var file = Path.Combine(seed.Root, "existing.jsonl");
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            var exit = SIL.Motif.Cli.Program.Run(
+                ["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", file, "--select", select, "--json"],
+                output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+            Assert.True(exit == 0, error + output.ToString());
+
+            var parsed = File.ReadAllLines(file).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+            Assert.Equal(reportCount, parsed.Count(line => line.GetProperty("kind").GetString() == "report"));
+            Assert.Equal(stoppedCount, parsed.Count(line => line.GetProperty("kind").GetString() == "stopped"));
+            Assert.Equal(retirementCount, parsed.Count(line => line.GetProperty("kind").GetString() == "retirement"));
+            Assert.Equal(lossCount, parsed.Count(line => line.GetProperty("kind").GetString() == "loss"));
+            Assert.Equal(witnessCount, parsed.Count(line => line.GetProperty("kind").GetString() == "witness"));
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
 }

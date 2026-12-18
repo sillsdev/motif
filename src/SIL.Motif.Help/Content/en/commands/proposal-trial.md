@@ -14,12 +14,12 @@ The answer is `motif.trial.summary.v1`: the identity and pins, `freshness.relati
 
 ## Write the whole report
 
-`--out <file.jsonl>` writes one JSON object per line and answers with a receipt: `path`, `rows`, `bytes`, `sha256`, `select`, `reportId`, `reportDigest`, `trialJobId`, the attestation counts and, for rows, `retirementRows`, `signatureRows`, `witnessRows`, `stoppedRows` and `lossLists`.
+`--out <file.jsonl>` writes one JSON object per line and answers with a receipt: `path`, `rows`, `bytes`, `sha256`, `select`, `reportId`, `reportDigest`, `trialJobId`, the attestation counts, `stoppedRows` (for `rows` or `stopped`) and, for `rows`, `retirementRows`, `signatureRows`, `witnessRows` and `lossLists`.
 
 - Line 1 is `{"kind":"report","row":R}`, where R is the whole stored report with every list in full (`heldWords`, `gate.*`, `losses.*`, `regressions`).
-- `stoppedWords` in R is capped at the first 25 stopped cases (case key, then side); `stoppedWordsTotal` is the exact count. Every stopped case is a `{"kind":"stopped","row":...}` line, streamed from the retained cases (so it needs the report detail; `--select report` writes none).
+- `stoppedWords` in R is capped at the first 25 stopped cases (case key, then side); `stoppedWordsTotal` is the exact count. Every stopped case is a `{"kind":"stopped","row":...}` line, streamed from the retained cases (so it needs the report detail; `--select report` writes none, while `--select stopped` or `--select report,stopped` streams every `stopped` row without writing `retirement`, `loss` or `witness` rows).
 - `{"kind":"retirement"|"signature"|"loss"|"witness","row":...}` lines follow. A `witness` row is one measured word with its forms and Readings on both sides.
-- `--select report`, `--select rows` or `--select report,rows` (the default) chooses the lines. `--select report` writes line 1 only.
+- `--select` takes any comma-separated combination of `report` (line 1), `rows` (every row line) and `stopped` (`{"kind":"stopped","row":...}` lines only); the default is `report,rows`. `--select report` writes line 1 only; `--select report,stopped` writes line 1 and every `stopped` line.
 
 The file is written to a temporary name and renamed into place, so a failure leaves no partial file. `--limit` is refused with `--out`.
 
