@@ -17,8 +17,7 @@ public sealed class StrayPositionalTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private static bool Released(CliVerbDescriptor descriptor) =>
-        CommandCatalog.All.FirstOrDefault(command => command.Name == descriptor.CommandName) is { } command &&
+    private static bool Released(CommandDescriptor command) =>
         CommandSurfacePolicy.FromEnvironment(null).IsAvailable(command);
 
     // A usage line's argv, one per OR alternative, with each placeholder filled and the optional parts left out.
@@ -66,10 +65,10 @@ public sealed class StrayPositionalTests : IDisposable
     private static int LeadingWords(string[] argv) => argv.TakeWhile(word => !word.StartsWith('-') && word != "x").Count();
 
     public static IEnumerable<object[]> ReleasedForms() =>
-        CliVerbCatalog.All.Where(Released).SelectMany(descriptor => descriptor.UsageLines
-            .Where(line => CliPositionalArity.IsUsageOf(descriptor, line))
-            .SelectMany(Forms).Where(form => form.Argv.Length > 0 && form.Argv[0] == descriptor.Verb.Split(' ')[0])
-            .Select(form => new object[] { descriptor.CommandName, form.Argv, CliPositionalArity.MaxOfAlternative(form.Alternative) }));
+        CommandCatalog.CliCommands.Where(Released).SelectMany(command => command.Cli!.UsageLines
+            .Where(line => CliPositionalArity.IsUsageOf(command, line))
+            .SelectMany(Forms).Where(form => form.Argv.Length > 0 && form.Argv[0] == command.Cli.Verb.Split(' ')[0])
+            .Select(form => new object[] { command.Name, form.Argv, CliPositionalArity.MaxOfAlternative(form.Alternative) }));
 
     private int Run(string[] argv, out string error)
     {

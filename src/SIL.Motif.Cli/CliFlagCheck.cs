@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Query;
 
 namespace SIL.Motif.Cli;
 
 /// <summary>
 /// The flag check for a CLI command: a flag it does not declare is unknown. A command's flags are the <c>--x</c> words in its
-/// <see cref="CliVerbDescriptor.UsageLines"/>.
+/// <see cref="CliCommandMetadata.UsageLines"/>.
 /// </summary>
 internal static class CliFlagCheck
 {
@@ -22,21 +23,33 @@ internal static class CliFlagCheck
     private static string Family(string commandName) =>
         string.Join(' ', commandName.Split(' ').TakeWhile(word => !word.StartsWith("--", StringComparison.Ordinal)));
 
+    private static IEnumerable<string> FlagsIn(CommandDescriptor descriptor) =>
+        descriptor.Cli!.UsageLines.Append(descriptor.Name)
+            .SelectMany(line => FlagWord.Matches(line).Select(match => match.Groups[1].Value));
+
     private static readonly Lazy<IReadOnlyDictionary<string, string[]>> ByFamilyLazy = new(() =>
-        CliVerbCatalog.All.GroupBy(descriptor => Family(descriptor.CommandName), StringComparer.Ordinal).ToDictionary(
+        CommandCatalog.CliCommands.GroupBy(descriptor => Family(descriptor.Name), StringComparer.Ordinal).ToDictionary(
             group => group.Key,
-            group => group.SelectMany(descriptor => descriptor.UsageLines.Append(descriptor.CommandName))
-                .SelectMany(line => FlagWord.Matches(line).Select(match => match.Groups[1].Value))
-                .Concat(Global).Distinct(StringComparer.Ordinal).ToArray(),
+            group => group.SelectMany(FlagsIn).Concat(Global).Distinct(StringComparer.Ordinal).ToArray(),
+            StringComparer.Ordinal));
+
+    private static readonly Lazy<IReadOnlyDictionary<string, string[]>> DeclaredByCommandLazy = new(() =>
+        CommandCatalog.CliCommands.ToDictionary(
+            descriptor => descriptor.Name,
+            descriptor => FlagsIn(descriptor).Distinct(StringComparer.Ordinal).ToArray(),
             StringComparer.Ordinal));
 
     /// <summary>The families whose first word is <paramref name="verb"/> (the verb itself and its subverbs).</summary>
     internal static IEnumerable<string> FamiliesStartingWith(string verb) =>
         ByFamilyLazy.Value.Keys.Where(family => family == verb || family.StartsWith(verb + " ", StringComparison.Ordinal));
 
-    /// <summary>The flags a catalogued command declares, or null when no descriptor names it.</summary>
+    /// <summary>The flags a catalogued command declares (including global flags), or null when no descriptor names it.</summary>
     internal static IReadOnlyList<string>? KnownFlags(string commandName) =>
         ByFamilyLazy.Value.TryGetValue(Family(commandName), out var known) ? known : null;
+
+    /// <summary>The flags declared directly on <paramref name="commandName"/>'s usage lines (without global flags).</summary>
+    internal static IReadOnlyList<string>? DeclaredFlags(string commandName) =>
+        DeclaredByCommandLazy.Value.TryGetValue(commandName, out var declared) ? declared : null;
 
     /// <summary>
     /// The refusal for the first flag the command does not declare, or null when every flag is declared or the command has
@@ -85,12 +98,12 @@ internal static class CliFlagCheck
 
     private static string UsageOf(string commandName)
     {
-        var usage = CliVerbCatalog.All.Where(descriptor => descriptor.CommandName == commandName)
-            .SelectMany(descriptor => descriptor.UsageLines.Where(line => CliPositionalArity.IsUsageOf(descriptor, line)))
-            .ToList();
+        var usage = CommandCatalog.Find(commandName) is { Cli: not null } exact
+            ? exact.Cli.UsageLines.Where(line => CliPositionalArity.IsUsageOf(exact, line)).ToList()
+            : [];
         if (usage.Count == 0)
-            usage = CliVerbCatalog.All.Where(descriptor => Family(descriptor.CommandName) == Family(commandName))
-                .SelectMany(descriptor => descriptor.UsageLines.Where(line => CliPositionalArity.IsUsageOf(descriptor, line))).ToList();
+            usage = CommandCatalog.CliCommands.Where(descriptor => Family(descriptor.Name) == Family(commandName))
+                .SelectMany(descriptor => descriptor.Cli!.UsageLines.Where(line => CliPositionalArity.IsUsageOf(descriptor, line))).ToList();
         usage = usage.Select(line => line.StartsWith("Usage: ", StringComparison.Ordinal) ? line[7..] : line)
             .Select(line => line.StartsWith("motif ", StringComparison.Ordinal) ? line : "motif " + line).ToList();
         return "Usage: " + string.Join(" OR ", usage);

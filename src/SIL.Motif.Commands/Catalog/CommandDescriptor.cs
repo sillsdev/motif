@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace SIL.Motif.Commands.Catalog;
@@ -46,6 +47,23 @@ public enum AgentClass
 }
 
 /// <summary>
+/// CLI presentation and routing metadata for a catalogued command: the usage banner section,
+/// the CLI verb (or prefix) for global option summaries, the usage lines printed by the CLI and Help,
+/// and any wire argument passed positionally on the CLI.
+/// </summary>
+/// <param name="Section">The usage banner section (<c>Commands</c>, <c>Project</c>, etc.).</param>
+/// <param name="Verb">The CLI verb name shown in global-option summaries and usage prefix checks.</param>
+/// <param name="UsageLines">The usage lines printed for this command, including citation options.</param>
+/// <param name="PositionalArgument">
+/// The single wire argument passed positionally on the CLI when rendering a <c>NextStep</c>, or null.
+/// </param>
+public sealed record CliCommandMetadata(
+    string Section,
+    string Verb,
+    IReadOnlyList<string> UsageLines,
+    string? PositionalArgument = null);
+
+/// <summary>
 /// One entry in <see cref="CommandCatalog.All"/>: a catalogued command's stable name and the typed
 /// request/response pair its handler carries. Reflection-bearing (<see cref="Type"/>), so this lives
 /// beside the handlers in <c>SIL.Motif.Commands</c> rather than in the wire-only Contract assembly
@@ -75,6 +93,13 @@ public sealed record CommandDescriptor(
     /// <summary>Whether this command may be registered as an MCP agent tool; defaults to true.</summary>
     [JsonIgnore]
     public bool ExposeAsAgentTool { get; init; } = true;
+
+    /// <summary>
+    /// CLI presentation and routing metadata for this command, or <see langword="null"/> when another CLI
+    /// command routes to it.
+    /// </summary>
+    [JsonIgnore]
+    public CliCommandMetadata? Cli { get; init; }
 
     /// <summary>The MCP tool name this command is served under: <c>motif_</c> and the name with runs of other characters as underscores.</summary>
     [JsonIgnore]

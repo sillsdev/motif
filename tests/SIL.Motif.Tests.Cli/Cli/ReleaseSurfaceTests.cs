@@ -30,8 +30,7 @@ public sealed class ReleaseSurfaceTests : IDisposable
     [InlineData("preflight --draft")]
     public void RetiredDraftChangeCommandsHaveNoEntryPoint(string name)
     {
-        Assert.DoesNotContain(CommandCatalog.All, command => command.Name == name);
-        Assert.DoesNotContain(CliVerbCatalog.All, command => command.CommandName == name);
+        Assert.Null(CommandCatalog.Find(name));
     }
 
     [Fact]
@@ -91,10 +90,10 @@ public sealed class ReleaseSurfaceTests : IDisposable
     [Fact]
     public void DocumentedUsageTokensResolveThroughTheInProcessCli()
     {
-        foreach (var descriptor in CliVerbCatalog.All)
+        foreach (var command in CommandCatalog.CliCommands)
         {
-            var usage = descriptor.UsageLines.FirstOrDefault();
-            var line = usage is null ? descriptor.CommandName : usage;
+            var usage = command.Cli!.UsageLines.FirstOrDefault();
+            var line = usage is null ? command.Name : usage;
             var marker = line.IndexOf(" OR motif ", StringComparison.Ordinal);
             if (marker >= 0) line = line[..marker];
             if (line.StartsWith("Usage: motif ", StringComparison.Ordinal))
@@ -104,10 +103,7 @@ public sealed class ReleaseSurfaceTests : IDisposable
             var invocation = line.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Take(2).ToArray();
 
-            var command = CommandCatalog.All.Single(item => item.Name == descriptor.CommandName);
-            var surface = typeof(CommandDescriptor).GetProperty("Surface")!
-                .GetValue(command)?.ToString();
-            var result = Run(string.Join(' ', invocation), developerCommands: surface == "Developer");
+            var result = Run(string.Join(' ', invocation), developerCommands: command.Surface == CommandSurface.Developer);
             Assert.DoesNotContain("Unknown command", result.Error, StringComparison.Ordinal);
             Assert.DoesNotContain("command.not-in-release", result.Error, StringComparison.Ordinal);
         }

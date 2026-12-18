@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Cli;
+using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -103,8 +104,8 @@ public sealed class ImportCliTests : IDisposable
     [Fact]
     public void TheVerbIsCataloguedAndHelpListsIt()
     {
-        var verb = Assert.Single(CliVerbCatalog.All, item => item.CommandName == "import");
-        Assert.Equal("import", verb.Verb);
+        var verb = Assert.Single(CommandCatalog.CliCommands, item => item.Name == "import");
+        Assert.Equal("import", verb.Cli!.Verb);
         var help = Run("help", "import");
         Assert.True(help.ExitCode == 0, help.Error);
         Assert.Contains("--file", help.Output + help.Error, StringComparison.Ordinal);

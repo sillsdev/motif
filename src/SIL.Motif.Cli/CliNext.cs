@@ -40,7 +40,7 @@ internal static class CliNext
         new(reason, message, detail, code, parserDiagnostic, For(reason, code, message, detail), jobId);
 
     // The one argument a verb takes by position on the command line, named by its wire name.
-    private static string? PositionalArgument(string command) => command switch { "open" => "path", "guide pattern retire" or "guide pattern approve" => "pattern", _ => null };
+    private static string? PositionalArgument(string command) => CommandCatalog.Find(command)?.Cli?.PositionalArgument;
 
     private static string RenderStep(NextStep step, Refusal refusal)
     {
@@ -56,7 +56,7 @@ internal static class CliNext
             ? " " + (pair.Value ?? "<" + pair.Key + ">")
             : " --" + pair.Key.Replace('_', '-') + " " + (pair.Value ?? "<" + pair.Key + ">")));
         // Only a person may run a HumanOnly command, so MCP and the CLI both tell the caller to ask.
-        var humanOnly = CommandCatalog.All.Any(command => command.Name == step.Command && command.Agent == AgentClass.HumanOnly);
+        var humanOnly = CommandCatalog.Find(step.Command)?.Agent == AgentClass.HumanOnly;
         return (humanOnly ? " Ask the person to run `motif " : " Run `motif ") + step.Command + flags + "`.";
     }
 }

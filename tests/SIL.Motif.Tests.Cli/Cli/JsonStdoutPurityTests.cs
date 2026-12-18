@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using SIL.Motif.Cli;
+using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Worker;
 using Xunit;
 using SIL.Motif.Contract.Settings;
@@ -45,9 +46,9 @@ public sealed class JsonStdoutPurityTests
     }
 
     public static IEnumerable<object[]> JsonVerbs() =>
-        CliVerbCatalog.All
-            .Where(verb => verb.UsageLines.Any(line => line.Contains("--json", StringComparison.Ordinal)))
-            .Select(verb => verb.CommandName).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+        CommandCatalog.CliCommands
+            .Where(command => command.Cli!.UsageLines.Any(line => line.Contains("--json", StringComparison.Ordinal)))
+            .Select(command => command.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
             .Select(name => new object[] { name });
 
     [Theory]

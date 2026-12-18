@@ -27,7 +27,7 @@ public sealed class HelpCatalogTests
         Assert.DoesNotContain("--json", entry.Description, StringComparison.Ordinal);
         Assert.DoesNotContain("Advanced AI", entry.Description, StringComparison.Ordinal);
         Assert.Contains("--json", entry.HelpPage!, StringComparison.Ordinal);
-        Assert.Contains("--format fw-md", CliVerbCatalog.All.Single(verb => verb.CommandName == "guide show").UsageLines.Single());
+        Assert.Contains("--format fw-md", CommandCatalog.Find("guide show")!.Cli!.UsageLines.Single());
     }
 
     [Fact]
@@ -41,8 +41,8 @@ public sealed class HelpCatalogTests
             Assert.False(avoided.IsMatch(entry.HelpPage ?? ""), entry.Code + " page");
         }
 
-        foreach (var verb in CliVerbCatalog.All)
-            foreach (var line in verb.UsageLines) Assert.False(avoided.IsMatch(line), line);
+        foreach (var command in CommandCatalog.CliCommands)
+            foreach (var line in command.Cli!.UsageLines) Assert.False(avoided.IsMatch(line), line);
     }
 
     [Fact]
@@ -67,14 +67,13 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
-    public void ApplyAllPendingHelpSynopsisMatchesTheCliVerbCatalog()
+    public void ApplyAllPendingHelpSynopsisMatchesTheCommandCatalog()
     {
         var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
         var help = Assert.IsType<HelpEntry>(catalog.Find(HelpEntryKind.Command, "apply --all-pending"));
         var example = Assert.Single(Assert.IsType<string>(help.HelpPage).Split('\n'),
             line => line.StartsWith("motif apply --all-pending", StringComparison.Ordinal));
-        var usage = Assert.Single(CliVerbCatalog.All
-            .Single(verb => verb.CommandName == "apply --all-pending").UsageLines);
+        var usage = Assert.Single(CommandCatalog.Find("apply --all-pending")!.Cli!.UsageLines);
 
         Assert.Equal("motif " + usage.Replace("<fwdata>", "<project>", StringComparison.Ordinal), example);
     }
@@ -239,20 +238,20 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
-    public void ATypedComposerVerbAppearsOnceInTheCliVerbCatalogWithTheSharedUsage()
+    public void ATypedComposerVerbAppearsOnceInTheCatalogWithTheSharedUsage()
     {
         foreach (var composer in SIL.Motif.Commands.ProposalCommands.ComposerDescriptors)
         {
             if (composer.CliRoute is { } route)
             {
                 // One CLI route: the composer has no verb of its own and its Help shows the route's usage.
-                Assert.DoesNotContain(CliVerbCatalog.All, descriptor => descriptor.CommandName == composer.Verb);
-                Assert.Contains(CliVerbCatalog.All, descriptor => descriptor.CommandName == route);
+                Assert.Null(CommandCatalog.Find(composer.Verb)?.Cli);
+                Assert.NotNull(CommandCatalog.Find(route)?.Cli);
                 continue;
             }
-            var verb = Assert.Single(CliVerbCatalog.All, descriptor => descriptor.CommandName == composer.Verb);
+            var command = Assert.Single(CommandCatalog.CliCommands, descriptor => descriptor.Name == composer.Verb);
             Assert.StartsWith(composer.Verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>'",
-                Assert.Single(verb.UsageLines), StringComparison.Ordinal);
+                Assert.Single(command.Cli!.UsageLines), StringComparison.Ordinal);
         }
     }
 

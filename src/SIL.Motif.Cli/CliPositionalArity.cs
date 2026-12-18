@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using SIL.Motif.Commands.Catalog;
 
 namespace SIL.Motif.Cli;
 
 /// <summary>
-/// How many positional words a CLI invocation path takes, read from its <see cref="CliVerbDescriptor.UsageLines"/>:
+/// How many positional words a CLI invocation path takes, read from its <see cref="CliCommandMetadata.UsageLines"/>:
 /// the leading command words after the verb, then each bare placeholder that is not a flag's value.
 /// <see cref="Unbounded"/> marks a trailing <c>...</c> list.
 /// </summary>
@@ -32,15 +33,15 @@ internal static class CliPositionalArity
             var max = fromUsage;
             if (positionals.Count <= max) return null;
             var stray = positionals[max];
-            var words = CliVerbCatalog.All.Where(descriptor => descriptor.CommandName == commandName)
-                .SelectMany(descriptor => descriptor.UsageLines)
+            var descriptor = CommandCatalog.Find(commandName);
+            var lines = descriptor?.Cli?.UsageLines ?? [];
+            var words = lines
                 .SelectMany(line => Regex.Matches(line, @"--([a-z-]+) <word>").Select(match => match.Groups[1].Value))
                 .Distinct(StringComparer.Ordinal).ToArray();
             var hint = words.Length == 1 && !flags.ContainsKey(words[0]) ? $" Did you mean --{words[0]} {stray}?" : string.Empty;
             if (commandName == "apply --proposal" && !flags.ContainsKey("proposal")) hint = $" Did you mean apply --proposal {stray}?";
             var takes = max == 0 ? "takes no positional argument" : $"takes at most {max} positional argument{(max == 1 ? string.Empty : "s")}";
-            var usage = CliVerbCatalog.All.Where(descriptor => descriptor.CommandName == commandName)
-                .SelectMany(descriptor => descriptor.UsageLines.Where(line => IsUsageOf(descriptor, line)))
+            var usage = descriptor is null ? [] : lines.Where(line => IsUsageOf(descriptor, line))
                 .Select(line => line.StartsWith("Usage: motif ", StringComparison.Ordinal) ? line[13..] : line)
                 .Select(line => line.StartsWith("motif ", StringComparison.Ordinal) ? line[6..] : line);
             return $"motif {commandName} {takes}, but got '{stray}'.{hint}\nUsage: motif {string.Join("\nOR motif ", usage)}";
@@ -49,10 +50,9 @@ internal static class CliPositionalArity
     }
 
     private static readonly Lazy<IReadOnlyDictionary<string, int>> ByCommandLazy = new(() =>
-        CliVerbCatalog.All
-            .GroupBy(descriptor => descriptor.CommandName, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key,
-                group => group.SelectMany(descriptor => descriptor.UsageLines.Where(line => IsUsageOf(descriptor, line))).Select(MaxOfLine).DefaultIfEmpty(0).Max(),
+        CommandCatalog.CliCommands
+            .ToDictionary(descriptor => descriptor.Name,
+                descriptor => descriptor.Cli!.UsageLines.Where(line => IsUsageOf(descriptor, line)).Select(MaxOfLine).DefaultIfEmpty(0).Max(),
                 StringComparer.Ordinal));
 
     private static IReadOnlyDictionary<string, int> ByCommand => ByCommandLazy.Value;
@@ -62,11 +62,12 @@ internal static class CliPositionalArity
         line.Split(" OR ", StringSplitOptions.None).Select(MaxOfAlternative).Max();
 
     /// <summary>True for a usage line that starts with the verb; the prose lines a descriptor carries are not usage.</summary>
-    internal static bool IsUsageOf(CliVerbDescriptor descriptor, string line)
+    internal static bool IsUsageOf(CommandDescriptor descriptor, string line)
     {
+        if (descriptor.Cli is not { } cli) return false;
         var text = line.StartsWith("Usage: ", StringComparison.Ordinal) ? line[7..] : line;
         if (text.StartsWith("motif ", StringComparison.Ordinal)) text = text[6..];
-        return text.StartsWith(descriptor.Verb.Split(' ')[0] + " ", StringComparison.Ordinal);
+        return text.StartsWith(cli.Verb.Split(' ')[0] + " ", StringComparison.Ordinal);
     }
 
     internal static int MaxOfAlternative(string alternative)

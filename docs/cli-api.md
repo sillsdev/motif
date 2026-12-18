@@ -4,7 +4,7 @@ This page is a current orientation to Motif's command surface, not a second comm
 
 ## Shared command source
 
-The command catalog in `SIL.Motif.Commands` lists typed requests, responses and handlers. The CLI catalog maps each command to its invocation names and usage lines. The MCP server and the Worker call the same handlers. See [`CommandCatalog`](../src/SIL.Motif.Commands/Catalog/CommandCatalog.cs) and [`CliVerbCatalog`](../src/SIL.Motif.Cli/CliVerbCatalog.cs) for those source inventories.
+The command catalog in `SIL.Motif.Commands` lists typed requests, responses, handlers, CLI invocation names, and usage lines. The MCP server, the CLI, and the Worker all read the same catalog. See [`CommandCatalog`](../src/SIL.Motif.Commands/Catalog/CommandCatalog.cs) and [`CommandDescriptor`](../src/SIL.Motif.Commands/Catalog/CommandDescriptor.cs) for that source inventory.
 
 Use the built-in Help output for the current command reference:
 

@@ -1,6 +1,6 @@
 using SIL.Motif.Tests.TestFixtures;
-using SIL.Motif.Cli;
 using SIL.Motif.Cli.Rendering;
+using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using Xunit;
@@ -12,8 +12,8 @@ public sealed class WritingSystemsRenderingTests
     [Fact]
     public void WritingSystemsHaveAReleasedCliPathAndRenderSettingsInPoints()
     {
-        Assert.Equal("writing-systems", Assert.Single(CliVerbCatalog.All,
-            verb => verb.CommandName == "writing-systems").Verb);
+        Assert.Equal("writing-systems", Assert.Single(CommandCatalog.CliCommands,
+            command => command.Name == "writing-systems").Cli!.Verb);
         var response = new WritingSystemsResponse(true,
         [new("ar", "Arabic", "Ar", WritingSystemKind.Vernacular, 0, true, "Missing font", "smcp=1",
             true, new Dictionary<string, double> { ["Normal"] = 18 })]);

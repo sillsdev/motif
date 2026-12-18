@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using SIL.Motif.Cli;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
@@ -11,11 +10,10 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>
-/// Enforces ADR 0018's third invariant — every catalogued command has a CLI verb, and the reverse — by
-/// pinning <see cref="CommandCatalog.All"/> and <see cref="CliVerbCatalog.All"/> equal by command name,
-/// alongside unique command names and request types. Also pins the command/CLI source boundary: no
-/// command file renders to the console or crosses into a CLI namespace, and the CLI never reaches into
-/// the store or LibLCM directly.
+/// Enforces ADR 0018's third invariant — every catalogued command has a CLI verb unless routed through
+/// another command — on the unified <see cref="CommandCatalog.All"/> definition, alongside unique command
+/// names and request types. Also pins the command/CLI source boundary: no command file renders to the
+/// console or crosses into a CLI namespace, and the CLI never reaches into the store or LibLCM directly.
 /// </summary>
 public sealed class CommandCatalogParityTests
 {
@@ -24,32 +22,39 @@ public sealed class CommandCatalogParityTests
         .Where(composer => !composer.CliVerb).Select(composer => composer.Verb).ToHashSet(StringComparer.Ordinal);
 
     [Fact]
-    public void EveryCataloguedCommandHasExactlyOneCliVerb()
+    public void EveryCataloguedCommandCarriesCliMetadataUnlessRouted()
     {
-        var commands = CommandCatalog.All.Select(command => command.Name).Except(RoutedComposers).Order().ToArray();
-        var verbs = CliVerbCatalog.All.Select(verb => verb.CommandName).Order().ToArray();
-        Assert.Equal(commands, verbs);
+        var expected = CommandCatalog.All.Select(command => command.Name).Except(RoutedComposers).Order().ToArray();
+        var actual = CommandCatalog.CliCommands.Select(command => command.Name).Order().ToArray();
+        Assert.Equal(expected, actual);
+        Assert.All(CommandCatalog.All.Where(command => RoutedComposers.Contains(command.Name)),
+            command => Assert.Null(command.Cli));
+        Assert.All(CommandCatalog.CliCommands, command =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(command.Cli!.Section));
+            Assert.False(string.IsNullOrWhiteSpace(command.Cli.Verb));
+            if (command.Name != "report --list-kinds")
+                Assert.NotEmpty(command.Cli.UsageLines);
+        });
     }
 
     [Fact]
-    public void CliVerbCatalogPreservesTheCommandSurfacePartition()
+    public void CliCommandsPreserveTheCommandSurfacePartition()
     {
-        var surfaceByCommand = CommandCatalog.All.ToDictionary(command => command.Name);
-
         foreach (var surface in Enum.GetValues<CommandSurface>())
         {
-            var commands = CommandCatalog.All
+            var expected = CommandCatalog.All
                 .Where(command => command.Surface == surface && !RoutedComposers.Contains(command.Name))
                 .Select(command => command.Name)
                 .Order(StringComparer.Ordinal)
                 .ToArray();
-            var verbs = CliVerbCatalog.All
-                .Where(verb => surfaceByCommand[verb.CommandName].Surface == surface)
-                .Select(verb => verb.CommandName)
+            var actual = CommandCatalog.CliCommands
+                .Where(command => command.Surface == surface)
+                .Select(command => command.Name)
                 .Order(StringComparer.Ordinal)
                 .ToArray();
 
-            Assert.Equal(commands, verbs);
+            Assert.Equal(expected, actual);
         }
     }
 
@@ -71,10 +76,10 @@ public sealed class CommandCatalogParityTests
     }
 
     [Fact]
-    public void CliVerbCatalogCommandNamesAreUnique()
+    public void CommandCatalogFindMatchesAllEntries()
     {
-        var commandNames = CliVerbCatalog.All.Select(verb => verb.CommandName).ToList();
-        Assert.Equal(commandNames.Distinct(StringComparer.Ordinal).Count(), commandNames.Count);
+        Assert.All(CommandCatalog.All, command => Assert.Same(command, CommandCatalog.Find(command.Name)));
+        Assert.Null(CommandCatalog.Find("nonexistent-command"));
     }
 
     /// <summary>

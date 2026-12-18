@@ -81,10 +81,10 @@ public sealed class CliFailureContractTests
     [Fact]
     public void EveryCliVerbThatChangesStateAcceptsJson()
     {
-        var missing = CliVerbCatalog.All
-            .Where(verb => CommandCatalog.All.Single(command => command.Name == verb.CommandName).Agent != AgentClass.Read)
-            .Where(verb => !verb.UsageLines.Any(line => line.Contains("--json", StringComparison.Ordinal)))
-            .Select(verb => verb.CommandName)
+        var missing = CommandCatalog.CliCommands
+            .Where(command => command.Agent != AgentClass.Read)
+            .Where(command => !command.Cli!.UsageLines.Any(line => line.Contains("--json", StringComparison.Ordinal)))
+            .Select(command => command.Name)
             .ToList();
 
         Assert.Empty(missing);
