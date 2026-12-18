@@ -742,6 +742,22 @@ public sealed class HelpCommandTests : HelpTestBase
         Assert.Contains("jobs wait", result.Output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ProjectTagHelpMentionsTenCharacterCap()
+    {
+        var cliHelp = Run("project", "tag", "--help");
+        Assert.Equal(0, cliHelp.ExitCode);
+        Assert.Contains("at most 10 characters", cliHelp.Output, StringComparison.Ordinal);
+
+        var fullHelp = Run("help", "project", "tag", "--full");
+        Assert.Equal(0, fullHelp.ExitCode);
+        Assert.Contains("at most 10 characters", fullHelp.Output, StringComparison.Ordinal);
+
+        var setHelp = Run("help", "project tag --set");
+        Assert.Equal(0, setHelp.ExitCode);
+        Assert.Contains("at most 10 characters", setHelp.Output, StringComparison.Ordinal);
+    }
+
     private static string FindRepositoryRoot()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)

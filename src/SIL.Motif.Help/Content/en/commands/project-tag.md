@@ -6,4 +6,4 @@ Read the tag Motif stores for this project on this machine. For a project withou
 motif project tag --project <fwdata>
 ```
 
-Use `--json` to receive the tag as structured output. If Motif cannot choose a valid, unused tag, choose one with `project tag --set`.
+Use `--json` to receive the tag as structured output. If Motif cannot choose a valid, unused tag, choose one with `project tag --set`. Any tag must start with a lowercase letter, use only lowercase letters, digits and `-`, and be at most 10 characters long.

@@ -3,7 +3,7 @@
   "code": "project tag --set",
   "slug": "project-tag-set",
   "title": "Set a project tag",
-  "description": "Chooses the tag Motif stores for this project on this machine. The tag must follow the lowercase rules and be unused by every other Known project.",
+  "description": "Chooses the tag Motif stores for this project on this machine. The tag must start with a lowercase letter, use lowercase letters, digits and \u0027-\u0027, be at most 10 characters, and be unused by every other Known project.",
   "usage": [
     "Usage: motif project tag --set \u003Cnew-tag\u003E --project \u003Cfwdata\u003E [--json]"
   ],

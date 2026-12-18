@@ -3006,12 +3006,12 @@
   },
   "project tag": {
     "title": "Read a project tag",
-    "description": "Reads the tag Motif stores for this project on this machine. When its vernacular language code is already used, Motif uses the folder name (lowercased, other characters turned into '-', cut to 10 characters, and numbered when that clashes) and refuses if the folder name is a valid tag already taken or yields no valid tag.",
+    "description": "Reads the tag Motif stores for this project on this machine, or sets one with --set. When the vernacular language code is already used, Motif uses the folder name (lowercased, other characters turned into '-', cut to 10 characters, and numbered when that clashes); any tag must start with a lowercase letter, use lowercase letters, digits and '-', and be at most 10 characters.",
     "source": "Hand-written from the machine-local project-tag behavior."
   },
   "project tag --set": {
     "title": "Set a project tag",
-    "description": "Chooses the tag Motif stores for this project on this machine. The tag must follow the lowercase rules and be unused by every other Known project.",
+    "description": "Chooses the tag Motif stores for this project on this machine. The tag must start with a lowercase letter, use lowercase letters, digits and '-', be at most 10 characters, and be unused by every other Known project.",
     "source": "Hand-written from the machine-local project-tag behavior."
   },
   "proposal comment add": {
