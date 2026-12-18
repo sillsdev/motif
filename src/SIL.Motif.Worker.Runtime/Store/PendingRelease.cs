@@ -18,7 +18,7 @@ public static class PendingRelease
 {
     private const string FolderName = MotifDataPaths.PendingReleaseFolder;
 
-    private static string Folder(string root) => Path.Combine(Path.GetFullPath(root), FolderName);
+    private static string Folder(string root) => Path.Combine(MachineScope.FullPath(root), FolderName);
 
     private static string FileFor(string root, string workspaceKey) => Path.Combine(Folder(root),
         string.Concat(workspaceKey.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_')) + ".pending");

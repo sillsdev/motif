@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.Host.Platform;
 
 /// <summary>
@@ -29,7 +31,7 @@ public static class InstallLayout
     /// <summary>The <c>.app</c> folder at or above <paramref name="applicationDirectory"/>, or null when it is not in a bundle.</summary>
     public static string? MacAppBundle(string applicationDirectory)
     {
-        var directory = new DirectoryInfo(Path.TrimEndingDirectorySeparator(Path.GetFullPath(applicationDirectory)));
+        var directory = new DirectoryInfo(Path.TrimEndingDirectorySeparator(MachineScope.FullPath(applicationDirectory)));
         for (var i = 0; i < 8 && directory is not null; i++, directory = directory.Parent)
             if (directory.Name.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
                 return directory.FullName;
@@ -63,7 +65,7 @@ public static class InstallLayout
         else if (macOs)
             root = Path.Combine(home, "Library", "Application Support");
         else
-            root = Get("XDG_CONFIG_HOME") is { } xdg && Path.IsPathRooted(xdg) ? Path.GetFullPath(xdg) : Path.Combine(home, ".config");
+            root = Get("XDG_CONFIG_HOME") is { } xdg && Path.IsPathRooted(xdg) ? MachineScope.FullPath(xdg) : Path.Combine(home, ".config");
         return Path.Combine([root, .. application]);
     }
 

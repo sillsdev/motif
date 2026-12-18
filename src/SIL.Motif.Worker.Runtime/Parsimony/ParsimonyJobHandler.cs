@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Security.Cryptography;
@@ -94,7 +95,7 @@ public sealed class ParsimonyJobHandler
             note != ParsimonyAutoRun.BaselineBundleNote(baseline.Token))
             return new JobOutcome(JobStatus.Completed,
                 ResultJson: JsonSerializer.Serialize(new { skipped = "stale-baseline" }));
-        var root = Path.GetFullPath(baseline.RootDirectory);
+        var root = MachineScope.FullPath(baseline.RootDirectory);
         if (!Directory.Exists(root) || !File.Exists(baseline.FwDataPath))
             return Failure(JobFailureCategory.Infrastructure,
                 "The recorded Baseline bundle is missing; refresh the Baseline before requesting a Parsimony report.");
@@ -241,7 +242,7 @@ public sealed class ParsimonyJobHandler
     private static PrivateProjectCopy CopyBaseline(string baselineRoot, string fwDataPath, string destination,
         CancellationToken cancellationToken)
     {
-        var source = Path.GetFullPath(fwDataPath);
+        var source = MachineScope.FullPath(fwDataPath);
         var relative = Path.GetRelativePath(baselineRoot, source);
         if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar) ||
             !File.Exists(source))

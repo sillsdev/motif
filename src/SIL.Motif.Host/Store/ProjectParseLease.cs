@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
@@ -27,7 +28,7 @@ public sealed class ProjectParseLease : IDisposable
     public static ProjectParseLease? TryAcquire(MotifDatabase database)
     {
         string dataSource;
-        using (var connection = database.OpenConnection()) dataSource = Path.GetFullPath(connection.DataSource);
+        using (var connection = database.OpenConnection()) dataSource = MachineScope.FullPath(connection.DataSource);
         var owner = MachineScope.Lock(LockKind.ParseLease, dataSource);
         try
         {
@@ -78,7 +79,7 @@ public sealed class ProjectParseLease : IDisposable
     {
         ObjectDisposedException.ThrowIf(_owner is null, this);
         var comparison = HostPaths.Comparison;
-        if (!string.Equals(Path.GetFullPath(connection.DataSource), _dataSource, comparison))
+        if (!string.Equals(MachineScope.FullPath(connection.DataSource), _dataSource, comparison))
             throw new InvalidOperationException("The parse lease belongs to another project store.");
     }
 

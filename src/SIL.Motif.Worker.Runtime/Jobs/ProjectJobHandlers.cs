@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
@@ -238,7 +239,7 @@ public static class ProjectJobHandlers
                         "A Trial requires a real scratch to prepare a candidate for Assessment.");
                 }
                 loader.Save(cache);
-                var directory = Path.GetDirectoryName(Path.GetFullPath(cache.ProjectId.Path))!;
+                var directory = Path.GetDirectoryName(MachineScope.FullPath(cache.ProjectId.Path))!;
                 return Task.FromResult(directory);
             }, options.Root, (grammarPath, projectName, onAdmissionWait, cancellationToken) =>
                 TrialGrammarCheck.RunAsync(invoker, "trial-grammar:" + ProjectWorkspaceKey.Compute(project),

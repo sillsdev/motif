@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using Microsoft.Data.Sqlite;
 
 namespace SIL.Motif.Host.Store;
@@ -27,7 +28,7 @@ internal static class StoreFiles
     /// </summary>
     internal static void Quiesce(string path)
     {
-        var full = Path.GetFullPath(path);
+        var full = MachineScope.FullPath(path);
         ClearPool(ConnectionString(full, pooled: true));
         ClearPool(ConnectionString(full, pooled: true, readOnly: true));
         ClearPool(new SqliteConnectionStringBuilder { DataSource = full }.ToString());

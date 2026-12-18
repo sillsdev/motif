@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -61,7 +62,7 @@ public static class StoreBackupRetention
         counted.Sort(Candidate.Oldest);
 
         var newestVerified = counted.LastOrDefault(candidate => candidate.HasReceipt);
-        var made = justMade is null ? null : Path.GetFullPath(justMade);
+        var made = justMade is null ? null : MachineScope.FullPath(justMade);
         bool Protected(Candidate candidate) =>
             ReferenceEquals(candidate, newestVerified) ||
             made is not null && string.Equals(candidate.Path, made, StringComparison.Ordinal);
@@ -122,7 +123,7 @@ public static class StoreBackupRetention
 
     private static IEnumerable<Candidate> Siblings(string storePath, int currentSchema)
     {
-        var full = Path.GetFullPath(storePath);
+        var full = MachineScope.FullPath(storePath);
         var directory = Path.GetDirectoryName(full);
         if (directory is null || !Directory.Exists(directory)) yield break;
         var pattern = new Regex("^" + Regex.Escape(Path.GetFileName(full)) + @"\.schema(?<schema>[0-9]+)\.bak(?<n>[0-9]*)\z",
@@ -167,7 +168,7 @@ public static class StoreBackupRetention
                 bytes += file.Length;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        return new Candidate(System.IO.Path.GetFullPath(directory), match.Groups["stamp"].Value, n, bytes, hasReceipt,
+        return new Candidate(MachineScope.FullPath(directory), match.Groups["stamp"].Value, n, bytes, hasReceipt,
             schema > currentSchema, Schema: schema);
     }
 

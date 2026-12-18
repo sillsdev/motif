@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -668,8 +669,8 @@ public sealed class BaselineRepository
         command.Parameters.AddWithValue("$bundle", token.BundleDigest);
         command.Parameters.AddWithValue("$hostSession", (object?)token.CapturedHostSessionId ?? DBNull.Value);
         command.Parameters.AddWithValue("$editGeneration", (object?)token.CapturedEditGeneration ?? DBNull.Value);
-        command.Parameters.AddWithValue("$root", Path.GetFullPath(publication.RootDirectory));
-        command.Parameters.AddWithValue("$fwdata", Path.GetFullPath(publication.FwDataPath));
+        command.Parameters.AddWithValue("$root", MachineScope.FullPath(publication.RootDirectory));
+        command.Parameters.AddWithValue("$fwdata", MachineScope.FullPath(publication.FwDataPath));
         command.Parameters.AddWithValue("$published", publishedUtc.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$sourceLastWrite",
             sourceLastWriteUtc.ToString("O", CultureInfo.InvariantCulture));
@@ -690,8 +691,8 @@ public sealed class BaselineRepository
                 DateTimeStyles.RoundtripKind);
             if (sourceLastWrite.Offset != TimeSpan.Zero)
                 throw new InvalidDataException("The persisted Baseline source last-write time is not UTC.");
-            return new BaselineRecord(reader.GetString(0), token, Path.GetFullPath(reader.GetString(8)),
-                Path.GetFullPath(reader.GetString(9)), sourceLastWrite, published);
+            return new BaselineRecord(reader.GetString(0), token, MachineScope.FullPath(reader.GetString(8)),
+                MachineScope.FullPath(reader.GetString(9)), sourceLastWrite, published);
         }
         catch (InvalidDataException) { throw; }
         catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidCastException or

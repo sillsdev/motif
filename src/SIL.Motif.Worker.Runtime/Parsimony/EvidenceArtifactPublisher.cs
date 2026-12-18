@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Worker.Store;
 
@@ -89,7 +90,7 @@ public sealed class EvidenceArtifactPublisher
         if (!Directory.Exists(root) && !IsLink(root)) return [];
         EnsureOwnedDirectory(root);
         var entries = Directory.EnumerateFileSystemEntries(root).Order(StringComparer.Ordinal).ToArray();
-        _hooks?.Reach(EvidencePublicationCheckpoint.AfterWorkListing, Path.GetFullPath(root));
+        _hooks?.Reach(EvidencePublicationCheckpoint.AfterWorkListing, MachineScope.FullPath(root));
         return entries;
     }
 
@@ -101,9 +102,9 @@ public sealed class EvidenceArtifactPublisher
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entry);
         ArgumentNullException.ThrowIfNull(ownedByLiveClaim);
-        var path = Path.GetFullPath(entry);
+        var path = MachineScope.FullPath(entry);
         // Case-insensitive: a root spelled with other case still matches its listing on Windows and macOS.
-        if (!StringComparer.OrdinalIgnoreCase.Equals(Path.GetDirectoryName(path), Path.GetFullPath(WorkRoot)))
+        if (!StringComparer.OrdinalIgnoreCase.Equals(Path.GetDirectoryName(path), MachineScope.FullPath(WorkRoot)))
             return WorkDirectoryDiscard.OutsideWorkRoot;
         _hooks?.Reach(EvidencePublicationCheckpoint.BeforeWorkDelete, path);
         if (ownedByLiveClaim(path)) return WorkDirectoryDiscard.OwnedByLiveClaim;
@@ -165,7 +166,7 @@ public sealed class EvidenceArtifactPublisher
     /// <summary>Flushes and closes the two required files before publication.</summary>
     public void FlushAndClose(string stagingDirectory)
     {
-        var directory = Path.GetFullPath(stagingDirectory);
+        var directory = MachineScope.FullPath(stagingDirectory);
         EnsureOwnedDirectory(directory);
         var files = Directory.EnumerateFileSystemEntries(directory).Order(StringComparer.Ordinal).ToArray();
         // Grammar facts are discarded after the render (ADR 0022), so a bundle holds the evidence file alone.
@@ -187,7 +188,7 @@ public sealed class EvidenceArtifactPublisher
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stagingDirectory);
         ValidatePathComponent(bundleId, nameof(bundleId));
-        var source = Path.GetFullPath(stagingDirectory);
+        var source = MachineScope.FullPath(stagingDirectory);
         EnsureOwnedDirectory(source);
         if (!StringComparer.Ordinal.Equals(Path.GetFileName(source), ParsimonyArtifactPath.StagingDirectoryName(bundleId)))
             throw new IOException("The Parsimony staging directory does not match its bundle identity.");
@@ -206,7 +207,7 @@ public sealed class EvidenceArtifactPublisher
     public void Discard(string? directory)
     {
         if (string.IsNullOrWhiteSpace(directory)) return;
-        var path = Path.GetFullPath(directory);
+        var path = MachineScope.FullPath(directory);
         if (!IsParsimonyPath(path) || !_ownership.IsOwned(path) || !Directory.Exists(path)) return;
         DeleteTree(path);
     }
@@ -215,7 +216,7 @@ public sealed class EvidenceArtifactPublisher
     public OrphanDiscard DiscardOrphan(string? directory)
     {
         if (string.IsNullOrWhiteSpace(directory)) return OrphanDiscard.Absent;
-        var path = Path.GetFullPath(directory);
+        var path = MachineScope.FullPath(directory);
         if (!IsParsimonyPath(path)) return OrphanDiscard.OutsideParsimonyRoot;
         if (IsLink(path)) return OrphanDiscard.Link;
         if (!_ownership.IsOwned(path)) return OrphanDiscard.OutsideParsimonyRoot;
@@ -256,7 +257,7 @@ public sealed class EvidenceArtifactPublisher
         Func<string, bool> isReferenced)
     {
         ArgumentNullException.ThrowIfNull(isReferenced);
-        var path = Path.GetFullPath(directory);
+        var path = MachineScope.FullPath(directory);
         if (!IsParsimonyPath(path) || IsLink(path) || !Directory.Exists(path) || !_ownership.IsOwned(path)) return false;
         var newest = Directory.GetLastWriteTimeUtc(path);
         foreach (var file in Directory.EnumerateFileSystemEntries(path, "*", SearchOption.AllDirectories))
@@ -272,11 +273,11 @@ public sealed class EvidenceArtifactPublisher
 
     /// <summary>Runs the store-commit checkpoint for an otherwise fully validated bundle.</summary>
     public void BeforeStoreCommit(string directory) =>
-        _hooks?.Reach(EvidencePublicationCheckpoint.BeforeStoreCommit, Path.GetFullPath(directory));
+        _hooks?.Reach(EvidencePublicationCheckpoint.BeforeStoreCommit, MachineScope.FullPath(directory));
 
     /// <summary>Runs after the paired-store transaction commits.</summary>
     public void AfterStoreCommit(string directory) =>
-        _hooks?.Reach(EvidencePublicationCheckpoint.AfterStoreCommit, Path.GetFullPath(directory));
+        _hooks?.Reach(EvidencePublicationCheckpoint.AfterStoreCommit, MachineScope.FullPath(directory));
 
     private bool IsParsimonyPath(string path)
     {
@@ -317,7 +318,7 @@ public sealed class EvidenceArtifactPublisher
 
     private static bool IsLexicallyContained(string root, string candidate)
     {
-        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(candidate));
+        var relative = Path.GetRelativePath(MachineScope.FullPath(root), MachineScope.FullPath(candidate));
         return relative is not ("." or "..") && !relative.StartsWith(".." + Path.DirectorySeparatorChar,
                    StringComparison.Ordinal) && !Path.IsPathRooted(relative);
     }

@@ -48,7 +48,7 @@ public sealed record MissingProject(string Path, DateTimeOffset? FirstMissingUtc
 public sealed record ForgetMissingSelection(bool All, IReadOnlyList<string> Paths)
 {
     internal bool Matches(string fullFwDataPath) => All ||
-        Paths.Any(path => HostPaths.Comparer.Equals(System.IO.Path.GetFullPath(path), fullFwDataPath));
+        Paths.Any(path => HostPaths.Comparer.Equals(MachineScope.FullPath(path), fullFwDataPath));
 }
 
 /// <summary>The entries of one family that share a disposition (<c>removed</c> or <c>kept</c>) and reason.</summary>
@@ -156,7 +156,7 @@ public sealed class UserDataSweep
         _dryRun = dryRun;
         _alsoLive = alsoLive ?? [];
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
-        _root = Path.GetFullPath(root);
+        _root = MachineScope.FullPath(root);
         _projects = projects ?? throw new ArgumentNullException(nameof(projects));
         _clock = clock ?? TimeProvider.System;
         _options = options ?? new UserDataSweepOptions();
@@ -230,7 +230,7 @@ public sealed class UserDataSweep
         deferred = false;
         var hex = digests.Select(digest => digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest["sha256:".Length..] : digest)
             .Where(value => value.Length == 64 && value.All(char.IsAsciiHexDigit)).Distinct(StringComparer.Ordinal).ToArray();
-        var parent = Path.Combine(Path.GetFullPath(root), family);
+        var parent = Path.Combine(MachineScope.FullPath(root), family);
         var present = hex.Select(value => Path.Combine(parent, value)).Where(Directory.Exists).ToArray();
         if (present.Length == 0) return 0;
         // A cleanup path never creates or upgrades the machine store: with none, the next runner start sweeps instead.
@@ -476,7 +476,7 @@ public sealed class UserDataSweep
             if (File.Exists(store) || Directory.Exists(Path.GetDirectoryName(project.FullFwDataPath)))
             {
                 if (!_dryRun && File.Exists(marker)) File.Delete(marker);
-                if (File.Exists(store)) liveStores[Path.GetFullPath(store)] = false;
+                if (File.Exists(store)) liveStores[MachineScope.FullPath(store)] = false;
                 continue;
             }
             // The grace runs from the first sweep that saw the folder missing, not from the project's last use.
@@ -504,13 +504,13 @@ public sealed class UserDataSweep
             else
             {
                 missingProjects++;
-                missingProjectStores.Add(Path.GetFullPath(store));
+                missingProjectStores.Add(MachineScope.FullPath(store));
             }
         }
 
         // A source whose use could not be recorded may be in use, so it counts as used just now for this sweep.
         var touchFailed = new HashSet<string>(
-            Host.Assess.AssessmentSourceFolders.TakeTouchFailures().Select(Path.GetFullPath), PathComparer);
+            Host.Assess.AssessmentSourceFolders.TakeTouchFailures().Select(path => MachineScope.FullPath(path)), PathComparer);
         var entries = new List<Entry>();
         foreach (var family in Families)
         {
@@ -523,7 +523,7 @@ public sealed class UserDataSweep
                 try
                 {
                     var described = Describe(family, path, now);
-                    entries.Add(touchFailed.Contains(Path.GetFullPath(path)) ? described with { LastWriteUtc = now } : described);
+                    entries.Add(touchFailed.Contains(MachineScope.FullPath(path)) ? described with { LastWriteUtc = now } : described);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
@@ -722,7 +722,7 @@ public sealed class UserDataSweep
             : new HashSet<string>(PathComparer);
         foreach (var project in _projects.List())
         {
-            var store = Path.GetFullPath(Path.ChangeExtension(project.FullFwDataPath, ".motif.db"));
+            var store = MachineScope.FullPath(Path.ChangeExtension(project.FullFwDataPath, ".motif.db"));
             if (File.Exists(store)) currentStores.Add(store);
             else if (missingProjectStores is null && !Directory.Exists(Path.GetDirectoryName(project.FullFwDataPath)))
                 missing.Add(store);
@@ -812,7 +812,7 @@ public sealed class UserDataSweep
     {
         try
         {
-            full = Path.GetFullPath(path);
+            full = MachineScope.FullPath(path);
             return true;
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)

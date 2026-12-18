@@ -1,5 +1,6 @@
 // Adapted from languageforge-lexbox's FwDataMiniLcmBridge/LcmUtils/ProjectLoader.cs (SIL Global, MIT).
 
+using SIL.Motif.Host;
 using SIL.Motif.Projection;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -47,10 +48,10 @@ public class FwDataProjectLoader
         {
             if (_init) return;
 
-            var dataDirectory = Path.GetFullPath(Path.Combine(
+            var dataDirectory = MachineScope.FullPath(Path.Combine(
                 AppContext.BaseDirectory, "IcuData", $"icudt{IcuMajorVersion}l"));
 
-            var overrideDataPath = Path.GetFullPath(Path.Combine(
+            var overrideDataPath = MachineScope.FullPath(Path.Combine(
                 dataDirectory, "..", "data", "UnicodeDataOverrides.txt"));
             var requiredDataFiles = new[]
             {
@@ -234,7 +235,7 @@ public class FwDataProjectLoader
         var initialize = typeof(Sldr).GetMethod(nameof(Sldr.Initialize), BindingFlags.Static | BindingFlags.NonPublic,
             [typeof(bool), typeof(string)]) ?? throw new InvalidOperationException(
             $"SIL.WritingSystems no longer offers Sldr.Initialize(bool, string), which '{nameof(MotifDataPaths)}.{nameof(MotifDataPaths.SldrCache)}' needs.");
-        initialize.Invoke(null, [SldrOfflineByDefault(), Path.GetFullPath(cachePath)]);
+        initialize.Invoke(null, [SldrOfflineByDefault(), MachineScope.FullPath(cachePath)]);
     }
 
     // Installs the serialized repository over the one selected by the environment, or the default.
@@ -243,7 +244,7 @@ public class FwDataProjectLoader
         var configuredPath = MotifSettings.Text(MotifSettings.WritingSystemRepositoryPath);
         if (!string.IsNullOrWhiteSpace(configuredPath))
         {
-            var repositoryPath = Path.GetFullPath(configuredPath);
+            var repositoryPath = MachineScope.FullPath(configuredPath);
             Directory.CreateDirectory(repositoryPath);
             RedirectDefaultWritingSystemRepository(repositoryPath);
         }
@@ -300,9 +301,9 @@ public class FwDataProjectLoader
     {
         if (!lease.IsHeld)
             throw new InvalidOperationException($"Refusing to use a released project lease for '{fwDataFilePath}'.");
-        if (!string.Equals(lease.FwDataPath, Path.GetFullPath(fwDataFilePath), HostPaths.Comparison))
+        if (!string.Equals(lease.FwDataPath, MachineScope.FullPath(fwDataFilePath), HostPaths.Comparison))
             throw new InvalidOperationException(
-                $"Refusing to use the lease for '{lease.FwDataPath}' on '{Path.GetFullPath(fwDataFilePath)}'.");
+                $"Refusing to use the lease for '{lease.FwDataPath}' on '{MachineScope.FullPath(fwDataFilePath)}'.");
     }
 
     /// <summary>
@@ -349,7 +350,7 @@ public class FwDataProjectLoader
     {
         Init();
 
-        var projectFolder = Path.GetDirectoryName(Path.GetFullPath(fwDataFilePath))
+        var projectFolder = Path.GetDirectoryName(MachineScope.FullPath(fwDataFilePath))
             ?? throw new ArgumentException($"Could not determine project folder from '{fwDataFilePath}'.", nameof(fwDataFilePath));
         var projectsPath = Path.GetDirectoryName(projectFolder)
             ?? throw new ArgumentException($"Could not determine projects folder from '{fwDataFilePath}'.", nameof(fwDataFilePath));
@@ -368,8 +369,8 @@ public class FwDataProjectLoader
                     throw new KeyNotFoundException("The writing system qaa-x-test was not found in this manager.");
                 if (HoldsProjectFileForTest(fwDataFilePath))
                     throw new IOException("Injected sharing violation.", unchecked((int)0x80070020));
-                var cache = ExclusiveXmlCache.Open(Path.GetFullPath(fwDataFilePath), lcmDirectories, progress, allowMigration);
-                OpenedProjects.Add(cache, new OpenedProject(Path.GetFullPath(fwDataFilePath), mode, lease));
+                var cache = ExclusiveXmlCache.Open(MachineScope.FullPath(fwDataFilePath), lcmDirectories, progress, allowMigration);
+                OpenedProjects.Add(cache, new OpenedProject(MachineScope.FullPath(fwDataFilePath), mode, lease));
                 return cache;
             }, Thread.Sleep);
         }
@@ -425,7 +426,7 @@ public class FwDataProjectLoader
         var held = MotifSettings.Text(MotifSettings.TestHoldProjectFileFor);
         var comparison = HostPaths.Comparison;
         return held is { Length: > 0 } && string.Equals(
-            Path.GetFullPath(held), Path.GetFullPath(fwDataFilePath), comparison);
+            MachineScope.FullPath(held), MachineScope.FullPath(fwDataFilePath), comparison);
     }
 
     // Test seam: names a .fwdata file name whose every open, copies included, fails as LibLCM's missing tag does.
@@ -452,7 +453,7 @@ public class FwDataProjectLoader
         ArgumentNullException.ThrowIfNull(lease);
         RequireLease(lease, fwDataFilePath);
         Init();
-        var fullPath = Path.GetFullPath(fwDataFilePath);
+        var fullPath = MachineScope.FullPath(fwDataFilePath);
         var projectFolder = Path.GetDirectoryName(fullPath)
             ?? throw new ArgumentException($"Could not determine project folder from '{fwDataFilePath}'.", nameof(fwDataFilePath));
         var projectsPath = Path.GetDirectoryName(projectFolder)
@@ -697,7 +698,7 @@ public class FwDataProjectLoader
         // A cache this loader opened under a lease is a live project's; it is never made private.
         if (OpenedProjects.TryGetValue(cache, out var existing) && existing.Mode == OpenMode.Write)
             throw new InvalidOperationException($"Refusing to treat the lease-opened '{existing.Path}' as a private project.");
-        OpenedProjects.AddOrUpdate(cache, new OpenedProject(Path.GetFullPath(cache.ProjectId.Path), OpenMode.PrivateCopy, null));
+        OpenedProjects.AddOrUpdate(cache, new OpenedProject(MachineScope.FullPath(cache.ProjectId.Path), OpenMode.PrivateCopy, null));
         return cache;
     }
 
@@ -718,7 +719,7 @@ public class FwDataProjectLoader
     // Resolves links, so a link to the live folder does not pass as a different path.
     private static string ResolvedPath(string path)
     {
-        var full = Path.GetFullPath(path);
+        var full = MachineScope.FullPath(path);
         var folder = Path.GetDirectoryName(full)!;
         var resolvedFolder = new DirectoryInfo(folder).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? folder;
         var resolved = Path.Combine(resolvedFolder, Path.GetFileName(full));
@@ -749,10 +750,10 @@ public class FwDataProjectLoader
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentException.ThrowIfNullOrWhiteSpace(requestedFwDataPath);
-        var requested = Path.GetFullPath(requestedFwDataPath);
+        var requested = MachineScope.FullPath(requestedFwDataPath);
         var actual = cache.ProjectId.Path;
         var comparison = HostPaths.Comparison;
-        if (string.IsNullOrWhiteSpace(actual) || !string.Equals(requested, Path.GetFullPath(actual), comparison))
+        if (string.IsNullOrWhiteSpace(actual) || !string.Equals(requested, MachineScope.FullPath(actual), comparison))
             throw new InvalidOperationException(
                 $"Refusing to write project '{actual}': the request targets '{requested}'.");
         if (OpenedProjects.TryGetValue(cache, out var opened) && !string.Equals(requested, opened.Path, comparison))

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel.DomainServices.BackupRestore;
 
 namespace SIL.Motif.Host.LcmUtils;
@@ -22,7 +23,7 @@ public static class FieldWorksBackup
     public static string Restore(string backupPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(backupPath);
-        var fullBackup = Path.GetFullPath(backupPath);
+        var fullBackup = MachineScope.FullPath(backupPath);
         if (!File.Exists(fullBackup))
             throw new FileNotFoundException("The FieldWorks backup does not exist.", fullBackup);
         FwDataProjectLoader.Init();
@@ -106,7 +107,7 @@ public static class FieldWorksBackup
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         FwDataProjectLoader.Init();
         // The writer saves the project, so it opens under the caller's lease and an older model is not upgraded.
-        using var cache = new FwDataProjectLoader().LoadCacheForWrite(Path.GetFullPath(fwDataPath), lease);
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(MachineScope.FullPath(fwDataPath), lease);
         var settings = new BackupProjectSettings(cache, extras, folder, fwVersion);
         var service = new ProjectBackupService(cache, settings);
         var progress = new LcmThreadedProgress();

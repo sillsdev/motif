@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -39,7 +40,7 @@ internal sealed class CorpusSourceInput
                 (string.IsNullOrWhiteSpace(source.JsonlIdField) || source.JsonlIdField == "text"))
             throw new InvalidDataException("The Corpus Source format and extraction declaration disagree.");
         _source = source;
-        _locator = Path.GetFullPath(source.Locator);
+        _locator = MachineScope.FullPath(source.Locator);
         _files = source.Files?.ToArray();
         if (source.Sikor is { } split)
         {
@@ -53,7 +54,7 @@ internal sealed class CorpusSourceInput
             _usfmEncoding = CodePagesEncodingProvider.Instance.GetEncoding(scripture.EncodingName,
                 EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback) ??
                 Encoding.GetEncoding(scripture.EncodingName, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
-            _stylesheet = scripture.StylesheetPath is null ? null : Path.GetFullPath(scripture.StylesheetPath);
+            _stylesheet = scripture.StylesheetPath is null ? null : MachineScope.FullPath(scripture.StylesheetPath);
         }
 
         var extraction = source.Format switch

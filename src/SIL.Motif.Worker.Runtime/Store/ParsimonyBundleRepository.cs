@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
@@ -67,8 +68,8 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         command.Parameters.AddWithValue("$project", claim.ProjectKey);
         command.Parameters.AddWithValue("$job", claim.JobId);
         command.Parameters.AddWithValue("$claim", claim.ClaimToken);
-        command.Parameters.AddWithValue("$baseline", Path.GetFullPath(claim.BaselineRootDirectory));
-        command.Parameters.AddWithValue("$working", Path.GetFullPath(claim.WorkingDirectory));
+        command.Parameters.AddWithValue("$baseline", MachineScope.FullPath(claim.BaselineRootDirectory));
+        command.Parameters.AddWithValue("$working", MachineScope.FullPath(claim.WorkingDirectory));
         command.Parameters.AddWithValue("$created", Stamp(_clock.GetUtcNow()));
         command.ExecuteNonQuery();
     }
@@ -80,8 +81,8 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         using var command = connection.CreateCommand();
         command.CommandText = "UPDATE ParsimonyBuildClaims SET StagingDirectory=$staging, FinalDirectory=$final " +
             "WHERE BundleId=$bundle;";
-        command.Parameters.AddWithValue("$staging", Path.GetFullPath(stagingDirectory));
-        command.Parameters.AddWithValue("$final", Path.GetFullPath(finalDirectory));
+        command.Parameters.AddWithValue("$staging", MachineScope.FullPath(stagingDirectory));
+        command.Parameters.AddWithValue("$final", MachineScope.FullPath(finalDirectory));
         command.Parameters.AddWithValue("$bundle", bundleId);
         if (command.ExecuteNonQuery() != 1) throw new InvalidOperationException("The bundle build claim was lost.");
     }
@@ -121,7 +122,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
     /// </summary>
     public bool IsAccountedBundleDirectory(string projectKey, string directory)
     {
-        var full = Path.GetFullPath(directory);
+        var full = MachineScope.FullPath(directory);
         var name = Path.GetFileName(full);
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
@@ -136,7 +137,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
                 return true;
             for (var column = 1; column <= 2; column++)
                 if (!reader.IsDBNull(column) && StringComparer.OrdinalIgnoreCase.Equals(
-                        Path.GetFullPath(reader.GetString(column)), full)) return true;
+                        MachineScope.FullPath(reader.GetString(column)), full)) return true;
         }
         return false;
     }
@@ -154,7 +155,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         command.Parameters.AddWithValue("$now", now);
         using var reader = command.ExecuteReader();
         var directories = new HashSet<string>(StringComparer.Ordinal);
-        while (reader.Read()) directories.Add(Path.GetFullPath(reader.GetString(0)));
+        while (reader.Read()) directories.Add(MachineScope.FullPath(reader.GetString(0)));
         return directories;
     }
 
@@ -717,7 +718,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
     public BaselinePinSources GetPinSources(string baselinePath)
     {
         string full;
-        try { full = Path.GetFullPath(baselinePath); }
+        try { full = MachineScope.FullPath(baselinePath); }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException) { return BaselinePinSources.None; }
         using var connection = _database.OpenConnection();
         var reasons = BaselinePinSources.None;
@@ -790,8 +791,8 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         command.Parameters.AddWithValue("$project", bundle.ProjectKey);
         using var reader = command.ExecuteReader();
         if (!reader.Read() || !StringComparer.Ordinal.Equals(reader.GetString(0), bundle.BaselineDigest) ||
-            !StringComparer.Ordinal.Equals(Path.GetFullPath(reader.GetString(1)),
-                Path.GetFullPath(bundle.BaselineRootDirectory)))
+            !StringComparer.Ordinal.Equals(MachineScope.FullPath(reader.GetString(1)),
+                MachineScope.FullPath(bundle.BaselineRootDirectory)))
             throw new InvalidOperationException("The Baseline changed before the Parsimony bundle could be published.");
     }
 
@@ -804,10 +805,10 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
             bundle.InputKind is not ("baseline" or "candidate") ||
             ((bundle.InputKind == "candidate") != !string.IsNullOrWhiteSpace(bundle.CandidateIdentity)))
             throw new ArgumentException("The Parsimony bundle descriptor is incomplete.", nameof(bundle));
-        var directory = Path.GetFullPath(bundle.EvidenceDirectory);
-        if (!StringComparer.Ordinal.Equals(Path.GetFullPath(bundle.GrammarFactsPath),
+        var directory = MachineScope.FullPath(bundle.EvidenceDirectory);
+        if (!StringComparer.Ordinal.Equals(MachineScope.FullPath(bundle.GrammarFactsPath),
                 Path.Combine(directory, "grammar-facts.sqlite")) ||
-            !StringComparer.Ordinal.Equals(Path.GetFullPath(bundle.EvidencePath),
+            !StringComparer.Ordinal.Equals(MachineScope.FullPath(bundle.EvidencePath),
                 Path.Combine(directory, "evidence.sqlite")))
             throw new InvalidDataException("The Parsimony descriptor must name the two files in its bundle directory.");
     }
@@ -832,10 +833,10 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         command.Parameters.AddWithValue("$project", bundle.ProjectKey);
         command.Parameters.AddWithValue("$baseline", bundle.BaselineDigest);
         command.Parameters.AddWithValue("$material", bundle.MaterialKey);
-        command.Parameters.AddWithValue("$directory", Path.GetFullPath(bundle.EvidenceDirectory));
-        command.Parameters.AddWithValue("$facts", Path.GetFullPath(bundle.GrammarFactsPath));
-        command.Parameters.AddWithValue("$evidence", Path.GetFullPath(bundle.EvidencePath));
-        command.Parameters.AddWithValue("$source", Path.GetFullPath(bundle.BaselineRootDirectory));
+        command.Parameters.AddWithValue("$directory", MachineScope.FullPath(bundle.EvidenceDirectory));
+        command.Parameters.AddWithValue("$facts", MachineScope.FullPath(bundle.GrammarFactsPath));
+        command.Parameters.AddWithValue("$evidence", MachineScope.FullPath(bundle.EvidencePath));
+        command.Parameters.AddWithValue("$source", MachineScope.FullPath(bundle.BaselineRootDirectory));
         command.Parameters.AddWithValue("$inputKind", bundle.InputKind);
         command.Parameters.AddWithValue("$candidateIdentity", (object?)bundle.CandidateIdentity ?? DBNull.Value);
         command.Parameters.AddWithValue("$fingerprint", bundle.ModelFingerprint);

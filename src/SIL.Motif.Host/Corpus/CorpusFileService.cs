@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -25,7 +26,7 @@ public sealed class CorpusFileService
     internal Action<string, byte[]>? AfterSidecarPublication { get; set; }
 
     /// <param name="projectDirectory">The directory containing the FieldWorks project.</param>
-    public CorpusFileService(string projectDirectory) => _root = Path.GetFullPath(projectDirectory);
+    public CorpusFileService(string projectDirectory) => _root = MachineScope.FullPath(projectDirectory);
 
     /// <summary>Publishes a snapshot without replacing an existing Document or sidecar.</summary>
     public CorpusFileSidecar Export(StoredCorpus corpus, bool requireMatchingSidecar = false)

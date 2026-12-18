@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.LCModel.Core.WritingSystems;
@@ -276,7 +277,7 @@ internal sealed class GrammarCoverageStore(string path, ProjectLocator project,
     private void EnsurePaired(MotifDatabase database)
     {
         var pathComparison = HostPaths.Comparison;
-        if (!string.Equals(database.FullPath, Path.GetFullPath(path), pathComparison) ||
+        if (!string.Equals(database.FullPath, MachineScope.FullPath(path), pathComparison) ||
             !string.Equals(database.Project.FullFwDataPath, project.FullFwDataPath, pathComparison) ||
             database.Project.FieldWorksProjectIdentity != project.FieldWorksProjectIdentity)
             throw new InvalidDataException("The grammar coverage inputs must belong to the paired project store.");

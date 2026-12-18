@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.LCModel.Core.WritingSystems;
@@ -75,7 +76,7 @@ internal class SerializedGlobalWritingSystemRepository : CoreGlobalWritingSystem
 
     private static string ResolveRepositoryPath(string repositoryPath)
     {
-        var fullPath = Path.GetFullPath(repositoryPath);
+        var fullPath = MachineScope.FullPath(repositoryPath);
         Directory.CreateDirectory(fullPath);
 
         var root = Path.GetPathRoot(fullPath)!;
@@ -86,10 +87,10 @@ internal class SerializedGlobalWritingSystemRepository : CoreGlobalWritingSystem
         {
             var candidate = Path.Combine(resolvedPath, part);
             var target = new DirectoryInfo(candidate).ResolveLinkTarget(returnFinalTarget: true);
-            resolvedPath = Path.GetFullPath(target?.FullName ?? candidate);
+            resolvedPath = MachineScope.FullPath(target?.FullName ?? candidate);
         }
 
-        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(resolvedPath));
+        return Path.TrimEndingDirectorySeparator(MachineScope.FullPath(resolvedPath));
     }
 
     public override bool CanSave(CoreWritingSystemDefinition ws) =>

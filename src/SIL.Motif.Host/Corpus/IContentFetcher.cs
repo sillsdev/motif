@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.IO;
 using System.Net.Http;
@@ -51,7 +52,7 @@ public sealed class ContentFetcher : IContentFetcher, IDisposable
         {
             case DocumentSource.File file:
             {
-                var path = Path.GetFullPath(file.Path);
+                var path = MachineScope.FullPath(file.Path);
                 if (!System.IO.File.Exists(path))
                     throw new FileNotFoundException($"No file to ingest at '{path}'.", path);
                 return await System.IO.File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);

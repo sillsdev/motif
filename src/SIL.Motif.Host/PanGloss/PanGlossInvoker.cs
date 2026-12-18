@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Threading;
@@ -271,7 +272,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     private async Task<PanGlossSurfaceCheck> VerifySurfaceAsync(
         string executable, PanGlossContainmentJob containment, CancellationToken cancellationToken)
     {
-        var path = Path.GetFullPath(executable);
+        var path = MachineScope.FullPath(executable);
         await _surfaceGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -302,9 +303,9 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         string? wordsDigest = null;
         WorkerMutexOwner? sharedLease = null;
         if (request is PanGlossRequest.Batch { ArtifactDirectory: { } artifactDirectory })
-            scratch = Path.GetFullPath(artifactDirectory);
+            scratch = MachineScope.FullPath(artifactDirectory);
         if (request is PanGlossRequest.Facts { ArtifactDirectory: { } factsArtifactDirectory })
-            scratch = Path.GetFullPath(factsArtifactDirectory);
+            scratch = MachineScope.FullPath(factsArtifactDirectory);
         try
         {
             try
@@ -523,7 +524,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     ImportedSnapshotPath = capturedBatch.ImportedSnapshot?.Path,
                     ImportedSnapshotSha256 = capturedBatch.ImportedSnapshot?.SnapshotSha256,
                     ExecutableVersion = version.Version,
-                    ExecutablePath = Path.GetFullPath(executable),
+                    ExecutablePath = MachineScope.FullPath(executable),
                 };
                 published = true;
                 var batchLease = new Assess.AssessmentArtifactLease(scratch, sharedLease);

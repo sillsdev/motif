@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.RegularExpressions;
 
 namespace SIL.Motif.Host.Config;
@@ -37,5 +38,5 @@ public sealed record ReviewWordSetConfiguration
     public string? Manifest { get; }
     /// <summary>Resolves the manifest relative to the project configuration.</summary>
     public string? ResolveManifestPath(string configurationPath) => Manifest is null ? null :
-        Path.GetFullPath(Manifest, Path.GetDirectoryName(Path.GetFullPath(configurationPath))!);
+        Path.GetFullPath(Manifest, Path.GetDirectoryName(MachineScope.FullPath(configurationPath))!);
 }

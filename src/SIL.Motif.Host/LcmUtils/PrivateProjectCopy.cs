@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.Host.LcmUtils;
 
 /// <summary>
@@ -9,7 +11,7 @@ public sealed record PrivateProjectCopy
     internal PrivateProjectCopy(string fwDataPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
-        FwDataPath = Path.GetFullPath(fwDataPath);
+        FwDataPath = MachineScope.FullPath(fwDataPath);
     }
 
     /// <summary>Full path to the copied <c>.fwdata</c> file.</summary>

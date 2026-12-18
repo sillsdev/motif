@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using SIL.Motif.Contract.Jobs;
 
@@ -120,7 +121,7 @@ public sealed class ProjectWorkspaceEvictor
 
     private static bool IsLexicallyContained(string root, string candidate)
     {
-        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(candidate));
+        var relative = Path.GetRelativePath(MachineScope.FullPath(root), MachineScope.FullPath(candidate));
         return relative != "." && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar) &&
             !Path.IsPathRooted(relative);
     }

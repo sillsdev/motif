@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Collections.Concurrent;
 using SIL.Motif.Host.PanGloss;
 
@@ -38,7 +39,7 @@ internal sealed class FileDigestCache
     /// <param name="path">The file to digest.</param>
     public string Of(string path)
     {
-        var info = new FileInfo(Path.GetFullPath(path));
+        var info = new FileInfo(MachineScope.FullPath(path));
         if (!info.Exists) throw new FileNotFoundException("The file to digest does not exist.", info.FullName);
         var key = (info.FullName, info.Length, info.LastWriteTimeUtc.Ticks);
         if (_known.TryGetValue(key, out var known)) return known;
@@ -55,7 +56,7 @@ internal sealed class FileDigestCache
     /// <param name="path">The .fwdata file.</param>
     public string OfSource(string path)
     {
-        var info = new FileInfo(Path.GetFullPath(path));
+        var info = new FileInfo(MachineScope.FullPath(path));
         if (!info.Exists) throw new FileNotFoundException("The file to digest does not exist.", info.FullName);
         var key = new System.Text.StringBuilder()
             .Append(info.FullName).Append('|').Append(info.Length).Append('|').Append(info.LastWriteTimeUtc.Ticks);

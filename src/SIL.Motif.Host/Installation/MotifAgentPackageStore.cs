@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Text.Json;
@@ -22,9 +23,9 @@ public sealed class MotifAgentPackageStore
         ArgumentException.ThrowIfNullOrWhiteSpace(bundleRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(cliPath);
-        _bundleRoot = Path.GetFullPath(bundleRoot);
-        _dataRoot = Path.GetFullPath(dataRoot);
-        _cliPath = Path.GetFullPath(cliPath);
+        _bundleRoot = MachineScope.FullPath(bundleRoot);
+        _dataRoot = MachineScope.FullPath(dataRoot);
+        _cliPath = MachineScope.FullPath(cliPath);
         _clientLifecycle = clientLifecycle ?? new MotifAssistantClientLifecycle();
     }
 

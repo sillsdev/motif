@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Worker.Jobs;
@@ -121,7 +122,7 @@ public sealed class EvidenceRetentionCleaner
             var cleaned = true;
             foreach (var path in paths)
             {
-                handled.Add(Path.GetFullPath(path!));
+                handled.Add(MachineScope.FullPath(path!));
                 try
                 {
                     switch (publisher.DiscardOrphan(path))
@@ -209,7 +210,7 @@ public sealed class EvidenceRetentionCleaner
         }
         foreach (var entry in entries)
         {
-            var path = Path.GetFullPath(entry);
+            var path = MachineScope.FullPath(entry);
             if (handled.Contains(path)) continue;
             try
             {
@@ -249,7 +250,7 @@ public sealed class EvidenceRetentionCleaner
         var claims = _artifacts.ListLiveBuildClaimWorkingDirectories(projectKey);
         foreach (var claim in claims)
         {
-            if (!StringComparer.OrdinalIgnoreCase.Equals(Path.GetDirectoryName(claim), Path.GetFullPath(workRoot)))
+            if (!StringComparer.OrdinalIgnoreCase.Equals(Path.GetDirectoryName(claim), MachineScope.FullPath(workRoot)))
                 throw new InvalidDataException("A live Parsimony claim is not directly under the work root.");
         }
         var name = Path.GetFileName(entry);
@@ -260,7 +261,7 @@ public sealed class EvidenceRetentionCleaner
     {
         error = null;
         string directory;
-        try { directory = Path.GetFullPath(bundle.EvidenceDirectory); }
+        try { directory = MachineScope.FullPath(bundle.EvidenceDirectory); }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
         {
             error = "The registered bundle path is malformed.";
@@ -270,7 +271,7 @@ public sealed class EvidenceRetentionCleaner
         string expectedDirectory;
         try
         {
-            expectedDirectory = Path.GetFullPath(ParsimonyArtifactPath.BundleDirectory(_ownership.WorkerRoot,
+            expectedDirectory = MachineScope.FullPath(ParsimonyArtifactPath.BundleDirectory(_ownership.WorkerRoot,
                 projectKey, bundle.BaselineDigest, bundle.ModelFingerprint, bundle.MaterialKey, bundle.InputKind,
                 bundle.CandidateIdentity, bundle.BundleId));
         }
@@ -285,9 +286,9 @@ public sealed class EvidenceRetentionCleaner
                 StringComparison.Ordinal) || Path.IsPathRooted(relative) ||
             !StringComparer.Ordinal.Equals(Path.GetFileName(directory),
                 ParsimonyArtifactPath.BundleDirectoryName(bundle.BundleId)) ||
-            !StringComparer.Ordinal.Equals(Path.GetFullPath(bundle.GrammarFactsPath),
+            !StringComparer.Ordinal.Equals(MachineScope.FullPath(bundle.GrammarFactsPath),
                 Path.Combine(directory, "grammar-facts.sqlite")) ||
-            !StringComparer.Ordinal.Equals(Path.GetFullPath(bundle.EvidencePath),
+            !StringComparer.Ordinal.Equals(MachineScope.FullPath(bundle.EvidencePath),
                 Path.Combine(directory, "evidence.sqlite")) || !_ownership.IsOwned(directory))
         {
             error = "The registered bundle path is outside its exact worker-owned project directory.";
@@ -340,7 +341,7 @@ public sealed class EvidenceRetentionCleaner
 
     private static bool IsLexicallyContained(string root, string candidate)
     {
-        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(candidate));
+        var relative = Path.GetRelativePath(MachineScope.FullPath(root), MachineScope.FullPath(candidate));
         return relative is not ("." or "..") && !relative.StartsWith(".." + Path.DirectorySeparatorChar,
                    StringComparison.Ordinal) && !Path.IsPathRooted(relative);
     }

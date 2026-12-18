@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -821,7 +822,7 @@ internal sealed class TrialJobHandler
                     partitions.SelectMany(partition => partition.Scope.ParsedWords).Distinct(StringComparer.Ordinal).ToArray());
                 var exportedDirectory = await _prepareForAssessment(cache, laneToken).ConfigureAwait(false);
                 candidate = new CandidateRun(dryRun, scope, Selection.Create(scopeConfiguration.Name, words),
-                    exportedDirectory, Path.GetFullPath(cache?.ProjectId.Path
+                    exportedDirectory, MachineScope.FullPath(cache?.ProjectId.Path
                         ?? throw new InvalidOperationException("A Trial requires a scratch project for grammar health.")),
                     projectStandings, partitions, GdrSyncAdvisory(claim.JobId, () => GdrSyncCheck(claim.Database, cache)),
                     GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache));

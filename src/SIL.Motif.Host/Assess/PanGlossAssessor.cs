@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Analysis;
@@ -177,14 +178,14 @@ public sealed class PanGlossAssessor : IAssessor
                 };
             var shared = _paths.SharedArtifactDirectory;
             var expectedSource = shared is null
-                ? Path.Combine(Path.GetFullPath(directory), "source.fwdata")
-                : Path.Combine(Path.GetFullPath(shared), evidence.SourceBytesSha256.Replace("sha256:", "", StringComparison.Ordinal),
+                ? Path.Combine(MachineScope.FullPath(directory), "source.fwdata")
+                : Path.Combine(MachineScope.FullPath(shared), evidence.SourceBytesSha256.Replace("sha256:", "", StringComparison.Ordinal),
                     AssessmentSourceFolders.FwDataName);
             var comparison = HostPaths.Comparison;
-            var actualSource = Path.GetFullPath(evidence.SourcePath);
+            var actualSource = MachineScope.FullPath(evidence.SourcePath);
             var matchingArtifacts = evidence.InvocationId == invocationId &&
                 (string.Equals(actualSource, expectedSource, comparison) ||
-                 string.Equals(actualSource, Path.Combine(Path.GetFullPath(directory), "source.fwdata"), comparison));
+                 string.Equals(actualSource, Path.Combine(MachineScope.FullPath(directory), "source.fwdata"), comparison));
             if (!matchingArtifacts || evidence.PerWordParserWorkLimit != wordsScope.PerWordParserWorkLimit ||
                 evidence.PerWordTimeoutMs != (wordsScope.PerWordLimit is { } timeLimit
                     ? (int)timeLimit.TotalMilliseconds : null) ||

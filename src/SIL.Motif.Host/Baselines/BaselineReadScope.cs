@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel;
 using SIL.Motif.Host.Platform;
 
@@ -38,7 +39,7 @@ public sealed class BaselineReadScope : IDisposable
 
     private BaselineReadLease Lease(string fwDataPath)
     {
-        var full = Path.GetFullPath(fwDataPath);
+        var full = MachineScope.FullPath(fwDataPath);
         if (_cache is null || !string.Equals(_path, full, HostPaths.Comparison))
         {
             _cache?.Dispose();

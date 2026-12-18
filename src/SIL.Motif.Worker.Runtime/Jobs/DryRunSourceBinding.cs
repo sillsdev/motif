@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using SIL.Motif.Contract.Baselines;
 
@@ -36,8 +37,8 @@ public sealed record DryRunSourceBinding(BaselineToken Token, string RootDirecto
         if (string.IsNullOrWhiteSpace(RootDirectory) || string.IsNullOrWhiteSpace(FwDataPath) ||
             !File.Exists(FwDataPath) || !Directory.Exists(RootDirectory))
             throw new FileNotFoundException("The original Baseline source for this Dry Run is unavailable.", FwDataPath);
-        var root = Path.GetFullPath(RootDirectory);
-        var project = Path.GetFullPath(FwDataPath);
+        var root = MachineScope.FullPath(RootDirectory);
+        var project = MachineScope.FullPath(FwDataPath);
         var relative = Path.GetRelativePath(root, project);
         if (Path.IsPathRooted(relative) || relative is "." or ".." ||
             relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))

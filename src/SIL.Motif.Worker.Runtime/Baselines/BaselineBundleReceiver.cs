@@ -32,7 +32,7 @@ internal sealed record BaselinePublicationTarget
     {
         if (string.IsNullOrWhiteSpace(root))
             throw new ArgumentException("A managed Baseline root is required.", nameof(root));
-        return Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return MachineScope.FullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 }
 
@@ -202,13 +202,13 @@ internal sealed class BaselineBundleReceiver
             var expected = Path.Combine(target.BaselineRoot,
                 publication.Token.BundleDigest.Substring("sha256:".Length));
             if (!StringComparer.OrdinalIgnoreCase.Equals(
-                    Path.GetFullPath(publication.RootDirectory), Path.GetFullPath(expected)) ||
+                    MachineScope.FullPath(publication.RootDirectory), MachineScope.FullPath(expected)) ||
                 !Directory.Exists(expected) ||
                 (File.GetAttributes(expected) & FileAttributes.ReparsePoint) != 0)
                 return;
             var validated = ExistingPublication(expected, publication.Token);
             if (!StringComparer.OrdinalIgnoreCase.Equals(
-                    Path.GetFullPath(validated.FwDataPath), Path.GetFullPath(publication.FwDataPath)))
+                    MachineScope.FullPath(validated.FwDataPath), MachineScope.FullPath(publication.FwDataPath)))
                 return;
             var writingSystems = Path.Combine(expected, "WritingSystemStore");
             foreach (var path in Directory.GetFiles(writingSystems, "*", SearchOption.TopDirectoryOnly))
@@ -531,7 +531,7 @@ internal sealed class BaselineBundleReceiver
         ZipArchiveEntry entry, string destination, CancellationToken cancellationToken)
     {
         var relative = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
-        var path = Path.GetFullPath(Path.Combine(destination, relative));
+        var path = MachineScope.FullPath(Path.Combine(destination, relative));
         var prefix = destination + Path.DirectorySeparatorChar;
         if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The Baseline entry leaves the managed extraction root.");

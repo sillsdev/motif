@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -471,7 +472,7 @@ public abstract record PanGlossRequest
             if (SnapshotPath is not null)
             {
                 startInfo.ArgumentList.Add("--snapshot-out");
-                startInfo.ArgumentList.Add(Path.GetFullPath(SnapshotPath));
+                startInfo.ArgumentList.Add(MachineScope.FullPath(SnapshotPath));
             }
             if (FactsContextJson is not null)
             {
@@ -679,7 +680,7 @@ public abstract record PanGlossRequest
         internal override void AddArguments(ProcessStartInfo startInfo, string scratch)
         {
             startInfo.ArgumentList.Add("facts");
-            startInfo.ArgumentList.Add(Path.GetFullPath(SnapshotPath));
+            startInfo.ArgumentList.Add(MachineScope.FullPath(SnapshotPath));
             startInfo.ArgumentList.Add("--out");
             startInfo.ArgumentList.Add(Path.Combine(scratch, "grammar-facts.sqlite"));
             startInfo.ArgumentList.Add("--context");

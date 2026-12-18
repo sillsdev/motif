@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -125,7 +126,7 @@ public sealed record BatchInvocationEvidence(
         using (var crypto = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write))
         {
             using (var fwData = File.OpenRead(fwDataPath)) fwData.CopyTo(crypto);
-            var store = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(fwDataPath))!, "WritingSystemStore");
+            var store = Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(fwDataPath))!, "WritingSystemStore");
             if (Directory.Exists(store))
                 foreach (var file in Directory.EnumerateFiles(store, "*.ldml", SearchOption.TopDirectoryOnly)
                              .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal))
@@ -149,7 +150,7 @@ public sealed record BatchInvocationEvidence(
     public static IReadOnlyDictionary<string, string> DigestWritingSystemFiles(string fwDataPath)
     {
         var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        var store = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(fwDataPath))!, "WritingSystemStore");
+        var store = Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(fwDataPath))!, "WritingSystemStore");
         if (Directory.Exists(store))
             foreach (var file in Directory.EnumerateFiles(store, "*.ldml", SearchOption.TopDirectoryOnly))
                 files["WritingSystemStore/" + Path.GetFileName(file)] = DigestFile(file);

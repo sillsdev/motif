@@ -65,7 +65,7 @@ public sealed class WorkspaceOwnership : IWorkspaceOwnership
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
         string full;
-        try { full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); }
+        try { full = MachineScope.FullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException) { return false; }
         var relative = Path.GetRelativePath(WorkerRoot, full);
         if (relative == "." || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar) ||
@@ -90,7 +90,7 @@ public sealed class WorkspaceOwnership : IWorkspaceOwnership
     {
         try
         {
-            return Path.GetFullPath(workerRoot ?? throw new ArgumentNullException(nameof(workerRoot)))
+            return MachineScope.FullPath(workerRoot ?? throw new ArgumentNullException(nameof(workerRoot)))
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
@@ -104,7 +104,7 @@ public sealed class WorkspaceOwnership : IWorkspaceOwnership
         if (string.IsNullOrEmpty(path) ||
             string.Equals(path, Path.GetPathRoot(path)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(path, Path.GetFullPath(MachineScope.TempRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            string.Equals(path, MachineScope.FullPath(MachineScope.TempRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 StringComparison.OrdinalIgnoreCase) || IsForbidden(path) || File.Exists(path))
             throw new ArgumentException("A narrow worker root is required.", nameof(path));
         for (var current = path; !string.IsNullOrEmpty(current); current = Directory.GetParent(current)?.FullName)
@@ -123,7 +123,7 @@ public sealed class WorkspaceOwnership : IWorkspaceOwnership
     private static bool IsMacOsPrivateDirectoryAlias(string path)
     {
         if (!HostPlatform.IsMacOS) return false;
-        var normalized = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
+        var normalized = MachineScope.FullPath(path).TrimEnd(Path.DirectorySeparatorChar);
         var targetPath = normalized switch
         {
             "/etc" => "/private/etc",
@@ -135,7 +135,7 @@ public sealed class WorkspaceOwnership : IWorkspaceOwnership
         if (targetPath is null) return false;
         var target = new DirectoryInfo(normalized).ResolveLinkTarget(returnFinalTarget: false);
         return target is not null && string.Equals(
-            Path.GetFullPath(target.FullName).TrimEnd(Path.DirectorySeparatorChar), targetPath, StringComparison.Ordinal);
+            MachineScope.FullPath(target.FullName).TrimEnd(Path.DirectorySeparatorChar), targetPath, StringComparison.Ordinal);
     }
 
     private static bool IsForbidden(string path) =>
@@ -326,7 +326,7 @@ public sealed class WorkspaceCleaner
 
     private static bool IsLexicallyContained(string root, string candidate)
     {
-        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(candidate));
+        var relative = Path.GetRelativePath(MachineScope.FullPath(root), MachineScope.FullPath(candidate));
         return relative != "." && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar) &&
             !Path.IsPathRooted(relative);
     }

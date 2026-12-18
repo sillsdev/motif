@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Requests;
@@ -51,7 +52,7 @@ public sealed class FileDefaultProposalChecksStore : IDefaultProposalChecksStore
     public FileDefaultProposalChecksStore(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        _path = Path.GetFullPath(path);
+        _path = MachineScope.FullPath(path);
     }
 
     /// <summary>The per-user file, in Motif's per-user data directory.</summary>

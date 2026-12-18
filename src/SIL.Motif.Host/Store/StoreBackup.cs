@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using Microsoft.Data.Sqlite;
 
 namespace SIL.Motif.Host.Store;
@@ -26,7 +27,7 @@ public sealed partial class MotifDatabase
     /// <exception cref="IOException">SQLite could not read the store, as when it stays locked past the busy timeout.</exception>
     public static StoreFileFacts BackUpExisting(string path, string destination)
     {
-        var fullPath = Path.GetFullPath(path);
+        var fullPath = MachineScope.FullPath(path);
         if (!File.Exists(fullPath)) throw new FileNotFoundException("The Motif database does not exist.", fullPath);
         using var lease = MotifSqliteStore.AcquireExistingReadLease(fullPath);
         return CopyOnline(fullPath, destination);
@@ -44,7 +45,7 @@ public sealed partial class MotifDatabase
     /// <exception cref="IOException">SQLite could not read the store.</exception>
     public static StoreFileFacts BackUpHeldExclusively(string path, string destination)
     {
-        var fullPath = Path.GetFullPath(path);
+        var fullPath = MachineScope.FullPath(path);
         if (!File.Exists(fullPath)) throw new FileNotFoundException("The Motif database does not exist.", fullPath);
         return CopyOnline(fullPath, destination);
     }
@@ -55,7 +56,7 @@ public sealed partial class MotifDatabase
     {
         try
         {
-            using var connection = OpenReadOnlyUnpooled(Path.GetFullPath(path));
+            using var connection = OpenReadOnlyUnpooled(MachineScope.FullPath(path));
             return Inspect(connection);
         }
         catch (SqliteException exception) when (SqliteConnections.IsCorruption(exception))
@@ -106,7 +107,7 @@ public sealed partial class MotifDatabase
     /// <exception cref="InvalidDataException">The file is not a readable Motif store.</exception>
     public static void CheckpointHeldExclusively(string path)
     {
-        var fullPath = Path.GetFullPath(path);
+        var fullPath = MachineScope.FullPath(path);
         try
         {
             using var connection = new SqliteConnection(new SqliteConnectionStringBuilder

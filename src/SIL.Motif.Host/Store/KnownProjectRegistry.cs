@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 
@@ -22,7 +23,7 @@ public sealed class KnownProjectRegistry
     public KnownProjectRecord Record(string workspaceKey, string fullFwDataPath, DateTimeOffset lastSeenUtc)
     {
         ValidateRecord(workspaceKey, fullFwDataPath, lastSeenUtc);
-        var path = Path.GetFullPath(fullFwDataPath);
+        var path = MachineScope.FullPath(fullFwDataPath);
         var seen = lastSeenUtc.ToString("O", CultureInfo.InvariantCulture);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
@@ -58,7 +59,7 @@ public sealed class KnownProjectRegistry
     public KnownProjectRecord EnsureTag(string workspaceKey, string fullFwDataPath, DateTimeOffset lastSeenUtc)
     {
         ValidateRecord(workspaceKey, fullFwDataPath, lastSeenUtc);
-        var path = Path.GetFullPath(fullFwDataPath);
+        var path = MachineScope.FullPath(fullFwDataPath);
         var seen = lastSeenUtc.ToString("O", CultureInfo.InvariantCulture);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
@@ -85,7 +86,7 @@ public sealed class KnownProjectRegistry
         string workspaceKey, string fullFwDataPath, DateTimeOffset lastSeenUtc, string tag)
     {
         ValidateRecord(workspaceKey, fullFwDataPath, lastSeenUtc);
-        var path = Path.GetFullPath(fullFwDataPath);
+        var path = MachineScope.FullPath(fullFwDataPath);
         RequireTag(tag, path);
         var seen = lastSeenUtc.ToString("O", CultureInfo.InvariantCulture);
         using var connection = _database.OpenConnection();

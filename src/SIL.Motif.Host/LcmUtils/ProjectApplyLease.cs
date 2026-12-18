@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Globalization;
 using SIL.Motif.Host.Platform;
@@ -29,7 +30,7 @@ internal sealed class ProjectApplyLease : IDisposable
     private ProjectApplyLease(FileStream stream, string fwDataPath)
     {
         _stream = stream;
-        FwDataPath = Path.GetFullPath(fwDataPath);
+        FwDataPath = MachineScope.FullPath(fwDataPath);
         _holderPath = PathFor(fwDataPath) + HolderSuffix;
     }
 
@@ -47,7 +48,7 @@ internal sealed class ProjectApplyLease : IDisposable
     public static string PathFor(string fwDataPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
-        return Path.GetFullPath(fwDataPath) + FileSuffix;
+        return MachineScope.FullPath(fwDataPath) + FileSuffix;
     }
 
     /// <summary>Takes the lease, or returns <see langword="null"/> while another caller holds it.</summary>

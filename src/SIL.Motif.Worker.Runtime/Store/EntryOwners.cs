@@ -21,8 +21,8 @@ internal static class EntryOwners
         ArgumentException.ThrowIfNullOrWhiteSpace(workerRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(family);
 
-        var root = Path.GetFullPath(workerRoot);
-        var fullStore = Path.GetFullPath(ownerStorePath);
+        var root = MachineScope.FullPath(workerRoot);
+        var fullStore = MachineScope.FullPath(ownerStorePath);
         var normalizedKey = NormalizeKey(key);
         var ownersRoot = MotifDataPaths.EntryOwners(root);
         var familyRoot = Path.Combine(ownersRoot, family);
@@ -86,7 +86,7 @@ internal static class EntryOwners
         if (string.IsNullOrWhiteSpace(workerRoot) || string.IsNullOrWhiteSpace(family) || !TryNormalizeKey(key, out var normalizedKey))
             return true;
 
-        var root = Path.GetFullPath(workerRoot);
+        var root = MachineScope.FullPath(workerRoot);
         var ownersRoot = MotifDataPaths.EntryOwners(root);
         var familyRoot = Path.Combine(ownersRoot, family);
         var marker = MotifDataPaths.EntryOwner(root, family, normalizedKey);
@@ -114,7 +114,7 @@ internal static class EntryOwners
     internal static string? MarkerPathIfPresent(string workerRoot, string family, string key)
     {
         if (!TryNormalizeKey(key, out var normalizedKey)) return null;
-        var root = Path.GetFullPath(workerRoot);
+        var root = MachineScope.FullPath(workerRoot);
         var ownersRoot = MotifDataPaths.EntryOwners(root);
         var familyRoot = Path.Combine(ownersRoot, family);
         var marker = MotifDataPaths.EntryOwner(root, family, normalizedKey);
@@ -128,7 +128,7 @@ internal static class EntryOwners
         if (MarkerPathIfPresent(workerRoot, family, key) is not { } marker) return;
         if (allowed is not null && !allowed.Contains(marker)) return;
         File.Delete(marker);
-        var root = Path.GetFullPath(workerRoot);
+        var root = MachineScope.FullPath(workerRoot);
         var ownersRoot = MotifDataPaths.EntryOwners(root);
         var familyRoot = Path.Combine(ownersRoot, family);
         TryDeleteIfEmpty(familyRoot);

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -99,7 +100,7 @@ internal static class ProtectedSetWriter
             ["digest"] = digest, ["grammarRevision"] = grammarRevision,
             ["pairs"] = sorted.Select(pair => new Dictionary<string, object> { ["reading"] = pair.Reading, ["type"] = pair.Type }).ToArray(),
         };
-        if (Path.GetDirectoryName(Path.GetFullPath(path)) is { Length: > 0 } directory) Directory.CreateDirectory(directory);
+        if (Path.GetDirectoryName(MachineScope.FullPath(path)) is { Length: > 0 } directory) Directory.CreateDirectory(directory);
         AuditSampleWriter.WriteAtomically(path, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(document) + "\n"));
         return digest;
     }

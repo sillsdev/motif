@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.Host.PanGloss;
 
 /// <summary>Coordinates invocation-directory leases and shared Assessment source leases.</summary>
@@ -13,7 +15,7 @@ public static class AssessmentRunLock
     /// except a running parser, whose directory no reader names until it is published.</remarks>
     public static WorkerMutexOwner AcquireForFile(string path, CancellationToken cancellationToken = default)
     {
-        var directory = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var directory = new DirectoryInfo(Path.GetDirectoryName(MachineScope.FullPath(path))!);
         DirectoryInfo? used = null;
         for (var current = directory; current.Parent is not null; current = current.Parent)
             if (string.Equals(current.Parent.Name, MotifDataPaths.AssessmentRunsFolder, StringComparison.OrdinalIgnoreCase))
@@ -54,7 +56,7 @@ public static class AssessmentRunLock
     /// </summary>
     public static WorkerMutexOwner? AcquireForBaseline(string baselineFwDataPath, CancellationToken cancellationToken = default)
     {
-        for (var current = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(baselineFwDataPath))!);
+        for (var current = new DirectoryInfo(Path.GetDirectoryName(MachineScope.FullPath(baselineFwDataPath))!);
              current.Parent is not null; current = current.Parent)
         {
             if (!string.Equals(current.Parent.Name, MotifDataPaths.BaselinesFolder, StringComparison.OrdinalIgnoreCase)) continue;
