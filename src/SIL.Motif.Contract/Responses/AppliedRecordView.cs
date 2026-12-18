@@ -29,7 +29,7 @@ public sealed record AppliedComposerView(string Composer, IReadOnlyList<string> 
 
 /// <summary>What Apply recorded for a Proposal, so the permanent record shows what changed and what was known.</summary>
 /// <param name="AppliedUtc">When the Apply was recorded in the project's applied-change log.</param>
-/// <param name="Mode">How it was applied: <c>person</c> or <c>autonomous</c>.</param>
+/// <param name="Mode">How it was applied: <c>person</c>, <c>autonomous</c>, or <c>unknown</c> for legacy records without a mode.</param>
 /// <param name="Message">The message recorded with the Apply.</param>
 /// <param name="User">Who applied it.</param>
 /// <param name="IntentDigest">The digest of the revision that was applied.</param>

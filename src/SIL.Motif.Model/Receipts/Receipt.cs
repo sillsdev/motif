@@ -93,7 +93,7 @@ public sealed record Receipt(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? FirstTrialUtc { get; init; }
 
-    /// <summary>How the Proposal was applied: <c>person</c> or <c>autonomous</c>.</summary>
+    /// <summary>How the Proposal was applied: <c>person</c>, <c>autonomous</c>, or <c>unknown</c> for legacy entries without a mode.</summary>
     public string Mode => AppliedLogEntry.Mode;
 
     /// <summary>The message recorded with the Apply: the person's, or the Proposal's label by default.</summary>

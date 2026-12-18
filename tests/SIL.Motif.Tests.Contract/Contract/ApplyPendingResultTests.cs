@@ -76,5 +76,5 @@ public sealed class ApplyPendingResultTests
         Assert.ThrowsAny<Exception>(() => JsonSerializer.Deserialize<ApplyPendingResult>(json, ReaderOptions));
 
     private static ApplyProjection Receipt() => new("proposal/one", false, "Applied", [], "sha256:effect",
-        new AppliedLogEntrySummary("proposal/one", "2026-01-01", "Motif", "sha256:intent"));
+        new AppliedLogEntrySummary("proposal/one", "2026-01-01", "Motif", "sha256:intent", "person", ""));
 }

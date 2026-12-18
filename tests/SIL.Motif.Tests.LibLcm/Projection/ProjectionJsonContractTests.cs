@@ -46,7 +46,7 @@ public sealed class ProjectionJsonContractTests
     [Fact]
     public void AppliedLogEntrySummary_KeysAreTheContract() =>
         AssertKeys(
-            new AppliedLogEntrySummary("id", "20260101T000000Z", "user", "sha256:x"),
+            new AppliedLogEntrySummary("id", "20260101T000000Z", "user", "sha256:x", "person", ""),
             "proposalId", "timestampUtc", "user", "intentDigest", "mode", "message");
 
     // Every key emitted at any depth must be named here, and every name here must be emitted.
