@@ -1118,6 +1118,29 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.Equal(1, result.SourcesRemoved);
     }
 
+    [Fact]
+    public void EntryOwnerReaderSharesDeleteSoConcurrentRecordReplacementSucceeds()
+    {
+        var key = new string('7', 64);
+        var storeA = Path.Combine(_root, "proj-a.motif.db");
+        var storeB = Path.Combine(_root, "proj-b.motif.db");
+        EntryOwners.Record(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, storeA);
+        var marker = SIL.Motif.Host.MotifDataPaths.EntryOwner(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key);
+
+        // Keep FileShare.ReadWrite | FileShare.Delete open while EntryOwners.Record replaces the marker.
+        using (new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            EntryOwners.Record(Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, storeB);
+        }
+
+        Assert.True(EntryOwners.TryReadOwners(
+            Data, SIL.Motif.Host.MotifDataPaths.BaselinesFolder, key, out var owners, out var error));
+        Assert.Null(error);
+        Assert.Equal([Path.GetFullPath(storeA), Path.GetFullPath(storeB)], owners);
+        var readLines = EntryOwners.ReadOwnerLines(marker);
+        Assert.Equal([Path.GetFullPath(storeA), Path.GetFullPath(storeB)], readLines);
+    }
+
     private string OwnedRun(string name, string ownerStore, int ageHours)
     {
         var directory = Path.Combine(Data, "assessment-runs", name);

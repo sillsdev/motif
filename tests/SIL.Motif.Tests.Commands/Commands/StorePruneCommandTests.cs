@@ -723,6 +723,10 @@ public sealed class StorePruneCommandTests : IDisposable
             });
             Assert.True(step1.Succeeded, step1.Refusal?.Message);
 
+            var tokenJson = System.Text.Json.JsonSerializer.Serialize(
+                new SIL.Motif.Contract.Baselines.BaselineToken("id", $"sha256:{sourceDigest}", "v1", capturedUtc, $"sha256:{curBaseline}"),
+                SIL.Motif.Contract.MotifJson.CreateOptions());
+
             // 2. Standalone Assess run with EntryOwners and inline release of superseded standalone run + source.
             AgedSource(data, sourceDigest);
             var step2 = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
@@ -736,7 +740,7 @@ public sealed class StorePruneCommandTests : IDisposable
                     $"'{{\"source\":\"{sourceDigest}\"}}');");
                 new AssessmentRepository(database).Record(new NewAssessmentRecord(standId, null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
-                    $"{{\"bundleDigest\":\"sha256:{curBaseline}\"}}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                    tokenJson, "outcome", "semantic", "grammar", "model", "pipeline", 0,
                     new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
                     DateTimeOffset.UtcNow.AddMinutes(cycle - 30).ToString("O")));
                 Execute(database, $"UPDATE Assessments SET InvocationId = '{runName}' WHERE AssessmentId = '{standId}';");
@@ -771,7 +775,7 @@ public sealed class StorePruneCommandTests : IDisposable
                 File.WriteAllBytes(Path.Combine(readingDir, new string('c', 64) + ".json"), new byte[250]);
                 new AssessmentRepository(database).Record(new NewAssessmentRecord(trialId, null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
-                    $"{{\"bundleDigest\":\"sha256:{curBaseline}\"}}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                    tokenJson, "outcome", "semantic", "grammar", "model", "pipeline", 0,
                     new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
                     DateTimeOffset.UtcNow.AddMinutes(cycle).ToString("O")));
                 Execute(database, $"UPDATE Assessments SET ProposalId = '{proposalId}', InvocationId = '{runName}' WHERE AssessmentId = '{trialId}';");

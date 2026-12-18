@@ -1164,6 +1164,64 @@ public sealed class AssessmentRepositoryTests : IDisposable
             Scalar(database, "SELECT CAST(seq AS TEXT) FROM sqlite_sequence WHERE name = 'AssessedWords'"));
     }
 
+    [Fact]
+    public void PlanStandaloneRemovesSupersededCrossKindAssessmentWhosePascalCaseBaselineDigestIsNoLongerCurrent()
+    {
+        var repository = NewRepository("cross-kind-baseline-digest.fwdata", out var database);
+        var oldDigest = "sha256:" + new string('a', 64);
+        var curDigest = "sha256:" + new string('b', 64);
+        var oldToken = JsonSerializer.Serialize(
+            new SIL.Motif.Contract.Baselines.BaselineToken("id", oldDigest, "v1", "2026-01-01T00:00:00Z", oldDigest),
+            SIL.Motif.Contract.MotifJson.CreateOptions());
+        var curToken = JsonSerializer.Serialize(
+            new SIL.Motif.Contract.Baselines.BaselineToken("id", curDigest, "v1", "2026-01-02T00:00:00Z", curDigest),
+            SIL.Motif.Contract.MotifJson.CreateOptions());
+
+        // Seed curDigest as current Baseline while older-Baseline standalone assessments remain across kinds.
+        var bDir = Path.Combine(_root, "b");
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion,
+                    CapturedUtc, BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc)
+                VALUES ('k', 'id', $sem, 'v1', '2026-01-02T00:00:00Z', $cur, $rootDir, $fwData,
+                    '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z');
+                """;
+            command.Parameters.AddWithValue("$sem", curDigest);
+            command.Parameters.AddWithValue("$cur", curDigest);
+            command.Parameters.AddWithValue("$rootDir", bDir);
+            command.Parameters.AddWithValue("$fwData", Path.Combine(bDir, "x.fwdata"));
+            command.ExecuteNonQuery();
+        }
+        repository.Record(NewAssessment("stand/old-cov", null, null, "Coverage", savedUtc: "2026-01-01T00:00:00Z") with
+        {
+            BaselineToken = oldToken,
+        });
+        repository.Record(NewAssessment("stand/old-corr", null, null, "Correctness", savedUtc: "2026-01-01T00:00:00Z") with
+        {
+            BaselineToken = oldToken,
+        });
+        repository.Record(NewAssessment("stand/cur-cov", null, null, "Coverage", savedUtc: "2026-01-02T00:00:00Z") with
+        {
+            BaselineToken = curToken,
+        });
+
+        using (var lease = ProjectParseLease.TryAcquire(database)!)
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            var removed = AssessmentRetention.SweepStandalone(
+                connection, transaction, lease, AssessmentRetention.StandaloneRetainedPerKind, ["stand/cur-cov"]);
+            transaction.Commit();
+            Assert.Equal(2, removed);
+        }
+
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("stand/old-cov"));
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("stand/old-corr"));
+        Assert.Equal("stand/cur-cov", repository.Get("stand/cur-cov").AssessmentId);
+    }
+
     private static string Scalar(MotifDatabase database, string sql)
     {
         using var connection = database.OpenConnection();

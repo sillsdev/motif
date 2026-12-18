@@ -134,8 +134,9 @@ internal static class AssessmentRetention
             WHERE a.ProposalId IS NULL
               AND EXISTS (SELECT 1 FROM Baselines)
               AND json_valid(a.BaselineToken)
-              AND json_extract(a.BaselineToken, '$.bundleDigest') IS NOT NULL
-              AND json_extract(a.BaselineToken, '$.bundleDigest') NOT IN (SELECT BundleDigest FROM Baselines);
+              AND COALESCE(json_extract(a.BaselineToken, '$.BundleDigest'), json_extract(a.BaselineToken, '$.bundleDigest')) IS NOT NULL
+              AND COALESCE(json_extract(a.BaselineToken, '$.BundleDigest'), json_extract(a.BaselineToken, '$.bundleDigest'))
+                  NOT IN (SELECT BundleDigest FROM Baselines);
             """, ("$keep", keepPerKind.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         var artifacts = new List<(string Artifact, string[] Requires)>();
         var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts,

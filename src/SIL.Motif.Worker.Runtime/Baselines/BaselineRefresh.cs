@@ -71,9 +71,9 @@ public sealed class BaselineRefresh
         Directory.CreateDirectory(staging);
         var copyDirectory = Path.Combine(staging, Guid.NewGuid().ToString("N"));
         var captureLease = SIL.Motif.Host.PanGloss.AssessmentRunLock.Create(copyDirectory);
-        _ = captureLease.TryAcquire();
         try
         {
+            _ = captureLease.TryAcquire();
             var copy = new SavedProjectFileCopier()
                 .CopyAsync(project.FullFwDataPath, copyDirectory, CancellationToken.None).GetAwaiter().GetResult();
             var cache = new FwDataProjectLoader().LoadScratchCache(copy.Copy);

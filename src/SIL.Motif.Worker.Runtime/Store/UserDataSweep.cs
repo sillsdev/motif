@@ -649,14 +649,13 @@ public sealed class UserDataSweep
                         return;
                     }
                 }
-                var sidecars = new List<string>();
+                var runSidecars = new List<string>();
                 if (entry.Family == MotifDataPaths.AssessmentRunsFolder)
                 {
-                    sidecars.Add(entry.Path + ".owner");
-                    sidecars.Add(entry.Path + ".prune");
+                    runSidecars.Add(entry.Path + ".owner");
+                    runSidecars.Add(entry.Path + ".prune");
                 }
-                if (EntryOwners.MarkerPathIfPresent(_root, entry.Family, entry.Key) is { } ownerMarker)
-                    sidecars.Add(ownerMarker);
+                var ownerMarker = EntryOwners.MarkerPathIfPresent(_root, entry.Family, entry.Key);
                 if (_allowed is not null && !_allowed.Contains(entry.Path))
                 {
                     keptBy[entry] = "unplanned";
@@ -665,13 +664,18 @@ public sealed class UserDataSweep
                 if (!_dryRun)
                 {
                     Delete(entry.Path);
-                    foreach (var sidecar in sidecars)
+                    foreach (var sidecar in runSidecars)
                         if (File.Exists(sidecar) && (_allowed is null || _allowed.Contains(sidecar))) File.Delete(sidecar);
+                    EntryOwners.Remove(_root, entry.Family, entry.Key, _allowed);
                 }
                 removedBy[entry] = reason;
                 paths.Add(entry.Path);
-                foreach (var sidecar in sidecars)
-                    if (_dryRun && File.Exists(sidecar)) paths.Add(sidecar);
+                if (_dryRun)
+                {
+                    foreach (var sidecar in runSidecars)
+                        if (File.Exists(sidecar)) paths.Add(sidecar);
+                    if (ownerMarker is not null) paths.Add(ownerMarker);
+                }
                 removedBytes += entry.Bytes;
                 remaining -= entry.Bytes;
                 counts[entry.Family] = counts.GetValueOrDefault(entry.Family) + 1;
@@ -753,10 +757,9 @@ public sealed class UserDataSweep
                     try
                     {
                         if ((File.GetAttributes(marker) & FileAttributes.ReparsePoint) != 0) continue;
-                        foreach (var line in File.ReadAllLines(marker))
+                        foreach (var store in EntryOwners.ReadOwnerLines(marker))
                         {
-                            var store = line.Trim();
-                            if (store.Length > 0 && TryFullPath(store, out var fullStore) && Probe(fullStore) == Presence.Present)
+                            if (TryFullPath(store, out var fullStore) && Probe(fullStore) == Presence.Present)
                                 currentStores.Add(fullStore);
                         }
                     }

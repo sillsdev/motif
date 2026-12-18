@@ -44,12 +44,9 @@ internal static class EntryOwners
         var owners = new List<string>();
         if (File.Exists(marker))
         {
-            foreach (var line in File.ReadAllLines(marker))
-            {
-                var trimmed = line.Trim();
-                if (trimmed.Length > 0 && !owners.Contains(trimmed, HostPaths.Comparer))
-                    owners.Add(trimmed);
-            }
+            foreach (var owner in ReadOwnerLines(marker))
+                if (!owners.Contains(owner, HostPaths.Comparer))
+                    owners.Add(owner);
         }
         if (owners.Contains(fullStore, HostPaths.Comparer)) return;
         owners.Add(fullStore);
@@ -103,13 +100,7 @@ internal static class EntryOwners
             }
             if (!File.Exists(marker)) return true;
 
-            var list = new List<string>();
-            foreach (var line in File.ReadAllLines(marker))
-            {
-                var trimmed = line.Trim();
-                if (trimmed.Length > 0) list.Add(trimmed);
-            }
-            owners = list;
+            owners = ReadOwnerLines(marker);
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -155,17 +146,34 @@ internal static class EntryOwners
         catch (UnauthorizedAccessException) { }
     }
 
+    /// <summary>Reads trimmed non-empty lines from <paramref name="marker"/> allowing concurrent reads, writes, and deletes.</summary>
+    internal static IReadOnlyList<string> ReadOwnerLines(string marker)
+    {
+        try
+        {
+            using var stream = new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            var owners = new List<string>();
+            while (reader.ReadLine() is { } line)
+            {
+                var trimmed = line.Trim();
+                if (trimmed.Length > 0) owners.Add(trimmed);
+            }
+            return owners;
+        }
+        catch (FileNotFoundException)
+        {
+            return [];
+        }
+    }
+
     private static bool HasOwnerFast(string ownersRoot, string familyRoot, string marker, string fullStore)
     {
         try
         {
             if (IsReparsePoint(ownersRoot) || IsReparsePoint(familyRoot) || IsReparsePoint(marker) || !File.Exists(marker))
                 return false;
-            using var stream = new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream);
-            while (reader.ReadLine() is { } line)
-                if (HostPaths.Comparer.Equals(line.Trim(), fullStore)) return true;
-            return false;
+            return ReadOwnerLines(marker).Any(owner => HostPaths.Comparer.Equals(owner, fullStore));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
