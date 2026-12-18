@@ -153,7 +153,8 @@ $versionResult = Invoke-PanGloss @('--version')
 if ($versionResult.ExitCode -ne 0) {
     throw "PanGloss interface mismatch: --version expected exit 0, actual $($versionResult.ExitCode). $($versionResult.StandardError.Trim())"
 }
-$versionMatch = [regex]::Match($versionResult.StandardOutput.Trim(), '^pangloss\s+(\S+)$')
+$versionLine = (($versionResult.StandardOutput -split "`r?`n", 2)[0]).Trim()
+$versionMatch = [regex]::Match($versionLine, '^pangloss\s+(\S+)$')
 $actualVersion = if ($versionMatch.Success) { $versionMatch.Groups[1].Value } else { $null }
 Assert-Interface 'parser version' $expectedParserVersion $actualVersion
 
