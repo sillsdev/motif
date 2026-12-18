@@ -1418,7 +1418,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         var proposalRepository = new ProposalRepository(database);
         var draftId = CanonicalId.Mint();
         Assert.True(proposalRepository.TryCreateDraftForBaseline("context-guard", draftId, "{}",
-            workspaceKey, baselineToken));
+            workspaceKey, baselineToken, TestActors.Person.Identity));
         Assert.False(proposalRepository.TrySaveDraftForBaseline("context-guard", "{}", "{\"changed\":true}",
             workspaceKey, stale.Baseline));
         Assert.Equal("{}", proposalRepository.GetDraft("context-guard").ProposalJson);

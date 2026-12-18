@@ -36,9 +36,10 @@ public static partial class BacklogCommands
     // ---- Writes -------------------------------------------------------------------------------------------------
 
     /// <summary>Adds an item, with its parent, labels and links, and returns it.</summary>
-    public static CommandOutcome<BacklogItemResponse> Add(AddBacklogItemRequest request)
+    public static CommandOutcome<BacklogItemResponse> Add(AddBacklogItemRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             if (string.IsNullOrWhiteSpace(request.Title)) return Invalid<BacklogItemResponse>("An item needs a title.");
@@ -63,7 +64,7 @@ public static partial class BacklogCommands
                 if (ItemPattern.IsMatch(reference) && Find(repository, reference) is null) return NotFound<BacklogItemResponse>(reference);
                 blockers.Add(ItemPattern.IsMatch(reference) ? reference.ToUpperInvariant() : reference);
             }
-            var caller = CallerIdentity.Creator;
+            var caller = actor.Identity;
             var created = repository.Add(new BacklogRepository.NewItem(request.Title.Trim(), Clean(request.Intent), Clean(request.Scope),
                 Clean(request.WordSet), Words(request.Words, request.Effect), request.Effect?.Trim().ToLowerInvariant(), request.Rung,
                 request.Question, parent, request.At, caller, Session(), request.Cites?.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).ToList()));
@@ -76,9 +77,10 @@ public static partial class BacklogCommands
     }
 
     /// <summary>Changes an item's title, intent, scope, rung, parent or place.</summary>
-    public static CommandOutcome<BacklogItemResponse> Edit(EditBacklogItemRequest request)
+    public static CommandOutcome<BacklogItemResponse> Edit(EditBacklogItemRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var repository = new BacklogRepository(database);
@@ -99,17 +101,18 @@ public static partial class BacklogCommands
                 parent = found.ItemId;
             }
             repository.Edit(item.ItemId, new BacklogRepository.ItemEdit(Clean(request.Title), Clean(request.Intent), Clean(request.Scope),
-                request.Rung, parent, request.NoParent, request.At), CallerIdentity.Creator);
+                request.Rung, parent, request.NoParent, request.At), actor.Identity);
             if (request.Guide is not null && !OpenLink(repository, item.ItemId, BacklogLinkKinds.Guide, request.Guide.Trim().ToUpperInvariant()))
-                repository.AddLink(item.ItemId, BacklogLinkKinds.Guide, request.Guide.Trim().ToUpperInvariant(), null, CallerIdentity.Creator);
+                repository.AddLink(item.ItemId, BacklogLinkKinds.Guide, request.Guide.Trim().ToUpperInvariant(), null, actor.Identity);
             return Shown(repository, item.ItemId, $"Changed {item.ItemId}.");
         });
     }
 
     /// <summary>Closes an item as Done, Answered or Dropped.</summary>
-    public static CommandOutcome<BacklogItemResponse> Close(CloseBacklogItemRequest request)
+    public static CommandOutcome<BacklogItemResponse> Close(CloseBacklogItemRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var chosen = new[] { request.Done, !string.IsNullOrWhiteSpace(request.Answer), !string.IsNullOrWhiteSpace(request.Drop) }.Count(on => on);
@@ -146,7 +149,7 @@ public static partial class BacklogCommands
                     $"{item.ItemId} has {openChildren.Count} open {(openChildren.Count == 1 ? "child" : "children")} " +
                     $"({string.Join(", ", openChildren.Take(5).Select(child => child.ItemId))}). Close or move them first" +
                     (dropping ? ", or drop them with it using cascade." : "."), item.ItemId);
-            var by = CallerIdentity.Creator;
+            var by = actor.Identity;
             var closes = new List<BacklogRepository.ItemClose>();
             if (dropping && request.Cascade)
                 closes.AddRange(Descendants(world, item.ItemId).Where(child => world.View(child).Status == "open").Select(child =>
@@ -209,9 +212,10 @@ public static partial class BacklogCommands
     }
 
     /// <summary>Links an item to a blocker, an item or Proposal it was found during, an item it follows up, a resolving Proposal, a Guide section or a role that must decide.</summary>
-    public static CommandOutcome<BacklogItemResponse> Link(LinkBacklogItemRequest request)
+    public static CommandOutcome<BacklogItemResponse> Link(LinkBacklogItemRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             var given = Given(request.BlockedBy, request.FoundDuring, request.FollowUpOf, request.ResolvedBy, request.Guide, request.NeedsDecision);
@@ -222,7 +226,7 @@ public static partial class BacklogCommands
             if (NotYours(item) is { } notYours) return notYours.As<BacklogItemResponse>();
             var (kind, value) = given[0];
             value = value.Trim();
-            var by = CallerIdentity.Creator;
+            var by = actor.Identity;
             var world = World.Read(repository);
             switch (kind)
             {

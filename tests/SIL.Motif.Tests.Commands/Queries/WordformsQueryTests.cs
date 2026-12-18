@@ -80,7 +80,7 @@ public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisp
             """;
         var proposal = ProposalJsonParser.Parse(json);
         var repository = new ProposalRepository(fixture.Database);
-        repository.SaveRevision(new ProposalRevisionRecord(proposalId, IntentDigest.Compute(proposal), json, "proposed", null, null, savedUtc));
+        repository.SaveRevision(new ProposalRevisionRecord(proposalId, IntentDigest.Compute(proposal), json, "proposed", null, null, savedUtc), TestActors.Person.Identity);
         repository.SetStatus(proposalId, "applied", null);
     }
 

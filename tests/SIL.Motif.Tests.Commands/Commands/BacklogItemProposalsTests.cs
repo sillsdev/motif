@@ -3,6 +3,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -28,13 +29,13 @@ public sealed class BacklogItemProposalsTests : IDisposable
 
     private void Add(string title)
     {
-        var outcome = BacklogCommands.Add(new AddBacklogItemRequest(Project, V, title));
+        var outcome = BacklogCommands.Add(new AddBacklogItemRequest(Project, V, title), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
     }
 
     private void Resolve(string item, string proposal)
     {
-        var outcome = BacklogCommands.Link(new LinkBacklogItemRequest(Project, V, item, ResolvedBy: proposal));
+        var outcome = BacklogCommands.Link(new LinkBacklogItemRequest(Project, V, item, ResolvedBy: proposal), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
     }
 
@@ -51,7 +52,8 @@ public sealed class BacklogItemProposalsTests : IDisposable
     {
         var id = CanonicalId.Mint();
         new ProposalRepository(_fixture.Database).CreateDraft(name, id,
-            $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""");
+            $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""",
+            TestActors.Person.Identity);
         return id.Value;
     }
 
@@ -220,7 +222,7 @@ public sealed class BacklogItemProposalsTests : IDisposable
     [Fact]
     public void AnItemChangedByAWriteVerbLeavesTheProposalsUnread()
     {
-        var outcome = BacklogCommands.Add(new AddBacklogItemRequest(Project, V, "Plural -ti"));
+        var outcome = BacklogCommands.Add(new AddBacklogItemRequest(Project, V, "Plural -ti"), TestActors.Person);
 
         Assert.Null(outcome.Value!.Item.Proposals);
     }

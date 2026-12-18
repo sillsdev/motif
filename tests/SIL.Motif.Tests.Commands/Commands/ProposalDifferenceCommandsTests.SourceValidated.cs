@@ -428,7 +428,7 @@ public sealed partial class ProposalDifferenceCommandsTests
             var proposal = ProposalJsonParser.Parse(json);
             new ProposalRepository(Database).SaveRevision(new ProposalRevisionRecord(
                 CanonicalId.Parse(ProposalId), SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(proposal), json,
-                "proposed", null, null, null));
+                "proposed", null, null, null), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
         }
 
         // An Applied Proposal whose current revision no longer parses, so its envelope cannot be read.
@@ -500,7 +500,7 @@ public sealed partial class ProposalDifferenceCommandsTests
             var proposal = ProposalJsonParser.Parse(json);
             var repository = new ProposalRepository(Database);
             repository.SaveRevision(new ProposalRevisionRecord(
-                proposalId, SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(proposal), json, "proposed", label, null, null));
+                proposalId, SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(proposal), json, "proposed", label, null, null), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
             repository.SetStatus(proposalId, status, null);
             return proposalId.Value;
         }

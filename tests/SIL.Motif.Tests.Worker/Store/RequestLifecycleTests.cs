@@ -28,7 +28,7 @@ public sealed class RequestLifecycleTests : IDisposable
     {
         var request = _requests.Create("word", "kita", "kita", "Please check the stem.").RequestId;
         var proposal = CanonicalId.Mint("proposal/");
-        _proposals.CreateDraft("working", proposal, "{}");
+        _proposals.CreateDraft("working", proposal, "{}", SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
         Assert.Equal(RequestWriteOutcome.Written, _requests.Link(proposal, request));
         Assert.Equal("open", _requests.Get(request)!.Status);
 
@@ -62,8 +62,8 @@ public sealed class RequestLifecycleTests : IDisposable
         var open = _requests.Create("warning", "w1", "A warning", null).RequestId;
         var first = CanonicalId.Mint("proposal/");
         var second = CanonicalId.Mint("proposal/");
-        _proposals.CreateDraft("a", first, "{}");
-        _proposals.CreateDraft("b", second, "{}");
+        _proposals.CreateDraft("a", first, "{}", SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
+        _proposals.CreateDraft("b", second, "{}", SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
 
         Assert.Equal(RequestWriteOutcome.Written, _requests.Link(first, open));
         Assert.Equal(RequestWriteOutcome.ProposalOpen, _requests.Link(second, open));

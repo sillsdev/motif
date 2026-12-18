@@ -180,7 +180,7 @@ public sealed class BaselineCaptureCommandTests : IDisposable
                 Operations = [new DraftOperation { OperationId = "operation-1", Kind = "lexical/setGloss" }],
             };
             new ProposalRepository(database).CreateDraft(PendingChanges.DraftName, proposalId,
-                JsonSerializer.Serialize(draft), ProposalRoles.PendingChanges);
+                JsonSerializer.Serialize(draft), TestActors.Person.Identity, ProposalRoles.PendingChanges);
         }
 
         var known = Assert.Single(KnownProjectsQuery.List(managedRoot));

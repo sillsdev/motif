@@ -139,7 +139,7 @@ public sealed class ProposalDiscussionRepositoryTests : IDisposable
     public void ADraftsRevisionsAndCommentsTakeTheDigestItIsFinalizedWith()
     {
         var id = CanonicalId.Mint("proposal/");
-        _proposals.CreateDraft("working", id, "{}");
+        _proposals.CreateDraft("working", id, "{}", SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
         _proposals.SetRationale(id, "why");
         _discussion.AddComment(id, "note", new DiscussionAuthor(null, "John"));
         Assert.Null(Assert.Single(_discussion.ListComments(id)).IntentDigest);
@@ -279,7 +279,7 @@ public sealed class ProposalDiscussionRepositoryTests : IDisposable
     private CanonicalId Open()
     {
         var id = CanonicalId.Mint("proposal/");
-        _proposals.SaveRevision(new ProposalRevisionRecord(id, Digest, "{}", "proposed", null, null, "{}"));
+        _proposals.SaveRevision(new ProposalRevisionRecord(id, Digest, "{}", "proposed", null, null, "{}"), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
         return id;
     }
 

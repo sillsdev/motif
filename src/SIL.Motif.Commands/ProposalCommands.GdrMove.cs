@@ -89,7 +89,7 @@ public static partial class ProposalCommands
                     new ComposeStep(null, "Validate", (_, _) =>
                         (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };
-                if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, repository);
+                if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, repository, actor);
                 return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))

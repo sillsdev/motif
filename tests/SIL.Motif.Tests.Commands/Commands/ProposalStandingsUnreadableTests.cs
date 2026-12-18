@@ -38,7 +38,7 @@ public sealed class ProposalStandingsUnreadableTests : IDisposable
             UnknownKind, StringComparison.Ordinal);
         var repository = new ProposalRepository(fixture.Database);
         repository.SaveRevision(new ProposalRevisionRecord(badId, "sha256:" + new string('f', 64), badJson,
-            "proposed", "Broken", null, null));
+            "proposed", "Broken", null, null), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
 
         var standings = Read(fixture);
 
@@ -59,11 +59,11 @@ public sealed class ProposalStandingsUnreadableTests : IDisposable
         var good = fixture.SaveProposal();
         var repository = new ProposalRepository(fixture.Database);
         var garbageId = CanonicalId.Mint("proposal/");
-        repository.CreateDraft("garbage", garbageId, "this is not json");
+        repository.CreateDraft("garbage", garbageId, "this is not json", SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
         var wrongKindId = CanonicalId.Mint("proposal/");
         var wrongKind = GlossDraft(wrongKindId);
         wrongKind.Operations[0].Kind = UnknownKind;
-        repository.CreateDraft("wrong-kind", wrongKindId, JsonSerializer.Serialize(wrongKind, DraftOptions));
+        repository.CreateDraft("wrong-kind", wrongKindId, JsonSerializer.Serialize(wrongKind, DraftOptions), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
 
         var standings = Read(fixture);
 
@@ -82,7 +82,7 @@ public sealed class ProposalStandingsUnreadableTests : IDisposable
         var good = fixture.SaveProposal();
         var id = CanonicalId.Mint("proposal/");
         var repository = new ProposalRepository(fixture.Database);
-        repository.CreateDraft("tried", id, JsonSerializer.Serialize(GlossDraft(id), DraftOptions));
+        repository.CreateDraft("tried", id, JsonSerializer.Serialize(GlossDraft(id), DraftOptions), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
         fixture.CreateJob(ProposalCommands.BuildProposalJson(GlossDraft(id)), "2026-09-24T11:00:00Z", "trial", []);
         repository.SaveDraft("tried", "{ broken");
 

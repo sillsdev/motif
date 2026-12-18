@@ -204,7 +204,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
     private void StagePendingChanges(bool withPersonApproval)
     {
         var draftName = ProjectStoreCommand.Run(_fwDataPath, ProductVersion, (database, _) =>
-            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database)))).Value!;
+            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), TestActors.Person))).Value!;
         if (withPersonApproval)
         {
             var composed = ProposalCommands.ComposeEditAnalysisDecision(new(_fwDataPath, ProductVersion, draftName,

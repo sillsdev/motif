@@ -2316,7 +2316,7 @@ try
                         result = RenderCommand(BacklogCommands.LinkProposal(new LinkProposalRequest(metaProject, CliProductVersion(), positionals[1],
                             flags.GetValueOrDefault("resolves"), flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"),
                             flags.GetValueOrDefault("follow-up-of"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
-                            flags.GetValueOrDefault("ask"))));
+                            flags.GetValueOrDefault("ask")), actor));
                         break;
                     case "proposal unlink":
                         if (positionals.Count != 2) return Usage(metaUsage, asJson);
@@ -3108,7 +3108,7 @@ try
                         flags.GetValueOrDefault("intent"), flags.GetValueOrDefault("parent"), Number("at"), flags.GetValueOrDefault("scope"),
                         flags.GetValueOrDefault("word-set"), Names(flags.GetValueOrDefault("words")), flags.GetValueOrDefault("effect"),
                         Number("rung"), flags.GetValueOrDefault("guide"), Names(flags.GetValueOrDefault("label")),
-                        Names(flags.GetValueOrDefault("blocked-by")), Names(flags.GetValueOrDefault("cite")), Switch("question"))));
+                        Names(flags.GetValueOrDefault("blocked-by")), Names(flags.GetValueOrDefault("cite")), Switch("question")), actor));
                     break;
                 case "backlog list":
                     if (positionals.Count != 1) return Usage(UsageLineFor(backlogName), asJson);
@@ -3132,13 +3132,13 @@ try
                     if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
                     result = RenderCommand(BacklogCommands.Edit(new EditBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
                         flags.GetValueOrDefault("title"), flags.GetValueOrDefault("intent"), flags.GetValueOrDefault("scope"),
-                        flags.GetValueOrDefault("parent"), Switch("no-parent"), Number("at"), Number("rung"), flags.GetValueOrDefault("guide"))));
+                        flags.GetValueOrDefault("parent"), Switch("no-parent"), Number("at"), Number("rung"), flags.GetValueOrDefault("guide")), actor));
                     break;
                 case "backlog close":
                     if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
                     result = RenderCommand(BacklogCommands.Close(new CloseBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
                         Switch("done"), flags.GetValueOrDefault("answer"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("drop"),
-                        flags.GetValueOrDefault("superseded-by"), flags.GetValueOrDefault("merged-into"), Switch("cascade"))));
+                        flags.GetValueOrDefault("superseded-by"), flags.GetValueOrDefault("merged-into"), Switch("cascade")), actor));
                     break;
                 case "backlog label add":
                 case "backlog label remove":
@@ -3163,7 +3163,7 @@ try
                     result = RenderCommand(BacklogCommands.Link(new LinkBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
                         flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"), flags.GetValueOrDefault("follow-up-of"),
                         flags.GetValueOrDefault("resolved-by"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
-                        flags.GetValueOrDefault("ask"))));
+                        flags.GetValueOrDefault("ask")), actor));
                     break;
                 case "backlog unlink":
                     if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);

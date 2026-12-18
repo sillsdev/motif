@@ -121,7 +121,7 @@ public sealed class TrialEnqueueDiscardRaceTests : IDisposable
         string name)
     {
         var repository = new ProposalRepository(fixture.Database);
-        repository.CreateDraft(name, CanonicalId.Mint("proposal/"), "{}");
+        repository.CreateDraft(name, CanonicalId.Mint("proposal/"), "{}", SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
         return (repository, repository.GetDraft(name));
     }
 

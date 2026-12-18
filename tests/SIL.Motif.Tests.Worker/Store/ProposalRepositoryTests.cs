@@ -30,7 +30,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
-        repository.CreateDraft("working", id, "{}");
+        repository.CreateDraft("working", id, "{}", TestActors.Person.Identity);
         repository.SetAnchor(id, "{\"IntentDigest\":\"sha256:same\"}");
 
         repository.Finalize("working", finalDigest, "{}", "label");
@@ -50,7 +50,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var digest = "sha256:" + new string('a', 64);
         foreach (var id in new[] { applied, other })
         {
-            repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, "{}"));
+            repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, "{}"), TestActors.Person.Identity);
             repository.SetAnchor(id, "{}");
         }
         var reports = new ReportRepository(database);
@@ -74,10 +74,10 @@ public sealed class ProposalRepositoryTests : IDisposable
         var repository = new ProposalRepository(database);
         var firstDigest = "sha256:" + new string('a', 64);
         var secondDigest = "sha256:" + new string('b', 64);
-        repository.SaveRevision(new ProposalRevisionRecord(id, firstDigest, "{}", "proposed", null, null, null));
+        repository.SaveRevision(new ProposalRevisionRecord(id, firstDigest, "{}", "proposed", null, null, null), TestActors.Person.Identity);
         repository.RecordAppliedReceipt(ReceiptFor(id, firstDigest));
         repository.SaveRevision(new ProposalRevisionRecord(id, secondDigest, "{\"amended\":true}",
-            "proposed", null, null, null));
+            "proposed", null, null, null), TestActors.Person.Identity);
 
         Assert.Throws<InvalidDataException>(() =>
             repository.RecordAppliedReceipt(ReceiptFor(id, secondDigest)));
@@ -98,7 +98,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var id = CanonicalId.Mint("proposal/");
         var repository = new ProposalRepository(database);
         var digest = "sha256:" + new string('a', 64);
-        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null));
+        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null), TestActors.Person.Identity);
         using (var connection = database.OpenConnection())
             foreach (var sql in new[]
             {
@@ -132,7 +132,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var id = CanonicalId.Mint("proposal/");
         var repository = new ProposalRepository(database);
         var digest = "sha256:" + new string('a', 64);
-        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null));
+        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null), TestActors.Person.Identity);
 
         using var holder = database.OpenConnection();
         using var held = holder.BeginTransaction(deferred: false);
@@ -175,7 +175,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             CleanupStep = _ => throw new IOException("tidy failed"),
             CleanupFailed = exception => reported = exception,
         };
-        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null));
+        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null), TestActors.Person.Identity);
 
         repository.RecordAppliedReceipt(ReceiptFor(id, digest));
 
@@ -210,7 +210,7 @@ public sealed class ProposalRepositoryTests : IDisposable
                 time.Advance(allowance);
             },
         };
-        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null));
+        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null), TestActors.Person.Identity);
         using var holder = database.OpenConnection();
         using var held = holder.BeginTransaction(deferred: false);
         using (var touch = holder.CreateCommand())
@@ -246,7 +246,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             ReceiptAttemptAllowance = TimeSpan.FromMilliseconds(200),
         };
         var digest = "sha256:" + new string('a', 64);
-        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null));
+        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null), TestActors.Person.Identity);
 
         using var holder = database.OpenConnection();
         using var held = holder.BeginTransaction(deferred: false);
@@ -297,7 +297,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             id, "sha256:abc", "{\"proposalId\":\"" + id.Value + "\"}",
             "proposed", "label", "comment", null);
 
-        repository.SaveRevision(revision);
+        repository.SaveRevision(revision, TestActors.Person.Identity);
 
         var result = repository.Get(id);
         Assert.NotNull(result);
@@ -319,7 +319,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
         repository.SaveRevision(new ProposalRevisionRecord(
-            id, "sha256:final", "{\"proposalId\":\"" + id.Value + "\"}", "proposed", null, null, null));
+            id, "sha256:final", "{\"proposalId\":\"" + id.Value + "\"}", "proposed", null, null, null), TestActors.Person.Identity);
         repository.SetStatus(id, "applied", supersededBy: null);
 
         var outcome = repository.Transition(id, new[] { "proposed", "deferred" }, target, supersededBy: "other");
@@ -338,7 +338,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
         repository.SaveRevision(new ProposalRevisionRecord(
-            id, "sha256:move", "{\"proposalId\":\"" + id.Value + "\"}", "proposed", null, null, null));
+            id, "sha256:move", "{\"proposalId\":\"" + id.Value + "\"}", "proposed", null, null, null), TestActors.Person.Identity);
 
         var outcome = repository.Transition(id, new[] { "proposed" }, "superseded", supersededBy: "other");
 
@@ -356,9 +356,9 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var id = CanonicalId.Mint("proposal/");
         var repository = new ProposalRepository(database);
-        repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:first", "{\"proposalId\":\"" + id.Value + "\"}", "proposed", null, null, null));
+        repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:first", "{\"proposalId\":\"" + id.Value + "\"}", "proposed", null, null, null), TestActors.Person.Identity);
         Assert.Throws<InvalidDataException>(() => repository.SaveRevision(new ProposalRevisionRecord(
-            id, "sha256:first", "{\"proposalId\":\"different\"}", "proposed", null, null, null)));
+            id, "sha256:first", "{\"proposalId\":\"different\"}", "proposed", null, null, null), TestActors.Person.Identity));
         repository.SetStatus(id, "deferred", supersededBy: null);
         Assert.Empty(repository.List(new ProposalListFilter("proposed")));
         Assert.Single(repository.List(new ProposalListFilter("deferred")));
@@ -373,7 +373,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var id = CanonicalId.Mint("proposal/");
         var repository = new ProposalRepository(database);
-        repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:report", "{\"proposalId\":\"" + id.Value + "\"}", "proposed", null, null, null));
+        repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:report", "{\"proposalId\":\"" + id.Value + "\"}", "proposed", null, null, null), TestActors.Person.Identity);
         var reports = new ReportRepository(database);
         reports.Save(new ReportRecord("r1", id, null, "{ \"finding\": \"é\" }", "{\"intentDigest\":\"sha256:report\"}"));
         var result = reports.Get("r1");
@@ -391,7 +391,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var repository = new ProposalRepository(database);
         repository.SaveRevision(new ProposalRevisionRecord(
             id, "sha256:invalid", "{\"proposalId\":\"" + id.Value + "\"}", "proposed", null, null, null,
-            ProposalJsonBytes: [0xC3, 0x28]));
+            ProposalJsonBytes: [0xC3, 0x28]), TestActors.Person.Identity);
         Assert.Throws<InvalidDataException>(() => repository.Get(id));
     }
 
@@ -404,7 +404,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var id = CanonicalId.Mint("proposal/");
         var repository = new ProposalRepository(database);
         repository.SaveRevision(new ProposalRevisionRecord(id, "sha256:text", "{\"proposalId\":\"" + id.Value + "\"}",
-            "proposed", null, null, null));
+            "proposed", null, null, null), TestActors.Person.Identity);
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
@@ -424,7 +424,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
-        repository.CreateDraft("working", id, "{\"label\":\"in progress\"}");
+        repository.CreateDraft("working", id, "{\"label\":\"in progress\"}", TestActors.Person.Identity);
 
         var draft = repository.GetDraft("working");
         Assert.Equal(id, draft.ProposalId);
@@ -434,7 +434,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         Assert.Equal("draft", draft.Status);
 
         Assert.Throws<InvalidOperationException>(
-            () => repository.CreateDraft("working", CanonicalId.Mint("proposal/"), "{}"));
+            () => repository.CreateDraft("working", CanonicalId.Mint("proposal/"), "{}", TestActors.Person.Identity));
     }
 
     [Fact]
@@ -445,7 +445,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
-        repository.CreateDraft("working", id, "{\"label\":\"in progress\"}");
+        repository.CreateDraft("working", id, "{\"label\":\"in progress\"}", TestActors.Person.Identity);
 
         var result = repository.Get(id);
 
@@ -464,7 +464,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
-        repository.CreateDraft("working", id, "{\"draft\":true}");
+        repository.CreateDraft("working", id, "{\"draft\":true}", TestActors.Person.Identity);
         repository.Finalize("working", "sha256:one", "{\"proposalId\":\"" + id.Value + "\"}", "a label");
 
         Assert.True(repository.SetRationale(id, "built because"));
@@ -492,7 +492,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
-        repository.CreateDraft("working", id, "{\"draft\":true}");
+        repository.CreateDraft("working", id, "{\"draft\":true}", TestActors.Person.Identity);
 
         var refused = repository.Finalize("working", "sha256:one", "{\"proposalId\":\"" + id.Value + "\"}", "a label",
             null, new FinalizeMove(["applied"], "rejected", "Not wanted."));
@@ -523,7 +523,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
-        repository.CreateDraft("working", id, "{\"draft\":true}");
+        repository.CreateDraft("working", id, "{\"draft\":true}", TestActors.Person.Identity);
         Assert.True(repository.SetRationale(id, "a rationale"));
 
         repository.Finalize("working", "sha256:first", "{\"proposalId\":\"" + id.Value + "\"}", "a label");
@@ -548,7 +548,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
         const string draftJson = "{\"draft\":true}";
-        repository.CreateDraft("working", id, draftJson);
+        repository.CreateDraft("working", id, draftJson, TestActors.Person.Identity);
 
         var result = repository.Finalize("working", "sha256:stale", "{}", "a label",
             expectedDraftRevision: "sha256:stale");
@@ -574,7 +574,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
         const string draftJson = "{\"draft\":true}";
-        repository.CreateDraft("working", id, draftJson);
+        repository.CreateDraft("working", id, draftJson, TestActors.Person.Identity);
 
         var result = repository.Finalize("working", "sha256:first", "{\"proposalId\":\"" + id.Value + "\"}",
             "a label", expectedDraftRevision: DraftRevision.Compute(draftJson));
@@ -592,7 +592,7 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
-        repository.CreateDraft("working", id, "{\"draft\":true}");
+        repository.CreateDraft("working", id, "{\"draft\":true}", TestActors.Person.Identity);
 
         // Fail after the new revision is inserted to prove Finalize keeps both writes atomic.
         using (var connection = database.OpenConnection())
@@ -631,9 +631,9 @@ public sealed class ProposalRepositoryTests : IDisposable
         var repository = new ProposalRepository(database);
         var committedId = CanonicalId.Mint("proposal/");
         repository.SaveRevision(new ProposalRevisionRecord(
-            committedId, "sha256:committed", "{\"proposalId\":\"" + committedId.Value + "\"}", "proposed", null, null, null));
+            committedId, "sha256:committed", "{\"proposalId\":\"" + committedId.Value + "\"}", "proposed", null, null, null), TestActors.Person.Identity);
         var draftId = CanonicalId.Mint("proposal/");
-        repository.CreateDraft("working", draftId, "{\"draft\":true}");
+        repository.CreateDraft("working", draftId, "{\"draft\":true}", TestActors.Person.Identity);
 
         var all = repository.List(new ProposalListFilter());
         Assert.Equal(2, all.Count);
@@ -657,14 +657,14 @@ public sealed class ProposalRepositoryTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
-        repository.CreateDraft("working", id, "{\"draft\":true}");
+        repository.CreateDraft("working", id, "{\"draft\":true}", TestActors.Person.Identity);
 
         repository.DiscardDraft("working");
 
         Assert.Throws<KeyNotFoundException>(() => repository.GetDraft("working"));
         Assert.False(repository.DraftNameExists("working"));
         // The name is free again, not merely absent from a listing: a fresh CreateDraft must succeed.
-        repository.CreateDraft("working", CanonicalId.Mint("proposal/"), "{\"draft\":true}");
+        repository.CreateDraft("working", CanonicalId.Mint("proposal/"), "{\"draft\":true}", TestActors.Person.Identity);
         Assert.True(repository.DraftNameExists("working"));
     }
 
@@ -677,7 +677,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
         repository.SaveRevision(new ProposalRevisionRecord(
-            id, "sha256:committed", "{\"proposalId\":\"" + id.Value + "\"}", "proposed", null, null, null));
+            id, "sha256:committed", "{\"proposalId\":\"" + id.Value + "\"}", "proposed", null, null, null), TestActors.Person.Identity);
         repository.ReopenAsDraft(id, "reopened", "{\"draft\":true}");
 
         var wasReopened = repository.DiscardDraft("reopened");
@@ -690,7 +690,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         Assert.Equal("{\"proposalId\":\"" + id.Value + "\"}", record.ProposalJson);
         Assert.Null(record.DraftName);
         // The name is free again, not merely absent from a listing: a fresh CreateDraft must succeed.
-        repository.CreateDraft("reopened", CanonicalId.Mint("proposal/"), "{\"draft\":true}");
+        repository.CreateDraft("reopened", CanonicalId.Mint("proposal/"), "{\"draft\":true}", TestActors.Person.Identity);
         Assert.True(repository.DraftNameExists("reopened"));
     }
 
@@ -734,7 +734,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
         repository.SaveRevision(new ProposalRevisionRecord(
-            id, "sha256:committed", "{\"proposalId\":\"" + id.Value + "\"}", status, null, null, null));
+            id, "sha256:committed", "{\"proposalId\":\"" + id.Value + "\"}", status, null, null, null), TestActors.Person.Identity);
         return (repository, id);
     }
 

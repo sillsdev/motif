@@ -34,8 +34,8 @@ public sealed class ReadOnlyProjectOwnershipTests(PristineProjectFixture pristin
         new FieldWorksSimulator(path).SaveEdit(cache =>
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 ProjectAppliedLog.WriteEntry(cache, new AppliedLogEntry(
-                    Guid.NewGuid(), 1, "20261002T000000Z", "receipt-writer", new string('a', 64), "Saved Apply receipt",
-                    SIL.Motif.Contract.Requests.ApplyModes.Unknown))));
+                    Guid.NewGuid(), AppliedLogFormat.CurrentFormatVersion, "20261002T000000Z", "receipt-writer", new string('a', 64), "Saved Apply receipt",
+                    SIL.Motif.Contract.Requests.ApplyModes.Person))));
         var expected = ProposalCommands.Log(new LogRequest(path), TestActors.Person);
         Assert.True(expected.Succeeded, expected.Refusal?.Message);
         Assert.Equal("receipt-writer", Assert.Single(expected.Value!.Entries).User);

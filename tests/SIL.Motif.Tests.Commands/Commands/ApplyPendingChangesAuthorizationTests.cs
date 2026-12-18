@@ -89,7 +89,7 @@ public sealed class ApplyPendingChangesAuthorizationTests : IDisposable
         var repository = new ProposalRepository(fixture.Database);
         var json = JsonSerializer.Serialize(draft);
         if (repository.FindPendingChangesDraft() is null)
-            repository.CreateDraft(PendingChanges.DraftName, CanonicalId.Parse(draft.ProposalId), json, ProposalRoles.PendingChanges);
+            repository.CreateDraft(PendingChanges.DraftName, CanonicalId.Parse(draft.ProposalId), json, TestActors.Person.Identity, ProposalRoles.PendingChanges);
         else repository.SaveDraft(PendingChanges.DraftName, json);
     }
 

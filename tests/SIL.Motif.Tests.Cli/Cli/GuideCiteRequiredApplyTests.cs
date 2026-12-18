@@ -129,7 +129,7 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
     public void TheCliApplyOfThePendingChangesIsRefusedWhatTheyHold(Defect defect)
     {
         var draftName = ProjectStoreCommand.Run(_fwDataPath, ProductVersion, (database, _) =>
-            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database)))).Value!;
+            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), TestActors.Person))).Value!;
         StageAsAgent(draftName, defect);
         if (defect == Defect.SectionDeleted) DeleteSection("GDR-1");
 

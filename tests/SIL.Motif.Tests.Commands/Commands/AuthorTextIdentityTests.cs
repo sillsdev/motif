@@ -461,7 +461,7 @@ public sealed class AuthorTextIdentityTests(PristineProjectFixture pristine)
         var repository = new ProposalRepository(database);
         var record = repository.GetDraft(name);
         repository.SaveRevision(new ProposalRevisionRecord(record.ProposalId, IntentDigest.Compute(proposal),
-            ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!)), "applied", null, null, null));
+            ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!)), "applied", null, null, null), TestActors.Person.Identity);
         repository.SetStatus(record.ProposalId, "applied", null);
     }
 

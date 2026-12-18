@@ -104,7 +104,7 @@ public static partial class ProposalCommands
                     }));
                 steps.Add(new ComposeStep(null, "Validate", (_, _) =>
                     (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())));
-                if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
+                if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), actor);
                 var composed = ComposeStepsIntoDraft(database, project, draftName, steps, actor);
                 if (composed.Succeeded && number is not null && long.TryParse(number.AsSpan(4), out var given)) marks.Raise(given);
                 return composed;

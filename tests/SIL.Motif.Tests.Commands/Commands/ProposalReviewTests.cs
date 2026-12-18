@@ -132,7 +132,7 @@ public sealed class ProposalReviewTests : IDisposable
         var operation = Op("lexical/lexSense/setGloss");
         var draft = Draft([operation], Provenance("AddPhoneme", operation));
         new ProposalRepository(fixture.Database).CreateDraft(PendingChanges.DraftName,
-            CanonicalId.Parse(draft.ProposalId), JsonSerializer.Serialize(draft, DraftOptions),
+            CanonicalId.Parse(draft.ProposalId), JsonSerializer.Serialize(draft, DraftOptions), TestActors.Person.Identity,
             ProposalRoles.PendingChanges);
 
         var review = ProposalReview.Read(fixture.Database, fixture.Project, null, TestActors.Person).Value!;
@@ -151,7 +151,7 @@ public sealed class ProposalReviewTests : IDisposable
         var second = Op("lexical/lexSense/setGloss");
         var draft = Draft([first, second], Provenance("RetireAllomorph", first, second));
         new ProposalRepository(fixture.Database).CreateDraft(PendingChanges.DraftName,
-            CanonicalId.Parse(draft.ProposalId), JsonSerializer.Serialize(draft, DraftOptions),
+            CanonicalId.Parse(draft.ProposalId), JsonSerializer.Serialize(draft, DraftOptions), TestActors.Person.Identity,
             ProposalRoles.PendingChanges);
         File.Delete(fixture.Project.FullFwDataPath);
 
@@ -177,7 +177,7 @@ public sealed class ProposalReviewTests : IDisposable
         draft.ContractVersions.Clear();
         draft.ContractVersions["system"] = "1.0";
         new ProposalRepository(fixture.Database).CreateDraft(PendingChanges.DraftName,
-            CanonicalId.Parse(draft.ProposalId), JsonSerializer.Serialize(draft, DraftOptions),
+            CanonicalId.Parse(draft.ProposalId), JsonSerializer.Serialize(draft, DraftOptions), TestActors.Person.Identity,
             ProposalRoles.PendingChanges);
         File.Delete(fixture.Project.FullFwDataPath);
 
@@ -311,7 +311,7 @@ public sealed class ProposalReviewTests : IDisposable
     internal static string Save(TrialsTests.ProjectFixture fixture, DraftDocument draft)
     {
         new ProposalRepository(fixture.Database).CreateDraft("review", CanonicalId.Parse(draft.ProposalId),
-            JsonSerializer.Serialize(draft, DraftOptions));
+            JsonSerializer.Serialize(draft, DraftOptions), TestActors.Person.Identity);
         return draft.ProposalId;
     }
 

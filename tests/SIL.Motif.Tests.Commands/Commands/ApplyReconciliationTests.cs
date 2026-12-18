@@ -124,7 +124,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
         using (var database = ProjectMotifDatabase.Open(path))
-            PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database));
+            PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), TestActors.Person);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", PendingChanges.DraftName,
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag,
             SeededProject.FirstGloss + " pending"), TestActors.Person).Succeeded);

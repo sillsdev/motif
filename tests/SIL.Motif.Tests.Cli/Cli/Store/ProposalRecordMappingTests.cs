@@ -39,7 +39,7 @@ public sealed class ProposalRecordMappingTests : IDisposable
         using var database = OpenDatabase("draft-mapping");
         var repository = new ProposalRepository(database);
         var proposalId = CanonicalId.Mint("proposal/");
-        repository.CreateDraft("working", proposalId, "{\"proposalId\":\"" + proposalId.Value + "\"}");
+        repository.CreateDraft("working", proposalId, "{\"proposalId\":\"" + proposalId.Value + "\"}", SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
 
         var draft = repository.GetDraft("working");
         var manifest = ProposalRecordMapping.ToManifest(draft);
@@ -56,7 +56,7 @@ public sealed class ProposalRecordMappingTests : IDisposable
         var proposalId = CanonicalId.Mint("proposal/");
         repository.SaveRevision(new ProposalRevisionRecord(
             proposalId, "sha256:committed", "{\"proposalId\":\"" + proposalId.Value + "\"}",
-            "proposed", "label", "comment", null));
+            "proposed", "label", "comment", null), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
 
         var record = repository.Get(proposalId);
         var manifest = ProposalRecordMapping.ToManifest(record);
@@ -79,10 +79,10 @@ public sealed class ProposalRecordMappingTests : IDisposable
         var committedId = CanonicalId.Parse("proposal/AAECAwQFBgcICQoLDA0ODw");
         repository.SaveRevision(new ProposalRevisionRecord(
             committedId, "sha256:committed", "{\"proposalId\":\"" + committedId.Value + "\"}",
-            "proposed", "Committed label", null, null));
+            "proposed", "Committed label", null, null), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
 
         var draftId = CanonicalId.Parse("proposal/AQIDBAUGBwgJCgsMDQ4PEA");
-        repository.CreateDraft("working", draftId, "{\"proposalId\":\"" + draftId.Value + "\"}");
+        repository.CreateDraft("working", draftId, "{\"proposalId\":\"" + draftId.Value + "\"}", SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
 
         var manifests = repository.List(new ProposalListFilter())
             .Select(record => ProposalRecordMapping.ToManifest(record))

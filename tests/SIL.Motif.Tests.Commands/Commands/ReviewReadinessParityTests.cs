@@ -426,7 +426,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
         var id = CanonicalId.Mint("proposal/");
         var tried = Draft(id, "before");
         var proposals = new ProposalRepository(fixture.Database);
-        proposals.CreateDraft(PendingChanges.DraftName, id, JsonSerializer.Serialize(tried, DraftOptions),
+        proposals.CreateDraft(PendingChanges.DraftName, id, JsonSerializer.Serialize(tried, DraftOptions), TestActors.Person.Identity,
             ProposalRoles.PendingChanges);
         fixture.CreateJob(ProposalCommands.BuildProposalJson(tried), "2026-09-24T11:00:00Z", "trial", []);
         proposals.SaveDraft(PendingChanges.DraftName, JsonSerializer.Serialize(Draft(id, "after"), DraftOptions));
@@ -503,7 +503,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             var judgment = ProposalJsonParser.Parse(json);
             var digest = IntentDigest.Compute(judgment);
             proposals.SaveRevision(new ProposalRevisionRecord(judgment.ProposalId, digest, json,
-                "proposed", null, null, null));
+                "proposed", null, null, null), TestActors.Person.Identity);
             var before = fixture.RecordPinnedAssessmentPair(new TrialsTests.SavedProposal(judgment.ProposalId, json, digest),
                 "trial-after", AssessmentKinds.Coverage);
             fixture.CreateJob(json, "2026-09-24T11:00:00Z", "trial", ["trial-after"], effects: effects,
@@ -526,7 +526,7 @@ public sealed class ReviewReadinessParityTests : IDisposable
             case "stale-trial-digest":
                 var changed = ProposalCommands.BuildProposalJson(Draft(proposal.Id, "changed after the trial"));
                 proposals.SaveRevision(new ProposalRevisionRecord(proposal.Id,
-                    IntentDigest.Compute(ProposalJsonParser.Parse(changed)), changed, "proposed", null, null, null));
+                    IntentDigest.Compute(ProposalJsonParser.Parse(changed)), changed, "proposed", null, null, null), TestActors.Person.Identity);
                 break;
         }
         if (scenario != "no-anchor") proposals.SetAnchor(proposal.Id, anchor);

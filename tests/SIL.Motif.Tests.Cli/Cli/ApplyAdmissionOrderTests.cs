@@ -44,7 +44,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
                 decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value,
             })), TestActors.Person).Succeeded));
         var pending = ProjectStoreCommand.Run(_fwDataPath, ProductVersion, (database, _) =>
-            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database)))).Value!;
+            CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), TestActors.Person))).Value!;
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, pending,
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending gloss"), TestActors.Person).Succeeded);
         return proposalId;
@@ -101,7 +101,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         var json = ProposalCommands.BuildProposalJson(draft);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(id,
-            IntentDigest.Compute(ProposalJsonParser.Parse(json)), json, "proposed", null, null, null));
+            IntentDigest.Compute(ProposalJsonParser.Parse(json)), json, "proposed", null, null, null), TestActors.Person.Identity);
         return id.Value;
     }
 

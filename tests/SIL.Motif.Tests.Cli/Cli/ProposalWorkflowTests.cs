@@ -1136,8 +1136,8 @@ public sealed class ProposalWorkflowTests : IDisposable
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 ProjectAppliedLog.WriteEntry(cache, new AppliedLogEntry(
-                    CanonicalId.Parse(proposalId).ToGuid(), 1, "20260925T000000Z",
-                    "other", new string('a', 64), "prior intent", SIL.Motif.Contract.Requests.ApplyModes.Unknown)));
+                    CanonicalId.Parse(proposalId).ToGuid(), AppliedLogFormat.CurrentFormatVersion, "20260925T000000Z",
+                    "other", new string('a', 64), "prior intent", SIL.Motif.Contract.Requests.ApplyModes.Person)));
             loader.Save(cache);
         }
 
