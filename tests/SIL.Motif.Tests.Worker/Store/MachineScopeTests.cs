@@ -109,10 +109,10 @@ public sealed class MachineScopeTests
     [Fact]
     public void ScratchPathsLiveUnderTheTempRoot()
     {
-        Assert.Equal(Path.Combine(Path.GetTempPath(), "SIL.Motif.Trial"), MachineScope.Scratch("SIL.Motif.Trial"));
-        Assert.Equal(Path.Combine(Path.GetTempPath(), "a", "b"), MachineScope.Scratch("a", "b"));
+        Assert.Equal(Path.Combine(MachineScope.TempRoot, "SIL.Motif.Trial"), MachineScope.Scratch("SIL.Motif.Trial"));
+        Assert.Equal(Path.Combine(MachineScope.TempRoot, "a", "b"), MachineScope.Scratch("a", "b"));
         var unique = MachineScope.UniqueScratch("motif-words-", ".x");
-        Assert.StartsWith(Path.Combine(Path.GetTempPath(), "motif-words-"), unique);
+        Assert.StartsWith(Path.Combine(MachineScope.TempRoot, "motif-words-"), unique);
         Assert.Matches(@"motif-words-[0-9a-f]{32}\.x$", unique);
     }
 }

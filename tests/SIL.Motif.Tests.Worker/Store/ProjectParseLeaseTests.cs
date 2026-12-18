@@ -10,7 +10,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class ProjectParseLeaseTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-parse-lease-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-parse-lease-");
 
     [Fact]
     public void IndependentConnectionsAdmitOnlyOneOwnerAndReleaseOnDispose()
@@ -82,7 +82,7 @@ public sealed class ProjectParseLeaseTests : IDisposable
     public void ASymlinkedAncestorGivesTheSameLock()
     {
         using var database = Open();
-        var alias = Path.Combine(Path.GetTempPath(), "motif-lease-alias-" + Guid.NewGuid().ToString("N"));
+        var alias = MachineScope.UniqueScratch("motif-lease-alias-");
         Directory.CreateSymbolicLink(alias, _root);
         try
         {

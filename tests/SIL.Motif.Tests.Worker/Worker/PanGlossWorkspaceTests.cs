@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.PanGloss;
 using SIL.Motif.Worker.Store;
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Worker;
 
 public sealed class PanGlossWorkspaceTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-pangloss-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-pangloss-");
     private readonly IWorkspaceOwnership _ownership;
 
     public PanGlossWorkspaceTests()

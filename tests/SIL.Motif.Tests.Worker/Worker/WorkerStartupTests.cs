@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using Xunit;
@@ -10,7 +11,7 @@ public sealed class WorkerStartupTests
     [Fact]
     public async Task WorkerStartsBeforeTheBundledIcuPayloadIsNeeded()
     {
-        var staging = Path.Combine(Path.GetTempPath(), "motif-worker-no-icu-" + Guid.NewGuid().ToString("N"));
+        var staging = MachineScope.UniqueScratch("motif-worker-no-icu-");
         var app = Path.Combine(staging, "app");
         var root = Path.Combine(staging, "state");
         using var stagedFiles = new StagedWorkerFiles(staging);

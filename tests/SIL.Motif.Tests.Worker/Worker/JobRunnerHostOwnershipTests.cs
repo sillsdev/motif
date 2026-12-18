@@ -3,6 +3,7 @@ using System.Diagnostics;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Jobs;
@@ -39,7 +40,7 @@ public sealed class JobRunnerHostOwnershipTests
     [Fact]
     public void DifferentRootsCanOwnRunnersAtTheSameTimeForOneUser()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-owner-roots-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-owner-roots-");
         var firstRoot = Path.Combine(root, "first");
         var secondRoot = Path.Combine(root, "second");
         var identity = "test-owner-" + Guid.NewGuid().ToString("N");
@@ -57,7 +58,7 @@ public sealed class JobRunnerHostOwnershipTests
     [UnixWorkerLockFact]
     public void PhysicalAliasesShareOneRunnerOwner()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-owner-physical-alias-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-owner-physical-alias-");
         var realParent = Path.Combine(root, "real");
         var aliasParent = Path.Combine(root, "alias");
         var realRoot = Path.Combine(realParent, "installation");
@@ -84,7 +85,7 @@ public sealed class JobRunnerHostOwnershipTests
     [UnixWorkerLockFact]
     public void AliasWhoseTargetPassesThroughAnotherLinkedFolderSharesTheRunnerOwner()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-owner-linked-target-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-owner-linked-target-");
         var realParent = Path.Combine(root, "real");
         var viaLink = Path.Combine(root, "via-link");
         var aliasParent = Path.Combine(root, "alias");
@@ -116,7 +117,7 @@ public sealed class JobRunnerHostOwnershipTests
             return;
         }
 
-        var baseRoot = Path.Combine(Path.GetTempPath(), "motif-owner-cross-temp-" + Guid.NewGuid().ToString("N"));
+        var baseRoot = MachineScope.UniqueScratch("motif-owner-cross-temp-");
         Directory.CreateDirectory(baseRoot);
         // Short, outside the temp folder: the child names a mutex after a path under it, which macOS caps.
         var alternateTemp = Path.Combine("/tmp", "mt-" + Guid.NewGuid().ToString("N")[..8]);
@@ -196,7 +197,7 @@ public sealed class JobRunnerHostOwnershipTests
     [Fact]
     public async Task ALateQueuedJobKeepsTheKickedRunnerWaitingForTheRetiringOwner()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-retiring-owner-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-retiring-owner-");
         var ns = "kick-late-release-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(root);
         try
@@ -294,7 +295,7 @@ public sealed class JobRunnerHostOwnershipTests
     [Fact]
     public async Task SeveralQueuedJobsLeaveAtMostOneKickedWaiterBehindAnOwner()
     {
-        var root = Path.Combine(Path.GetTempPath(), "motif-wake-waiters-" + Guid.NewGuid().ToString("N"));
+        var root = MachineScope.UniqueScratch("motif-wake-waiters-");
         var ns = "wake-waiters-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(root);
         try

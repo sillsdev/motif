@@ -18,7 +18,7 @@ public sealed class RunnerEnvironmentCollection
 public sealed class RunnerOptionsTests : IDisposable
 {
     private readonly string _directory =
-        Path.Combine(Path.GetTempPath(), "motif-runner-options-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-runner-options-");
 
     public RunnerOptionsTests() => Directory.CreateDirectory(_directory);
 

@@ -22,7 +22,7 @@ namespace SIL.Motif.Tests.Worker;
 [Collection(LcmCacheParallelCollections.Group0)]
 public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-fw-texts-index-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-fw-texts-index-");
     private IDisposable? _environment;
     private MotifDatabase? _database;
 

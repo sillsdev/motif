@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Tests.QueryScale;
 using Xunit;
@@ -61,7 +62,7 @@ public sealed class QuerySourceStoreTests(ITestOutputHelper output)
     [Fact]
     public void StemsUsesAndObjectsRoundTripAndAReadDecodesOnlyTheSourcesAsked()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".sqlite");
+        var path = MachineScope.UniqueScratch("", ".sqlite");
         try
         {
             Write(path, Rows(10, 20, 5));
@@ -78,7 +79,7 @@ public sealed class QuerySourceStoreTests(ITestOutputHelper output)
     [Fact]
     public void ReadingASourceCostsAtMostTwoStatementsHoweverManyRowsItHolds()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".sqlite");
+        var path = MachineScope.UniqueScratch("", ".sqlite");
         try
         {
             Write(path, Rows(5000, 5000, 2000));
@@ -102,7 +103,7 @@ public sealed class QuerySourceStoreTests(ITestOutputHelper output)
     [Fact]
     public void ATargetKindLimitsTheUsesRowsDecodedInOneStatement()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".sqlite");
+        var path = MachineScope.UniqueScratch("", ".sqlite");
         try
         {
             Write(path, Rows(1, 3000, 1));
@@ -119,7 +120,7 @@ public sealed class QuerySourceStoreTests(ITestOutputHelper output)
     [Fact]
     public void ARowOverTheCapIsRefusedBeforeItIsWritten()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".sqlite");
+        var path = MachineScope.UniqueScratch("", ".sqlite");
         try
         {
             var huge = new string('x', 1024 * 1024);
@@ -135,7 +136,7 @@ public sealed class QuerySourceStoreTests(ITestOutputHelper output)
     [Trait("Category", "SlowScale")]
     public void EachNewSourceReadsAndQueriesInLinearWork()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".sqlite");
+        var path = MachineScope.UniqueScratch("", ".sqlite");
         try
         {
             Write(path, Rows(34000, 100000, 5000));

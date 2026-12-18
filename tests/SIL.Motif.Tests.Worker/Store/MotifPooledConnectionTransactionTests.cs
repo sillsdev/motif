@@ -2,12 +2,13 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using Xunit;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.Store;
 
 public sealed class MotifPooledConnectionTransactionTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-pool-tx-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-pool-tx-");
 
     public MotifPooledConnectionTransactionTests() => Directory.CreateDirectory(_root);
 

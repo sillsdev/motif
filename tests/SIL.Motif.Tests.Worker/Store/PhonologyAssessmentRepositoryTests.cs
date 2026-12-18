@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -17,7 +18,7 @@ public sealed class PhonologyAssessmentRepositoryTests : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = PhonologyJson.CreateOptions();
     private static readonly string BareHash = new('a', 64);
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-phonology-assessment-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-phonology-assessment-");
     private readonly BaselineToken _baseline = new("project", "sha256:" + new string('b', 64), "projection",
         "2026-01-01T00:00:00Z", "sha256:" + new string('c', 64));
 

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Timing;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -13,7 +14,7 @@ public sealed class TestChildHelperDeadlineTests : IDisposable
     // Stepped time, shorter than the helpers' default guard, so only an honoured deadline fires.
     private static readonly TimeSpan Deadline = TimeSpan.FromMinutes(1);
     private readonly string _directory =
-        Path.Combine(Path.GetTempPath(), "motif-helper-deadline-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-helper-deadline-");
 
     public TestChildHelperDeadlineTests() => Directory.CreateDirectory(_directory);
 

@@ -12,6 +12,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
@@ -22,7 +23,7 @@ namespace SIL.Motif.Tests.Store;
 public sealed class AssessmentRepositoryTests : IDisposable
 {
     private readonly ITestOutputHelper _output;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-assessments-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-assessments-");
     private readonly List<MotifDatabase> _databases = [];
 
     public AssessmentRepositoryTests(ITestOutputHelper output)

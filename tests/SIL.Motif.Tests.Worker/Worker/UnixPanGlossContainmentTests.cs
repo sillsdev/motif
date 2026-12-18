@@ -2,6 +2,7 @@ using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Globalization;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -52,7 +53,7 @@ public sealed class UnixPanGlossContainmentTests
     [RequiresUnixFact]
     public async Task DisposingTheJobKillsAChildInTheProcessGroup()
     {
-        var childPidPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var childPidPath = MachineScope.UniqueScratch("");
         var startInfo = Shell("sleep 60 & printf '%s' $! > \"$1\"; wait", childPidPath);
         var job = PanGlossContainment.CreateJob(MemoryLimitBytes);
         using var process = job.Start(startInfo);

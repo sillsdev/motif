@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Store;
 using Xunit;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.Store;
 
@@ -11,7 +12,7 @@ public sealed class ProjectTagRegistryTests : IDisposable
 {
     private const int TaggedMachineSchema = 3;
     private const int OriginalMachineSchema = 1;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-project-tags-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-project-tags-");
 
     public ProjectTagRegistryTests() => Directory.CreateDirectory(_root);
 

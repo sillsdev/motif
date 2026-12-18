@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.QueryScale;
 using Xunit;
 using Xunit.Abstractions;
@@ -109,7 +110,7 @@ public sealed class QuerySnapshotStoreTests(ITestOutputHelper output)
     [Fact]
     public void OpensReadsAndQueriesThirtyOneThousandFormsCorrectly()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".sqlite");
+        var path = MachineScope.UniqueScratch("", ".sqlite");
         try
         {
             WriteThirtyOneThousandForms(path);

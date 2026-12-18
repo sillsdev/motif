@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
@@ -13,8 +14,7 @@ namespace SIL.Motif.Tests.Worker;
 [Collection(LcmCacheTestCollection.Name)]
 public sealed class BaselineBundleReceiverLibLcmTests(PristineProjectFixture pristine) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(),
-        nameof(BaselineBundleReceiverLibLcmTests), Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch(nameof(BaselineBundleReceiverLibLcmTests), Guid.NewGuid().ToString("N"));
 
     [Fact]
     public async Task PublishVerifiedAsync_ReusesThePublicationWhileLibLcmHasItsLockMarker()

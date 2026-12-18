@@ -9,6 +9,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 using Xunit.Abstractions;
@@ -17,7 +18,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class AssessmentStoredBytesTests(ITestOutputHelper output) : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-stored-bytes-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-stored-bytes-");
 
     // Taken from the positional writer (c1d7703931), so a typed row that stores one byte differently fails here.
     private const string GoldenLargeDigest = "7A5A1E5E6191D8182729836FF4D96B124584CB92A7C241C6DC3B880CF4109852";

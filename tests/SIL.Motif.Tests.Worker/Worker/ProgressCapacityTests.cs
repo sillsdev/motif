@@ -32,7 +32,7 @@ public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITest
     private async Task RunCapacityCase(bool large = false)
     {
         var path = pristine.CopyProjectFile();
-        var root = Path.Combine(Path.GetTempPath(), "motif-progress-capacity", Guid.NewGuid().ToString("N"));
+        var root = MachineScope.Scratch("motif-progress-capacity", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {

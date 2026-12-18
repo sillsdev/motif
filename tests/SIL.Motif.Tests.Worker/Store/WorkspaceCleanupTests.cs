@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -7,7 +8,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class WorkspaceCleanupTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-workspace-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-workspace-");
 
     public WorkspaceCleanupTests() => Directory.CreateDirectory(_root);
 
@@ -47,7 +48,7 @@ public sealed class WorkspaceCleanupTests : IDisposable
     [Fact]
     public void BroadAndFileValuedRootsAreRejected()
     {
-        Assert.Throws<ArgumentException>(() => new WorkspaceOwnership(Path.GetTempPath()));
+        Assert.Throws<ArgumentException>(() => new WorkspaceOwnership(MachineScope.TempRoot));
         var file = Path.Combine(_root, "worker-root.txt");
         File.WriteAllText(file, "not a root");
         Assert.Throws<ArgumentException>(() => new WorkspaceOwnership(file));

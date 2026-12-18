@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Parsimony;
 using Xunit;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.Worker.Worker;
 
@@ -9,7 +10,7 @@ public sealed class QueryFactsReaderTests
     [Fact]
     public void ResolvesEntryAndSenseComponentsAndSkipsMissingLexemeAndUnresolved()
     {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".sqlite");
+        var path = MachineScope.UniqueScratch("", ".sqlite");
         try
         {
             using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))

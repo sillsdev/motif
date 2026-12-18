@@ -3,6 +3,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -13,7 +14,7 @@ public sealed class ParsimonySelectionRepositoryTests : IDisposable
     private static readonly SelectionParsingLimits Limits =
         new(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null);
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-parsimony-selection-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-parsimony-selection-");
     private readonly MotifDatabase _database;
 
     public ParsimonySelectionRepositoryTests()

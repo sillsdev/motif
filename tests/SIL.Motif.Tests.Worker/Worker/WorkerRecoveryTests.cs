@@ -1,6 +1,7 @@
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.PanGloss;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Worker;
 
 public sealed class WorkerRecoveryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-recovery-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-recovery-");
 
     public WorkerRecoveryTests() => Directory.CreateDirectory(_root);
 

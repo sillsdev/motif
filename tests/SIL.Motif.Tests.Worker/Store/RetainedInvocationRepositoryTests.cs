@@ -10,6 +10,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -17,8 +18,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class RetainedInvocationRepositoryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(), "motif-retained-invocations-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-retained-invocations-");
 
     public RetainedInvocationRepositoryTests() => Directory.CreateDirectory(_root);
 

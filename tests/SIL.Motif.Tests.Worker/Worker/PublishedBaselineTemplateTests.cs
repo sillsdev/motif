@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -15,7 +16,7 @@ public sealed class PublishedBaselineTemplateTests(PristineProjectFixture pristi
         var cacheRoot = Assert.IsType<string>(Environment.GetEnvironmentVariable(FixtureDiskCache.Variable));
         var templateRoot = Assert.Single(Directory.GetDirectories(cacheRoot, "published-" + name + "-*"));
         var lockName = NewLangProjFixture.ProjectName + ".fwdata.lock";
-        var copy = Path.Combine(Path.GetTempPath(), "baseline-copy-" + Guid.NewGuid().ToString("N"));
+        var copy = MachineScope.UniqueScratch("baseline-copy-");
         try
         {
             using var held = new FileStream(Path.Combine(templateRoot, "published", lockName),

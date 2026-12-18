@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Ids;
@@ -21,7 +22,7 @@ namespace SIL.Motif.Tests.Worker.Review;
 
 public sealed class ReviewReportPagingTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-review-store-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-review-store-");
     private readonly MotifDatabase _database;
     private readonly ReviewReportRepository _repository;
     private readonly CanonicalId _proposal = CanonicalId.Mint("proposal/");

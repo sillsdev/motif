@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
@@ -13,7 +14,7 @@ namespace SIL.Motif.Tests.Worker;
 
 public sealed class StoreHolderTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "motif-holder-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = MachineScope.UniqueScratch("motif-holder-");
 
     public StoreHolderTests() => Directory.CreateDirectory(_directory);
 

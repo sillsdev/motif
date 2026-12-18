@@ -353,7 +353,7 @@ public sealed class MachinePanGlossQueueTests
         using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
         using var installed = TimingLanes.Use(lane);
         var slotNames = UniqueSlotNames(2);
-        var scratch = Path.Combine(Path.GetTempPath(), "MotifPanGlossSmall-" + Guid.NewGuid().ToString("N"));
+        var scratch = MachineScope.UniqueScratch("MotifPanGlossSmall-");
         Directory.CreateDirectory(scratch);
         var readyFile = Path.Combine(scratch, "ready");
         using var holder = LockHolderProcess.Start(MachineScope.PanGlossSmallLane(slotNames), readyFile);
@@ -392,7 +392,7 @@ public sealed class MachinePanGlossQueueTests
         Assert.True(firstSlot.TryAcquire());
         Assert.True(secondSlot.TryAcquire());
 
-        var parserDirectory = Path.Combine(Path.GetTempPath(), "MotifPanGlossWait-" + Guid.NewGuid().ToString("N"));
+        var parserDirectory = MachineScope.UniqueScratch("MotifPanGlossWait-");
         Directory.CreateDirectory(parserDirectory);
         var executable = FakeParser.CopyRecordingInvocations(Path.Combine(parserDirectory, "parser"));
         var fwdata = Path.Combine(parserDirectory, "scratch.fwdata");
@@ -446,7 +446,7 @@ public sealed class MachinePanGlossQueueTests
         Assert.True(firstSlot.TryAcquire());
         Assert.True(secondSlot.TryAcquire());
 
-        var parserDirectory = Path.Combine(Path.GetTempPath(), "MotifPanGlossCancelWait-" + Guid.NewGuid().ToString("N"));
+        var parserDirectory = MachineScope.UniqueScratch("MotifPanGlossCancelWait-");
         Directory.CreateDirectory(parserDirectory);
         var executable = FakeParser.CopyRecordingInvocations(Path.Combine(parserDirectory, "parser"));
         var fwdata = Path.Combine(parserDirectory, "scratch.fwdata");
@@ -666,7 +666,7 @@ public sealed class MachinePanGlossQueueTests
         using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
         using var installed = TimingLanes.Use(lane);
         var slotNames = UniqueSlotNames(2);
-        var scratch = Path.Combine(Path.GetTempPath(), "MotifPanGlossQueue-" + Guid.NewGuid().ToString("N"));
+        var scratch = MachineScope.UniqueScratch("MotifPanGlossQueue-");
         Directory.CreateDirectory(scratch);
         var readyFile = Path.Combine(scratch, "ready");
         var releaseFile = Path.Combine(scratch, "release");

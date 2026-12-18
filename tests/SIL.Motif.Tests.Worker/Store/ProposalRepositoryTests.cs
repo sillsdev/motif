@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class ProposalRepositoryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-proposals-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-proposals-");
     private readonly List<MotifDatabase> _openDatabases = [];
 
     public ProposalRepositoryTests() => Directory.CreateDirectory(_root);

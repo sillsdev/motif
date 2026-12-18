@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -25,7 +26,7 @@ public sealed class ExpectedContextLegacySelectionTests : IDisposable
     private const string Composed = "\u0BAA\u0BCA\u0BA9\u0BCD";
     private const string Decomposed = "\u0BAA\u0BC6\u0BBE\u0BA9\u0BCD";
     private const string Declaration = "legacy-declaration";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-legacy-selection-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-legacy-selection-");
     private readonly MotifDatabase _database;
     private readonly AssessmentRepository _assessments;
     private readonly BaselineToken _baseline = new("legacy-project", "sha256:" + new string('a', 64), "1",

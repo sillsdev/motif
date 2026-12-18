@@ -10,6 +10,7 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
@@ -29,7 +30,7 @@ namespace SIL.Motif.Tests.Worker;
 /// </summary>
 internal sealed class LexiconBundleHarness : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "plx", Guid.NewGuid().ToString("N")[..8]);
+    private readonly string _root = MachineScope.Scratch("plx", Guid.NewGuid().ToString("N")[..8]);
     private readonly PristineProjectFixture _pristine;
     private readonly ProjectLocator _project;
     private readonly MotifDatabase _database;

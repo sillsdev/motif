@@ -1,6 +1,7 @@
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -8,7 +9,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class RequestLifecycleTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-requests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-requests-");
     private readonly MotifDatabase _database;
     private readonly ProposalRepository _proposals;
     private readonly RequestRepository _requests;

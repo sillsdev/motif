@@ -5,6 +5,7 @@ using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Contract.Projects;
 using Xunit;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.Store;
 
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.Store;
 /// </summary>
 public sealed class SqliteCorpusStoreTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-sqlite-corpus-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("motif-sqlite-corpus-tests", Guid.NewGuid().ToString("N"));
 
     private MotifDatabase? _database;
 

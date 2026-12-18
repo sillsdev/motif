@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -9,7 +10,7 @@ public sealed class PanGlossMemoryKillTests : IDisposable
 {
     private const ulong GiB = 1024UL * 1024 * 1024;
     private readonly string _directory =
-        Path.Combine(Path.GetTempPath(), "motif-memkill-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-memkill-");
 
     public PanGlossMemoryKillTests() => Directory.CreateDirectory(_directory);
 

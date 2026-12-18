@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -11,7 +12,7 @@ namespace SIL.Motif.Tests.Worker;
 
 public sealed class JobStateMachineTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-jobs-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-jobs-");
 
     public JobStateMachineTests() => Directory.CreateDirectory(_root);
 

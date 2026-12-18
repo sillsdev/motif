@@ -2,6 +2,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Timing;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
@@ -17,7 +18,7 @@ public sealed class JobRunnerLoopTests : IDisposable
 {
     private const string Project = "project-key";
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "motif-loop-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-loop-");
     private readonly MotifDatabase _database;
 
     public JobRunnerLoopTests()

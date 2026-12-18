@@ -15,6 +15,7 @@ using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
 using SIL.Motif.Model.AppliedLog;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Model.Effects;
@@ -28,7 +29,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class GeneratedArtifactReferencesTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "motif-artifact-refs-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.UniqueScratch("motif-artifact-refs-");
 
     public GeneratedArtifactReferencesTests() => Directory.CreateDirectory(_root);
 

@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using Xunit;
@@ -13,8 +14,7 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class BaselineRepositoryTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "SIL.Motif.BaselineRepositoryTests",
-        Guid.NewGuid().ToString("N"));
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.BaselineRepositoryTests", Guid.NewGuid().ToString("N"));
 
     public BaselineRepositoryTests() => Directory.CreateDirectory(_root);
 

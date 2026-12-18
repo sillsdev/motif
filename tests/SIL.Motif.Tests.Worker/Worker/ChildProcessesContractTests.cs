@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Processes;
+using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -14,7 +15,7 @@ public sealed class ChildProcessesContractTests : IDisposable
     private static readonly TimeSpan BoundedWait = TimeSpan.FromSeconds(60);
     private const ulong MemoryLimitBytes = 256UL * 1024 * 1024;
     private readonly string _directory =
-        Path.Combine(Path.GetTempPath(), "motif-childproc-" + Guid.NewGuid().ToString("N"));
+        MachineScope.UniqueScratch("motif-childproc-");
 
     public ChildProcessesContractTests() => Directory.CreateDirectory(_directory);
 
