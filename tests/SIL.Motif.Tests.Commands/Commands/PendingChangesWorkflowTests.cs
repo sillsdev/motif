@@ -283,24 +283,20 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path, "--json");
         start.Environment["MOTIF_TEST_HOLD_APPLY_LEASE_FOR"] = path;
 
-        using (var child = Process.Start(start)!)
+        using (var child = TestChildren.Start(start))
         {
-            try
+            await Wait.UntilAsync(() => File.Exists(held) || child.HasExited,
+                "The Apply takes the lease", timeout: TimeSpan.FromSeconds(90));
+            if (child.HasExited)
             {
-                await Wait.UntilAsync(() => File.Exists(held) || child.HasExited,
-                    "The Apply takes the lease", timeout: TimeSpan.FromSeconds(90));
-                if (child.HasExited)
-                    Assert.Fail($"The Apply exited with {child.ExitCode} before it held the lease: " +
-                        await ReadWithinAsync(child.StandardError, Wait.Scaled(Wait.Default)));
-                Assert.True(File.Exists(held));
-                using var competing = ProjectApplyLease.TryAcquire(path);
-                Assert.Null(competing);
+                await Wait.Bound(child.Exited, "the exited Apply to finish draining");
+                Assert.Fail($"The Apply exited with {child.ExitCode} before it held the lease: " +
+                    await ReadWithinAsync(child.Error, Wait.Scaled(Wait.Default)));
             }
-            finally
-            {
-                if (!child.HasExited) child.Kill(entireProcessTree: true);
-                await Wait.UntilAsync(() => child.HasExited, $"The killed Apply (process {child.Id}) exits");
-            }
+            Assert.True(File.Exists(held));
+            using var competing = ProjectApplyLease.TryAcquire(path);
+            Assert.Null(competing);
+            Assert.True(child.Stop(), $"The killed Apply (process {child.Id}) did not stop cleanly.");
         }
 
         await Wait.UntilAsync(() =>
@@ -333,14 +329,16 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path, "--json");
         start.Environment["MOTIF_TEST_HOLD_APPLY_LEASE_FOR"] = path;
 
-        using var child = Process.Start(start)!;
-        try
+        using (var child = TestChildren.Start(start))
         {
             await Wait.UntilAsync(() => File.Exists(held) || child.HasExited,
                 "The Apply takes the lease", timeout: TimeSpan.FromSeconds(90));
             if (child.HasExited)
+            {
+                await Wait.Bound(child.Exited, "the exited Apply to finish draining");
                 Assert.Fail($"The Apply exited with {child.ExitCode} before it held the lease: " +
-                    await ReadWithinAsync(child.StandardError, Wait.Scaled(Wait.Default)));
+                    await ReadWithinAsync(child.Error, Wait.Scaled(Wait.Default)));
+            }
 
             var waited = Stopwatch.StartNew();
             var refused = PendingChangesWorkflow.Apply(
@@ -352,11 +350,7 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
             Assert.StartsWith(child.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ",
                 refused.Refusal.Facts!["holder"], StringComparison.Ordinal);
             Assert.Contains("--lock-wait-timeout-ms", refused.Refusal.Message, StringComparison.Ordinal);
-        }
-        finally
-        {
-            if (!child.HasExited) child.Kill(entireProcessTree: true);
-            await Wait.UntilAsync(() => child.HasExited, $"The killed Apply (process {child.Id}) exits");
+            Assert.True(child.Stop(), $"The killed Apply (process {child.Id}) did not stop cleanly.");
         }
 
         using var taken = ProjectApplyLease.TryAcquire(path, TimeSpan.FromSeconds(30));
@@ -990,11 +984,11 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         new PendingChangesRequest(path, ProductVersion)).Value!;
 
     // A descendant that inherited the pipe can keep it open after the child exits, so the read is bounded.
-    private static async Task<string> ReadWithinAsync(StreamReader reader, TimeSpan bound)
+    private static async Task<string> ReadWithinAsync(Task<string> error, TimeSpan bound)
     {
         try
         {
-            return await reader.ReadToEndAsync().WaitAsync(bound);
+            return await error.WaitAsync(bound);
         }
         catch (TimeoutException)
         {
