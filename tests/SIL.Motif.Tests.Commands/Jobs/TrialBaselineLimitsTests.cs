@@ -5,7 +5,9 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
@@ -118,7 +120,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         var request = NewRequest();
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
         using var admission = ProjectParseLease.TryAcquire(database)!;
-        using var _hook1 = ProjectParseLease.QueuePatience.Set(TimeSpan.FromMilliseconds(300));
+        using var _hook1 = Contention.OverrideBudget(Contention.Budgets.ProjectParseQueued(TimeSpan.FromMilliseconds(300)));
         var lines = new List<string>();
         {
             var result = TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, mode, CancellationToken.None,
@@ -140,6 +142,9 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         var held = ProjectParseLease.TryAcquire(database)!;
         var lines = new List<string>();
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SteppedClock(DateTimeOffset.UtcNow);
+        using var lane = new SteppedLane(clock);
+        using var installed = TimingLanes.Use(lane);
         // A dedicated thread, so a saturated thread pool cannot delay the Trial past the moment the hold is released.
         var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, BaselineMode.Required,
             CancellationToken.None, onProgress: line =>
@@ -147,13 +152,19 @@ public sealed class TrialBaselineLimitsTests : IDisposable
                 lock (lines) lines.Add(line);
                 if (line.Contains("waiting for it to finish")) waiting.TrySetResult();
             }), TaskCreationOptions.LongRunning);
-        // Release once it has said it is waiting, after a hold long enough to measure.
-        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(120));
-        await Task.Delay(400);
+        // Release once it has said it is waiting, after stepping the clock past the measurable wait threshold.
+        await Wait.Bound(waiting.Task, "Trial said it is waiting for the running parse");
+        await Wait.Bound(clock.WaitForTimersAsync(1), "Trial armed the first parse-lease poll timer");
+        for (var step = 1; step <= 8; step++)
+        {
+            lane.Advance(Contention.Budgets.ProjectParsePollInterval);
+            await Wait.Bound(clock.WaitForTimersAsync(step + 1), $"Trial armed poll timer {step + 1}");
+        }
         Assert.False(run.IsCompleted);
         held.Dispose();
+        lane.Advance(Contention.Budgets.ProjectParsePollInterval);
 
-        var queued = await run.WaitAsync(TimeSpan.FromSeconds(60));
+        var queued = await Wait.Bound(run, "Trial finished enqueueing after the running parse released");
 
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         Assert.Null(queued.Value!.BaselineWarning);

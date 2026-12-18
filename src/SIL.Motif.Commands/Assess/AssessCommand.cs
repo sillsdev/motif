@@ -175,24 +175,26 @@ public static class AssessCommand
         {
             if (cancellationToken.IsCancellationRequested)
                 return CommandOutcome<AssessCommandResponse>.Refused(Cancelled(request.ProjectPath));
-            using var parseLease = admission is null ? ProjectParseLease.TryAcquire(database) : null;
-            ProjectParseLease? queuedLease = null;
-            if (admission is null && parseLease is null)
+            ProjectParseLease? parseLease = null;
+            if (admission is null)
             {
-                // Another parse holds the project: queue behind it, visibly, instead of refusing at once.
-                onProgress?.Invoke(new AssessmentProgress(AssessmentStage.Capturing, 0, null,
-                    "Another parse is running for this project; waiting for it to finish..."));
-                var waiting = System.Diagnostics.Stopwatch.StartNew();
-                queuedLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
-                waitedMs = (long)waiting.Elapsed.TotalMilliseconds;
-                if (queuedLease is null)
-                    return CommandOutcome<AssessCommandResponse>.Refused(cancellationToken.IsCancellationRequested
-                        ? Cancelled(request.ProjectPath) : ProjectParseLease.BusyRefusal(waiting.Elapsed));
-                // The time limit counts the parse, not the wait.
-                started.Restart();
+                var (lease, waited, refusal) = Contention.AwaitQueuedParseLease(
+                    database,
+                    () => onProgress?.Invoke(new AssessmentProgress(AssessmentStage.Capturing, 0, null,
+                        "Another parse is running for this project; waiting for it to finish...")),
+                    () => Cancelled(request.ProjectPath),
+                    cancellationToken);
+                if (refusal is not null) return CommandOutcome<AssessCommandResponse>.Refused(refusal);
+                parseLease = lease;
+                if (waited is not null)
+                {
+                    waitedMs = waited;
+                    // The time limit counts the parse, not the wait.
+                    started.Restart();
+                }
             }
-            using var queuedHold = queuedLease;
-            PendingReleaseFinisher.Finish(database, project, admission ?? parseLease ?? queuedLease!, managedRoot, cancellationToken);
+            using var leaseHold = parseLease;
+            PendingReleaseFinisher.Finish(database, project, admission ?? parseLease!, managedRoot, cancellationToken);
             if (request.PerWordLimitMs is <= 0)
                 return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
                     "assess.invalid-limit", FailureReason.InvalidArgument, "A per-word time limit must be positive."));

@@ -231,6 +231,15 @@ internal static class TestHygiene
         ("Task.Delay(", TimerReason, SleepFolders),
         ("Thread.Sleep(", TimerReason, SleepFolders),
         ("Task.Run(", TimerReason, SleepFolders),
+        ("ProjectParseLease.TryAcquire",
+            "parse-lease acquisition goes through Contention so every wait, timeout and progress budget is in one place",
+            "src/|!src/SIL.Motif.Host/Store/ProjectParseLease.cs|!src/SIL.Motif.Host/Contention.cs"),
+        ("IsBusyInChain",
+            "SQLite busy retry and refusal classification goes through Contention (except top-level CLI, backup, and queue-summary handlers)",
+            "src/|!src/SIL.Motif.Host/Store/SqliteConnections.cs|!src/SIL.Motif.Host/Contention.cs|!src/SIL.Motif.Cli/Program.cs|!src/SIL.Motif.Commands/JobCommands.cs|!src/SIL.Motif.Commands/StoreBackupCommand.cs"),
+        ("busy_timeout",
+            "SQLite busy_timeout is configured through SqliteConnections (ConfigureConnection, ConfigureSession, SetBusyTimeout, TemporaryBusyTimeout)",
+            "src/|!src/SIL.Motif.Host/Store/SqliteConnections.cs"),
     ];
 
     private static readonly TestAllowance[] BaseAllowlist =
@@ -699,7 +708,7 @@ internal static class TestHygiene
                     : Occurrences(line, token);
                 foreach (var at in hits)
                 {
-                    if (at >= comment || InsideString(line, at)) continue;
+                    if (at >= comment || (token != "busy_timeout" && InsideString(line, at))) continue;
                     yield return new(path, number, "banned-symbol", $"{token.TrimStart('~')} is banned: {reason}");
                 }
             }

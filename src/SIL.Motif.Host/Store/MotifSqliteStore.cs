@@ -644,7 +644,7 @@ internal sealed class MotifSqliteStore : IDisposable
         command.ExecuteNonQuery();
     }
 
-    private static bool HasShortTestTimeout(string path) =>
+    internal static bool HasShortTestTimeout(string path) =>
         TestPoints.ShortBusyTimeout.Value is { } shortFor &&
         string.Equals(MachineScope.FullPath(shortFor), MachineScope.FullPath(path), HostPaths.Comparison);
 

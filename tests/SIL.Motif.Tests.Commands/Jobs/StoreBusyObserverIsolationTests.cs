@@ -1,4 +1,4 @@
-using SIL.Motif.Commands;
+using SIL.Motif.Host;
 using Xunit;
 
 namespace SIL.Motif.Tests.Jobs;

@@ -51,6 +51,9 @@ internal sealed class ProjectApplyLease : IDisposable
         return MachineScope.FullPath(fwDataPath) + FileSuffix;
     }
 
+    /// <summary>Runs after a failed lock attempt in <see cref="TryAcquire(string, TimeSpan?, CancellationToken)"/>, before waiting for the next attempt.</summary>
+    internal static readonly TestHook<Action> WaitAttemptHook = new();
+
     /// <summary>Takes the lease, or returns <see langword="null"/> while another caller holds it.</summary>
     public static ProjectApplyLease? TryAcquire(string fwDataPath) => TryAcquire(fwDataPath, wait: null);
 
@@ -70,6 +73,7 @@ internal sealed class ProjectApplyLease : IDisposable
             catch (IOException exception) when (ProjectFileHeldException.IsSharingViolation(exception))
             {
                 if (wait is not { } limit || deadline.Elapsed >= limit) return null;
+                WaitAttemptHook.Value?.Invoke();
                 var remaining = limit - deadline.Elapsed;
                 // A cancelled wait ends at once, so Ctrl+C does not sit out the rest of the bound.
                 cancellationToken.WaitHandle.WaitOne(remaining < RetryInterval ? remaining : RetryInterval);

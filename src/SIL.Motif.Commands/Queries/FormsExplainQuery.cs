@@ -118,8 +118,10 @@ public static class FormsExplainQuery
 
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<FormsExplainResponse>(request.ProjectPath), (database, project) =>
         {
-            using var parseLease = ProjectParseLease.TryAcquireQueued(database, cancellationToken);
-            if (parseLease is null) return CommandOutcome<FormsExplainResponse>.Refused(ProjectParseLease.BusyRefusal());
+            var leaseWait = Contention.AwaitParseLease(database, Contention.Budgets.ProjectParseQueued(), cancellationToken);
+            if (leaseWait is ContentionWait<ProjectParseLease>.Refused busy)
+                return CommandOutcome<FormsExplainResponse>.Refused(busy.Refusal);
+            using var parseLease = ((ContentionWait<ProjectParseLease>.Held)leaseWait).Lease;
             var resolved = TracedGrammar.Resolve(database, project, proposalId, cancellationToken, notice);
             if (!resolved.Succeeded) return CommandOutcome<FormsExplainResponse>.Refused(resolved.Refusal!);
             using var traced = resolved.Value!;

@@ -448,6 +448,8 @@ public static class ProjectStoreCommand
             ioCode, FailureReason.Refused, StorageFailureMessage, OperationFacts(fwDataPath, exception)),
         NotSupportedException => new Refusal(
             "store.unsupported", FailureReason.Refused, "Motif cannot use this project store.", OperationFacts(fwDataPath, exception)),
+        InvalidDataException { InnerException: SqliteException { SqliteErrorCode: 5 or 6 } } => new Refusal(
+            ioCode, FailureReason.Busy, StorageFailureMessage, OperationFacts(fwDataPath, exception)),
         InvalidDataException => StoreProjectMismatch.TryRead(exception, out var storePath, out var registered)
             ? OtherProjectRefusal(exception, storePath, registered, fwDataPath)
             : new Refusal("store.inconsistent", FailureReason.StoreInconsistent, "Motif could not read the project store.",

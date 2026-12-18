@@ -161,6 +161,25 @@ public sealed class ProjectStoreCommandTests : IDisposable
         Assert.True(result.Succeeded);
     }
 
+    [Fact]
+    public void SqliteBusyWrappedInStoreExceptionsStaysBusyAndRetrySafe()
+    {
+        var project = Project("busy-metadata");
+        foreach (var wrapped in new Exception[]
+        {
+            new IOException("The Motif database is unavailable.", new SqliteException("database is locked", 5)),
+            new InvalidDataException("Missing metadata.", new SqliteException("database table is locked", 6)),
+        })
+        {
+            var result = ProjectStoreCommand.Run<string>(project, "1.0", (_, _) => throw wrapped);
+
+            Assert.False(result.Succeeded);
+            Assert.Equal(FailureReason.Busy, result.Refusal!.Reason);
+            Assert.Equal(3, FailureEnvelope.ExitCodeFor(result.Refusal.Reason));
+            Assert.True(FailureEnvelope.IsRetrySafe(result.Refusal.Reason));
+        }
+    }
+
     private string Project(string name)
     {
         var path = Path.Combine(_root, name + ".fwdata");

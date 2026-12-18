@@ -388,10 +388,15 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
             var holder = ProjectApplyLease.TryAcquire(path);
             Assert.NotNull(holder);
             Assert.Null(ProjectApplyLease.TryAcquire(path));
-            var release = Task.Run(async () => { await Task.Delay(300); holder!.Dispose(); });
+            var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var hook = ProjectApplyLease.WaitAttemptHook.Set(() => waiting.TrySetResult());
 
-            using var second = await Task.Run(() => ProjectApplyLease.TryAcquire(path, TimeSpan.FromSeconds(30)));
-            await release;
+            var secondTask = Task.Run(() => ProjectApplyLease.TryAcquire(path, TimeSpan.FromSeconds(30)));
+            await Wait.Bound(waiting.Task, "second caller attempted the held apply lease and began waiting");
+            Assert.False(secondTask.IsCompleted);
+            holder!.Dispose();
+
+            using var second = await Wait.Bound(secondTask, "second caller acquired the apply lease after release");
 
             Assert.NotNull(second);
         }

@@ -135,11 +135,17 @@ public sealed partial class MotifDatabase
 
     private static SqliteConnection OpenReadOnlyUnpooled(string fullPath)
     {
+        var shortTimeout = MotifSqliteStore.HasShortTestTimeout(fullPath);
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = fullPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 30,
+            DataSource = fullPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = shortTimeout ? 1 : 30,
         }.ToString());
-        try { connection.Open(); return connection; }
+        try
+        {
+            connection.Open();
+            if (shortTimeout) SqliteConnections.SetBusyTimeout(connection, SqliteConnections.ShortBusyTimeoutMilliseconds);
+            return connection;
+        }
         catch { connection.Dispose(); throw; }
     }
 

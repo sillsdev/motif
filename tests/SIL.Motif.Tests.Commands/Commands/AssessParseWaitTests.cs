@@ -2,7 +2,9 @@ using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -35,6 +37,9 @@ public sealed class AssessParseWaitTests(PristineProjectFixture pristine)
         var held = ProjectParseLease.TryAcquire(database)!;
         var messages = new List<string>();
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SteppedClock(DateTimeOffset.UtcNow);
+        using var lane = new SteppedLane(clock);
+        using var installed = TimingLanes.Use(lane);
         // A dedicated thread, so a saturated thread pool cannot delay the Assess past the moment the hold is released.
         var run = Task.Factory.StartNew(() => AssessCommand.Assess(OneWord(project), project.ManagedRoot, parser,
             progress =>
@@ -42,13 +47,19 @@ public sealed class AssessParseWaitTests(PristineProjectFixture pristine)
                 lock (messages) messages.Add(progress.Message);
                 if (progress.Message.Contains("waiting for it to finish")) waiting.TrySetResult();
             }, CancellationToken.None), TaskCreationOptions.LongRunning);
-        // Release once it has said it is waiting, after a hold long enough to measure.
-        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(120));
-        await Task.Delay(400);
+        // Release once it has said it is waiting, after stepping the clock past the measurable wait threshold.
+        await Wait.Bound(waiting.Task, "Assess said it is waiting for the running parse");
+        await Wait.Bound(clock.WaitForTimersAsync(1), "Assess armed the first parse-lease poll timer");
+        for (var step = 1; step <= 8; step++)
+        {
+            lane.Advance(Contention.Budgets.ProjectParsePollInterval);
+            await Wait.Bound(clock.WaitForTimersAsync(step + 1), $"Assess armed poll timer {step + 1}");
+        }
         Assert.False(run.IsCompleted);
         held.Dispose();
+        lane.Advance(Contention.Budgets.ProjectParsePollInterval);
 
-        var outcome = await run.WaitAsync(TimeSpan.FromSeconds(60));
+        var outcome = await Wait.Bound(run, "Assess finished after the running parse released");
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.True(outcome.Value!.WaitedMs >= 300);
@@ -63,7 +74,7 @@ public sealed class AssessParseWaitTests(PristineProjectFixture pristine)
         var parser = Parser(project);
         using var database = ProjectMotifDatabase.Open(project.FwDataPath);
         using var held = ProjectParseLease.TryAcquire(database)!;
-        using var _hook1 = ProjectParseLease.QueuePatience.Set(TimeSpan.FromMilliseconds(300));
+        using var _hook1 = Contention.OverrideBudget(Contention.Budgets.ProjectParseQueued(TimeSpan.FromMilliseconds(300)));
         {
             var outcome = AssessCommand.Assess(OneWord(project), project.ManagedRoot, parser, null, CancellationToken.None);
 

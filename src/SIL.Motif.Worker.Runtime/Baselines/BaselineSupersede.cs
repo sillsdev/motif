@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Projects;
@@ -81,7 +82,7 @@ public static class BaselineSupersede
         var digest = Normalize(previousDigest);
         try
         {
-            using var lease = ProjectParseLease.TryAcquire(database);
+            using var lease = Contention.TryAcquireParseLease(database);
             if (lease is null)
             {
                 PendingRelease.Mark(root, projectKey, rows: false, [digest]);

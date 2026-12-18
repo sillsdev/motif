@@ -201,7 +201,7 @@ internal static class WorkerRuntime
                 if (work is null || work.BaselineDigests.Count == 0) continue;
                 using var hold = OpenForCompaction(runtimes, known, cancellationToken);
                 if (hold is null) continue;
-                using var lease = ProjectParseLease.TryAcquire(hold.Database);
+                using var lease = Contention.TryAcquireParseLease(hold.Database);
                 if (lease is null) continue;
                 var result = BaselineSupersede.Release(hold.Database, root, known.WorkspaceKey, work.BaselineDigests,
                     lease, cancellationToken);
@@ -289,7 +289,7 @@ internal static class WorkerRuntime
                 using var hold = openStore(project);
                 if (hold is null) continue;
                 visited++;
-                using var lease = ProjectParseLease.TryAcquire(hold.Database);
+                using var lease = Contention.TryAcquireParseLease(hold.Database);
                 if (lease is null) continue;
                 if (StoreCompaction.CompactWhenWorthwhile(hold.Database, lease))
                     report?.Invoke("store compaction: rewrote " + hold.Database.FullPath);
