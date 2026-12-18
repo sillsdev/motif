@@ -595,7 +595,7 @@
         },
         {
           "name": "project tag",
-          "summary": "Reads the tag Motif stores for this project on this machine.",
+          "summary": "Reads the tag Motif stores for this project on this machine, or sets one with --set.",
           "gate": "Released",
           "helpTopic": "motif help project tag"
         }

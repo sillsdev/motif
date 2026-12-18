@@ -7,6 +7,9 @@ namespace SIL.Motif.Worker.Store;
 /// <summary>Shares the machine-store registration policy used by command and CLI entry points.</summary>
 public static class KnownProjectRecorder
 {
+    /// <summary>Result of updating the machine store after relocating a project's store.</summary>
+    public sealed record RelocationOutcome(string? TransferredTag, Exception? Failure);
+
     /// <summary>Records a project, returning the storage cause when the machine store is unavailable.</summary>
     public static Exception? TryRecord(string managedRoot, ProjectLocator project)
     {
@@ -22,6 +25,36 @@ public static class KnownProjectRecorder
             InvalidDataException or NotSupportedException or ProjectTagException)
         {
             return exception;
+        }
+    }
+
+    /// <summary>
+    /// Updates the machine store for a relocated project, moving any tag from <paramref name="oldProject"/> when
+    /// <paramref name="transferTag"/> is <see langword="true"/>, and returning any failure instead of throwing.
+    /// </summary>
+    public static RelocationOutcome TryRelocate(
+        string managedRoot, ProjectLocator oldProject, ProjectLocator newProject, bool transferTag)
+    {
+        try
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(managedRoot);
+            ArgumentNullException.ThrowIfNull(oldProject);
+            ArgumentNullException.ThrowIfNull(newProject);
+            using var machine = MachineDatabase.Open(managedRoot);
+            var relocation = new KnownProjectRegistry(machine).Relocate(
+                ProjectWorkspaceKey.Compute(oldProject),
+                ProjectWorkspaceKey.Compute(newProject),
+                newProject.FullFwDataPath,
+                DateTimeOffset.UtcNow,
+                transferTag);
+            return new RelocationOutcome(relocation.TransferredTag, null);
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or IOException or UnauthorizedAccessException or
+            InvalidDataException or NotSupportedException or ProjectTagException or
+            Microsoft.Data.Sqlite.SqliteException)
+        {
+            return new RelocationOutcome(null, exception);
         }
     }
 

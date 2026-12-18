@@ -8,6 +8,9 @@ namespace SIL.Motif.Host.Store;
 public sealed record KnownProjectRecord(
     string WorkspaceKey, string FullFwDataPath, DateTimeOffset LastSeenUtc, string? ProjectTag);
 
+/// <summary>Result of updating <c>KnownProjects</c> after a store relocation.</summary>
+public sealed record KnownProjectRelocation(KnownProjectRecord Record, string? TransferredTag);
+
 /// <summary>Maintains Known projects in the machine store and assigns each one a unique project tag.</summary>
 public sealed class KnownProjectRegistry
 {
@@ -27,6 +30,60 @@ public sealed class KnownProjectRegistry
         var seen = lastSeenUtc.ToString("O", CultureInfo.InvariantCulture);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
+        return Record(connection, transaction, workspaceKey, path, seen, lastSeenUtc);
+    }
+
+    /// <summary>
+    /// Records <paramref name="newWorkspaceKey"/> at <paramref name="newFullFwDataPath"/>, moving
+    /// <paramref name="oldWorkspaceKey"/>'s tag to it when <paramref name="transferTag"/> is <see langword="true"/>,
+    /// the old row holds a tag, and the new path does not already hold a distinct tag.
+    /// </summary>
+    public KnownProjectRelocation Relocate(
+        string oldWorkspaceKey, string newWorkspaceKey, string newFullFwDataPath, DateTimeOffset lastSeenUtc, bool transferTag)
+    {
+        RequireWorkspaceKey(oldWorkspaceKey);
+        ValidateRecord(newWorkspaceKey, newFullFwDataPath, lastSeenUtc);
+        var path = MachineScope.FullPath(newFullFwDataPath);
+        var seen = lastSeenUtc.ToString("O", CultureInfo.InvariantCulture);
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        if (transferTag && !StringComparer.Ordinal.Equals(oldWorkspaceKey, newWorkspaceKey))
+        {
+            var oldEntry = Find(connection, transaction, oldWorkspaceKey);
+            var newEntry = Find(connection, transaction, newWorkspaceKey);
+            if (oldEntry?.ProjectTag is { } transferredTag && newEntry?.ProjectTag is null)
+            {
+                if (newEntry is null)
+                {
+                    using var move = connection.CreateCommand();
+                    move.Transaction = transaction;
+                    move.CommandText = "UPDATE KnownProjects SET WorkspaceKey = $newKey, FullFwDataPath = $path, " +
+                        "LastSeenUtc = $seen WHERE WorkspaceKey = $oldKey;";
+                    move.Parameters.AddWithValue("$newKey", newWorkspaceKey);
+                    move.Parameters.AddWithValue("$path", path);
+                    move.Parameters.AddWithValue("$seen", seen);
+                    move.Parameters.AddWithValue("$oldKey", oldWorkspaceKey);
+                    move.ExecuteNonQuery();
+                }
+                else
+                {
+                    Delete(connection, transaction, oldWorkspaceKey);
+                    UpdatePathAndSeen(connection, transaction, newWorkspaceKey, path, seen, transferredTag);
+                }
+
+                transaction.Commit();
+                return new KnownProjectRelocation(
+                    new KnownProjectRecord(newWorkspaceKey, path, lastSeenUtc, transferredTag), transferredTag);
+            }
+        }
+
+        return new KnownProjectRelocation(Record(connection, transaction, newWorkspaceKey, path, seen, lastSeenUtc), null);
+    }
+
+    private static KnownProjectRecord Record(
+        SqliteConnection connection, SqliteTransaction transaction, string workspaceKey, string path, string seen,
+        DateTimeOffset lastSeenUtc)
+    {
         var existing = Find(connection, transaction, workspaceKey);
         if (existing is not null)
         {
@@ -163,7 +220,13 @@ public sealed class KnownProjectRegistry
     {
         RequireWorkspaceKey(workspaceKey);
         using var connection = _database.OpenConnection();
+        Delete(connection, null, workspaceKey);
+    }
+
+    private static void Delete(SqliteConnection connection, SqliteTransaction? transaction, string workspaceKey)
+    {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "DELETE FROM KnownProjects WHERE WorkspaceKey = $key;";
         command.Parameters.AddWithValue("$key", workspaceKey);
         command.ExecuteNonQuery();

@@ -324,7 +324,7 @@ try
 
     // A named project is upserted into the machine store (ADR 0023 decision 4), never by a Read verb.
     if (flags.TryGetValue("project", out var projectForRegistry) && command?.Agent != AgentClass.Read &&
-        commandName is not ("project initialize" or "project copy" or "project tag" or "project tag --set" or "hand-analysis check"))
+        commandName is not ("project initialize" or "project copy" or "project tag" or "project tag --set" or "store relocate" or "hand-analysis check"))
     {
         var recordFailure = RecordKnownProject(projectForRegistry, ResolveRoot());
         // An unrecorded project's jobs never run: refuse now.
@@ -3785,9 +3785,14 @@ try
             if (positionals is ["relocate"] && flags.TryGetValue("project", out var relocateProject) &&
                 flags.Keys.All(key => key is "project" or "confirm" or "match-by-name" or "json"))
             {
-                result = RenderCommand(StoreRelocateCommand.Run(
+                var relocateOutcome = StoreRelocateCommand.Run(
                     new StoreRelocateRequest(relocateProject, flags.GetValueOrDefault("confirm"),
-                        flags.ContainsKey("match-by-name"))));
+                        flags.ContainsKey("match-by-name")),
+                    ResolveRoot());
+                if (relocateOutcome.Succeeded && relocateOutcome.Value!.RegistrationFailure is { } registrationFailure)
+                    Warn("warning: this project could not be recorded for background work (" +
+                        registrationFailure.Message + "). Queued jobs will not run until it is.");
+                result = RenderCommand(relocateOutcome);
                 break;
             }
             if (positionals is ["relocate"]) return Usage(UsageLineFor("store relocate"), asJson);
