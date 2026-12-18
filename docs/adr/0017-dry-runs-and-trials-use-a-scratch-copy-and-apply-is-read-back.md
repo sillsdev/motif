@@ -161,6 +161,17 @@ is decided; show whole-Proposal staleness and offer refresh. A budget sweep may 
 It is outside the database because it is derived, never authored storage. Never read edits back from it: Apply uses
 the Proposal and live check, so snapshot edits are lost. Real-project disk/time costs require measurement.
 
+### D11. Determinism is proved in CI; Apply binds by pre-Apply Baseline match
+
+`MeasureGrammarParity` (reloading both the saved `.fwdata` and the Trial's retained `.fwdata` after every Apply to
+compare `BaselineSemanticDigest`) was removed. Trial-to-Apply equivalence is enforced in CI by applying every
+registered operation kind with the same staged payload on two fresh scratches (`OperationParityTests`, guarded against
+untested kinds), rather than reloading two whole `.fwdata` caches on every live Apply. When Apply holds the live
+`LcmCache`, it checks `AutonomousTrialGate.LiveMatchesBaseline` against the candidate Assessment's `BaselineToken`
+before `ProposalApplier.Apply`: only when the live project matched the Trial's Baseline before Apply does Apply call
+`PromoteToCurrent` and `BindBeforeAssessment`, and `BindBeforeAssessment` computes the post-Apply
+`BaselineSemanticDigest` directly from the already-open `cache` with zero extra `.fwdata` loads from disk.
+
 ## Open
 
 Prove semantic task-close effect completeness and the FLExBridge applied-log registration on the actual dependency

@@ -301,22 +301,6 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
         Assert.NotEqual(AssessmentSourceFolders.Publish(root, project), AssessmentSourceFolders.Publish(root, other));
     }
 
-    [Fact]
-    public void GrammarParityIsEqualForAProjectWithExemplarsAndItsRetainedTrialSource()
-    {
-        var (project, _, _) = SaveProjectWithExemplars();
-        var retained = AssessmentSourceFolders.Publish(NewRoot(), project);
-        var digest = BatchInvocationEvidence.DigestSource(retained);
-        var invocation = new BatchInvocationEvidence("parity", retained, digest, "sha256:" + new string('1', 64),
-            "words.txt", "sha256:" + new string('2', 64), "out.tsv", "sha256:" + new string('3', 64), "err.txt",
-            "sha256:" + new string('4', 64), null, ParserWorkLimit.Default, 1);
-
-        var parity = ProposalCommands.MeasureGrammarParity(invocation, project);
-
-        Assert.True(parity.Equal, parity.Reason);
-        Assert.Equal(parity.TrialGrammarDigest, parity.AppliedGrammarDigest);
-    }
-
     private static string[] MainCharacters(LcmCache cache) =>
         cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.CharacterSets.TryGet("main", out var main)
             ? main.Characters.OrderBy(c => c, StringComparer.Ordinal).ToArray() : [];

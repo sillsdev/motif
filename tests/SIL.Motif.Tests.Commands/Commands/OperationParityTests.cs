@@ -3,29 +3,39 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Gdr;
+using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.Baselines;
+using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
+using SIL.Motif.Runner.Retirement;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>
-/// Trial and Apply run an operation's handler once each on copies of one project, so a handler that gives a new object a
-/// random guid makes the two grammars differ and fails parity. Each sample here applies one operation to two copies of
-/// the same saved project and compares the two through the digest the parity check uses.
+/// Trial and Apply run an operation's handler once each on two fresh scratches of one project, so a handler that gives
+/// a new object a random guid or behaves nondeterministically fails determinism. Every registered operation kind is
+/// covered here with zero exemptions, and a coverage guard fails if any new kind lacks a sample.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class OperationParityTests(PristineProjectFixture pristine)
 {
-    /// <summary>Seeds a project and builds operations once for both copies.</summary>
-    private sealed record Sample(string Kind, Func<LcmCache, Guid> Seed, Func<LcmCache, Guid, OperationEnvelope[]> Operations);
+    /// <summary>Seeds a project and builds operations once for both scratch copies.</summary>
+    private sealed record Sample(
+        IReadOnlyList<string> Kinds, Func<LcmCache, Guid> Seed, Func<LcmCache, Guid, OperationEnvelope[]> Operations)
+    {
+        public Sample(string kind, Func<LcmCache, Guid> seed, Func<LcmCache, Guid, OperationEnvelope[]> operations)
+            : this([kind], seed, operations) { }
+    }
 
     private static OperationEnvelope Op(string kind, CanonicalId? target = null, CanonicalId? entity = null,
         object? after = null, Placement? placement = null) =>
@@ -50,7 +60,9 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
 
     private static string AnalWs(LcmCache cache) => cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
 
-    private static Guid SeedCategories(LcmCache cache) => InUnitOfWork(cache, () =>
+    private static Guid SeedCategories(LcmCache cache) => InUnitOfWork(cache, () => EnsureCategories(cache));
+
+    private static Guid EnsureCategories(LcmCache cache)
     {
         var list = cache.LangProject.PartsOfSpeechOA ??= cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
         foreach (var name in new[] { "Noun", "Verb" })
@@ -60,7 +72,7 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
         }
         cache.LangProject.MorphologicalDataOA ??= cache.ServiceLocator.GetInstance<IMoMorphDataFactory>().Create();
         return cache.LangProject.MorphologicalDataOA.Guid;
-    });
+    }
 
     private static OperationEnvelope CompoundRule(LcmCache cache, string kind, bool headLast)
     {
@@ -589,8 +601,1279 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 })];
             }));
         Add(GuidePatternOperationKinds.Create, GuidePatternCreateSample());
+        AddRemainingDeterminismSamples(samples, Add);
 
         return samples;
+    }
+
+    private static void AddRemainingDeterminismSamples(
+        Dictionary<string, Sample> samples, Action<string, Sample> add)
+    {
+        AddHandWrittenAndCustomSamples(add);
+        AddGeneratedFieldEditSamples(samples, add);
+    }
+
+    private static void AddHandWrittenAndCustomSamples(Action<string, Sample> add)
+    {
+        add(AnswerOperationKinds.Record, new(AnswerOperationKinds.Record, NoSeed, (cache, _) =>
+            [Op(AnswerOperationKinds.Record, Id(cache.LangProject),
+                after: new { word = "kala", decision = "approve", by = "person", rationale = "valid" })]));
+        add(DecisionEvidenceOperationKinds.Record, new(DecisionEvidenceOperationKinds.Record,
+            cache => InUnitOfWork(cache, () => cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                .Create(TsStringUtils.MakeString("kala", cache.DefaultVernWs)).Guid),
+            (_, wordGuid) => [new OperationEnvelope(CanonicalId.Mint(), DecisionEvidenceOperationKinds.Record,
+                target: CanonicalId.FromGuid(wordGuid), after: JsonSerializer.SerializeToElement(new { }),
+                provenance:
+                [
+                    DecisionEvidence.Create("valid-attested",
+                        [new DecisionEvidenceSource("corpus", "Corpus", "1")], null, null).ToProvenanceEntry(),
+                ])]));
+
+        add(WfiAnalysisOperationKinds.AddRefEvaluations, new(WfiAnalysisOperationKinds.AddRefEvaluations,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var word = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("kala", cache.DefaultVernWs));
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                word.AnalysesOC.Add(analysis);
+                return analysis.Guid;
+            }),
+            (_, id) => [Op(WfiAnalysisOperationKinds.AddRefEvaluations, CanonicalId.FromGuid(id),
+                after: new { member = HumanEvaluationPayload.Approves })]));
+        add(WfiAnalysisOperationKinds.RemoveRefEvaluations, new(WfiAnalysisOperationKinds.RemoveRefEvaluations,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var word = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("kala", cache.DefaultVernWs));
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                word.AnalysesOC.Add(analysis);
+                cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
+                return analysis.Guid;
+            }),
+            (_, id) => [Op(WfiAnalysisOperationKinds.RemoveRefEvaluations, CanonicalId.FromGuid(id),
+                after: new { member = HumanEvaluationPayload.Approves })]));
+        add(WfiAnalysisOperationKinds.DeleteAnalysis, new(WfiAnalysisOperationKinds.DeleteAnalysis,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var word = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("kala", cache.DefaultVernWs));
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                word.AnalysesOC.Add(analysis);
+                return analysis.Guid;
+            }),
+            (_, id) => [Op(WfiAnalysisOperationKinds.DeleteAnalysis, CanonicalId.FromGuid(id), after: new { })]));
+        add(WfiWordformFormOperationKinds.SetForm, new(WfiWordformFormOperationKinds.SetForm,
+            cache => InUnitOfWork(cache, () => cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                .Create(TsStringUtils.MakeString("kala", cache.DefaultVernWs)).Guid),
+            (cache, id) => [Op(WfiWordformFormOperationKinds.SetForm, CanonicalId.FromGuid(id),
+                after: new { ws = VernWs(cache), text = "kalab" })]));
+
+        add(AllomorphRetargetOperationKinds.SetBundleMorph, new(AllomorphRetargetOperationKinds.SetBundleMorph,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var entry = CreateEntry(cache, form: "pa", affix: true);
+                var alt = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+                entry.AlternateFormsOS.Add(alt);
+                alt.Form.set_String(cache.DefaultVernWs, "pa2");
+                alt.MorphTypeRA = entry.LexemeFormOA.MorphTypeRA;
+                var word = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("pa", cache.DefaultVernWs));
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                word.AnalysesOC.Add(analysis);
+                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                analysis.MorphBundlesOS.Add(bundle);
+                bundle.MorphRA = alt;
+                return bundle.Guid;
+            }),
+            (cache, bundleGuid) =>
+            {
+                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleRepository>().GetObject(bundleGuid);
+                var retired = Id(bundle.MorphRA);
+                var entry = (ILexEntry)bundle.MorphRA.Owner;
+                var replacement = Id(entry.LexemeFormOA);
+                return [Op(AllomorphRetargetOperationKinds.SetBundleMorph, CanonicalId.FromGuid(bundleGuid), after: new
+                {
+                    retiredForms = new[] { retired.Value },
+                    censusDigest = "sha256:" + new string('1', 64),
+                    retiredForm = retired.Value,
+                    replacement = replacement.Value,
+                })];
+            }));
+        add(MsaReferenceRetargetOperationKinds.SetBundleMsa, new(MsaReferenceRetargetOperationKinds.SetBundleMsa,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var entry = CreateEntry(cache, form: "pa", affix: true);
+                entry.MorphoSyntaxAnalysesOC.Add(cache.ServiceLocator.GetInstance<IMoDerivAffMsaFactory>().Create());
+                entry.MorphoSyntaxAnalysesOC.Add(cache.ServiceLocator.GetInstance<IMoDerivAffMsaFactory>().Create());
+                var word = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("pa", cache.DefaultVernWs));
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                word.AnalysesOC.Add(analysis);
+                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                analysis.MorphBundlesOS.Add(bundle);
+                bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
+                return bundle.Guid;
+            }),
+            (cache, bundleGuid) =>
+            {
+                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleRepository>().GetObject(bundleGuid);
+                var entry = (ILexEntry)bundle.MsaRA.Owner;
+                var to = entry.MorphoSyntaxAnalysesOC.First(m => m.Guid != bundle.MsaRA.Guid);
+                return [Op(MsaReferenceRetargetOperationKinds.SetBundleMsa, CanonicalId.FromGuid(bundleGuid),
+                    after: new { from = Id(bundle.MsaRA).Value, to = Id(to).Value })];
+            }));
+
+        add(AllomorphRetargetOperationKinds.RetargetAdhocReferences, new(AllomorphRetargetOperationKinds.RetargetAdhocReferences,
+            cache => InUnitOfWork(cache, () =>
+            {
+                cache.LangProject.MorphologicalDataOA ??= cache.ServiceLocator.GetInstance<IMoMorphDataFactory>().Create();
+                var entry = CreateEntry(cache, form: "pa", affix: true);
+                var alt = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+                entry.AlternateFormsOS.Add(alt);
+                alt.Form.set_String(cache.DefaultVernWs, "pa");
+                alt.MorphTypeRA = entry.LexemeFormOA.MorphTypeRA;
+                var prohib = cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+                cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(prohib);
+                prohib.FirstAllomorphRA = alt;
+                return prohib.Guid;
+            }),
+            (cache, prohibGuid) =>
+            {
+                var prohib = cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibRepository>().GetObject(prohibGuid);
+                var retired = Id(prohib.FirstAllomorphRA);
+                var replacement = Id(((ILexEntry)prohib.FirstAllomorphRA.Owner).LexemeFormOA);
+                return [Op(AllomorphRetargetOperationKinds.RetargetAdhocReferences, CanonicalId.FromGuid(prohibGuid), after: new
+                {
+                    retiredForms = new[] { retired.Value },
+                    censusDigest = "sha256:" + new string('1', 64),
+                    fields = new[]
+                    {
+                        new { field = "FirstAllomorph", before = new[] { retired.Value }, after = new[] { replacement.Value } },
+                    },
+                })];
+            }));
+        add(MsaReferenceRetargetOperationKinds.RetargetProhibitionMorphemes, new(MsaReferenceRetargetOperationKinds.RetargetProhibitionMorphemes,
+            cache => InUnitOfWork(cache, () =>
+            {
+                cache.LangProject.MorphologicalDataOA ??= cache.ServiceLocator.GetInstance<IMoMorphDataFactory>().Create();
+                var entry = CreateEntry(cache, form: "pa", withMsa: true);
+                entry.MorphoSyntaxAnalysesOC.Add(cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create());
+                var prohib = cache.ServiceLocator.GetInstance<IMoMorphAdhocProhibFactory>().Create();
+                cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(prohib);
+                prohib.FirstMorphemeRA = entry.MorphoSyntaxAnalysesOC.First();
+                return prohib.Guid;
+            }),
+            (cache, prohibGuid) =>
+            {
+                var prohib = cache.ServiceLocator.GetInstance<IMoMorphAdhocProhibRepository>().GetObject(prohibGuid);
+                var entry = (ILexEntry)prohib.FirstMorphemeRA.Owner;
+                var to = entry.MorphoSyntaxAnalysesOC.First(m => m.Guid != prohib.FirstMorphemeRA.Guid);
+                return [Op(MsaReferenceRetargetOperationKinds.RetargetProhibitionMorphemes, CanonicalId.FromGuid(prohibGuid),
+                    after: new { from = Id(prohib.FirstMorphemeRA).Value, to = Id(to).Value })];
+            }));
+
+        add(AdhocReferenceOperationKinds.Edit, new(AdhocReferenceOperationKinds.Edit,
+            cache => InUnitOfWork(cache, () =>
+            {
+                cache.LangProject.MorphologicalDataOA ??= cache.ServiceLocator.GetInstance<IMoMorphDataFactory>().Create();
+                var entry = CreateEntry(cache, form: "pa");
+                var alt = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.AlternateFormsOS.Add(alt);
+                alt.Form.set_String(cache.DefaultVernWs, "pa2");
+                alt.MorphTypeRA = entry.LexemeFormOA.MorphTypeRA;
+                var prohib = cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+                cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(prohib);
+                prohib.FirstAllomorphRA = alt;
+                return prohib.Guid;
+            }),
+            (cache, prohibGuid) =>
+            {
+                var prohib = cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibRepository>().GetObject(prohibGuid);
+                var entry = (ILexEntry)prohib.FirstAllomorphRA.Owner;
+                var expected = AdhocReferenceState.Read(prohib);
+                var desired = expected with { First = Id(entry.LexemeFormOA) };
+                return [Op(AdhocReferenceOperationKinds.Edit, CanonicalId.FromGuid(prohibGuid),
+                    after: new { expected = expected.Wire(), references = desired.Wire() })];
+            }));
+        add(AdhocReferenceOperationKinds.Delete, new(AdhocReferenceOperationKinds.Delete,
+            cache => InUnitOfWork(cache, () =>
+            {
+                cache.LangProject.MorphologicalDataOA ??= cache.ServiceLocator.GetInstance<IMoMorphDataFactory>().Create();
+                var prohib = cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+                cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(prohib);
+                return prohib.Guid;
+            }),
+            (cache, id) =>
+            {
+                var prohib = cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibRepository>().GetObject(id);
+                return [Op(AdhocReferenceOperationKinds.Delete, CanonicalId.FromGuid(id), after: new
+                {
+                    expected = AdhocReferenceState.Read(prohib).Wire(),
+                    graphDigest = OwnedGraphGuard.Digest(cache, prohib),
+                })];
+            }));
+
+        add(EditMorphTypeOperationKinds.Set, new(EditMorphTypeOperationKinds.Set,
+            cache => InUnitOfWork(cache, () => CreateEntry(cache, form: "ka").LexemeFormOA.Guid),
+            (_, formGuid) =>
+            {
+                var stem = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;
+                var boundStem = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphBoundStem).Value;
+                return [Op(EditMorphTypeOperationKinds.Set, CanonicalId.FromGuid(formGuid),
+                    after: new { morphType = boundStem, expectedMorphType = stem })];
+            }));
+        add(CliticAttachmentOperationKinds.Set, new(CliticAttachmentOperationKinds.Set,
+            cache => InUnitOfWork(cache, () =>
+            {
+                EnsureCategories(cache);
+                var entry = CreateEntry(cache, form: "clitic", withMsa: true);
+                entry.LexemeFormOA.MorphTypeRA = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>()
+                    .GetObject(MoMorphTypeTags.kguidMorphClitic);
+                return entry.MorphoSyntaxAnalysesOC.First().Guid;
+            }),
+            (cache, msaGuid) => [Op(CliticAttachmentOperationKinds.Set, CanonicalId.FromGuid(msaGuid),
+                after: new { expectedCategories = Array.Empty<string>(), categories = new[] { Categories(cache)[0] } })]));
+
+        add(MoInflClassMoveOperationKinds.MoveToOwner, new(MoInflClassMoveOperationKinds.MoveToOwner,
+            cache => InUnitOfWork(cache, () =>
+            {
+                EnsureCategories(cache);
+                var pos = cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.OfType<IPartOfSpeech>().First();
+                var parent = cache.ServiceLocator.GetInstance<IMoInflClassFactory>().Create();
+                var child = cache.ServiceLocator.GetInstance<IMoInflClassFactory>().Create();
+                pos.InflectionClassesOC.Add(parent);
+                pos.InflectionClassesOC.Add(child);
+                return child.Guid;
+            }),
+            (cache, childGuid) =>
+            {
+                var child = cache.ServiceLocator.GetInstance<IMoInflClassRepository>().GetObject(childGuid);
+                var pos = (IPartOfSpeech)child.Owner;
+                var target = pos.InflectionClassesOC.First(c => c.Guid != childGuid);
+                return [Op(MoInflClassMoveOperationKinds.MoveToOwner, CanonicalId.FromGuid(childGuid), after: new
+                {
+                    fromOwner = Id(pos).Value, fromIsCategory = true,
+                    toOwner = Id(target).Value, toIsCategory = false,
+                })];
+            }));
+        add(PartOfSpeechMoveOperationKinds.MoveToOwner, new(PartOfSpeechMoveOperationKinds.MoveToOwner,
+            SeedCategories,
+            (cache, _) =>
+            {
+                var list = cache.LangProject.PartsOfSpeechOA;
+                var first = list.PossibilitiesOS[0];
+                var second = list.PossibilitiesOS[1];
+                return [Op(PartOfSpeechMoveOperationKinds.MoveToOwner, Id(second), after: new
+                {
+                    fromOwner = Id(list).Value, fromIsList = true,
+                    toOwner = Id(first).Value, toIsList = false,
+                })];
+            }));
+
+        add(MoInsertPhonesReplaceOperationKinds.ReplaceRefContent, new(MoInsertPhonesReplaceOperationKinds.ReplaceRefContent,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var set = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.FirstOrDefault() ??
+                    Attach(cache, cache.LangProject.PhonologicalDataOA, "PhonemeSets", "PhPhonemeSet");
+                var p1 = (IPhPhoneme)Attach(cache, set, "Phonemes", "PhPhoneme");
+                Attach(cache, set, "Phonemes", "PhPhoneme");
+                var process = (IMoAffixProcess)OwningFieldCapabilityTests.MakeOwner(cache, "MoAffixProcess");
+                var step = cache.ServiceLocator.GetInstance<IMoInsertPhonesFactory>().Create();
+                process.OutputOS.Add(step);
+                step.ContentRS.Add(p1);
+                return step.Guid;
+            }),
+            (cache, stepGuid) =>
+            {
+                var step = cache.ServiceLocator.GetInstance<IMoInsertPhonesRepository>().GetObject(stepGuid);
+                var current = step.ContentRS[0];
+                var replacement = ((IPhPhonemeSet)current.Owner).PhonemesOC.First(p => p.Guid != current.Guid);
+                return [Op(MoInsertPhonesReplaceOperationKinds.ReplaceRefContent, CanonicalId.FromGuid(stepGuid),
+                    after: new { member = Id(current).Value, with = Id(replacement).Value })];
+            }));
+
+        add(PhIterationContextBoundsOperationKinds.SetBounds, new(PhIterationContextBoundsOperationKinds.SetBounds,
+            cache => InUnitOfWork(cache, () => Attach(cache, cache.LangProject.PhonologicalDataOA, "Contexts", "PhIterationContext").Guid),
+            (_, id) => [Op(PhIterationContextBoundsOperationKinds.SetBounds, CanonicalId.FromGuid(id),
+                after: new { minimum = 1, maximum = 2 })]));
+
+        add("moMorphData-handwritten-settings", new(
+            [
+                MoMorphDataActiveParserOperationKinds.Set,
+                MoMorphDataAffixMaxAppsOperationKinds.Set,
+                MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.SetInflect,
+                MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.SetDerive,
+                MoMorphDataNoDefaultCompoundingOperationKinds.Set,
+                MoMorphDataNotOnCliticsOperationKinds.Set,
+            ],
+            cache => InUnitOfWork(cache, () =>
+            {
+                EnsureCategories(cache);
+                var entry = CreateEntry(cache, form: "a", affix: true);
+                var msa = cache.ServiceLocator.GetInstance<IMoDerivAffMsaFactory>().Create();
+                entry.MorphoSyntaxAnalysesOC.Add(msa);
+                var rule = cache.ServiceLocator.GetInstance<IMoEndoCompoundFactory>().Create();
+                cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(rule);
+                return cache.LangProject.MorphologicalDataOA.Guid;
+            }),
+            (cache, morphGuid) =>
+            {
+                var morphId = CanonicalId.FromGuid(morphGuid);
+                var msa = cache.ServiceLocator.GetInstance<IMoDerivAffMsaRepository>().AllInstances().First();
+                var rule = cache.ServiceLocator.GetInstance<IMoCompoundRuleRepository>().AllInstances().First();
+                return
+                [
+                    Op(MoMorphDataActiveParserOperationKinds.Set, morphId, after: new { value = ActiveParserParameters.HermitCrab }),
+                    Op(MoMorphDataAffixMaxAppsOperationKinds.Set, morphId, after: new { msa = Id(msa).Value, maxApps = 2 }),
+                    Op(MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.SetInflect, morphId, after: new { rule = Id(rule).Value, value = true }),
+                    Op(MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.SetDerive, morphId, after: new { rule = Id(rule).Value, value = true }),
+                    Op(MoMorphDataNoDefaultCompoundingOperationKinds.Set, morphId, after: new { value = true }),
+                    Op(MoMorphDataNotOnCliticsOperationKinds.Set, morphId, after: new { value = false }),
+                ];
+            }));
+
+        add("handwritten-grammar-deletes", new(
+            [
+                FsFeatStrucFeatureSpecsOperationKinds.DeleteFeatureSpecs,
+                AffixProcessMemberDeleteOperationKinds.DeleteInput,
+                AffixProcessMemberDeleteOperationKinds.DeleteOutput,
+                CompoundRuleDeleteOperationKinds.Delete,
+                MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures,
+                StemNameDeleteOperationKinds.DeleteRegions,
+                AffixSlotDeleteOperationKinds.DeleteAffixSlots,
+                UnusedObjectDeleteOperationKinds.DeleteInflectionClass,
+                StemNameDeleteOperationKinds.DeleteStemNames,
+                AffixProcessMemberDeleteOperationKinds.DeleteContext,
+                UnusedObjectDeleteOperationKinds.DeleteEnvironment,
+                UnusedObjectDeleteOperationKinds.DeleteNaturalClass,
+                PhonologicalRuleDeleteOperationKinds.DeletePhonRules,
+                BoundaryMarkerDeleteOperationKinds.DeleteBoundaryMarkers,
+                PhonemeDeleteOperationKinds.DeletePhonemes,
+                PhonologicalRuleDeleteOperationKinds.CollectUnusedFeatConstraints,
+                PhonologicalRuleDeleteOperationKinds.DeleteRightHandSides,
+                PhonologicalRuleDeleteOperationKinds.DeleteContexts,
+                PhonemeDeleteOperationKinds.DeleteCodes,
+                UnusedObjectDeleteOperationKinds.DeleteExceptionFeature,
+            ],
+            cache => InUnitOfWork(cache, () =>
+            {
+                EnsureCategories(cache);
+                var pos = cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.OfType<IPartOfSpeech>().First();
+                var msa = (IMoStemMsa)OwningFieldCapabilityTests.MakeOwner(cache, "MoStemMsa");
+                var fs = (IFsFeatStruc)Attach(cache, msa, "MsFeatures", "FsFeatStruc");
+                Attach(cache, fs, "FeatureSpecs", "FsClosedValue");
+                var msaForDelete = (IMoStemMsa)OwningFieldCapabilityTests.MakeOwner(cache, "MoStemMsa");
+                Attach(cache, msaForDelete, "MsFeatures", "FsFeatStruc");
+                var process = (IMoAffixProcess)OwningFieldCapabilityTests.MakeOwner(cache, "MoAffixProcess");
+                Attach(cache, process, "Input", "PhSimpleContextSeg");
+                Attach(cache, process, "Output", "MoCopyFromInput");
+                cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(cache.ServiceLocator.GetInstance<IMoEndoCompoundFactory>().Create());
+                var stemName = (IMoStemName)OwningFieldCapabilityTests.MakeOwner(cache, "MoStemName");
+                stemName.Name.set_String(cache.DefaultAnalWs, "stem-a");
+                while (stemName.RegionsOC.Count < 2) Attach(cache, stemName, "Regions", "FsFeatStruc");
+                var stemNameToDelete = (IMoStemName)OwningFieldCapabilityTests.MakeOwner(cache, "MoStemName");
+                stemNameToDelete.Name.set_String(cache.DefaultAnalWs, "stem-b");
+                Attach(cache, pos, "AffixSlots", "MoInflAffixSlot");
+                Attach(cache, pos, "InflectionClasses", "MoInflClass");
+                var ph = cache.LangProject.PhonologicalDataOA;
+                Attach(cache, ph, "Contexts", "PhSimpleContextSeg");
+                Attach(cache, ph, "Environments", "PhEnvironment");
+                Attach(cache, ph, "NaturalClasses", "PhNCSegments");
+                var ruleToDelete = (IPhRegularRule)OwningFieldCapabilityTests.MakeOwner(cache, "PhRegularRule");
+                var ruleForRhs = (IPhRegularRule)OwningFieldCapabilityTests.MakeOwner(cache, "PhRegularRule");
+                Attach(cache, ruleForRhs, "RightHandSides", "PhSegRuleRHS");
+                var ruleForCtx = (IPhRegularRule)OwningFieldCapabilityTests.MakeOwner(cache, "PhRegularRule");
+                Attach(cache, ruleForCtx, "StrucDesc", "PhSimpleContextSeg");
+                Attach(cache, ph, "FeatConstraints", "PhFeatureConstraint");
+                var set = ph.PhonemeSetsOS.FirstOrDefault() ?? Attach(cache, ph, "PhonemeSets", "PhPhonemeSet");
+                var standard = ((IPhPhonemeSet)set).BoundaryMarkersOC.SingleOrDefault(m => m.Guid == LangProjectTags.kguidPhRuleWordBdry);
+                if (standard is null)
+                {
+                    standard = cache.ServiceLocator.GetInstance<IPhBdryMarkerFactory>().Create(LangProjectTags.kguidPhRuleWordBdry);
+                    ((IPhPhonemeSet)set).BoundaryMarkersOC.Add(standard);
+                }
+                if (standard.CodesOS.Count == 0)
+                {
+                    var stdCode = (IPhCode)Attach(cache, standard, "Codes", "PhCode");
+                    stdCode.Representation.set_String(cache.DefaultVernWs, "#");
+                }
+                var dupBdry = (IPhBdryMarker)Attach(cache, set, "BoundaryMarkers", "PhBdryMarker");
+                var dupCode = (IPhCode)Attach(cache, dupBdry, "Codes", "PhCode");
+                dupCode.Representation.set_String(cache.DefaultVernWs, "#");
+                var phonemeToDelete = (IPhPhoneme)Attach(cache, set, "Phonemes", "PhPhoneme");
+                phonemeToDelete.Name.set_String(cache.DefaultAnalWs, "del-phoneme");
+                var phonemeForCode = (IPhPhoneme)Attach(cache, set, "Phonemes", "PhPhoneme");
+                phonemeForCode.Name.set_String(cache.DefaultAnalWs, "code-phoneme");
+                while (phonemeForCode.CodesOS.Count < 2) Attach(cache, phonemeForCode, "Codes", "PhCode");
+                var list = ph.PhonRuleFeatsOA ??= cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+                var prod = cache.LangProject.MorphologicalDataOA.ProdRestrictOA ??= cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+                Attach(cache, prod, "Possibilities", "CmPossibility");
+                return Guid.Empty;
+            }),
+            (cache, _) =>
+            {
+                var fs = cache.ServiceLocator.GetInstance<IFsFeatStrucRepository>().AllInstances().Last(f => f.FeatureSpecsOC.Count > 0);
+                var spec = fs.FeatureSpecsOC.First();
+                var msaFs = cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances()
+                    .Last(m => m.MsFeaturesOA is not null && m.MsFeaturesOA.Guid != fs.Guid);
+                var process = cache.ServiceLocator.GetInstance<IMoAffixProcessRepository>().AllInstances().Last();
+                var compound = cache.LangProject.MorphologicalDataOA.CompoundRulesOS[^1];
+                var stemWithRegion = cache.ServiceLocator.GetInstance<IMoStemNameRepository>().AllInstances()
+                    .First(s => s.Name.get_String(cache.DefaultAnalWs)?.Text == "stem-a");
+                var stemEmpty = cache.ServiceLocator.GetInstance<IMoStemNameRepository>().AllInstances()
+                    .First(s => s.Name.get_String(cache.DefaultAnalWs)?.Text == "stem-b");
+                var slot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotRepository>().AllInstances().Last();
+                var inflClass = cache.ServiceLocator.GetInstance<IMoInflClassRepository>().AllInstances().Last();
+                var ph = cache.LangProject.PhonologicalDataOA;
+                var phCtx = ph.ContextsOS[^1];
+                var env = ph.EnvironmentsOS[^1];
+                var nc = ph.NaturalClassesOS[^1];
+                var rules = ph.PhonRulesOS.OfType<IPhRegularRule>().ToArray();
+                var ruleToDelete = rules[^3];
+                var ruleForRhs = rules[^2];
+                var rhs = ruleForRhs.RightHandSidesOS[0];
+                var rhsDigest = ((ICompoundOperationHandler)OperationHandlerRegistry.Resolve(
+                    PhonologicalRuleDeleteOperationKinds.DeleteRightHandSides, "seed"))
+                    .ReadCurrentFootprintEffects(cache, Op(PhonologicalRuleDeleteOperationKinds.DeleteRightHandSides, Id(rhs)))
+                    .Single(e => e.Before.ContainsKey("digest")).Before["digest"];
+                var ruleCtx = rules[^1].StrucDescOS[0];
+                var constraint = ph.FeatConstraintsOS[^1];
+                var bdry = ph.PhonemeSetsOS[0].BoundaryMarkersOC.First(m =>
+                    m.Guid != LangProjectTags.kguidPhRuleWordBdry && m.Guid != LangProjectTags.kguidPhRuleMorphBdry);
+                var phonemes = ph.PhonemeSetsOS[0].PhonemesOC.ToArray();
+                var phonemeToDelete = phonemes.First(p => p.Name.get_String(cache.DefaultAnalWs)?.Text == "del-phoneme");
+                var code = phonemes.First(p => p.Name.get_String(cache.DefaultAnalWs)?.Text == "code-phoneme").CodesOS[0];
+                var prodItem = cache.LangProject.MorphologicalDataOA.ProdRestrictOA.PossibilitiesOS[^1];
+                return
+                [
+                    Op(FsFeatStrucFeatureSpecsOperationKinds.DeleteFeatureSpecs, Id(spec), after: new { }),
+                    Op(AffixProcessMemberDeleteOperationKinds.DeleteOutput, Id(process.OutputOS[0]), after: new { }),
+                    Op(AffixProcessMemberDeleteOperationKinds.DeleteInput, Id(process.InputOS[0]), after: new { }),
+                    Op(CompoundRuleDeleteOperationKinds.Delete, Id(compound), after: new { }),
+                    Op(MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures, Id(msaFs), after: new { }),
+                    Op(StemNameDeleteOperationKinds.DeleteRegions, Id(stemWithRegion.RegionsOC.First()), after: new { expectedName = "stem-a" }),
+                    Op(AffixSlotDeleteOperationKinds.DeleteAffixSlots, Id(slot), after: new { }),
+                    Op(UnusedObjectDeleteOperationKinds.DeleteInflectionClass, Id(inflClass), after: new { }),
+                    Op(StemNameDeleteOperationKinds.DeleteStemNames, Id(stemEmpty), after: new { expectedName = "stem-b" }),
+                    Op(AffixProcessMemberDeleteOperationKinds.DeleteContext, Id(phCtx), after: new { }),
+                    Op(UnusedObjectDeleteOperationKinds.DeleteEnvironment, Id(env), after: new { }),
+                    Op(UnusedObjectDeleteOperationKinds.DeleteNaturalClass, Id(nc), after: new { }),
+                    Op(PhonologicalRuleDeleteOperationKinds.DeletePhonRules, Id(ruleToDelete), after: new { }),
+                    Op(BoundaryMarkerDeleteOperationKinds.DeleteBoundaryMarkers, Id(bdry), after: new { }),
+                    Op(PhonemeDeleteOperationKinds.DeletePhonemes, Id(phonemeToDelete), after: new { }),
+                    Op(PhonologicalRuleDeleteOperationKinds.CollectUnusedFeatConstraints, Id(ruleForRhs),
+                        after: new { constraints = new[] { Id(constraint).Value } }),
+                    Op(PhonologicalRuleDeleteOperationKinds.DeleteRightHandSides, Id(rhs), after: new { graphDigest = rhsDigest }),
+                    Op(PhonologicalRuleDeleteOperationKinds.DeleteContexts, Id(ruleCtx), after: new { }),
+                    Op(PhonemeDeleteOperationKinds.DeleteCodes, Id(code), after: new { }),
+                    Op(UnusedObjectDeleteOperationKinds.DeleteExceptionFeature, Id(prodItem), after: new { }),
+                ];
+            }));
+
+        add("guide-pattern-edits", new(
+            [GuidePatternOperationKinds.Approve, GuidePatternOperationKinds.Reaffirm, GuidePatternOperationKinds.Retire],
+            cache =>
+            {
+                SeededGdrs.Seed(cache);
+                return InUnitOfWork(cache, () =>
+                {
+                    CreateEntry(cache, form: "pa", withMsa: true);
+                    var section = GdrSectionSupport.FindAny(cache, "GDR-2")!;
+                    var createOp = GuidePatternCreateSample().Operations(cache, section.Guid)[0];
+                    OperationHandlerRegistry.Resolve(GuidePatternOperationKinds.Create, "seed").ApplyAndCaptureEffect(cache, createOp, []);
+                    return createOp.EntityId!.Value.ToGuid();
+                });
+            },
+            (cache, patternGuid) =>
+            {
+                var pattern = (ICmPossibility)cache.ServiceLocator.ObjectRepository.GetObject(patternGuid);
+                var section = (ICmPossibility)pattern.Owner;
+                var msa = cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances().First();
+                var stamp = GuideClaimStamp.Of(section);
+                var morphemes = GuideMorphemeStamp.Of([msa], []);
+                var id = CanonicalId.FromGuid(patternGuid);
+                return
+                [
+                    Op(GuidePatternOperationKinds.Approve, id, after: new
+                    {
+                        by = "person", at = "2026-01-01T00:00:00Z", lineEntity = CanonicalId.Mint().Value,
+                    }),
+                    Op(GuidePatternOperationKinds.Reaffirm, id, after: new
+                    {
+                        by = "person", at = "2026-01-02T00:00:00Z", reason = "checked",
+                        stamp, morphemes, lineEntity = CanonicalId.Mint().Value,
+                    }),
+                    Op(GuidePatternOperationKinds.Retire, id, after: new
+                    {
+                        by = "person", at = "2026-01-03T00:00:00Z",
+                        lineEntity = CanonicalId.Mint().Value,
+                    }),
+                ];
+            }));
+        add(GdrSectionOperationKinds.Move, new(GdrSectionOperationKinds.Move,
+            cache => { SeededGdrs.Seed(cache); return GdrSectionSupport.FindAny(cache, "GDR-2")!.Guid; },
+            (cache, gdr2Guid) =>
+            {
+                var gdr1 = GdrSectionSupport.FindAny(cache, "GDR-1")!;
+                return [Op(GdrSectionOperationKinds.Move, CanonicalId.FromGuid(gdr2Guid),
+                    after: new { from = "", parent = Id(gdr1).Value })];
+            }));
+
+        add(AttributionOperationKinds.AppendToBibliography, new(AttributionOperationKinds.AppendToBibliography,
+            cache => InUnitOfWork(cache, () => CreateEntry(cache, form: "pa").Guid),
+            (cache, entryGuid) => [Op(AttributionOperationKinds.AppendToBibliography, CanonicalId.FromGuid(entryGuid),
+                after: new { ws = AnalWs(cache), text = "Smith 2000", separator = "; " })]));
+        add(AttributionOperationKinds.AppendToDescription, new(AttributionOperationKinds.AppendToDescription, NoSeed,
+            (cache, _) => [Op(AttributionOperationKinds.AppendToDescription, Id(cache.LangProject),
+                after: new { ws = AnalWs(cache), text = "Corpus note", separator = "; " })]));
+
+        add(AlternateFormRetirementOperationKinds.DeleteAlternateForm, new(AlternateFormRetirementOperationKinds.DeleteAlternateForm,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var entry = CreateEntry(cache, form: "pa");
+                var keep = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+                var drop = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.AlternateFormsOS.Add(keep);
+                entry.AlternateFormsOS.Add(drop);
+                keep.Form.set_String(cache.DefaultVernWs, "pa2");
+                drop.Form.set_String(cache.DefaultVernWs, "pa2");
+                keep.MorphTypeRA = entry.LexemeFormOA.MorphTypeRA;
+                drop.MorphTypeRA = entry.LexemeFormOA.MorphTypeRA;
+                return entry.Guid;
+            }),
+            (cache, entryGuid) =>
+            {
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryGuid);
+                var keep = entry.AlternateFormsOS[0];
+                var drop = entry.AlternateFormsOS[1];
+                return [Op(AlternateFormRetirementOperationKinds.DeleteAlternateForm, CanonicalId.FromGuid(entryGuid), after: new
+                {
+                    forms = new[] { Id(drop).Value },
+                    duplicateSurvivors = new[] { Id(keep).Value },
+                    formWitnesses = new[]
+                    {
+                        new { form = Id(drop).Value, semanticDigest = AllomorphRetirementSemanticDigest.Compute(cache, (IMoStemAllomorph)drop) },
+                        new { form = Id(keep).Value, semanticDigest = AllomorphRetirementSemanticDigest.Compute(cache, (IMoStemAllomorph)keep) },
+                    },
+                    before = new[] { Id(keep).Value, Id(drop).Value },
+                    after = new[] { Id(keep).Value },
+                })];
+            }));
+        add(LexEntryLexemeFormOperationKinds.DeleteLexemeForm, new(LexEntryLexemeFormOperationKinds.DeleteLexemeForm,
+            cache => InUnitOfWork(cache, () => CreateEntry(cache, form: "pa").Guid),
+            (_, entryGuid) => [Op(LexEntryLexemeFormOperationKinds.DeleteLexemeForm, CanonicalId.FromGuid(entryGuid), after: new { })]));
+        add(MorphoSyntaxAnalysisDeleteOperationKinds.Delete, new(MorphoSyntaxAnalysisDeleteOperationKinds.Delete,
+            cache => InUnitOfWork(cache, () => CreateEntry(cache, form: "pa", withMsa: true).MorphoSyntaxAnalysesOC.First().Guid),
+            (_, msaGuid) => [Op(MorphoSyntaxAnalysisDeleteOperationKinds.Delete, CanonicalId.FromGuid(msaGuid), after: new { })]));
+        add(RetireRedundantZeroAffixOperationKinds.DeleteGraph, new(RetireRedundantZeroAffixOperationKinds.DeleteGraph,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var entry = CreateEntry(cache, form: "^0", affix: true, withSense: true);
+                entry.MorphoSyntaxAnalysesOC.Add(cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create());
+                return entry.Guid;
+            }),
+            (cache, entryGuid) =>
+            {
+                var graph = RedundantZeroAffixGraphReader.Read(cache, CanonicalId.FromGuid(entryGuid));
+                return [Op(RetireRedundantZeroAffixOperationKinds.DeleteGraph, CanonicalId.FromGuid(entryGuid), after: new
+                {
+                    graphDigest = graph.Digest,
+                    members = graph.Members.Select(m => new { id = m.Id.Value, className = m.ClassName, owner = m.Owner?.Value }).ToArray(),
+                    optionalSlots = Array.Empty<string>(),
+                })];
+            }));
+        add(LexEntryRemoveOperationKinds.Remove, new(LexEntryRemoveOperationKinds.Remove,
+            cache => InUnitOfWork(cache, () => CreateEntry(cache, form: "pa").Guid),
+            (cache, entryGuid) => [Op(LexEntryRemoveOperationKinds.Remove, CanonicalId.FromGuid(entryGuid),
+                after: new { lexicon = Id(cache.LangProject.LexDbOA).Value })]));
+        add(AlternateFormRemoveOperationKinds.Remove, new(AlternateFormRemoveOperationKinds.Remove,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var entry = CreateEntry(cache, form: "pa");
+                var alt = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.AlternateFormsOS.Add(alt);
+                alt.MorphTypeRA = entry.LexemeFormOA.MorphTypeRA;
+                return entry.Guid;
+            }),
+            (cache, entryGuid) =>
+            {
+                var alt = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryGuid).AlternateFormsOS[0];
+                return [Op(AlternateFormRemoveOperationKinds.Remove, CanonicalId.FromGuid(entryGuid),
+                    after: new { form = Id(alt).Value })];
+            }));
+        add(AffixProcessDeleteOperationKinds.Delete, new(AffixProcessDeleteOperationKinds.Delete,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var entry = CreateEntry(cache, form: "pa", affix: true);
+                var process = cache.ServiceLocator.GetInstance<IMoAffixProcessFactory>().Create();
+                entry.AlternateFormsOS.Add(process);
+                process.MorphTypeRA = entry.LexemeFormOA.MorphTypeRA;
+                return process.Guid;
+            }),
+            (cache, processGuid) =>
+            {
+                var process = cache.ServiceLocator.GetInstance<IMoAffixProcessRepository>().GetObject(processGuid);
+                return [Op(AffixProcessDeleteOperationKinds.Delete, CanonicalId.FromGuid(processGuid), after: new
+                {
+                    entry = Id(process.Owner).Value,
+                    lexeme = false,
+                    replacement = (string?)null,
+                    graphDigest = OwnedGraphGuard.Digest(cache, process),
+                    members = OwnedGraphGuard.Members(process).Select(m => Id(m).Value).ToArray(),
+                })];
+            }));
+
+        add(VariantLinkOperationKinds.Set, new(VariantLinkOperationKinds.Set,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var m1 = CreateEntry(cache, form: "m1");
+                var m2 = CreateEntry(cache, form: "m2");
+                var v = CreateEntry(cache, form: "v");
+                var r = cache.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create();
+                v.EntryRefsOS.Add(r);
+                r.RefType = LexEntryRefTags.krtVariant;
+                r.ComponentLexemesRS.Add(m1);
+                r.VariantEntryTypesRS.Add(cache.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS.OfType<ILexEntryType>().First());
+                return r.Guid;
+            }),
+            (cache, refGuid) =>
+            {
+                var r = cache.ServiceLocator.GetInstance<ILexEntryRefRepository>().GetObject(refGuid);
+                var target = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                    .First(e => e.Guid != r.Owner.Guid && e.Guid != r.ComponentLexemesRS[0].Guid);
+                var type = cache.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS.OfType<ILexEntryType>().First();
+                return [Op(VariantLinkOperationKinds.Set, CanonicalId.FromGuid(refGuid), after: new
+                {
+                    component = Id(target).Value,
+                    variantType = Id(type).Value,
+                    expectedComponents = new[] { Id(r.ComponentLexemesRS[0]).Value },
+                    expectedTypes = new[] { Id(r.VariantEntryTypesRS[0]).Value },
+                })];
+            }));
+        add(LexExampleOperationKinds.Move, new(LexExampleOperationKinds.Move,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var e = CreateEntry(cache, form: "pa", withSense: true);
+                var s2 = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create(Guid.NewGuid(), e);
+                var ex = cache.ServiceLocator.GetInstance<ILexExampleSentenceFactory>().Create();
+                e.SensesOS[0].ExamplesOS.Add(ex);
+                return ex.Guid;
+            }),
+            (cache, exGuid) =>
+            {
+                var ex = cache.ServiceLocator.GetInstance<ILexExampleSentenceRepository>().GetObject(exGuid);
+                var from = (ILexSense)ex.Owner;
+                var to = ((ILexEntry)from.Owner).SensesOS.First(s => s.Guid != from.Guid);
+                return [Op(LexExampleOperationKinds.Move, CanonicalId.FromGuid(exGuid),
+                    after: new { fromSense = Id(from).Value, toSense = Id(to).Value })];
+            }));
+
+        add(LexSenseDeleteOperationKinds.DeleteSense, new(LexSenseDeleteOperationKinds.DeleteSense,
+            cache => InUnitOfWork(cache, () => CreateEntry(cache, form: "pa", withSense: true).SensesOS[0].Guid),
+            (_, senseGuid) => [Op(LexSenseDeleteOperationKinds.DeleteSense, CanonicalId.FromGuid(senseGuid),
+                after: new { msa = (string?)null, variant = (string?)null })]));
+        add(LexSenseRemoveOperationKinds.Remove, new(LexSenseRemoveOperationKinds.Remove,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var entry = CreateEntry(cache, form: "pa", withSense: true, withMsa: true, gloss: "first");
+                cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create(Guid.NewGuid(), entry);
+                return entry.SensesOS[0].Guid;
+            }),
+            (cache, senseGuid) =>
+            {
+                var sense = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(senseGuid);
+                return [Op(LexSenseRemoveOperationKinds.Remove, CanonicalId.FromGuid(senseGuid), after: new
+                {
+                    owner = Id(sense.Owner).Value, topLevel = true, entry = Id(sense.Owner).Value,
+                    msas = Array.Empty<string>(),
+                })];
+            }));
+        add(LexSenseMergeOperationKinds.Merge, new(LexSenseMergeOperationKinds.Merge,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var e = CreateEntry(cache, form: "pa", withSense: true, gloss: "one");
+                var s2 = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create(Guid.NewGuid(), e);
+                s2.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("one", cache.DefaultAnalWs));
+                return e.SensesOS[0].Guid;
+            }),
+            (cache, senseGuid) =>
+            {
+                var s1 = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(senseGuid);
+                var e = (ILexEntry)s1.Owner;
+                var s2 = e.SensesOS.First(s => s.Guid != senseGuid);
+                return [Op(LexSenseMergeOperationKinds.Merge, CanonicalId.FromGuid(senseGuid), after: new
+                {
+                    owner = Id(e).Value, topLevel = true, into = Id(s2).Value, force = false,
+                })];
+            }));
+        add(LexSenseMoveOperationKinds.MoveToEntry, new(LexSenseMoveOperationKinds.MoveToEntry,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var e1 = CreateEntry(cache, form: "pa", withSense: true, withMsa: true);
+                e1.SensesOS[0].MorphoSyntaxAnalysisRA = e1.MorphoSyntaxAnalysesOC.First();
+                cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create(Guid.NewGuid(), e1);
+                CreateEntry(cache, form: "pb", withMsa: true);
+                return e1.SensesOS[0].Guid;
+            }),
+            (cache, senseGuid) =>
+            {
+                var sense = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(senseGuid);
+                var fromEntry = (ILexEntry)sense.Owner;
+                var toEntry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                    .First(e => e.Guid != fromEntry.Guid && e.SensesOS.Count == 0);
+                return [Op(LexSenseMoveOperationKinds.MoveToEntry, CanonicalId.FromGuid(senseGuid), after: new
+                {
+                    entry = Id(toEntry).Value, msa = Id(toEntry.MorphoSyntaxAnalysesOC.First()).Value,
+                    fromEntry = Id(fromEntry).Value, deleteMsa = Id(sense.MorphoSyntaxAnalysisRA).Value,
+                })];
+            }));
+
+        add("scripture-source-edits", new(
+            [
+                ScriptureSourceOperationKinds.SetName,
+                ScriptureSourceOperationKinds.SetContext,
+                ScriptureSourceOperationKinds.SetVersification,
+                ScriptureSourceOperationKinds.SetStatus,
+            ],
+            cache => SeedScriptureSourceAndAnalysis(cache, withOtherApproval: false),
+            (cache, sourceGuid) =>
+            {
+                var id = CanonicalId.FromGuid(sourceGuid);
+                return
+                [
+                    Op(ScriptureSourceOperationKinds.SetName, id, after: new { name = "Updated Bible" }),
+                    Op(ScriptureSourceOperationKinds.SetContext, id, after: new { context = "MAT" }),
+                    Op(ScriptureSourceOperationKinds.SetVersification, id, after: new { versification = "Original" }),
+                    Op(ScriptureSourceOperationKinds.SetStatus, id, after: new { status = "Removed" }),
+                ];
+            }));
+
+        add(HumanJudgmentCustomFieldOperationKinds.Set, new(HumanJudgmentCustomFieldOperationKinds.Set,
+            cache =>
+            {
+                NotebookJudgmentFixture.InitializeReservedField(cache);
+                return InUnitOfWork(cache, () => OwningFieldCapabilityTests.MakeOwner(cache, "RnGenericRec").Guid);
+            },
+            (cache, recGuid) =>
+            {
+                var recordId = CanonicalId.FromGuid(recGuid);
+                var subject = new ObjectJudgmentSubject(new("LexEntry", CanonicalId.Mint().Value, null));
+                var judgment = new HumanJudgment(Id(cache.LangProject).Value, CanonicalId.Mint().Value,
+                    recordId.Value, [],
+                    new DispositionJudgment(subject, "M-family", ParsimonyDispositionKind.Keep,
+                        "sha256:" + new string('a', 64), "test-evidence-v1", "LexEntry", "keep"),
+                    Actor: new JudgmentActor(JudgmentActorKind.Agent, "agent", "Agent"));
+                return [Op(HumanJudgmentCustomFieldOperationKinds.Set, recordId,
+                    after: new { text = HumanJudgmentCodec.Format(judgment).Data })];
+            }));
+
+        add(TextRichStringOperationKinds.Set, new(TextRichStringOperationKinds.Set,
+            cache => InUnitOfWork(cache, () => CreateEntry(cache, form: "pa").Guid),
+            (cache, entryGuid) => [Op(TextRichStringOperationKinds.Set, CanonicalId.FromGuid(entryGuid),
+                after: new TextRichStringPayload("LexEntry.Comment", AnalWs(cache),
+                    [new TextRun("rich note", AnalWs(cache))],
+                    new("", RichTextRuns.Digest(null, cache.WritingSystemFactory))).ToJson())]));
+
+        add("partOfSpeech-inflectableFeats", new(
+            [
+                PartOfSpeechInflectableFeatsOperationKinds.AddRefInflectableFeats,
+                PartOfSpeechInflectableFeatsOperationKinds.RemoveRefInflectableFeats,
+            ],
+            cache => InUnitOfWork(cache, () =>
+            {
+                EnsureCategories(cache);
+                var pos = cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.OfType<IPartOfSpeech>().First();
+                Attach(cache, cache.LangProject.MsFeatureSystemOA, "Features", "FsClosedFeature");
+                var removeFeat = (IFsFeatDefn)Attach(cache, cache.LangProject.MsFeatureSystemOA, "Features", "FsClosedFeature");
+                pos.InflectableFeatsRC.Add(removeFeat);
+                return pos.Guid;
+            }),
+            (cache, posGuid) =>
+            {
+                var pos = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(posGuid);
+                var existing = pos.InflectableFeatsRC.First();
+                var added = cache.LangProject.MsFeatureSystemOA.FeaturesOC.First(f => f.Guid != existing.Guid);
+                return
+                [
+                    Op(PartOfSpeechInflectableFeatsOperationKinds.AddRefInflectableFeats,
+                        CanonicalId.FromGuid(posGuid), after: new { member = Id(added).Value }),
+                    Op(PartOfSpeechInflectableFeatsOperationKinds.RemoveRefInflectableFeats,
+                        CanonicalId.FromGuid(posGuid), after: new { member = Id(existing).Value }),
+                ];
+            }));
+
+        add(UnusedObjectDeleteOperationKinds.DeleteTextSegmentNote, new(UnusedObjectDeleteOperationKinds.DeleteTextSegmentNote,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var text = cache.ServiceLocator.GetInstance<ITextFactory>().Create(Guid.NewGuid());
+                text.ContentsOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create(Guid.NewGuid());
+                var para = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create(Guid.NewGuid());
+                text.ContentsOA.ParagraphsOS.Add(para);
+                para.Contents = TsStringUtils.MakeString("hi.", cache.DefaultVernWs);
+                while (para.SegmentsOS.Count > 0) para.SegmentsOS.RemoveAt(para.SegmentsOS.Count - 1);
+                var seg = cache.ServiceLocator.GetInstance<ISegmentFactory>().Create(para, 0, cache, Guid.NewGuid());
+                var note = cache.ServiceLocator.GetInstance<INoteFactory>().Create();
+                seg.NotesOS.Add(note);
+                return note.Guid;
+            }),
+            (_, noteGuid) => [Op(UnusedObjectDeleteOperationKinds.DeleteTextSegmentNote, CanonicalId.FromGuid(noteGuid), after: new { })]));
+
+        add("writing-system-edits", new(
+            [
+                LangProjectVernacularWritingSystemOperationKinds.AddVernacular,
+                LangProjectVernacularWritingSystemOperationKinds.SetDefaultVernacular,
+                LangProjectWritingSystemOperationKinds.SetCharacterClass,
+            ],
+            NoSeed,
+            (cache, _) =>
+            {
+                var lp = Id(cache.LangProject);
+                return
+                [
+                    Op(LangProjectVernacularWritingSystemOperationKinds.AddVernacular, lp, after: new { ws = "ta-Latn", name = "Tamil" }),
+                    Op(LangProjectVernacularWritingSystemOperationKinds.SetDefaultVernacular, lp, after: new { ws = "ta-Latn" }),
+                    Op(LangProjectWritingSystemOperationKinds.SetCharacterClass, lp,
+                        after: new { ws = VernWs(cache), @class = "wordForming", characters = new[] { "'" } }),
+                ];
+            }));
+
+        add("custom-fields-set", new(
+            [
+                CustomFieldOperationKinds.SetAlternative, CustomFieldOperationKinds.SetString,
+                CustomFieldOperationKinds.SetInteger, CustomFieldOperationKinds.SetReference,
+                CustomFieldOperationKinds.AddReference,
+            ],
+            cache => SeedCustomFields(cache, populate: false),
+            (cache, entryGuid) =>
+            {
+                var id = CanonicalId.FromGuid(entryGuid);
+                var pos = Id(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS[0]).Value;
+                var anal = AnalWs(cache);
+                return
+                [
+                    Op(CustomFieldOperationKinds.SetAlternative, id, after: new { field = "CfAlt", ws = anal, text = "val" }),
+                    Op(CustomFieldOperationKinds.SetString, id, after: new { field = "CfStr", ws = anal, text = "val" }),
+                    Op(CustomFieldOperationKinds.SetInteger, id, after: new { field = "CfInt", value = 7 }),
+                    Op(CustomFieldOperationKinds.SetReference, id, after: new { field = "CfRef", @ref = pos }),
+                    Op(CustomFieldOperationKinds.AddReference, id, after: new { field = "CfCol", member = pos }),
+                ];
+            }));
+        add("custom-fields-clear", new(
+            [
+                CustomFieldOperationKinds.ClearAlternative, CustomFieldOperationKinds.ClearString,
+                CustomFieldOperationKinds.ClearInteger, CustomFieldOperationKinds.ClearReference,
+                CustomFieldOperationKinds.RemoveReference,
+            ],
+            cache => SeedCustomFields(cache, populate: true),
+            (cache, entryGuid) =>
+            {
+                var id = CanonicalId.FromGuid(entryGuid);
+                var pos = Id(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS[0]).Value;
+                var anal = AnalWs(cache);
+                return
+                [
+                    Op(CustomFieldOperationKinds.ClearAlternative, id, after: new { field = "CfAlt", ws = anal }),
+                    Op(CustomFieldOperationKinds.ClearString, id, after: new { field = "CfStr", ws = anal }),
+                    Op(CustomFieldOperationKinds.ClearInteger, id, after: new { field = "CfInt" }),
+                    Op(CustomFieldOperationKinds.ClearReference, id, after: new { field = "CfRef" }),
+                    Op(CustomFieldOperationKinds.RemoveReference, id, after: new { field = "CfCol", member = pos }),
+                ];
+            }));
+    }
+
+    private static Guid SeedCustomFields(LcmCache cache, bool populate)
+    {
+        SeedCategories(cache);
+        return InUnitOfWork(cache, () =>
+        {
+            var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+            var pos = metadata.GetClassId("PartOfSpeech");
+            var cfAlt = AddCustom(metadata, "LexEntry", "CfAlt", CellarPropertyType.MultiUnicode, 0);
+            var cfStr = AddCustom(metadata, "LexEntry", "CfStr", CellarPropertyType.String, 0);
+            var cfInt = AddCustom(metadata, "LexEntry", "CfInt", CellarPropertyType.Integer, 0);
+            var cfRef = AddCustom(metadata, "LexEntry", "CfRef", CellarPropertyType.ReferenceAtomic, pos);
+            var cfCol = AddCustom(metadata, "LexEntry", "CfCol", CellarPropertyType.ReferenceCollection, pos);
+            var entry = CreateEntry(cache, form: "cf");
+            if (populate)
+            {
+                var posObj = cache.LangProject.PartsOfSpeechOA.PossibilitiesOS[0];
+                var data = cache.DomainDataByFlid;
+                data.SetMultiStringAlt(entry.Hvo, cfAlt, cache.DefaultAnalWs, TsStringUtils.MakeString("old", cache.DefaultAnalWs));
+                data.SetString(entry.Hvo, cfStr, TsStringUtils.MakeString("old", cache.DefaultAnalWs));
+                data.SetInt(entry.Hvo, cfInt, 42);
+                data.SetObjProp(entry.Hvo, cfRef, posObj.Hvo);
+                data.Replace(entry.Hvo, cfCol, 0, 0, [posObj.Hvo], 1);
+            }
+            return entry.Guid;
+        });
+
+        static int AddCustom(IFwMetaDataCacheManaged metadata, string cls, string name, CellarPropertyType type, int dst) =>
+            metadata.AddCustomField(cls, name, type, dst, string.Empty, 0, Guid.Empty);
+    }
+
+    private static void AddGeneratedFieldEditSamples(
+        Dictionary<string, Sample> samples, Action<string, Sample> add)
+    {
+        var covered = samples.Values.SelectMany(sample => sample.Kinds).ToHashSet(StringComparer.Ordinal);
+        var pending = new List<(string Kind, FieldWriteCapability Write)>();
+        foreach (var kind in OperationHandlerRegistry.RegisteredKinds.Order(StringComparer.Ordinal))
+        {
+            if (covered.Contains(kind)) continue;
+            var write = OperationHandlerRegistry.FieldWrites(kind)
+                .FirstOrDefault(w => w.Verb is not (RecordWriteVerb.AddObject or RecordWriteVerb.RemoveObject) &&
+                    w.DeclaringClass != CustomFieldOperationKinds.DeclaringClass);
+            if (write is not null) pending.Add((kind, write));
+        }
+
+        foreach (var group in pending.GroupBy(item => (
+            Class: item.Write.OwnerClass ?? item.Write.DeclaringClass,
+            ClearOrMove: IsClearOrMove(item.Write.Verb))))
+        {
+            var items = group.ToArray();
+            var label = $"field-edits-{group.Key.Class}-{(group.Key.ClearOrMove ? "clear" : "set")}";
+            add(label, new(
+                items.Select(item => item.Kind).ToArray(),
+                cache => InUnitOfWork(cache, () => SeedFieldEditTarget(cache, group.Key.Class, items)),
+                (cache, targetGuid) => BuildFieldEditOperations(cache, targetGuid, items)));
+        }
+    }
+
+    private static bool IsClearOrMove(RecordWriteVerb verb) =>
+        verb is RecordWriteVerb.Clear or RecordWriteVerb.ClearAlternative or RecordWriteVerb.ClearRich or
+            RecordWriteVerb.RemoveReference or RecordWriteVerb.MoveObject or RecordWriteVerb.MoveReference;
+
+    private static Guid SeedFieldEditTarget(LcmCache cache, string className, (string Kind, FieldWriteCapability Write)[] items)
+    {
+        var target = MakeTarget(cache, className);
+        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+        var data = cache.DomainDataByFlid;
+        foreach (var (kind, write) in items)
+        {
+            var flid = metadata.GetFieldId(write.DeclaringClass, write.Field, false);
+            var type = (CellarPropertyType)metadata.GetFieldType(flid);
+            if (write.Verb is RecordWriteVerb.AddReference or RecordWriteVerb.RemoveReference or RecordWriteVerb.MoveReference)
+            {
+                var dstName = TargetClassForField(metadata, write, flid);
+                var first = EnsureDestinationMember(cache, target, write, dstName, 0);
+                var second = EnsureDestinationMember(cache, target, write, dstName, 1);
+                if (write.Verb is RecordWriteVerb.RemoveReference or RecordWriteVerb.MoveReference)
+                {
+                    var count = data.get_VecSize(target.Hvo, flid);
+                    if (count == 0) data.Replace(target.Hvo, flid, 0, 0, [first.Hvo, second.Hvo], 2);
+                    else if (count == 1) data.Replace(target.Hvo, flid, 1, 1, [second.Hvo], 1);
+                }
+            }
+            else if (write.Verb == RecordWriteVerb.MoveObject)
+            {
+                var dstName = TargetClassForField(metadata, write, flid);
+                while (data.get_VecSize(target.Hvo, flid) < 2) Attach(cache, target, flid, dstName);
+            }
+            else if (write.Verb == RecordWriteVerb.Set && type == CellarPropertyType.ReferenceAtomic)
+            {
+                EnsureDestinationMember(cache, target, write, TargetClassForField(metadata, write, flid), 0);
+            }
+            else if (write.Verb == RecordWriteVerb.Clear)
+            {
+                if (type == CellarPropertyType.Boolean) data.SetBoolean(target.Hvo, flid, true);
+                else if (type == CellarPropertyType.Integer) data.SetInt(target.Hvo, flid, 1);
+                else if (type == CellarPropertyType.ReferenceAtomic && data.get_ObjectProp(target.Hvo, flid) == 0)
+                {
+                    var dst = EnsureDestinationMember(cache, target, write, TargetClassForField(metadata, write, flid), 0);
+                    data.SetObjProp(target.Hvo, flid, dst.Hvo);
+                }
+            }
+            else if (write.Verb == RecordWriteVerb.ClearAlternative)
+            {
+                var ws = write.DeclaringClass is "PhCode" or "LexPronunciation" ? cache.DefaultVernWs : cache.DefaultAnalWs;
+                data.SetMultiStringAlt(target.Hvo, flid, ws, TsStringUtils.MakeString("old", ws));
+            }
+            else if (write.Verb == RecordWriteVerb.ClearRich)
+            {
+                if (type == CellarPropertyType.MultiString)
+                    data.SetMultiStringAlt(target.Hvo, flid, cache.DefaultAnalWs, TsStringUtils.MakeString("old", cache.DefaultAnalWs));
+                else
+                    data.SetString(target.Hvo, flid, TsStringUtils.MakeString("old", cache.DefaultAnalWs));
+            }
+            else if (kind == PhEnvironmentStringRepresentationOperationKinds.Set)
+            {
+                if (cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Count == 0)
+                    Attach(cache, cache.LangProject.PhonologicalDataOA, "PhonemeSets", "PhPhonemeSet");
+                var set = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0];
+                if (set.PhonemesOC.Count == 0)
+                {
+                    var phoneme = (IPhPhoneme)Attach(cache, set, "Phonemes", "PhPhoneme");
+                    var code = (IPhCode)Attach(cache, phoneme, "Codes", "PhCode");
+                    code.Representation.set_String(cache.DefaultVernWs, "a");
+                }
+            }
+            else if (kind == PhMetathesisRuleStrucChangeOperationKinds.Set)
+            {
+                var rule = (IPhMetathesisRule)target;
+                while (rule.StrucDescOS.Count < 2) Attach(cache, rule, "StrucDesc", "PhSimpleContextSeg");
+            }
+        }
+        return target.Guid;
+    }
+
+    private static OperationEnvelope[] BuildFieldEditOperations(
+        LcmCache cache, Guid targetGuid, (string Kind, FieldWriteCapability Write)[] items)
+    {
+        var target = cache.ServiceLocator.ObjectRepository.GetObject(targetGuid);
+        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+        var data = cache.DomainDataByFlid;
+        var result = new List<OperationEnvelope>(items.Length);
+        foreach (var (kind, write) in items)
+        {
+            var flid = metadata.GetFieldId(write.DeclaringClass, write.Field, false);
+            var type = (CellarPropertyType)metadata.GetFieldType(flid);
+            if (kind == PhEnvironmentStringRepresentationOperationKinds.Set)
+            {
+                var phoneme = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].PhonemesOC.First();
+                var ctx = new EnvironmentContext(Phoneme: Id(phoneme));
+                var text = AuthorEnvironmentComposer.RenderPattern(cache, [ctx], []);
+                result.Add(Op(kind, Id(target), after: new { ws = VernWs(cache), text, left = new[] { new { phoneme = Id(phoneme).Value } }, right = Array.Empty<object>() }));
+                continue;
+            }
+            if (kind == PhMetathesisRuleStrucChangeOperationKinds.Set)
+            {
+                result.Add(Op(kind, Id(target), after: new
+                {
+                    leftEnvironment = -1, leftSwitch = 0, middle = -1, rightSwitch = 1, rightEnvironment = -1,
+                }));
+                continue;
+            }
+            if (kind == PhSegmentRuleDirectionOperationKinds.SetDirection ||
+                kind == WfiWordformSpellingStatusOperationKinds.SetSpellingStatus)
+            {
+                result.Add(Op(kind, Id(target), after: new { value = 2 }));
+                continue;
+            }
+
+            switch (write.Verb)
+            {
+                case RecordWriteVerb.SetAlternative:
+                {
+                    var ws = write.DeclaringClass is "PhCode" or "LexPronunciation" ? VernWs(cache) : AnalWs(cache);
+                    result.Add(Op(kind, Id(target), after: new { ws, text = "det-alt" }));
+                    break;
+                }
+                case RecordWriteVerb.ClearAlternative:
+                {
+                    var ws = write.DeclaringClass is "PhCode" or "LexPronunciation" ? VernWs(cache) : AnalWs(cache);
+                    result.Add(Op(kind, Id(target), after: new { ws }));
+                    break;
+                }
+                case RecordWriteVerb.SetPlainRich:
+                    result.Add(Op(kind, Id(target), after: new { ws = AnalWs(cache), text = "det-rich" }));
+                    break;
+                case RecordWriteVerb.ClearRich:
+                    object clearRichAfter = type == CellarPropertyType.String &&
+                        write.DeclaringClass != "RnGenericRec" && write.DeclaringClass != "StTxtPara"
+                        ? new { }
+                        : new { ws = AnalWs(cache) };
+                    result.Add(Op(kind, Id(target), after: clearRichAfter));
+                    break;
+                case RecordWriteVerb.Set:
+                    object setAfter = type switch
+                    {
+                        CellarPropertyType.Boolean => new { value = true },
+                        CellarPropertyType.Integer => new { value = 1 },
+                        CellarPropertyType.ReferenceAtomic => new
+                        {
+                            @ref = Id(FindDestinationMember(cache, target, write, TargetClassForField(metadata, write, flid), 0)).Value,
+                        },
+                        _ => throw new InvalidOperationException($"Unsupported Set field type {type} on {kind}."),
+                    };
+                    result.Add(Op(kind, Id(target), after: setAfter));
+                    break;
+                case RecordWriteVerb.Clear:
+                    result.Add(Op(kind, Id(target), after: new { }));
+                    break;
+                case RecordWriteVerb.AddReference:
+                {
+                    var member = FindDestinationMember(cache, target, write, TargetClassForField(metadata, write, flid), 0);
+                    result.Add(Op(kind, Id(target), after: new { member = Id(member).Value }));
+                    break;
+                }
+                case RecordWriteVerb.RemoveReference:
+                {
+                    var member = cache.ServiceLocator.ObjectRepository.GetObject(data.get_VecItem(target.Hvo, flid, 0));
+                    result.Add(Op(kind, Id(target), after: new { member = Id(member).Value }));
+                    break;
+                }
+                case RecordWriteVerb.MoveObject:
+                case RecordWriteVerb.MoveReference:
+                {
+                    var first = cache.ServiceLocator.ObjectRepository.GetObject(data.get_VecItem(target.Hvo, flid, 0));
+                    var second = cache.ServiceLocator.ObjectRepository.GetObject(data.get_VecItem(target.Hvo, flid, 1));
+                    result.Add(Op(kind, Id(target), after: new { member = Id(second).Value },
+                        placement: new Placement(after: null, before: Id(first))));
+                    break;
+                }
+                default:
+                    throw new InvalidOperationException($"Unsupported verb {write.Verb} on {kind}.");
+            }
+        }
+        return result.ToArray();
+    }
+
+    private static string ConcreteTargetClass(IFwMetaDataCacheManaged metadata, int dstClsId)
+    {
+        var name = metadata.GetClassName(dstClsId);
+        return name switch
+        {
+            "CmObject" or "CmPossibility" => "CmPossibility",
+            "FsFeatDefn" => "FsClosedFeature",
+            "FsFeatureSpecification" => "FsClosedValue",
+            "MoForm" or "MoAffixForm" => "MoAffixAllomorph",
+            "MoMorphSynAnalysis" => "MoStemMsa",
+            "MoCompoundRule" => "MoEndoCompound",
+            "PhNaturalClass" => "PhNCFeatures",
+            "PhPhonContext" => "PhSimpleContextSeg",
+            "PhSegmentRule" => "PhRegularRule",
+            "PhTerminalUnit" => "PhPhoneme",
+            _ when !metadata.GetAbstract(dstClsId) => name,
+            _ => metadata.GetClassName(metadata.GetAllSubclasses(dstClsId).First(id => !metadata.GetAbstract(id))),
+        };
+    }
+
+    private static string TargetClassForField(
+        IFwMetaDataCacheManaged metadata, FieldWriteCapability write, int flid)
+    {
+        if (write.DeclaringClass == "LexEntryRef" &&
+            write.Field is "ComponentLexemes" or "PrimaryLexemes" or "ShowComplexFormsIn")
+            return "LexEntry";
+        return ConcreteTargetClass(metadata, metadata.GetDstClsId(flid));
+    }
+
+    private static ICmPossibilityList NewPossibilityList(LcmCache cache, string itemClass = "CmPossibility")
+    {
+        var list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+        list.ItemClsid = cache.MetaDataCacheAccessor.GetClassId(itemClass);
+        return list;
+    }
+
+    private static ICmPossibilityList? ListOwnerForField(LcmCache cache, FieldWriteCapability write) =>
+        (write.DeclaringClass, write.Field) switch
+        {
+            ("LexEntry", "DialectLabels") or ("LexSense", "DialectLabels") =>
+                cache.LangProject.LexDbOA.DialectLabelsOA ??= NewPossibilityList(cache),
+            ("LexEntry", "DoNotPublishIn") or ("LexEntry", "DoNotShowMainEntryIn")
+                or ("LexExampleSentence", "DoNotPublishIn") or ("LexSense", "DoNotPublishIn") =>
+                cache.LangProject.LexDbOA.PublicationTypesOA ??= NewPossibilityList(cache),
+            ("LexSense", "AnthroCodes") =>
+                cache.LangProject.AnthroListOA ??= NewPossibilityList(cache, "CmAnthroItem"),
+            ("LexSense", "DomainTypes") =>
+                cache.LangProject.LexDbOA.DomainTypesOA ??= NewPossibilityList(cache),
+            ("LexSense", "SemanticDomains") =>
+                cache.LangProject.SemanticDomainListOA ??= NewPossibilityList(cache, "CmSemanticDomain"),
+            ("LexSense", "SenseType") =>
+                cache.LangProject.LexDbOA.SenseTypesOA ??= NewPossibilityList(cache),
+            ("LexSense", "Status") =>
+                cache.LangProject.StatusOA ??= NewPossibilityList(cache),
+            ("LexSense", "UsageTypes") =>
+                cache.LangProject.LexDbOA.UsageTypesOA ??= NewPossibilityList(cache),
+            _ => null,
+        };
+
+    private static ICmObject EnsureDestinationMember(
+        LcmCache cache, ICmObject target, FieldWriteCapability write, string className, int index)
+    {
+        if (ListOwnerForField(cache, write) is { } list)
+        {
+            while (list.PossibilitiesOS.Count <= index)
+                Attach(cache, list, "Possibilities", className);
+            return list.PossibilitiesOS[index];
+        }
+        var excluded = ExcludedOwnerFor(target, write);
+        var existing = FindExistingOfClass(cache, className, excluded);
+        while (existing.Count <= index)
+        {
+            var before = existing.Count;
+            MakeTarget(cache, className);
+            existing = FindExistingOfClass(cache, className, excluded);
+            if (existing.Count <= before)
+                throw new InvalidOperationException($"MakeTarget('{className}') did not create a new instance.");
+        }
+        return existing[index];
+    }
+
+    private static ICmObject FindDestinationMember(
+        LcmCache cache, ICmObject target, FieldWriteCapability write, string className, int index) =>
+        ListOwnerForField(cache, write) is { } list
+            ? list.PossibilitiesOS[index]
+            : FindExistingOfClass(cache, className, ExcludedOwnerFor(target, write))[index];
+
+    private static Guid? ExcludedOwnerFor(ICmObject target, FieldWriteCapability write) =>
+        write.DeclaringClass == "LexEntryRef" ? target.Owner?.Guid : null;
+
+    private static IReadOnlyList<ICmObject> FindExistingOfClass(
+        LcmCache cache, string className, Guid? excludedGuid = null)
+    {
+        var clsid = cache.MetaDataCacheAccessor.GetClassId(className);
+        return cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances()
+            .Where(item => item.ClassID == clsid && item.Guid != excludedGuid)
+            .OrderBy(item => item.Guid)
+            .ToArray();
+    }
+
+    private static ICmObject MakeTarget(LcmCache cache, string name) => name switch
+    {
+        "LexDb" => cache.LangProject.LexDbOA,
+        "MoMorphData" => cache.LangProject.MorphologicalDataOA,
+        "FsClosedValue" => Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "FsFeatStruc"), "FeatureSpecs", name),
+        "FsFeatDefn" => OwningFieldCapabilityTests.MakeOwner(cache, "FsClosedFeature"),
+        "FsFeatureSpecification" => Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "FsFeatStruc"), "FeatureSpecs", "FsClosedValue"),
+        "FsFeatStrucType" => Attach(cache, cache.LangProject.MsFeatureSystemOA, "Types", name),
+        "FsSymFeatVal" => Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "FsClosedFeature"), "Values", name),
+        "LexEntryInflType" => Attach(cache, cache.LangProject.LexDbOA.VariantEntryTypesOA, "Possibilities", name),
+        "LexEntryRef" => Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "LexEntry"), "EntryRefs", name),
+        "LexEtymology" => Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "LexEntry"), "Etymology", name),
+        "LexExampleSentence" => Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "LexSense"), "Examples", name),
+        "LexPronunciation" => Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "LexEntry"), "Pronunciations", name),
+        "MoAdhocProhib" or "MoAlloAdhocProhib" =>
+            Attach(cache, cache.LangProject.MorphologicalDataOA, "AdhocCoProhibitions", "MoAlloAdhocProhib"),
+        "MoMorphAdhocProhib" =>
+            Attach(cache, cache.LangProject.MorphologicalDataOA, "AdhocCoProhibitions", name),
+        "MoCompoundRule" or "MoEndoCompound" =>
+            Attach(cache, cache.LangProject.MorphologicalDataOA, "CompoundRules", "MoEndoCompound"),
+        "MoCopyFromInput" or "MoInsertNC" or "MoInsertPhones" or "MoModifyFromInput" =>
+            Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "MoAffixProcess"), "Output", name),
+        "MoForm" or "MoAffixForm" => OwningFieldCapabilityTests.MakeOwner(cache, "MoAffixAllomorph"),
+        "MoInflAffixSlot" => Attach(cache, MakeTarget(cache, "PartOfSpeech"), "AffixSlots", name),
+        "MoInflAffixTemplate" => Attach(cache, MakeTarget(cache, "PartOfSpeech"), "AffixTemplates", name),
+        "MoStemAllomorph" => Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "LexEntry"), "LexemeForm", name),
+        "MoStratum" => Attach(cache, cache.LangProject.MorphologicalDataOA, "Strata", name),
+        "MoUnclassifiedAffixMsa" =>
+            Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "LexEntry"), "MorphoSyntaxAnalyses", name),
+        "PartOfSpeech" => OwningFieldCapabilityTests.MakeOwner(cache, name),
+        "PhCode" => Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "PhPhoneme"), "Codes", name),
+        "PhEnvironment" => Attach(cache, cache.LangProject.PhonologicalDataOA, "Environments", name),
+        "PhFeatureConstraint" => Attach(cache, cache.LangProject.PhonologicalDataOA, "FeatConstraints", name),
+        "PhIterationContext" or "PhSequenceContext" or "PhSimpleContextBdry" or "PhSimpleContextNC" or "PhSimpleContextSeg" =>
+            Attach(cache, cache.LangProject.PhonologicalDataOA, "Contexts", name),
+        "PhNaturalClass" or "PhNCSegments" => Attach(cache, cache.LangProject.PhonologicalDataOA, "NaturalClasses", "PhNCSegments"),
+        "PhPhonemeSet" => Attach(cache, cache.LangProject.PhonologicalDataOA, "PhonemeSets", name),
+        "PhPhonRuleFeat" => Attach(cache, cache.LangProject.PhonologicalDataOA.PhonRuleFeatsOA ??=
+            cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create(), "Possibilities", name),
+        "PhTerminalUnit" => OwningFieldCapabilityTests.MakeOwner(cache, "PhPhoneme"),
+        "ReversalIndexEntry" => Attach(cache, cache.LangProject.LexDbOA.ReversalIndexesOC.FirstOrDefault() ??
+            Attach(cache, cache.LangProject.LexDbOA, "ReversalIndexes", "ReversalIndex"), "Entries", name),
+        "StTxtPara" => Attach(cache, OwningFieldCapabilityTests.MakeOwner(cache, "StText"), "Paragraphs", name),
+        _ => OwningFieldCapabilityTests.MakeOwner(cache, name),
+    };
+
+    private static ICmObject Attach(LcmCache cache, ICmObject owner, string field, string childClass) =>
+        Attach(cache, owner, cache.MetaDataCacheAccessor.GetFieldId(owner.ClassName, field, true), childClass);
+
+    private static ICmObject Attach(LcmCache cache, ICmObject owner, int flid, string childClass)
+    {
+        var metadata = cache.MetaDataCacheAccessor;
+        var data = cache.DomainDataByFlid;
+        var index = (CellarPropertyType)metadata.GetFieldType(flid) switch
+        {
+            CellarPropertyType.OwningAtomic => -2,
+            CellarPropertyType.OwningCollection => -1,
+            CellarPropertyType.OwningSequence => data.get_VecSize(owner.Hvo, flid),
+            _ => throw new InvalidOperationException($"{owner.ClassName} field {flid} is not owning."),
+        };
+        var hvo = data.MakeNewObject(metadata.GetClassId(childClass), owner.Hvo, flid, index);
+        return cache.ServiceLocator.ObjectRepository.GetObject(hvo);
     }
 
     private static readonly IReadOnlyDictionary<string, Sample> Samples = BuildSamples();
@@ -601,30 +1884,17 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
             CreateIdentity.Derived(Guid.Parse("11111111-2222-3333-4444-555555555555"), "left"));
 
     [Fact]
-    public void EveryRegisteredOperationKindHasAParitySampleOrAnExemption()
+    public void EveryRegisteredOperationKindHasADeterminismSample()
     {
         OperationRegistryBootstrap.Initialize();
         var registered = OperationHandlerRegistry.RegisteredKinds.ToHashSet(StringComparer.Ordinal);
         Assert.NotEmpty(registered);
 
-        var sampled = Samples.Values.Select(sample => sample.Kind).ToHashSet(StringComparer.Ordinal);
-        var exempt = OperationParityExemptions.ByKind;
+        var sampled = Samples.Values.SelectMany(sample => sample.Kinds).ToHashSet(StringComparer.Ordinal);
+        var missing = registered.Where(kind => !sampled.Contains(kind)).Order(StringComparer.Ordinal).ToArray();
+        var unknownSampled = sampled.Where(kind => !registered.Contains(kind)).Order(StringComparer.Ordinal).ToArray();
 
-        var missing = registered.Where(kind => !sampled.Contains(kind) && !exempt.ContainsKey(kind))
-            .Order(StringComparer.Ordinal).ToArray();
-        var stale = exempt.Keys.Where(kind => !registered.Contains(kind))
-            .Order(StringComparer.Ordinal).ToArray();
-        var overlap = sampled.Where(exempt.ContainsKey)
-            .Order(StringComparer.Ordinal).ToArray();
-        var blank = exempt.Where(pair => string.IsNullOrWhiteSpace(pair.Value)).Select(pair => pair.Key)
-            .Order(StringComparer.Ordinal).ToArray();
-        var unknownSampled = sampled.Where(kind => !registered.Contains(kind))
-            .Order(StringComparer.Ordinal).ToArray();
-
-        Assert.True(missing.Length == 0, "Registered kinds missing a parity sample or exemption:\n" + string.Join('\n', missing));
-        Assert.True(stale.Length == 0, "Stale exemption rows for unregistered kinds:\n" + string.Join('\n', stale));
-        Assert.True(overlap.Length == 0, "Kinds that have both a parity sample and an exemption row:\n" + string.Join('\n', overlap));
-        Assert.True(blank.Length == 0, "Exemption rows without a reason:\n" + string.Join('\n', blank));
+        Assert.True(missing.Length == 0, "Registered kinds missing a determinism sample:\n" + string.Join('\n', missing));
         Assert.True(unknownSampled.Length == 0, "Samples naming unregistered kinds:\n" + string.Join('\n', unknownSampled));
     }
 
@@ -656,9 +1926,9 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                         OperationHandlerRegistry.Resolve(operation.Kind, "test").ApplyAndCaptureEffect(cache, operation, []);
                 });
 
-            var differing = BaselineSemanticDigest.DifferingObjects(copies[0], copies[1], 20);
-            Assert.Empty(differing);
-            Assert.Equal(BaselineSemanticDigest.Compute(copies[0]), BaselineSemanticDigest.Compute(copies[1]));
+            var left = BaselineSemanticDigest.Compute(copies[0]);
+            var right = BaselineSemanticDigest.Compute(copies[1]);
+            Assert.Equal(left, right);
         }
         finally
         {
