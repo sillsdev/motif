@@ -1,12 +1,8 @@
-using SIL.Motif.Host;
 using System.Diagnostics;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Host.Parser;
-using SIL.Motif.Host.Store;
 using SIL.Motif.Worker;
-using SIL.Motif.Worker.Jobs;
-using SIL.Motif.Worker.Store;
 using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.TestFixtures;
@@ -160,43 +156,6 @@ public static class CliProcess
     /// <summary>As <see cref="RunAsync(ProcessStartInfo, TimeSpan?)"/>, for a test that cannot await.</summary>
     public static CliProcessResult Run(ProcessStartInfo start, TimeSpan? deadline = null) =>
         TestChildren.Run(start, deadline ?? Timeout);
-
-    /// <summary>Starts a worker after the CLI has queued a pending-change Dry Run.</summary>
-    /// <param name="projectPath">The project whose queue the CLI populated.</param>
-    /// <param name="options">The isolated worker settings.</param>
-    /// <param name="cli">The running CLI process to monitor.</param>
-    /// <returns>The worker process that drains the queued job.</returns>
-    public static async Task<Process> StartQueuedWorkerAsync(
-        string projectPath, JobRunnerLaunchOptions options, Process cli) =>
-        await TryStartQueuedWorkerAsync(projectPath, options, cli) ?? throw new InvalidOperationException(
-            $"The CLI exited with {cli.ExitCode} before queueing a Dry Run for pending changes.");
-
-    /// <summary>
-    /// Starts the isolated worker once the CLI queues a Dry Run, or returns null when the CLI exits without
-    /// queueing one, leaving its exit code for the caller to judge.
-    /// </summary>
-    /// <param name="projectPath">The FieldWorks project whose job store is polled.</param>
-    /// <param name="options">The isolated worker settings.</param>
-    /// <param name="cli">The running CLI process to monitor.</param>
-    /// <returns>The worker process that drains the queued job, or null when none was queued.</returns>
-    public static async Task<Process?> TryStartQueuedWorkerAsync(
-        string projectPath, JobRunnerLaunchOptions options, Process cli)
-    {
-        while (!cli.HasExited)
-        {
-            using var database = ProjectMotifDatabase.Open(projectPath);
-            if (new JobRepository(database).ListActive().Any(job => job.Kind == JobCommands.DryRunKind))
-            {
-                var start = new ProcessStartInfo(options.WorkerExecutable!) { UseShellExecute = false };
-                foreach (var argument in ProcessRunnerLauncher.LaunchArguments(options))
-                    start.ArgumentList.Add(argument);
-                return Process.Start(start)!;
-            }
-            await Task.Delay(20);
-        }
-        return null;
-    }
-
 }
 
 public sealed record CliProcessResult(int ExitCode, string Output, string Error)
