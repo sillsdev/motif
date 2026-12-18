@@ -11,6 +11,7 @@ internal static class ComposerDefinitions
         new AuthorFeatureValueDefinition(),
         new AuthorAllomorphRequiredFeaturesDefinition(),
         new RemoveFeatureValueDefinition(),
+        new AddInflectionFeatureValueDefinition(),
         new DeleteEmptySenseDefinition(),
         new MoveSenseToEntryDefinition(),
         new MoveExampleDefinition(),

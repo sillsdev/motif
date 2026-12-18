@@ -155,6 +155,7 @@ public static class ChangeVocabulary
             ["AuthorAffixTemplate"] = ("Add affix template", "Add an affix template"),
             ["AuthorFeatureValue"] = ("Add feature value", "Add a feature value"),
             ["RemoveFeatureValue"] = ("Remove feature value", "Remove a feature value"),
+            ["AddInflectionFeatureValue"] = ("Add inflection feature value", "Add a value to an inflection feature"),
             ["AuthorAllomorphRequiredFeatures"] = ("Add Required Features", "Add Required Features to an allomorph"),
             ["AuthorFeatureStructure"] = ("Add feature structure", "Add a feature structure"),
             ["AuthorLexemeForm"] = ("Add lexeme form", "Add a lexeme form"),
