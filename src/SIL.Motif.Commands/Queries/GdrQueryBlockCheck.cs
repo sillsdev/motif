@@ -241,7 +241,7 @@ public static class GdrQueryBlockCheck
     internal static string GuideCheckBuildCommand(string projectPath) => $"motif guide check --project '{projectPath.Replace("'", "'\\''", StringComparison.Ordinal)}' --build";
 
     private static string BaseDirectory(string projectPath) =>
-        Directory.Exists(projectPath) ? projectPath : Path.GetDirectoryName(Path.GetFullPath(projectPath)) ?? ".";
+        Directory.Exists(projectPath) ? projectPath : Path.GetDirectoryName(MachineScope.FullPath(projectPath)) ?? ".";
 
     private static string Place(string gdr, string? section) => string.IsNullOrEmpty(section) ? gdr : $"{gdr}, {section}";
 }

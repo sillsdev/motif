@@ -1235,7 +1235,7 @@ public static class ArtifactRetentionCommands
     private static void AddPathRow(string root, string path, string family, long bytes, ArtifactReferences references,
         bool domainComplete, Dictionary<string, ArtifactInventoryEntry> rows)
     {
-        var normalized = Path.GetFullPath(path);
+        var normalized = MachineScope.FullPath(path);
         var ownerIds = references.OwnersForPath(root, normalized);
         var retainers = references.RetainersForPath(root, normalized, family, ownerIds);
         var reason = references.ReasonForPath(root, normalized, family, ownerIds, domainComplete);
@@ -1249,7 +1249,7 @@ public static class ArtifactRetentionCommands
         IReadOnlyList<string> retainingIds, bool domainComplete,
         Dictionary<string, ArtifactInventoryEntry> rows)
     {
-        var normalized = Path.GetFullPath(path);
+        var normalized = MachineScope.FullPath(path);
         if (rows.TryGetValue(normalized, out var existing))
         {
             var aliasCollision = !string.Equals(existing.Path, normalized, StringComparison.Ordinal);
@@ -1287,14 +1287,14 @@ public static class ArtifactRetentionCommands
 
     private static IEnumerable<string> EvidencePaths(BatchInvocationEvidence evidence)
     {
-        yield return Path.GetFullPath(evidence.SourcePath);
-        yield return Path.GetFullPath(evidence.WordsPath);
-        yield return Path.GetFullPath(evidence.TsvPath);
-        yield return Path.GetFullPath(evidence.StandardErrorPath);
+        yield return MachineScope.FullPath(evidence.SourcePath);
+        yield return MachineScope.FullPath(evidence.WordsPath);
+        yield return MachineScope.FullPath(evidence.TsvPath);
+        yield return MachineScope.FullPath(evidence.StandardErrorPath);
         if (evidence.StoppedWordRetry?.RetryStandardErrorSha256 is not null)
             yield return Path.Combine(Path.GetDirectoryName(evidence.TsvPath)!, StoppedWordRetry.StandardErrorFileName);
-        if (evidence.AnalysesPath is not null) yield return Path.GetFullPath(evidence.AnalysesPath);
-        if (evidence.ImportedSnapshotPath is not null) yield return Path.GetFullPath(evidence.ImportedSnapshotPath);
+        if (evidence.AnalysesPath is not null) yield return MachineScope.FullPath(evidence.AnalysesPath);
+        if (evidence.ImportedSnapshotPath is not null) yield return MachineScope.FullPath(evidence.ImportedSnapshotPath);
     }
 
     private static bool IsDigest(string? value) => value is { Length: 71 } &&
@@ -1302,7 +1302,7 @@ public static class ArtifactRetentionCommands
         value.AsSpan(7).IndexOfAnyExcept("0123456789abcdef") < 0;
 
     private static bool IsAbsolutePath(string? value) => !string.IsNullOrWhiteSpace(value) &&
-        Path.IsPathFullyQualified(value) && string.Equals(Path.GetFullPath(value), value, HostPaths.Comparer == StringComparer.Ordinal
+        Path.IsPathFullyQualified(value) && string.Equals(MachineScope.FullPath(value), value, HostPaths.Comparer == StringComparer.Ordinal
             ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     private static ParsedManifest ReadManifest(string path)
@@ -1377,7 +1377,7 @@ public static class ArtifactRetentionCommands
         if (!IsAbsolutePath(value)) throw new InvalidDataException($"The {label} path must be absolute and canonical.");
         RejectExistingPathLinks(value);
         if (!Directory.Exists(value)) throw new DirectoryNotFoundException($"The {label} directory does not exist.");
-        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(value));
+        return Path.TrimEndingDirectorySeparator(MachineScope.FullPath(value));
     }
 
     private static string RequireFilePath(string value, string label)
@@ -1385,7 +1385,7 @@ public static class ArtifactRetentionCommands
         if (!IsAbsolutePath(value)) throw new InvalidDataException($"The {label} path must be absolute and canonical.");
         RejectExistingPathLinks(value);
         if (!File.Exists(value)) throw new FileNotFoundException($"The {label} does not exist.", value);
-        return Path.GetFullPath(value);
+        return MachineScope.FullPath(value);
     }
 
     private static bool HasWorkerMarker(string root)
@@ -1408,7 +1408,7 @@ public static class ArtifactRetentionCommands
 
     private static void RejectExistingPathLinks(string path)
     {
-        var fullPath = Path.GetFullPath(path);
+        var fullPath = MachineScope.FullPath(path);
         var current = fullPath;
         while (!string.IsNullOrEmpty(current))
         {
@@ -1581,7 +1581,7 @@ public static class ArtifactRetentionCommands
         }
 
         public void AddPathOwner(string path, string invocationId) => Add(PathOwners,
-            Path.GetFullPath(path), invocationId);
+            MachineScope.FullPath(path), invocationId);
 
         public void AddPathRetainer(string path, string reason, string recordId)
         {
@@ -1590,7 +1590,7 @@ public static class ArtifactRetentionCommands
                 IncompleteReasons.Add("malformed-artifact-path");
                 return;
             }
-            var fullPath = Path.GetFullPath(path);
+            var fullPath = MachineScope.FullPath(path);
             Add(PathRetainers, fullPath, recordId);
             Add(PathReasons, fullPath, reason);
         }
@@ -1602,7 +1602,7 @@ public static class ArtifactRetentionCommands
                 IncompleteReasons.Add("malformed-baseline-path");
                 return;
             }
-            var fullPath = Path.GetFullPath(path);
+            var fullPath = MachineScope.FullPath(path);
             Add(BaselinePathRetainers, fullPath, recordId);
             Add(BaselinePathReasons, fullPath, reason);
         }

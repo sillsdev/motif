@@ -43,7 +43,7 @@ public static class ApplyRestorePoint
     /// <summary>The folder that holds a project's restore point.</summary>
     public static string FolderFor(string fwDataPath)
     {
-        var full = Path.GetFullPath(fwDataPath);
+        var full = MachineScope.FullPath(fwDataPath);
         return Path.Combine(Path.GetDirectoryName(full)!, Path.GetFileNameWithoutExtension(full) + FolderSuffix);
     }
 

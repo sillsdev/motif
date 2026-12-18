@@ -439,7 +439,7 @@ public sealed class SelectionReader : IDisposable, IAsyncDisposable
                 return CommandOutcome<SelectionRead<SelectionPresentationState>>.Refused(readState.Refusal!);
             var readOccurrences = readState.Value!.Occurrences;
 
-            var project = new ProjectLocator(Path.GetFullPath(_projectPath!),
+            var project = new ProjectLocator(MachineScope.FullPath(_projectPath!),
                 Path.GetFileNameWithoutExtension(_projectPath!));
             var pendingRead = ProjectStoreCommand.RunOperation(_projectPath!, () =>
                 CommandOutcome<PendingChangesSnapshot>.Success(

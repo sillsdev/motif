@@ -193,7 +193,7 @@ public static class BaselineCaptureCommand
             ? null
             : new KnownProjectRegistrationFailure(
                 "The capture succeeded and was published, but machine-store registration failed for '" +
-                MotifDataPaths.MachineDatabase(Path.GetFullPath(managedRoot)) + "': " + failure.Message);
+                MotifDataPaths.MachineDatabase(MachineScope.FullPath(managedRoot)) + "': " + failure.Message);
     }
 
     private static void DeleteDirectory(string path)

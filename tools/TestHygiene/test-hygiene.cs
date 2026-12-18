@@ -177,7 +177,7 @@ internal static class TestHygiene
         ("UseTempRoot(",
             "UseTempRoot is the tests' scoped temp root (internal to Host, visible to the test projects); product code reads MachineScope.TempRoot", "src/|!src/SIL.Motif.Host/MachineScope.cs"),
         ("~\\bPath\\.GetFullPath\\((?:[^(),]|\\([^()]*\\))*\\)",
-            "a user-given path is made absolute with MachineScope.FullPath, which resolves a relative one against the flow's working directory; the rule covers the CLI and MCP projects, where a user's path enters", "src/SIL.Motif.Cli/|src/SIL.Motif.Mcp/"),
+            "a user-given path is made absolute with MachineScope.FullPath, which resolves a relative one against the flow's working directory; the rule covers the CLI, MCP and Commands projects, where a user's path enters", "src/SIL.Motif.Cli/|src/SIL.Motif.Mcp/|src/SIL.Motif.Commands/"),
         ("Directory.GetCurrentDirectory",
             "the working directory is read through MachineScope.CurrentDirectory, so one module owns it and a test scopes its own", "src/"),
         ("Environment.CurrentDirectory",

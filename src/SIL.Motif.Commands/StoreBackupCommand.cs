@@ -75,7 +75,7 @@ public static partial class StoreBackupCommand
         var destination = string.IsNullOrWhiteSpace(request.To)
             ? Path.Combine(Path.GetDirectoryName(storePath)!,
                 Path.GetFileNameWithoutExtension(project.FullFwDataPath) + ".motif-backup-" + Stamp(now))
-            : Path.GetFullPath(request.To);
+            : MachineScope.FullPath(request.To);
         if (!string.IsNullOrWhiteSpace(request.To) && OutFileGuard.CheckDirectory(request.To, request.ProjectPath) is { } backupConfined)
             return CommandOutcome<StoreBackupResponse>.Refused(backupConfined);
         if (File.Exists(destination))
@@ -328,7 +328,7 @@ public static partial class StoreBackupCommand
     /// </summary>
     internal static string ResolveRealPath(string path, bool windows = false, int depth = 0)
     {
-        var full = Path.GetFullPath(path);
+        var full = MachineScope.FullPath(path);
         var root = Path.GetPathRoot(full) ?? "";
         var current = root;
         var segments = full[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
@@ -426,7 +426,7 @@ public static partial class StoreBackupCommand
             why + " Name a folder made by 'motif store backup'.",
             new Dictionary<string, string>(StringComparer.Ordinal) { ["backupPath"] = backupPath }));
 
-        var full = Path.GetFullPath(backupPath);
+        var full = MachineScope.FullPath(backupPath);
         var directory = File.Exists(full) && Path.GetFileName(full) == ReceiptName ? Path.GetDirectoryName(full)! : full;
         var receiptPath = Path.Combine(directory, ReceiptName);
         if (!File.Exists(receiptPath)) return Invalid($"'{directory}' has no {ReceiptName}.");

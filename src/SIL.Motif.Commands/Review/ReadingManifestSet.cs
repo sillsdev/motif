@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Contract.Review;
@@ -33,7 +34,7 @@ internal static class ReadingManifestSetWriter
     internal static ReadingManifestSet Write(string directory, IReadOnlyList<ReadingDeltaForm> forms, string jobId,
         IReadOnlyDictionary<string, string>? aliases, bool keepCase)
     {
-        directory = Path.GetFullPath(directory);
+        directory = MachineScope.FullPath(directory);
         Directory.CreateDirectory(directory);
         var prefix = ".tmp-" + Guid.NewGuid().ToString("N") + "-";
         var names = new[] { ReadingManifestFormat.RetiredFile, ReadingManifestFormat.AddedFile, ReadingManifestFormat.RemappedFile, ReadingManifestFormat.SenseChangesFile };

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -69,7 +70,7 @@ public static partial class ProposalCommands
         string fullPath;
         try
         {
-            fullPath = Path.GetFullPath(request.OutPath);
+            fullPath = MachineScope.FullPath(request.OutPath);
             if (File.Exists(fullPath) && !request.Force)
                 return CommandOutcome<ProposalDetailProjection>.Refused(new Refusal(RefusalCodes.ProposalIntentsOutUnwritable,
                     FailureReason.InvalidArgument, $"--out '{fullPath}' exists. Pass --force to replace it.", Fact(("out", fullPath))));

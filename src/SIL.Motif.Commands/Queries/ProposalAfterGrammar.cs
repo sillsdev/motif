@@ -211,7 +211,7 @@ internal sealed class ProposalAfterGrammar : IDisposable
             prerequisites.Select(item => item.Validate()).ToArray(), applied);
         ProposalDryRunner.Run(scratch, plan, cancellationToken: cancellationToken);
         loader.Save(cache);
-        return Path.GetFullPath(cache.ProjectId.Path);
+        return MachineScope.FullPath(cache.ProjectId.Path);
     }
 
     private static CommandOutcome<ProposalAfterGrammar> Unavailable(string proposalId, string because, string detail) =>

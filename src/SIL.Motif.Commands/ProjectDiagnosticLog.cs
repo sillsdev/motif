@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 
 namespace SIL.Motif.Commands;
@@ -14,7 +15,7 @@ public static class ProjectDiagnosticLog
     public static string PathFor(string fwDataPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
-        var full = Path.GetFullPath(fwDataPath);
+        var full = MachineScope.FullPath(fwDataPath);
         return Path.Combine(Path.GetDirectoryName(full)!, Path.GetFileNameWithoutExtension(full) + FileSuffix);
     }
 

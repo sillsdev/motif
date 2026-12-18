@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Phon;
@@ -42,7 +43,7 @@ internal sealed class ResidentRealizesGrammar : IRealizesGrammar
         if (!File.Exists(grammarPath))
             throw new QueryRefusalException(new Refusal(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument,
                 $"The grammar '{grammarPath}' is not a file."));
-        _grammarPath = Path.GetFullPath(grammarPath);
+        _grammarPath = MachineScope.FullPath(grammarPath);
         _stateToken = BatchInvocationEvidence.DigestSource(_grammarPath);
         var (version, versionWarning) = ParserVersionNote.Read(executable);
         _pool = TryWordSessions.PoolFor(executable);

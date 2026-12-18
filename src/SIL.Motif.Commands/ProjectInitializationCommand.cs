@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Linq;
 using SIL.Motif.Projection;
 using SIL.LCModel;
@@ -44,7 +45,7 @@ public static class ProjectInitializationCommand
         string recoveryCopyPath;
         try
         {
-            projectPath = Path.GetFullPath(request.ProjectPath);
+            projectPath = MachineScope.FullPath(request.ProjectPath);
             if (!File.Exists(projectPath))
                 return Refused("project.not-found", FailureReason.NotFound,
                     $"Project file not found: '{Path.GetFileName(projectPath)}'.", ("fwDataPath", projectPath));

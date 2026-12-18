@@ -81,7 +81,7 @@ public static class GdrQuery
                     }));
         if (request.Out is "true" or "")
             return CommandOutcome<string>.Refused(OutUnwritable("--out needs a file path.", request.Out));
-        var full = Path.GetFullPath(request.Out);
+        var full = MachineScope.FullPath(request.Out);
         if (File.Exists(full) && !request.Force)
             return CommandOutcome<string>.Refused(OutUnwritable($"--out '{full}' exists. Pass --force to replace it.", full));
         try

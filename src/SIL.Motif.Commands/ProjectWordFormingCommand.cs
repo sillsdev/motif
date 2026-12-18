@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.LCModel;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.Motif.Contract.Commands;
@@ -47,7 +48,7 @@ public static class ProjectWordFormingCommand
             return Refused("project-create.invalid-word-forming", FailureReason.InvalidArgument,
                 "Word-forming characters must be single, visible characters; whitespace and control characters " +
                 "cannot form words.", ("character", bad));
-        var path = Path.GetFullPath(request.ProjectPath);
+        var path = MachineScope.FullPath(request.ProjectPath);
         if (!File.Exists(path))
             return Refused("project.not-found", FailureReason.NotFound,
                 $"Project file not found: '{Path.GetFileName(path)}'.", ("fwDataPath", path));

@@ -2767,7 +2767,7 @@ public static partial class ProposalCommands
         var requestedPath = MotifSettings.Text(MotifSettings.TestFailReceiptWriteFor);
         if (requestedPath is null) return false;
         var comparison = HostPaths.Comparison;
-        return string.Equals(Path.GetFullPath(requestedPath), Path.GetFullPath(fwDataPath), comparison);
+        return string.Equals(MachineScope.FullPath(requestedPath), MachineScope.FullPath(fwDataPath), comparison);
     }
 
     private static bool ShouldFailCacheDisposeForTest(string fwDataPath) =>
@@ -2786,7 +2786,7 @@ public static partial class ProposalCommands
     }
 
     private static bool IsSamePath(string requestedPath, string fwDataPath) =>
-        string.Equals(Path.GetFullPath(requestedPath), Path.GetFullPath(fwDataPath), HostPaths.Comparison);
+        string.Equals(MachineScope.FullPath(requestedPath), MachineScope.FullPath(fwDataPath), HostPaths.Comparison);
 
     /// <summary>The applied-change log one page at a time: as many entries as fit the read budget, or <c>limit</c> from <c>cursor</c>; <c>out</c> writes them all.</summary>
     public static CommandOutcome<AppliedLogProjection> Log(LogRequest request)
@@ -2860,7 +2860,7 @@ public static partial class ProposalCommands
 
     private static string ResolveProjectPath(string fwDataPath)
     {
-        var full = Path.GetFullPath(fwDataPath);
+        var full = MachineScope.FullPath(fwDataPath);
         if (!File.Exists(full))
             throw new FileNotFoundException($"Project file not found: '{full}'.", full);
         return full;

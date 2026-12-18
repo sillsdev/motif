@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+
 namespace SIL.Motif.Commands;
 
 /// <summary>Records an Apply whose project save could not be matched to a stored Receipt.</summary>
@@ -9,7 +11,7 @@ public static class ProjectReconciliationMarker
     public static string PathFor(string fwDataPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
-        return Path.GetFullPath(fwDataPath) + FileSuffix;
+        return MachineScope.FullPath(fwDataPath) + FileSuffix;
     }
 
     /// <summary>Whether a previous Apply still needs a person to check the project.</summary>

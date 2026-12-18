@@ -39,7 +39,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     /// </summary>
     internal static string DefaultScratchRoot()
     {
-        return MotifDataPaths.AffectedScreenScratch(Path.GetFullPath(MotifDataPaths.ResolveWorkerRoot()));
+        return MotifDataPaths.AffectedScreenScratch(MachineScope.FullPath(MotifDataPaths.ResolveWorkerRoot()));
     }
 
     private string MakeScratch()
