@@ -11,6 +11,20 @@ public static class ReadSubjects
 
     private static SubjectColumn Preset(string name, string doc, SubjectColumnKind kind = SubjectColumnKind.Multi) => new(name, kind, doc, Preset: true);
 
+    private static SubjectColumn WordColumn(string name, SubjectColumnKind kind, string doc, bool selectable = true, bool filterable = true,
+        bool groupable = true, bool sortable = false, string? engineName = null, bool template = false) =>
+        new(name, kind, doc, Preset: false, Selectable: selectable, Filterable: filterable, Groupable: groupable, Sortable: sortable, EngineName: engineName, Template: template);
+
+    private static SubjectColumn WordText(string name, string doc, bool selectable = true, bool filterable = true, bool groupable = true,
+        bool sortable = false, string? engineName = null, bool template = false) =>
+        WordColumn(name, SubjectColumnKind.Text, doc, selectable, filterable, groupable, sortable, engineName, template);
+
+    private static SubjectColumn WordMany(string name, string doc, bool filterable = true, bool groupable = true) =>
+        WordColumn(name, SubjectColumnKind.Multi, doc, filterable: filterable, groupable: groupable);
+
+    private static SubjectColumn WordCount(string name, string doc, bool filterable = true, bool groupable = true, bool sortable = false) =>
+        WordColumn(name, SubjectColumnKind.Number, doc, filterable: filterable, groupable: groupable, sortable: sortable);
+
     /// <summary>Lexical entries: one row per ILexEntry.</summary>
     public static readonly SubjectDescriptor Entries = new("entries", "ILexEntry", "One row per lexical entry, with its morph type, categories, classes and first gloss. Also reads form@<ws> (the forms in one vernacular writing system, such as form@ta), lexeme-form@<ws>, citation-form@<ws>, pronunciation@<ws> (the Pronunciation field in one writing system, such as pronunciation@etu-fonipa) and, with --select, +forms@<ws>. Also reads the project's FieldWorks custom fields on entries as custom:<name>.",
     [
@@ -146,44 +160,44 @@ public static class ReadSubjects
     /// <summary>Words: one row per word type of a corpus, a word list or the project's Texts.</summary>
     public static readonly SubjectDescriptor Words = new("words", "word type", "One row per word type of the source, with its tokens and, at a grammar state, its parse; --vs, --twin and the estimate states add columns.",
     [
-        Text("form", "The word as the source spells it."),
-        Count("tokens", "How often the word occurs."),
-        Text("shape", "The word's consonant and vowel shape, such as CVCV; segmented with the grapheme codes of the project's phonemes when --project is given, else as single code points (the answer then warns); the same segmentation as entries."),
-        Count("syllables", "The syllable count: the vowels of the shape."),
-        Text("fold", "The word folded to lower case without diacritics; a where or group column, not shown in rows."),
-        Text("initial:n", "The first n segments, such as initial:2; a where or group column, not shown in rows."),
-        Text("final:n", "The last n segments, such as final:2; a where or group column, not shown in rows."),
-        Text("parse.state", "The parse at --at: parsed, capped, timed-out, none or failed; absent when the form is not in the parse index; failed when the parse ran but gave no answer for the word."),
-        Count("readings", "How many readings the grammar at --at gives the word."),
-        Text("cause", "Why a word with two or more readings has them: " + string.Join(", ", SIL.Motif.Contract.Query.Readings.ReadingCause.All) + "; absent for a word with fewer than two readings; needs --at and the project."),
-        Text("cause.detail", "For cause same-segmentation, whether the differing morphs are stems, affixes or mixed; absent otherwise."),
-        Many("morph-seq", "The distinct morph sequences of the word's readings, each as text/gloss per morph joined by ' + '; a word with two sequences is listed in both of a --group morph-seq, so the groups' types add up to more than the matches."),
-        Text("ambiguity", "For a word with two or more readings, what is left of each reading after the morphs every reading shares (the same morph at the same span) are removed, each as form.gloss in surface order, the alternatives in canonical order joined by ' | ', so equal values are the same ambiguity pattern; absent for a word with fewer than two readings or whose readings differ only in allomorph; needs --at and the project."),
-        Many("ambiguity.ids", "The identities behind ambiguity, one value per alternative in the same order: the analysis (MSA) id of each affix, the entry and analysis id of each stem, morphs joined by a space; needs --at and the project."),
-        Many("pattern", "The approved ambiguity patterns (query guide --select +patterns) that cover the word, each by its canonical id; empty for a word no pattern covers. A pattern covers a word when the alternatives of its ambiguity signature are exactly the pattern's forms (same analyses, same order) and the word meets the pattern's narrowing: every reading has a morph whose analysis carries the narrowing category, inflection class or slot. Only a pattern that reads ok counts. A row column only: select it, not where, group or sort; needs --at and --project, and reads the Guide of the state --at names."),
-        Text("change.kind", "With --vs: the one kind of change from --vs to --at, one of " + string.Join(", ", SIL.Motif.Contract.Query.Corpus.BaselineSet.Kinds) + "; precedence and meanings in query-corpus-forms help."),
-        Text("vs.parse.state", "The parse state at --vs."),
-        Count("vs.readings", "The reading count at --vs."),
-        Text("twin.form", "With --twin: the word rewritten by the template; twin2 and later name the later templates."),
-        Count("twin.tokens", "The twin's tokens in the source."),
-        Text("twin.in-corpus", "true when the twin is a word of the source."),
-        Text("twin.parse.state", "The twin's parse state."),
-        Count("twin.readings", "The twin's reading count."),
-        Text("outcome", "At retire: or draft:, what the change does to the word: lost, reduced, capped or failed; null when unaffected."),
-        Count("readings-via", "At retire: the readings that use the retired objects."),
-        Count("readings-other", "At retire: the readings that do not."),
-        Many("alternative", "At retire: for a reduced word, the readings that remain."),
-        Many("operations", "At draft: the Draft operations whose route the word runs through."),
-        Text("in-corpus", "With --vs approved: true when the approved word is in the source."),
-        Many("kept", "With --vs approved: approved readings the grammar produces."),
-        Many("missing", "With --vs approved: approved readings the grammar does not produce."),
-        Many("extra", "With --vs approved: produced readings that are not approved."),
-        Text("all-approved-kept", "With --vs approved: true when no approved reading is missing."),
-        Text("no-extras", "With --vs approved: true when no produced reading is unapproved."),
-        Text("disposition", "The category of the word type's standing disposition (name, loan, other-language, abbreviation, numeral, non-word or misspelling); absent when it has none; needs --project; test it with exists."),
-        Many("matches", "Where each phon or env predicate of --where matched the word; added when the where has one."),
-        Many("realizes", "The variants of each realizes predicate the word carries; added when the where has one."),
-        Many("guide", "The Guide sections that link a wordform spelled like the word, or whose evidence names it, each {id, number, title}; test with is a section id or section number, and exists; needs --project, and reads the Guide of the state --at names: the Baseline (the default), a Proposal id (the Guide as the Proposal would leave it), trial:<jobId> (the Trial's frozen copy) or file: (draft: and retire: hold no Guide and are refused as guide.at-baseline-only)."),
+        WordText("form", "The word as the source spells it.", sortable: true),
+        WordCount("tokens", "How often the word occurs.", sortable: true),
+        WordText("shape", "The word's consonant and vowel shape, such as CVCV; segmented with the grapheme codes of the project's phonemes when --project is given, else as single code points (the answer then warns); the same segmentation as entries."),
+        WordCount("syllables", "The syllable count: the vowels of the shape."),
+        WordText("fold", "The word folded to lower case without diacritics; a where or group column, not shown in rows.", selectable: false),
+        WordText("initial:n", "The first n segments, such as initial:2; a where or group column, not shown in rows.", selectable: false, template: true),
+        WordText("final:n", "The last n segments, such as final:2; a where or group column, not shown in rows.", selectable: false, template: true),
+        WordText("parse.state", "The parse at --at: parsed, capped, timed-out, none or failed; absent when the form is not in the parse index; failed when the parse ran but gave no answer for the word.", sortable: true),
+        WordCount("readings", "How many readings the grammar at --at gives the word.", sortable: true),
+        WordText("cause", "Why a word with two or more readings has them: " + string.Join(", ", SIL.Motif.Contract.Query.Readings.ReadingCause.All) + "; absent for a word with fewer than two readings; needs --at and the project."),
+        WordText("cause.detail", "For cause same-segmentation, whether the differing morphs are stems, affixes or mixed; absent otherwise."),
+        WordMany("morph-seq", "The distinct morph sequences of the word's readings, each as text/gloss per morph joined by ' + '; a word with two sequences is listed in both of a --group morph-seq, so the groups' types add up to more than the matches."),
+        WordText("ambiguity", "For a word with two or more readings, what is left of each reading after the morphs every reading shares (the same morph at the same span) are removed, each as form.gloss in surface order, the alternatives in canonical order joined by ' | ', so equal values are the same ambiguity pattern; absent for a word with fewer than two readings or whose readings differ only in allomorph; needs --at and the project."),
+        WordMany("ambiguity.ids", "The identities behind ambiguity, one value per alternative in the same order: the analysis (MSA) id of each affix, the entry and analysis id of each stem, morphs joined by a space; needs --at and the project."),
+        WordMany("pattern", "The approved ambiguity patterns (query guide --select +patterns) that cover the word, each by its canonical id; empty for a word no pattern covers. A pattern covers a word when the alternatives of its ambiguity signature are exactly the pattern's forms (same analyses, same order) and the word meets the pattern's narrowing: every reading has a morph whose analysis carries the narrowing category, inflection class or slot. Only a pattern that reads ok counts. A row column only: select it, not where, group or sort; needs --at and --project, and reads the Guide of the state --at names.", filterable: false, groupable: false),
+        WordText("change.kind", "With --vs: the one kind of change from --vs to --at, one of " + string.Join(", ", SIL.Motif.Contract.Query.Corpus.BaselineSet.Kinds) + "; precedence and meanings in query-corpus-forms help.", sortable: true),
+        WordText("vs.parse.state", "The parse state at --vs."),
+        WordCount("vs.readings", "The reading count at --vs."),
+        WordText("twin.form", "With --twin: the word rewritten by the template; twin2 and later name the later templates."),
+        WordCount("twin.tokens", "The twin's tokens in the source."),
+        WordText("twin.in-corpus", "true when the twin is a word of the source.", engineName: "twin.inCorpus"),
+        WordText("twin.parse.state", "The twin's parse state."),
+        WordCount("twin.readings", "The twin's reading count."),
+        WordText("outcome", "At retire: or draft:, what the change does to the word: lost, reduced, capped or failed; null when unaffected.", filterable: false, groupable: false, sortable: true),
+        WordCount("readings-via", "At retire: the readings that use the retired objects.", filterable: false, groupable: false),
+        WordCount("readings-other", "At retire: the readings that do not.", filterable: false, groupable: false),
+        WordMany("alternative", "At retire: for a reduced word, the readings that remain.", filterable: false, groupable: false),
+        WordMany("operations", "At draft: the Draft operations whose route the word runs through.", filterable: false, groupable: false),
+        WordText("in-corpus", "With --vs approved: true when the approved word is in the source.", filterable: false, groupable: false, engineName: "inCorpus"),
+        WordMany("kept", "With --vs approved: approved readings the grammar produces.", filterable: false, groupable: false),
+        WordMany("missing", "With --vs approved: approved readings the grammar does not produce.", filterable: false, groupable: false),
+        WordMany("extra", "With --vs approved: produced readings that are not approved.", filterable: false, groupable: false),
+        WordText("all-approved-kept", "With --vs approved: true when no approved reading is missing.", filterable: false, groupable: false),
+        WordText("no-extras", "With --vs approved: true when no produced reading is unapproved.", filterable: false, groupable: false),
+        WordText("disposition", "The category of the word type's standing disposition (name, loan, other-language, abbreviation, numeral, non-word or misspelling); absent when it has none; needs --project; test it with exists."),
+        WordMany("matches", "Where each phon or env predicate of --where matched the word; added when the where has one.", filterable: false, groupable: false),
+        WordMany("realizes", "The variants of each realizes predicate the word carries; added when the where has one.", filterable: false),
+        WordMany("guide", "The Guide sections that link a wordform spelled like the word, or whose evidence names it, each {id, number, title}; test with is a section id or section number, and exists; needs --project, and reads the Guide of the state --at names: the Baseline (the default), a Proposal id (the Guide as the Proposal would leave it), trial:<jobId> (the Trial's frozen copy) or file: (draft: and retire: hold no Guide and are refused as guide.at-baseline-only).", groupable: false),
         Preset("analyses", "The word's stored analyses in the project's current Baseline: each with its opinion (approved, disapproved or candidate), its id, how many positions in Texts use it (occurrences) and its morphs as form, gloss, category and link; the row also gets inFieldWorks (the Baseline holds a wordform with this spelling), wordLink (the Word Analyses link, absent when several wordforms share the spelling) and scriptSpelling (the spelling in the other vernacular writing system), and the answer gets baseline (the token and times) and isStale (the save is newer than the Baseline); needs --project and form in --select; read for the rows of the page only.", SubjectColumnKind.Multi),
         Preset("positions", "Where Texts use each stored analysis of the word, per analysis id as <segment guid>:<index> (the segment guid is the durable container); a page lists at most 12 per analysis and --out lists all, occurrences in analyses is the full count; needs --project and form in --select.", SubjectColumnKind.Multi),
         Preset("parse", "The grammar's parse of the word at --at as one object: state (parsed, none, capped, timed-out, unsegmentable, failed or absent), complete (false when readings may be missing), surface (the word in NFD lower case, which every span indexes in UTF-16 code units) and readings, each {approved (true when a person approved the reading in the project), morphs: [...], unattributed: [{start, end, reason}] (the runs no morph owns; left out when none)}. A morph is {allomorph, msa (ids), inflType, slot, text (its surface text, null when its place is unknown), spans: [{start, end}] (one for an ordinary morph, several for an infix or circumfix, [] for a zero morph or one a rule deleted, null with spanReason when the place is unknown), lexicon}; morphs stay in morpheme order whatever their spans. lexicon is {status: found, entry, headword, kind, morphType, category (fromCategory and toCategory for a derivational one), listedForm (the allomorph's form exactly as the project writes it in its default vernacular writing system, null when blank: it tells a zero morph from a deleted one), senses: [{id, glosses: {ws: text, null when the sense has none there}}] (every sense of the entry that uses the analysis; none when it has none)} or {status: not-found} when the lexicon read has no such analysis. Glosses come in the project's default analysis writing system; +parse@<ws> names one, and naming it again adds another. Needs --at, --project and form in --select; a page cuts to the 8 KB budget like any rows, and --out jsonl writes a header line (type header: the offsets, the writing systems and the lexicon file read, with state parse-state when it is the grammar state's own file and project when it is the project, which may have moved on) before the rows (type row).", SubjectColumnKind.Multi),

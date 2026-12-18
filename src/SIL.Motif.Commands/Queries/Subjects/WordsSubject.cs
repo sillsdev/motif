@@ -206,20 +206,28 @@ internal static class WordsSubject
             if (WordsAnswer.RetiredSignatures(text) is { } retired)
                 return Refuse($"{retired} is retired from words; +{WordsAnswer.ParsePreset} lists each reading's morphs with their spans, ids and lexicon: read the readings at one state with --at, and a second state with a second read.", argument, [],
                     "motif query words --in corpus:<words.tsv> --project <fwdata> --at baseline --select form,+" + WordsAnswer.ParsePreset);
+        var patternNext = next + " --project <fwdata> --at baseline --select form,pattern";
+        if (new[] { request.Where, request.Sort, request.Group, request.Having }.Any(text => WordsAnswer.Names(text, PatternColumn)))
+            return Refuse("pattern is a column of rows: it names the approved ambiguity patterns that cover the word, so select it; filter with --where 'ambiguity exists' and read the pattern column of those rows.", "select", [], patternNext);
+        if (WordsAnswer.Names(request.Group, "guide"))
+            return Refuse("guide lists several sections for a word, so a group cannot count by it; group by another column, or read the rows with --where 'guide is <section>'.", "group", [], next + " --project <fwdata> --where 'guide exists'");
         var group = SubjectEngine.SplitList(request.Group);
-        if (group.Count > 2 || group.Distinct(StringComparer.Ordinal).Count() != group.Count ||
-            group.FirstOrDefault(column => !CorpusFormsQuery.IsGroupColumn(WordsAnswer.EngineColumn(column))) is { } unknown)
-            return Refuse(group.Count > 2 || group.Distinct(StringComparer.Ordinal).Count() != group.Count
-                ? "--group names one or two different columns."
-                : $"{group.First(column => !CorpusFormsQuery.IsGroupColumn(WordsAnswer.EngineColumn(column)))} is not a column words can group by.", "group",
-                [.. subject.Columns.Where(column => CorpusFormsQuery.IsGroupColumn(WordsAnswer.EngineColumn(column.Name)) || column.Name is "initial:n" or "final:n").Select(column => column.Name)],
-                next + " --group parse.state");
-        var chosenPresets = SplitPresets(request.Select, out var plainSelect, out var badPreset, out var glossWritingSystems);
+        if (group.Count > 2 || group.Distinct(StringComparer.Ordinal).Count() != group.Count)
+            return Refuse("--group names one or two different columns.", "group",
+                [.. subject.Groupable.Select(column => column.Name)], next + " --group parse.state");
+        if (group.FirstOrDefault(column => subject.FindConcrete(column) is not { CanGroup: true }) is { } unknown)
+            return Refuse($"{unknown} is not a column words can group by.", "group",
+                [.. subject.Groupable.Select(column => column.Name)], next + " --group parse.state");
+        var chosenPresets = SplitPresets(subject, request.Select, out var plainSelect, out var badPreset, out var glossWritingSystems);
         var withParse = chosenPresets.Remove(WordsAnswer.ParsePreset);
         var presets = chosenPresets.Count > 0;
         if (badPreset is not null)
-            return Refuse($"{badPreset} is not a preset of words; the presets are +{WordsAnswer.AnalysesPreset}, +{WordsAnswer.PositionsPreset} and +{WordsAnswer.ParsePreset}.", "select",
-                ["+" + WordsAnswer.AnalysesPreset, "+" + WordsAnswer.PositionsPreset, "+" + WordsAnswer.ParsePreset], next + " --select form,tokens,+" + WordsAnswer.AnalysesPreset);
+        {
+            var presetNames = subject.Presets.Select(preset => "+" + preset.Name).ToArray();
+            var presetText = presetNames.Length <= 1 ? string.Join("", presetNames) : string.Join(", ", presetNames[..^1]) + " and " + presetNames[^1];
+            return Refuse($"{badPreset} is not a preset of words; the presets are {presetText}.", "select",
+                presetNames, next + $" --select {string.Join(',', subject.DefaultSelect)},{presetNames[0]}");
+        }
         if (withParse)
         {
             var parsesNext = next + " --project <fwdata> --at baseline --select form,+" + WordsAnswer.ParsePreset;
@@ -247,16 +255,11 @@ internal static class WordsSubject
             return Refuse("disposition reads the project's standing word type dispositions: give --project <fwdata>.", "project", [], next + " --project <fwdata> --where 'disposition exists'");
         var wantsGuide = new[] { request.Where, request.Select, request.Sort }.Any(text => WordsAnswer.Names(text, "guide"));
         var wantsPattern = WordsAnswer.Names(plainSelect, PatternColumn);
-        var patternNext = next + " --project <fwdata> --at baseline --select form,pattern";
-        if (new[] { request.Where, request.Sort, request.Group, request.Having }.Any(text => WordsAnswer.Names(text, PatternColumn)))
-            return Refuse("pattern is a column of rows: it names the approved ambiguity patterns that cover the word, so select it; filter with --where 'ambiguity exists' and read the pattern column of those rows.", "select", [], patternNext);
         if (wantsPattern && (string.IsNullOrWhiteSpace(request.ProjectPath) || request.At is null))
             return Refuse("pattern reads the project's Guide and the readings of the grammar at a state: give --project <fwdata> and --at (baseline, a Proposal id or trial:<jobId>).", string.IsNullOrWhiteSpace(request.ProjectPath) ? "project" : "at", [], patternNext);
         wantsGuide |= wantsPattern;
         if (wantsGuide && string.IsNullOrWhiteSpace(request.ProjectPath))
             return Refuse("guide reads the project's Grammar Guide: give --project <fwdata>.", "project", [], next + " --project <fwdata> --where 'guide exists'");
-        if (WordsAnswer.Names(request.Group, "guide"))
-            return Refuse("guide lists several sections for a word, so a group cannot count by it; group by another column, or read the rows with --where 'guide is <section>'.", "group", [], next + " --project <fwdata> --where 'guide exists'");
         if (output is not null)
         {
             if (group.Count > 0) return Refuse("--out writes rows, never groups; drop --group, or read the groups without --out.", "out", [], next + " --out words.txt --format words");
@@ -373,7 +376,7 @@ internal static class WordsSubject
                 if (request.Signature is not null) header["signature"] = request.Signature;
                 if (withParse && outcome.Value!.ParseInfo is { } parseHeader) header["parseInfo"] = parseHeader.ToJson();
                 if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
-                var selected = (presets || withParse) && string.IsNullOrWhiteSpace(plainSelect) ? "form,tokens" : plainSelect;
+                var selected = (presets || withParse) && string.IsNullOrWhiteSpace(plainSelect) ? string.Join(',', subject.DefaultSelect) : plainSelect;
                 var reshaped = WordsAnswer.Reshape(response, group, header);
                 if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables")))
                 {
@@ -414,13 +417,12 @@ internal static class WordsSubject
             .Select(row => (row["form"]!.GetValue<string>(), row["tokens"]?.GetValue<long>() ?? 0, row["changeKind"]!.GetValue<string>()));
 
     // Presets --select names; plain is the rest; bad is a + token that is none.
-    private static List<string> SplitPresets(string? select, out string? plain, out string? bad, out IReadOnlyList<string>? glossWritingSystems)
+    private static List<string> SplitPresets(SubjectDescriptor subject, string? select, out string? plain, out string? bad, out IReadOnlyList<string>? glossWritingSystems)
     {
         var tokens = SubjectEngine.SplitList(select);
         var presets = tokens.Where(token => token.StartsWith('+')).ToList();
         const string parseAt = "+" + WordsAnswer.ParsePreset + "@";
-        bad = presets.FirstOrDefault(token => token[1..] is not (WordsAnswer.AnalysesPreset or WordsAnswer.PositionsPreset or WordsAnswer.ParsePreset)
-            && !(token.StartsWith(parseAt, StringComparison.Ordinal) && token.Length > parseAt.Length));
+        bad = presets.FirstOrDefault(token => subject.Find(token[1..]) is not { Preset: true });
         var named = presets.Where(token => token.StartsWith(parseAt, StringComparison.Ordinal)).Select(token => token[parseAt.Length..]).Distinct(StringComparer.Ordinal).ToList();
         glossWritingSystems = named.Count > 0 ? named : null;
         plain = tokens.Count == 0 ? null : string.Join(',', tokens.Where(token => !token.StartsWith('+')));
@@ -462,9 +464,13 @@ internal static class WordsSubject
     }
 
     // True when a parse column is selected or sorted on.
-    private static bool NamesParse(SubjectQueryRequest request) =>
-        new[] { request.Select, request.Sort }.Any(text => !string.IsNullOrWhiteSpace(text) &&
-            System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![\w.-])(parse\.state|readings)(?![\w-])", System.Text.RegularExpressions.RegexOptions.CultureInvariant));
+    private static bool NamesParse(SubjectQueryRequest request)
+    {
+        var sort = request.Sort is null ? null : string.Join(',', SubjectEngine.SplitList(request.Sort)
+            .Select(item => item.Replace(":desc", "", StringComparison.Ordinal).Replace(":asc", "", StringComparison.Ordinal)));
+        return new[] { request.Select, sort }.Any(text =>
+            WordsAnswer.Names(text, CorpusFormsQuery.ParseStateColumn) || WordsAnswer.Names(text, CorpusFormsQuery.ReadingsColumn));
+    }
 
     // The rows written one line each in the requested format, then the answer without them and with the receipt.
     private static CommandOutcome<JsonObject> WriteOut(JsonObject answer, SubjectQueryRequest request, SubjectOut output, int offset, WordsExportBody? export, string source, Actor actor)
@@ -473,7 +479,7 @@ internal static class WordsSubject
         var matched = ((JsonArray)answer["rows"]!).Count;
         var rows = ((JsonArray)answer["rows"]!).Skip(offset).Take(output.Limit ?? int.MaxValue).Select(row => row!.AsObject()).ToList();
         var columns = rows.Count > 0 ? rows[0].Select(pair => pair.Key).ToList()
-            : [.. (SubjectEngine.SplitList(request.Select) is { Count: > 0 } chosen ? chosen.Select(SubjectNaming.CamelCase) : ["form", "tokens"])];
+            : [.. (SubjectEngine.SplitList(request.Select) is { Count: > 0 } chosen ? chosen.Select(SubjectNaming.CamelCase) : ReadSubjects.Words.DefaultSelect.Select(SubjectNaming.CamelCase))];
         if (output.Format == WordsExportFormat.FormatName)
         {
             var kept = rows.Select(row => row["form"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);

@@ -122,4 +122,28 @@ public sealed class SubjectEngineTests
         Assert.Null(answer["truncated"]);
         Assert.Equal(SIL.Motif.Contract.Responses.ResultPaging.Cursor(answer["rows"]!.AsArray().Count), answer["nextCursor"]!.ToString());
     }
+
+    [Fact]
+    public void ColumnFlagsGovernSelectFilterGroupAndSort()
+    {
+        var subject = new SubjectDescriptor("flagged", "Item", "Flagged test.",
+        [
+            new("id", SubjectColumnKind.Text, "Id."),
+            new("filter-only", SubjectColumnKind.Text, "Filter and group only.", Selectable: false, Sortable: false),
+            new("row-only", SubjectColumnKind.Text, "Select only.", Filterable: false, Groupable: false, Sortable: false),
+            new("placeholder:n", SubjectColumnKind.Text, "Template.", Selectable: false, Sortable: false, Template: true),
+        ], ["id"], "id", "motif query flagged");
+
+        Assert.Equal(["id", "row-only"], subject.Selectable.Select(c => c.Name));
+        Assert.Equal(["id", "filter-only", "placeholder:n"], subject.Filterable.Select(c => c.Name));
+        Assert.Equal(["id", "filter-only", "placeholder:n"], subject.Groupable.Select(c => c.Name));
+        Assert.Equal(["id"], subject.Sortable.Select(c => c.Name));
+
+        Assert.False(SubjectEngine.Plan(subject, new SubjectQuery("flagged", Select: "filter-only")).Succeeded);
+        Assert.False(SubjectEngine.Plan(subject, new SubjectQuery("flagged", Where: "row-only is x")).Succeeded);
+        Assert.False(SubjectEngine.Plan(subject, new SubjectQuery("flagged", Group: ["row-only"])).Succeeded);
+        Assert.False(SubjectEngine.Plan(subject, new SubjectQuery("flagged", Sort: "row-only")).Succeeded);
+        Assert.False(SubjectEngine.Plan(subject, new SubjectQuery("flagged", Where: "placeholder:n is x")).Succeeded);
+        Assert.True(SubjectEngine.Plan(subject, new SubjectQuery("flagged", Where: "filter-only is x", Group: ["filter-only"], Select: "id,row-only")).Succeeded);
+    }
 }

@@ -15,14 +15,14 @@ namespace SIL.Motif.Contract.Query.Subjects;
 public static class WordsAnswer
 {
     private const string NoValue = CorpusFormsQuery.NoValue;
-    private static readonly Regex Twin = new(@"^twin(\d*)\.(.+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex ColumnToken = new(@"(?<![\w.:-])[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z][A-Za-z0-9-]*)*(?![\w:-])", RegexOptions.CultureInvariant);
 
     /// <summary>The engine's spelling of a column named as the subject spells it.</summary>
-    public static string EngineColumn(string column) => column.Replace("in-corpus", "inCorpus", StringComparison.Ordinal);
+    public static string EngineColumn(string column) => ReadSubjects.Words.EngineColumn(column);
 
     /// <summary>The where text with each column name outside a string literal spelled as the engine does.</summary>
     public static string EngineWhere(string where) => OutsideLiterals(where, plain =>
-        Regex.Replace(plain, @"(?<![\w-])in-corpus\b", "inCorpus", RegexOptions.CultureInvariant));
+        ColumnToken.Replace(plain, match => EngineColumn(match.Value)));
 
     /// <summary>The engine spellings of a column used outside a string literal, each with the words spelling that replaces it.</summary>
     public static IReadOnlyList<(string Old, string New)> EngineSpellings(string where)
@@ -30,8 +30,12 @@ public static class WordsAnswer
         var found = new List<(string, string)>();
         OutsideLiterals(where, plain =>
         {
-            foreach (System.Text.RegularExpressions.Match match in Regex.Matches(plain, @"(?<![\w-])(?:(?:vs|twin\d*)\.)?inCorpus\b", RegexOptions.CultureInvariant))
-                found.Add((match.Value, match.Value.Replace("inCorpus", "in-corpus", StringComparison.Ordinal)));
+            foreach (System.Text.RegularExpressions.Match match in ColumnToken.Matches(plain))
+            {
+                var subjectName = ReadSubjects.Words.SubjectNameForEngine(match.Value);
+                if (!string.Equals(subjectName, match.Value, StringComparison.Ordinal))
+                    found.Add((match.Value, subjectName));
+            }
             return plain;
         });
         return found;
@@ -216,8 +220,7 @@ public static class WordsAnswer
     private static bool IsNumber(string column) => ReadSubjects.Words.Find(column)?.Kind == SubjectColumnKind.Number;
 
     /// <summary>The columns a row can show; the others only filter and group.</summary>
-    public static IEnumerable<SubjectColumn> Shown => ReadSubjects.Words.Columns.Where(column =>
-        !column.Preset && column.Name is not ("fold" or "initial:n" or "final:n"));
+    public static IEnumerable<SubjectColumn> Shown => ReadSubjects.Words.Selectable;
 
     /// <summary>Adds <c>shape</c> and <c>syllables</c> to each row of <paramref name="answer"/> from its form, segmented with <paramref name="graphemes"/>, the project's grapheme codes, or as single code points when there are none.</summary>
     public static void AddShape(JsonObject answer, IReadOnlyList<string> graphemes)
@@ -279,13 +282,14 @@ public static class WordsAnswer
         {
             var descending = sort.EndsWith(":desc", StringComparison.Ordinal);
             var column = sort.Replace(":desc", "", StringComparison.Ordinal).Replace(":asc", "", StringComparison.Ordinal);
-            var sortable = grouped ? new[] { "count", "types", "tokens" }.Concat(group.Select(SubjectNaming.CamelCase)).ToArray()
-                : new[] { "form", "tokens", "parseState", "readings", "changeKind", "outcome" };
-            var names = grouped ? sortable : sortable.Select(name => name switch { "parseState" => "parse.state", "changeKind" => "change.kind", _ => name }).ToArray();
+            var groupKeys = grouped ? new[] { "count", "types", "tokens" }.Concat(group.Select(SubjectNaming.CamelCase)).ToArray() : null;
+            var sortableCols = grouped ? null : subject.Sortable.ToArray();
+            var names = grouped ? groupKeys! : sortableCols!.Select(col => col.Name).ToArray();
+            var properties = grouped ? groupKeys! : sortableCols!.Select(col => col.Key).ToArray();
             var at = Array.IndexOf(names, column);
             if (at < 0) return Refuse($"--sort reads: {string.Join(", ", names)}; add :desc to reverse.", "sort", names,
                     subject.Example + (SIL.Motif.Contract.Query.Corpus.BaselineSet.IsRemovedChangeColumn(column) ? " --sort change.kind" : " --sort tokens:desc"));
-            var property = sortable[at];
+            var property = properties[at];
             items = [.. (descending ? items.OrderByDescending(item => Sortable(item[property])) : items.OrderBy(item => Sortable(item[property])))
                 .ThenBy(item => Sortable(item["form"] ?? item["count"]), Comparer<(int, double, string)>.Default)];
         }
@@ -293,10 +297,19 @@ public static class WordsAnswer
         {
             var shown = Shown.Select(column => column.Name).ToArray();
             var chosen = select.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            var unknown = chosen.Where(name => !shown.Contains(name)).ToArray();
+            var unknown = chosen.Where(name => subject.FindConcrete(name) is not { CanSelect: true }).ToArray();
             if (unknown.Length > 0)
-                return Refuse($"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} words rows can show; --select reads: {string.Join(", ", shown)}, and the presets +{AnalysesPreset}, +{PositionsPreset} and +{ParsePreset}.",
-                    "select", shown, subject.Example + " --select form,tokens");
+            {
+                var presetNames = subject.Presets.Select(preset => "+" + preset.Name).ToArray();
+                var presetText = presetNames.Length switch
+                {
+                    0 => "",
+                    1 => $", and the preset {presetNames[0]}",
+                    _ => $", and the presets {string.Join(", ", presetNames[..^1])} and {presetNames[^1]}",
+                };
+                return Refuse($"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} words rows can show; --select reads: {string.Join(", ", shown)}{presetText}.",
+                    "select", shown, subject.Example + " --select " + string.Join(',', subject.DefaultSelect));
+            }
             items = [.. items.Select(item => Pick(item, keepParses ? [.. chosen, ParsePreset] : chosen))];
         }
         answer[key] = new JsonArray([.. items.Select(item => item?.DeepClone())]);
@@ -327,7 +340,7 @@ public static class WordsAnswer
         var picked = new JsonObject();
         foreach (var column in columns)
         {
-            var (container, name) = Path(column);
+            var (container, name) = SubjectNaming.Path(column);
             var source = container is null ? row : row[container] as JsonObject;
             var value = source?[name]?.DeepClone();
             if (container is null) picked[name] = value;
@@ -338,15 +351,6 @@ public static class WordsAnswer
             }
         }
         return picked;
-    }
-
-    // vs.x and twinN.x nest under vs and twinN; every other column is a top-level key.
-    private static (string? Container, string Name) Path(string column)
-    {
-        if (column.StartsWith("vs.", StringComparison.Ordinal)) return ("vs", SubjectNaming.CamelCase(column[3..]));
-        return Twin.Match(column) is { Success: true } twin
-            ? ("twin" + twin.Groups[1].Value, SubjectNaming.CamelCase(twin.Groups[2].Value))
-            : (null, SubjectNaming.CamelCase(column));
     }
 
     /// <summary>

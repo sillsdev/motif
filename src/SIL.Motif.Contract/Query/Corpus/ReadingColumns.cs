@@ -31,7 +31,8 @@ public static class ReadingColumns
 
 
     /// <summary>Whether a word can have several values in the column, so a grouping counts it under each.</summary>
-    public static bool IsMulti(string column) => column is MorphSeq or AmbiguityIds or Realizes;
+    public static bool IsMulti(string column) =>
+        (IsColumn(column) || column == Realizes) && Subjects.ReadSubjects.Words.FindByEngineName(column)?.Kind == Subjects.SubjectColumnKind.Multi;
 
     /// <summary>One morph of a sequence: its text, then <c>/</c> and its gloss when the project gives one; the head of its analysis id when no text was placed.</summary>
     public static string Label(ReadingMorph morph) =>

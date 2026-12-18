@@ -50,14 +50,20 @@ public sealed class TwinSet
 
     private sealed record Group(string Name) : Part;
 
+    private static readonly Lazy<IReadOnlyList<string>> LazyColumnParts = new(() =>
+        [.. Subjects.ReadSubjects.Words.Columns
+            .Where(column => column.Name.StartsWith("twin.", StringComparison.Ordinal))
+            .Select(column => column.EngineColumn["twin.".Length..])]);
+
     /// <summary>The column parts of a twin: <c>form</c>, <c>tokens</c>, <c>inCorpus</c>, <c>parse.state</c> and <c>readings</c>.</summary>
-    public static readonly IReadOnlyList<string> ColumnParts = ["form", "tokens", "inCorpus", "parse.state", "readings"];
+    public static IReadOnlyList<string> ColumnParts => LazyColumnParts.Value;
 
     /// <summary>Whether a column name is a twin column, such as <c>twin.form</c> or <c>twin2.parse.state</c>.</summary>
     public static bool IsColumn(string column) => TryColumn(column, out _, out _);
 
     /// <summary>Whether a column of the twin holds a number.</summary>
-    public static bool IsNumeric(string column) => TryColumn(column, out _, out var part) && part is "tokens" or "readings";
+    public static bool IsNumeric(string column) =>
+        IsColumn(column) && Subjects.ReadSubjects.Words.FindByEngineName(column)?.Kind == Subjects.SubjectColumnKind.Number;
 
     /// <summary>Reads a twin column into its template number (from 0; <c>twin</c> is the first) and part.</summary>
     public static bool TryColumn(string column, out int index, out string part)

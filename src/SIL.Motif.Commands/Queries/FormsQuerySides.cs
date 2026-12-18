@@ -24,7 +24,7 @@ internal static class FormsQuerySides
 
     private const string FormsNext = "motif query forms --at <proposalId> --vs baseline --project <fwdata>";
 
-    private static readonly string[] ParseColumns = [CorpusFormsQuery.ParseStateColumn, QuerySideNames.ParseTokens, "readings", "signature"];
+    private static readonly string[] ParseColumns = [CorpusFormsQuery.ParseStateColumn, QuerySideNames.ParseTokens, CorpusFormsQuery.ReadingsColumn, CorpusFormsQuery.SignatureColumn];
 
     private static readonly string[] SortColumns =
         ["form", "base", "kind", "entry", "id", "morph-type", "variant-type", "environments", "category", "tokens", .. ParseColumns];
@@ -210,17 +210,17 @@ internal static class FormsQuerySides
 
     private static bool ParseMatches(QueryWordParse parse, QueryCondition condition)
     {
-        if (condition.Col is QuerySideNames.ParseTokens or "readings")
+        if (condition.Col == QuerySideNames.ParseTokens || CorpusFormsQuery.IsNumeric(condition.Col))
         {
             if (!long.TryParse(condition.Value, out var number)) throw new ArgumentException($"{condition.Col} compares with a whole number.");
-            long have = condition.Col == "readings" ? parse.Readings.Count : parse.Tokens;
+            long have = condition.Col == CorpusFormsQuery.ReadingsColumn ? parse.Readings.Count : parse.Tokens;
             return condition.Op switch
             {
                 "is" => have == number, "not" => have != number, "<" => have < number, ">" => have > number,
                 _ => throw new ArgumentException($"{condition.Col} takes =, not, < or >."),
             };
         }
-        var text = condition.Col == "signature" ? parse.Signature : parse.State;
+        var text = condition.Col == CorpusFormsQuery.SignatureColumn ? parse.Signature : parse.State;
         var values = condition.Value.Split(',', StringSplitOptions.TrimEntries);
         return condition.Op switch
         {
@@ -237,7 +237,7 @@ internal static class FormsQuerySides
         {
             string Key(QueryPairedRow row) => Value(Pick(row), Column);
             QuerySideRow? Pick(QueryPairedRow row) => Vs ? row.Vs : row.At;
-            var numeric = Column is "tokens" or QuerySideNames.ParseTokens or "readings";
+            var numeric = Column == QuerySideNames.ParseTokens || CorpusFormsQuery.IsNumeric(Column);
             var present = rows.Where(row => Pick(row) is not null).ToList();
             var absent = rows.Where(row => Pick(row) is null).OrderBy(row => row.Id, StringComparer.Ordinal);
             IOrderedEnumerable<QueryPairedRow> ordered = numeric
@@ -254,8 +254,8 @@ internal static class FormsQuerySides
         "environments" => string.Join(",", row.Form.Environments), "category" => string.Join(",", row.Form.Category),
         "tokens" => (row.Form.Tokens ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture),
         CorpusFormsQuery.ParseStateColumn => row.Parse.State, QuerySideNames.ParseTokens => row.Parse.Tokens.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        "readings" => row.Parse.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        "signature" => row.Parse.Signature,
+        CorpusFormsQuery.ReadingsColumn => row.Parse.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        CorpusFormsQuery.SignatureColumn => row.Parse.Signature,
         _ => "",
     };
 

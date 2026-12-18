@@ -342,19 +342,34 @@ public static class CorpusFormsQuery
     /// <summary>The live parse-state column name.</summary>
     public const string ParseStateColumn = "parse.state";
 
+    /// <summary>The reading-count column name.</summary>
+    public const string ReadingsColumn = "readings";
+
+    /// <summary>The legacy reading-signature column name.</summary>
+    public const string SignatureColumn = "signature";
+
     /// <summary>Compiles the expression against the corpus columns with no rows, so an unknown column or an operator the column cannot take is refused before any word is parsed.</summary>
     public static void CheckExpression(QueryExpr where) => QueryExprCompiler.CompileTri(where, Spec, (_, _) => Tri.Unknown);
 
     private static readonly QuerySpec Spec = new(
-        column => column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" or "disposition" or "guide" || ReadingColumns.IsColumn(column) || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || OnlyViaLowering.IsColumn(column) || MorphSeqLowering.IsColumn(column) || QuerySources.IsTextColumn(column),
-        column => column == "guide", column => column is "tokens" or "syllables" or "readings" || TwinSet.IsNumeric(column) || BaselineSet.IsNumeric(column));
+        column => Subjects.ReadSubjects.Words.FindByEngineName(column) is { CanFilter: true }
+            || column is SignatureColumn or "vs.signature"
+            || OnlyViaLowering.IsColumn(column)
+            || MorphSeqLowering.IsColumn(column),
+        column => Subjects.ReadSubjects.Words.FindByEngineName(column)?.Kind == Subjects.SubjectColumnKind.Multi,
+        IsNumeric);
+
+    /// <summary>Whether a name is a numeric column of a corpus word.</summary>
+    public static bool IsNumeric(string column) =>
+        Subjects.ReadSubjects.Words.FindByEngineName(column)?.Kind == Subjects.SubjectColumnKind.Number;
 
     /// <summary>Whether a name is a column a corpus <c>--where</c> reads.</summary>
     public static bool IsWhereColumn(string column) => Spec.IsColumn(column);
 
     /// <summary>Whether a name is a column a corpus word has, so it can be grouped by.</summary>
     public static bool IsGroupColumn(string column) =>
-        column is "form" or "tokens" or ParseStateColumn or "readings" or "signature" or "disposition" || ReadingColumns.IsColumn(column) || column == ReadingColumns.Realizes || TwinSet.IsColumn(column) || BaselineSet.IsColumn(column) || QuerySources.IsTextColumn(column);
+        Subjects.ReadSubjects.Words.FindByEngineName(column) is { CanGroup: true }
+        || column is SignatureColumn or "vs.signature";
 
     /// <summary>The value a group key shows for a word with no value in the column.</summary>
     public const string NoValue = "(none)";
@@ -417,8 +432,8 @@ public static class CorpusFormsQuery
         if (twins is not null && TwinSet.IsColumn(column)) return twins.Value(row.Word.Form, column);
         if (readings is null) return row.Get(column);
         var word = readings.Get(row.Word.Form);
-        if (column == "readings") return word is null ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
-        if (column == "signature") return word is null ? [] : [BaselineSet.SignatureText(word)];
+        if (column == ReadingsColumn) return word is null ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+        if (column == SignatureColumn) return word is null ? [] : [BaselineSet.SignatureText(word)];
         if (ReadingColumns.IsColumn(column)) return ReadingColumns.Values(word, column, keepReading);
         // A word with no parse entry is counted failed by the readings report, so it groups there.
         if (column == ParseStateColumn) return [word?.State ?? ReadingStates.Failed];
@@ -460,8 +475,8 @@ public static class CorpusFormsQuery
             if (baseline is not null && BaselineSet.IsColumn(column)) return baseline.Value(Row.Word.Form, column);
             if (readings is null) return Row.Get(column);
             var word = readings.Get(Row.Word.Form);
-            if (column == "readings") return word is null ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
-            if (column == "signature") return word is null ? [] : [BaselineSet.SignatureText(word)];
+            if (column == ReadingsColumn) return word is null ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+            if (column == SignatureColumn) return word is null ? [] : [BaselineSet.SignatureText(word)];
             if (column == ParseStateColumn) return word is null ? Row.Get(column) : [word.State];
             if (ReadingColumns.IsColumn(column)) return ReadingColumns.Values(word, column);
             if (OnlyViaLowering.TryTarget(column, out var target))
