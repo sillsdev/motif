@@ -1,6 +1,7 @@
 using System.Text;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Responses;
 using Xunit;
 
 namespace SIL.Motif.Tests.Contract.Query;
@@ -152,5 +153,30 @@ public sealed class ParseJsonTests
         Assert.True((bool)readings[0]!["approved"]!);
         Assert.False((bool)readings[1]!["approved"]!);
         Assert.False(unapproved.Approved);
+    }
+
+    [Fact]
+    public void RowParseAndMorphPlaceRoundTripThroughProjectionJson()
+    {
+        var original = new RowParse("parsed", "abc", [new WordReading([
+            Morph("f1", "a", At((0, 1)), Found(new LexiconSense("s1", new Dictionary<string, string?> { ["en"] = "go" })), "-a"),
+            Morph("f2", "", new MorphPlace.Unplaced("span_lost_by_rule")),
+            Morph("f3", "bc", MorphPlace.NotRecorded),
+        ], "sig", "sha256:id")]);
+
+        var json = ProjectionJson.Serialize(original);
+        var restored = ProjectionJson.Deserialize<RowParse>(json)!;
+
+        Assert.Equal(original.State, restored.State);
+        Assert.Equal(original.Surface, restored.Surface);
+        Assert.Equal(original.Complete, restored.Complete);
+        var reading = Assert.Single(restored.Readings);
+        Assert.Equal(("sig", "sha256:id"), (reading.Signature, reading.Identity));
+        var placed = Assert.IsType<MorphPlace.Placed>(reading.Morphs[0].Place);
+        Assert.Equal([new MorphSpan(0, 1)], placed.Spans);
+        Assert.Equal("go", reading.Morphs[0].Lexicon!.Senses![0].GlossIn("en"));
+        Assert.Equal("-a", reading.Morphs[0].ListedForm);
+        Assert.Equal("span_lost_by_rule", Assert.IsType<MorphPlace.Unplaced>(reading.Morphs[1].Place).Reason);
+        Assert.Equal(MorphPlace.NotRecorded, reading.Morphs[2].Place);
     }
 }

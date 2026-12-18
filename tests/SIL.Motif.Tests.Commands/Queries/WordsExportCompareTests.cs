@@ -7,6 +7,7 @@ using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Requests;
 using Xunit;
 using SIL.Motif.Tests.TestFixtures;
@@ -393,6 +394,54 @@ public sealed class WordsExportCompareTests : IDisposable
         var outcome = Run(corpus, "now", "export:" + export);
         RefusedWith(outcome, "query.export-version", "0.0.1-old", "version 9");
         Assert.Equal("0.0.1-old", outcome.Refusal!.Facts["build"]);
+    }
+
+    [Fact]
+    public void AV1ExportIsRefusedAskingToReExport()
+    {
+        var corpus = Corpus(Words);
+        var export = Edited(Export(corpus, "base"), lines =>
+        {
+            var header = JsonNode.Parse(lines[0])!.AsObject();
+            header["version"] = 1;
+            header["build"] = "0.0.1-v1";
+            lines[0] = header.ToJsonString();
+            return lines;
+        });
+        var outcome = Run(corpus, "now", "export:" + export);
+        RefusedWith(outcome, "query.export-version", "0.0.1-v1", "version 1", "Re-export");
+        Assert.Contains("--format export", outcome.Refusal!.Facts["next"]);
+    }
+
+    [Fact]
+    public void AWrittenExportRoundTripsReadingMorphPlacesAndMorphSignatures()
+    {
+        var path = Path.Combine(_folder, "roundtrip.export");
+        var header = WordsExportFile.HeaderOf("sha256:digest", "baseline", "corpus:words.tsv", null, null, 2, null);
+        var words = new WordsExportWord[]
+        {
+            new("placed", 4, ReadingStates.Parsed, [new WordsExportReading(
+                new WordReading([
+                    new ReadingMorph("f1", "m1", "pla", new MorphPlace.Placed([new MorphSpan(0, 3)]), "infl", "e-allomorph"),
+                    new ReadingMorph("f2", "m2", "", new MorphPlace.Unplaced("span_lost_by_rule")),
+                ], "sig-1", "id-allomorphs"),
+                "id-morphs", ["e-owner", null])]),
+            new("unrec", 1, ReadingStates.Parsed, [new WordsExportReading(
+                new WordReading([new ReadingMorph("f3", "m3", "unrec", MorphPlace.NotRecorded)], null, "id-2"),
+                "id-2-morphs", ["e-3"])]),
+        };
+        using (var writer = File.CreateText(path)) WordsExportFile.Write(writer, header, words);
+
+        var read = WordsExportFile.Read(path);
+        Assert.Equal(WordsExportFormat.Version, read.Header.Version);
+        var placedReading = Assert.Single(read.Words["placed"].Readings);
+        Assert.Equal("id-morphs", placedReading.IdentityByMorphs);
+        Assert.Equal(["e-owner", null], placedReading.EntryByMorphs);
+        Assert.Equal([new MorphSpan(0, 3)], Assert.IsType<MorphPlace.Placed>(placedReading.Reading.Morphs[0].Place).Spans);
+        Assert.Equal("span_lost_by_rule", Assert.IsType<MorphPlace.Unplaced>(placedReading.Reading.Morphs[1].Place).Reason);
+        Assert.Equal(MorphPlace.NotRecorded, read.Words["unrec"].Readings[0].Reading.Morphs[0].Place);
+        var byMorphs = new ExportReadings(read, SignatureForm.Morphs).Get("placed")!;
+        Assert.Equal(("id-morphs", "e-owner"), (byMorphs.Readings[0].Identity, byMorphs.Readings[0].Morphs[0].Entry));
     }
 
     [Fact]

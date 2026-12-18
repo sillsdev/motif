@@ -88,6 +88,10 @@ public readonly record struct UnattributedSpan(int Start, int End, string Reason
 /// Where a morph sits on its row's surface, or why that is not known. A reading rebuilt from an identity or an export never recorded a place,
 /// and says so by being <see cref="NotRecorded"/>, not by a reason a parser never gave.
 /// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(Placed), "placed")]
+[JsonDerivedType(typeof(Unplaced), "unplaced")]
+[JsonDerivedType(typeof(Unrecorded), "unrecorded")]
 public abstract record MorphPlace
 {
     private MorphPlace() { }

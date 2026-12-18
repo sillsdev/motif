@@ -1,13 +1,15 @@
+using SIL.Motif.Contract.Query.Readings;
+
 namespace SIL.Motif.Contract.Query.Corpus;
 
-/// <summary>What <c>query words --format export</c> writes and <c>--vs export:&lt;file&gt;</c> reads: JSONL, one <see cref="ExportHeader"/> line, then one <see cref="ExportWord"/> line per word.</summary>
+/// <summary>What <c>query words --format export</c> writes and <c>--vs export:&lt;file&gt;</c> reads: JSONL, one <see cref="ExportHeader"/> line, then one <see cref="WordsExportWord"/> line per word.</summary>
 public static class WordsExportFormat
 {
     /// <summary>The value of the header's <c>export</c> key, which marks the file.</summary>
     public const string Marker = "motif-words-export";
 
     /// <summary>The layout version a build writes and reads; a file of another version is refused by name of the build that wrote it.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>The <c>--format</c> name.</summary>
     public const string FormatName = "export";
@@ -26,30 +28,20 @@ public static class WordsExportFormat
 /// <param name="ProjectGuid">The GUID of the FieldWorks project the words were parsed for; null when the query named no project. A comparison with another project's export is refused.</param>
 public sealed record ExportHeader(string Export, int Version, string Build, string GrammarDigest, string At, string In, string? Where, string? Sample, int Words, string? ProjectGuid = null);
 
-/// <summary>One morph of an exported reading.</summary>
-/// <param name="Form">The allomorph (form) id.</param>
-/// <param name="Msa">The morphosyntactic analysis id.</param>
-/// <param name="InflType">The parser's inflection type; null when it gave none.</param>
-/// <param name="Entry">The entry id the parser named; null when it named none.</param>
-/// <param name="EntryByMorphs">The entry the project owns the allomorph under, falling back to <paramref name="Entry"/>; what <c>--signature morphs</c> compares.</param>
-/// <param name="Text">The surface text of the morph; empty when the parser placed no span.</param>
-public sealed record ExportMorph(string Form, string Msa, string? InflType, string? Entry, string? EntryByMorphs, string Text);
-
-/// <summary>One exported reading with the identity digest under each <c>--signature</c>.</summary>
-/// <param name="Morphs">The ordered morphs.</param>
-/// <param name="Signature">The parser's own signature of the reading; null when it gave none.</param>
-/// <param name="Identity">The identity digest under <c>--signature allomorphs</c>.</param>
+/// <summary>One exported reading: the <see cref="WordReading"/> under <c>--signature allomorphs</c>, plus the <c>--signature morphs</c> digest and per-morph entry ids.</summary>
+/// <param name="Reading">The reading under <c>--signature allomorphs</c>.</param>
 /// <param name="IdentityByMorphs">The identity digest under <c>--signature morphs</c>.</param>
-public sealed record ExportReading(IReadOnlyList<ExportMorph> Morphs, string? Signature, string Identity, string IdentityByMorphs);
+/// <param name="EntryByMorphs">For each morph of <paramref name="Reading"/>, the entry the project owns the allomorph under (falling back to the morph's entry); what <c>--signature morphs</c> compares.</param>
+public sealed record WordsExportReading(WordReading Reading, string IdentityByMorphs, IReadOnlyList<string?> EntryByMorphs);
 
 /// <summary>One exported word: its parse state and readings.</summary>
 /// <param name="Form">The word.</param>
 /// <param name="Tokens">How often it occurs in the source.</param>
 /// <param name="State">One of <see cref="Readings.ReadingStates"/>.</param>
 /// <param name="Readings">The readings the parse produced.</param>
-public sealed record ExportWord(string Form, long Tokens, string State, IReadOnlyList<ExportReading> Readings);
+public sealed record WordsExportWord(string Form, long Tokens, string State, IReadOnlyList<WordsExportReading> Readings);
 
 /// <summary>The words of an export with the digest of the grammar that parsed them, as a query returns them for the writer.</summary>
 /// <param name="GrammarDigest">The digest of the grammar the parser read.</param>
 /// <param name="Words">The word of each matched row, in row order.</param>
-public sealed record WordsExportBody(string GrammarDigest, IReadOnlyList<ExportWord> Words);
+public sealed record WordsExportBody(string GrammarDigest, IReadOnlyList<WordsExportWord> Words);
