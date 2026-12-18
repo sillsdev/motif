@@ -49,9 +49,7 @@ public sealed class GuideSourceTrialParityTests(PristineProjectFixture pristine)
             "Apply to finish with parity receipt", StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
-        var parity = applied.Value!.Receipt!.Parity!;
-        Assert.True(parity.Equal, parity.Reason + " " + string.Join(",", parity.DifferingObjects ?? []));
-        Assert.True(parity.DifferingObjects is null || parity.DifferingObjects.Count == 0);
+        Assert.True(applied.Value!.Receipt!.BeforeEvidence?.Bound, applied.Value.Receipt.BeforeEvidence?.Reason);
     }
 
     private static void Staged<T>(CommandOutcome<T> outcome) where T : class =>

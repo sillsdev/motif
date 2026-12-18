@@ -85,6 +85,8 @@ public abstract class ApplyPromotionGatingFixtureBase
 
     protected string FinalizeAndTrial(string draftName, Action<string> compose)
     {
+        if (!HasCurrentBaseline())
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person).Succeeded);
         compose(draftName);
         DraftRationale.Author(_fwDataPath, draftName, "Clarify the first sense gloss", "Exercise apply's promotion and sweep.");
@@ -95,6 +97,13 @@ public abstract class ApplyPromotionGatingFixtureBase
 
         Assert.True(DryRunJobRunner.Run(_fwDataPath, ProductVersion, proposalId).Succeeded);
         return proposalId;
+    }
+
+    private bool HasCurrentBaseline()
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var key = ProjectWorkspaceKey.Compute(new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)));
+        return new BaselineRepository(database).GetCurrent(key) is not null;
     }
 
     protected void RecordGate(string proposalId, string scenario)

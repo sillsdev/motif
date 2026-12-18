@@ -721,8 +721,7 @@ public sealed class GuidePatternStorageTests(PristineProjectFixture pristine)
             "Apply to finish with parity receipt", bound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
-        var parity = applied.Value!.Receipt!.Parity!;
-        Assert.True(parity.Equal, parity.Reason + " " + string.Join(",", parity.DifferingObjects ?? []));
+        Assert.True(applied.Value!.Receipt!.BeforeEvidence?.Bound, applied.Value.Receipt.BeforeEvidence?.Reason);
     }
 
     [Fact]

@@ -21,7 +21,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Abstractions.ITestOutputHelper output)
+public sealed class ApplyProposalTests(PristineProjectFixture pristine)
 {
     private static readonly TimeSpan StepBound = TimeSpan.FromMinutes(5);
 
@@ -114,8 +114,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
             new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
             "Apply to finish", StepBound);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
-        Assert.True(applied.Value!.Receipt!.Parity!.Equal);
-        Assert.True(applied.Value.Receipt.BeforeEvidence?.Bound);
+        Assert.True(applied.Value!.Receipt!.BeforeEvidence?.Bound);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(path);
@@ -132,77 +131,66 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, Xunit.Ab
     }
 
     [Fact]
-    public async Task AppliedTrialledProposalReportsGrammarParityWithTheTrial()
+    public async Task WhenTheLiveProjectMovedBeforeApply_PromotionAndBeforeBindingAreBothSkipped()
     {
-        var (path, pending) = await TriedPendingChange("parity-equal");
+        var (path, pending) = await TriedPendingChange("moved-before-apply");
+        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, ProductVersion,
+            PendingChanges.DraftName, pending.Revision)).Succeeded);
+        Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
+        string? priorCurrentId;
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            priorCurrentId = new AssessmentRepository(database).GetCurrent()?.AssessmentId;
+        }
+        var loader = new FwDataProjectLoader();
+        using (var lease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = loader.LoadCacheForWrite(path, lease))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                    .Create(TsStringUtils.MakeString("external-word", cache.DefaultVernWs)));
+            loader.Save(cache);
+        }
+
+        var applied = ProposalCommands.Apply(new ApplyRequest(
+            path, ProductVersion, pending.DraftId!, TestActors.Person, Force: true));
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        var receipt = applied.Value!;
+        Assert.False(receipt.BeforeEvidence!.Bound);
+        Assert.Contains("differed from the Trial's Baseline before Apply", receipt.BeforeEvidence.Reason,
+            StringComparison.Ordinal);
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var assessments = new AssessmentRepository(database);
+            Assert.Equal(priorCurrentId, assessments.GetCurrent()?.AssessmentId);
+            Assert.Null(new BeforeAssessmentBindingRepository(database).Find(
+                BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path))
+                    .Value!.Token.SemanticIdentity,
+                AssessmentKinds.Coverage));
+        }
+    }
+
+    [Fact]
+    public async Task WhenTheTrialSourceFileChangedBeforeApply_BeforeBindingIsUnboundWithoutFailingApply()
+    {
+        var (path, pending) = await TriedPendingChange("source-changed");
+        string sourcePath;
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            sourcePath = new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(pending.DraftId!))
+                .Last(record => record.Invocation?.SourcePath is not null).Invocation!.SourcePath!;
+        }
+        File.Delete(sourcePath);
+
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
             "Apply to finish", StepBound);
+
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
-        var parity = applied.Value!.Receipt!.Parity;
-        Assert.NotNull(parity);
-        Assert.True(parity!.Equal, parity.Reason);
-        Assert.Matches("^sha256:[0-9a-f]{64}$", parity.TrialGrammarDigest);
-        Assert.Equal(parity.TrialGrammarDigest, parity.AppliedGrammarDigest);
-        Assert.Null(parity.DifferingObjects);
-
-        var json = JsonSerializer.SerializeToElement(applied.Value.Receipt, SIL.Motif.Contract.MotifJson.CreateOptions())
-            .GetProperty("parity");
-        Assert.Equal(["trialGrammarDigest", "appliedGrammarDigest", "equal", "excluded"],
-            json.EnumerateObject().Select(property => property.Name).ToArray());
-        Assert.Equal(GrammarParityReport.ExcludedFromDigest.ToArray(),
-            json.GetProperty("excluded").EnumerateArray().Select(item => item.GetString()!).ToArray());
-        Assert.True(json.GetProperty("equal").GetBoolean());
-    }
-
-    [Fact]
-    public async Task AGrammarThatDiffersFromTheTrialsReportsNotEqualAndNamesTheObjects()
-    {
-        var (path, pending) = await TriedPendingChange("parity-trial");
-        var (otherPath, _) = await NewPendingChange("parity-other");
-        using var database = ProjectMotifDatabase.Open(path);
-        var candidate = new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(pending.DraftId!))
-            .Last(record => record.Invocation?.SourcePath is not null);
-        var other = candidate.Invocation! with
-        {
-            SourcePath = otherPath,
-            SourceBytesSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(otherPath),
-        };
-
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var parity = ProposalCommands.MeasureGrammarParity(other, path);
-        output.WriteLine($"parity measurement (saved reload + both digests + diff): {clock.ElapsedMilliseconds} ms");
-
-        Assert.False(parity.Equal);
-        Assert.NotNull(parity.TrialGrammarDigest);
-        Assert.NotEqual(parity.TrialGrammarDigest, parity.AppliedGrammarDigest);
-        Assert.NotEmpty(parity.DifferingObjects!);
-    }
-
-    [Fact]
-    public async Task ParityNamesWhyTheTrialsGrammarCouldNotBeMeasured()
-    {
-        var (path, pending) = await TriedPendingChange("parity-reasons");
-        using var database = ProjectMotifDatabase.Open(path);
-        var invocation = new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(pending.DraftId!))
-            .Last(record => record.Invocation?.SourcePath is not null).Invocation!;
-
-        var none = ProposalCommands.MeasureGrammarParity(null, path);
-        Assert.False(none.Equal);
-        Assert.Null(none.TrialGrammarDigest);
-        Assert.Matches("^sha256:[0-9a-f]{64}$", none.AppliedGrammarDigest);
-        Assert.Contains("names no grammar file", none.Reason, StringComparison.Ordinal);
-
-        var changed = ProposalCommands.MeasureGrammarParity(
-            invocation with { SourceBytesSha256 = "sha256:" + new string('0', 64) }, path);
-        Assert.False(changed.Equal);
-        Assert.Contains("changed since it was parsed", changed.Reason, StringComparison.Ordinal);
-
-        var missing = ProposalCommands.MeasureGrammarParity(
-            invocation with { SourcePath = Path.Combine(Path.GetDirectoryName(path)!, "no-such-grammar.fwdata") }, path);
-        Assert.False(missing.Equal);
-        Assert.Null(missing.TrialGrammarDigest);
-        Assert.NotNull(missing.Reason);
+        var report = applied.Value!.Receipt!.BeforeEvidence;
+        Assert.False(report!.Bound);
+        Assert.Contains("source grammar file changed", report.Reason, StringComparison.Ordinal);
     }
 
     [Fact]

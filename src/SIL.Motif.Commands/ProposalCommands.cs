@@ -2200,10 +2200,24 @@ public static partial class ProposalCommands
         }
     }
 
-    private static BeforeEvidenceReport BindBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
-        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current, GrammarParityReport? parity)
+    private static bool LiveMatchesCandidateBaseline(LcmCache live, AssessmentRecord? candidate)
     {
-        try { return BindVerifiedBeforeAssessment(database, assessments, proposalId, candidate, current, parity); }
+        if (candidate is null) return false;
+        try
+        {
+            var token = JsonSerializer.Deserialize<BaselineToken>(candidate.BaselineToken, MotifJson.CreateOptions());
+            return token is not null && AutonomousTrialGate.LiveMatchesBaseline(live, token);
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static BeforeEvidenceReport BindBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
+        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current)
+    {
+        try { return BindVerifiedBeforeAssessment(database, assessments, proposalId, candidate, current); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             JsonException or ArgumentException or InvalidDataException or InvalidOperationException)
         {
@@ -2212,66 +2226,31 @@ public static partial class ProposalCommands
     }
 
     private static BeforeEvidenceReport BindVerifiedBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
-        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current, GrammarParityReport? parity)
+        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current)
     {
         var invocation = candidate.Invocation;
         if (invocation?.ApprovedExpectationsSha256 is null)
             return BeforeEvidenceReport.Unbound("the Trial's after-evidence has no approved-expectations digest");
-        if (BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
+        if (string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
+            return BeforeEvidenceReport.Unbound("the Trial's after-evidence names no grammar file");
+        if (!File.Exists(invocation.SourcePath) ||
+            BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
             return BeforeEvidenceReport.Unbound("the evidence's source grammar file changed since it was parsed");
         var baseline = JsonSerializer.Deserialize<BaselineToken>(candidate.BaselineToken, MotifJson.CreateOptions());
         if (baseline is null || baseline.ProjectionVersion != BaselineSemanticDigest.ProjectionVersion)
             return BeforeEvidenceReport.Unbound("the evidence's baseline projection version is not current");
-        if (parity?.TrialGrammarDigest is null || parity.AppliedGrammarDigest is null)
-            return BeforeEvidenceReport.Unbound("grammar parity was not measured: " + (parity?.Reason ?? "no result"));
-        if (!parity.Equal) return BeforeEvidenceReport.Unbound("the parsed grammar differs from the saved grammar");
-        var digest = parity.AppliedGrammarDigest;
         var before = assessments.ListByProposal(proposalId).LastOrDefault(record =>
             record.Kind == AssessmentKinds.Coverage && record.Invocation?.InvocationId == invocation.InvocationId);
         if (before is null) return BeforeEvidenceReport.Unbound("the Trial's coverage assessment was not found");
         if (ShouldFailBindForTest(current.ProjectId.Path))
             throw new IOException("Injected before-evidence binding failure.");
+        var digest = BaselineSemanticDigest.Compute(current);
         var binding = new BeforeAssessmentBindingRepository(database);
         var identity = new BaselineSemanticIdentity(baseline.ProjectIdentity, digest, baseline.ProjectionVersion);
         // One transaction, so a retry after a lock never repeats rows an earlier attempt wrote.
         var ids = new List<string> { candidate.AssessmentId, before.AssessmentId };
         binding.BindAll(ids, identity);
         return new BeforeEvidenceReport(true, before.Selection.Words.Count, invocation.PerWordTimeoutMs, before.AssessmentId);
-    }
-
-    /// <summary>
-    /// Compares the semantic grammar digest of the project as saved on disk with the Trial's after-side grammar, the
-    /// file its parse read, through the one <see cref="BaselineSemanticDigest"/>. Equal means the Trial's evidence is the
-    /// saved project's. A grammar that cannot be read is reported with a reason, never thrown.
-    /// </summary>
-    internal static GrammarParityReport MeasureGrammarParity(BatchInvocationEvidence? invocation, string savedFwDataPath)
-    {
-        string? applyDigest = null;
-        try
-        {
-            using var applied = new FwDataProjectLoader().LoadLiveReadCache(savedFwDataPath);
-            applyDigest = BaselineSemanticDigest.Compute(applied);
-            if (invocation is null || string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
-                return new GrammarParityReport(null, applyDigest, false, "the Trial's after-evidence names no grammar file");
-            using var sourceLock = AssessmentRunLock.AcquireForFile(invocation.SourcePath);
-            if (BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
-                return new GrammarParityReport(null, applyDigest, false,
-                    "the evidence's source grammar file changed since it was parsed");
-            using var isolated = AssessmentSourceScratch.Create(invocation.SourcePath, invocation.SourceBytesSha256);
-            using var source = new FwDataProjectLoader().LoadScratchCache(isolated.Copy);
-            var trialDigest = BaselineSemanticDigest.Compute(source);
-            if (BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
-                return new GrammarParityReport(null, applyDigest, false,
-                    "the evidence's source grammar file changed while it was read");
-            if (trialDigest == applyDigest) return new GrammarParityReport(trialDigest, applyDigest, true);
-            return new GrammarParityReport(trialDigest, applyDigest, false, null,
-                BaselineSemanticDigest.DifferingObjects(source, applied, GrammarParityReport.ObjectLimit));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-            InvalidDataException or InvalidOperationException or JsonException or System.Xml.XmlException)
-        {
-            return new GrammarParityReport(null, applyDigest, false, "the grammar could not be read: " + exception.Message);
-        }
     }
 
     private static bool ShouldFailBindForTest(string fwDataPath) =>
@@ -2496,6 +2475,7 @@ public static partial class ProposalCommands
                         ApplyRestorePoint.DropAll(project.FullFwDataPath);
                     }
                 }
+                var candidateMatchedBaselineBeforeApply = LiveMatchesCandidateBaseline(cache, candidate);
                 var patternsBefore = ApplyStaleLinks.Snapshot(cache);
                 var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
                     ApplyModes.Of(actor), note, authorization.BoundDryRun?.ExpectedEffects,
@@ -2632,19 +2612,19 @@ public static partial class ProposalCommands
                     if (ShouldFailAfterReceiptForTest(project.FullFwDataPath))
                         throw new IOException("Injected post-receipt failure.");
                 });
-                BeforeEvidenceReport? beforeEvidence = null;
-                GrammarParityReport? parity = null;
-                if (candidate is not null)
+                BeforeEvidenceReport? beforeEvidence;
+                if (candidate is null)
+                    beforeEvidence = BeforeEvidenceReport.Unbound("the Apply had no Trial after-evidence to bind");
+                else if (!candidateMatchedBaselineBeforeApply)
+                    beforeEvidence = BeforeEvidenceReport.Unbound("the live project differed from the Trial's Baseline before Apply");
+                else
                 {
                     TryPostApplyStep("Assessment promotion", promoteNext, () =>
                         assessments.PromoteToCurrent(candidate.AssessmentId));
-                    TryPostApplyStep("Grammar parity check", bindNext, () =>
-                        parity = MeasureGrammarParity(candidate.Invocation, project.FullFwDataPath));
                     beforeEvidence = BeforeEvidenceReport.Unbound("binding did not complete");
                     TryPostApplyStep("Before Assessment binding", bindNext, () =>
-                        beforeEvidence = BindBeforeAssessment(database, assessments, canonicalId, candidate, cache, parity));
+                        beforeEvidence = BindBeforeAssessment(database, assessments, canonicalId, candidate, cache));
                 }
-                else beforeEvidence = BeforeEvidenceReport.Unbound("the Apply had no Trial after-evidence to bind");
                 TryPostApplyStep("release of the Trial evidence and states this Apply superseded",
                     "Run `motif store prune --project " + quotedProject + "`, then repeat it with the plan id and --apply --plan, to release them.", () =>
                 {
@@ -2702,7 +2682,7 @@ public static partial class ProposalCommands
                 {
                     NotePostApplyFailure("Apply completed, but Motif could not close the project cleanly.", exception);
                 }
-                projection = projection with { BeforeEvidence = beforeEvidence, Parity = parity, WaivedLosses = gateWaiver?.Losses.Select(loss => loss.Word).ToArray(), DeclaredSets = AutonomousTrialGate.EchoOf(gateWaiver) };
+                projection = projection with { BeforeEvidence = beforeEvidence, WaivedLosses = gateWaiver?.Losses.Select(loss => loss.Word).ToArray(), DeclaredSets = AutonomousTrialGate.EchoOf(gateWaiver) };
                 if (postApplyNotes.Count > 0)
                     projection = projection with { ResultNote = projection.ResultNote + " " +
                         string.Join(" ", postApplyNotes) };

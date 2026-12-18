@@ -43,10 +43,6 @@ public sealed record ApplyProjection(
     [JsonPropertyName("declaredSets"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DeclaredSetsEcho? DeclaredSets { get; init; }
 
-    /// <summary>Whether the applied grammar is the grammar the Trial measured; absent when the Apply had no Trial after-evidence.</summary>
-    [JsonPropertyName("parity"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public GrammarParityReport? Parity { get; init; }
-
     /// <summary>The operation kinds in the applied Proposal.</summary>
     [JsonIgnore]
     public IReadOnlyList<string> OperationKinds { get; init; } = [];
@@ -79,39 +75,6 @@ public sealed record BeforeEvidenceReport(
     [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null)
 {
     public static BeforeEvidenceReport Unbound(string reason) => new(false, Reason: reason);
-}
-
-/// <summary>
-/// The applied project's grammar semantic digest beside the one the Trial's after-side grammar had. Equal digests mean
-/// the Trial's after-evidence is the live project's evidence, with no re-parse.
-/// </summary>
-/// <param name="TrialGrammarDigest">The semantic digest of the grammar the Trial parsed; null when it could not be read.</param>
-/// <param name="AppliedGrammarDigest">The semantic digest of the applied project.</param>
-/// <param name="Equal">True when both digests are present and the same.</param>
-/// <param name="Reason">Why the Trial's digest could not be measured; null otherwise.</param>
-/// <param name="DifferingObjects">Canonical ids that differ, at most 20, when the digests differ and the walk was cheap.</param>
-public sealed record GrammarParityReport(
-    [property: JsonPropertyName("trialGrammarDigest"), JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? TrialGrammarDigest,
-    [property: JsonPropertyName("appliedGrammarDigest"), JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? AppliedGrammarDigest,
-    [property: JsonPropertyName("equal")] bool Equal,
-    [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null,
-    [property: JsonPropertyName("differingObjects"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DifferingObjects = null)
-{
-    /// <summary>The most differing objects listed.</summary>
-    public const int ObjectLimit = 20;
-
-    /// <summary>What an equal digest does not prove, so a consumer does not read equality as more than it is.</summary>
-    [JsonPropertyName("excluded")]
-    public IReadOnlyList<string> Excluded { get; init; } = ExcludedFromDigest;
-
-    /// <summary>Inputs outside the semantic digest: the parser build, its limits, and writing-system data the parser does not read.</summary>
-    public static readonly IReadOnlyList<string> ExcludedFromDigest =
-    [
-        "parser-binary-and-version",
-        "parse-time-and-work-limits",
-        "writing-system-ldml-other-than-character-sets-and-list-order",
-        "files-outside-the-project-model",
-    ];
 }
 
 /// <summary>The declared sets an Apply used, as recorded on the gate Trial, with a digest over them.</summary>
