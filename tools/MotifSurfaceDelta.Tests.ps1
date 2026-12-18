@@ -17,7 +17,7 @@ try {
     }
     function Write-State([string] $Usage, [string] $Codes, [string] $Tools, [string] $Fields) {
         Put 'tests/SIL.Motif.Tests.Cli/Golden/help/command/open.json' "{`"code`":`"open`",`"usage`":[`"Usage: motif open --project <p>$Usage [--json]`"]}"
-        Put 'src/SIL.Motif.Contract/Commands/Refusals/RefusalCodes.Word.cs' "public static partial class RefusalCodes {`n public const string A = `"word.a`";$Codes`n}"
+        Put 'src/SIL.Motif.Contract/Commands/Refusals/Refusals.Word.cs' "public static partial class RefusalCodes {`n public const string A = `"word.a`";$Codes`n}"
         Put 'tests/SIL.Motif.Tests.Mcp/Golden/tools/default/_index.json' "[`"motif_open`"$Tools]"
         Put 'tests/SIL.Motif.Tests.Mcp/Golden/tools/default/motif_open.json' '{"name":"motif_open","inputSchema":{"type":"object","properties":{"project":{"type":"string"}}}}'
         Put 'tests/SIL.Motif.Tests.Cli/Golden/open.json' "{`"project`":`"x`",`"items`":[{`"id`":1}]$Fields}"

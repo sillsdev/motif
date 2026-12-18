@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using SIL.Motif.Cli;
 using SIL.Motif.Commands.Catalog;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Help;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -625,10 +627,40 @@ public sealed class HelpCatalogTests
     {
         var repositoryRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
         var path = Path.Combine(repositoryRoot, "src", "SIL.Motif.Help", "Content", "en", "commands.json");
-        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
         var names = document.RootElement.EnumerateObject().Select(property => property.Name).ToList();
 
         Assert.Equal(names.Order(StringComparer.Ordinal), names);
+    }
+
+    [Fact]
+    public void EveryDottedRefusalHelpKeyExistsInRefusalCatalog()
+    {
+        var path = Path.Combine(FindRepositoryRoot(), "src", "SIL.Motif.Help", "Content", "en", "refusals.json");
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        var keys = document.RootElement.EnumerateObject().Select(property => property.Name).ToArray();
+
+        // Non-dotted entries are Help templates (job-wait-* and composer-no-match*), not catalog codes.
+        static bool IsRefusalCodeKey(string key) => key.Contains('.', StringComparison.Ordinal);
+
+        var nonDotted = keys.Where(key => !IsRefusalCodeKey(key)).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(
+            [
+                "composer-no-match",
+                "composer-no-match-next",
+                "composer-no-match-no-subject",
+                "job-wait-cleanup",
+                "job-wait-ended",
+                "job-wait-ended-cancelled",
+                "job-wait-unconfirmed",
+            ],
+            nonDotted);
+
+        var missing = keys.Where(IsRefusalCodeKey)
+            .Where(key => !RefusalCatalog.Specs.ContainsKey(key))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Empty(missing);
     }
 
     [Fact]
@@ -671,14 +703,19 @@ public sealed class HelpCatalogTests
     [Fact]
     public void TheGuideIndexIsWhatTheGuidePagesProduceNow()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Motif.sln")))
-            root = root.Parent;
-        var path = Path.Combine(root?.FullName ?? throw new InvalidOperationException("Could not find Motif.sln."), HelpCatalog.GuideIndexPath.Replace('/', Path.DirectorySeparatorChar));
+        var path = Path.Combine(FindRepositoryRoot(), HelpCatalog.GuideIndexPath.Replace('/', Path.DirectorySeparatorChar));
 
         Assert.True(
             File.ReadAllText(path).ReplaceLineEndings("\n") == HelpCatalog.RenderGuideIndex(),
             "A Help Guide page changed without its index; run `dotnet run --project src/SIL.Motif.Generator -- emit` and commit the result.");
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Motif.sln")))
+            root = root.Parent;
+        return root?.FullName ?? throw new InvalidOperationException("Could not find Motif.sln.");
     }
 
     [Fact]

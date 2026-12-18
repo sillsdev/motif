@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using SIL.Motif.Cli;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
@@ -15,8 +13,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>
 /// Enforces ADR 0018's third invariant — every catalogued command has a CLI verb, and the reverse — by
 /// pinning <see cref="CommandCatalog.All"/> and <see cref="CliVerbCatalog.All"/> equal by command name,
-/// alongside the shape both catalogs depend on holding: unique command names, unique request types, and
-/// a stable, non-colliding refusal-code vocabulary. Also pins the command/CLI source boundary: no
+/// alongside unique command names and request types. Also pins the command/CLI source boundary: no
 /// command file renders to the console or crosses into a CLI namespace, and the CLI never reaches into
 /// the store or LibLCM directly.
 /// </summary>
@@ -78,172 +75,6 @@ public sealed class CommandCatalogParityTests
     {
         var commandNames = CliVerbCatalog.All.Select(verb => verb.CommandName).ToList();
         Assert.Equal(commandNames.Distinct(StringComparer.Ordinal).Count(), commandNames.Count);
-    }
-
-    // Pinned so a colliding or typo'd near-copy of an existing refusal code shows up as a named diff.
-    private static readonly string[] ExpectedRefusalCodes =
-    {
-        "activity.log-unreadable", "apply.applied-content-mismatch", "apply.change-no-longer-fits", "apply.change-uncertain", "apply.drift", "apply.dry-run-missing",
-        "apply.changes-changed", "apply.dropped-grammar", "apply.in-progress", "apply.not-ready", "apply.project-in-use",
-        "apply.regression",
-        "apply.reopen-failed",
-        "apply.reconciliation-needed",
-        "apply.trial-missing", "apply.trial-stale", "review.invalid-mark", "review.unreadable",
-        "assess.baseline-changed", "assess.collect-empty", "assess.invalid-limit", "assess.invalid-replacement", "assess.invocation-inconsistent", "assess.measurements-incomplete",
-        "assess.parser-unavailable", "assess.unsupported-kind",
-        "selection.default-missing", "selection.invalid", "selection.retry-source-required", "selection.retry-source-not-found", "selection.retry-source-invalid",
-        "selection.retry-source-mismatch", "selection.retry-source-project-mismatch", "selection.retry-source-without-retry", "selection.retry-work-invalid",
-        "assessment.cancelled", "assessment.invalid-evidence",
-        "baseline.busy", "baseline.copy-unloadable", "baseline.missing", "baseline.owned-root-violation",
-        "baseline.source-incomplete", "baseline.text-words-unreadable",
-        "command.autonomous-required", "command.developer-commands-required",
-        "change.analysis-identity-required", "change.analysis-owner-invalid",
-        "change.assessment-incomplete", "change.assessment-kind", "change.assessment-missing",
-        "change.assessment-required",
-        "change.assessment-stale",
-        "change.assessment-word-missing",
-        "change.baseline-missing", "change.cannot-compose", "change.invalid-identity", "change.no-effect",
-        "change.not-found", "change.occurrence-unavailable", "change.occurrence-wordform-mismatch",
-        "change.project-saving", "change.reading-missing", "change.reconfirm-not-allowed", "change.reconfirm-unneeded", "change.refresh-required", "change.revision-conflict", "change.scope-invalid", "change.slot-occupied",
-        "change.stored-analysis-missing", "change.text-unavailable", "change.wordform-ambiguous", "change.wordform-changed",
-        "change.wordform-missing",
-        "review.assessment-not-found", "review.numbers-unavailable", "trial.none", "trial.scratch-gone",
-        "review.wrong-assessment-kind",
-        "selection-reader.busy", "selection-reader.cancelled", "selection-reader.disposed", "selection-reader.invalid",
-        "selection-reader.no-baseline", "selection-reader.ownership-limit", "selection-reader.presentation-changed",
-        "selection-reader.project-path-required",
-        "selection-reader.range-invalid",
-        "config.invalid",
-        "corpus.bundle-invalid", "corpus.document-invalid", "corpus.document-not-found", "corpus.invalid",
-        "corpus.not-found",
-        "current-evidence.baseline-unavailable",
-        "difference.baseline-changed",
-        "difference.duplicate-parse-rows",
-        "difference.invalid-bucket",
-        "difference.invalid-limitation",
-        "difference.invalid-proposal", "difference.invalid-reference",
-        "difference.invalid-state",
-        "difference.invalid-text",
-        "difference.invalid-word",
-        "difference.no-baseline",
-        "difference.no-before",
-        "difference.no-parse-assessment",
-        "difference.no-trial",
-        "difference.none",
-        "difference.proposal-decided",
-        "difference.text-not-found",
-        "difference.trial-incomplete",
-        "difference.unexpected-opinion",
-        "draft.invalid", "draft.name-collision", "draft.not-found", "draft.revision-conflict",
-        "evidence.unknown-tier",
-        "job.already-finished", "job.dry-run-incomplete", "job.invalid-id", "job.invalid-move",
-        "job.assessments-inconsistent", "job.move-target-not-found", "job.no-assessments", "job.not-finished", "job.not-found",
-        "job.wait-cancelled", "job.wait-timeout",
-        "operation.cascading-delete", "operation.invalid-dependency", "operation.invalid-id",
-        "operation.invalid-target", "operation.invalid-writing-system",
-        "initialization.analysis-writing-system-required", "initialization.cancelled", "initialization.confirmation-required", "initialization.not-saved",
-        "initialization.outcome-unknown", "initialization.recovery-copy-failed",
-        "judgment.field-ambiguous", "judgment.field-incompatible", "judgment.old-format",
-        "parsimony.assessment-baseline-mismatch", "parsimony.automatic-failed", "parsimony.bundle-busy", "parsimony.bundle-invalid",
-        "parsimony.bundle-not-found",
-        "parsimony.candidate-failed",
-        "parsimony.candidate-result-invalid", "parsimony.candidate-result-missing",
-        "parsimony.decision-already-staged", "parsimony.disposition-request-invalid",
-        "parsimony.disposition-retraction-request-invalid", "parsimony.disposition-revision-request-invalid",
-        "parsimony.dry-run-evidence-missing", "parsimony.dry-run-required",
-        "parsimony.finding-ambiguous", "parsimony.finding-not-in-report", "parsimony.invalid-assessment",
-        "parsimony.invalid-catalog-request", "parsimony.invalid-group", "parsimony.invalid-latest-request",
-        "parsimony.invalid-measure", "parsimony.measure-outside-group", "parsimony.parsimony-selection-not-configured",
-        "parsimony.invalid-scope", "parsimony.invalid-view-request", "parsimony.job-failed",
-        "parsimony.lease-lost", "parsimony.measure-unavailable", "parsimony.negative-confirmation-required", "parsimony.negative-request-invalid",
-        "parsimony.no-report", "parsimony.record-type-id-invalid", "parsimony.report-baseline-mismatch",
-        "parsimony.report-bundle-mismatch",
-        "parsimony.report-damaged", "parsimony.report-id-required", "parsimony.report-not-found",
-        "parsimony.result-invalid", "parsimony.result-missing",
-        "parsimony.retirement-expectations-unavailable", "parsimony.selection-unavailable",
-        "parsimony.view-item-not-found",
-        "project.busy", "project.in-use", "project.invalid", "project.not-found", "project.operation-io", "project.refused",
-        "project.saving", "project.unloadable", "project.unreadable", "project.writing-system-missing",
-        "project.store-io",
-        "project-create.exists", "project-create.failed", "project-create.folder-not-found", "project-create.invalid-folder",
-        "project-create.invalid-name", "project-create.invalid-word-forming", "project-create.invalid-writing-system",
-        "preflight.unavailable",
-        "proposal.already-applied", "proposal.inconsistent", "proposal.invalid-id", "proposal.invalid-status",
-        "proposal.not-editable", "proposal.not-found",
-        "proposal.applied-final", "proposal.closed", "proposal.has-draft", "proposal.not-closed",
-        "proposal.rationale-empty", "proposal.retained-by-example-set",
-        "proposal.trial-running", "proposal.unknown-status",
-        "proposal.pending-changes", "proposal.supersede-self", "proposal.superseded",
-        "proposal.split-duplicate-operation",
-        "report.assessment-not-found", "report.invalid-kind", "report.refused",
-        "retirement-review.draft-ambiguous", "retirement-review.draft-not-found",
-        "retirement-review.evidence-inconsistent", "retirement-review.invalid-draft", "retirement-review.stale-dry-run",
-        "selection.empty", "selection.invalid-limits", "selection.revision-conflict", "selection.text-not-found",
-        "phonology-examples.assessment-not-found", "phonology-examples.baseline-changed",
-        "phonology-examples.example-not-found", "phonology-examples.invalid",
-        "phonology-examples.no-baseline",
-        "phonology-examples.proposal-not-found",
-        "phonology-examples.revision-conflict", "phonology-examples.revision-not-found",
-        "trial.changes-changed", "trial.measurement-incomplete", "trial.nothing-pending",
-        "inspect.invalid-request",
-        "uses.invalid-request", "uses.no-assessment",
-        "store.inconsistent", "store.other-project", "store.other-version", "store.unsupported",
-        "texts.words-cancelled",
-        "texts.evidence-changed", "texts.occurrence-not-found",
-        "grammarcheck.cancelled", "grammarcheck.malformed-findings", "grammarcheck.unsupported-schema", "grammarcheck.parser-refused",
-        "grammarcheck.not-run", "grammarcheck.parser-unavailable", "grammarcheck.timed-out",
-        "wordtrace.cancelled", "wordtrace.diagnostic-unreadable", "wordtrace.malformed-diagnostic", "wordtrace.malformed-output", "wordtrace.no-baseline", "wordtrace.parser-refused",
-        "wordtrace.parser-unavailable",
-        "word.read-state-cancelled",
-        "word.read-state-invalid",
-        "word-context.baseline-changed", "word-context.baseline-unavailable", "word-context.empty-word",
-    };
-
-    /// <summary>
-    /// Every refusal code a command declares is registered here, and nothing is registered that no command
-    /// declares.
-    /// </summary>
-    /// <remarks>
-    /// Literals ending in a file extension are skipped, because a filename a command writes is shaped
-    /// exactly like a refusal code. That filter is safe in the direction that matters: a genuine code
-    /// wrongly skipped still fails this test, since <see cref="ExpectedRefusalCodes"/> would then name a
-    /// code the scan no longer finds.
-    /// </remarks>
-    [Fact]
-    public void RefusalCodesDeclaredInCommandsAreUniqueAndWellFormed()
-    {
-        var codes = RefusalCodeLiteralsIn("SIL.Motif.Commands");
-        codes.UnionWith(RefusalCodeLiteralsIn(Path.Combine("SIL.Motif.Contract", "Parsimony", "ParsimonyRefusalCodes.cs")));
-
-        Assert.Equal(
-            ExpectedRefusalCodes.Order(StringComparer.Ordinal),
-            codes.Order(StringComparer.Ordinal));
-    }
-
-    // A filename is shaped like a refusal code, so the scan below would report "instructions.md" as one.
-    private static readonly HashSet<string> FileExtensions = new(StringComparer.Ordinal)
-    {
-        "bak", "db", "fwdata", "json", "jsonl", "ldml", "lock", "md", "py", "sqlite", "tsv", "txt", "xml", "zip",
-    };
-
-    // Dotted command codes and the reserved initialization codes in a project's source, or one file under src.
-    private static HashSet<string> RefusalCodeLiteralsIn(string projectName)
-    {
-        var codePattern = new Regex(
-            "\"((?:[a-z][a-z-]*\\.)+[a-z][a-z-]*)\"",
-            RegexOptions.None);
-        var root = Path.Combine(RepoPaths.FindRepoRoot(), "src", projectName);
-        var codes = new HashSet<string>(StringComparer.Ordinal);
-        var files = File.Exists(root)
-            ? [root]
-            : Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories);
-        foreach (var file in files)
-        foreach (Match match in codePattern.Matches(File.ReadAllText(file)))
-        {
-            var literal = match.Groups[1].Value;
-            if (literal is not ("motif.proposal-review-report" or "root.class") && !FileExtensions.Contains(literal[(literal.LastIndexOf('.') + 1)..])) codes.Add(literal);
-        }
-        return codes;
     }
 
     /// <summary>

@@ -286,7 +286,9 @@ public sealed class RefusalDefaultReasonTests
         foreach (var file in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories))
         {
             var sep = Path.DirectorySeparatorChar;
-            if (file.Contains(sep + "obj" + sep) || Path.GetFileName(file).StartsWith("RefusalCatalog", StringComparison.Ordinal)) continue;
+            if (file.Contains(sep + "obj" + sep)
+                || file.Contains(sep + "Commands" + sep + "Refusals" + sep)
+                || Path.GetFileName(file).StartsWith("RefusalCatalog", StringComparison.Ordinal)) continue;
             var text = File.ReadAllText(file);
 
             // A code spelled before a reason in the same statement, or a reason followed by `code: ...`.
