@@ -59,21 +59,29 @@ public static class TrialReviewEvidence
     /// <summary>Stores partial before rows by content before the Trial job is queued.</summary>
     public static string StoreBefore(MotifDatabase database, IReadOnlyList<TrialReviewObservation> observations)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(observations, MotifJson.CreateOptions());
-        var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
         var directory = SIL.Motif.Host.MotifDataPaths.ReviewBefore(database.FullPath);
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, digest + ".json");
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var temporary = Path.Combine(directory, "." + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            File.WriteAllBytes(temporary, bytes);
+            string digest;
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 65536))
+            {
+                JsonSerializer.Serialize(stream, observations, MotifJson.CreateOptions());
+            }
+            using (var readStream = new FileStream(temporary, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 65536))
+            {
+                digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(readStream));
+            }
+            var path = Path.Combine(directory, digest + ".json");
             try { File.Move(temporary, path, overwrite: false); }
             catch (IOException) when (File.Exists(path)) { }
+            using var verifyStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 65536);
+            if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(verifyStream)) != digest)
+                throw new InvalidDataException("Before evidence digest mismatch.");
+            return digest;
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
-        if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) throw new InvalidDataException("Before evidence digest mismatch.");
-        return digest;
     }
 
     /// <summary>Reads content-bound partial before rows.</summary>
@@ -130,7 +138,10 @@ public static class TrialReviewEvidence
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(ledger, MotifJson.CreateOptions()));
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 65536))
+            {
+                JsonSerializer.Serialize(stream, ledger, MotifJson.CreateOptions());
+            }
             File.Move(temporary, path, overwrite: true);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
@@ -165,11 +176,15 @@ public static class TrialReviewEvidence
         IReadOnlyCollection<string> caseKeys, IEnumerable<AssessedWord> words)
     {
         var selected = caseKeys.ToHashSet(StringComparer.Ordinal);
-        var rows = words.GroupBy(word => word.Word, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        return inputs.Cases.Where(item => selected.Contains(item.CaseKey) && rows.ContainsKey(item.Word))
-            .Select(item => new TrialReviewObservation(item.CaseKey, item.Word, rows[item.Word].Outcome,
-                rows[item.Word].Morphology)).ToArray();
+        var rows = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
+        foreach (var word in words) rows.TryAdd(word.Word, word);
+        var observed = new List<TrialReviewObservation>(Math.Min(selected.Count, rows.Count));
+        foreach (var item in inputs.Cases)
+        {
+            if (selected.Contains(item.CaseKey) && rows.TryGetValue(item.Word, out var row))
+                observed.Add(new TrialReviewObservation(item.CaseKey, item.Word, row.Outcome, row.Morphology));
+        }
+        return observed;
     }
 
     /// <summary>Records an interruption without assigning it to undispatched or unattributed cases.</summary>
