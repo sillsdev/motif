@@ -201,8 +201,8 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         var parsed = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Outcome: "parsed", Limit: 50));
         Assert.Equal(["alpha", "delta", "epsilon"], parsed.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
 
-        // parser-work omits work-unchanged in SQLite and hydrates on unfiltered/unchanged reads.
-        Assert.Equal(3L, Scalar("SELECT COUNT(*) FROM ReviewReportEvents WHERE ReportId=$r AND CaseKey=$k AND Ordinal>=0;",
+        // parser-work is hydrated from AssessedWords and WorkDeltaPayload on delta-indexed reports.
+        Assert.Equal(0L, Scalar("SELECT COUNT(*) FROM ReviewReportEvents WHERE ReportId=$r AND CaseKey=$k AND Ordinal>=0;",
             ("$r", reportId.Value), ("$k", "\u001fsection:parser-work")));
         var allWork = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Limit: 50));
         Assert.Equal(6L, allWork.TotalInSection);
@@ -498,19 +498,33 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Execute("UPDATE AssessedWords SET ParserWork=NULL WHERE AssessmentId='aw' AND Word='w4';");
         var repo = new ReviewReportRepository(_database);
 
+        var unchangedCollected = new List<string>();
+        string? unchangedCursor = null;
+        for (var pageNum = 0; pageNum < 10; pageNum++)
+        {
+            var page = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Outcome: "work-unchanged", Limit: 2, Cursor: unchangedCursor));
+            Assert.Equal(5L, page.TotalMatching);
+            Assert.NotEmpty(page.Items);
+            unchangedCollected.AddRange(page.Items.Cast<ReviewWordRow>().Select(r => r.CaseKey));
+            unchangedCursor = page.NextCursor;
+            if (unchangedCursor is null) break;
+        }
+        Assert.Null(unchangedCursor);
+        Assert.Equal(["c-00", "c-02", "c-05", "c-06", "c-07"], unchangedCollected);
+
         var collected = new List<string>();
         string? cursor = null;
         for (var pageNum = 0; pageNum < 10; pageNum++)
         {
             var page = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Limit: 2, Cursor: cursor));
-            Assert.Equal(5L, page.TotalMatching);
+            Assert.Equal(8L, page.TotalMatching);
             Assert.NotEmpty(page.Items);
             collected.AddRange(page.Items.Cast<ReviewWordRow>().Select(r => r.CaseKey));
             cursor = page.NextCursor;
             if (cursor is null) break;
         }
         Assert.Null(cursor);
-        Assert.Equal(["c-00", "c-02", "c-05", "c-06", "c-07"], collected);
+        Assert.Equal(["c-01", "c-03", "c-04", "c-00", "c-02", "c-05", "c-06", "c-07"], collected);
     }
 
     private static AssessedWord Word(string form, bool parsed, long work, bool stopped = false, string? lowercaseOf = null) =>

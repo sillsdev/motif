@@ -630,6 +630,27 @@ public sealed partial class ReviewReportRepository
         var args = new List<(string, object?)> { ("$report", request.ReportId.Value), ("$case", key) };
         const string source = " FROM ReviewReportEvents WHERE ReportId=$report AND CaseKey=$case AND Ordinal>=0";
         var storedTotal = Count(connection, transaction, "SELECT COUNT(*)" + source, args);
+        if (header.IsDeltaIndexed && request.Section == "parser-work" && storedTotal == 0)
+        {
+            var hydratedInputs = SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
+                ?? throw new ReviewDetailUnavailableException();
+            var startIndex = (last is null ? -1 : int.Parse(last, CultureInfo.InvariantCulture)) + 1;
+            var hydrated = SparseReportHydrator.BuildParserWorkPage(
+                _database, connection, transaction, header, hydratedInputs, request, startIndex, request.Limit);
+            var hydratedBuf = new ReviewPageBuffer(request.Limit);
+            var hydratedAnchor = startIndex - 1;
+            for (var idx = 0; idx < hydrated.PageRows.Count; idx++)
+            {
+                if (!hydratedBuf.TryAdd(hydrated.PageRows[idx])) break;
+                hydratedAnchor = startIndex + idx;
+            }
+            if (!hydratedBuf.More && hydrated.HasMore) hydratedBuf.MarkMore();
+            var hydratedNext = hydratedBuf.More ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
+                request.Section, digest, 1, hydratedAnchor.ToString(CultureInfo.InvariantCulture), null, null)) : null;
+            return new ReviewPage(request.Section, digest, ReviewReportPages.Unit(request.Section),
+                hydrated.TotalInSection, hydrated.TotalMatching, hydratedBuf.Items.Count, request.Limit,
+                hydratedNext, hydratedBuf.Partial ? ListAvailability.Partial : ListAvailability.Complete, hydratedBuf.Items);
+        }
         var total = header.IsDeltaIndexed && request.Section == "parser-work"
             ? header.Summary.Summary.SectionCounts.FirstOrDefault(s => s.Section == "parser-work")?.Total ?? storedTotal
             : storedTotal;

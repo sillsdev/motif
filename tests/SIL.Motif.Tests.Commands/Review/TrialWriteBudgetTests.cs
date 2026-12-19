@@ -65,6 +65,173 @@ public sealed class TrialWriteBudgetTests : IDisposable
     public Task TenThousandWordTrialWritesUnderOneMegabyteWithFullReaderAndCompactionParity() =>
         RunTrialWriteBudgetAsync(10_000, "10k", TenThousandWriteBudgetBytes);
 
+    [Fact]
+    public async Task TenThousandWordWholeCorpusTrialWithEveryWordWorkAndAttemptsChangedStaysTinyWithoutOverBudget()
+    {
+        const int wordCount = 10_000;
+        const long dbGrowthBudgetBytes = 1_200_000;
+        var projectPath = CreateSyntheticProject();
+        var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
+        var words = Enumerable.Range(0, wordCount).Select(i => $"w{i:D5}").ToArray();
+        var scope = ScopeCodec.Write(new StoredScope.Trial(
+            "all", words, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
+        var selection = Selection.Create("all", words);
+        var invocation = new BatchInvocationEvidence("inv/wc-b", "source.fwdata", "sha256:source", parserSha,
+            "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 500, 5000, 1);
+
+        var baseWords = words.Select((w, i) =>
+        {
+            var baseAttempts = 10 + (i % 7);
+            var word = ProposalCompareExports.SyntheticWord(w, parsed: i % 2 == 0, work: 100 + (i % 11), signature: SampleSignature);
+            return word with
+            {
+                Attempts = baseAttempts,
+                Morphology = word.Morphology is null ? null : word.Morphology with { Attempts = baseAttempts },
+            };
+        }).ToArray();
+
+        // Simulate Tamil modal1 whole-corpus fallback: every word's ParserWork and Attempts drift by +1..+5.
+        var afterWords = baseWords.Select((bw, i) =>
+        {
+            var delta = 1 + (i % 5);
+            var newAttempts = bw.Attempts!.Value + delta;
+            return bw with
+            {
+                ParserWork = bw.ParserWork!.Value + delta,
+                Attempts = newAttempts,
+                ElapsedMs = 15,
+                Morphology = bw.Morphology is null ? null : bw.Morphology with { Attempts = newAttempts, ElapsedMs = 15 },
+            };
+        }).ToArray();
+
+        var planned = words.Select((w, i) =>
+        {
+            var wfGuid = new Guid(i + 1, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8]);
+            var wfId = CanonicalId.FromGuid(wfGuid).Value;
+            var wordKey = ReviewInputCatalog.IdentityWordKey("en", wfId);
+            return new ReviewPlannedCase(ReviewInputCatalog.OrdinaryCaseKey(wordKey), wordKey, w, "en", wfId, [], []);
+        })
+        .OrderBy(c => c.CaseKey, StringComparer.Ordinal)
+        .ToArray();
+
+        var proposalId = CanonicalId.Mint("proposal/").Value;
+        var proposalJson = ProposalCompareExports.OtherProposalJson(proposalId);
+        const string jobId = "job/wc-work-drift";
+
+        var outcome = ProjectStoreCommand.Run<string>(projectPath, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            var projectKey = ProjectWorkspaceKey.Compute(locator);
+            ProposalCompareExports.SaveProposal(database, proposalId, proposalJson);
+            ProposalCompareExports.RecordCurrentBaseline(database, locator);
+            var baseline = new BaselineRepository(database).GetCurrent(projectKey)!.Token;
+            var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
+
+            var assessments = new AssessmentRepository(database);
+            assessments.Record(ProposalCompareExports.NewTestAssessment("wc-before", null, baselineJson, scope, selection, invocation, baseWords));
+            var beforeDbWal = ProposalCompareExports.CheckpointDbAndWalBytes(database);
+
+            var inputs = new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned)
+            {
+                ParserDigest = parserSha,
+            };
+            var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>())
+            {
+                Baseline = baseline,
+            });
+            assessments.Record(ProposalCompareExports.NewTestAssessment("wc-after", "wc-before", baselineJson, scope, selection,
+                invocation with { InvocationId = "inv/wc-a" }, afterWords,
+                proposalId: CanonicalId.Parse(proposalId), intentDigest: IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson))));
+
+            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            {
+                BaselineAssessmentIds = ["wc-before"],
+                ReviewCounterSemantics = 1,
+                ReviewBaselines = [new ReviewBaselinePartition("en", [], ["wc-before"])],
+            };
+            var resultJson = JsonSerializer.Serialize(new
+            {
+                assessmentIds = new[] { "wc-after" },
+                reviewCounterSemantics = 1,
+                reviewAfter = new[] { new ReviewAfterPartition("en", [], ["wc-after"]) },
+            }, MotifJson.CreateOptions());
+            new JobRepository(database).Create(jobId, projectKey, "trial",
+                JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
+            using (var conn = database.OpenConnection())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;";
+                cmd.Parameters.AddWithValue("$p", proposalId);
+                cmd.Parameters.AddWithValue("$r", resultJson);
+                cmd.Parameters.AddWithValue("$j", jobId);
+                cmd.ExecuteNonQuery();
+            }
+
+            var beforeObs = planned.Select(c =>
+            {
+                var i = int.Parse(c.Word.AsSpan(1), CultureInfo.InvariantCulture);
+                return new TrialReviewObservation(c.CaseKey, baseWords[i].Word, baseWords[i].Outcome, baseWords[i].Morphology);
+            }).ToArray();
+            var afterObs = planned.Select(c =>
+            {
+                var i = int.Parse(c.Word.AsSpan(1), CultureInfo.InvariantCulture);
+                return new TrialReviewObservation(c.CaseKey, afterWords[i].Word, afterWords[i].Outcome, afterWords[i].Morphology);
+            }).ToArray();
+            var reportId = new TrialReviewPublisher(database)
+                .PublishAsync(new ReviewPublishRequest(jobId), new TrialReviewLedger(jobId, reference, beforeObs, afterObs, []))
+                .GetAwaiter().GetResult();
+
+            var afterDbWal = ProposalCompareExports.CheckpointDbAndWalBytes(database);
+            var dbDelta = afterDbWal - beforeDbWal;
+            _output.WriteLine($"10k whole-corpus work+attempts drift Trial #2: DB+WAL growth={dbDelta:N0} B ({dbDelta / (1024.0 * 1024.0):F3} MB)");
+
+            using (var checkConn = database.OpenConnection())
+            using (var checkCmd = checkConn.CreateCommand())
+            {
+                checkCmd.CommandText = "SELECT COUNT(*) FROM AssessedWords WHERE AssessmentId = 'wc-after';";
+                Assert.Equal(0L, Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture));
+                checkCmd.CommandText = "SELECT COUNT(*) FROM ReviewReportEvents WHERE ReportId = $r AND CaseKey = $k AND Ordinal >= 0;";
+                checkCmd.Parameters.AddWithValue("$r", reportId.Value);
+                checkCmd.Parameters.AddWithValue("$k", "\u001fsection:parser-work");
+                Assert.Equal(0L, Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture));
+            }
+            Assert.True(dbDelta < dbGrowthBudgetBytes,
+                $"Expected 10k whole-corpus work+attempts drift DB+WAL growth < {dbGrowthBudgetBytes:N0} B, got {dbDelta:N0} B.");
+
+            var reportRepo = new ReviewReportRepository(database);
+            var manifest = reportRepo.ReadManifest(reportId)!;
+            Assert.DoesNotContain(manifest.Summary.Limitations, item => item.Code == ReviewReportRetention.OverBudgetCode);
+
+            // Verify parser-work pages match sort order, counts, and work percentages.
+            var firstPage = reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId, "parser-work", Limit: 5));
+            Assert.Equal(wordCount, firstPage.TotalInSection);
+            Assert.Equal(wordCount, firstPage.TotalMatching);
+            Assert.Equal(5, firstPage.Items.Count);
+            var percents = firstPage.Items.Cast<SIL.Motif.Contract.Review.WordRow>().Select(r => r.Work.PercentChange!.Value).ToArray();
+            Assert.True(percents.Zip(percents.Skip(1)).All(pair => pair.First >= pair.Second));
+            Assert.Equal(100.0 * 5 / 100, percents[0], 6);
+            Assert.NotNull(firstPage.NextCursor);
+            var secondPage = reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId, "parser-work", Cursor: firstPage.NextCursor, Limit: 5));
+            Assert.Equal(5, secondPage.Items.Count);
+            Assert.Empty(firstPage.Items.Cast<SIL.Motif.Contract.Review.WordRow>().Select(r => r.CaseKey)
+                .Intersect(secondPage.Items.Cast<SIL.Motif.Contract.Review.WordRow>().Select(r => r.CaseKey)));
+            Assert.Equal(wordCount, reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId, "parser-work", Outcome: "work-increase", Limit: 5)).TotalMatching);
+            Assert.Equal(0L, reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId, "parser-work", Outcome: "work-decrease", Limit: 5)).TotalMatching);
+            Assert.Equal(wordCount, reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId, "parser-work", Filter: "changed", Limit: 5)).TotalMatching);
+
+            // Verify Attempts and Morphology.Attempts round-trip identically from delta overlay.
+            var readBack = assessments.Get("wc-after").Words!;
+            Assert.Equal(wordCount, readBack.Count);
+            for (var i = 0; i < wordCount; i += 997)
+            {
+                Assert.Equal(afterWords[i].ParserWork, readBack[i].ParserWork);
+                Assert.Equal(afterWords[i].Attempts, readBack[i].Attempts);
+                Assert.Equal(afterWords[i].Morphology!.Attempts, readBack[i].Morphology!.Attempts);
+            }
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+    }
+
     [SlowScaleFact]
     [Trait("Category", "SlowScale")]
     public Task HundredThousandWordTrialWritesUnderTenMegabytesWithFullReaderAndCompactionParity() =>
