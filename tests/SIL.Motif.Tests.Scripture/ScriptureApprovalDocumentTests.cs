@@ -108,4 +108,139 @@ public sealed class ScriptureApprovalDocumentTests
         Assert.NotEqual(item, ScriptureApprovalFields.ItemGuid(Source, "MAT 6", Ours));
         Assert.NotEqual(item, ScriptureApprovalFields.ItemGuid(Guid.NewGuid(), "MAT 5", Ours));
     }
+
+    private static readonly Guid Third = Guid.Parse("66666666-6666-6666-6666-666666666666");
+
+    [Fact]
+    public void ASettledConflictReopensOnlyForALaterDifferentApproval()
+    {
+        var ours = new ScriptureApprovalBlob(Source, "MAT 5", Ours);
+        var theirs = new ScriptureApprovalBlob(Source, "MAT 5", Theirs);
+        ours.Set(new("MAT 5:3#2", new(A, "v1", "lamp", "sA"), "o1", []));
+        theirs.Set(new("MAT 5:3#2", new(B, "v1", "lamp", "sB"), "t1", []));
+        Assert.Equal(2, ScriptureApprovalBlob.Standing([ours, theirs], "MAT 5:3#2").Select(h => h.Entry.Approval!.Analysis).Distinct().Count());
+
+        // Settling with B overrules theirs' t1; keeping their old entry stays settled.
+        ours.Set(new("MAT 5:3#2", new(B, "v1", "lamp", "sB"), "o2", [new(Theirs, "t1")]));
+        var settled = Assert.Single(ScriptureApprovalBlob.Standing([ours, theirs], "MAT 5:3#2"));
+        Assert.Equal((Ours, B), (settled.Installation, settled.Entry.Approval!.Analysis));
+
+        // A later different approval from theirs gets a fresh stamp, reopening the conflict.
+        theirs.Set(new("MAT 5:3#2", new(A, "v1", "lamp", "sA"), "t2", []));
+        var reopened = ScriptureApprovalBlob.Standing([ours, theirs], "MAT 5:3#2");
+        Assert.Equal(2, reopened.Count);
+        Assert.Equal([Ours, Theirs], reopened.Select(h => h.Installation));
+    }
+
+    [Fact]
+    public void AnEntryThatArrivesAfterTheClearThatOverruledItStaysOverruledAndApprovingAgainStillHolds()
+    {
+        var ours = new ScriptureApprovalBlob(Source, "MAT 5", Ours);
+        var theirs = new ScriptureApprovalBlob(Source, "MAT 5", Theirs);
+        ours.Set(new("MAT 5:3#2", new(A, "v1", "lamp", "sA"), "o1", []));
+        theirs.Set(new("MAT 5:3#2", new(B, "v1", "lamp", "sB"), "t1", []));
+        var settled = new ScriptureApprovalBlob(Source, "MAT 5", Ours);
+        settled.Set(new("MAT 5:3#2", new(A, "v1", "lamp", "sA"), "o2", [new(Theirs, "t1")]));
+
+        // A clear issued while theirs is absent, then merged with settled (which carries the same t1 mark and o2).
+        var cleared = new ScriptureApprovalBlob(Source, "MAT 5", Ours);
+        cleared.Set(new("MAT 5:3#2", null, "o3", [new(Ours, "o2"), new(Theirs, "t1")]));
+
+        Assert.Empty(ScriptureApprovalBlob.Standing([cleared, theirs], "MAT 5:3#2")
+            .Select(h => h.Entry.Approval).OfType<ScriptureApproval>());
+
+        // A chain of overrules still honours the inner mark even when the entry holding it is itself overruled.
+        var third = new ScriptureApprovalBlob(Source, "MAT 5", Third);
+        third.Set(new("MAT 5:3#2", null, "x1", [new(Ours, "o3")]));
+        Assert.Empty(ScriptureApprovalBlob.Standing([cleared, theirs, third], "MAT 5:3#2")
+            .Select(h => h.Entry.Approval).OfType<ScriptureApproval>());
+
+        // Approving again with a new stamp stands again.
+        var again = new ScriptureApprovalBlob(Source, "MAT 5", Ours);
+        again.Set(new("MAT 5:3#2", new(A, "v1", "lamp", "sA"), "o4", [new(Theirs, "t1"), new(Third, "x1")]));
+        var standing = Assert.Single(ScriptureApprovalBlob.Standing([again, theirs, third], "MAT 5:3#2"));
+        Assert.Equal(A, standing.Entry.Approval!.Analysis);
+    }
+
+    [Fact]
+    public void DocumentEvidenceIsDedupedOrderedAndRejectsEmptyOrConflictingApprovals()
+    {
+        var document = new ScriptureApprovalDocument();
+        var oldText = new ScriptureApproval(A, "v1", "lamp", "sA");
+        var newText = new ScriptureApproval(A, "v2", "lamp", "sA");
+        var other = new ScriptureApproval(B, "v2", "lamp", "sB");
+
+        document.SetEvidence("MAT 5:3#2", [newText, oldText, newText]);
+
+        Assert.Equal([oldText, newText], document.Evidence["MAT 5:3#2"]);
+        Assert.Equal(oldText, document.Approvals["MAT 5:3#2"]);
+        Assert.Throws<ArgumentException>(() => document.SetEvidence("MAT 5:3#2", []));
+        Assert.Throws<ArgumentException>(() => document.SetEvidence("MAT 5:3#2", [oldText, other]));
+        Assert.Throws<FormatException>(() => document.SetEvidence("MAT 5:3", [oldText]));
+        Assert.True(document.Remove("MAT 5:3#2"));
+        Assert.False(document.Evidence.ContainsKey("MAT 5:3#2"));
+    }
+
+    [Fact]
+    public void BlobRejectsWrongPassageAndControlCharactersAndAcceptsCrLfWithBlankLines()
+    {
+        var blob = new ScriptureApprovalBlob(Source, "MAT 5", Ours);
+        Assert.Throws<FormatException>(() => blob.Set(new("MAT 6:1#1", null, "s1", [])));
+        Assert.Throws<FormatException>(() => new ScriptureApprovalBlob(Source, "MAT", Ours));
+
+        var bad = new ScriptureApprovalBlob(Source, "MAT 5", Ours);
+        bad.Set(new("MAT 5:1#1", new(A, "v1", "la\tmp", "s"), "s1", []));
+        Assert.Throws<FormatException>(() => bad.Serialize());
+        bad.Set(new("MAT 5:1#1", new(A, "v1", "la\nmp", "s"), "s1", []));
+        Assert.Throws<FormatException>(() => bad.Serialize());
+        Assert.True(bad.Remove("MAT 5:1#1"));
+        Assert.False(bad.Remove("MAT 5:1#1"));
+
+        var valid = new ScriptureApprovalBlob(Source, "MAT 5", Ours);
+        valid.Set(new("MAT 5:1#1", new(A, "v1", "lamp", "s"), "s1", []));
+        var crlf = valid.Serialize().Replace("\n", "\r\n", StringComparison.Ordinal) + "\r\n\r\n";
+        var parsed = ScriptureApprovalBlob.Parse(crlf);
+        Assert.Single(parsed.Entries);
+        Assert.True(valid.Entries["MAT 5:1#1"].SaysTheSame(parsed.Entries["MAT 5:1#1"] with { Stamp = "other" }));
+        Assert.False(valid.Entries["MAT 5:1#1"].SaysTheSame(parsed.Entries["MAT 5:1#1"] with
+            { Overrules = [new(Theirs, "t1")] }));
+    }
+
+    [Theory]
+    [InlineData("MAT 5", true)]
+    [InlineData("1CO 13", true)]
+    [InlineData("MAT", false)]
+    [InlineData("mat 5", false)]
+    [InlineData("MAT 5:1", false)]
+    [InlineData(null, false)]
+    public void PassagesHaveOneShape(string? passage, bool expected) =>
+        Assert.Equal(expected, ScriptureApprovalDocument.IsPassage(passage));
+
+    [Fact]
+    public void LocationOrderComparesBookChapterVerseAndWordNumerically()
+    {
+        string[] input = ["ROM 1:1#1", "MAT 10:1#1", "MAT 2:10#1", "MAT 2:2#10", "MAT 2:2#2", "not-an-anchor"];
+        var ordered = input.Order(ScriptureApprovalDocument.LocationOrder).ToArray();
+        Assert.Equal(["MAT 2:2#2", "MAT 2:2#10", "MAT 2:10#1", "MAT 10:1#1", "ROM 1:1#1", "not-an-anchor"], ordered);
+    }
+
+    [Fact]
+    public void BlobParseRejectsWrongColumnCountAndMalformedMarks()
+    {
+        const string header = "motif-approvals\t1\nsource\t33333333-3333-3333-3333-333333333333\npassage\tMAT 5\ninstallation\t44444444-4444-4444-4444-444444444444\n";
+        Assert.Throws<FormatException>(() => ScriptureApprovalBlob.Parse(header + "MAT 5:1#1\ttoo\tfew"));
+        Assert.Throws<FormatException>(() => ScriptureApprovalBlob.Parse(header + "MAT 5:1#1\t\t\t\t\ts1\tnotguid:x"));
+        Assert.Throws<FormatException>(() => ScriptureApprovalBlob.Parse(header + "MAT 5:1#1\t\t\t\t\ts1\t55555555555555555555555555555555:"));
+        Assert.Throws<FormatException>(() => ScriptureApprovalBlob.Parse(header + "MAT 5:1#1\t\t\t\t\ts1\t:x"));
+    }
+
+    [Fact]
+    public void FingerprintIsEmptyForEmptyTextAndStableOtherwise()
+    {
+        Assert.Equal("", ScriptureApprovalDocument.Fingerprint(""));
+        var first = ScriptureApprovalDocument.Fingerprint("The lamp keeps watch.");
+        Assert.Equal(32, first.Length);
+        Assert.Equal(first, ScriptureApprovalDocument.Fingerprint("The lamp keeps watch."));
+        Assert.NotEqual(first, ScriptureApprovalDocument.Fingerprint("The lamp now keeps watch."));
+    }
 }

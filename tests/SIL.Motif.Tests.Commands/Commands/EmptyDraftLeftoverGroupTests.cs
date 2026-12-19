@@ -19,7 +19,8 @@ namespace SIL.Motif.Tests.Commands;
 /// </summary>
 [Trait("MotifTestLevel", "Integration")]
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class EmptyDraftLeftoverGroupTests(PristineProjectFixture pristine) : SourceApprovalTestBase(pristine)
+public sealed class EmptyDraftLeftoverGroupTests(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template)
+    : SourceApprovalTestBase(pristine, template), IClassFixture<SourceApprovalTestBase.WorldTemplate>
 {
     [Fact]
     public void AnEmptyDraftWithALeftoverGroupShowsNoChanges()

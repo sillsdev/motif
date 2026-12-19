@@ -13,11 +13,11 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>An agent's compose call never stages the default user's evaluation or a Source occurrence approval, whichever verb makes it.</summary>
 [Trait("MotifTestLevel", "Integration")]
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class AgentApprovalTests : SourceApprovalTestBase
+public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<SourceApprovalTestBase.WorldTemplate>
 {
     private readonly PristineProjectFixture _fixture;
 
-    public AgentApprovalTests(PristineProjectFixture pristine) : base(pristine) => _fixture = pristine;
+    public AgentApprovalTests(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template) : base(pristine, template) => _fixture = pristine;
 
     private const string OccurrenceVerb = "compose-set-occurrence-approval";
     private const string DecisionVerb = "compose-edit-analysis-decision";

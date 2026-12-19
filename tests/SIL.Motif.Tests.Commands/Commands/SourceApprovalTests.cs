@@ -34,7 +34,8 @@ namespace SIL.Motif.Tests.Commands;
 /// </summary>
 [Trait("MotifTestLevel", "Integration")]
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOutputHelper output) : SourceApprovalTestBase(pristine)
+public sealed class SourceApprovalTests(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template, ITestOutputHelper output)
+    : SourceApprovalTestBase(pristine, template), IClassFixture<SourceApprovalTestBase.WorldTemplate>
 {
     [Fact]
     public void APersonsApprovalIsStampedAsPersonAndAnMcpCallerCannotStageOrRemoveIt()
@@ -333,7 +334,8 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, ITestOu
 /// <summary>More Source approval tests, split from <see cref="SourceApprovalTests"/> so they run beside it.</summary>
 [Trait("MotifTestLevel", "Integration")]
 [Collection(LcmCacheParallelCollections.Group0)]
-public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine) : SourceApprovalTestBase(pristine)
+public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template)
+    : SourceApprovalTestBase(pristine, template), IClassFixture<SourceApprovalTestBase.WorldTemplate>
 {
     [Fact]
     public void ApprovalsAreOneSubitemPerPassageAndInstallationUnderTheSourceInTheSortedSourcesList()
@@ -515,7 +517,8 @@ public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine) : 
 /// <summary>More Source approval tests, split from <see cref="SourceApprovalTests"/> so they run beside it.</summary>
 [Trait("MotifTestLevel", "Integration")]
 [Collection(LcmCacheParallelCollections.Group1)]
-public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine) : SourceApprovalTestBase(pristine)
+public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template)
+    : SourceApprovalTestBase(pristine, template), IClassFixture<SourceApprovalTestBase.WorldTemplate>
 {
     [Fact]
     public void ASourceHoldingApprovalsKeepsThemThroughRenameRemoveAndRestoreAndEveryPublicReadAgrees()
@@ -696,7 +699,8 @@ public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine) : 
 /// <summary>More Source approval tests, split from <see cref="SourceApprovalTests"/> so they run beside it.</summary>
 [Trait("MotifTestLevel", "Integration")]
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine) : SourceApprovalTestBase(pristine)
+public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template)
+    : SourceApprovalTestBase(pristine, template), IClassFixture<SourceApprovalTestBase.WorldTemplate>
 {
     [Fact]
     public void ApprovingChoosesTheAnalysisAndApprovesItsUnknownOpinionAndASecondApplyHasNothingLeft()
