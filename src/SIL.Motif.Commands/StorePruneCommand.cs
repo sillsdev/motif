@@ -371,10 +371,14 @@ public static class StorePruneCommand
             explain: false);
         if (rows.Refusal is not null) throw new InvalidOperationException(rows.Refusal.Message);
         afterRowsCommitted?.Invoke();
-        var files = ReleaseFiles(database, project, lease, managedRoot, rows.RemovedInvocations, sweepUserData: false,
+        var root = managedRoot ?? RunnerOptions.ResolveRoot();
+        var files = ReleaseFiles(database, project, lease, root, rows.RemovedInvocations, sweepUserData: false,
             cancellationToken, evictedReviewReportIds: rows.Closed.EvictedReviewReportIds);
-        var sources = UserDataSweep.ReleaseSources(managedRoot ?? RunnerOptions.ResolveRoot(), database.FullPath,
+        var sources = UserDataSweep.ReleaseSources(root, database.FullPath,
             rows.SourceCandidates ?? [], cancellationToken);
+        if (File.Exists(MotifDataPaths.MachineDatabase(root)))
+            sources += SupersededTrialRetention.SweepSources(database, root, cancellationToken).SourcesRemoved;
+        StoreCompaction.TryCheckpointAndIncrementalVacuum(connection);
         return new SupersededRelease(rows.Removed, files.Reclaimed.Pruned, sources);
     }
 
@@ -412,9 +416,13 @@ public static class StorePruneCommand
             cancellationToken, rows.Files is null ? null : new HashSet<string>(rows.Files, StringComparer.Ordinal),
             closedEvicted.EvictedReviewReportIds);
         var (sidecars, schemaBackups, reclaimed, swept) = (files.Sidecars, files.SchemaBackups, files.Reclaimed, files.Swept);
-        var releasedSources = collectSources && !files.Stopped
-            ? UserDataSweep.ReleaseSources(planRoot, database.FullPath, rows.SourceCandidates ?? [], cancellationToken)
-            : 0;
+        var releasedSources = 0;
+        if (collectSources && !files.Stopped)
+        {
+            releasedSources = UserDataSweep.ReleaseSources(planRoot, database.FullPath, rows.SourceCandidates ?? [], cancellationToken);
+            if (File.Exists(MotifDataPaths.MachineDatabase(planRoot)))
+                releasedSources += SupersededTrialRetention.SweepSources(database, planRoot, cancellationToken).SourcesRemoved;
+        }
         if (files.Stopped)
             return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
                 new FileInfo(database.FullPath).Length, false, reclaimed.Pruned, reclaimed.UnownedCount,
@@ -459,11 +467,5 @@ public static class StorePruneCommand
         IReadOnlySet<string>? allowed) =>
         UserDataSweep.SweepAfterRelease(root, storePath, UnreferencedRunAge, cancellationToken, allowed, Forget.Value);
 
-    private static bool Checkpoint(SqliteConnection connection)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-        using var reader = command.ExecuteReader();
-        return reader.Read() && reader.GetInt64(0) == 0;
-    }
+    private static bool Checkpoint(SqliteConnection connection) => StoreCompaction.TryCheckpoint(connection);
 }

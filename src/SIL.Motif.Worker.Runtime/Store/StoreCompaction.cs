@@ -59,6 +59,81 @@ public static class StoreCompaction
         }
     }
 
+    /// <summary>
+    /// Best-effort non-blocking WAL truncate checkpoint and incremental vacuum (when enabled), returning false if
+    /// another connection holds a lock rather than failing the caller.
+    /// </summary>
+    internal static bool TryCheckpointAndIncrementalVacuum(MotifDatabase database)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        try
+        {
+            using var connection = database.OpenConnection();
+            return TryCheckpointAndIncrementalVacuum(connection);
+        }
+        catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryCheckpointAndIncrementalVacuum(SqliteConnection connection)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        try
+        {
+            using (SqliteConnections.TemporaryBusyTimeout(connection, SqliteConnections.NoWaitBusyTimeoutMilliseconds))
+            {
+                var first = TryCheckpoint(connection);
+                var vacuumed = true;
+                if (IsIncrementalVacuum(connection) && FreelistCount(connection) > 0)
+                {
+                    try
+                    {
+                        using var vacuum = connection.CreateCommand();
+                        vacuum.CommandText = "PRAGMA incremental_vacuum;";
+                        vacuum.ExecuteNonQuery();
+                    }
+                    catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
+                    {
+                        vacuumed = false;
+                    }
+                }
+                var last = TryCheckpoint(connection);
+                return first && vacuumed && last;
+            }
+        }
+        catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryCheckpoint(SqliteConnection connection)
+    {
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            using var reader = command.ExecuteReader();
+            return reader.Read() && reader.GetInt64(0) == 0;
+        }
+        catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
+        {
+            return false;
+        }
+    }
+
+    private static bool IsIncrementalVacuum(SqliteConnection connection) => PragmaInt(connection, "auto_vacuum") == 2;
+    private static long FreelistCount(SqliteConnection connection) => PragmaInt(connection, "freelist_count");
+
+    private static long PragmaInt(SqliteConnection connection, string name)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA {name};";
+        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
     private static string Journal(SqliteConnection connection)
     {
         using var command = connection.CreateCommand();

@@ -37,15 +37,21 @@ internal static class SupersededTrialRetention
         if (closed.ExportKeys.Count > 0 || (closed.EvictedReviewReportIds?.Count ?? 0) > 0)
             ClosedProposalEvidence.SweepFiles(database, cancellationToken, evictedReviewReportIds: closed.EvictedReviewReportIds);
         removed += closed.Assessments;
-        if (removed == 0) return (0, 0);
+        if (removed == 0)
+        {
+            StoreCompaction.TryCheckpointAndIncrementalVacuum(database);
+            return (0, 0);
+        }
         var cache = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(workerRoot), database.FullPath);
-        return (removed, cache.Reclaim(database, lease, [.. invocations, .. closed.RemovedInvocations]).Pruned);
+        var pruned = cache.Reclaim(database, lease, [.. invocations, .. closed.RemovedInvocations]).Pruned;
+        StoreCompaction.TryCheckpointAndIncrementalVacuum(database);
+        return (removed, pruned);
     }
 
     /// <summary>
     /// Removes source copies nothing references. It reads every Known project's store, so the caller runs it after
     /// releasing the project's parse lease.
     /// </summary>
-    internal static void SweepSources(MotifDatabase database, string workerRoot, CancellationToken cancellationToken) =>
+    internal static UserDataSweepResult SweepSources(MotifDatabase database, string workerRoot, CancellationToken cancellationToken) =>
         UserDataSweep.SweepAfterRelease(workerRoot, database.FullPath, SourceAge, cancellationToken);
 }

@@ -739,6 +739,7 @@ public sealed class ProposalRepository : IProposalRepository
         {
             ReviewRowArtifacts.DeleteReleased(_database, proposalId);
             TrialScratchRetention.TrySweepReviewInputs(_database);
+            TryCheckpointAfterRelease();
         }
         return wasAmend ? DraftFinalizationResult.Amended : DraftFinalizationResult.Finalized;
     }
@@ -1000,6 +1001,7 @@ public sealed class ProposalRepository : IProposalRepository
             {
                 ReviewRowArtifacts.DeleteReleased(_database, proposalId.Value);
                 TrialScratchRetention.TrySweepReviewInputs(_database);
+                TryCheckpointAfterRelease();
             }
         }
         return outcome;
@@ -1075,7 +1077,14 @@ public sealed class ProposalRepository : IProposalRepository
         {
             ReviewRowArtifacts.DeleteReleased(_database, proposalId.Value);
             TrialScratchRetention.TrySweepReviewInputs(_database);
+            TryCheckpointAfterRelease();
         }
+    }
+
+    private void TryCheckpointAfterRelease()
+    {
+        try { StoreCompaction.TryCheckpointAndIncrementalVacuum(_database); }
+        catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException) { }
     }
 
     // A decline keeps its Request answered; a withdrawal or replacement reopens it.
@@ -1148,6 +1157,7 @@ public sealed class ProposalRepository : IProposalRepository
             {
                 ReviewRowArtifacts.DeleteReleased(_database, receipt.ProposalId.Value);
                 TrialScratchRetention.DeleteProposal(_database, receipt.ProposalId);
+                StoreCompaction.TryCheckpointAndIncrementalVacuum(_database);
             }
         }
         catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException)

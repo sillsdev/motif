@@ -229,9 +229,13 @@ public sealed class UserDataSweep
     {
         deferred = false;
         var hex = digests.Select(digest => digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest["sha256:".Length..] : digest)
-            .Where(value => value.Length == 64 && value.All(char.IsAsciiHexDigit)).Distinct(StringComparer.Ordinal).ToArray();
+            .Where(value => value.Length == 64 && value.All(char.IsAsciiHexDigit)).ToHashSet(StringComparer.Ordinal);
+        if (hex.Count == 0) return 0;
         var parent = Path.Combine(MachineScope.FullPath(root), family);
-        var present = hex.Select(value => Path.Combine(parent, value)).Where(Directory.Exists).ToArray();
+        if (!Directory.Exists(parent)) return 0;
+        var present = Directory.EnumerateFileSystemEntries(parent)
+            .Where(path => !IsSidecar(path) && !IsTransient(path) && !TryCheckReparsePoint(path) && hex.Contains(EntryKey(path)))
+            .ToArray();
         if (present.Length == 0) return 0;
         // A cleanup path never creates or upgrades the machine store: with none, the next runner start sweeps instead.
         MachineDatabase machine;
@@ -247,7 +251,7 @@ public sealed class UserDataSweep
             .ReleaseCandidates(family, present, cancellationToken, out deferred);
     }
 
-    private int ReleaseCandidates(string family, IReadOnlyList<string> folders, CancellationToken cancellationToken, out bool deferred)
+    private int ReleaseCandidates(string family, IReadOnlyList<string> entries, CancellationToken cancellationToken, out bool deferred)
     {
         deferred = false;
         // One lock guards every family: a reader publishes sources from a Baseline while it holds the shared lease.
@@ -261,10 +265,10 @@ public sealed class UserDataSweep
         }
         var accounting = ReadTokenAccounting([], missingProjectStores: null);
         var removed = 0;
-        foreach (var folder in folders)
+        foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var key = EntryKey(folder);
+            var key = EntryKey(entry);
             if (accounting.Tokens.Contains(key)) continue;
             if (!TryReadEntryOwners(family, key, runPath: null, out var owners, out var markerFailure) ||
                 OwnerBlockReason(owners, markerFailure, accounting) is not null)
@@ -274,7 +278,7 @@ public sealed class UserDataSweep
             }
             try
             {
-                Delete(folder);
+                Delete(entry);
                 EntryOwners.Remove(_root, family, key);
                 removed++;
             }
@@ -363,22 +367,35 @@ public sealed class UserDataSweep
         // A parse that holds the shared lease may be publishing or reading, so nothing under it is touched.
         if (!lease.TryAcquire()) return new OrphanSweepResult(trash, 0, 0, 0, failures, capturesRemoved);
         var accounting = ReadTokenAccounting([], missingProjectStores: null);
-        foreach (var path in Directory.EnumerateDirectories(sources))
+        foreach (var path in Directory.EnumerateFileSystemEntries(sources))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = Path.GetFileName(path);
-            if (name.StartsWith(".tmp-", StringComparison.Ordinal))
+            if (name.Contains(".trash-", StringComparison.Ordinal)) continue;
+            if (IsStagingName(name))
             {
                 if (TryRemove(path)) staging++;
+                continue;
             }
-            else if (!name.Contains(".trash-", StringComparison.Ordinal) && !accounting.Tokens.Contains(name))
+            if (IsSidecar(path)) continue;
+            try
             {
-                if (!TryReadEntryOwners(MotifDataPaths.AssessmentSourcesFolder, name, runPath: null, out var owners, out var markerFailure) ||
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                failures.Add(path + ": " + exception.Message);
+                continue;
+            }
+            var key = EntryKey(path);
+            if (!accounting.Tokens.Contains(key))
+            {
+                if (!TryReadEntryOwners(MotifDataPaths.AssessmentSourcesFolder, key, runPath: null, out var owners, out var markerFailure) ||
                     OwnerBlockReason(owners, markerFailure, accounting) is not null)
                     continue;
                 if (TryRemove(path))
                 {
-                    try { EntryOwners.Remove(_root, MotifDataPaths.AssessmentSourcesFolder, name); }
+                    try { EntryOwners.Remove(_root, MotifDataPaths.AssessmentSourcesFolder, key); }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                     {
                         failures.Add(path + ": " + exception.Message);
@@ -848,11 +865,14 @@ public sealed class UserDataSweep
         }
     }
 
-    // A staging folder or a folder renamed for deletion: never a live entry.
+    // A staging entry or an entry renamed for deletion: never a live entry.
+    private static bool IsStagingName(string name) =>
+        name.StartsWith(".tmp-", StringComparison.Ordinal) || name.Contains(".tmp-", StringComparison.Ordinal);
+
     private static bool IsTransient(string path)
     {
         var name = Path.GetFileName(path);
-        return name.StartsWith(".tmp-", StringComparison.Ordinal) || name.Contains(".trash-", StringComparison.Ordinal);
+        return IsStagingName(name) || name.Contains(".trash-", StringComparison.Ordinal);
     }
 
     private static bool IsSidecar(string path) => path.EndsWith(".owner", StringComparison.Ordinal) ||
