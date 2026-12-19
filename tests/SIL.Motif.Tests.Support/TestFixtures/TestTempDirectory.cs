@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
@@ -13,9 +14,13 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// The first use in a process points <c>MOTIF_TEMP_ROOT</c> at <see cref="RunRoot"/>, so <c>MachineScope.TempRoot</c>
 /// in the test process, and in the CLI and runner processes it starts with their environment, lands under that root
 /// without mutating <c>TMPDIR</c>, <c>TMP</c> or <c>TEMP</c> (except during a coverage-map build, where coverlet's
-/// child tracker reads <c>Path.GetTempPath()</c>). A process exit hook deletes the root, so a run that forgets a
-/// directory still leaves nothing behind. A run that is killed skips that hook, so the next process to start sweeps
-/// the roots of dead owners that have also sat untouched for a day (see <see cref="ShouldDeleteRoot"/>).
+/// child tracker reads <c>Path.GetTempPath()</c>). On Linux, when <see cref="OriginalTempPath"/> is not already under
+/// <c>/dev/shm</c>, <c>MOTIF_TEST_NO_TMPFS</c> is not <c>1</c>, <c>/dev/shm</c> is writable with at least 2 GiB free,
+/// and <c>MemAvailable</c> is at least 10 GiB, <see cref="ScratchBase"/> resolves to <c>/dev/shm</c> so test scratch
+/// stays off SSD without risking swap; otherwise it falls back to <see cref="OriginalTempPath"/>. A process exit hook
+/// deletes the root, so a run that forgets a directory still leaves nothing behind. A run that is killed skips that
+/// hook, so the next process to start sweeps the roots of dead owners that have also sat untouched for
+/// <see cref="MinimumAge"/> (or <see cref="TmpfsMinimumAge"/> under <c>/dev/shm</c>; see <see cref="ShouldDeleteRoot"/>).
 /// </para>
 /// <para>
 /// A directory made through <see cref="Create"/> carries a name prefix that <see cref="GuardedPrefixes"/> lists;
@@ -32,6 +37,18 @@ public sealed class TestTempDirectory : IDisposable
         "parsimony-measure-baseline-", "motif-lock-",
     ];
 
+    /// <summary>The Linux tmpfs mount used for test scratch when tmpfs free space and available RAM allow.</summary>
+    public const string LinuxTmpfsRoot = "/dev/shm";
+
+    /// <summary>Environment variable that opts out of routing <see cref="RunRoot"/> to <see cref="LinuxTmpfsRoot"/>.</summary>
+    public const string NoTmpfsVariable = "MOTIF_TEST_NO_TMPFS";
+
+    /// <summary>Minimum available space on <see cref="LinuxTmpfsRoot"/> required to place <see cref="RunRoot"/> there.</summary>
+    public const long MinimumTmpfsFreeBytes = 2L << 30;
+
+    /// <summary>Minimum <c>MemAvailable</c> from <c>/proc/meminfo</c> required to place <see cref="RunRoot"/> on tmpfs.</summary>
+    public const long MinimumMemAvailableBytes = 10L << 30;
+
     private static readonly ConcurrentDictionary<string, byte> Live = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, byte> Stuck = new(StringComparer.Ordinal);
     private static readonly DateTime StartedUtc = DateTime.UtcNow;
@@ -42,11 +59,30 @@ public sealed class TestTempDirectory : IDisposable
     {
         OriginalTempPath = Path.GetFullPath(Path.GetTempPath());
         PreexistingOutside = EnumerateGuardedEntries(OriginalTempPath).ToHashSet(StringComparer.Ordinal);
+        var isLinux = HostPlatform.IsLinux;
+        var noTmpfs = Environment.GetEnvironmentVariable(NoTmpfsVariable);
+        var shouldProbeTmpfs = isLinux &&
+            !string.Equals(noTmpfs, "1", StringComparison.Ordinal) &&
+            !IsUnderDirectory(OriginalTempPath, LinuxTmpfsRoot);
+        ScratchBase = shouldProbeTmpfs
+            ? ChooseScratchBase(
+                OriginalTempPath,
+                isLinux: true,
+                noTmpfs,
+                LinuxTmpfsRoot,
+                IsDirectoryWritable(LinuxTmpfsRoot),
+                TryGetAvailableBytes(LinuxTmpfsRoot),
+                TryReadMemAvailableBytes("/proc/meminfo"))
+            : OriginalTempPath;
         using var process = System.Diagnostics.Process.GetCurrentProcess();
-        RunRoot = Path.Combine(OriginalTempPath, "motif-tests-" + Environment.ProcessId + "-" +
+        RunRoot = Path.Combine(ScratchBase, "motif-tests-" + Environment.ProcessId + "-" +
             process.StartTime.Ticks.ToString("x"));
         Directory.CreateDirectory(RunRoot);
-        SweepDeadRoots(OriginalTempPath, RunRoot, StartTicksOfProcess, DateTime.UtcNow);
+        var nowUtc = DateTime.UtcNow;
+        SweepDeadRoots(OriginalTempPath, RunRoot, StartTicksOfProcess, nowUtc, MinimumAge);
+        if (!string.Equals(Path.TrimEndingDirectorySeparator(ScratchBase),
+                Path.TrimEndingDirectorySeparator(OriginalTempPath), StringComparison.Ordinal))
+            SweepDeadRoots(ScratchBase, RunRoot, StartTicksOfProcess, nowUtc, TmpfsMinimumAge);
         // Redirect OS temp only during a coverage-map build so coverlet child hits land inside RunRoot.
         string[] variables = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ShardedTestFramework.CoverageMapVariable))
             ? [MotifSettings.TempRoot]
@@ -68,8 +104,11 @@ public sealed class TestTempDirectory : IDisposable
         Environment.GetEnvironmentVariable("MOTIF_TEST_STRICT_TMP") == "1" ||
         Environment.GetEnvironmentVariable("CI") is { Length: > 0 };
 
-    /// <summary>The operating system's temporary directory captured at startup, under which <see cref="RunRoot"/> lives.</summary>
+    /// <summary>The operating system's temporary directory captured at startup.</summary>
     public static string OriginalTempPath { get; }
+
+    /// <summary>The parent directory under which <see cref="RunRoot"/> lives (<see cref="LinuxTmpfsRoot"/> when eligible, else <see cref="OriginalTempPath"/>).</summary>
+    public static string ScratchBase { get; }
 
     /// <summary>The one folder every temporary path of this test process lives under.</summary>
     public static string RunRoot { get; }
@@ -145,6 +184,55 @@ public sealed class TestTempDirectory : IDisposable
     /// <summary>A root newer than this is kept; no test run lasts a day.</summary>
     public static readonly TimeSpan MinimumAge = TimeSpan.FromHours(24);
 
+    /// <summary>A tmpfs root newer than this is kept; killed test hosts should not linger in RAM.</summary>
+    public static readonly TimeSpan TmpfsMinimumAge = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Selects the parent directory for <see cref="RunRoot"/>. On Linux, returns <paramref name="tmpfsRoot"/> when
+    /// <paramref name="originalTempPath"/> is not already under it, <paramref name="noTmpfs"/> is not <c>"1"</c>,
+    /// <paramref name="tmpfsIsWritable"/> is true, available tmpfs space is at least <see cref="MinimumTmpfsFreeBytes"/>,
+    /// and available RAM is at least <see cref="MinimumMemAvailableBytes"/>; otherwise returns <paramref name="originalTempPath"/>.
+    /// </summary>
+    public static string ChooseScratchBase(
+        string originalTempPath,
+        bool isLinux,
+        string? noTmpfs,
+        string tmpfsRoot,
+        bool tmpfsIsWritable,
+        long? tmpfsFreeBytes,
+        long? memAvailableBytes)
+    {
+        if (!isLinux) return originalTempPath;
+        if (string.Equals(noTmpfs, "1", StringComparison.Ordinal)) return originalTempPath;
+        if (IsUnderDirectory(originalTempPath, tmpfsRoot)) return originalTempPath;
+        if (!tmpfsIsWritable) return originalTempPath;
+        if (tmpfsFreeBytes is not { } free || free < MinimumTmpfsFreeBytes) return originalTempPath;
+        if (memAvailableBytes is not { } mem || mem < MinimumMemAvailableBytes) return originalTempPath;
+        return Path.GetFullPath(tmpfsRoot);
+    }
+
+    /// <summary>Parses <c>MemAvailable</c> in bytes from the contents of Linux <c>/proc/meminfo</c>, or null if absent or malformed.</summary>
+    public static long? ParseMemAvailableBytes(string? memInfoContent)
+    {
+        if (string.IsNullOrEmpty(memInfoContent)) return null;
+        foreach (var rawLine in memInfoContent.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (!line.StartsWith("MemAvailable:", StringComparison.Ordinal)) continue;
+            var rest = line.AsSpan("MemAvailable:".Length).Trim();
+            var space = rest.IndexOf(' ');
+            var numberSpan = space < 0 ? rest : rest[..space];
+            var unitSpan = space < 0 ? ReadOnlySpan<char>.Empty : rest[(space + 1)..].Trim();
+            if (!long.TryParse(numberSpan, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out var value)) return null;
+            if (value > long.MaxValue / 1024L) return null;
+            if (unitSpan.IsEmpty || unitSpan.Equals("kB", StringComparison.OrdinalIgnoreCase))
+                return value * 1024L;
+            return null;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Decides whether a folder name is the run root of an owner that is gone: true only when the name matches
     /// exactly, the folder is older than <see cref="MinimumAge"/>, and no process has that pid or the one that does
@@ -153,12 +241,18 @@ public sealed class TestTempDirectory : IDisposable
     /// <param name="folderName">The folder name without its parent path.</param>
     /// <param name="age">How long ago the folder was last written; the age floor guards against clock steps and other pid namespaces.</param>
     /// <param name="startTicksOf">The start time in ticks of the process with a pid, or null when there is none.</param>
-    public static bool ShouldDeleteRoot(string folderName, TimeSpan age, Func<int, long?> startTicksOf)
+    public static bool ShouldDeleteRoot(string folderName, TimeSpan age, Func<int, long?> startTicksOf) =>
+        ShouldDeleteRoot(folderName, age, startTicksOf, MinimumAge);
+
+    /// <summary>
+    /// Decides whether a folder name is the run root of an owner that is gone using the specified <paramref name="minimumAge"/> floor.
+    /// </summary>
+    public static bool ShouldDeleteRoot(string folderName, TimeSpan age, Func<int, long?> startTicksOf, TimeSpan minimumAge)
     {
         try
         {
-            // A stepped WSL clock or a run in another pid namespace looks dead, so only a day-old root goes.
-            if (age <= MinimumAge) return false;
+            // A stepped WSL clock or a run in another pid namespace looks dead, so only an old-enough root goes.
+            if (age <= minimumAge) return false;
             var match = RootName.Match(folderName);
             if (!match.Success) return false;
             if (!int.TryParse(match.Groups["pid"].Value, out var pid) ||
@@ -172,9 +266,14 @@ public sealed class TestTempDirectory : IDisposable
         catch (Exception) { return false; }
     }
 
-    /// <summary>Deletes the <c>motif-tests-*</c> roots under <paramref name="tempPath"/> that <see cref="ShouldDeleteRoot"/> says are dead; never throws.</summary>
+    /// <summary>Deletes the <c>motif-tests-*</c> roots under <paramref name="tempPath"/> that <see cref="ShouldDeleteRoot(string, TimeSpan, Func{int, long?}, TimeSpan)"/> says are dead; never throws.</summary>
     /// <returns>The number of roots deleted.</returns>
-    public static int SweepDeadRoots(string tempPath, string ownRoot, Func<int, long?> startTicksOf, DateTime nowUtc)
+    public static int SweepDeadRoots(string tempPath, string ownRoot, Func<int, long?> startTicksOf, DateTime nowUtc) =>
+        SweepDeadRoots(tempPath, ownRoot, startTicksOf, nowUtc, MinimumAge);
+
+    /// <summary>Deletes the <c>motif-tests-*</c> roots under <paramref name="tempPath"/> older than <paramref name="minimumAge"/> whose owner is dead; never throws.</summary>
+    /// <returns>The number of roots deleted.</returns>
+    public static int SweepDeadRoots(string tempPath, string ownRoot, Func<int, long?> startTicksOf, DateTime nowUtc, TimeSpan minimumAge)
     {
         var deleted = 0;
         try
@@ -185,7 +284,7 @@ public sealed class TestTempDirectory : IDisposable
                 {
                     if (string.Equals(Path.GetFullPath(entry), Path.GetFullPath(ownRoot), StringComparison.Ordinal)) continue;
                     if (new DirectoryInfo(entry).LinkTarget is not null || (File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0) continue;
-                    if (!ShouldDeleteRoot(Path.GetFileName(entry), nowUtc - Directory.GetLastWriteTimeUtc(entry), startTicksOf)) continue;
+                    if (!ShouldDeleteRoot(Path.GetFileName(entry), nowUtc - Directory.GetLastWriteTimeUtc(entry), startTicksOf, minimumAge)) continue;
                     if (DeleteOnce(entry)) deleted++;
                 }
                 catch (Exception) { }
@@ -193,6 +292,43 @@ public sealed class TestTempDirectory : IDisposable
         }
         catch (Exception) { }
         return deleted;
+    }
+
+    private static bool IsUnderDirectory(string path, string directory)
+    {
+        var fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var fullDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        return string.Equals(fullPath, fullDir, StringComparison.Ordinal) ||
+            fullPath.StartsWith(fullDir + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
+    private static bool IsDirectoryWritable(string directory)
+    {
+        if (!Directory.Exists(directory)) return false;
+        var probe = Path.Combine(directory, ".motif-write-probe-" + Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+            return true;
+        }
+        catch (Exception) { return false; }
+        finally
+        {
+            try { if (File.Exists(probe)) File.Delete(probe); }
+            catch (Exception) { }
+        }
+    }
+
+    private static long? TryGetAvailableBytes(string directory)
+    {
+        try { return new DriveInfo(directory).AvailableFreeSpace; }
+        catch (Exception) { return null; }
+    }
+
+    private static long? TryReadMemAvailableBytes(string memInfoPath)
+    {
+        try { return File.Exists(memInfoPath) ? ParseMemAvailableBytes(File.ReadAllText(memInfoPath)) : null; }
+        catch (Exception) { return null; }
     }
 
     private static bool DeleteOnce(string path)

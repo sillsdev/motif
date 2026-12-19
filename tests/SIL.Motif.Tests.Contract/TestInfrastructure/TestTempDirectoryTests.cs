@@ -13,7 +13,11 @@ public sealed class TestTempDirectoryTests
         Assert.Equal(Path.TrimEndingDirectorySeparator(TestTempDirectory.RunRoot),
             Path.TrimEndingDirectorySeparator(MachineScope.TempRoot));
         Assert.Equal(TestTempDirectory.RunRoot, Environment.GetEnvironmentVariable(MotifSettings.TempRoot));
-        Assert.StartsWith(TestTempDirectory.OriginalTempPath, TestTempDirectory.RunRoot, StringComparison.Ordinal);
+        Assert.StartsWith(TestTempDirectory.ScratchBase, TestTempDirectory.RunRoot, StringComparison.Ordinal);
+        Assert.True(
+            string.Equals(TestTempDirectory.ScratchBase, TestTempDirectory.OriginalTempPath, StringComparison.Ordinal) ||
+            string.Equals(TestTempDirectory.ScratchBase, Path.GetFullPath(TestTempDirectory.LinuxTmpfsRoot), StringComparison.Ordinal),
+            $"Unexpected ScratchBase: {TestTempDirectory.ScratchBase}");
         Assert.StartsWith("motif-tests-" + Environment.ProcessId + "-", Path.GetFileName(TestTempDirectory.RunRoot), StringComparison.Ordinal);
 
         var systemTemp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
@@ -148,4 +152,93 @@ public sealed class TestTempDirectoryTests
         Assert.True(File.Exists(Path.Combine(outside, "keep.txt")));
         Assert.Equal(0, TestTempDirectory.SweepDeadRoots(Path.Combine(temp.FullName, "missing"), live, Alive, DateTime.UtcNow));
     }
+
+    [Fact]
+    public void TheSweepUsesACustomMinimumAgeForTmpfsRoots()
+    {
+        using var temp = TestTempDirectory.Create("test-temp-directory-");
+        var now = DateTime.UtcNow;
+        var staleTmpfs = Directory.CreateDirectory(temp.Combine("motif-tests-7-8de0000000000")).FullName;
+        Directory.SetLastWriteTimeUtc(staleTmpfs, now - TestTempDirectory.TmpfsMinimumAge - TimeSpan.FromMinutes(10));
+        var freshTmpfs = Directory.CreateDirectory(temp.Combine("motif-tests-8-8de0000000000")).FullName;
+        Directory.SetLastWriteTimeUtc(freshTmpfs, now - TimeSpan.FromMinutes(30));
+
+        Assert.Equal(1, TestTempDirectory.SweepDeadRoots(temp.FullName, "none", Alive, now, TestTempDirectory.TmpfsMinimumAge));
+
+        Assert.False(Directory.Exists(staleTmpfs));
+        Assert.True(Directory.Exists(freshTmpfs));
+    }
+
+    [Fact]
+    public void ChooseScratchBaseRoutesToTmpfsWhenAllGuardrailsPass()
+    {
+        var original = Path.GetFullPath("/tmp");
+        var expectedTmpfs = Path.GetFullPath(TestTempDirectory.LinuxTmpfsRoot);
+
+        Assert.Equal(expectedTmpfs, TestTempDirectory.ChooseScratchBase(
+            original, isLinux: true, noTmpfs: null, TestTempDirectory.LinuxTmpfsRoot,
+            tmpfsIsWritable: true,
+            tmpfsFreeBytes: TestTempDirectory.MinimumTmpfsFreeBytes,
+            memAvailableBytes: TestTempDirectory.MinimumMemAvailableBytes));
+
+        Assert.Equal(expectedTmpfs, TestTempDirectory.ChooseScratchBase(
+            original, isLinux: true, noTmpfs: "0", TestTempDirectory.LinuxTmpfsRoot,
+            tmpfsIsWritable: true,
+            tmpfsFreeBytes: 8L << 30,
+            memAvailableBytes: 24L << 30));
+    }
+
+    [Fact]
+    public void ChooseScratchBaseFallsBackWhenAnyGuardrailFails()
+    {
+        var original = Path.GetFullPath("/tmp");
+        var shm = TestTempDirectory.LinuxTmpfsRoot;
+        var enoughShm = TestTempDirectory.MinimumTmpfsFreeBytes;
+        var enoughRam = TestTempDirectory.MinimumMemAvailableBytes;
+
+        // MemAvailable strictly below 10 GiB -> fallback to OriginalTempPath.
+        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, enoughShm, enoughRam - 1));
+        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, enoughShm, null));
+
+        // /dev/shm free space strictly below 2 GiB -> fallback.
+        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, enoughShm - 1, enoughRam));
+        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, null, enoughRam));
+
+        // Not writable, opt-out env var, or non-Linux -> fallback.
+        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, null, shm, false, enoughShm, enoughRam));
+        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, "1", shm, true, enoughShm, enoughRam));
+        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, false, null, shm, true, enoughShm, enoughRam));
+    }
+
+    [Fact]
+    public void ChooseScratchBaseKeepsOriginalTempPathWhenAlreadyUnderTmpfs()
+    {
+        var alreadyInShm = Path.GetFullPath(Path.Combine(TestTempDirectory.LinuxTmpfsRoot, "motif-run-123"));
+        Assert.Equal(alreadyInShm, TestTempDirectory.ChooseScratchBase(
+            alreadyInShm, isLinux: true, noTmpfs: null, TestTempDirectory.LinuxTmpfsRoot,
+            tmpfsIsWritable: true,
+            tmpfsFreeBytes: 8L << 30,
+            memAvailableBytes: 24L << 30));
+
+        // A sibling path that only shares a string prefix is not under /dev/shm.
+        var sibling = Path.GetFullPath("/dev/shm-other");
+        Assert.Equal(Path.GetFullPath(TestTempDirectory.LinuxTmpfsRoot), TestTempDirectory.ChooseScratchBase(
+            sibling, isLinux: true, noTmpfs: null, TestTempDirectory.LinuxTmpfsRoot,
+            tmpfsIsWritable: true,
+            tmpfsFreeBytes: 8L << 30,
+            memAvailableBytes: 24L << 30));
+    }
+
+    [Theory]
+    [InlineData("MemTotal:       32866124 kB\nMemAvailable:   16291012 kB\nBuffers:          306780 kB\n", 16291012L * 1024L)]
+    [InlineData("MemAvailable: 10485760 kb", 10485760L * 1024L)]
+    [InlineData("MemAvailable: 2048", 2048L * 1024L)]
+    [InlineData("MemTotal: 100 kB\nMemFree: 50 kB\n", null)]
+    [InlineData("MemAvailable: notanumber kB", null)]
+    [InlineData("MemAvailable: 1024 MB", null)]
+    [InlineData("MemAvailable: 999999999999999999999999 kB", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void ParseMemAvailableBytesHandlesLinuxMemInfoFormats(string? content, long? expected) =>
+        Assert.Equal(expected, TestTempDirectory.ParseMemAvailableBytes(content));
 }
