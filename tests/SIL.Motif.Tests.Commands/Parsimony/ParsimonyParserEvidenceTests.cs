@@ -1,13 +1,24 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using SIL.Motif.Contract;
+using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.HumanJudgments;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Parsimony;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Parsimony;
@@ -307,6 +318,107 @@ public sealed class ParsimonyParserEvidenceTests : IDisposable
         Assert.Equal("complete", Assert.Single(projection.Runs).Status);
         Assert.Equal(2, projection.Cases.Count);
         Assert.All(projection.Cases, item => Assert.Equal("complete", item.Completion));
+    }
+
+    [Fact]
+    public void UnretainedCandidateAssessmentAcceptsReconstructedSourceSha256WhenProposalBindingsMatch()
+    {
+        var source = new ParserAssessmentSource("assessment/unretained", "pangloss", AssessmentKinds.Coverage,
+            "proposal/exact", "sha256:intent", "sha256:" + new string('1', 64), "sha256:" + ParserHash(),
+            null, "invocation/unretained", null, null, null, 1000, "1000", 1, [Case("kita")]);
+        var reconstructedSha = "sha256:" + new string('2', 64);
+
+        var projection = AssessmentEvidenceProjector.Build(
+            [source], [Wordform()], reconstructedSha, ParserHash(), "proposal/exact", "sha256:intent");
+
+        Assert.Equal("complete", Assert.Single(projection.Runs).Status);
+        Assert.Throws<InvalidDataException>(() => AssessmentEvidenceProjector.Build(
+            [source with { SourceSha256 = "" }], [Wordform()], reconstructedSha, ParserHash(),
+            "proposal/exact", "sha256:intent"));
+        Assert.Throws<InvalidDataException>(() => AssessmentEvidenceProjector.Build(
+            [source], [Wordform()], reconstructedSha, ParserHash(), "proposal/exact", "sha256:other"));
+        Assert.Throws<InvalidDataException>(() => AssessmentEvidenceProjector.Build(
+            [source], [Wordform()], reconstructedSha, new string('f', 64), "proposal/exact", "sha256:intent"));
+    }
+
+    [Fact]
+    public void RetainedOrBaselineAssessmentRejectsMismatchedSourceSha256()
+    {
+        var retained = Source([Case("kita")], proposalId: "proposal/exact", proposalIntentDigest: "sha256:intent");
+        var otherSha = "sha256:" + new string('9', 64);
+        Assert.Throws<InvalidDataException>(() => AssessmentEvidenceProjector.Build(
+            [retained], [Wordform()], otherSha, ParserHash(), "proposal/exact", "sha256:intent"));
+
+        var baselineUnretained = new ParserAssessmentSource("assessment/base", "pangloss", AssessmentKinds.Coverage,
+            null, null, "sha256:" + new string('1', 64), "sha256:" + ParserHash(),
+            null, "invocation/base", null, null, null, 1000, "1000", 1, [Case("kita")]);
+        Assert.Throws<InvalidDataException>(() => AssessmentEvidenceProjector.Build(
+            [baselineUnretained], [Wordform()], otherSha, ParserHash(), null, null));
+
+        var baselineRetained = Source([Case("kita")], proposalId: null, proposalIntentDigest: null);
+        Assert.Throws<InvalidDataException>(() => AssessmentEvidenceProjector.Build(
+            [baselineRetained], [Wordform()], otherSha, ParserHash(), null, null));
+    }
+
+    [Fact]
+    public void ParserAssessmentMaterialReadAcceptsUnretainedCandidateWithReconstructedDigestAndEnforcesBindings()
+    {
+        Directory.CreateDirectory(_root);
+        var project = new ProjectLocator(Path.Combine(_root, "project.fwdata"), "project");
+        using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "project.motif.db"), project,
+            MotifSchema.CurrentSchema, new Version(1, 0));
+        var proposalId = CanonicalId.Mint("proposal/");
+        using (var conn = database.OpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'sha256:intent', 'proposed');";
+            cmd.Parameters.AddWithValue("$id", proposalId.Value);
+            cmd.ExecuteNonQuery();
+        }
+        var parserSha = ParserHash();
+        var baseline = new BaselineToken("project", "sha256:" + new string('b', 64), "v1", "2026-01-01T00:00:00Z",
+            "sha256:" + new string('b', 64));
+        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
+        var words = new[] { "kita" };
+        var scope = ScopeCodec.Write(new StoredScope.Trial("all", words, [AssessmentKind.Coverage],
+            TimeSpan.FromMilliseconds(1000), new ParserWorkLimit(1000)));
+        var selection = Selection.Create("all", words);
+        var digest1 = "sha256:" + new string('1', 64);
+        var digest2 = "sha256:" + new string('2', 64);
+        var reconstructedSha = "sha256:" + new string('3', 64);
+        var repo = new AssessmentRepository(database);
+        var inv1 = new BatchInvocationEvidence("inv/u1", null, digest1, "sha256:" + parserSha,
+            null, "sha256:w", null, "sha256:r", null, "sha256:e", 1000, 1000, 1);
+        var inv2 = inv1 with { InvocationId = "inv/u2", SourceBytesSha256 = digest2 };
+        var row = ProposalCompareExports.SyntheticWord("kita", parsed: true, work: 10);
+        repo.Record(ProposalCompareExports.NewTestAssessment("cand-u1", null, baselineJson, scope, selection, inv1, [row],
+            proposalId: proposalId, intentDigest: "sha256:intent") with { GrammarSourceSha256 = digest1 });
+        repo.Record(ProposalCompareExports.NewTestAssessment("cand-u2", null, baselineJson, scope, selection, inv2, [row],
+            proposalId: proposalId, intentDigest: "sha256:intent") with { GrammarSourceSha256 = digest2 });
+
+        Assert.Null(ParserAssessmentMaterial.ReadSourceArtifact(database, ["cand-u1", "cand-u2"]));
+        var read = ParserAssessmentMaterial.Read(database, ["cand-u1", "cand-u2"], baseline, reconstructedSha,
+            parserSha, out _, proposalId.Value, "sha256:intent");
+        Assert.Equal(2, read.Count);
+
+        Assert.Throws<InvalidDataException>(() => ParserAssessmentMaterial.Read(
+            database, ["cand-u1"], baseline, reconstructedSha, parserSha, out _, proposalId.Value, "sha256:other"));
+        Assert.Throws<InvalidDataException>(() => ParserAssessmentMaterial.Read(
+            database, ["cand-u1"], baseline, reconstructedSha, new string('f', 64), out _, proposalId.Value, "sha256:intent"));
+
+        var sourcePath = Path.Combine(_root, "retained.fwdata");
+        File.WriteAllText(sourcePath, "retained", Encoding.UTF8);
+        var retainedDigest = BatchInvocationEvidence.DigestFile(sourcePath);
+        var invRet = inv1 with { InvocationId = "inv/ret", SourcePath = sourcePath, SourceBytesSha256 = retainedDigest };
+        repo.Record(ProposalCompareExports.NewTestAssessment("cand-ret", null, baselineJson, scope, selection, invRet, [row],
+            proposalId: proposalId, intentDigest: "sha256:intent") with { GrammarSourceSha256 = retainedDigest });
+        Assert.Throws<InvalidDataException>(() => ParserAssessmentMaterial.Read(
+            database, ["cand-ret"], baseline, reconstructedSha, parserSha, out _, proposalId.Value, "sha256:intent"));
+        var baseInv = inv1 with { InvocationId = "inv/base", SourceBytesSha256 = digest1 };
+        repo.Record(ProposalCompareExports.NewTestAssessment("base-u", null, baselineJson, scope, selection, baseInv, [row])
+            with { GrammarSourceSha256 = digest1 });
+        Assert.Throws<InvalidDataException>(() => ParserAssessmentMaterial.Read(
+            database, ["base-u"], baseline, reconstructedSha, parserSha, out _, null, null));
     }
 
     public void Dispose()

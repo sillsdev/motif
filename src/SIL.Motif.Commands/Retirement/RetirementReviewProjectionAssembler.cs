@@ -214,10 +214,12 @@ internal static class RetirementReviewProjectionAssembler
         foreach (var item in after)
         {
             var recordedBaseline = JsonSerializer.Deserialize<BaselineToken>(item.BaselineToken, MotifJson.CreateOptions());
+            var allowReconstructedCandidate = item.ProposalId is not null && string.IsNullOrWhiteSpace(item.Invocation?.SourcePath);
             if (recordedBaseline != evidence.Candidate.BaselineToken || item.Assessor != "pangloss" ||
                 item.Kind != Coverage || item.ProposalId?.Value != evidence.Candidate.ProposalId ||
                 item.ProposalIntentDigest != evidence.Candidate.ProposalIntentDigest || item.Invocation is null ||
-                item.Invocation.SourceBytesSha256 != evidence.Candidate.CandidateSourceSha256 ||
+                string.IsNullOrWhiteSpace(item.GrammarSourceSha256) ||
+                (!allowReconstructedCandidate && item.Invocation.SourceBytesSha256 != evidence.Candidate.CandidateSourceSha256) ||
                 item.GrammarSourceSha256 != item.Invocation.SourceBytesSha256)
                 throw new InvalidDataException("The after parser Assessment does not match this candidate Report.");
         }

@@ -213,15 +213,17 @@ public static class AssessmentEvidenceProjector
     private static void ValidateBinding(ParserAssessmentSource assessment, string sourceSha256,
         string parserSha256, string? proposalId, string? proposalIntentDigest, CancellationToken cancellationToken)
     {
+        var allowReconstructedCandidate = proposalId is not null && assessment.SourcePath is null;
         if (assessment.Assessor != "pangloss" || assessment.Kind != AssessmentKinds.Coverage ||
-            assessment.SourceSha256 != sourceSha256 || assessment.ParserSha256 != "sha256:" + parserSha256 ||
+            string.IsNullOrWhiteSpace(assessment.SourceSha256) ||
+            (!allowReconstructedCandidate && assessment.SourceSha256 != sourceSha256) ||
+            assessment.ParserSha256 != "sha256:" + parserSha256 ||
             assessment.ProposalId != proposalId || assessment.ProposalIntentDigest != proposalIntentDigest ||
             assessment.Threads < 1 || string.IsNullOrWhiteSpace(assessment.InvocationId))
             throw new InvalidDataException(
                 $"Assessment '{assessment.AssessmentId}' does not match the exact source and parser for this Report.");
         if (assessment.SourcePath is null)
         {
-            // Candidate Trials drop disk copies after SQLite commit; caller checks reconstructed SourceSha256.
             if (assessment.ProposalId is not null) return;
             throw new InvalidDataException($"Assessment '{assessment.AssessmentId}' has no retained source matching this Report.");
         }
