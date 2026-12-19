@@ -64,4 +64,16 @@ internal interface IComposerDefinition
 
     /// <summary>Whether <see cref="DraftRationale"/> writes one; checked first, as it parses the intent as authored.</summary>
     bool WritesDraftRationale => false;
+
+    /// <summary>
+    /// Whether each emitted operation derives dependencies only from itself (target, placement, after, and
+    /// <see cref="ExtraDependencyReferences"/>), instead of every id anywhere in the authored batch intent.
+    /// </summary>
+    bool ScopeDependenciesToOperation => false;
+
+    /// <summary>
+    /// Additional authored ids an emitted operation depends on when <see cref="ScopeDependenciesToOperation"/> is true
+    /// and the operation itself does not carry them.
+    /// </summary>
+    IReadOnlyCollection<Guid>? ExtraDependencyReferences(LcmCache cache, OperationEnvelope operation) => null;
 }

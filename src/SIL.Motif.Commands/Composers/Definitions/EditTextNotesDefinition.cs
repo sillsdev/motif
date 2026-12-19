@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands;
 
@@ -28,6 +29,18 @@ internal sealed class EditTextNotesDefinition : ComposerDefinition<EditTextNotes
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, AgentTool: false);
+    /// <inheritdoc />
+    public override bool ScopeDependenciesToOperation => true;
+
+    /// <inheritdoc />
+    public override IReadOnlyCollection<Guid>? ExtraDependencyReferences(LcmCache cache, OperationEnvelope operation) =>
+        operation.Kind == EditTextNotesOperationKinds.Set &&
+        operation.Target is { } target &&
+        cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(target.ToGuid(), out var found) &&
+        found is ISegment segment && segment.OwnerOfClass<IText>() is { } text
+            ? [text.Guid]
+            : null;
+
     /// <inheritdoc />
     public override EditTextNotesIntent Parse(JsonElement authored) => EditTextNotesIntentParser.Parse(authored);
     /// <inheritdoc />

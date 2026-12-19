@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands;
 
@@ -41,6 +42,18 @@ internal sealed class RewriteLexemeFormDefinition : ComposerDefinition<RewriteLe
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_rewrite_lexeme_form");
+
+    /// <inheritdoc />
+    public override bool ScopeDependenciesToOperation => true;
+
+    /// <inheritdoc />
+    public override IReadOnlyCollection<Guid>? ExtraDependencyReferences(LcmCache cache, OperationEnvelope operation) =>
+        operation.Kind == MoFormFormOperationKinds.SetForm &&
+        operation.Target is { } target &&
+        cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(target.ToGuid(), out var found) &&
+        found is IMoForm { Owner: ILexEntry entry }
+            ? [entry.Guid]
+            : null;
 
     /// <inheritdoc />
     public override RewriteLexemeFormIntent Parse(JsonElement authored) => RewriteLexemeFormIntentParser.Parse(authored);

@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands;
 
@@ -19,6 +20,14 @@ internal sealed class StripVariantSensesDefinition : ComposerDefinition<StripVar
             Field.Id("component", IdRole.Reference)), required: true, many: true));
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_strip_variant_senses");
+    public override bool ScopeDependenciesToOperation => true;
+    public override IReadOnlyCollection<Guid>? ExtraDependencyReferences(LcmCache cache, OperationEnvelope operation) =>
+        operation.Kind == VariantLinkOperationKinds.Set &&
+        operation.Target is { } target &&
+        cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(target.ToGuid(), out var found) &&
+        found is ILexEntryRef { Owner: ILexEntry entry }
+            ? [entry.Guid]
+            : null;
     public override StripVariantSensesIntent Parse(JsonElement authored) => StripVariantSensesIntentParser.Parse(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, StripVariantSensesIntent intent) =>
         StripVariantSensesComposer.Build(context.Cache, intent, context.MintId);
