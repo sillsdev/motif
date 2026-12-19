@@ -179,7 +179,9 @@ public static class JobCommands
             var pins = new List<IDisposable>();
             try
             {
-                if (request.ReviewInputs is { } existing)
+                if (request.ReviewInputs is { } existing &&
+                    !string.IsNullOrWhiteSpace(existing.Sha256) &&
+                    ReviewInputCatalog.IsHexDigest(existing.Sha256))
                     pins.Add(ReviewInputArtifacts.PinInFlight(database.FullPath, existing.Sha256));
                 return action(request with { ReviewLeaseHeld = true }, pin => { lock (pins) pins.Add(pin); });
             }

@@ -143,6 +143,7 @@ internal static partial class UnixNative
 
 internal sealed class UnixFileLock : IDisposable
 {
+    private const int NotFound = 2;
     private const int AccessDenied = 13;
     private const int Interrupted = 4;
     private const int MaxAcquireAttempts = 16;
@@ -193,6 +194,7 @@ internal sealed class UnixFileLock : IDisposable
             for (var attempt = 0; attempt < MaxAcquireAttempts; attempt++)
             {
                 lockDescriptor = OpenFile(_lockPath, _machineWide, "worker lock file");
+                if (lockDescriptor < 0) continue;
                 BeforeFlockHook.Value?.Invoke(_lockPath);
                 if (UnixNative.Flock(lockDescriptor, access | UnixNative.LockNonBlocking) != 0)
                 {
@@ -204,7 +206,7 @@ internal sealed class UnixFileLock : IDisposable
                 // Verify the locked inode is still the one at _lockPath; retry if unlinked or replaced before flock.
                 if (MatchesPath(lockDescriptor, _lockPath))
                 {
-                    RefreshLastWriteTime(_lockPath);
+                    RefreshLastWriteTime(lockDescriptor);
                     _fileDescriptor = lockDescriptor;
                     lockDescriptor = -1;
                     _held = true;
@@ -302,6 +304,7 @@ internal sealed class UnixFileLock : IDisposable
             if (descriptor >= 0) return descriptor;
 
             var error = UnixNative.LastError;
+            if (error == NotFound) return -1;
             var errorName = error == AccessDenied ? " (EACCES)" : string.Empty;
             var recovery = error == AccessDenied
                 ? " Check the file's owner and read/write permissions; remove it only if it is stale."
@@ -320,12 +323,13 @@ internal sealed class UnixFileLock : IDisposable
         for (var attempt = 0; attempt < MaxAcquireAttempts; attempt++)
         {
             var descriptor = OpenFile(path, machineWide, "worker lock registry");
+            if (descriptor < 0) continue;
             try
             {
                 AcquireRegistry(descriptor);
                 if (MatchesPath(descriptor, path))
                 {
-                    RefreshLastWriteTime(path);
+                    RefreshLastWriteTime(descriptor);
                     var acquired = descriptor;
                     descriptor = -1;
                     return acquired;
@@ -356,9 +360,13 @@ internal sealed class UnixFileLock : IDisposable
         }
     }
 
-    private static void RefreshLastWriteTime(string path)
+    private static void RefreshLastWriteTime(int descriptor)
     {
-        try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); }
+        try
+        {
+            using var handle = new SafeFileHandle((IntPtr)descriptor, ownsHandle: false);
+            File.SetLastWriteTimeUtc(handle, DateTime.UtcNow);
+        }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }

@@ -21,13 +21,34 @@ internal sealed class StripVariantSensesDefinition : ComposerDefinition<StripVar
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_strip_variant_senses");
     public override bool ScopeDependenciesToOperation => true;
-    public override IReadOnlyCollection<Guid>? ExtraDependencyReferences(LcmCache cache, OperationEnvelope operation) =>
-        operation.Kind == VariantLinkOperationKinds.Set &&
-        operation.Target is { } target &&
-        cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(target.ToGuid(), out var found) &&
-        found is ILexEntryRef { Owner: ILexEntry entry }
-            ? [entry.Guid]
-            : null;
+    public override IReadOnlyCollection<Guid>? ExtraDependencyReferences(LcmCache cache, OperationEnvelope operation)
+    {
+        var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        if (operation.Kind == VariantLinkOperationKinds.Set &&
+            operation.Target is { } target &&
+            repository.TryGetObject(target.ToGuid(), out var found) &&
+            found is ILexEntryRef { Owner: ILexEntry entry })
+            return [entry.Guid];
+
+        if (operation.Kind == LexSenseRemoveOperationKinds.Remove &&
+            operation.After is { } after &&
+            after.TryGetProperty("entry", out var entryId) &&
+            SIL.Motif.Contract.Ids.CanonicalId.TryParse(entryId.GetString(), out var variantId) &&
+            repository.TryGetObject(variantId.ToGuid(), out var variantObject) &&
+            variantObject is ILexEntry variant)
+        {
+            var refs = new List<Guid>();
+            foreach (var entryRef in variant.EntryRefsOS)
+            {
+                if (entryRef.RefType != LexEntryRefTags.krtVariant) continue;
+                refs.Add(entryRef.Guid);
+                foreach (var component in entryRef.ComponentLexemesRS) refs.Add(component.Guid);
+            }
+            return refs.Count > 0 ? refs : null;
+        }
+
+        return null;
+    }
     public override StripVariantSensesIntent Parse(JsonElement authored) => StripVariantSensesIntentParser.Parse(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, StripVariantSensesIntent intent) =>
         StripVariantSensesComposer.Build(context.Cache, intent, context.MintId);

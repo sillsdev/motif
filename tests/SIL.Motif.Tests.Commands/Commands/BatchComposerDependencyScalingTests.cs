@@ -146,7 +146,9 @@ public sealed class BatchComposerDependencyScalingTests(PristineProjectFixture p
         var pairs = new List<(Guid Variant, Guid Main, Guid MainSense, Guid VariantRef)>(pairCount);
         var priorOps = new List<OperationEnvelope>(pairCount * 2);
         var variantCreatorByGuid = new Dictionary<Guid, CanonicalId>(pairCount);
+        var mainCreatorByGuid = new Dictionary<Guid, CanonicalId>(pairCount);
         var variantRefToEntry = new Dictionary<Guid, Guid>(pairCount);
+        var mainByVariant = new Dictionary<Guid, Guid>(pairCount);
 
         SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -199,6 +201,7 @@ public sealed class BatchComposerDependencyScalingTests(PristineProjectFixture p
 
                 pairs.Add((variant.Guid, main.Guid, mainSense.Guid, entryRef.Guid));
                 variantRefToEntry[entryRef.Guid] = variant.Guid;
+                mainByVariant[variant.Guid] = main.Guid;
 
                 var mainCreator = new OperationEnvelope(CanonicalId.Mint(), "lexical/lexDb/createEntries",
                     entityId: CanonicalId.FromGuid(main.Guid));
@@ -206,6 +209,7 @@ public sealed class BatchComposerDependencyScalingTests(PristineProjectFixture p
                     entityId: CanonicalId.FromGuid(variant.Guid));
                 priorOps.Add(mainCreator);
                 priorOps.Add(variantCreator);
+                mainCreatorByGuid[main.Guid] = mainCreator.OperationId;
                 variantCreatorByGuid[variant.Guid] = variantCreator.OperationId;
             }
         });
@@ -240,11 +244,30 @@ public sealed class BatchComposerDependencyScalingTests(PristineProjectFixture p
         {
             var ownVariantGuid = CanonicalId.Parse(op.After!.Value.GetProperty("entry").GetString()!).ToGuid();
             var ownCreator = variantCreatorByGuid[ownVariantGuid];
+            var ownMainCreator = mainCreatorByGuid[mainByVariant[ownVariantGuid]];
             var actualDeps = op.DependsOn.Select(dependency => dependency.OperationId).ToHashSet();
 
             Assert.Contains(ownCreator, actualDeps);
-            Assert.Single(actualDeps.Intersect(allCreators));
+            Assert.Empty(actualDeps.Intersect(allCreators).Except([ownCreator, ownMainCreator]));
         }
+
+        // Without a repoint op, Remove still waits on an in-draft setVariantLink.
+        var (existingVariant, _, existingMainSense, existingRef) = pairs[0];
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entryRef = cache.ServiceLocator.GetInstance<ILexEntryRefRepository>().GetObject(existingRef);
+            entryRef.ComponentLexemesRS.Clear();
+            entryRef.ComponentLexemesRS.Add(cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(existingMainSense));
+        });
+        var priorRepoint = new OperationEnvelope(CanonicalId.Mint(), VariantLinkOperationKinds.Set,
+            target: CanonicalId.FromGuid(existingRef));
+        var noRepointAuthored = JsonSerializer.SerializeToElement(new { entries = new[] { new { entry = Id(existingVariant) } } });
+        var noRepointBuilt = definition.Compose(cache, noRepointAuthored, CanonicalId.Mint(), () => CanonicalId.Mint());
+        var noRepointRemove = Assert.Single(ProposalCommands.DeclareDependencies(noRepointAuthored, noRepointBuilt,
+            new ProposalCommands.StagedDependencyIndex([priorRepoint]),
+            scopeToOperation: definition.ScopeDependenciesToOperation,
+            extraReferences: op => definition.ExtraDependencyReferences(cache, op)));
+        Assert.Contains(priorRepoint.OperationId, noRepointRemove.DependsOn.Select(dependency => dependency.OperationId));
     }
 
     private (string Path, string Vernacular, string Analysis, Guid VariantTypeId) SeedProject(bool includeVariantType)
