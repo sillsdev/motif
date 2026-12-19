@@ -163,6 +163,7 @@ public static class ProjectJobHandlers
             if (new ReviewReportRepository(database).HasReportForJob(job.JobId)) return;
             await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job.JobId), interruptedLedger, CancellationToken.None).ConfigureAwait(false);
         };
+        loop.AfterExit = claimed => interruptedLedgers.TryRemove(claimed.JobId, out _);
         return loop;
     }
 

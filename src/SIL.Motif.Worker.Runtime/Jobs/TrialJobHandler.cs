@@ -380,9 +380,9 @@ internal sealed class TrialJobHandler
         }
         public void Interrupt(string code, string? detail = null)
         {
-            if (_interrupted || _exportPublished) return;
+            if (_interrupted) return;
             _interrupted = true;
-            Export.AfterInterrupted(code, detail);
+            if (!_exportPublished) Export.AfterInterrupted(code, detail);
             Ledger = TrialReviewEvidence.Interrupt(Ledger, Inputs, "after", code);
         }
     }

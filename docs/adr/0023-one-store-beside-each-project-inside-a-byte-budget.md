@@ -147,8 +147,9 @@ and prune reports `sidecarOverBudget` instead of trading it away. Prune also del
 verified pre-upgrade backup folder of the same or a newer schema exists, so a `.bak` that is the only pre-upgrade copy stays.
 
 The worker-root assessment-runs, assessment-sources and Baselines target 5 GB, swept at startup and daily.
-In `assessment-sources`, `UserDataSweep` prunes unreferenced regular files (including transient `.tmp-`
-staging entries) as well as directories under the same ownership and age rules.
+In `assessment-sources`, `UserDataSweep.Sweep()` prunes unreferenced regular files as well as directories under the same
+ownership and age rules, while `SweepOrphans()` removes transient `.tmp-` staging entries immediately under the
+exclusive source lock.
 Referenced entries remain protected for actual use. Otherwise ordinary unreferenced runs age out at seven
 days; unreferenced sources/Baselines are budget-evicted oldest first after at least a day, not by age alone.
 Sources also have their own 3 GB budget and runs 1 GB, enforced when a new one is retained, least recently

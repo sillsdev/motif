@@ -375,6 +375,35 @@ public sealed class JobRunnerLoopTests : IDisposable
         Assert.Empty(jobs.ListActive(Project));
     }
 
+    [Fact]
+    public async Task WhenClaimIsLostAfterExitStillRunsWithoutRunningAfterTerminal()
+    {
+        var jobs = new JobRepository(_database);
+        jobs.Create("job-1", Project, "demo", "{}", Stamp());
+        var initialTime = DateTimeOffset.Parse(Stamp());
+        using var lane = new SteppedLane(initialTime);
+        var claims = new ScriptedClaims(new JobClaims(_database, lane.Clock), (_, _, _, _, _) => false);
+        var handlerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var terminalCalls = 0;
+        string? exitedJobId = null;
+        var loop = Loop(claims, async (_, token) =>
+        {
+            handlerStarted.SetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            return JobOutcome.Completed;
+        }, lease: TimeSpan.FromSeconds(6), lane: lane);
+        loop.AfterTerminal = _ => { terminalCalls++; return Task.CompletedTask; };
+        loop.AfterExit = claimed => exitedJobId = claimed.JobId;
+
+        var running = loop.RunUntilIdleAsync(CancellationToken.None);
+        await handlerStarted.Task;
+        lane.Advance(TimeSpan.FromSeconds(2));
+        await running;
+
+        Assert.Equal(0, terminalCalls);
+        Assert.Equal("job-1", exitedJobId);
+    }
+
     private JobRunnerLoop Loop(JobRunnerLoop.Handler handler, TimeSpan? lease = null,
         ITimingLane? lane = null) =>
         new((IJobClaimProtocol)new JobClaims(_database, lane?.Clock), Project, "runner-a", lease ?? TimeSpan.FromMinutes(5), TimeSpan.Zero,

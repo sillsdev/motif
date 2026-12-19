@@ -1724,6 +1724,39 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
+    public void PostExportPublicationFailureRecordsRunInterruptionOnInMemoryLedger()
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "post-export interruption");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var workspace = ProjectWorkspaceKey.Compute(_project);
+        var inputs = new FrozenReviewInputs(workspace, proposalId.Value, "scope", "evidence", null, [], [],
+            [new("case-a", "word-a", UnanalysedWordform, null, null, [], [])]);
+        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], reviewInputs: reference);
+
+        var (proxy, barrier) = AssessmentRepositoryBarrier.Create(_assessments);
+        barrier.RecordBatchFailure = new TrialPublicationOutcomeUnknownException(job.JobId,
+            new InvalidOperationException("commit"), [], new InvalidOperationException("readback"));
+        barrier.Release.Set();
+        var assessor = new FakeAssessor("pangloss", [AssessmentKind.Correctness], rawForScope: (_, _, _) =>
+            new AssessmentRaw.WordMeasurements([new AssessedWord(UnanalysedWordform, "no-analysis", [])
+                { Morphology = new("pangloss.parse-analysis", 0, UnanalysedWordform, 1, false, false, false, [], []) }]));
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, assessor, assessments: proxy);
+        TrialReviewLedger? interrupted = null;
+        handler.AfterInterrupted = ledger => interrupted = ledger;
+
+        var finished = RunAndFinish(handler, job);
+        Assert.Equal(JobStatus.CompletedWithAssessmentFailure, finished.Status);
+        Assert.NotNull(interrupted);
+        var interruption = Assert.Single(interrupted!.Interruptions);
+        Assert.Equal("after", interruption.Side);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.AssessUnavailable, interruption.Code);
+        Assert.Single(interrupted.After);
+    }
+
+    [Fact]
     public void ATrialOfAComposedWordAsksTheParserAboutAndRecordsTheSameSelectionAnAssessOfItWould()
     {
         const string composed = "\u0BAA\u0BCA\u0BA9\u0BCD";
@@ -3425,6 +3458,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         public bool PauseAfterReturn { get; set; }
         public bool DuplicateSecondAssessmentId { get; set; }
         public Action? AfterInnerPublication { get; set; }
+        public Exception? RecordBatchFailure { get; set; }
 
         public static (IAssessmentRepository Proxy, AssessmentRepositoryBarrier Barrier) Create(
             IAssessmentRepository inner)
@@ -3440,6 +3474,9 @@ public sealed class TrialJobHandlerTests : IDisposable
             ArgumentNullException.ThrowIfNull(targetMethod);
             var publication = targetMethod.Name is "RecordBatch" or "RecordBatchForClaim";
             if (publication && !PauseAfterReturn) Pause();
+
+            if (targetMethod.Name == "RecordBatchForClaim" && RecordBatchFailure is { } failure)
+                throw failure;
 
             if (targetMethod.Name == "RecordBatchForClaim" && DuplicateSecondAssessmentId && args is not null)
             {
@@ -3628,6 +3665,13 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.All(beforeReadings, reading => Assert.True(reading.TryGetProperty("signature", out var sig) && sig.ValueKind == JsonValueKind.Object));
 
         var ledger = TrialReviewEvidence.BuildFromStore(_database, jobId)!;
+        var ledgerBeforeReadings = ledger.Before.SelectMany(row => row.Morphology?.Analyses ?? []).ToArray();
+        Assert.NotEmpty(ledgerBeforeReadings);
+        Assert.All(ledgerBeforeReadings, reading =>
+        {
+            Assert.NotNull(reading.Signature);
+            Assert.NotNull(reading.MorphemeAcceptance);
+        });
         var afterReadings = ledger.After.SelectMany(row => row.Morphology?.Analyses ?? []).ToArray();
         Assert.NotEmpty(afterReadings);
         // A Reading that cannot be verified keeps no Signature, so review reports it Unavailable.

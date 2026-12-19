@@ -139,6 +139,31 @@ public sealed class TrialExportCapture
         return frozen;
     }
 
+    internal static IReadOnlyList<TrialReviewObservation> FreezeObservations(
+        IReadOnlyList<TrialReviewObservation> observations, string? baselinePath)
+    {
+        bool NeedsRowCapture(TrialReviewObservation row) =>
+            MorphologyNeedsCapture(row.Morphology) || row.ExpandedForms?.Any(MorphologyNeedsCapture) == true;
+        if (!observations.Any(NeedsRowCapture)) return observations;
+        using var project = baselinePath is not null && File.Exists(baselinePath) ? BaselineReadCache.Open(baselinePath) : null;
+        var reader = new ReadingSignatureReader(project?.Cache);
+        return observations.Select(row => !NeedsRowCapture(row) ? row : row with
+        {
+            Morphology = row.Morphology is null ? null : FreezeMorphology(reader, row.Morphology),
+            ExpandedForms = row.ExpandedForms?.Select(form => FreezeMorphology(reader, form)).ToArray(),
+        }).ToArray();
+    }
+
+    private static bool MorphologyNeedsCapture(ParseWordEvidence? morphology) =>
+        morphology?.Analyses?.Any(NeedsCapture) == true;
+
+    private static ParseWordEvidence FreezeMorphology(ReadingSignatureReader reader, ParseWordEvidence morphology) =>
+        !MorphologyNeedsCapture(morphology) ? morphology :
+        morphology with { Analyses = morphology.Analyses.Select(item => NeedsCapture(item) ? reader.CaptureVerified(item) : item).ToArray() };
+
+    private static bool NeedsCapture(ParseAnalysis analysis) =>
+        HasMorphemes(analysis) && analysis.MorphemeAcceptance is null;
+
     internal TrialReviewLedger FreezeLedgerReadings(TrialReviewLedger ledger, string? baselinePath)
     {
         FreezeReadings(baselinePath);
@@ -522,25 +547,13 @@ public sealed class TrialExportCapture
 
         internal void FreezeReadings(string? path)
         {
-            var pending = _observations.Where(pair => pair.Value.Morphology?.Analyses?.Any(NeedsCapture) == true).ToArray();
+            var pending = _observations.Where(pair => MorphologyNeedsCapture(pair.Value.Morphology)).ToArray();
             if (pending.Length == 0) return;
             FrozeReadings = true;
             using var project = path is not null && File.Exists(path) ? BaselineReadCache.Open(path) : null;
             var reader = new ReadingSignatureReader(project?.Cache);
             foreach (var (key, word) in pending)
-            {
-                var morphology = word.Morphology!;
-                _observations[key] = word with
-                {
-                    Morphology = morphology with
-                    {
-                        Analyses = morphology.Analyses.Select(item => NeedsCapture(item) ? reader.CaptureVerified(item) : item).ToArray(),
-                    },
-                };
-            }
+                _observations[key] = word with { Morphology = FreezeMorphology(reader, word.Morphology!) };
         }
-
-        private static bool NeedsCapture(ParseAnalysis analysis) => HasMorphemes(analysis) &&
-            analysis.MorphemeAcceptance is null;
     }
 }

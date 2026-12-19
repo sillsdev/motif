@@ -100,18 +100,35 @@ public static class TrialReviewEvidence
         var job = new JobRepository(database).Get(jobId) ?? throw new KeyNotFoundException("The Trial job is missing.");
         var input = TrialJobInput.Parse(job.InputJson);
         if (input.ReviewInputs is not { } reference) return null;
-        var inputs = ReviewInputArtifacts.Read(database, reference).Inputs;
+        var artifact = ReviewInputArtifacts.Read(database, reference);
+        var inputs = artifact.Inputs;
         var ledger = new TrialReviewLedger(jobId, reference, [], [], []);
         if (input.ReviewBeforePartial is { } partial)
-            ledger = ledger with { Before = ReadBefore(database, partial)
-                .DistinctBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
+            ledger = ledger with
+            {
+                Before = ReadBefore(database, partial)
+                    .GroupBy(item => item.CaseKey, StringComparer.Ordinal)
+                    .Select(group => group.Last()).ToArray(),
+            };
         var repository = new AssessmentRepository(database);
         foreach (var partition in input.ReviewBaselines ?? [])
         {
-            var words = partition.AssessmentIds.SelectMany(id => repository.Get(id).Words ?? []);
-            ledger = ledger with { Before = ledger.Before.Concat(Observe(inputs, partition.CaseKeys, words))
-                .DistinctBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
+            var seenOwners = new HashSet<string>(StringComparer.Ordinal);
+            var words = partition.AssessmentIds
+                .Where(id => seenOwners.Add(repository.WordSetOwnerOf(id)))
+                .SelectMany(id => repository.Get(id).Words ?? []);
+            var observed = Observe(inputs, partition.CaseKeys, words);
+            ledger = ledger with
+            {
+                Before = ledger.Before.Count == 0
+                    ? observed
+                    : ledger.Before.Concat(observed)
+                        .GroupBy(item => item.CaseKey, StringComparer.Ordinal)
+                        .Select(group => group.Last()).ToArray(),
+            };
         }
+        if (artifact.BaselineFile is { } baselineFile && File.Exists(baselineFile))
+            ledger = ledger with { Before = TrialExportCapture.FreezeObservations(ledger.Before, baselineFile) };
         if (input.ReviewBeforeStopCode is { } stop)
             ledger = Interrupt(ledger, inputs, "before", stop);
         if (!string.IsNullOrWhiteSpace(job.ResultJson) &&
