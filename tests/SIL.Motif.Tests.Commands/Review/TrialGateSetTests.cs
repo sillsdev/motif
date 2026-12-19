@@ -61,7 +61,7 @@ public sealed partial class TrialReadingDeltaTests
     [InlineData("control", "reading-retired", "reading-retired")]
     public void EachRoleFailingAloneMakesTheStateGateFailedNamesTheWordAndWritesNoReceipt(string role, string setup, string kind)
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var bad = setup switch
         {
             "lost" => Form("bad", [1], []),
@@ -91,7 +91,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AGoldWordThatGainsAnUnapprovedReadingFailsTheGateUnlessWaivedAndShowsTheClassInTheDelta()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["twice", "same"]));
         var proposal = Publish(fixture.Project, Form("twice", [3], [3, 4]), Form("same", [8], [8]), Form("loose", [5], [5, 6]));
 
@@ -115,7 +115,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AnUnusedWaiverIsReportedAndDoesNotBlockAndAReceiptListsTheWaivedWordsWithReasons()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["twice", "same"]));
         var proposal = Publish(fixture.Project, Form("twice", [3], [3, 4]), Form("same", [8], [8]));
         var receipt = Path.Combine(fixture.Root, "receipt.json");
@@ -134,7 +134,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AGoldWordThatGainsItsFirstParseDoesNotBlock()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["fresh", "same"]));
         var proposal = Publish(fixture.Project, Form("fresh", [], [3, 4]), Form("same", [8], [8]));
 
@@ -147,7 +147,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void QueuedAndDeltaTimeWaiversMergeAndTheDeltaTimeReasonWins()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["twice", "thrice"]));
         var proposal = PublishWithGoldDoubled(fixture.Project, ["twice\tqueued reason", "thrice\tqueued thrice"],
             Form("twice", [3], [3, 4]), Form("thrice", [5], [5, 6]));
@@ -165,7 +165,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AnUnreadableQueuedWaiverMakesTheDeltaUnmeasuredAndSaysWhy()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["twice"]));
         var proposal = PublishWithGoldDoubled(fixture.Project, ["twice"], Form("twice", [3], [3, 4]));
 
@@ -178,7 +178,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AWaiverMatchesTheWordExactlyAndACaseVariantDoesNotWaiveIt()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["twice"]));
         var proposal = Publish(fixture.Project, Form("twice", [3], [3, 4]));
 
@@ -193,7 +193,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AGoldWordThatRetiresAReadingAndAddsTwoIsAPartialLossNotAGoldDouble()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["more"]));
         var proposal = Publish(fixture.Project, Form("more", [3, 4], [3, 5, 6]));
 
@@ -206,7 +206,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AGoldWordNotInAnyGoldSetIsNotFlaggedAndAWaiverWithoutAReasonIsRefused()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = Publish(fixture.Project, Form("same", [8], [8]), Form("loose", [5], [5, 6]));
 
@@ -221,7 +221,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ANegativeThatStoppedParsingIsAnImprovementAndDoesNotFailItsSet()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("neg", "negative", ["bad"]));
         var proposal = Publish(fixture.Project, Form("bad", [2], []), Form("fine", [8], [8]));
 
@@ -233,7 +233,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ADeclaredIntendedLossWaivesExactlyItsWordAndTheRestStillFailTheSet()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["g", "h", "same"]));
         var one = PublishWithLosses(fixture.Project, ["g", "never-lost"], Form("g", [1], []), Form("h", [2], []), Form("same", [8], [8]));
 
@@ -246,7 +246,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(["g"], held.IntendedLosses!.Waived);
         Assert.Equal(["never-lost"], held.IntendedLosses.Unused);
 
-        using var both = new ReviewAcceptanceFixture();
+        using var both = new SqliteProjectFixture();
         DeclareGate(both.Project, ("gold", "regression", ["g", "h", "same"]));
         var two = PublishWithLosses(both.Project, ["g", "h"], Form("g", [1], []), Form("h", [2], []), Form("same", [8], [8]));
         var receipt = Path.Combine(both.Root, "receipt.json");
@@ -263,7 +263,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void DraftManifestsForASwapAreOfferedAndPassedBackMakeTheStateGreenWithAReceipt()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["swap", "same"]));
         var proposal = Publish(fixture.Project, Form("swap", [3], [4]), Form("same", [8], [8]));
         var directory = Path.Combine(fixture.Root, "drafts");
@@ -291,7 +291,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void NoDraftsAreOfferedWhenAnUnwaivedLossANegativeOrACapFailureIsPresent()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["swap", "same"]), ("neg", "negative", ["bad"]));
         var proposal = Publish(fixture.Project, Form("swap", [3], [4]), Form("same", [8], [8]), Form("bad", [], [2]));
         var directory = Path.Combine(fixture.Root, "drafts");
@@ -304,12 +304,12 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Null(held.Drafts);
         Assert.False(File.Exists(Path.Combine(directory, "draft-expect-retired.jsonl")));
 
-        using var lostWord = new ReviewAcceptanceFixture();
+        using var lostWord = new SqliteProjectFixture();
         DeclareGate(lostWord.Project, ("gold", "regression", ["swap", "gone"]));
         var lostProposal = Publish(lostWord.Project, Form("swap", [3], [4]), Form("gone", [1], []));
         Assert.Null(CheckCaps(lostWord.Project, lostProposal, drafts: Path.Combine(lostWord.Root, "d")).Drafts);
 
-        using var capped = new ReviewAcceptanceFixture();
+        using var capped = new SqliteProjectFixture();
         var doubled = Publish(capped.Project, Form("swap", [3], [4]), Form("dbl", [5], [5, 6]));
         var over = TrialReadingDelta.Check(new ReadTrialDeltaRequest(capped.Project, ProposalId: doubled),
             new TrialExpectations(MaxDoubled: 0), TestActors.Person, draftDirectory: Path.Combine(capped.Root, "d")).Value!.Expectations!;
@@ -319,7 +319,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AReceiptIsStaleWhenTheDeclaredGateChangesAfterItWasWritten()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = Publish(fixture.Project, Form("same", [8], [8]), Form("other", [9], [9]));
         var path = Path.Combine(fixture.Root, "receipt.json");
@@ -342,7 +342,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ASelectionGateSetThatCannotBeReadMakesTheStateUnmeasuredWithTheReason()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var located = new ProjectLocator(fixture.Project, Path.GetFileNameWithoutExtension(fixture.Project));
         File.WriteAllText(SIL.Motif.Host.Config.ProjectConfigurationReader.PathFor(located),
             "[gate]\nword-sets = [\"picked\"]\n[[review-word-set]]\nid = \"picked\"\nname = \"p\"\nrole = \"regression\"\nselection = \"Picked\"\n");
@@ -367,7 +367,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(ReadingExpectationStates.Unmeasured, short_.State);
         Assert.Equal(["unmeasured-word"], short_.Uncovered.Single(item => item.Set == "picked").Words);
 
-        using var bare = new ReviewAcceptanceFixture();
+        using var bare = new SqliteProjectFixture();
         File.WriteAllText(SIL.Motif.Host.Config.ProjectConfigurationReader.PathFor(
             new ProjectLocator(bare.Project, Path.GetFileNameWithoutExtension(bare.Project))),
             "[gate]\nword-sets = [\"picked\"]\n[[review-word-set]]\nid = \"picked\"\nname = \"p\"\nrole = \"regression\"\nselection = \"Picked\"\n");
@@ -384,7 +384,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AnUnfinishedWordOfAGateSetStaysUnmeasuredNotGreen()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["same", "unfinished"]));
         var proposal = Publish(fixture.Project, Form("same", [8], [8]),
             new ProposalCompareExports.FormSpec("unfinished", [1], [1], Dispatched: false));
@@ -397,7 +397,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ACaseOrNormalisationDifferenceIsOneWordUnlessTheProjectKeepsCase()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["Ba", "café"]));
         var proposal = Publish(fixture.Project, Form("ba", [8], [8]), Form("café", [9], [9]));
 
@@ -420,7 +420,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AJobInputThatCannotBeReadRefusesTheTrialInsteadOfReadingGreen()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("same", [8], [8]));
         Change(fixture.Project, (database, _) =>
         {
@@ -441,7 +441,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void APartialLossOnAWordOutsideEverySetFailsUntilExpectRetiredNamesIt()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = Publish(fixture.Project, Form("same", [8], [8]), Form("other", [3, 4], [3]));
 
@@ -517,7 +517,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ARunWhereNoGoldWordParsedBeforeWritesNoReceipt()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["new"]));
         var proposal = Publish(fixture.Project, Form("new", [], [2]));
         var receipt = Path.Combine(fixture.Root, "receipt.json");

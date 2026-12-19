@@ -61,6 +61,38 @@ public sealed class TrialReviewLimitRuleTests : IDisposable
         Assert.Contains("parser-settings-mismatch", Compare(beforeMs: 1000, afterMs: 3000, beforeThreads: 2).ReasonCodes);
     }
 
+    [Theory]
+    [InlineData(1000, 1000, "analysed", true)]
+    [InlineData(1000, 3000, "analysed", true)]
+    [InlineData(1000, 3000, "capped", true)]
+    [InlineData(1000, 3000, "timed-out", false)]
+    [InlineData(3000, 1000, "analysed", false)]
+    [InlineData(null, null, "analysed", true)]
+    [InlineData(null, 3000, "analysed", false)]
+    [InlineData(1000, null, "analysed", false)]
+    public void ParserTimeLimitRuleChecksStoredLimitAndTimeoutOutcome(
+        int? storedMs, int? currentMs, string outcome, bool expected)
+    {
+        var words = new[] { new AssessedWord("cat", outcome, []) { IsIncomplete = outcome is "timed-out" or "capped" } };
+
+        Assert.Equal(expected, ParserTimeLimitRule.StoredServes(storedMs, currentMs, words));
+    }
+
+    [Fact]
+    public void SelectionParsingLimitsRejectsAnExplicitTimeLimitWithUnboundedWork()
+    {
+        var unboundedExplicit = new SIL.Motif.Contract.Requests.SelectionParsingLimits(
+            ParserWorkLimit.Unbounded, SIL.Motif.Contract.Requests.SelectionTimeLimitMode.Explicit, 2500);
+        var unboundedEstimated = new SIL.Motif.Contract.Requests.SelectionParsingLimits(
+            ParserWorkLimit.Unbounded, SIL.Motif.Contract.Requests.SelectionTimeLimitMode.Estimated, null);
+        var finiteExplicit = new SIL.Motif.Contract.Requests.SelectionParsingLimits(
+            new ParserWorkLimit(5000), SIL.Motif.Contract.Requests.SelectionTimeLimitMode.Explicit, 2500);
+
+        Assert.NotNull(unboundedExplicit.ValidationError());
+        Assert.Null(unboundedEstimated.ValidationError());
+        Assert.Null(finiteExplicit.ValidationError());
+    }
+
     private WorkChange Compare(int beforeMs, int afterMs, string beforeOutcome = "analysed",
         ParserWorkLimit? beforeWorkLimit = null, int beforeThreads = 1)
     {

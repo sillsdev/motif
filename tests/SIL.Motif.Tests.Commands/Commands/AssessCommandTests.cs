@@ -17,6 +17,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
@@ -37,30 +38,39 @@ public sealed class AssessCommandTests(PristineProjectFixture pristine)
     [RealParserFact]
     public void SupportedAssessmentRecordsRealCoverageAndCorrectnessWithOneInvocation()
     {
-        using var fixture = new DeterministicAssessCommandTests(pristine);
-        using var cache = pristine.NewScratch();
-        RealParserProject.PrepareForParsing(cache, "m", "o", "t", "i", "f", "a", "b");
-        var selection = new SelectionRequest(false, [], ["motifa", "motifb", "mofita"], false, null);
-
-        var outcome = AssessCommand.Assess(new AssessRequest(cache.ProjectId.Path, selection), fixture.NewManagedRoot());
-
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        var response = outcome.Value!;
-        Assert.Equal(3, response.Words.Count);
-        Assert.All(response.Words, word => Assert.False(word.IsIncomplete));
-        Assert.Equal(2, response.Words.Count(word => word.Outcome == "analysed"));
-        Assert.Equal(1, response.Words.Count(word => word.Outcome == "no-analysis"));
-        Assert.StartsWith("3 searches completed; 0 incomplete", response.SummaryMarkdown);
-        Assert.Contains("0/0 approved readings matched", response.CorrectnessStatus);
-        Assert.Equal(2, response.Measurements.Count);
-        Assert.Single(response.Measurements.Select(item => item.InvocationId).Distinct());
-        var repository = DeterministicAssessCommandTests.OpenRepository(cache.ProjectId.Path);
-        foreach (var measurement in response.Measurements)
+        var managedRoot = MachineScope.UniqueScratch("motif-assess-real-");
+        Directory.CreateDirectory(managedRoot);
+        try
         {
-            var record = repository.Get(measurement.AssessmentId);
-            Assert.Equal(measurement.InvocationId, record.Invocation!.InvocationId);
-            Assert.Null(record.SemanticDigest);
+            using var cache = pristine.NewScratch();
+            RealParserProject.PrepareForParsing(cache, "m", "o", "t", "i", "f", "a", "b");
+            var selection = new SelectionRequest(false, [], ["motifa", "motifb", "mofita"], false, null);
+
+            var outcome = AssessCommand.Assess(new AssessRequest(cache.ProjectId.Path, selection), managedRoot);
+
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            var response = outcome.Value!;
+            Assert.Equal(3, response.Words.Count);
+            Assert.All(response.Words, word => Assert.False(word.IsIncomplete));
+            Assert.Equal(2, response.Words.Count(word => word.Outcome == "analysed"));
+            Assert.Equal(1, response.Words.Count(word => word.Outcome == "no-analysis"));
+            Assert.StartsWith("3 searches completed; 0 incomplete", response.SummaryMarkdown);
+            Assert.Contains("0/0 approved readings matched", response.CorrectnessStatus);
+            Assert.Equal(2, response.Measurements.Count);
+            Assert.Single(response.Measurements.Select(item => item.InvocationId).Distinct());
+            var repository = DeterministicAssessCommandTests.OpenRepository(cache.ProjectId.Path);
+            foreach (var measurement in response.Measurements)
+            {
+                var record = repository.Get(measurement.AssessmentId);
+                Assert.Equal(measurement.InvocationId, record.Invocation!.InvocationId);
+                Assert.Null(record.SemanticDigest);
+            }
+        }
+        finally
+        {
+            try { if (Directory.Exists(managedRoot)) Directory.Delete(managedRoot, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
-
 }

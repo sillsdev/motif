@@ -42,17 +42,37 @@ namespace SIL.Motif.Tests.Commands;
 /// Selection's refusal, and the reported progress stages.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
-public sealed class DeterministicAssessCommandTests : IDisposable
+public sealed class DeterministicAssessCommandTests : IClassFixture<DeterministicAssessCommandTests.SeededTemplate>, IDisposable
 {
     private static readonly SelectionRequest AllWordforms = new(true, [], [], false, null);
 
     private readonly PristineProjectFixture _pristine;
+    private readonly SeededTemplate _template;
     private readonly string _managedRootsParent =
         MachineScope.Scratch("SIL.Motif.AssessCommandTests", Guid.NewGuid().ToString("N"));
 
-    public DeterministicAssessCommandTests(PristineProjectFixture pristine)
+    public sealed class SeededTemplate : IDisposable
+    {
+        public string SourceDir { get; }
+        public string FwDataFileName { get; }
+        public SeededText Seeded { get; }
+
+        public SeededTemplate(PristineProjectFixture pristine)
+        {
+            using var cache = pristine.NewScratch();
+            Seeded = SeededProject.SeedText(cache, pristine.Seed);
+            new FwDataProjectLoader().SavePrivate(cache);
+            SourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+            FwDataFileName = Path.GetFileName(cache.ProjectId.Path);
+        }
+
+        public void Dispose() { }
+    }
+
+    public DeterministicAssessCommandTests(PristineProjectFixture pristine, SeededTemplate template)
     {
         _pristine = pristine;
+        _template = template;
         Directory.CreateDirectory(_managedRootsParent);
     }
 
@@ -138,14 +158,27 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         var longerResult = AssessCommand.AssessWithLimits(otherWords, root, parser, null,
             CancellationToken.None, limits, reuseBefore: true);
         Assert.True(longerResult.Succeeded, longerResult.Refusal?.Code + ": " + longerResult.Refusal?.Message);
-        var longer = longerResult.Value!;
-        Assert.Equal(new ParseReuseReport(1, 1, null), longer.ParseReuse);
-        Assert.NotEqual(first, ParseId(request, parser, limits with { PerWordLimit = TimeSpan.FromMilliseconds(500) }));
-        Assert.NotEqual(first, ParseId(request, parser, limits with { PerWordParserWorkLimit = ParserWorkLimit.Unbounded }));
+        Assert.Equal(new ParseReuseReport(1, 1, null), longerResult.Value!.ParseReuse);
+
         var other = FakeParser.Copy(Path.Combine(_managedRootsParent, "key-parser-other"));
         FakeParser.BehaveBesideExecutable(other, new { words = new[] { new { word = "balay", outcome = "complete" } } });
         File.AppendAllText(other, " ");
-        Assert.NotEqual(first, ParseId(request, other, limits));
+        using var database = OpenDatabase(seeded.FwDataPath);
+        var assessments = new AssessmentRepository(database);
+        var token = CurrentBaselineToken(seeded.FwDataPath);
+        var firstRecord = assessments.Get(first);
+        var selection = firstRecord.Selection;
+        var baseScope = ScopeCodec.ReadTrial(firstRecord.ScopeJson, "test");
+        var baseCollect = baseScope.Collect.Count == 0 ? [AssessmentKind.Coverage] : baseScope.Collect;
+        AssessmentScope.Words Scope(TimeSpan? timeLimit, ParserWorkLimit workLimit) =>
+            new(baseScope.Words, baseCollect, timeLimit, workLimit);
+
+        Assert.Equal(first, BeforeAssessmentReuse.Find(database, assessments, token, selection, Scope(limits.PerWordLimit, limits.PerWordParserWorkLimit), seeded.Cache, parser, CancellationToken.None).AssessmentId);
+        Assert.Null(BeforeAssessmentReuse.Find(database, assessments, token, selection,
+            Scope(TimeSpan.FromMilliseconds(500), limits.PerWordParserWorkLimit), seeded.Cache, parser, CancellationToken.None).AssessmentId);
+        Assert.Null(BeforeAssessmentReuse.Find(database, assessments, token, selection,
+            Scope(limits.PerWordLimit, ParserWorkLimit.Unbounded), seeded.Cache, parser, CancellationToken.None).AssessmentId);
+        Assert.Null(BeforeAssessmentReuse.Find(database, assessments, token, selection, Scope(limits.PerWordLimit, limits.PerWordParserWorkLimit), seeded.Cache, other, CancellationToken.None).AssessmentId);
     }
 
     [Fact]
@@ -180,41 +213,51 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.NotNull(equal.Detail);
     }
 
-    [Theory]
-    [InlineData("no-parser")]
-    [InlineData("no-time-net")]
-    [InlineData("other-parser-bytes")]
-    [InlineData("other-work-limit")]
-    [InlineData("changed-baseline")]
-    [InlineData("other-assessor")]
-    public void TheEarlierSafetyNetIsSkippedUnlessTheMeasurementIsTheSame(string skip)
+    [Fact]
+    public void TheEarlierSafetyNetIsSkippedUnlessTheMeasurementIsTheSame()
     {
         using var seeded = NewSeededScratch();
         var (parser, request, root) = NetFixture(seeded, "net-skip");
         Assert.True(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
             new TrialLimits(TimeSpan.FromHours(5), ParserWorkLimit.Default), reuseBefore: true).Succeeded);
         var asking = new TrialLimits(TimeSpan.FromSeconds(2), ParserWorkLimit.Default);
-        var path = parser;
-        if (skip == "no-parser") path = null!;
-        if (skip == "no-time-net") asking = asking with { PerWordLimit = null };
-        if (skip == "other-parser-bytes") File.AppendAllText(parser, "different executable bytes");
-        if (skip == "other-work-limit") asking = asking with { PerWordParserWorkLimit = new ParserWorkLimit(100) };
-        if (skip == "other-assessor")
-        {
-            using var connection = OpenDatabase(seeded.FwDataPath).OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE Assessments SET Assessor = 'someone-else'";
-            command.ExecuteNonQuery();
-        }
         var token = CurrentBaselineToken(seeded.FwDataPath);
-        if (skip == "changed-baseline") token = new SIL.Motif.Contract.Baselines.BaselineToken(token.ProjectIdentity,
+        var changedBaseline = new SIL.Motif.Contract.Baselines.BaselineToken(token.ProjectIdentity,
             "sha256:" + new string('a', 64), token.ProjectionVersion, token.CapturedUtc, token.BundleDigest);
 
-        using var database = OpenDatabase(seeded.FwDataPath);
-        var result = SIL.Motif.Commands.Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, token, asking, path);
+        using (var database = OpenDatabase(seeded.FwDataPath))
+        {
+            var noTimeNet = asking with { PerWordLimit = null };
+            var otherWorkLimit = asking with { PerWordParserWorkLimit = new ParserWorkLimit(100) };
+            foreach (var (expectedLimits, result) in new[]
+            {
+                (asking, SIL.Motif.Commands.Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, token, asking, null)),
+                (noTimeNet, SIL.Motif.Commands.Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, token, noTimeNet, parser)),
+                (otherWorkLimit, SIL.Motif.Commands.Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, token, otherWorkLimit, parser)),
+                (asking, SIL.Motif.Commands.Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, changedBaseline, asking, parser)),
+            })
+            {
+                Assert.Equal(expectedLimits, result.Limits);
+                Assert.Null(result.Detail);
+            }
 
-        Assert.Equal(asking, result.Limits);
-        Assert.Null(result.Detail);
+            var otherParser = Path.Combine(_managedRootsParent, "net-skip-other-parser");
+            File.Copy(parser, otherParser, overwrite: true);
+            File.AppendAllText(otherParser, "different executable bytes");
+            var byBytes = SIL.Motif.Commands.Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, token, asking, otherParser);
+            Assert.Equal(asking, byBytes.Limits);
+            Assert.Null(byBytes.Detail);
+
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE Assessments SET Assessor = 'someone-else'";
+                command.ExecuteNonQuery();
+            }
+            var byAssessor = SIL.Motif.Commands.Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, token, asking, parser);
+            Assert.Equal(asking, byAssessor.Limits);
+            Assert.Null(byAssessor.Detail);
+        }
     }
 
     [Theory]
@@ -736,19 +779,8 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.Equal([id], second.Value!.AssessmentIds);
     }
 
-    [Theory]
-    [InlineData("selection")]
-    [InlineData("time-limit")]
-    [InlineData("work-limit")]
-    [InlineData("artifact")]
-    [InlineData("missing-artifact")]
-    [InlineData("baseline")]
-    [InlineData("parser-version")]
-    [InlineData("parser-hash")]
-    [InlineData("expectations")]
-    [InlineData("grammar-format")]
-    [InlineData("missing-grammar-format")]
-    public void ChangedBeforeInputsCauseANewAssessment(string changed)
+    [Fact]
+    public void ChangedBeforeInputsCauseANewAssessment()
     {
         using var seeded = NewSeededScratch();
         var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "invalidation-parser"));
@@ -761,58 +793,115 @@ public sealed class DeterministicAssessCommandTests : IDisposable
         Assert.True(first.Succeeded, first.Refusal?.Message);
         var id = first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
 
-        if (changed == "selection") request = request with
-            { Selection = new SelectionRequest(false, [], ["mutu"], false, null) };
-        if (changed == "time-limit") limits = limits with { PerWordLimit = TimeSpan.FromMilliseconds(500) };
-        if (changed == "work-limit") limits = limits with { PerWordParserWorkLimit = new ParserWorkLimit(100) };
-        if (changed == "artifact")
         {
-            var record = OpenRepository(seeded.FwDataPath).Get(id);
-            File.AppendAllText(record.Invocation!.TsvPath, "corruption");
-        }
-        if (changed == "missing-artifact")
-        {
-            var record = OpenRepository(seeded.FwDataPath).Get(id);
-            File.Delete(record.Invocation!.AnalysesPath!);
-        }
-        if (changed == "parser-version")
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(parser)!, "_fake-pangloss-version"), "pangloss 99.1.0");
-        if (changed == "parser-hash") File.AppendAllText(parser, "different executable bytes");
-        if (changed == "expectations")
-        {
-            using var connection = OpenDatabase(seeded.FwDataPath).OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = json_set(EvidenceJson, $path, $value) " +
-                "WHERE InvocationId = (SELECT InvocationId FROM Assessments WHERE AssessmentId = $id);";
-            command.Parameters.AddWithValue("$path", "$.ApprovedExpectationsSha256");
-            command.Parameters.AddWithValue("$value", "different");
-            command.Parameters.AddWithValue("$id", id);
-            Assert.Equal(1, command.ExecuteNonQuery());
-        }
-        if (changed is "grammar-format" or "missing-grammar-format")
-        {
-            using var connection = OpenDatabase(seeded.FwDataPath).OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = changed == "grammar-format"
-                ? "UPDATE AssessmentInvocations SET EvidenceJson = json_set(EvidenceJson, '$.GrammarExportFormat.Version', 2) " +
-                    "WHERE InvocationId = (SELECT InvocationId FROM Assessments WHERE AssessmentId = $id);"
-                : "UPDATE AssessmentInvocations SET EvidenceJson = json_remove(EvidenceJson, '$.GrammarExportFormat') " +
-                    "WHERE InvocationId = (SELECT InvocationId FROM Assessments WHERE AssessmentId = $id);";
-            command.Parameters.AddWithValue("$id", id);
-            Assert.Equal(1, command.ExecuteNonQuery());
-        }
-        if (changed == "baseline")
-        {
-            NonUndoableUnitOfWorkHelper.Do(seeded.Cache.ActionHandlerAccessor,
-                () => seeded.Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-            new FwDataProjectLoader().SavePrivate(seeded.Cache);
-            File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
+            using var database = OpenDatabase(seeded.FwDataPath);
+            var assessments = new AssessmentRepository(database);
+            var record = assessments.Get(id);
+            var token = CurrentBaselineToken(seeded.FwDataPath);
+            var selection = record.Selection;
+            var baseScope = ScopeCodec.ReadTrial(record.ScopeJson, "test");
+            var collect = baseScope.Collect.Count == 0 ? [AssessmentKind.Coverage] : baseScope.Collect;
+            var scope = new AssessmentScope.Words(baseScope.Words, collect, baseScope.PerWordLimit, baseScope.PerWordParserWorkLimit);
+
+            void AssertReused(string after)
+            {
+                var decision = BeforeAssessmentReuse.Find(database, assessments, token, selection, scope, seeded.Cache, parser, CancellationToken.None);
+                Assert.True(decision.AssessmentId == id, $"{after}: expected reuse of {id}, got '{decision.AssessmentId}' ({decision.Refusal})");
+            }
+
+            // Positive baseline: identical inputs reuse the first assessment.
+            AssertReused("initial");
+
+            void AssertNoReuse(SIL.Motif.Host.Corpus.Selection nextSelection, AssessmentScope.Words nextScope, string nextParser,
+                string expectedRefusal, string caseName)
+            {
+                var decision = BeforeAssessmentReuse.Find(database, assessments, token, nextSelection, nextScope, seeded.Cache, nextParser, CancellationToken.None);
+                Assert.NotEqual(id, decision.AssessmentId);
+                Assert.True(decision.Refusal is not null && decision.Refusal.Contains(expectedRefusal, StringComparison.Ordinal),
+                    $"{caseName}: expected refusal containing '{expectedRefusal}', got '{decision.Refusal}'");
+            }
+
+            var otherSelection = SIL.Motif.Host.Corpus.Selection.Create(token.ProjectIdentity, ["mutu"]);
+            AssertNoReuse(otherSelection, new AssessmentScope.Words(["mutu"], collect, baseScope.PerWordLimit, baseScope.PerWordParserWorkLimit), parser,
+                "covers a different word list", "selection");
+            AssertNoReuse(selection, new AssessmentScope.Words(baseScope.Words, collect, TimeSpan.FromMilliseconds(500), baseScope.PerWordParserWorkLimit), parser,
+                "per-word time limit", "time-limit");
+            AssertNoReuse(selection, new AssessmentScope.Words(baseScope.Words, collect, baseScope.PerWordLimit, new ParserWorkLimit(100)), parser,
+                "parser work limit", "work-limit");
+
+            var otherHashParser = FakeParser.Copy(Path.Combine(_managedRootsParent, "invalidation-parser-hash"));
+            FakeParser.BehaveBesideExecutable(otherHashParser, new { words = new[] { new { word = "balay", outcome = "complete" } } });
+            File.AppendAllText(otherHashParser, "different executable bytes");
+            AssertNoReuse(selection, scope, otherHashParser, "different parser", "parser-hash");
+
+            var versionFile = Path.Combine(Path.GetDirectoryName(parser)!, "_fake-pangloss-version");
+            File.WriteAllText(versionFile, "pangloss 99.1.0");
+            AssertNoReuse(selection, scope, parser, "different parser", "parser-version");
+            File.Delete(versionFile);
+            AssertReused("after deleting version override");
+
+            var tsvBytes = File.ReadAllBytes(record.Invocation!.TsvPath);
+            File.AppendAllText(record.Invocation.TsvPath, "corruption");
+            AssertNoReuse(selection, scope, parser, "missing or changed", "artifact");
+            File.WriteAllBytes(record.Invocation.TsvPath, tsvBytes);
+            AssertReused("after restoring tsv");
+
+            var analysesPath = record.Invocation.AnalysesPath!;
+            var analysesBytes = File.ReadAllBytes(analysesPath);
+            File.Delete(analysesPath);
+            AssertNoReuse(selection, scope, parser, "stored evidence could not be read", "missing-artifact");
+            File.WriteAllBytes(analysesPath, analysesBytes);
+            AssertReused("after restoring analyses");
+
+            string originalEvidence;
+            using (var connection = database.OpenConnection())
+            using (var read = connection.CreateCommand())
+            {
+                read.CommandText = "SELECT EvidenceJson FROM AssessmentInvocations WHERE InvocationId = (SELECT InvocationId FROM Assessments WHERE AssessmentId = $id);";
+                read.Parameters.AddWithValue("$id", id);
+                originalEvidence = (string)read.ExecuteScalar()!;
+            }
+            void UpdateEvidence(string sql)
+            {
+                using var connection = database.OpenConnection();
+                using var command = connection.CreateCommand();
+                command.CommandText = sql;
+                command.Parameters.AddWithValue("$id", id);
+                Assert.Equal(1, command.ExecuteNonQuery());
+            }
+            void RestoreEvidence(string after)
+            {
+                using var connection = database.OpenConnection();
+                using var command = connection.CreateCommand();
+                command.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = $json WHERE InvocationId = (SELECT InvocationId FROM Assessments WHERE AssessmentId = $id);";
+                command.Parameters.AddWithValue("$json", originalEvidence);
+                command.Parameters.AddWithValue("$id", id);
+                Assert.Equal(1, command.ExecuteNonQuery());
+                AssertReused(after);
+            }
+
+            UpdateEvidence("UPDATE AssessmentInvocations SET EvidenceJson = json_set(EvidenceJson, '$.ApprovedExpectationsSha256', 'different') WHERE InvocationId = (SELECT InvocationId FROM Assessments WHERE AssessmentId = $id);");
+            AssertNoReuse(selection, new AssessmentScope.Words(baseScope.Words, collect, baseScope.PerWordLimit, baseScope.PerWordParserWorkLimit), parser,
+                "approved expectations", "expectations");
+            RestoreEvidence("after restoring expectations");
+
+            UpdateEvidence("UPDATE AssessmentInvocations SET EvidenceJson = json_set(EvidenceJson, '$.GrammarExportFormat.Version', 2) WHERE InvocationId = (SELECT InvocationId FROM Assessments WHERE AssessmentId = $id);");
+            AssertNoReuse(selection, scope, parser, "grammar export format", "grammar-format");
+            RestoreEvidence("after restoring grammar-format");
+
+            UpdateEvidence("UPDATE AssessmentInvocations SET EvidenceJson = json_remove(EvidenceJson, '$.GrammarExportFormat') WHERE InvocationId = (SELECT InvocationId FROM Assessments WHERE AssessmentId = $id);");
+            AssertNoReuse(selection, scope, parser, "grammar export format", "missing-grammar-format");
+            RestoreEvidence("after restoring missing-grammar-format");
         }
 
-        var second = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits,
+        NonUndoableUnitOfWorkHelper.Do(seeded.Cache.ActionHandlerAccessor,
+            () => seeded.Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
+        new FwDataProjectLoader().SavePrivate(seeded.Cache);
+        File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
+        var afterBaseline = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits,
             reuseBefore: true);
-        Assert.True(second.Succeeded, second.Refusal?.Message);
-        Assert.DoesNotContain(id, second.Value!.AssessmentIds);
+        Assert.True(afterBaseline.Succeeded, afterBaseline.Refusal?.Message);
+        Assert.DoesNotContain(id, afterBaseline.Value!.AssessmentIds);
     }
 
     [Fact]
@@ -2461,22 +2550,22 @@ public sealed class DeterministicAssessCommandTests : IDisposable
             new FakeInvoker(), onProgress, cancellationToken);
     }
 
-    // SeedText's wordforms must be saved to disk for AssessCommand's own scratch load to see them.
+    // Copies the class's pre-seeded project files; LcmCache opens only for tests that mutate it.
     private SeededScratch NewSeededScratch()
     {
-        var cache = _pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, _pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        return new SeededScratch(cache, text);
+        var projectDir = Path.Combine(_managedRootsParent, "proj-" + Guid.NewGuid().ToString("N"));
+        PristineProjectFixture.CopyFieldWorksProjectFiles(_template.SourceDir, projectDir);
+        return new SeededScratch(Path.Combine(projectDir, _template.FwDataFileName), _template.Seeded);
     }
 
-    private sealed class SeededScratch(LcmCache cache, SeededText seeded) : IDisposable
+    private sealed class SeededScratch(string fwDataPath, SeededText seeded) : IDisposable
     {
-        public string FwDataPath => cache.ProjectId.Path;
+        private LcmCache? _cache;
+        public string FwDataPath => fwDataPath;
         public SeededText Seeded => seeded;
-        public LcmCache Cache => cache;
+        public LcmCache Cache => _cache ??= new FwDataProjectLoader().LoadScratchCopy(fwDataPath);
 
-        public void Dispose() => cache.Dispose();
+        public void Dispose() => _cache?.Dispose();
     }
 
     internal static IAssessmentRepository OpenRepository(string fwDataPath)

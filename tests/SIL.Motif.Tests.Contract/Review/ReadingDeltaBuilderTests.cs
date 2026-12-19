@@ -98,4 +98,125 @@ public sealed class ReadingDeltaBuilderTests
         Assert.Equal("created:0", aliases[created.ToGuid().ToString("D").ToUpperInvariant()]);
         Assert.False(aliases.ContainsKey(edited.Value));
     }
+
+    private static ReadingSignature Sig(int number, bool stem = true) => new([new ReadingMorpheme(Id(number), Id(900001), [],
+        ReadingSenseStatus.Resolved, Id(number + 100), Id(number + 200), null, stem, null,
+        [new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(7)], [Id(9), Id(8)])])]);
+
+    private static ReadingSignature SenseSig(int number, int sense) => new([new ReadingMorpheme(Id(number), Id(sense), [],
+        ReadingSenseStatus.Resolved, Id(number + 100), Id(number + 200), null, true, null,
+        [new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(7)], [Id(9), Id(8)])])]);
+
+    private static ReadingSignature AmbiguousSig(int number, params int[] senses) => new([new ReadingMorpheme(Id(number), null,
+        [.. (senses.Length > 0 ? senses : [900001, 900002]).Select(Id)], ReadingSenseStatus.Ambiguous, Id(number + 100), Id(number + 200), null, true, null,
+        [new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(7)], [Id(9), Id(8)])])]);
+
+    private static ReadingCopy CopyOf(ReadingSignature signature) => new(signature.Id, signature);
+
+    private static ReadingDeltaInput InputOf(string word, ReadingSignature[] before, ReadingSignature[] after, bool negative = false) =>
+        new(word, "case/" + word, negative, [.. before.Select(CopyOf)], [.. after.Select(CopyOf)]);
+
+    [Fact]
+    public void LostGainedChangedDoubledPartialAndSameAreClassifiedWithoutAStore()
+    {
+        var forms = ReadingDeltaBuilder.Compute([
+            InputOf("lost", [Sig(1)], []),
+            InputOf("gained", [], [Sig(2)]),
+            InputOf("changed", [Sig(3)], [Sig(4)]),
+            InputOf("doubled", [Sig(5)], [Sig(5), Sig(6)]),
+            InputOf("partial", [Sig(7), Sig(7)], [Sig(7)]),
+            InputOf("same", [Sig(8)], [Sig(8)]),
+        ]).ToDictionary(form => form.Word, StringComparer.Ordinal);
+
+        Assert.Equal([ReadingDeltaClasses.Lost], forms["lost"].Classes);
+        Assert.Equal([ReadingDeltaClasses.Gained], forms["gained"].Classes);
+        Assert.Equal([ReadingDeltaClasses.Changed], forms["changed"].Classes);
+        Assert.Equal([ReadingDeltaClasses.Doubled], forms["doubled"].Classes);
+        Assert.Empty(forms["partial"].Classes);
+        Assert.Equal(1, forms["partial"].Retired.Single().Count);
+        Assert.Empty(forms["same"].Classes);
+    }
+
+    [Fact]
+    public void SenseChangePairsOnlyWhenEveryBeforeSenseIsKeptAndOneToOne()
+    {
+        var becameAmbiguous = Assert.Single(ReadingDeltaBuilder.Compute([
+            InputOf("become", [Sig(1)], [AmbiguousSig(1)]),
+        ]));
+        Assert.Equal([ReadingDeltaClasses.SenseChanged], becameAmbiguous.Classes);
+        Assert.Equal(1, becameAmbiguous.SenseChanged);
+        Assert.Empty(becameAmbiguous.Retired);
+        Assert.Empty(becameAmbiguous.Added);
+
+        var narrowed = Assert.Single(ReadingDeltaBuilder.Compute([
+            InputOf("narrow", [AmbiguousSig(1, 900001, 900002)], [SenseSig(1, 900002)]),
+        ]));
+        Assert.Equal(0, narrowed.SenseChanged);
+        Assert.Equal([ReadingDeltaClasses.Changed], narrowed.Classes);
+        Assert.Equal(1, narrowed.Retired.Single().Count);
+        Assert.Equal(1, narrowed.Added.Single().Count);
+
+        var swapped = Assert.Single(ReadingDeltaBuilder.Compute([
+            InputOf("swap", [SenseSig(1, 900001)], [SenseSig(1, 900002)]),
+        ]));
+        Assert.Equal(0, swapped.SenseChanged);
+        Assert.Equal([ReadingDeltaClasses.Changed], swapped.Classes);
+
+        var paired = Assert.Single(ReadingDeltaBuilder.Compute([
+            InputOf("many", [SenseSig(1, 900001), SenseSig(1, 900002), SenseSig(1, 900003)], [AmbiguousSig(1), AmbiguousSig(1)]),
+        ]));
+        Assert.Equal(2, paired.SenseChanged);
+        Assert.Equal(1, paired.Retired.Single().Count);
+        Assert.Empty(paired.Added);
+
+        var morphDiff = Assert.Single(ReadingDeltaBuilder.Compute([
+            InputOf("apart", [Sig(1)], [AmbiguousSig(2)]),
+        ]));
+        Assert.Equal(0, morphDiff.SenseChanged);
+        Assert.Equal([ReadingDeltaClasses.Changed], morphDiff.Classes);
+    }
+
+    [Fact]
+    public void EntryAndSenseMergesRemapRenamedReadingsAndResolveChainedSurvivors()
+    {
+        ReadingSignature Chain(int entry, int msa, int allomorph, int sense = 900002, int[]? candidates = null) => new([
+            new ReadingMorpheme(Id(21), Id(900001), [], ReadingSenseStatus.Resolved, Id(121), Id(221), null, true, null, []),
+            new ReadingMorpheme(Id(entry), candidates is null ? Id(sense) : null, candidates is null ? [] : [.. candidates.Select(Id)],
+                candidates is null ? ReadingSenseStatus.Resolved : ReadingSenseStatus.Ambiguous, Id(msa), Id(allomorph), null, false, null, []),
+        ]);
+        var merges = EntryMergeMap.From([
+            new EntryMergeStep(Id(11), Id(12), new Dictionary<string, string> { [Id(111)] = Id(112) },
+                new Dictionary<string, string> { [Id(211)] = Id(212) }, new Dictionary<string, string>()),
+            new EntryMergeStep(Id(12), Id(13), new Dictionary<string, string> { [Id(112)] = Id(113) },
+                new Dictionary<string, string> { [Id(212)] = Id(213) }, new Dictionary<string, string> { [Id(900002)] = Id(900012) }),
+        ]);
+
+        var forms = ReadingDeltaBuilder.Compute([
+            InputOf("chained", [Chain(11, 111, 211)], [Chain(13, 113, 213, 900012)]),
+            InputOf("resolved", [Chain(12, 112, 212, candidates: [900002, 900012])], [Chain(13, 113, 213, 900012)]),
+            InputOf("allomorph", [Chain(11, 111, 211)], [Chain(13, 113, 250, 900012)]),
+        ], merges).ToDictionary(form => form.Word, StringComparer.Ordinal);
+
+        Assert.Equal(1, forms["chained"].EntryMerged);
+        Assert.Empty(forms["chained"].Classes);
+        Assert.Equal(1, forms["resolved"].EntryMerged);
+        Assert.Empty(forms["resolved"].Retired);
+        Assert.Equal(0, forms["allomorph"].EntryMerged);
+        Assert.Equal([ReadingDeltaClasses.Changed], forms["allomorph"].Classes);
+    }
+
+    [Fact]
+    public void RowTextIncludesMechanismAndCreatedAliasWithoutTouchingAStore()
+    {
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal) { [Id(1)] = "created:0" };
+        var row = ReadingManifestFormat.Row("partial", Sig(1), 2, aliases, ReadingMechanisms.GhostCollapse);
+
+        var parsed = JsonAssert.Parse(row).AsObject();
+        Assert.Equal("partial", (string?)parsed["word"]);
+        Assert.Equal(2, (int)parsed["count"]!);
+        Assert.Equal(ReadingMechanisms.GhostCollapse, (string?)parsed["mechanism"]);
+        Assert.Equal("created:0", (string?)parsed["signature"]![0]!["entryId"]);
+        Assert.True(ReadingManifestFormat.TryParseRow(row, out var word, out _, out var count));
+        Assert.Equal(("partial", 2), (word, count));
+    }
 }

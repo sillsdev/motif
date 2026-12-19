@@ -13,8 +13,16 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
-public sealed partial class TrialReadingDeltaTests
+public sealed partial class TrialReadingDeltaTests(
+    PristineProjectFixture pristine,
+    TrialReadingDeltaTests.SharedAcceptanceFixture sharedAcceptance)
+    : IClassFixture<PristineProjectFixture>, IClassFixture<TrialReadingDeltaTests.SharedAcceptanceFixture>
 {
+    public sealed class SharedAcceptanceFixture : IDisposable
+    {
+        public ReviewAcceptanceFixture Inner { get; } = new();
+        public void Dispose() => Inner.Dispose();
+    }
     private static string Id(int value) => CanonicalId.FromGuid(new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;
 
     internal static ReadingSignature Sig(int number, bool stem = true) => new([new ReadingMorpheme(Id(number), Id(900001), [],
@@ -40,7 +48,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void LostGainedChangedAndDoubledAreClassifiedFromTheRetainedEvidence()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("lost", [1], []), Form("gained", [], [2]), Form("changed", [3], [4]),
             Form("doubled", [5], [5, 6]), Form("partial", [7, 7], [7]), Form("same", [8], [8]));
 
@@ -64,7 +72,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AFormWhoseSenseBecameAmbiguousIsOneSenseChangeInNeitherRetiredNorAdded()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var become = new ProposalCompareExports.FormSpec("become", [], []) { BeforeSignatures = [Sig(1)], AfterSignatures = [AmbiguousSig(1)] };
         var proposal = Publish(fixture.Project, become, Form("other", [3], [4]));
 
@@ -90,7 +98,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ThirteenSenseChangesPassTheGateWithNoManifestAndAMorphChangeOnTheSameWordStillNeedsOne()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var forms = Enumerable.Range(1, 13).Select(number => new ProposalCompareExports.FormSpec("w" + number, [], [])
             { BeforeSignatures = [Sig(number)], AfterSignatures = [AmbiguousSig(number)] }).ToArray();
         var proposal = Publish(fixture.Project, forms);
@@ -104,7 +112,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.True(green.Expectations!.State == ReadingExpectationStates.Green, green.Expectations.Reason);
 
         var mixed = new ProposalCompareExports.FormSpec("mixed", [], []) { BeforeSignatures = [Sig(1)], AfterSignatures = [AmbiguousSig(1), Sig(2)] };
-        using var other = new ReviewAcceptanceFixture();
+        using var other = new SqliteProjectFixture();
         var real = Publish(other.Project, mixed);
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(other.Project, ProposalId: real), new TrialExpectations([], []), TestActors.Person).Value!;
 
@@ -126,7 +134,7 @@ public sealed partial class TrialReadingDeltaTests
     [InlineData("control", false)]
     public void ALostSenseOnAGoldOrControlWordStaysRetiredPlusAddedAndFailsTheGate(string role, bool narrowing)
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("set", role, ["word"]));
         var before = narrowing ? CandidatesSig(1, 900001, 900002) : SenseSig(1, 900001);
         var after = SenseSig(1, narrowing ? 900002 : 900003);
@@ -143,7 +151,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ASenseThatBecomesOneOfSeveralCandidatesIsPairedAndKeptSenseGoldStaysGreen()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("set", "regression", ["word"]));
         var proposal = Publish(fixture.Project, new ProposalCompareExports.FormSpec("word", [], [])
             { BeforeSignatures = [SenseSig(1, 900001)], AfterSignatures = [CandidatesSig(1, 900001, 900002)] });
@@ -157,7 +165,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AMorphChangeOnAWordIsStillRetiredPlusAdded()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("morph", [1], [2]));
 
         var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
@@ -174,7 +182,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void SeveralReadingsOfOneSenseFreeIdentityPairOneToOneAndTheRestStayUnpaired()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var form = new ProposalCompareExports.FormSpec("many", [], [])
         {
             BeforeSignatures = [SenseSig(1, 900001), SenseSig(1, 900002), SenseSig(1, 900003)],
@@ -194,7 +202,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ReadingsThatDifferBeyondSenseAreNotPaired()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, new ProposalCompareExports.FormSpec("apart", [], [])
             { BeforeSignatures = [Sig(1)], AfterSignatures = [AmbiguousSig(2)] });
 
@@ -207,7 +215,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ManifestsMatchTheLaneFormatAndEnumerateTheWholeDelta()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("lost", [1], []), Form("changed", [3], [4]), Form("partial", [7, 7], [7]));
         var directory = Path.Combine(fixture.Root, "manifests");
 
@@ -233,7 +241,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void EveryManifestRowCarriesItsMechanismAndTheSummaryCountsEachClass()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         ReadingSignature Msa(int msa) => new([new ReadingMorpheme(Id(1), Id(900001), [], ReadingSenseStatus.Resolved, Id(msa), Id(201), null, true, null, [])]);
         ProposalCompareExports.FormSpec Swap(string form, ReadingSignature before, ReadingSignature after) =>
             new(form, [], []) { BeforeSignatures = [before], AfterSignatures = [after] };
@@ -262,7 +270,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AReadingWithoutACompleteIdentityRefusesManifestsAndIsCounted()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var partial = new ProposalCompareExports.FormSpec("odd", [], []) { BeforeSignatures = [ProposalCompareExports.Signature(5)], AfterSignatures = [] };
         var proposal = Publish(fixture.Project, partial, Form("lost", [1], []));
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
@@ -276,13 +284,13 @@ public sealed partial class TrialReadingDeltaTests
 
     private static string[] Rows(string directory, string file) => File.ReadAllLines(Path.Combine(directory, file));
 
-    private static string ProposalWithAllClasses(ReviewAcceptanceFixture fixture) => Publish(fixture.Project,
+    private static string ProposalWithAllClasses(SqliteProjectFixture fixture) => Publish(fixture.Project,
         Form("lost", [1], []), Form("changed", [3], [4]), Form("doubled", [5], [5, 6]), Form("same", [8], [8]));
 
     [Fact]
     public void ManifestsWrittenFromATrialHoldThatTrialGreen()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
@@ -303,7 +311,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ADifferentManifestNamesTheUnexpectedAndMissingReadingsPerWord()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
@@ -329,7 +337,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ADoubledCapFailsEvenWhenTheAdditionIsDeclaredAndAFractionCapUsesTheParsedBeforeWords()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
@@ -354,7 +362,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void TheDoubledFractionCountsOnlyDoubledWordsTheTrialDidNotDeclare()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
@@ -375,7 +383,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void CapsAloneNeedNoManifestAndAMismatchStillReportsTheCap()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: ProposalWithAllClasses(fixture));
 
         var capOnly = TrialReadingDelta.Check(request, new TrialExpectations(MaxDoubled: 5), TestActors.Person).Value!.Expectations!;
@@ -398,7 +406,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(ReadingExpectationStates.Green, TrialExpectationCheck.Evaluate(forms, counts, new TrialExpectations([], []),
             [], [], null, false, [], new TrialExpectationCheck.GateContext([], [])).Result.State);
 
-        using var other = new ReviewAcceptanceFixture();
+        using var other = new SqliteProjectFixture();
         var odd = new ProposalCompareExports.FormSpec("odd", [], []) { BeforeSignatures = [ProposalCompareExports.Signature(5)], AfterSignatures = [] };
         var unmeasured = Publish(other.Project, odd, Form("lost", [1], []));
         var held = TrialReadingDelta.Check(new ReadTrialDeltaRequest(other.Project, ProposalId: unmeasured), new TrialExpectations([], []), TestActors.Person);
@@ -408,7 +416,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ManifestWordsTheTrialDidNotMeasureMakeTheStateUnmeasuredAndAreNamedBySide()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
 
         var retired = TrialReadingDelta.Check(request, new TrialExpectations([ReadingManifestFormat.Row("elsewhere", Sig(1), 1)], []), TestActors.Person).Value!.Expectations!;
@@ -428,7 +436,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void BadManifestInputIsRefused()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
         var row = ReadingManifestFormat.Row("same", Sig(1), 1);
         foreach (var bad in new[] { new TrialExpectations(["not json"]), new TrialExpectations([row, row]),
@@ -454,7 +462,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ATrialThatMeasuredEveryDeclaredGateWordStaysGreenAndReportsItsWordList()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["same", "kept"]), ("controls", "reference", ["kept"]));
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8]), Form("kept", [9], [9])));
 
@@ -470,7 +478,7 @@ public sealed partial class TrialReadingDeltaTests
     [InlineData("reference")]
     public void EachDeclaredGateSetTheTrialDidNotFullyMeasureAloneMakesTheStateUnmeasuredAndNamesItsWords(string role)
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var other = role == "regression" ? "reference" : "regression";
         DeclareGate(fixture.Project, ("covered", other, ["same"]), ("short", role, ["same", "never-measured", "also-missing"]));
         var proposal = Publish(fixture.Project, Form("same", [8], [8]));
@@ -493,7 +501,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ANegativeGateSetIsHeldToTheSameCoverage()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("neg", "negative", ["same", "lost-negative"]));
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
 
@@ -519,7 +527,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ATrialOfAnOlderProposalRevisionNeverReadsGreen()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("same", [8], [8]));
         Assert.Equal(ReadingExpectationStates.Green, Held(fixture.Project, proposal).State);
 
@@ -535,7 +543,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ATrialOnAnOlderBaselineOrWithNoCurrentBaselineNeverReadsGreen()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("same", [8], [8]));
 
         Change(fixture.Project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located, 'b'));
@@ -545,7 +553,7 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Contains(ProposalCompareExports.BaselineDigest('a'), gate.Reason);
         Assert.Contains(ProposalCompareExports.BaselineDigest('b'), gate.Reason);
 
-        using var bare = new ReviewAcceptanceFixture();
+        using var bare = new SqliteProjectFixture();
         var id = "";
         Change(bare.Project, (database, located) => id = ProposalCompareExports.AddTrial(database, located, [Form("same", [8], [8])]));
         Assert.Equal(ReadingExpectationStates.Unmeasured, Held(bare.Project, id).State);
@@ -554,7 +562,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ATrialThatMeasuredNoFormReadsUnmeasuredNotGreen()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project);
 
         var gate = Held(fixture.Project, proposal);
@@ -566,7 +574,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void RequestsThatNameNoTrialOrAnUnknownClassAreRefused()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         Assert.Equal(RefusalCodes.TrialCheckInvalid, TrialReadingDelta.Read(new(fixture.Project)).Refusal?.Code);
         Assert.Equal(RefusalCodes.TrialCheckInvalid,
             TrialReadingDelta.Read(new(fixture.Project, JobId: "job/x", Classes: ["nope"])).Refusal?.Code);
@@ -621,7 +629,7 @@ public sealed partial class TrialReadingDeltaTests
         {
             operationId = CanonicalId.Mint("operation/").Value, kind = item.Item1, entityId = G(item.Item2), after = new { },
         }).ToArray();
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = "";
         var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
         {
@@ -673,7 +681,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ManifestsAreByteForByteWhatTheLaneGateWritesWhenTheProposalCreatesIds()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var r1 = new ReadingSignature([Morph(1, 21, 2, 3,
             features: [Feature(ReadingFeatureRole.Inflection, [31], [32, 33])])]);
         var r2 = new ReadingSignature([Morph(11, 0, 12, 13, inflection: 41, derivation: (51, 52), candidates: [22, 23],
@@ -746,7 +754,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ACreatedSenseIsTheSameCreatedLabelInSenseChangesAndInAddedRows()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = ProposalCreatingASense(fixture.Project);
         var directory = Path.Combine(fixture.Root, "manifests");
 
@@ -767,7 +775,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void TheManifestsWrittenFromACreatedSenseDeltaReadGreenOnARerun()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = ProposalCreatingASense(fixture.Project);
         var directory = Path.Combine(fixture.Root, "manifests");
         Assert.True(TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Succeeded);
@@ -783,7 +791,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void WithoutAliasCreatedTheSenseChangesKeepTheRealIds()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = ProposalCreatingASense(fixture.Project);
 
         var raw = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal,
@@ -810,7 +818,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AGreenTrialWritesAReceiptThatApplyHonoursUntilTheRevisionOrBaselineMoves()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
@@ -832,7 +840,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void TheReceiptHoldsTheAffectedAndCanaryRecordsTheTrialFroze()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = "";
         Change(fixture.Project, (database, located) =>
@@ -870,7 +878,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AReceiptIsRefusedAfterTheProposalChangesOrTheFileIsEditedOrAnotherBuildIssuedIt()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
@@ -903,7 +911,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ATrialThatIsNotGreenWritesNoReceiptAndRemovesAnEarlierOne()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = ProposalWithAllClasses(fixture);
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
         var path = Path.Combine(fixture.Root, "receipt.json");
@@ -921,7 +929,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ApplyStopsOnAReceiptThatIsMissingBeforeItReadsAnythingElse()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = ProposalWithAllClasses(fixture);
 
         var applied = ProposalCommands.ApplyWithinLease(new ApplyRequest(fixture.Project, MotifProductVersion.CurrentText, proposal, TestActors.Person,
@@ -951,7 +959,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void GroupByEntryCountsRetiredAddedWordsTokensAndSamplesPerEntryMostFrequentFirst()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         // Entry 1 loses on a and b and gains on c; entry 2 changes on d; entry 3 is unchanged.
         var proposal = Publish(fixture.Project, Form("a", [1], []), Form("b", [1], []), Form("c", [], [1]),
             Form("d", [2], [3]), Form("same", [9], [9]));
@@ -1016,7 +1024,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void FormClassGroupsSumToTheRowTotalForOneClassAffixesAndCountATwoClassWordInBoth()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var (one, two) = (Id(50), Id(51));
         var causes = new FakeCauses([], [], [], true, new() { [Id(211)] = [one], [Id(212)] = [two], [Id(213)] = [one, two] });
 
@@ -1049,7 +1057,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AStemOnlyReadingHasNoFormClassAndAnAffixOfADerivationalMsaIsSkipped()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var causes = new FakeCauses([], [], new() { [Id(111)] = [(ReadingDeltaGroupings.Derivational, "d")] }, true,
             new() { [Id(211)] = [Id(50)] });
         const string job = "job/00000000-0000-0000-0000-0000000000f3";
@@ -1069,7 +1077,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void GroupByEntryCountsSenseChangesApartFromRetiredAndAdded()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, new ProposalCompareExports.FormSpec("sense", [], [])
             { BeforeSignatures = [SenseSig(1, 900001)], AfterSignatures = [CandidatesSig(1, 900001, 900002)] });
 
@@ -1084,7 +1092,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void GroupByEntryKeepsAtMostFiveSampleWordsAndTiesBreakByKey()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var words = "abcdefg".Select(letter => Form(letter.ToString(), [1], [])).Concat([Form("z", [2], [])]).ToArray();
         var proposal = Publish(fixture.Project, words);
 
@@ -1098,7 +1106,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void GroupByEntryHonoursClassesAndPaging()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("lost", [1], []), Form("gained", [], [2]), Form("changed", [3], [4]));
         var causes = Causes(new() { ["lost"] = 3, ["gained"] = 2, ["changed"] = 1 });
 
@@ -1115,7 +1123,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void GroupBySlotUsesAffixMorphemesSlotsAndNoneForSlotlessAffixes()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         static ProposalCompareExports.FormSpec Affixed(string form, int[] before, int[] after) =>
             new(form, [], []) { BeforeSignatures = [.. before.Select(item => Sig(item, stem: false))], AfterSignatures = [.. after.Select(item => Sig(item, stem: false))] };
         var proposal = Publish(fixture.Project, Affixed("a", [1], []), Affixed("b", [2], []), Affixed("c", [], [3]), Form("stem", [4], []),
@@ -1142,7 +1150,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void GroupByEntryCountsAWordOnceWhenItsSpellingsDifferOnlyInCase()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("Walk", [1], []), Form("walk", [1], []));
         var causes = Causes(new() { ["walk"] = 6 });
 
@@ -1156,7 +1164,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void GroupByRuleIsRefusedBecauseAReadingNamesNoRule()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("a", [1], []));
 
         var result = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, GroupBy: "rule"));
@@ -1168,7 +1176,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void GroupByAnythingElseIsAnInvalidRequest()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("a", [1], []));
 
         var result = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, GroupBy: "word"));
@@ -1179,7 +1187,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void GroupBySlotIsRefusedWhenTheBaselineProjectCannotBeRead()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("a", [1], []));
 
         var result = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, GroupBy: "slot"),
@@ -1191,7 +1199,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void GroupByEntryFromTheRealBaselineWorksWithoutNamesWhenTheBaselineHasNoProject()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("a", [1], []));
 
         var result = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, GroupBy: "entry"));
