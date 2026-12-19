@@ -184,14 +184,14 @@ internal static class SparseReportHydrator
 
     internal static EvidenceBatch LoadEvidenceForWords(
         MotifDatabase database, SqliteConnection connection, SqliteTransaction transaction,
-        DeltaHeader header, IReadOnlySet<string> words)
+        DeltaHeader header, IReadOnlySet<string> words, PartitionBindings? preloadedPartitions = null)
     {
         var before = new Dictionary<(string? WritingSystemId, string Word), AssessedWord>();
         var after = new Dictionary<(string? WritingSystemId, string Word), AssessedWord>();
         if (words.Count == 0)
             return new(before, after, false, false, false, false);
 
-        var partitions = LoadPartitions(connection, transaction, header);
+        var partitions = preloadedPartitions ?? LoadPartitions(connection, transaction, header);
         var repo = new AssessmentRepository(database);
         var beforeAvailable = partitions.Before.Count > 0 && TrialReviewEvidence.LoadPartitionWords(repo, partitions.Before, _ => words, before, ignoreMissing: true);
         var beforeHasUnpartitioned = partitions.Before.Any(p => p.WritingSystemId is null);
@@ -501,6 +501,13 @@ internal static class SparseReportHydrator
         MotifDatabase database, SqliteConnection connection, SqliteTransaction transaction,
         DeltaHeader header, FrozenReviewInputs inputs, ReviewPageRequest request, int startIndex, int limit)
     {
+        var requests = inputs.Cases.ToLookup(item => (item.WritingSystemId, item.Word));
+        var totalInSection = header.Summary.Summary.SectionCounts.FirstOrDefault(s => s.Section == "parser-work")?.Total
+            ?? requests.Count;
+
+        if (request.Flag is not null || request.Filter == "incomplete")
+            return (totalInSection, 0, [], false);
+
         var partitions = LoadPartitions(connection, transaction, header);
         var repo = new AssessmentRepository(database);
         var beforeWork = partitions.Before.Count > 0 ? repo.ReadWordWorkByPartition(partitions.Before) : [];
@@ -539,19 +546,12 @@ internal static class SparseReportHydrator
 
         var summaryWork = header.Summary.Summary.ParserWork;
         var scopeReasons = summaryWork.ReasonCodes
-            .Where(r => r is not ("incomplete-or-missing-work" or "zero-baseline-work" or "work-overflow"))
+            .Where(r => r is not ("incomplete-or-missing-work" or "zero-baseline-work" or "work-overflow" or "baseline-extra-cases-excluded"))
             .ToArray();
         var setFilter = ParseSetSelector(request.Set);
         var outcomeFilter = request.Outcome is null ? null
             : request.Outcome.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToHashSet(StringComparer.Ordinal);
-
-        var requests = inputs.Cases.ToLookup(item => (item.WritingSystemId, item.Word));
-        var totalInSection = header.Summary.Summary.SectionCounts.FirstOrDefault(s => s.Section == "parser-work")?.Total
-            ?? requests.Count;
-
-        if (request.Flag is not null || request.Filter == "incomplete")
-            return (totalInSection, 0, [], false);
 
         var entries = new List<(ReviewPlannedCase Canonical, string Outcome, double? Percent, string[] Reasons, int GroupIndex)>(requests.Count);
         var groupIndex = 0;
@@ -615,7 +615,7 @@ internal static class SparseReportHydrator
         var sliceCount = Math.Min(limit, totalMatching - startIndex);
         var slice = entries.GetRange(startIndex, sliceCount);
         var words = new HashSet<string>(slice.Select(e => e.Canonical.Word), StringComparer.Ordinal);
-        var evidence = LoadEvidenceForWords(database, connection, transaction, header, words);
+        var evidence = LoadEvidenceForWords(database, connection, transaction, header, words, partitions);
 
         static WordSide Side(TrialReviewObservation? observation) => new(
             observation?.Completion ?? Completion.NotMeasured,

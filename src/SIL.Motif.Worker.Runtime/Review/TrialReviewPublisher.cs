@@ -105,12 +105,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             {
                 var readingsCount = !isDeltaIndexed || ReviewReportRepository.ShouldPersistReadingEvents(item)
                     ? item.Readings?.Count ?? 0 : 0;
-                materialEstimateBytes = checked(materialEstimateBytes + 2_000L +
-                    (long)item.Memberships.Count * 800L +
-                    (long)item.ReadingLosses.Count * 600L +
-                    (long)item.Assertions.Count * 1_200L +
-                    (long)(item.Sources?.Count ?? 0) * 1_200L +
-                    (long)readingsCount * 1_200L);
+                materialEstimateBytes = checked(materialEstimateBytes + 3_500L +
+                    (long)item.Memberships.Count * 1_600L +
+                    (long)item.ReadingLosses.Count * 1_600L +
+                    (long)item.Assertions.Count * 1_600L +
+                    (long)(item.Sources?.Count ?? 0) * 1_600L +
+                    (long)readingsCount * 1_600L);
             }
             if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete) measuredCount++;
             if (item.Before.Parsed == true)
@@ -267,7 +267,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             }
         }
         // Estimate strictly from the sparse rows persisted to SQLite, never the discarded full in-memory ledger.
-        var estimate = checked(10_000L + materialEstimateBytes + (long)inputs.Sets.Count * 1_200L + (long)workEstimateCount * 2_000L);
+        var estimate = checked(10_000L + materialEstimateBytes + (long)inputs.Sets.Count * 2_000L + (long)workEstimateCount * 2_000L);
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])
@@ -411,7 +411,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ParsedBeforeFormsCount = parsedBeforeFormsCount,
         };
         var warningRows = hasWarnings ? WarningRows(ledger.BeforeWarnings!, ledger.AfterWarnings!) : null;
-        estimate = checked(estimate + (long)((warningRows?.Count ?? 0) + (parsimony?.Rows.Count ?? 0)) * 1_500L);
+        estimate = checked(estimate + (long)((warningRows?.Count ?? 0) + (parsimony?.Rows.Count ?? 0)) * 2_200L);
         var sections = new List<string> { "evidence" };
         if (work is not null) sections.Add("parser-work");
         if (warningRows is not null) sections.Add("warnings");

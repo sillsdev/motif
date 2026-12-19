@@ -625,7 +625,7 @@ public sealed partial class ReviewReportRepository
             "SELECT 1 FROM ReviewReportEvents WHERE ReportId=$report AND CaseKey=$case AND Ordinal=-1;",
             ("$report", request.ReportId.Value), ("$case", key)))
             if (available.ExecuteScalar() is null) throw new ReviewDetailUnavailableException();
-        if (last is not null && (!int.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed < 0))
+        if (last is not null && (!int.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed < 0 || parsed == int.MaxValue))
             throw new ReviewCursorInvalidException();
         var args = new List<(string, object?)> { ("$report", request.ReportId.Value), ("$case", key) };
         const string source = " FROM ReviewReportEvents WHERE ReportId=$report AND CaseKey=$case AND Ordinal>=0";

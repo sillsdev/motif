@@ -1624,6 +1624,13 @@ public sealed class AssessmentRepository : IAssessmentRepository
         if (merged.Count == 0) return;
 
         var firstId = AllocateAssessedWordIds(connection, transaction, merged.Count);
+        using var payloadCmd = connection.CreateCommand();
+        payloadCmd.Transaction = transaction;
+        payloadCmd.CommandText = "SELECT Payload FROM AssessmentWordPayloads WHERE Hash = $hash;";
+        var hashParam = payloadCmd.Parameters.Add("$hash", SqliteType.Blob);
+        payloadCmd.Prepare();
+        var rawPayloadCache = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var patchedPayloadCache = new Dictionary<(string HashHex, int? Attempts), StoredPayload>();
         for (var start = 0; start < merged.Count; start += WordInsertChunkSize)
         {
             var count = Math.Min(WordInsertChunkSize, merged.Count - start);
@@ -1640,17 +1647,31 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 {
                     if (data.AttemptsPatched)
                     {
-                        using var payloadCmd = connection.CreateCommand();
-                        payloadCmd.Transaction = transaction;
-                        payloadCmd.CommandText = "SELECT Payload FROM AssessmentWordPayloads WHERE Hash = $hash;";
-                        payloadCmd.Parameters.AddWithValue("$hash", data.MorphologyHash);
-                        var rawPayload = payloadCmd.ExecuteScalar() as byte[]
-                            ?? throw new InvalidDataException("An Assessment word payload is missing.");
-                        var parsed = JsonSerializer.Deserialize<ParseWordEvidence>(
-                            DecompressBytes(rawPayload), ParseMorphEvidence.StoredJsonOptions)
-                            ?? throw new InvalidDataException("Invalid Assessment word morphology payload.");
-                        morphologyPayload = Payload(parsed with { Attempts = data.Attempts }, ParseMorphEvidence.StoredJsonOptions);
-                        if (morphologyPayload is not null) (patchedPayloads ??= []).Add(morphologyPayload);
+                        var hashHex = Convert.ToHexStringLower(data.MorphologyHash);
+                        var cacheKey = (hashHex, data.Attempts);
+                        if (!patchedPayloadCache.TryGetValue(cacheKey, out morphologyPayload))
+                        {
+                            if (!rawPayloadCache.TryGetValue(hashHex, out var rawPayload))
+                            {
+                                hashParam.Value = data.MorphologyHash;
+                                rawPayload = payloadCmd.ExecuteScalar() as byte[]
+                                    ?? throw new InvalidDataException("An Assessment word payload is missing.");
+                                rawPayloadCache[hashHex] = rawPayload;
+                            }
+                            var parsed = JsonSerializer.Deserialize<ParseWordEvidence>(
+                                DecompressBytes(rawPayload), ParseMorphEvidence.StoredJsonOptions)
+                                ?? throw new InvalidDataException("Invalid Assessment word morphology payload.");
+                            if (parsed.Attempts == data.Attempts)
+                            {
+                                morphologyPayload = StoredPayload.FromExistingHash(data.MorphologyHash);
+                            }
+                            else
+                            {
+                                morphologyPayload = Payload(parsed with { Attempts = data.Attempts }, ParseMorphEvidence.StoredJsonOptions)!;
+                                (patchedPayloads ??= []).Add(morphologyPayload);
+                            }
+                            patchedPayloadCache[cacheKey] = morphologyPayload;
+                        }
                     }
                     else
                     {
