@@ -651,4 +651,61 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void WithReviewInputLeaseProtectsCapturedArtifactAndCatalogFromSweepAndPruneBeforeCreateTrial()
+    {
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            new FwDataProjectLoader().SavePrivate(cache);
+            path = cache.ProjectId.Path;
+        }
+        var root = Directory.CreateTempSubdirectory("motif-review-inflight-").FullName;
+        try
+        {
+            var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
+            Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "inflight", null), TestActors.Person);
+            Assert.True(draft.Succeeded, draft.Refusal?.Message);
+            var request = new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId, Words: ["word"]);
+            string? capturedFile = null;
+            string? catalogFile = null;
+            var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+
+            var outcome = SIL.Motif.Commands.JobCommands.WithReviewInputLease(request, (leased, onPinned) =>
+            {
+                var captured = ReviewTrialCapture.Capture(leased, ["word"], null, onPinned);
+                Assert.True(captured.Succeeded, captured.Refusal?.Message);
+                var reference = captured.Value!.ReviewInputs!;
+                using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
+                    MotifSchema.CurrentSchema, new Version(1, 0));
+                var directory = MotifDataPaths.ReviewInputs(database.FullPath);
+                capturedFile = Path.Combine(directory, reference.Sha256 + ".json");
+                catalogFile = Assert.Single(Directory.GetFiles(
+                    ReviewInputCatalog.DirectoryFor(directory), "*" + ReviewInputCatalog.FileExtension));
+
+                ReviewInputArtifacts.TrySweep(database);
+                Assert.True(File.Exists(capturedFile));
+                Assert.True(File.Exists(catalogFile));
+
+                using (var parseLease = ProjectParseLease.TryAcquire(database)!)
+                {
+                    var pruned = StorePruneCommand.RunHeld(database, project, parseLease,
+                        AssessmentRetention.StandaloneRetainedPerKind, root);
+                    Assert.True(pruned.Succeeded, pruned.Refusal?.Message);
+                }
+                Assert.True(File.Exists(capturedFile));
+                Assert.True(File.Exists(catalogFile));
+                Assert.Equal(baseline.Value!.Token, ReviewInputArtifacts.Read(database, reference).Baseline);
+                return SIL.Motif.Contract.Commands.CommandOutcome<JobEnqueuedResponse>.Refused(
+                    new SIL.Motif.Contract.Commands.Refusal("test.abort", SIL.Motif.Contract.Responses.FailureReason.Refused, "abort before CreateTrial"));
+            });
+
+            Assert.False(outcome.Succeeded);
+            Assert.False(File.Exists(capturedFile!));
+            Assert.False(File.Exists(catalogFile!));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 }

@@ -102,4 +102,28 @@ public sealed class DeclareDependenciesIndexTests
         Assert.Equal([first.OperationId, second.OperationId],
             renameAgain.DependsOn.Select(dependency => dependency.OperationId).OrderBy(id => id == second.OperationId));
     }
+
+    [Fact]
+    public void ScopeToOperationPreventsWholeInputCrossDependenciesAndIncludesExtraReferences()
+    {
+        var entryA = CanonicalId.Mint();
+        var entryB = CanonicalId.Mint();
+        var refA = CanonicalId.Mint();
+        var createA = new OperationEnvelope(CanonicalId.Mint(), "lexical/lexDb/createEntries", entityId: entryA);
+        var createB = new OperationEnvelope(CanonicalId.Mint(), "lexical/lexDb/createEntries", entityId: entryB);
+        var index = new ProposalCommands.StagedDependencyIndex([createA, createB]);
+        var batchInput = JsonSerializer.SerializeToElement(new
+        {
+            entries = new[] { new { entry = entryA.Value }, new { entry = entryB.Value } },
+        });
+        var editRefA = new OperationEnvelope(CanonicalId.Mint(), "lexical/variantLink/set", target: refA,
+            after: JsonSerializer.SerializeToElement(new { component = CanonicalId.Mint().Value }));
+
+        var scoped = Assert.Single(ProposalCommands.DeclareDependencies(batchInput, [editRefA], index,
+            scopeToOperation: true, extraReferences: _ => [entryA.ToGuid()]));
+        Assert.Equal([createA.OperationId], scoped.DependsOn.Select(dependency => dependency.OperationId));
+
+        var unscoped = Assert.Single(ProposalCommands.DeclareDependencies(batchInput, [editRefA], index));
+        Assert.Equal(2, unscoped.DependsOn.Count);
+    }
 }

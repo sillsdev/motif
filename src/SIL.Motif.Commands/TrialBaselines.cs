@@ -157,8 +157,8 @@ public static class TrialBaselines
             return (BaselineMismatch(request) ?? UnmeasuredDeclared(request)) is { } unusable
                 ? CommandOutcome<JobEnqueuedResponse>.Refused(unusable)
                 : JobCommands.EnqueueTrialAdmitted(request, expectedParserPath, admission);
-        return JobCommands.WithReviewInputLease(request, leased => EnqueueWithBaselineGuarded(leased, assess,
-            onBaselineUnavailable, expectedParserPath, admission, cancellationToken));
+        return JobCommands.WithReviewInputLease(request, (leased, onPinned) => EnqueueWithBaselineGuarded(leased, assess,
+            onBaselineUnavailable, expectedParserPath, admission, cancellationToken, onPinned));
     }
 
     /// <summary>Reruns a before-side assess while the store is busy; the wait holds the parse lease.</summary>
@@ -184,7 +184,7 @@ public static class TrialBaselines
     private static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaselineGuarded(EnqueueTrialRequest request,
         BeforeAssessor assess,
         Action<string>? onBaselineUnavailable, string? expectedParserPath, ProjectParseLease? admission,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<IDisposable>? onPinned = null)
     {
         var proposal = JobCommands.FreezeTrialProposal(request);
         if (!proposal.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(proposal.Refusal!);
@@ -215,7 +215,7 @@ public static class TrialBaselines
         request = frozen.Value!;
         // The Baseline is copied and loaded once for the review capture and every Baseline measurement that follows.
         using var sharedBaselineRead = BaselineReadScope.Begin();
-        var captured = ReviewTrialCapture.Capture(request, words, expectedParserPath);
+        var captured = ReviewTrialCapture.Capture(request, words, expectedParserPath, onPinned);
         if (!captured.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(captured.Refusal!);
         request = captured.Value!;
         if (request.ReviewInputs is not null) words = request.Words;

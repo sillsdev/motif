@@ -135,18 +135,18 @@ public static class JobCommands
         string? parserPath = null)
     {
         if (InvalidTrialWords(request) is { } invalid) return CommandOutcome<JobEnqueuedResponse>.Refused(invalid);
-        return WithReviewInputLease(request.WithPrequeueClock(), leased => EnqueueTrialCaptured(leased, parserPath, null));
+        return WithReviewInputLease(request.WithPrequeueClock(), (leased, onPinned) => EnqueueTrialCaptured(leased, parserPath, null, onPinned));
     }
 
     private static CommandOutcome<JobEnqueuedResponse> EnqueueTrialCaptured(EnqueueTrialRequest request,
-        string? parserPath, ProjectParseLease? admission)
+        string? parserPath, ProjectParseLease? admission, Action<IDisposable>? onPinned = null)
     {
         var frozen = FreezeTrialProposal(request);
         if (!frozen.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(frozen.Refusal!);
         request = frozen.Value!;
         var words = ResolveTrialWords(request);
         if (!words.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(words.Refusal!);
-        var captured = ReviewTrialCapture.Capture(request, words.Value, parserPath);
+        var captured = ReviewTrialCapture.Capture(request, words.Value, parserPath, onPinned);
         return captured.Succeeded ? EnqueueTrialCore(captured.Value!, parserPath, null, admission)
             : CommandOutcome<JobEnqueuedResponse>.Refused(captured.Refusal!);
     }
@@ -156,26 +156,56 @@ public static class JobCommands
     {
         if (InvalidTrialWords(request) is { } invalid) return CommandOutcome<JobEnqueuedResponse>.Refused(invalid);
         if (request.ReviewInputs is not null)
-            return WithReviewInputLease(request, leased => EnqueueTrialCore(leased, parserPath, null, admission));
-        return WithReviewInputLease(request, leased => EnqueueTrialCaptured(leased, parserPath, admission));
+            return WithReviewInputLease(request, (leased, _) => EnqueueTrialCore(leased, parserPath, null, admission));
+        return WithReviewInputLease(request, (leased, onPinned) => EnqueueTrialCaptured(leased, parserPath, admission, onPinned));
     }
 
     internal static CommandOutcome<JobEnqueuedResponse> WithReviewInputLease(EnqueueTrialRequest request,
-        Func<EnqueueTrialRequest, CommandOutcome<JobEnqueuedResponse>> action)
+        Func<EnqueueTrialRequest, CommandOutcome<JobEnqueuedResponse>> action) =>
+        WithReviewInputLease(request, (leased, _) => action(leased));
+
+    internal static CommandOutcome<JobEnqueuedResponse> WithReviewInputLease(EnqueueTrialRequest request,
+        Func<EnqueueTrialRequest, Action<IDisposable>, CommandOutcome<JobEnqueuedResponse>> action)
     {
-        if (request.ReviewLeaseHeld) return action(request);
+        if (request.ReviewLeaseHeld)
+        {
+            var nestedPins = new List<IDisposable>();
+            try { return action(request, pin => { lock (nestedPins) nestedPins.Add(pin); }); }
+            finally { DisposePins(nestedPins); }
+        }
         return ProjectStoreCommand.RunShared(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             using var lease = ReviewInputArtifacts.Acquire(database.FullPath);
-            try { return action(request with { ReviewLeaseHeld = true }); }
+            var pins = new List<IDisposable>();
+            try
+            {
+                if (request.ReviewInputs is { } existing &&
+                    !string.IsNullOrWhiteSpace(existing.Sha256) &&
+                    ReviewInputCatalog.IsHexDigest(existing.Sha256))
+                    pins.Add(ReviewInputArtifacts.PinInFlight(database.FullPath, existing.Sha256));
+                return action(request with { ReviewLeaseHeld = true }, pin => { lock (pins) pins.Add(pin); });
+            }
             finally
             {
+                DisposePins(pins);
                 try { ReviewInputArtifacts.SweepUnderLease(database); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
                     InvalidOperationException or JsonException or Microsoft.Data.Sqlite.SqliteException or ArgumentException or
                     ContractParseException) { }
             }
         });
+    }
+
+    private static void DisposePins(List<IDisposable> pins)
+    {
+        IDisposable[] snapshot;
+        lock (pins)
+        {
+            snapshot = pins.ToArray();
+            pins.Clear();
+        }
+        for (var index = snapshot.Length - 1; index >= 0; index--)
+            snapshot[index].Dispose();
     }
 
     // The CLI's time before the job exists, less the before-side parse.

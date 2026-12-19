@@ -19,6 +19,7 @@ internal sealed class MakeVariantsOfDefinition : ComposerDefinition<MakeVariants
         Field.Flag("onlyStubs"));
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_make_variants_of");
+    public override bool ScopeDependenciesToOperation => true;
     public override MakeVariantsOfIntent Parse(JsonElement authored) => MakeVariantsOfIntentParser.Parse(authored);
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, MakeVariantsOfIntent intent) =>
         MakeVariantsOfComposer.Build(context.Cache, intent, context.MintId);

@@ -209,6 +209,93 @@ public sealed class UnixWorkerMutexTests
         Assert.True(File.Exists(lockPath));
     }
 
+    [UnixWorkerLockFact]
+    public void TryAcquireRetriesWhenLockFileIsReplacedBeforeFlockAndCannotAcquireCompetingInode()
+    {
+        var lockName = "MotifWorkerLockUnlinkRaceTest-" + Guid.NewGuid().ToString("N");
+        var lockPath = UnixFileLock.GetLockPath(lockName, machineWide: true);
+        using var lockFileCleanup = new DeleteLockFileOnDispose(lockPath);
+        var competingDescriptor = -1;
+        var fired = 0;
+
+        try
+        {
+            using var hook = UnixFileLock.BeforeFlockHook.Set(path =>
+            {
+                if (!string.Equals(path, lockPath, StringComparison.Ordinal)) return;
+                if (Interlocked.Exchange(ref fired, 1) != 0) return;
+                File.Delete(path);
+                File.WriteAllBytes(path, []);
+                var nativePath = UnixNative.Utf8(path);
+                try
+                {
+                    competingDescriptor = UnixNative.Open(nativePath, 2);
+                    Assert.True(competingDescriptor >= 0, $"open failed with errno {UnixNative.LastError}");
+                    Assert.Equal(0, UnixNative.Flock(competingDescriptor, UnixNative.LockExclusive | UnixNative.LockNonBlocking));
+                }
+                finally
+                {
+                    System.Runtime.InteropServices.Marshal.FreeHGlobal(nativePath);
+                }
+            });
+
+            using var contender = new WorkerMutexOwner(lockName, machineWide: true);
+            Assert.False(contender.TryAcquire());
+            Assert.Equal(1, fired);
+
+            Assert.Equal(0, UnixNative.Close(competingDescriptor));
+            competingDescriptor = -1;
+            Assert.True(contender.TryAcquire());
+            contender.Release();
+        }
+        finally
+        {
+            if (competingDescriptor >= 0) _ = UnixNative.Close(competingDescriptor);
+        }
+    }
+
+    [UnixWorkerLockFact]
+    public void TryAcquireRefreshesStaleLockFileLastWriteTime()
+    {
+        var lockName = "MotifWorkerLockMtimeTest-" + Guid.NewGuid().ToString("N");
+        var lockPath = UnixFileLock.GetLockPath(lockName, machineWide: true);
+        var registryPath = MachineScope.GetRegistryPath(machineWide: true);
+        using var lockFileCleanup = new DeleteLockFileOnDispose(lockPath);
+        using var owner = new WorkerMutexOwner(lockName, machineWide: true);
+        Assert.True(owner.TryAcquire());
+        owner.Release();
+
+        var stale = DateTime.UtcNow.AddDays(-2);
+        File.SetLastWriteTimeUtc(lockPath, stale);
+        File.SetLastWriteTimeUtc(registryPath, stale);
+
+        var threshold = DateTime.UtcNow.AddMinutes(-1);
+        Assert.True(owner.TryAcquire());
+        owner.Release();
+
+        Assert.True(File.GetLastWriteTimeUtc(lockPath) >= threshold,
+            $"Expected lock mtime >= {threshold:O}, got {File.GetLastWriteTimeUtc(lockPath):O}");
+        Assert.True(File.GetLastWriteTimeUtc(registryPath) >= threshold,
+            $"Expected registry mtime >= {threshold:O}, got {File.GetLastWriteTimeUtc(registryPath):O}");
+    }
+
+    [UnixWorkerLockFact]
+    public void ReleaseWithDeleteOnReleaseDoesNotDeleteReplacedLockFile()
+    {
+        var lockName = "MotifWorkerTransientLockReplaceTest-" + Guid.NewGuid().ToString("N");
+        var lockPath = UnixFileLock.GetLockPath(lockName, machineWide: true);
+        using var lockFileCleanup = new DeleteLockFileOnDispose(lockPath);
+        using (var owner = WorkerMutexOwner.ForTransientRoot(lockName))
+        {
+            Assert.True(owner.TryAcquire());
+            File.Delete(lockPath);
+            File.WriteAllText(lockPath, "replacement");
+            owner.Release();
+        }
+        Assert.True(File.Exists(lockPath));
+        Assert.Equal("replacement", File.ReadAllText(lockPath));
+    }
+
     private static async Task RunCompetingWorkerAsync(string lockName, string readyPath, string startPath,
         string occupancyPath)
     {

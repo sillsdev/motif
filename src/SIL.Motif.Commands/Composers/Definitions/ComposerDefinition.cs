@@ -50,6 +50,12 @@ internal abstract class ComposerDefinition<TIntent> : IComposerDefinition
     /// <summary>Whether this composer overrides <see cref="DraftRationale(TIntent)"/>.</summary>
     public virtual bool WritesDraftRationale => false;
 
+    /// <inheritdoc />
+    public virtual bool ScopeDependenciesToOperation => false;
+
+    /// <inheritdoc />
+    public virtual IReadOnlyCollection<Guid>? ExtraDependencyReferences(LcmCache cache, OperationEnvelope operation) => null;
+
     /// <summary>Checks the additions against the operations already staged; the default accepts them.</summary>
     public virtual void ValidateAppend(
         IReadOnlyList<OperationEnvelope> staged, TIntent intent, IReadOnlyList<OperationEnvelope> additions)
@@ -61,6 +67,11 @@ internal abstract class ComposerDefinition<TIntent> : IComposerDefinition
     ComposerExposure? IComposerDefinition.Exposure => Exposure;
 
     bool IComposerDefinition.WritesDraftRationale => WritesDraftRationale;
+
+    bool IComposerDefinition.ScopeDependenciesToOperation => ScopeDependenciesToOperation;
+
+    IReadOnlyCollection<Guid>? IComposerDefinition.ExtraDependencyReferences(LcmCache cache, OperationEnvelope operation) =>
+        ExtraDependencyReferences(cache, operation);
 
     string? IComposerDefinition.DraftRationale(JsonElement authored) => DraftRationale(Parse(authored));
 

@@ -25,6 +25,8 @@ internal sealed class SetEntryAttributionDefinition : ComposerDefinition<SetEntr
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_set_entry_attribution");
     /// <inheritdoc />
+    public override bool ScopeDependenciesToOperation => true;
+    /// <inheritdoc />
     public override SetEntryAttributionIntent Parse(JsonElement authored) => SetEntryAttributionIntentParser.Parse(authored);
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, SetEntryAttributionIntent intent) =>

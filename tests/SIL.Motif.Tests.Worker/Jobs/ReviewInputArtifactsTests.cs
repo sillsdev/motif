@@ -533,4 +533,52 @@ public sealed class ReviewInputArtifactsTests : IDisposable
             """,
             ("$reportId", reportId), ("$proposalId", proposalId.Value), ("$jobId", jobId),
             ("$refs", inputReferencesJson), ("$detail", detailAvailable ? 1 : 0));
+
+    [Fact]
+    public void InFlightPinProtectsUnreferencedArtifactAndCatalogUntilDisposed()
+    {
+        var wf = CanonicalId.FromGuid(Guid.NewGuid()).Value;
+        var wk = WordKey("qaa", CanonicalId.Parse(wf).ToGuid());
+        var cases = new[]
+        {
+            new ReviewPlannedCase(OrdinaryCaseKey(wk), wk, "alpha", "qaa", wf, [], []) { Attested = true },
+        };
+        var artifact = new ReviewInputArtifact(
+            new FrozenReviewInputs("project", CanonicalId.Mint("proposal/").Value, "sha256:scope", "sha256:manifest",
+                "sha256:parser", [], [], cases),
+            new Dictionary<string, byte[]>(StringComparer.Ordinal));
+        var reference = ReviewInputArtifacts.Store(_database, artifact);
+        var directory = MotifDataPaths.ReviewInputs(_database.FullPath);
+        var catalogDirectory = ReviewInputCatalog.DirectoryFor(directory);
+        var artifactPath = Path.Combine(directory, reference.Sha256 + ".json");
+        var catalogPath = Assert.Single(Directory.GetFiles(catalogDirectory, "*" + ReviewInputCatalog.FileExtension));
+
+        var linkDir = Path.Combine(_root, "link-store");
+        Directory.CreateSymbolicLink(linkDir, _root);
+        var linkDbPath = Path.Combine(linkDir, Path.GetFileName(_database.FullPath));
+        try
+        {
+            using (var pin = ReviewInputArtifacts.PinInFlight(linkDbPath, reference.Sha256))
+            {
+                using (var connection = _database.OpenConnection())
+                {
+                    var unretained = ReviewInputArtifacts.Unretained(connection, null, _database.FullPath);
+                    Assert.DoesNotContain(artifactPath, unretained);
+                    Assert.DoesNotContain(catalogPath, unretained);
+                }
+
+                ReviewInputArtifacts.TrySweep(_database);
+                Assert.True(File.Exists(artifactPath));
+                Assert.True(File.Exists(catalogPath));
+            }
+
+            ReviewInputArtifacts.TrySweep(_database);
+            Assert.False(File.Exists(artifactPath));
+            Assert.False(File.Exists(catalogPath));
+        }
+        finally
+        {
+            if (Directory.Exists(linkDir)) Directory.Delete(linkDir);
+        }
+    }
 }

@@ -180,7 +180,7 @@ public static class MachineScope
         LockKind.AssessmentRun => "Global\\Motif.AssessmentRun." + Sha256Upper(FoldCase(Path.GetFullPath(key))),
         LockKind.AssessmentSources => "Global\\Motif.AssessmentSources." + Sha256Upper(FoldCase(Path.GetFullPath(key))),
         LockKind.ParseLease => "Global\\Motif.ParseLease." + Sha256Lower(ParseLeasePath(key)),
-        LockKind.ReviewInputs => "Global\\Motif.ReviewInputs." + Sha256Lower(FoldCase(Path.GetFullPath(key))),
+        LockKind.ReviewInputs => "Global\\Motif.ReviewInputs." + Sha256Lower(ParseLeasePath(key)),
         LockKind.JobExecution => "Global\\Motif.JobExecution." + Sha256Lower(FoldCase(key) + "\n" + detail),
         LockKind.TrialScratch => "Global\\Motif.TrialScratch." + Path.GetFileName(Path.GetFullPath(key))[..2],
         LockKind.BaselinePublication =>

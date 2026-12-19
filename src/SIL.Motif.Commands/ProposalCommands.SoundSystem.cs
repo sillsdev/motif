@@ -780,7 +780,11 @@ public static partial class ProposalCommands
                                 operation.Kind != PhNCSegmentsSegmentsOperationKinds.AddRefSegments ||
                                 operation.Target!.Value.ToGuid() != targetId));
                         }
-                        var added = DeclareDependencies(input, operations, dependencyContext);
+                        var added = DeclareDependencies(input, operations, dependencyContext,
+                            scopeToOperation: step.Definition?.ScopeDependenciesToOperation == true,
+                            extraReferences: step.Definition?.ScopeDependenciesToOperation == true
+                                ? operation => step.Definition.ExtraDependencyReferences(cache, operation)
+                                : null);
                         slotIndex.Append(added);
                         if (advisories is not null)
                             keptApartAdvisories.AddRange(KeptApartAdvisories(cache, index, added));
@@ -1037,13 +1041,16 @@ public static partial class ProposalCommands
 
     /// <summary>Adds an ordering edge from each new operation to every staged one that made what it names.</summary>
     internal static OperationEnvelope[] DeclareDependencies(JsonElement input,
-        IReadOnlyList<OperationEnvelope> operations, StagedDependencyIndex staged)
+        IReadOnlyList<OperationEnvelope> operations, StagedDependencyIndex staged,
+        bool scopeToOperation = false,
+        Func<OperationEnvelope, IReadOnlyCollection<Guid>?>? extraReferences = null)
     {
         var authoredReferences = new HashSet<Guid>();
-        CollectIds(input, authoredReferences);
+        if (!scopeToOperation) CollectIds(input, authoredReferences);
         return operations.Select(operation =>
         {
-            var references = new HashSet<Guid>(authoredReferences);
+            var references = scopeToOperation ? new HashSet<Guid>() : new HashSet<Guid>(authoredReferences);
+            if (extraReferences?.Invoke(operation) is { } extra) references.UnionWith(extra);
             if (operation.Target is { } target) references.Add(target.ToGuid());
             if (operation.Placement?.After is { } left) references.Add(left.ToGuid());
             if (operation.Placement?.Before is { } right) references.Add(right.ToGuid());
