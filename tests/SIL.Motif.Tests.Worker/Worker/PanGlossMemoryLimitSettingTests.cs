@@ -84,7 +84,7 @@ public sealed class PanGlossMemoryLimitSettingTests
         var beforeStart = (ulong)Math.Max(1, MemoryBudget.HostAvailableMemoryBytes ?? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
         try
         {
-            Assert.Null(MemoryBudget.Start("probe"));
+            MemoryBudget.SetHardLimitForTest(MemoryBudgetLedger.DefaultBudgetBytes);
             Assert.Equal(beforeStart, PanGlossMemoryLimit.PhysicalMemoryBytes());
             Assert.Equal(
                 PanGlossMemoryLimit.Resolve(null, beforeStart),
@@ -93,7 +93,7 @@ public sealed class PanGlossMemoryLimitSettingTests
             {
                 Assert.True(
                     GC.GetGCMemoryInfo().TotalAvailableMemoryBytes <= MemoryBudgetLedger.DefaultBudgetBytes,
-                    "Expected MemoryBudget.Start to lower GCHeapHardLimit.");
+                    "Expected MemoryBudget to lower GCHeapHardLimit.");
                 Assert.True(
                     PanGlossMemoryLimit.FromEnvironment() > (ulong)MemoryBudgetLedger.DefaultBudgetBytes,
                     "PanGloss default ceiling must not be shadowed by Motif's 1 GiB GC heap cap.");

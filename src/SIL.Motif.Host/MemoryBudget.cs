@@ -253,7 +253,6 @@ public static class MemoryBudget
     /// <summary>Holds the process to a small limit for scale checks.</summary>
     internal static void SetHardLimitForTest(long bytes)
     {
-        CaptureHostAvailableMemory();
         if (!ApplyToRuntime(bytes)) throw new InvalidOperationException($"The runtime would not set a {bytes >> 20} MB limit.");
     }
 
@@ -285,6 +284,7 @@ public static class MemoryBudget
 
     private static bool ApplyToRuntime(long bytes)
     {
+        CaptureHostAvailableMemory();
         AppContext.SetData("GCHeapHardLimit", (ulong)bytes);
         try { GC.RefreshMemoryLimit(); return true; }
         catch (InvalidOperationException exception) { _applyFailure = exception.Message; return false; }
