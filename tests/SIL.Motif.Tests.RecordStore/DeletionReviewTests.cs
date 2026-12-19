@@ -19,7 +19,7 @@ public sealed partial class DeletionSafetyTests
         File.CreateSymbolicLink(alias, Database);
         Directory.CreateSymbolicLink(parentAlias, root);
         var viaParent = Path.Combine(parentAlias, Path.GetFileName(Database));
-        using (File.Open(Database + ".write.lock", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        using (File.Open(Database + ".write.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
             await Assert.ThrowsAsync<IOException>(async () => { await using var store = new Store(alias); });
             await Assert.ThrowsAsync<IOException>(async () => { await using var store = new Store(viaParent); });

@@ -71,6 +71,26 @@ internal static class ParsimonyMeasureDispositionAcceptance
         Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
         EnsureNotebookRecordType(projectPath);
         var initialProject = await File.ReadAllBytesAsync(projectPath);
+        var parser = PanGlossExecutable.TryLocate();
+        await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(workerRoot, parser));
+        var report = await RefreshReportAsync(projectPath, workerRoot, measureId, assessmentWords, runner);
+        Assert.Equal([measureId], report.MeasureRuns.Select(item => item.MeasureId));
+        var findings = report.Findings.Where(item => item.MeasureId == measureId).ToArray();
+        Assert.True(findings.Length > 0, report.MeasureRuns.Single().Detail);
+        var finding = FindFinding(findings, findingIdentity, findingIdPrefix);
+        Assert.Equal(measureId, finding.MeasureId);
+        Assert.Equal("active", Assert.Single(report.DispositionProjection!.Findings,
+            item => item.Finding.FindingId == finding.FindingId).State);
+        var storePath = Path.ChangeExtension(projectPath, ".motif.db");
+        using (var checkpointConnection = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = storePath, Pooling = false }.ToString()))
+        {
+            checkpointConnection.Open();
+            using var checkpoint = checkpointConnection.CreateCommand();
+            checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            checkpoint.ExecuteNonQuery();
+        }
+        var initialStore = await File.ReadAllBytesAsync(storePath);
         try
         {
             foreach (var route in new[]
@@ -81,27 +101,31 @@ internal static class ParsimonyMeasureDispositionAcceptance
             })
             {
                 await File.WriteAllBytesAsync(projectPath, initialProject);
-                var report = await RefreshReportAsync(projectPath, workerRoot, measureId, assessmentWords);
-                Assert.Equal([measureId], report.MeasureRuns.Select(item => item.MeasureId));
-                var findings = report.Findings.Where(item => item.MeasureId == measureId).ToArray();
-                Assert.True(findings.Length > 0, report.MeasureRuns.Single().Detail);
-                var finding = FindFinding(findings, findingIdentity, findingIdPrefix);
-                Assert.Equal(measureId, finding.MeasureId);
-                Assert.Equal("active", Assert.Single(report.DispositionProjection!.Findings,
-                    item => item.Finding.FindingId == finding.FindingId).State);
+                foreach (var suffix in new[] { "-wal", "-shm" })
+                {
+                    var sidecar = storePath + suffix;
+                    if (File.Exists(sidecar)) File.Delete(sidecar);
+                }
+                await File.WriteAllBytesAsync(storePath, initialStore);
                 await AssertRouteAsync(projectPath, workerRoot, report, finding, measureId, route,
-                    assessmentWords);
+                    assessmentWords, runner);
             }
         }
         finally
         {
             await File.WriteAllBytesAsync(projectPath, initialProject);
+            foreach (var suffix in new[] { "-wal", "-shm" })
+            {
+                var sidecar = storePath + suffix;
+                if (File.Exists(sidecar)) File.Delete(sidecar);
+            }
+            await File.WriteAllBytesAsync(storePath, initialStore);
         }
     }
 
     private static async Task AssertRouteAsync(string projectPath, string workerRoot,
         ParsimonyReportResponse report, ParsimonyFinding finding, string measureId, Route route,
-        IReadOnlyList<string>? assessmentWords)
+        IReadOnlyList<string>? assessmentWords, InProcessRunnerLauncher runner)
     {
         var draft = $"measure-disposition-{measureId.Replace('-', '_')}-{route.Disposition}";
         var created = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion,
@@ -163,7 +187,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
             judgments = JudgmentLineageResolver.Resolve(snapshot);
         }
 
-        var refreshedReport = await RefreshReportAsync(projectPath, workerRoot, measureId, assessmentWords);
+        var refreshedReport = await RefreshReportAsync(projectPath, workerRoot, measureId, assessmentWords, runner);
         var refreshedFinding = Assert.Single(refreshedReport.Findings, item => item.MeasureId == measureId &&
             item.FindingId == finding.FindingId);
         Assert.Equal(StripDigest(finding.EvidenceDigest), StripDigest(refreshedFinding.EvidenceDigest));
@@ -182,12 +206,10 @@ internal static class ParsimonyMeasureDispositionAcceptance
             Assert.Equal(route.Reason, row.Reason);
             Assert.Equal(1, resurfaced.ResurfacedCount);
         }
-
-        await Task.CompletedTask;
     }
 
     internal static async Task<ParsimonyReportResponse> RefreshReportAsync(string projectPath, string workerRoot,
-        string measureId, IReadOnlyList<string>? assessmentWords)
+        string measureId, IReadOnlyList<string>? assessmentWords, InProcessRunnerLauncher? sharedRunner = null)
     {
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), workerRoot);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
@@ -212,9 +234,15 @@ internal static class ParsimonyMeasureDispositionAcceptance
         var queued = ParsimonyCommands.Enqueue(new EnqueueParsimonyReportRequest(projectPath,
             ProductVersion, measureId, ParsimonyEvidenceScopeKind.ProjectApproved, assessmentIds));
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        var parser = PanGlossExecutable.TryLocate();
-        await using (var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(workerRoot, parser)))
+        if (sharedRunner is not null)
         {
+            sharedRunner.Start(projectPath);
+            await Wait.Bound(sharedRunner.WhenIdleAsync(), "the in-process runner to finish parsimony measure", TimeSpan.FromMinutes(5));
+        }
+        else
+        {
+            var parser = PanGlossExecutable.TryLocate();
+            await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(workerRoot, parser));
             runner.Start(projectPath);
             await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to finish parsimony measure", TimeSpan.FromMinutes(5));
         }
