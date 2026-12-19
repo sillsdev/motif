@@ -221,119 +221,6 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
     }
 
     [Fact]
-    public async Task SyntheticTwentyThousandWordTrialWithSmallDeltaFitsInsideBudget()
-    {
-        const int wordCount = 20_000;
-        const string jobId = "job/scale-20k";
-        var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
-        var baselineDigest = "sha256:" + new string('b', 64);
-        var baseline = new BaselineToken("project", baselineDigest, "v1", "2026-01-01T00:00:00Z", baselineDigest);
-        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
-        var words = Enumerable.Range(0, wordCount).Select(i => $"w{i:D5}").ToArray();
-        var planned = words.Select((w, i) => new ReviewPlannedCase($"c-{i:D5}", $"k-{i:D5}", w, "en", null, [], [])).ToArray();
-        var inputs = new FrozenReviewInputs("project", _proposal.Value, "scope", "manifest", null, [], [], planned)
-        {
-            ParserDigest = parserSha,
-        };
-        var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>())
-        {
-            Baseline = baseline,
-        });
-
-        var baseWords = words.Select((w, i) => Word(w, parsed: i % 5 != 0, work: 100 + (i % 7))).ToArray();
-        var afterWords = baseWords.Select((bw, i) =>
-        {
-            if (i < 150) return Word(bw.Word, parsed: !(bw.Morphology?.Analyses.Any() ?? false), work: 250);
-            if (i < 300) return bw with { ParserWork = 250, ElapsedMs = 15 };
-            return bw with { ElapsedMs = 12 };
-        }).ToArray();
-
-        var scope = ScopeCodec.Write(new StoredScope.Trial(
-            "all", words, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
-        var selection = Selection.Create("all", words);
-        var invocation = new BatchInvocationEvidence("inv/20k", "source.fwdata", "sha256:source", parserSha,
-            "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 500, 5000, 1);
-
-        var assessments = new AssessmentRepository(_database);
-        assessments.Record(NewAssessment("base-20k", null, baselineJson, scope, selection, invocation, baseWords));
-        var beforeDbBytes = CheckpointAndMeasureDbAndWal();
-
-        assessments.Record(NewAssessment("after-20k", "base-20k", baselineJson, scope, selection, invocation with { InvocationId = "inv/20k-after" }, afterWords) with
-        {
-            ProposalId = _proposal,
-            ProposalIntentDigest = "sha256:intent",
-        });
-
-        var proposalJson = JsonSerializer.Serialize(new
-        {
-            contractVersions = new Dictionary<string, string>(),
-            proposalId = _proposal.Value,
-            operations = Array.Empty<object>(),
-        });
-        var caseKeys20k = planned.Select(p => p.CaseKey).ToArray();
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
-        {
-            BaselineAssessmentIds = ["base-20k"],
-            ReviewCounterSemantics = 1,
-            ReviewBaselines = [new ReviewBaselinePartition("en", caseKeys20k, ["base-20k"])],
-        };
-        var resultJson = JsonSerializer.Serialize(new
-        {
-            assessmentIds = new[] { "after-20k" },
-            reviewCounterSemantics = 1,
-            reviewAfter = new[] { new ReviewAfterPartition("en", caseKeys20k, ["after-20k"]) },
-        }, MotifJson.CreateOptions());
-        new JobRepository(_database).Create(jobId, "project", "trial",
-            JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
-        Execute("UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;",
-            ("$p", _proposal.Value), ("$r", resultJson), ("$j", jobId));
-
-        var beforeObs = baseWords.Select((w, i) => new TrialReviewObservation($"c-{i:D5}", w.Word, w.Outcome, w.Morphology)).ToArray();
-        var afterObs = afterWords.Select((w, i) => new TrialReviewObservation($"c-{i:D5}", w.Word, w.Outcome, w.Morphology)).ToArray();
-        var ledger = new TrialReviewLedger(jobId, reference, beforeObs, afterObs, []);
-
-        var reportId = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(jobId), ledger);
-        var repo = new ReviewReportRepository(_database);
-
-        using (var counterScope = RepositoryReadCounters.BeginScope())
-        {
-            var pagedWork = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Limit: 5));
-            Assert.Equal(5, pagedWork.Items.Count);
-            var deserialized = counterScope.Snapshot().RecordsDeserialized;
-            Assert.True(deserialized <= 25,
-                $"Expected bounded parser-work read, deserialized {deserialized}.");
-        }
-        using (var counterScope = RepositoryReadCounters.BeginScope())
-        {
-            var pagedWords = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Limit: 5));
-            Assert.Equal(5, pagedWords.Items.Count);
-            var deserialized = counterScope.Snapshot().RecordsDeserialized;
-            Assert.True(deserialized <= 25,
-                $"Expected bounded wordforms read, deserialized {deserialized}.");
-        }
-
-        var afterDbBytes = CheckpointAndMeasureDbAndWal();
-        var deltaBytes = Math.Max(0, afterDbBytes - beforeDbBytes);
-
-        var assessedDeltaRows = Scalar("SELECT COUNT(*) FROM AssessedWords WHERE AssessmentId='after-20k';");
-        var reportCasesRows = Scalar("SELECT COUNT(*) FROM ReviewReportCases WHERE ReportId=$r;", ("$r", reportId.Value));
-        var reportReadingEvents = Scalar("SELECT COUNT(*) FROM ReviewReportEvents WHERE ReportId=$r AND json_extract(FactsJson,'$.kind')='reading';",
-            ("$r", reportId.Value));
-
-        _output.WriteLine(
-            $"20k Trial (1.5% delta): Base DB={beforeDbBytes / (1024.0 * 1024.0):F2} MB, " +
-            $"After DB+WAL={afterDbBytes / (1024.0 * 1024.0):F2} MB, " +
-            $"Trial Delta Growth={deltaBytes / (1024.0 * 1024.0):F2} MB ({deltaBytes:N0} B), " +
-            $"AssessedWords={assessedDeltaRows}, ReviewReportCases={reportCasesRows}, ReadingEvents={reportReadingEvents}");
-
-        Assert.Equal(150L, assessedDeltaRows);
-        Assert.Equal(150L, reportCasesRows);
-        Assert.True(reportReadingEvents <= 300L);
-        Assert.False(Directory.Exists(MotifDataPaths.ReviewReadings(_database.FullPath)));
-        Assert.True(deltaBytes < 10L * 1024 * 1024, $"Expected < 10 MB delta DB+WAL growth, measured {deltaBytes} bytes.");
-    }
-
-    [Fact]
     public async Task SliceBNeonReviewRegressionChecks()
     {
         const string jobId = "job/neon-regressions";
@@ -477,70 +364,159 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         // P2-4: Missing base chain returns null from ReadWordParsedMapByPartition instead of throwing.
         Execute("PRAGMA foreign_keys=OFF; DELETE FROM AssessedWords WHERE AssessmentId='b-fr'; DELETE FROM Assessments WHERE AssessmentId='b-fr'; PRAGMA foreign_keys=ON;");
         Assert.Null(assessments.ReadWordParsedMapByPartition([("fr", ["a-fr"])]));
+
+        // Purged ReviewInputArtifacts on a sparse report returns Unavailable instead of throwing.
+        Directory.Delete(MotifDataPaths.ReviewInputs(_database.FullPath), recursive: true);
+        var purgedReadings = repo.ReadChildren(new ReviewChildPageRequest("project", reportId, "readings", "omitted-ordinary"));
+        Assert.Equal(ListAvailability.Unavailable, purgedReadings.ListAvailability);
+        Assert.Empty(purgedReadings.Items);
     }
 
-    private long CheckpointAndMeasureDbAndWal()
+    [Fact]
+    public async Task PublishHandlesMultiAssessmentPartitionWithSharedLowercaseAndMultiWsHomographs()
     {
-        using (var connection = _database.OpenConnection())
-        using (var cmd = connection.CreateCommand())
+        const string jobId = "job/p1-multi-assess";
+        var baseline = new BaselineToken("project", "sha256:" + new string('e', 64), "v1", "2026-01-01T00:00:00Z", "sha256:" + new string('e', 64));
+        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
+        var planned = new[]
         {
-            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            cmd.ExecuteNonQuery();
-        }
-        var dbPath = _database.FullPath;
-        var walPath = dbPath + "-wal";
-        return (File.Exists(dbPath) ? new FileInfo(dbPath).Length : 0L) +
-            (File.Exists(walPath) ? new FileInfo(walPath).Length : 0L);
-    }
-
-    private static readonly ReadingSignature SampleSignature = new([new ReadingMorpheme(
-        ReadingSignatureFixture.StemEntryId, null, [], ReadingSenseStatus.Unresolved,
-        ReadingSignatureFixture.StemMsaId, ReadingSignatureFixture.Id(5), null, true, null, [])]);
-
-    private static AssessedWord Word(string form, bool parsed, long work, bool stopped = false)
-    {
-        var morph = new ParseMorph("11111111-1111-1111-1111-111111111111",
-            "22222222-2222-2222-2222-222222222222", null, null);
-        ParseAnalysis[] analyses = parsed && !stopped
-            ? [new ParseAnalysis([morph]) { Signature = SampleSignature }]
-            : [];
-        var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, ParseMorphEvidence.SchemaVersion,
-            form, 1, stopped, false, false, analyses, []);
-        ParsedAnalysis[] storedAnalyses = parsed && !stopped
-            ? [new ParsedAnalysis("cat", ["11111111-1111-1111-1111-111111111111"], 0, SampleSignature.Id ?? "sig")]
-            : [];
-        return new AssessedWord(form, stopped ? "capped" : parsed ? "analysed" : "no-analysis", storedAnalyses, 1)
-        {
-            Morphology = evidence,
-            ParserWork = work,
-            IsIncomplete = stopped,
+            new ReviewPlannedCase("en-bank", "wk-en", "Bank", "en", null, [], []),
+            new ReviewPlannedCase("fr-bank", "wk-fr", "Bank", "fr", null, [], []),
         };
+        var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
+        var inputs = new FrozenReviewInputs("project", _proposal.Value, "scope", "manifest", null, [], [], planned)
+        {
+            ParserDigest = parserSha,
+        };
+        var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
+        var scope = ScopeCodec.Write(new StoredScope.Trial("all", ["Bank", "bank"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
+        var selection = Selection.Create("all", ["Bank", "bank"]);
+        var inv = new BatchInvocationEvidence("inv/p1", "source.fwdata", "sha256:source", parserSha, "w", "sha", "r", "sha", "s", "sha", 500, 5000, 1);
+
+        var assessments = new AssessmentRepository(_database);
+        var resolvedSig = new ReadingSignature([new ReadingMorpheme(
+            ReadingSignatureFixture.StemEntryId, ReadingSignatureFixture.Id(4), [], ReadingSenseStatus.Resolved,
+            ReadingSignatureFixture.StemMsaId, ReadingSignatureFixture.Id(5), null, true, null, [])]);
+        var enWords = new[]
+        {
+            ProposalCompareExports.SyntheticWord("Bank", parsed: false, work: 10, stopped: true, signature: resolvedSig),
+            ProposalCompareExports.SyntheticWord("bank", parsed: true, work: 10, signature: resolvedSig, lowercaseOf: "Bank"),
+        };
+        var frWords = new[]
+        {
+            ProposalCompareExports.SyntheticWord("Bank", parsed: true, work: 10, signature: resolvedSig),
+            ProposalCompareExports.SyntheticWord("bank", parsed: false, work: 10, lowercaseOf: "Bank"),
+        };
+        // Two Assessments in the same "en" partition (Coverage + Correctness) sharing lowercase "bank".
+        assessments.Record(NewAssessment("b-en-cov", null, baselineJson, scope, selection, inv, enWords));
+        assessments.Record(NewAssessment("b-en-corr", null, baselineJson, scope, selection, inv with { InvocationId = "inv/p2" }, enWords, kind: AssessmentKinds.Correctness));
+        assessments.Record(NewAssessment("a-en-cov", "b-en-cov", baselineJson, scope, selection, inv with { InvocationId = "inv/p3" }, enWords));
+        assessments.Record(NewAssessment("a-en-corr", "b-en-corr", baselineJson, scope, selection, inv with { InvocationId = "inv/p4" }, enWords, kind: AssessmentKinds.Correctness));
+        assessments.Record(NewAssessment("b-fr", null, baselineJson, scope, selection, inv with { InvocationId = "inv/p5" }, frWords));
+        assessments.Record(NewAssessment("a-fr", "b-fr", baselineJson, scope, selection, inv with { InvocationId = "inv/p6" }, frWords));
+
+        var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
+        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        {
+            BaselineAssessmentIds = ["b-en-cov", "b-en-corr", "b-fr"],
+            ReviewBaselines = [new ReviewBaselinePartition("en", ["en-bank"], ["b-en-cov", "b-en-corr"]), new ReviewBaselinePartition("fr", ["fr-bank"], ["b-fr"])],
+        };
+        var resultJson = JsonSerializer.Serialize(new
+        {
+            assessmentIds = new[] { "a-en-cov", "a-en-corr", "a-fr" },
+            reviewAfter = new[] { new ReviewAfterPartition("en", ["en-bank"], ["a-en-cov", "a-en-corr"]), new ReviewAfterPartition("fr", ["fr-bank"], ["a-fr"]) },
+        }, MotifJson.CreateOptions());
+        new JobRepository(_database).Create(jobId, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
+        Execute("UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;",
+            ("$p", _proposal.Value), ("$r", resultJson), ("$j", jobId));
+
+        var ledger = new TrialReviewLedger(jobId, reference,
+            [new TrialReviewObservation("en-bank", "Bank", "capped", enWords[0].Morphology), new TrialReviewObservation("fr-bank", "Bank", "analysed", frWords[0].Morphology)],
+            [new TrialReviewObservation("en-bank", "Bank", "capped", enWords[0].Morphology), new TrialReviewObservation("fr-bank", "Bank", "analysed", frWords[0].Morphology)], []);
+
+        var reportId = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(jobId), ledger);
+        var prov = new ReviewReportRepository(_database).ReadManifest(reportId)!.Provenance!;
+        Assert.Equal(4, prov.ExpandedCount);
+        Assert.Equal(2, prov.MeasuredFormsCount);
+        Assert.Equal(2, prov.ParsedBeforeFormsCount);
     }
+
+    [Fact]
+    public async Task ReadPageParserWorkSkipsMissingAndChangedCasesWithoutCursorLoopOrOvercount()
+    {
+        const string jobId = "job/p1-work-paging";
+        var baseline = new BaselineToken("project", "sha256:" + new string('f', 64), "v1", "2026-01-01T00:00:00Z", "sha256:" + new string('f', 64));
+        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
+        var words = new[] { "w0", "w1", "w2", "w3", "w4", "w5", "w6", "w7" };
+        var planned = words.Select((w, i) => new ReviewPlannedCase($"c-{i:D2}", $"wk-{i:D2}", w, "en", null, [], [])).ToArray();
+        var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
+        var inputs = new FrozenReviewInputs("project", _proposal.Value, "scope", "manifest", null, [], [], planned)
+        {
+            ParserDigest = parserSha,
+        };
+        var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
+        var scope = ScopeCodec.Write(new StoredScope.Trial("all", words, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
+        var inv = new BatchInvocationEvidence("inv/w1", "source.fwdata", "sha256:source", parserSha, "w", "sha", "r", "sha", "s", "sha", 500, 5000, 1);
+
+        // Valid: w0, w2, w5, w6, w7. Excluded: w1 (missing After), w3 (incomplete), w4 (null work).
+        var beforeWords = words.Select(w => Word(w, parsed: true, work: 100)).ToArray();
+        var afterWords = words.Select(w => Word(w, parsed: true, work: 100)).ToArray();
+
+        var assessments = new AssessmentRepository(_database);
+        assessments.Record(NewAssessment("bw", null, baselineJson, scope, Selection.Create("all", words), inv, beforeWords));
+        assessments.Record(NewAssessment("aw", null, baselineJson, scope, Selection.Create("all", words),
+            inv with { InvocationId = "inv/w2" }, afterWords));
+
+        var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
+        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        {
+            BaselineAssessmentIds = ["bw"],
+            ReviewCounterSemantics = 1,
+            ReviewBaselines = [new ReviewBaselinePartition("en", planned.Select(c => c.CaseKey).ToArray(), ["bw"])],
+        };
+        var resultJson = JsonSerializer.Serialize(new
+        {
+            assessmentIds = new[] { "aw" },
+            reviewCounterSemantics = 1,
+            reviewAfter = new[] { new ReviewAfterPartition("en", planned.Select(c => c.CaseKey).ToArray(), ["aw"]) },
+        }, MotifJson.CreateOptions());
+        new JobRepository(_database).Create(jobId, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
+        Execute("UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;",
+            ("$p", _proposal.Value), ("$r", resultJson), ("$j", jobId));
+
+        var beforeObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, beforeWords[i].Word, beforeWords[i].Outcome, beforeWords[i].Morphology)).ToArray();
+        var afterObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, afterWords[i].Word, afterWords[i].Outcome, afterWords[i].Morphology)).ToArray();
+        var reportId = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(jobId), new TrialReviewLedger(jobId, reference, beforeObs, afterObs, []));
+        // Simulate missing/incomplete/null-work Assessment rows between unchanged pages.
+        Execute("DELETE FROM ParsedAnalyses WHERE AssessedWordId IN (SELECT AssessedWordId FROM AssessedWords WHERE AssessmentId='aw' AND Word='w1'); " +
+            "DELETE FROM AssessedWords WHERE AssessmentId='aw' AND Word='w1';");
+        Execute("UPDATE AssessedWords SET IsIncomplete=1 WHERE AssessmentId='aw' AND Word='w3';");
+        Execute("UPDATE AssessedWords SET ParserWork=NULL WHERE AssessmentId='aw' AND Word='w4';");
+        var repo = new ReviewReportRepository(_database);
+
+        var collected = new List<string>();
+        string? cursor = null;
+        for (var pageNum = 0; pageNum < 10; pageNum++)
+        {
+            var page = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Limit: 2, Cursor: cursor));
+            Assert.Equal(5L, page.TotalMatching);
+            Assert.NotEmpty(page.Items);
+            collected.AddRange(page.Items.Cast<ReviewWordRow>().Select(r => r.CaseKey));
+            cursor = page.NextCursor;
+            if (cursor is null) break;
+        }
+        Assert.Null(cursor);
+        Assert.Equal(["c-00", "c-02", "c-05", "c-06", "c-07"], collected);
+    }
+
+    private static AssessedWord Word(string form, bool parsed, long work, bool stopped = false, string? lowercaseOf = null) =>
+        ProposalCompareExports.SyntheticWord(form, parsed, work, stopped, null, lowercaseOf);
 
     private static NewAssessmentRecord NewAssessment(
         string assessmentId, string? baseId, string baselineJson, string scopeJson,
-        Selection selection, BatchInvocationEvidence invocation, IReadOnlyList<AssessedWord> words) =>
-        new(
-            AssessmentId: assessmentId,
-            ProposalId: null,
-            ProposalIntentDigest: null,
-            Assessor: "pangloss",
-            Kind: AssessmentKinds.Coverage,
-            ScopeJson: scopeJson,
-            ScopeDigest: "scope-digest",
-            Subject: new AssessmentSubject.Words(selection, "whitespace", "1"),
-            BaselineToken: baselineJson,
-            OutcomeDigest: "sha256:" + assessmentId,
-            SemanticDigest: "sha256:" + assessmentId,
-            GrammarSourceSha256: "sha256:grammar",
-            ModelFingerprint: "fingerprint",
-            Pipeline: "pipeline",
-            DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words) { Invocation = invocation },
-            SavedUtc: "2026-01-01T00:00:00Z")
-        {
-            BaseAssessmentId = baseId,
-        };
+        Selection selection, BatchInvocationEvidence invocation, IReadOnlyList<AssessedWord> words,
+        string kind = AssessmentKinds.Coverage) =>
+        ProposalCompareExports.NewTestAssessment(assessmentId, baseId, baselineJson, scopeJson, selection, invocation, words, kind: kind);
 
     private long Scalar(string sql, params (string Name, object? Value)[] parameters)
     {

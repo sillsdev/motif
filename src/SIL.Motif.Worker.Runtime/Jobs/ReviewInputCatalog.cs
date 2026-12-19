@@ -23,9 +23,7 @@ internal static class ReviewInputCatalog
     private static readonly byte[] Magic = "MRIC"u8.ToArray();
     private const byte FormatVersion = 1;
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-    private static readonly JsonSerializerOptions CaptureJsonOptions = new(JsonSerializerDefaults.Web);
-    private static readonly byte[] TouchedPrefix = "{\"wordKey\":\""u8.ToArray();
-    private static readonly byte[] TouchedSuffix = "\",\"source\":\"touched\"}"u8.ToArray();
+    internal static readonly JsonSerializerOptions CaptureJsonOptions = new(JsonSerializerDefaults.Web);
 
     internal readonly record struct Entry(string WritingSystemId, string Word, string WordformId);
 
@@ -97,24 +95,8 @@ internal static class ReviewInputCatalog
             SHA256.HashData(Encoding.UTF8.GetBytes(writingSystemId + "\0" + guid)));
     }
 
-    internal static string OrdinaryCaseKey(string wordKey)
-    {
-        // Fast ASCII path avoids per-word anonymous-type JSON allocation across 280k cases.
-        if (wordKey.Length == 71 && wordKey.StartsWith("sha256:", StringComparison.Ordinal))
-        {
-            Span<byte> json = stackalloc byte[TouchedPrefix.Length + 71 + TouchedSuffix.Length];
-            TouchedPrefix.CopyTo(json);
-            if (Encoding.UTF8.TryGetBytes(wordKey, json.Slice(TouchedPrefix.Length, 71), out var written) &&
-                written == 71)
-            {
-                TouchedSuffix.CopyTo(json.Slice(TouchedPrefix.Length + 71));
-                Span<byte> hash = stackalloc byte[32];
-                SHA256.HashData(json, hash);
-                return "sha256:" + Convert.ToHexStringLower(hash);
-            }
-        }
-        return CaptureHash(new { wordKey, source = "touched" });
-    }
+    internal static string OrdinaryCaseKey(string wordKey) =>
+        CaptureHash(new { wordKey, source = "touched" });
 
     internal static string MembershipCaseKey(string wordKey, string caseId) =>
         CaptureHash(new { wordKey, caseId });
@@ -145,17 +127,17 @@ internal static class ReviewInputCatalog
         var payload = BuildPayload(entries);
         var digest = Convert.ToHexStringLower(SHA256.HashData(payload));
         var path = FilePath(reviewInputsDirectory, digest);
-        if (!File.Exists(path))
+        if (File.Exists(path))
         {
-            var catalogDirectory = DirectoryFor(reviewInputsDirectory);
-            Directory.CreateDirectory(catalogDirectory);
-            var compressed = CompressGZip(payload);
-            var temporary = Path.Combine(catalogDirectory, $"{digest}.{Guid.NewGuid():N}.tmp");
-            try { WriteAtomicFile(path, temporary, compressed); }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            VerifyCatalogBytes(ReadBoundedFile(path, MaxCompressedFileBytes), digest);
+            return digest;
         }
-        var existing = ReadBoundedFile(path, MaxCompressedFileBytes);
-        VerifyCatalogBytes(existing, digest);
+        var catalogDirectory = DirectoryFor(reviewInputsDirectory);
+        Directory.CreateDirectory(catalogDirectory);
+        var compressed = CompressGZip(payload);
+        var temporary = Path.Combine(catalogDirectory, $"{digest}.{Guid.NewGuid():N}.tmp");
+        try { WriteAtomicFile(path, temporary, compressed); }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
         return digest;
     }
 

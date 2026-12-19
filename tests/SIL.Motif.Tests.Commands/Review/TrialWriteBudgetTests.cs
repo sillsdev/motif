@@ -76,12 +76,12 @@ public sealed class TrialWriteBudgetTests : IDisposable
         var invocation = new BatchInvocationEvidence("inv/100k", "source.fwdata", "sha256:source", parserSha,
             "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 500, 5000, 1);
 
-        var baseWords = words.Select((w, i) => Word(w, parsed: i % 2 == 0, work: 100 + (i % 7))).ToArray();
+        var baseWords = words.Select((w, i) => ProposalCompareExports.SyntheticWord(w, parsed: i % 2 == 0, work: 100 + (i % 7), signature: SampleSignature)).ToArray();
         var afterWords = baseWords.Select((bw, i) =>
         {
             // 1,500 changed/work-updated words (1.5% delta): 500 lost, 500 gained, 500 work-changed, 1 stopped.
-            if (i < 500) return Word(bw.Word, parsed: false, work: 250, stopped: i == 0);
-            if (i < 1000) return Word(bw.Word, parsed: true, work: 250);
+            if (i < 500) return ProposalCompareExports.SyntheticWord(bw.Word, parsed: false, work: 250, stopped: i == 0, signature: SampleSignature);
+            if (i < 1000) return ProposalCompareExports.SyntheticWord(bw.Word, parsed: true, work: 250, signature: SampleSignature);
             if (i < 1500) return bw with { ParserWork = 250, ElapsedMs = 15 };
             return bw with { ElapsedMs = 12 };
         }).ToArray();
@@ -118,7 +118,7 @@ public sealed class TrialWriteBudgetTests : IDisposable
             baselineJson = JsonSerializer.Serialize(storedBaseline, MotifJson.CreateOptions());
 
             var assessments = new AssessmentRepository(database);
-            assessments.Record(NewAssessment("b-100k", null, baselineJson, scope, selection, invocation, baseWords));
+            assessments.Record(ProposalCompareExports.NewTestAssessment("b-100k", null, baselineJson, scope, selection, invocation, baseWords));
             beforeTotalBytes = MeasureDbAndAllSidecars(database);
 
             var inputs = new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned)
@@ -130,12 +130,9 @@ public sealed class TrialWriteBudgetTests : IDisposable
                 Baseline = baseline,
             });
 
-            assessments.Record(NewAssessment("after-100k", "b-100k", baselineJson, scope, selection,
-                invocation with { InvocationId = "inv/100k-after" }, afterWords) with
-            {
-                ProposalId = CanonicalId.Parse(proposalId),
-                ProposalIntentDigest = IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson)),
-            });
+            assessments.Record(ProposalCompareExports.NewTestAssessment("after-100k", "b-100k", baselineJson, scope, selection,
+                invocation with { InvocationId = "inv/100k-after" }, afterWords,
+                proposalId: CanonicalId.Parse(proposalId), intentDigest: IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson))));
 
             var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
             {
@@ -178,7 +175,7 @@ public sealed class TrialWriteBudgetTests : IDisposable
             reportId = new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(jobId), ledger).GetAwaiter().GetResult();
 
             var preSidecars = DirectorySize(MotifDataPaths.ReviewInputs(database.FullPath));
-            var afterDbWal = CheckpointAndMeasureDbAndWal(database);
+            var afterDbWal = ProposalCompareExports.CheckpointDbAndWalBytes(database);
             afterTotalBytes = afterDbWal + preSidecars + SidecarDeadDirsSize(database);
             dbDeltaBytes = Math.Max(0, afterDbWal - beforeTotalBytes);
             sidecarDeltaBytes = preSidecars + SidecarDeadDirsSize(database);
@@ -187,6 +184,14 @@ public sealed class TrialWriteBudgetTests : IDisposable
             Assert.False(Directory.Exists(MotifDataPaths.ReviewEvidence(database.FullPath)));
             Assert.False(Directory.Exists(MotifDataPaths.ReviewReadings(database.FullPath)));
             Assert.False(Directory.Exists(MotifDataPaths.TrialExports(database.FullPath)));
+
+            var reportRepo = new ReviewReportRepository(database);
+            foreach (var section in new[] { "parser-work", "wordforms" })
+            {
+                using var counterScope = RepositoryReadCounters.BeginScope();
+                Assert.Equal(5, reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId!.Value, section, Limit: 5)).Items.Count);
+                Assert.True(counterScope.Snapshot().RecordsDeserialized <= 25);
+            }
             return CommandOutcome<string>.Success("");
         });
         Assert.True(setup.Succeeded, setup.Refusal?.Message);
@@ -234,31 +239,10 @@ public sealed class TrialWriteBudgetTests : IDisposable
     private static void VerifyTenConsecutivePromotionsAndGdr(
         string projectPath, string parserSha, string baselineJson, BatchInvocationEvidence invocation)
     {
-        var chainWords = Enumerable.Range(0, 200).Select(i => $"c{i:D4}").ToArray();
-        var scope = ScopeCodec.Write(new StoredScope.Trial(
-            "all", chainWords, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
-        var selection = Selection.Create("all", chainWords);
-
         var result = ProjectStoreCommand.Run<string>(projectPath, MotifProductVersion.CurrentText, (database, _) =>
         {
             var repo = new AssessmentRepository(database);
-            var previousId = "chain-0";
-            var b0Words = chainWords.Select(w => Word(w, parsed: true, work: 100)).ToArray();
-            repo.Record(NewAssessment(previousId, null, baselineJson, scope, selection,
-                invocation with { InvocationId = "inv/chain-0" }, b0Words));
-            repo.PromoteToCurrent(previousId);
-
-            for (var step = 1; step <= 10; step++)
-            {
-                var nextId = $"chain-{step}";
-                var stepWords = chainWords.Select((w, idx) =>
-                    idx <= step ? Word(w, parsed: false, work: 150) : b0Words[idx]).ToArray();
-                repo.Record(NewAssessment(nextId, previousId, baselineJson, scope, selection,
-                    invocation with { InvocationId = $"inv/chain-{step}" }, stepWords,
-                    savedUtc: $"2026-02-{step + 1:D2}T00:00:00Z"));
-                repo.PromoteToCurrent(nextId);
-                previousId = nextId;
-            }
+            ProposalCompareExports.RunPromotionChain(repo, "chain-", 200, baselineJson, parserSha, null);
 
             // Depth 8 triggers compaction at chain-8, resetting its BaseAssessmentId to null.
             Assert.Null(repo.GetHeader("chain-8")!.BaseAssessmentId);
@@ -307,7 +291,7 @@ public sealed class TrialWriteBudgetTests : IDisposable
     }
 
     private static long MeasureDbAndAllSidecars(MotifDatabase database) =>
-        CheckpointAndMeasureDbAndWal(database) +
+        ProposalCompareExports.CheckpointDbAndWalBytes(database) +
         DirectorySize(MotifDataPaths.ReviewInputs(database.FullPath)) +
         DirectorySize(MotifDataPaths.ReviewBefore(database.FullPath)) +
         SidecarDeadDirsSize(database);
@@ -317,68 +301,8 @@ public sealed class TrialWriteBudgetTests : IDisposable
         DirectorySize(MotifDataPaths.ReviewReadings(database.FullPath)) +
         DirectorySize(MotifDataPaths.TrialExports(database.FullPath));
 
-    private static long CheckpointAndMeasureDbAndWal(MotifDatabase database)
-    {
-        using (var conn = database.OpenConnection())
-        using (var cmd = conn.CreateCommand())
-        {
-            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            cmd.ExecuteNonQuery();
-        }
-        var dbPath = database.FullPath;
-        var walPath = dbPath + "-wal";
-        return (File.Exists(dbPath) ? new FileInfo(dbPath).Length : 0L) +
-            (File.Exists(walPath) ? new FileInfo(walPath).Length : 0L);
-    }
-
     private static long DirectorySize(string path) =>
         Directory.Exists(path)
             ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length)
             : 0L;
-
-    private static AssessedWord Word(string form, bool parsed, long work, bool stopped = false)
-    {
-        var morph = new ParseMorph("11111111-1111-1111-1111-111111111111",
-            "22222222-2222-2222-2222-222222222222", null, null);
-        ParseAnalysis[] analyses = parsed && !stopped
-            ? [new ParseAnalysis([morph]) { Signature = SampleSignature, MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] }]
-            : [];
-        var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, ParseMorphEvidence.SchemaVersion,
-            form, 1, stopped, false, false, analyses, []);
-        ParsedAnalysis[] storedAnalyses = parsed && !stopped
-            ? [new ParsedAnalysis("cat", ["11111111-1111-1111-1111-111111111111"], 0, SampleSignature.Id ?? "sig")]
-            : [];
-        return new AssessedWord(form, stopped ? "capped" : parsed ? "analysed" : "no-analysis", storedAnalyses, 1)
-        {
-            Morphology = evidence,
-            ParserWork = work,
-            IsIncomplete = stopped,
-        };
-    }
-
-    private static NewAssessmentRecord NewAssessment(
-        string assessmentId, string? baseId, string baselineJson, string scopeJson,
-        Selection selection, BatchInvocationEvidence invocation, IReadOnlyList<AssessedWord> words,
-        string savedUtc = "2026-01-01T00:00:00Z") =>
-        new(
-            AssessmentId: assessmentId,
-            ProposalId: null,
-            ProposalIntentDigest: null,
-            Assessor: "pangloss",
-            Kind: AssessmentKinds.Coverage,
-            ScopeJson: scopeJson,
-            ScopeDigest: "scope-digest",
-            Subject: new AssessmentSubject.Words(selection, "whitespace", "1"),
-            BaselineToken: baselineJson,
-            OutcomeDigest: "sha256:" + assessmentId,
-            SemanticDigest: "sha256:" + assessmentId,
-            GrammarSourceSha256: "sha256:grammar",
-            ModelFingerprint: "fingerprint",
-            Pipeline: "pipeline",
-            DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words) { Invocation = invocation },
-            SavedUtc: savedUtc)
-        {
-            BaseAssessmentId = baseId,
-        };
 }

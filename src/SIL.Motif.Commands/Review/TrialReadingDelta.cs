@@ -288,37 +288,10 @@ public static class TrialReadingDelta
             : TrialJobHandler.TryParseCompletionReview(jobRecord.ResultJson);
 
         var assessments = new AssessmentRepository(database);
-        var beforeByWs = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        var beforePartitions = new List<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>();
-        if (input?.ReviewBaselines is { Count: > 0 } baselines)
-        {
-            foreach (var part in baselines)
-            {
-                beforeByWs[part.WritingSystemId ?? ""] = part.AssessmentIds;
-                beforePartitions.Add((part.WritingSystemId, part.AssessmentIds));
-            }
-        }
-        else if (handle.Provenance.BeforeAssessmentIds.Count > 0)
-        {
-            beforeByWs[""] = handle.Provenance.BeforeAssessmentIds;
-            beforePartitions.Add((null, handle.Provenance.BeforeAssessmentIds));
-        }
-
-        var afterByWs = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        var afterPartitions = new List<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>();
-        if (completion?.ReviewAfter is { Count: > 0 } afterParts)
-        {
-            foreach (var part in afterParts)
-            {
-                afterByWs[part.WritingSystemId ?? ""] = part.AssessmentIds;
-                afterPartitions.Add((part.WritingSystemId, part.AssessmentIds));
-            }
-        }
-        else if (handle.Provenance.AfterAssessmentIds.Count > 0)
-        {
-            afterByWs[""] = handle.Provenance.AfterAssessmentIds;
-            afterPartitions.Add((null, handle.Provenance.AfterAssessmentIds));
-        }
+        var (beforeByWs, beforePartitions) = TrialReviewEvidence.ResolvePartitions(input?.ReviewBaselines,
+            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, handle.Provenance.BeforeAssessmentIds);
+        var (afterByWs, afterPartitions) = TrialReviewEvidence.ResolvePartitions(completion?.ReviewAfter,
+            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, handle.Provenance.AfterAssessmentIds);
 
         var targetsByWs = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         void AddTarget(string? ws, string word)
@@ -430,20 +403,8 @@ public static class TrialReadingDelta
             }
         }
 
-        var partitionsWithDispatch = new HashSet<string>(StringComparer.Ordinal);
-        var beforeDispatched = new HashSet<(string? WritingSystem, string Form)>();
-        foreach (var batch in input?.ReviewBeforeDispatches ?? [])
-        {
-            partitionsWithDispatch.Add(batch.WritingSystemId ?? "");
-            if (batch.WordList is { } wordList)
-                foreach (var form in JobWordLists.Read(database, wordList))
-                    beforeDispatched.Add((batch.WritingSystemId, form));
-        }
-
-        var beforePartial = new Dictionary<string, TrialReviewObservation>(StringComparer.Ordinal);
-        if (input?.ReviewBeforePartial is { } partialDigest)
-            foreach (var obs in TrialReviewEvidence.ReadBefore(database, partialDigest))
-                beforePartial[obs.CaseKey] = obs;
+        var (partitionsWithDispatch, beforeDispatched) = TrialReviewEvidence.ReadBeforeDispatches(database, input?.ReviewBeforeDispatches);
+        var beforePartial = TrialReviewEvidence.ReadBeforePartialMap(database, input?.ReviewBeforePartial);
 
         // When detail is evicted, load any incomplete words from Before assessments.
         if (!caseRowsFound && allAfterHaveBase)
@@ -456,21 +417,8 @@ public static class TrialReadingDelta
 
         var beforeWords = new Dictionary<(string? WritingSystem, string Word), AssessedWord>();
         var afterWords = new Dictionary<(string? WritingSystem, string Word), AssessedWord>();
-        foreach (var (wsKey, formsSet) in targetsByWs)
-        {
-            if (formsSet.Count == 0) continue;
-            var ws = wsKey.Length == 0 ? null : wsKey;
-            if (beforeByWs.TryGetValue(wsKey, out var bIds))
-                foreach (var id in bIds)
-                    foreach (var w in assessments.ReadWords(id, formsSet))
-                        if (!beforeWords.TryGetValue((ws, w.Word), out var held) || OutranksWord(w, held))
-                            beforeWords[(ws, w.Word)] = w;
-            if (afterByWs.TryGetValue(wsKey, out var aIds))
-                foreach (var id in aIds)
-                    foreach (var w in assessments.ReadWords(id, formsSet))
-                        if (!afterWords.TryGetValue((ws, w.Word), out var held) || OutranksWord(w, held))
-                            afterWords[(ws, w.Word)] = w;
-        }
+        TrialReviewEvidence.LoadPartitionWords(assessments, beforePartitions, ws => targetsByWs.GetValueOrDefault(ws ?? ""), beforeWords);
+        TrialReviewEvidence.LoadPartitionWords(assessments, afterPartitions, ws => targetsByWs.GetValueOrDefault(ws ?? ""), afterWords);
 
         var inputs = new List<ReadingDeltaInput>();
         var unmeasured = new HashSet<string>(StringComparer.Ordinal);
@@ -484,15 +432,11 @@ public static class TrialReadingDelta
             {
                 beforeWords.TryGetValue((ws, form), out var bWord);
                 if (caseKeysByWsWord.TryGetValue((ws, form), out var partialKey) &&
-                    beforePartial.TryGetValue(partialKey, out var partialObs))
+                    beforePartial.TryGetValue(partialKey, out var partialObs) &&
+                    TrialReviewEvidence.ResolvePartialWord(partialObs, form) is { } partialWord &&
+                    TrialReviewEvidence.OutranksWord(partialWord, bWord))
                 {
-                    AssessedWord? partialWord = null;
-                    if (string.Equals(form, partialObs.Word, StringComparison.Ordinal) && partialObs.Morphology is not null)
-                        partialWord = TrialReviewEvidence.PartialWord(partialObs.Morphology) with { Outcome = partialObs.Outcome };
-                    else if (partialObs.ExpandedForms?.FirstOrDefault(e => string.Equals(e.Word, form, StringComparison.Ordinal)) is { } exp)
-                        partialWord = TrialReviewEvidence.PartialWord(exp);
-                    if (partialWord is not null && (bWord is null || OutranksWord(partialWord, bWord)))
-                        bWord = partialWord;
+                    bWord = partialWord;
                 }
                 var bDispatched = hasExactDispatch
                     ? beforeDispatched.Contains((ws, form)) || (bWord?.Morphology is not null && handle.Provenance.BeforeAssessmentIds.Count > 0)
@@ -504,14 +448,15 @@ public static class TrialReadingDelta
                 if (!bDispatched && !aDispatched) continue;
 
                 var normalized = form.Normalize(NormalizationForm.FormC);
-                if (!bDispatched || !IsWordComplete(bWord) || !aDispatched || !IsWordComplete(aWord))
+                if (!bDispatched || !TrialReviewEvidence.IsWordComplete(bWord) || !aDispatched || !TrialReviewEvidence.IsWordComplete(aWord))
                 {
                     unmeasured.Add(normalized);
                     limitations.Add("form-unfinished");
                     continue;
                 }
 
-                if (ReadingsOf(bWord) is not { } oldReadings || ReadingsOf(aWord) is not { } currentReadings)
+                if (!TrialReviewEvidence.TryReadLexiconReadings(bWord?.Morphology, out var oldReadings) ||
+                    !TrialReviewEvidence.TryReadLexiconReadings(aWord?.Morphology, out var currentReadings))
                 {
                     unmeasured.Add(normalized);
                     limitations.Add("reading-identity-unavailable");
@@ -577,36 +522,6 @@ public static class TrialReadingDelta
         var list = new List<string>();
         while (reader.Read()) list.Add(reader.GetString(0));
         return list;
-    }
-
-    private static bool OutranksWord(AssessedWord candidate, AssessedWord held) =>
-        IsWordComplete(candidate).CompareTo(IsWordComplete(held)) >= 0;
-
-    private static bool IsWordComplete(AssessedWord? row)
-    {
-        if (row?.Morphology is not { } morphology) return false;
-        if (ReviewCaseClassifier.InventoryRejected(morphology, row.Word)) return true;
-        return ReviewCaseClassifier.Observe(morphology, row.Word).Complete &&
-               row.Outcome is not ("timed-out" or "memory-capped" or "capped" or "killed" or "skipped" or "stopped");
-    }
-
-    // Guessed Readings never count; a Reading without a complete identity makes the form unmeasured.
-    private static List<ReadingCopy>? ReadingsOf(AssessedWord? row)
-    {
-        var result = new List<ReadingCopy>();
-        if (row?.Morphology?.Analyses is not { Count: > 0 } analyses) return result;
-        foreach (var reading in analyses)
-        {
-            if (reading?.Morphs is not { Count: > 0 } || !reading.Morphs.All(morph => morph is not null)) continue;
-            var morphs = TrialReviewEvidence.MorphemeAcceptance(reading);
-            var acceptance = TrialReviewEvidence.Acceptance(morphs);
-            if (acceptance == ReadingAcceptance.Guessed) continue;
-            if (acceptance != ReadingAcceptance.LexiconBacked) return null;
-            var signature = reading.Signature ?? new ReadingSignatureReader(null).Read(reading);
-            if (!ReadingManifestFormat.IsComplete(signature)) return null;
-            result.Add(new ReadingCopy(signature.Id, signature));
-        }
-        return result;
     }
 
     private static IReadOnlySet<string>? CollectTargetWords(MotifDatabase database, TrialHandle handle,

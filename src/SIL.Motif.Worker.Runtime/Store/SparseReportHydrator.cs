@@ -80,8 +80,8 @@ internal static class SparseReportHydrator
             }
         }
 
-        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>? before = null;
-        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>? after = null;
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>? rawBefore = null;
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>? rawAfter = null;
         string? beforePartialDigest = null;
         ReviewInputReference? inputReference = null;
         if (inputJson is not null)
@@ -92,15 +92,17 @@ internal static class SparseReportHydrator
                 beforePartialDigest = input.ReviewBeforePartial;
                 inputReference = input.ReviewInputs;
                 if (input.ReviewBaselines is { Count: > 0 } baselines)
-                    before = baselines.Select(b => (b.WritingSystemId, b.AssessmentIds)).ToArray();
+                    rawBefore = baselines.Select(b => (b.WritingSystemId, (IReadOnlyList<string>)b.AssessmentIds)).ToArray();
             }
             catch (Exception exception) when (exception is JsonException or SIL.Motif.Contract.Parsing.ContractParseException) { }
         }
         if (resultJson is not null && TrialJobHandler.TryParseCompletionReview(resultJson) is { ReviewAfter: { Count: > 0 } reviewAfter })
-            after = reviewAfter.Select(a => (a.WritingSystemId, a.AssessmentIds)).ToArray();
+            rawAfter = reviewAfter.Select(a => (a.WritingSystemId, (IReadOnlyList<string>)a.AssessmentIds)).ToArray();
 
-        before ??= header.Provenance?.BeforeAssessmentIds is { Count: > 0 } bIds ? [(null, bIds)] : [];
-        after ??= header.Provenance?.AfterAssessmentIds is { Count: > 0 } aIds ? [(null, aIds)] : [];
+        var (_, before) = TrialReviewEvidence.ResolvePartitions(rawBefore, static p => p.WritingSystemId, static p => p.AssessmentIds,
+            header.Provenance?.BeforeAssessmentIds);
+        var (_, after) = TrialReviewEvidence.ResolvePartitions(rawAfter, static p => p.WritingSystemId, static p => p.AssessmentIds,
+            header.Provenance?.AfterAssessmentIds);
         return new PartitionBindings(before, after, beforePartialDigest, inputReference);
     }
 
@@ -191,7 +193,7 @@ internal static class SparseReportHydrator
 
         var partitions = LoadPartitions(connection, transaction, header);
         var repo = new AssessmentRepository(database);
-        var beforeAvailable = partitions.Before.Count > 0 && LoadPartitionWords(repo, partitions.Before, words, before);
+        var beforeAvailable = partitions.Before.Count > 0 && TrialReviewEvidence.LoadPartitionWords(repo, partitions.Before, _ => words, before, ignoreMissing: true);
         var beforeHasUnpartitioned = partitions.Before.Any(p => p.WritingSystemId is null);
         if (partitions.BeforePartialDigest is { } partialDigest &&
             LoadPartialBefore(database, partialDigest, partitions.InputReference, words, before))
@@ -199,7 +201,7 @@ internal static class SparseReportHydrator
             beforeAvailable = true;
             beforeHasUnpartitioned = true;
         }
-        var afterAvailable = partitions.After.Count > 0 && LoadPartitionWords(repo, partitions.After, words, after);
+        var afterAvailable = partitions.After.Count > 0 && TrialReviewEvidence.LoadPartitionWords(repo, partitions.After, _ => words, after, ignoreMissing: true);
         var afterHasUnpartitioned = partitions.After.Any(p => p.WritingSystemId is null);
         return new(before, after, beforeAvailable, afterAvailable, beforeHasUnpartitioned, afterHasUnpartitioned);
     }
@@ -211,9 +213,8 @@ internal static class SparseReportHydrator
         IReadOnlySet<string> words,
         Dictionary<(string? WritingSystemId, string Word), AssessedWord> target)
     {
-        IReadOnlyList<TrialReviewObservation> partial;
-        try { partial = TrialReviewEvidence.ReadBefore(database, partialDigest); }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or JsonException) { return false; }
+        var partial = TrialReviewEvidence.ReadBeforePartialMap(database, partialDigest, ignoreMissing: true);
+        if (partial.Count == 0) return false;
 
         ReviewInputArtifact? artifact = null;
         if (inputReference is { } reference)
@@ -222,64 +223,23 @@ internal static class SparseReportHydrator
             catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException) { }
         }
         var caseWs = artifact?.Inputs.Cases.ToDictionary(c => c.CaseKey, c => c.WritingSystemId, StringComparer.Ordinal);
-        var matched = new List<(string? Ws, AssessedWord Word)>();
-        var needsFreeze = false;
-        foreach (var obs in partial)
+        var matched = new List<(string? Ws, TrialReviewObservation Obs)>();
+        foreach (var obs in partial.Values)
         {
             if (!words.Contains(obs.Word)) continue;
+            var ws = caseWs is not null && caseWs.TryGetValue(obs.CaseKey, out var foundWs) ? foundWs : null;
+            matched.Add((ws, obs));
+        }
+        var frozen = TrialReviewEvidence.FreezeObservations(matched.Select(m => m.Obs).ToArray(), artifact?.BaselineFile);
+        for (var i = 0; i < matched.Count; i++)
+        {
+            var obs = frozen[i];
             var assessed = obs.Morphology is null
                 ? new AssessedWord(obs.Word, obs.Outcome, [])
                 : TrialReviewEvidence.PartialWord(obs.Morphology) with { Outcome = obs.Outcome };
-            if (assessed.Morphology?.Analyses.Any(a => a.Morphs is { Count: > 0 } && a.MorphemeAcceptance is null) == true)
-                needsFreeze = true;
-            var ws = caseWs is not null && caseWs.TryGetValue(obs.CaseKey, out var foundWs) ? foundWs : null;
-            matched.Add((ws, assessed));
+            target.TryAdd((matched[i].Ws, assessed.Word), assessed);
         }
-        if (needsFreeze)
-        {
-            var baselineFile = artifact?.BaselineFile;
-            using var project = baselineFile is not null && File.Exists(baselineFile)
-                ? SIL.Motif.Host.Baselines.BaselineReadCache.Open(baselineFile) : null;
-            var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(project?.Cache);
-            for (var i = 0; i < matched.Count; i++)
-            {
-                if (matched[i].Word.Morphology is { } morph && morph.Analyses.Any(a => a.MorphemeAcceptance is null))
-                {
-                    var frozen = morph with
-                    {
-                        Analyses = morph.Analyses.Select(a => a.MorphemeAcceptance is null ? reader.CaptureVerified(a) : a).ToArray(),
-                    };
-                    matched[i] = (matched[i].Ws, matched[i].Word with { Morphology = frozen });
-                }
-            }
-        }
-        foreach (var (ws, word) in matched) target.TryAdd((ws, word.Word), word);
         return true;
-    }
-
-    private static bool LoadPartitionWords(
-        AssessmentRepository repo,
-        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> partitions,
-        IReadOnlySet<string> words,
-        Dictionary<(string? WritingSystemId, string Word), AssessedWord> target)
-    {
-        var allLoaded = true;
-        foreach (var (ws, ids) in partitions)
-        {
-            foreach (var id in ids)
-            {
-                try
-                {
-                    foreach (var w in repo.ReadWords(id, words))
-                        target[(ws, w.Word)] = w;
-                }
-                catch (Exception exception) when (exception is KeyNotFoundException or AssessmentExpiredException or InvalidDataException)
-                {
-                    allLoaded = false;
-                }
-            }
-        }
-        return allLoaded;
     }
 
     internal static (Dictionary<(string? WritingSystemId, string Word), bool>? Map, bool HasUnpartitioned) LoadParsedMap(
@@ -371,35 +331,46 @@ internal static class SparseReportHydrator
         if (header.Provenance is not { BeforeAssessmentIds.Count: > 0, AfterAssessmentIds.Count: > 0 })
             return (0, []);
 
+        var partitions = LoadPartitions(connection, transaction, header);
+        var repo = new AssessmentRepository(database);
+        var beforeWork = repo.ReadWordWorkByPartition(partitions.Before);
+        var afterWork = repo.ReadWordWorkByPartition(partitions.After);
+        var beforeUnpart = partitions.Before.Any(p => p.WritingSystemId is null);
+        var afterUnpart = partitions.After.Any(p => p.WritingSystemId is null);
+        static bool TryWork(Dictionary<(string? WritingSystemId, string Word), (bool IsIncomplete, long? ParserWork)> map,
+            bool unpart, string? ws, string word, out (bool IsIncomplete, long? ParserWork) work) =>
+            map.TryGetValue((ws, word), out work) || (unpart && ws is not null && map.TryGetValue((null, word), out work));
+
         var requests = inputs.Cases.ToLookup(item => (item.WritingSystemId, item.Word));
-        var canonicalUnchanged = new List<ReviewPlannedCase>();
+        var matchingUnchanged = new List<ReviewPlannedCase>();
         foreach (var group in requests)
         {
             var canonical = group.OrderBy(item => item.CaseKey, StringComparer.Ordinal).First();
-            if (!storedKeys.Contains(canonical.CaseKey))
-                canonicalUnchanged.Add(canonical);
+            if (storedKeys.Contains(canonical.CaseKey)) continue;
+            if (!TryWork(beforeWork, beforeUnpart, canonical.WritingSystemId, canonical.Word, out var bw) ||
+                !TryWork(afterWork, afterUnpart, canonical.WritingSystemId, canonical.Word, out var aw))
+                continue;
+            if (bw.IsIncomplete || aw.IsIncomplete || bw.ParserWork is not { } bp || aw.ParserWork is not { } ap || bp != ap)
+                continue;
+            matchingUnchanged.Add(canonical);
         }
-        var total = canonicalUnchanged.Count;
+        var total = matchingUnchanged.Count;
         if (startIndex >= total || limit <= 0)
             return (total, []);
 
-        var slice = canonicalUnchanged.Skip(startIndex).Take(limit).ToArray();
+        var slice = matchingUnchanged.Skip(startIndex).Take(limit).ToArray();
         var words = new HashSet<string>(slice.Select(c => c.Word), StringComparer.Ordinal);
         var evidence = LoadEvidenceForWords(database, connection, transaction, header, words);
         var rows = new List<ReviewWordRow>(slice.Length);
         foreach (var item in slice)
         {
-            if (!evidence.TryGetBefore(item.WritingSystemId, item.Word, out var bw) || bw is null ||
-                !evidence.TryGetAfter(item.WritingSystemId, item.Word, out var aw) || aw is null) continue;
-            if (bw.IsIncomplete || aw.IsIncomplete || bw.ParserWork is not { } bp || aw.ParserWork is not { } ap || bp != ap)
-                continue;
+            evidence.TryGetBefore(item.WritingSystemId, item.Word, out var bw);
+            evidence.TryGetAfter(item.WritingSystemId, item.Word, out var aw);
             var matching = requests[(item.WritingSystemId, item.Word)];
             var memberships = matching.SelectMany(candidate => candidate.Memberships).ToArray();
-            var bCount = bw.Morphology?.Analyses.Count;
-            var aCount = aw.Morphology?.Analyses.Count;
             rows.Add(new ReviewWordRow(item.CaseKey, item.WordKey, item.Word, item.WritingSystemId,
-                new WordSide(Completion.Complete, [], bCount, null, null, null, null, null, null, null, null),
-                new WordSide(Completion.Complete, [], aCount, null, null, null, null, null, null, null, null),
+                new WordSide(Completion.Complete, [], bw?.Morphology?.Analyses.Count, null, null, null, null, null, null, null, null),
+                new WordSide(Completion.Complete, [], aw?.Morphology?.Analyses.Count, null, null, null, null, null, null, null, null),
                 [], [], memberships.Select(m => m.SetId).Distinct(StringComparer.Ordinal).ToArray(),
                 memberships.Length, matching.Sum(c => c.Assertions.Count),
                 new WorkChange(0.0, 1, inputs.ScopeDigest, WorkComparison.Comparable, []), Attribution.NotAttributed,

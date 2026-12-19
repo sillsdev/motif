@@ -76,7 +76,7 @@ public static partial class StoreBackupCommand
             ? Path.Combine(Path.GetDirectoryName(storePath)!,
                 Path.GetFileNameWithoutExtension(project.FullFwDataPath) + ".motif-backup-" + Stamp(now))
             : MachineScope.FullPath(request.To);
-        if (!string.IsNullOrWhiteSpace(request.To) && OutFileGuard.CheckDirectory(request.To, request.ProjectPath, actor) is { } backupConfined)
+        if (!string.IsNullOrWhiteSpace(request.To) && OutFileGuard.CheckDirectory(request.To, actor) is { } backupConfined)
             return CommandOutcome<StoreBackupResponse>.Refused(backupConfined);
         if (File.Exists(destination))
             return Refuse<StoreBackupResponse>(RefusalCodes.StoreBackupDestinationIsFile, FailureReason.InvalidArgument,

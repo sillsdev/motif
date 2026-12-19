@@ -14,6 +14,7 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host;
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
@@ -1351,78 +1352,36 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var proposalId = CanonicalId.Mint("proposal/");
         SeedProposal(database, proposalId.Value);
 
-        var words = Enumerable.Range(0, 20).Select(i =>
-        {
-            var word = $"w{i:D2}";
-            var fixture = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(word, i % 2 == 0);
-            return fixture with { ElapsedMs = 10, ParserWork = 100 };
-        }).ToArray();
-        var selection = Selection.Create("sel", words.Select(w => w.Word).ToArray());
-
-        repo.Record(NewAssessment("b0", null, null, "Coverage", words) with
-        {
-            Subject = new AssessmentSubject.Words(selection, "whitespace", "1"),
-        });
-        repo.PromoteToCurrent("b0");
-
-        var currentBase = "b0";
-        var ids = new List<string> { "b0" };
-        for (var step = 1; step <= 10; step++)
-        {
-            var id = $"a{step}";
-            var changedIndex = (step - 1) % words.Length;
-            words[changedIndex] = words[changedIndex] with
+        var payloadsBeforePromote = 0L;
+        ProposalCompareExports.RunPromotionChain(repo, "a", 20, "{}", "parser-sha", proposalId,
+            (step, id, prev) =>
             {
-                ParserWork = 100 + step,
-                Outcome = step % 2 == 0 ? "analysed" : "no-analysis",
-                Analyses = step % 2 == 0 ? [new ParsedAnalysis("c", ["11111111-1111-1111-1111-111111111111"], 0, $"d{step}")] : [],
-                Morphology = words[changedIndex].Morphology! with { ElapsedMs = 10 + step, Index = step },
-            };
-            repo.Record(NewAssessment(id, proposalId, $"intent-{step}", "Coverage", [.. words],
-                savedUtc: $"2026-01-{step:D2}T00:00:00Z") with
-            {
-                BaseAssessmentId = currentBase,
-                Subject = new AssessmentSubject.Words(selection, "whitespace", "1"),
+                if (step != AssessmentRepository.MaxDeltaDepth)
+                {
+                    Assert.Equal(prev, repo.GetHeader(id)!.BaseAssessmentId);
+                }
+                else
+                {
+                    Assert.Null(repo.GetHeader(id)!.BaseAssessmentId);
+                    Assert.Equal("20", Scalar(database, $"SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords WHERE AssessmentId = '{id}';"));
+                    repo.DeleteByProposal(proposalId, exceptAssessmentId: id);
+                    Assert.Throws<KeyNotFoundException>(() => repo.Get("a1"));
+                    Assert.Throws<KeyNotFoundException>(() => repo.Get("a7"));
+                }
+                if (step < AssessmentRepository.MaxDeltaDepth)
+                {
+                    repo.DeleteByProposal(proposalId, exceptAssessmentId: id);
+                    Assert.NotNull(repo.GetHeader("a0"));
+                    if (step >= 2) Assert.NotNull(repo.GetHeader("a1"));
+                }
+                payloadsBeforePromote = long.Parse(Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessmentWordPayloads;"));
             });
-
-            var payloadsBeforePromote = Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessmentWordPayloads;");
-            repo.PromoteToCurrent(id);
-            var payloadsAfterPromote = Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessmentWordPayloads;");
-            Assert.Equal(payloadsBeforePromote, payloadsAfterPromote);
-
-            if (step < AssessmentRepository.MaxDeltaDepth || step > AssessmentRepository.MaxDeltaDepth)
-            {
-                Assert.Equal(currentBase, repo.GetHeader(id)!.BaseAssessmentId);
-            }
-            else
-            {
-                Assert.Null(repo.GetHeader(id)!.BaseAssessmentId);
-                Assert.Equal("20", Scalar(database, $"SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords WHERE AssessmentId = '{id}';"));
-                repo.DeleteByProposal(proposalId, exceptAssessmentId: id);
-                Assert.Throws<KeyNotFoundException>(() => repo.Get("a1"));
-                Assert.Throws<KeyNotFoundException>(() => repo.Get("a7"));
-            }
-
-            if (step < AssessmentRepository.MaxDeltaDepth)
-            {
-                // Ancestors are protected by BaseAssessmentId lineage while delta hops reference them.
-                repo.DeleteByProposal(proposalId, exceptAssessmentId: id);
-                Assert.NotNull(repo.GetHeader("b0"));
-                if (step >= 2) Assert.NotNull(repo.GetHeader("a1"));
-            }
-
-            ids.Add(id);
-            currentBase = id;
-        }
-
+        Assert.True(payloadsBeforePromote > 0);
         var tip = repo.Get("a10");
         Assert.Equal(20, tip.Words!.Count);
-        for (var i = 0; i < words.Length; i++)
-        {
-            Assert.Equal(words[i].Word, tip.Words[i].Word);
-            Assert.Equal(words[i].Outcome, tip.Words[i].Outcome);
-            Assert.Equal(words[i].ParserWork, tip.Words[i].ParserWork);
-        }
+        Assert.Equal("no-analysis", tip.Words[10].Outcome);
+        Assert.Equal(110, tip.Words[10].ParserWork);
+        Assert.Equal("analysed", tip.Words[15].Outcome);
     }
 
     [Fact]

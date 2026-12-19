@@ -21,6 +21,32 @@ public sealed record ReviewChildPageRequest(string ProjectKey, ReviewReportId Re
 
 public sealed partial class ReviewReportRepository
 {
+    private sealed class ReviewPageBuffer(int limit)
+    {
+        public List<ReviewRow> Items { get; } = [];
+        public int Bytes { get; private set; } = 16 * 1024;
+        public bool Partial { get; private set; }
+        public bool More { get; private set; }
+        public void MarkMore() => More = true;
+
+        public bool TryAdd(ReviewRow row)
+        {
+            if (Items.Count == limit) { More = true; return false; }
+            var size = JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(row, ReviewJson.Options).Length;
+            if (Items.Count > 0 && Bytes + size > PageBytes) { More = true; return false; }
+            if (Bytes + size > PageBytes)
+            {
+                row = StubRow(row);
+                size = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options).Length;
+                if (Bytes + size > PageBytes) throw new ReviewDetailUnavailableException("row-over-budget");
+                Partial = true;
+            }
+            Bytes += size;
+            Items.Add(row);
+            return true;
+        }
+    }
+
     private const int PageBytes = 192 * 1024;
     private static readonly HashSet<string> WordSections = new(StringComparer.Ordinal)
         { "wordforms", "controls", "negative-controls", "incomplete" };
@@ -252,17 +278,22 @@ public sealed partial class ReviewReportRepository
         var factsJson = availability.ExecuteScalar() as string;
         if (factsJson is null)
         {
-            if (header.IsDeltaIndexed && SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId) is { } deltaInputs &&
-                deltaInputs.Cases.Any(c => string.Equals(c.CaseKey, request.CaseKey, StringComparison.Ordinal)))
+            if (header.IsDeltaIndexed)
             {
                 if (request.Kind == "sources")
                     return new ReviewPage(request.Kind, digest, request.Kind, null, null, 0, request.Limit, null, ListAvailability.Unavailable, []);
-                if (request.Kind != "readings")
-                    return new ReviewPage(request.Kind, digest, request.Kind, 0, 0, 0, request.Limit, null, ListAvailability.Complete, []);
-                var hydrated = SparseReportHydrator.TryBuildReadingRows(_database, connection, transaction, header, request.CaseKey, request.Side);
-                if (hydrated is null)
+                var deltaInputs = SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId);
+                if (deltaInputs is null)
                     return new ReviewPage(request.Kind, digest, request.Kind, null, null, 0, request.Limit, null, ListAvailability.Unavailable, []);
-                return PageHydratedReadings(request, digest, last, hydrated);
+                if (deltaInputs.Cases.Any(c => string.Equals(c.CaseKey, request.CaseKey, StringComparison.Ordinal)))
+                {
+                    if (request.Kind != "readings")
+                        return new ReviewPage(request.Kind, digest, request.Kind, 0, 0, 0, request.Limit, null, ListAvailability.Complete, []);
+                    var hydrated = SparseReportHydrator.TryBuildReadingRows(_database, connection, transaction, header, request.CaseKey, request.Side);
+                    if (hydrated is null)
+                        return new ReviewPage(request.Kind, digest, request.Kind, null, null, 0, request.Limit, null, ListAvailability.Unavailable, []);
+                    return PageHydratedReadings(request, digest, last, hydrated);
+                }
             }
             throw new KeyNotFoundException("The review case was not found.");
         }
@@ -307,69 +338,40 @@ public sealed partial class ReviewReportRepository
             ("$report", request.ReportId.Value), ("$case", request.CaseKey), ("$kind", eventKind), ("$side", request.Side?.ToString().ToLowerInvariant()),
             ("$last", last), ("$limit", request.Limit + 1));
         using var reader = command.ExecuteReader();
-        var items = new List<ReviewRow>();
+        var buf = new ReviewPageBuffer(request.Limit);
         var current = last;
-        var more = false;
-        var bytes = 16 * 1024;
-        var partial = false;
         while (reader.Read())
         {
-            if (items.Count == request.Limit) { more = true; break; }
             using var reference = JsonDocument.Parse(reader.GetString(1));
             var artifact = reference.RootElement.GetProperty("digest").GetString() ?? throw new InvalidDataException("Invalid child reference.");
             var row = ReadStoredRow(reader.IsDBNull(2) ? null : (byte[])reader.GetValue(2), artifact);
             if (request.Kind == "readings" && row is not ReadingRow || request.Kind == "expectations" && row is not ExpectationRow ||
                 request.Kind == "sources" && row is not SourceRow) throw new InvalidDataException("A retained child has the wrong type.");
-            var size = JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(row, ReviewJson.Options).Length;
-            if (items.Count > 0 && bytes + size > PageBytes) { more = true; break; }
-            if (bytes + size > PageBytes)
-            {
-                row = StubRow(row);
-                size = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options).Length;
-                if (bytes + size > PageBytes) throw new ReviewDetailUnavailableException("row-over-budget");
-                partial = true;
-            }
-            bytes += size;
-            items.Add(row);
+            if (!buf.TryAdd(row)) break;
             current = reader.GetInt32(0);
         }
-        var next = more ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
+        var next = buf.More ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Kind, digest, 1, current.ToString(CultureInfo.InvariantCulture), request.Kind, request.CaseKey)) : null;
         reader.Close();
         transaction.Commit();
-        return new ReviewPage(request.Kind, digest, request.Kind, total, total, items.Count, request.Limit, next,
-            partial ? ListAvailability.Partial : ListAvailability.Complete, items);
+        return new ReviewPage(request.Kind, digest, request.Kind, total, total, buf.Items.Count, request.Limit, next,
+            buf.Partial ? ListAvailability.Partial : ListAvailability.Complete, buf.Items);
     }
 
     private static ReviewPage PageHydratedReadings(
         ReviewChildPageRequest request, string digest, int last, IReadOnlyList<ReadingRow> rows)
     {
-        var items = new List<ReviewRow>();
+        var buf = new ReviewPageBuffer(request.Limit);
         var current = last;
-        var more = false;
-        var bytes = 16 * 1024;
-        var partial = false;
         for (var i = last + 1; i < rows.Count; i++)
         {
-            if (items.Count == request.Limit) { more = true; break; }
-            ReviewRow row = rows[i];
-            var size = JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(row, ReviewJson.Options).Length;
-            if (items.Count > 0 && bytes + size > PageBytes) { more = true; break; }
-            if (bytes + size > PageBytes)
-            {
-                row = StubRow(row);
-                size = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options).Length;
-                if (bytes + size > PageBytes) throw new ReviewDetailUnavailableException("row-over-budget");
-                partial = true;
-            }
-            bytes += size;
-            items.Add(row);
+            if (!buf.TryAdd(rows[i])) break;
             current = i;
         }
-        var next = more ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
+        var next = buf.More ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Kind, digest, 1, current.ToString(CultureInfo.InvariantCulture), request.Kind, request.CaseKey)) : null;
-        return new ReviewPage(request.Kind, digest, request.Kind, rows.Count, rows.Count, items.Count, request.Limit, next,
-            partial ? ListAvailability.Partial : ListAvailability.Complete, items);
+        return new ReviewPage(request.Kind, digest, request.Kind, rows.Count, rows.Count, buf.Items.Count, request.Limit, next,
+            buf.Partial ? ListAvailability.Partial : ListAvailability.Complete, buf.Items);
     }
 
     private static ReviewPage ReadVariantChildren(SqliteConnection connection, SqliteTransaction transaction,
@@ -549,14 +551,10 @@ public sealed partial class ReviewReportRepository
             "SELECT e.Ordinal,e.FactsJson,p.Payload FROM ReviewReportEvents e LEFT JOIN AssessmentWordPayloads p ON p.Hash = e.PayloadHash WHERE e.ReportId=$report AND e.CaseKey=$case AND e.Ordinal>=0" +
             filter + " AND e.Ordinal>$last ORDER BY e.Ordinal LIMIT $limit;", args.ToArray());
         using var reader = command.ExecuteReader();
-        var items = new List<ReviewRow>();
+        var buf = new ReviewPageBuffer(request.Limit);
         var anchor = -1;
-        var bytes = 16 * 1024;
-        var partial = false;
-        var more = false;
         while (reader.Read())
         {
-            if (items.Count == request.Limit) { more = true; break; }
             using var reference = JsonDocument.Parse(reader.GetString(1));
             var artifact = reference.RootElement.GetProperty("digest").GetString() ?? throw new InvalidDataException("Invalid section reference.");
             var row = ReadStoredRow(reader.IsDBNull(2) ? null : (byte[])reader.GetValue(2), artifact);
@@ -564,17 +562,7 @@ public sealed partial class ReviewReportRepository
                 row = word with { Links = word.Links.Select(link => link.Arguments is null ? link :
                     link with { Arguments = link.Arguments with { Report = request.ReportId.Value } }).ToArray() };
             if (!ReviewReportPages.IsSectionRow(request.Section, row)) throw new InvalidDataException("A retained section row has the wrong type.");
-            var size = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options).Length;
-            if (items.Count > 0 && bytes + size > PageBytes) { more = true; break; }
-            if (bytes + size > PageBytes)
-            {
-                row = StubRow(row);
-                size = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options).Length;
-                if (bytes + size > PageBytes) throw new ReviewDetailUnavailableException("row-over-budget");
-                partial = true;
-            }
-            bytes += size;
-            items.Add(row);
+            if (!buf.TryAdd(row)) break;
             anchor = reader.GetInt32(0);
         }
         var canHydrateUnchangedWork = header.IsDeltaIndexed && request.Section == "parser-work" &&
@@ -585,7 +573,6 @@ public sealed partial class ReviewReportRepository
         {
             var storedKeys = new HashSet<string>(StringComparer.Ordinal);
             var maxStoredOrdinal = -1;
-            var needFallbackRowLoad = false;
             using (var allWork = PageCommand(connection, transaction,
                 "SELECT Ordinal, json_extract(FactsJson,'$.caseKey') FROM ReviewReportEvents WHERE ReportId=$report AND CaseKey=$case AND Ordinal>=0;",
                 ("$report", request.ReportId.Value), ("$case", key)))
@@ -595,59 +582,34 @@ public sealed partial class ReviewReportRepository
                     maxStoredOrdinal = Math.Max(maxStoredOrdinal, workReader.GetInt32(0));
                     if (!workReader.IsDBNull(1) && workReader.GetString(1) is { Length: > 0 } storedCaseKey)
                         storedKeys.Add(storedCaseKey);
-                    else
-                        needFallbackRowLoad = true;
                 }
-            if (needFallbackRowLoad)
-            {
-                using var fallbackCmd = PageCommand(connection, transaction,
-                    "SELECT p.Payload, e.FactsJson FROM ReviewReportEvents e LEFT JOIN AssessmentWordPayloads p ON p.Hash = e.PayloadHash WHERE e.ReportId=$report AND e.CaseKey=$case AND e.Ordinal>=0 AND json_extract(e.FactsJson,'$.caseKey') IS NULL;",
-                    ("$report", request.ReportId.Value), ("$case", key));
-                using var fallbackReader = fallbackCmd.ExecuteReader();
-                while (fallbackReader.Read())
-                {
-                    using var workFacts = JsonDocument.Parse(fallbackReader.GetString(1));
-                    var workDigest = workFacts.RootElement.GetProperty("digest").GetString();
-                    if (ReadStoredRow(fallbackReader.IsDBNull(0) ? null : (byte[])fallbackReader.GetValue(0), workDigest) is ReviewWordRow wr)
-                        storedKeys.Add(wr.CaseKey);
-                }
-            }
             var startIdx = Math.Max(0, lastOrdinal - maxStoredOrdinal);
-            var remainingLimit = more ? 0 : Math.Max(0, request.Limit - items.Count);
+            var remainingLimit = buf.More ? 0 : Math.Max(0, request.Limit - buf.Items.Count);
             var unchanged = SparseReportHydrator.BuildUnchangedWorkPage(
                 _database, connection, transaction, header, workInputs, storedKeys, startIdx, remainingLimit + 1);
             matching += unchanged.TotalUnchanged;
-            if (!more)
+            if (!buf.More)
             {
+                var added = 0;
                 for (var idx = 0; idx < unchanged.PageRows.Count; idx++)
                 {
-                    if (items.Count == request.Limit) { more = true; break; }
                     ReviewRow row = unchanged.PageRows[idx] with
                     {
                         Links = unchanged.PageRows[idx].Links.Select(link => link.Arguments is null ? link :
                             link with { Arguments = link.Arguments with { Report = request.ReportId.Value } }).ToArray()
                     };
-                    var size = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options).Length;
-                    if (items.Count > 0 && bytes + size > PageBytes) { more = true; break; }
-                    if (bytes + size > PageBytes)
-                    {
-                        row = StubRow(row);
-                        size = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options).Length;
-                        if (bytes + size > PageBytes) throw new ReviewDetailUnavailableException("row-over-budget");
-                        partial = true;
-                    }
-                    bytes += size;
-                    items.Add(row);
+                    if (!buf.TryAdd(row)) break;
+                    added++;
                     anchor = maxStoredOrdinal + 1 + startIdx + idx;
                 }
-                if (!more && startIdx + unchanged.PageRows.Count < unchanged.TotalUnchanged)
-                    more = true;
+                if (!buf.More && startIdx + added < unchanged.TotalUnchanged)
+                    buf.MarkMore();
             }
         }
-        var next = more ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
+        var next = buf.More ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Section, digest, 1, anchor.ToString(CultureInfo.InvariantCulture), null, null)) : null;
         return new ReviewPage(request.Section, digest, ReviewReportPages.Unit(request.Section), total, matching,
-            items.Count, request.Limit, next, partial ? ListAvailability.Partial : ListAvailability.Complete, items);
+            buf.Items.Count, request.Limit, next, buf.Partial ? ListAvailability.Partial : ListAvailability.Complete, buf.Items);
     }
 
     private ReviewPage ReadWords(SqliteConnection connection, SqliteTransaction transaction, SparseReportHydrator.DeltaHeader header,
@@ -678,33 +640,19 @@ public sealed partial class ReviewReportRepository
             "ORDER BY c.WordSort,c.WritingSystemSort,c.CaseKey LIMIT $limit;";
         using var command = PageCommand(connection, transaction, sql, args.ToArray());
         using var reader = command.ExecuteReader();
-        var items = new List<ReviewRow>();
+        var buf = new ReviewPageBuffer(request.Limit);
         string? anchor = null;
-        var bytes = 16 * 1024;
-        var partial = false;
-        var more = false;
         while (reader.Read())
         {
-            if (items.Count == request.Limit) { more = true; break; }
             var row = ReadWordRow(connection, transaction, request.ProjectKey, request.ReportId, reader);
-            var size = JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(row, ReviewJson.Options).Length;
-            if (items.Count > 0 && bytes + size > PageBytes) { more = true; break; }
-            if (bytes + size > PageBytes)
-            {
-                row = StubRow(row);
-                size = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options).Length;
-                if (bytes + size > PageBytes) throw new ReviewDetailUnavailableException("row-over-budget");
-                partial = true;
-            }
-            bytes += size;
-            items.Add(row);
+            if (!buf.TryAdd(row)) break;
             anchor = JsonSerializer.Serialize(new[] { Convert.ToBase64String(reader.GetFieldValue<byte[]>(5)),
                 Convert.ToBase64String(reader.GetFieldValue<byte[]>(6)), reader.GetString(0) });
         }
-        var next = more ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
+        var next = buf.More ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Section, digest, 1, anchor!, null, null)) : null;
-        return new ReviewPage(request.Section, digest, "words", total, matching, items.Count, request.Limit, next,
-            partial ? ListAvailability.Partial : ListAvailability.Complete, items);
+        return new ReviewPage(request.Section, digest, "words", total, matching, buf.Items.Count, request.Limit, next,
+            buf.Partial ? ListAvailability.Partial : ListAvailability.Complete, buf.Items);
     }
 
     private ReviewPage ReadDeltaMergedWords(SqliteConnection connection, SqliteTransaction transaction,
@@ -777,14 +725,10 @@ public sealed partial class ReviewReportRepository
         using var command = PageCommand(connection, transaction, sql, args.ToArray());
         using var reader = command.ExecuteReader();
         var dbHasRow = reader.Read();
-        var items = new List<ReviewRow>();
+        var buf = new ReviewPageBuffer(request.Limit);
         string? anchor = null;
-        var bytes = 16 * 1024;
-        var partial = false;
-        var more = false;
         while (dbHasRow || omittedPos < omitted.Length)
         {
-            if (items.Count == request.Limit) { more = true; break; }
             bool takeDb;
             if (!dbHasRow) takeDb = false;
             else if (omittedPos >= omitted.Length) takeDb = true;
@@ -815,25 +759,15 @@ public sealed partial class ReviewReportRepository
                     Convert.ToBase64String(Encoding.BigEndianUnicode.GetBytes(sk.WsSort)),
                     planned.CaseKey });
             }
-            var size = JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(row, ReviewJson.Options).Length;
-            if (items.Count > 0 && bytes + size > PageBytes) { more = true; break; }
-            if (bytes + size > PageBytes)
-            {
-                row = StubRow(row);
-                size = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options).Length;
-                if (bytes + size > PageBytes) throw new ReviewDetailUnavailableException("row-over-budget");
-                partial = true;
-            }
-            bytes += size;
-            items.Add(row);
+            if (!buf.TryAdd(row)) break;
             anchor = nextAnchor;
             if (takeDb) dbHasRow = reader.Read();
             else omittedPos++;
         }
-        var next = more ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
+        var next = buf.More ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Section, digest, 1, anchor!, null, null)) : null;
-        return new ReviewPage(request.Section, digest, "words", total, matching, items.Count, request.Limit, next,
-            partial ? ListAvailability.Partial : ListAvailability.Complete, items);
+        return new ReviewPage(request.Section, digest, "words", total, matching, buf.Items.Count, request.Limit, next,
+            buf.Partial ? ListAvailability.Partial : ListAvailability.Complete, buf.Items);
     }
 
     private static ReviewRow ReadWordRow(SqliteConnection connection, SqliteTransaction transaction,

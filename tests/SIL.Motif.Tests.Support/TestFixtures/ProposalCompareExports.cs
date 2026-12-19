@@ -422,4 +422,83 @@ public static class ProposalCompareExports
         };
         return new([new ReadingMorpheme(Id(number % 1000), senseId, candidates, status, null, null, null, true, null, [])]);
     }
+
+    public static AssessedWord SyntheticWord(
+        string form, bool parsed, long work, bool stopped = false, ReadingSignature? signature = null, string? lowercaseOf = null)
+    {
+        var sig = signature ?? Signature(5);
+        var morph = new ParseMorph("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", null, null);
+        ParseAnalysis[] analyses = parsed && !stopped
+            ? [new ParseAnalysis([morph]) { Signature = sig, MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] }]
+            : [];
+        var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, ParseMorphEvidence.SchemaVersion,
+            form, 1, stopped, false, false, analyses, []);
+        ParsedAnalysis[] stored = parsed && !stopped
+            ? [new ParsedAnalysis("cat", ["11111111-1111-1111-1111-111111111111"], 0, sig.Id ?? "sig")]
+            : [];
+        return new AssessedWord(form, stopped ? "capped" : parsed ? "analysed" : "no-analysis", stored, 1)
+        {
+            Morphology = evidence,
+            ParserWork = work,
+            IsIncomplete = stopped,
+            LowercaseOf = lowercaseOf,
+        };
+    }
+
+    public static NewAssessmentRecord NewTestAssessment(
+        string assessmentId, string? baseId, string baselineJson, string scopeJson,
+        Selection selection, BatchInvocationEvidence invocation, IReadOnlyList<AssessedWord> words,
+        string savedUtc = "2026-01-01T00:00:00Z", string kind = AssessmentKinds.Coverage,
+        CanonicalId? proposalId = null, string? intentDigest = null) =>
+        new(assessmentId, proposalId, intentDigest, "pangloss", kind, scopeJson, "scope-digest",
+            new AssessmentSubject.Words(selection, "whitespace", "1"), baselineJson,
+            "sha256:" + assessmentId, "sha256:" + assessmentId, "sha256:grammar", "fingerprint", "pipeline", 0,
+            new AssessmentRecordMaterial.Words(words) { Invocation = invocation }, savedUtc)
+        {
+            BaseAssessmentId = baseId,
+        };
+
+    public static long CheckpointDbAndWalBytes(MotifDatabase database)
+    {
+        using (var conn = database.OpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            cmd.ExecuteNonQuery();
+        }
+        var wal = database.FullPath + "-wal";
+        return (File.Exists(database.FullPath) ? new FileInfo(database.FullPath).Length : 0L) +
+            (File.Exists(wal) ? new FileInfo(wal).Length : 0L);
+    }
+
+    public static void RunPromotionChain(
+        AssessmentRepository repo, string prefix, int wordCount, string baselineJson, string parserSha,
+        CanonicalId? proposalId, Action<int, string, string?>? afterPromote = null)
+    {
+        var chainWords = Enumerable.Range(0, wordCount).Select(i => $"c{i:D4}").ToArray();
+        var scope = ScopeCodec.Write(new StoredScope.Trial(
+            "all", chainWords, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
+        var selection = Selection.Create("all", chainWords);
+        var invocation = new BatchInvocationEvidence("inv/chain", "source.fwdata", "sha256:source", parserSha,
+            "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 500, 5000, 1);
+        var previousId = $"{prefix}0";
+        var b0Words = chainWords.Select(w => SyntheticWord(w, parsed: true, work: 100)).ToArray();
+        repo.Record(NewTestAssessment(previousId, null, baselineJson, scope, selection,
+            invocation with { InvocationId = $"inv/{prefix}0" }, b0Words));
+        repo.PromoteToCurrent(previousId);
+
+        for (var step = 1; step <= 10; step++)
+        {
+            var nextId = $"{prefix}{step}";
+            var stepWords = chainWords.Select((w, idx) =>
+                idx <= step ? SyntheticWord(w, parsed: false, work: 100 + step) : b0Words[idx]).ToArray();
+            repo.Record(NewTestAssessment(nextId, previousId, baselineJson, scope, selection,
+                invocation with { InvocationId = $"inv/{prefix}{step}" }, stepWords,
+                savedUtc: $"2026-02-{step + 1:D2}T00:00:00Z", proposalId: proposalId,
+                intentDigest: proposalId is null ? null : $"intent-{step}"));
+            repo.PromoteToCurrent(nextId);
+            afterPromote?.Invoke(step, nextId, previousId);
+            previousId = nextId;
+        }
+    }
 }

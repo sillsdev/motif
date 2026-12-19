@@ -126,15 +126,14 @@ public static class OutFileGuard
 
     /// <summary>The refusal that stops an agent creating files under the folder <paramref name="path"/> names, or null; a person is never confined.</summary>
     /// <param name="path">The folder.</param>
-    /// <param name="project">Unused by confinement; kept for caller uniformity.</param>
     /// <param name="actor">The caller whose confinement rules apply.</param>
     /// <param name="motifOnly">Also refuse a folder that already holds files and none of Motif's (a store, a config or its ledger).</param>
-    public static Refusal? CheckDirectory(string path, string? project, Actor actor, bool motifOnly = false)
+    public static Refusal? CheckDirectory(string path, Actor actor, bool motifOnly = false)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (!actor.IsAgent) return null;
         var full = MachineScope.FullPath(path);
-        var roots = AllowedRoots(project);
+        var roots = AllowedRoots(null);
         var real = RealPath(full);
         if (!Inside(real, roots)) return Confined(full, real, roots);
         if (motifOnly && Directory.Exists(real) && Directory.EnumerateFileSystemEntries(real).Any() &&

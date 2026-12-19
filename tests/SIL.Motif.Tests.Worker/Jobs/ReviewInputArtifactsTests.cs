@@ -237,29 +237,22 @@ public sealed class ReviewInputArtifactsTests : IDisposable
         AssertEquivalent(artifact2, read2);
     }
 
+    private static ReviewInputArtifact MakeArtifact(string proposalId, string scope, string manifest, ReviewPlannedCase[] cases,
+        ReviewSetBinding[]? sets = null, string[]? omittedSets = null, IReadOnlyDictionary<string, byte[]>? sources = null) =>
+        new(new FrozenReviewInputs("project", proposalId, scope, manifest, null, sets ?? [], omittedSets ?? [], cases),
+            sources ?? new Dictionary<string, byte[]>(StringComparer.Ordinal));
+
     [Fact]
     public void SweepRetainsCatalogsReferencedByLiveArtifactsAndPrunesUnreferencedCatalogs()
     {
-        var p1 = CanonicalId.Mint("proposal/");
-        var p2 = CanonicalId.Mint("proposal/");
-        var p3 = CanonicalId.Mint("proposal/");
+        var (p1, p2, p3) = (CanonicalId.Mint("proposal/"), CanonicalId.Mint("proposal/"), CanonicalId.Mint("proposal/"));
         InsertProposal(p1, "proposed");
         InsertProposal(p2, "proposed");
         InsertProposal(p3, "rejected");
 
-        var sharedCases1 = CreateIdentityCases(5, seedOffset: 100, extraProposalTag: "one");
-        var sharedCases2 = CreateIdentityCases(5, seedOffset: 100, extraProposalTag: "two");
-        var otherCases3 = CreateIdentityCases(5, seedOffset: 900, extraProposalTag: "three");
-
-        var ref1 = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(
-            new FrozenReviewInputs("project", p1.Value, "s1", "m1", null, [], [], sharedCases1),
-            new Dictionary<string, byte[]>(StringComparer.Ordinal)));
-        var ref2 = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(
-            new FrozenReviewInputs("project", p2.Value, "s2", "m2", null, [], [], sharedCases2),
-            new Dictionary<string, byte[]>(StringComparer.Ordinal)));
-        var ref3 = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(
-            new FrozenReviewInputs("project", p3.Value, "s3", "m3", null, [], [], otherCases3),
-            new Dictionary<string, byte[]>(StringComparer.Ordinal)));
+        var ref1 = ReviewInputArtifacts.Store(_database, MakeArtifact(p1.Value, "s1", "m1", CreateIdentityCases(5, 100, "one")));
+        var ref2 = ReviewInputArtifacts.Store(_database, MakeArtifact(p2.Value, "s2", "m2", CreateIdentityCases(5, 100, "two")));
+        var ref3 = ReviewInputArtifacts.Store(_database, MakeArtifact(p3.Value, "s3", "m3", CreateIdentityCases(5, 900, "three")));
 
         EnqueueJob("job-1", p1, ref1);
         EnqueueJob("job-2", p2, ref2);
@@ -278,7 +271,7 @@ public sealed class ReviewInputArtifactsTests : IDisposable
         var sharedCatalog = Assert.Single(Directory.GetFiles(catalogDir, "*.gz"));
 
         // Dropping trial 1 removes artifact 1, while trial 2 keeps the shared catalog alive.
-        SetProposalStatus(p1, "rejected");
+        ExecSql("UPDATE Proposals SET Status='rejected' WHERE ProposalId=$id;", ("$id", p1.Value));
         InsertReviewReport("rep-1", "job-1", p1, detailAvailable: false, inputReferencesJson: "[]");
         ReviewInputArtifacts.Sweep(_database);
         Assert.False(File.Exists(Path.Combine(directory, ref1.Sha256 + ".json")));
@@ -286,7 +279,7 @@ public sealed class ReviewInputArtifactsTests : IDisposable
         Assert.True(File.Exists(sharedCatalog));
 
         // Dropping trial 2 removes artifact 2 and sweeps the now-unreferenced shared catalog.
-        SetProposalStatus(p2, "rejected");
+        ExecSql("UPDATE Proposals SET Status='rejected' WHERE ProposalId=$id;", ("$id", p2.Value));
         InsertReviewReport("rep-2", "job-2", p2, detailAvailable: false, inputReferencesJson: "[]");
         ReviewInputArtifacts.Sweep(_database);
         Assert.Empty(Directory.GetFiles(directory, "*.json"));
@@ -297,9 +290,7 @@ public sealed class ReviewInputArtifactsTests : IDisposable
     public void RejectsTamperedOrMissingCatalog()
     {
         var cases = CreateIdentityCases(3, seedOffset: 42, extraProposalTag: null);
-        var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(
-            new FrozenReviewInputs("project", CanonicalId.Mint("proposal/").Value, "s", "m", null, [], [], cases),
-            new Dictionary<string, byte[]>(StringComparer.Ordinal)));
+        var reference = ReviewInputArtifacts.Store(_database, MakeArtifact(CanonicalId.Mint("proposal/").Value, "s", "m", cases));
 
         var catalogDir = Path.Combine(MotifDataPaths.ReviewInputs(_database.FullPath), "catalogs");
         var catalogFile = Assert.Single(Directory.GetFiles(catalogDir, "*.gz"));
@@ -314,9 +305,7 @@ public sealed class ReviewInputArtifactsTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => ReviewInputArtifacts.Read(_database, reference));
 
         // Storing again with the same catalog universe detects the corrupt catalog on disk.
-        var secondInputs = new FrozenReviewInputs("project", CanonicalId.Mint("proposal/").Value, "s2", "m2", null, [], [], cases);
-        Assert.Throws<InvalidDataException>(() => ReviewInputArtifacts.Store(_database,
-            new ReviewInputArtifact(secondInputs, new Dictionary<string, byte[]>(StringComparer.Ordinal))));
+        Assert.Throws<InvalidDataException>(() => ReviewInputArtifacts.Store(_database, MakeArtifact(CanonicalId.Mint("proposal/").Value, "s2", "m2", cases)));
 
         File.Delete(catalogFile);
         Assert.Throws<InvalidOperationException>(() => ReviewInputArtifacts.Read(_database, reference));
@@ -358,7 +347,7 @@ public sealed class ReviewInputArtifactsTests : IDisposable
         Assert.True(File.Exists(Path.Combine(directory, reference.Sha256 + ".json")));
         Assert.Single(Directory.GetFiles(catalogDir, "*.gz"));
 
-        SetProposalStatus(proposal, "rejected");
+        ExecSql("UPDATE Proposals SET Status='rejected' WHERE ProposalId=$id;", ("$id", proposal.Value));
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
@@ -466,12 +455,12 @@ public sealed class ReviewInputArtifactsTests : IDisposable
         return Guid.ParseExact(Convert.ToHexStringLower(hash[..16]), "N");
     }
 
-    private static string WordKey(string writingSystemId, Guid guid) => "sha256:" +
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(writingSystemId + "\0" + guid.ToString("D"))));
+    private static string WordKey(string writingSystemId, Guid guid) =>
+        ReviewInputCatalog.IdentityWordKey(writingSystemId, CanonicalId.FromGuid(guid).Value);
 
-    private static string OrdinaryCaseKey(string wordKey) => CaptureHash(new { wordKey, source = "touched" });
+    private static string OrdinaryCaseKey(string wordKey) => ReviewInputCatalog.OrdinaryCaseKey(wordKey);
 
-    private static string MembershipCaseKey(string wordKey, string caseId) => CaptureHash(new { wordKey, caseId });
+    private static string MembershipCaseKey(string wordKey, string caseId) => ReviewInputCatalog.MembershipCaseKey(wordKey, caseId);
 
     private static string CaptureHash<T>(T value) => "sha256:" + Convert.ToHexStringLower(
         SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, CaptureJsonOptions)));
@@ -479,20 +468,13 @@ public sealed class ReviewInputArtifactsTests : IDisposable
     private static void AssertEquivalent(ReviewInputArtifact expected, ReviewInputArtifact actual)
     {
         var options = MotifJson.CreateOptions();
-        Assert.Equal(
-            JsonSerializer.Serialize(expected.Inputs, options),
-            JsonSerializer.Serialize(actual.Inputs, options));
-        Assert.Equal(expected.Sources.Keys.Order(StringComparer.Ordinal),
-            actual.Sources.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(JsonSerializer.Serialize(expected.Inputs, options), JsonSerializer.Serialize(actual.Inputs, options));
+        Assert.Equal(expected.Sources.Keys.Order(StringComparer.Ordinal), actual.Sources.Keys.Order(StringComparer.Ordinal));
         foreach (var key in expected.Sources.Keys) Assert.Equal(expected.Sources[key], actual.Sources[key]);
-        Assert.Equal(expected.SubmittedForms is null, actual.SubmittedForms is null);
-        if (expected.SubmittedForms is not null)
-            Assert.Equal(expected.SubmittedForms.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
-                actual.SubmittedForms!.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray());
-        Assert.Equal(expected.BeforeExpansionForms is null, actual.BeforeExpansionForms is null);
-        if (expected.BeforeExpansionForms is not null)
-            Assert.Equal(expected.BeforeExpansionForms.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
-                actual.BeforeExpansionForms!.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray());
+        Assert.Equal(expected.SubmittedForms?.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
+            actual.SubmittedForms?.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray());
+        Assert.Equal(expected.BeforeExpansionForms?.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
+            actual.BeforeExpansionForms?.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray());
         Assert.Equal(expected.Baseline, actual.Baseline);
         Assert.Equal(expected.BaselineSidecarDigest, actual.BaselineSidecarDigest);
         Assert.Equal(expected.Scope is null ? null : JsonSerializer.Serialize(expected.Scope, options),
@@ -502,59 +484,35 @@ public sealed class ReviewInputArtifactsTests : IDisposable
         Assert.Equal(expected.BaselineFileDigest, actual.BaselineFileDigest);
     }
 
-    private void InsertProposal(CanonicalId id, string status)
+    private void ExecSql(string sql, params (string Name, object? Value)[] parameters)
     {
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'sha256:intent', $status);";
-        command.Parameters.AddWithValue("$id", id.Value);
-        command.Parameters.AddWithValue("$status", status);
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value ?? DBNull.Value);
         command.ExecuteNonQuery();
     }
 
-    private void SetProposalStatus(CanonicalId id, string status)
-    {
-        using var connection = _database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE Proposals SET Status = $status WHERE ProposalId = $id;";
-        command.Parameters.AddWithValue("$id", id.Value);
-        command.Parameters.AddWithValue("$status", status);
-        command.ExecuteNonQuery();
-    }
+    private void InsertProposal(CanonicalId id, string status) =>
+        ExecSql("INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'sha256:intent', $status);",
+            ("$id", id.Value), ("$status", status));
 
     private void EnqueueJob(string jobId, CanonicalId proposalId, ReviewInputReference reference)
     {
-        var proposalJson = JsonSerializer.Serialize(new
-        {
-            contractVersions = new Dictionary<string, string>(),
-            proposalId = proposalId.Value,
-            operations = Array.Empty<object>(),
-        });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
+        var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = proposalId.Value, operations = Array.Empty<object>() });
         new JobRepository(_database).RecordInterrupted(jobId, "project", "trial",
-            JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "{}", "2026-11-07T00:00:00Z", JobStatus.Failed);
+            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: reference), MotifJson.CreateOptions()),
+            "{}", "2026-11-07T00:00:00Z", JobStatus.Failed);
     }
 
-    private void InsertReviewReport(string reportId, string jobId, CanonicalId proposalId, bool detailAvailable,
-        string inputReferencesJson)
-    {
-        using var connection = _database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = """
+    private void InsertReviewReport(string reportId, string jobId, CanonicalId proposalId, bool detailAvailable, string inputReferencesJson) =>
+        ExecSql("""
             INSERT INTO ReviewReports (
                 ReportId, ProjectKey, ProposalId, TrialJobId,
                 ManifestDigest, SummaryJson, SummaryDigest, InputReferencesJson,
                 DetailAvailable, DetailBytes, CreatedUtc)
-            VALUES (
-                $reportId, 'project', $proposalId, $jobId,
-                $reportId, '{}', 'sd', $refs,
-                $detail, 0, '2026-11-07T00:00:00Z');
-            """;
-        command.Parameters.AddWithValue("$reportId", reportId);
-        command.Parameters.AddWithValue("$proposalId", proposalId.Value);
-        command.Parameters.AddWithValue("$jobId", jobId);
-        command.Parameters.AddWithValue("$refs", inputReferencesJson);
-        command.Parameters.AddWithValue("$detail", detailAvailable ? 1 : 0);
-        command.ExecuteNonQuery();
-    }
+            VALUES ($reportId, 'project', $proposalId, $jobId, $reportId, '{}', 'sd', $refs, $detail, 0, '2026-11-07T00:00:00Z');
+            """,
+            ("$reportId", reportId), ("$proposalId", proposalId.Value), ("$jobId", jobId),
+            ("$refs", inputReferencesJson), ("$detail", detailAvailable ? 1 : 0));
 }

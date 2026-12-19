@@ -86,7 +86,7 @@ public static class RecordExportCommand
         var targets = record is null
             ? written.Select(export => (Export: export, Path: Path.Combine(request.OutPath, export.Guid.ToString("D") + ".md"))).ToList()
             : written.Select(export => (Export: export, Path: request.OutPath)).ToList();
-        if (record is null && OutFileGuard.CheckDirectory(request.OutPath, request.ProjectPath, actor) is { } confined)
+        if (record is null && OutFileGuard.CheckDirectory(request.OutPath, actor) is { } confined)
             return CommandOutcome<RecordExportResponse>.Refused(confined);
         if (BlockedTargets(targets.Select(target => target.Path).ToList(), request.Force, request.ProjectPath, actor) is { } blocked)
             return blocked;

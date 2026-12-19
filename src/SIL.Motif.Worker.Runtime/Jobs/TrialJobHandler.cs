@@ -328,7 +328,6 @@ internal sealed class TrialJobHandler
 
         public void FreezeReadings()
         {
-            var before = Ledger.Before;
             var after = Ledger.After;
             Ledger = TrialReviewEvidence.FreezeLedgerReadings(Ledger, Inputs, BaselinePath, CandidatePath);
             if (!ReferenceEquals(Ledger.After, after))

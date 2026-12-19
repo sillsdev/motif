@@ -216,7 +216,6 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
 
         Assert.True(peakBytes - startHeap < HeadroomBytes,
             $"Peak heap growth {(peakBytes - startHeap) >> 20} MB exceeded {HeadroomBytes >> 20} MB budget.");
-        Assert.Same(ledger!.After[0].Morphology, ledger.After[0].Morphology);
         Assert.Equal(coverageId, assessments.WordSetOwnerOf(correctnessId));
 
         var loadedCoverage = assessments.Get(coverageId);
@@ -227,6 +226,8 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
         Assert.Equal(loadedCoverage.Words[^1].Word, loadedCorrectness.Words[^1].Word);
         Assert.NotNull(loadedCoverage.Words[0].Morphology?.Analyses[0].Signature);
         Assert.NotNull(loadedCoverage.Words[0].Morphology?.Analyses[0].MorphemeAcceptance);
+        Assert.Equal(ledger!.After[0].Morphology!.Analyses[0].Signature!.Id,
+            loadedCoverage.Words[0].Morphology!.Analyses[0].Signature!.Id);
 
         var manifest = new ReviewReportRepository(database).ReadManifest(reportId!.Value);
         Assert.NotNull(manifest);

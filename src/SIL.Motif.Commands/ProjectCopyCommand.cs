@@ -68,7 +68,7 @@ public static class ProjectCopyCommand
             return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument,
                 "The destination must be a .fwdata path, such as /scratch/tam/tam.fwdata.", ("to", destination));
         var destinationFolder = Path.GetDirectoryName(destination)!;
-        if (OutFileGuard.CheckDirectory(destinationFolder, null, actor, motifOnly: true) is { } confined)
+        if (OutFileGuard.CheckDirectory(destinationFolder, actor, motifOnly: true) is { } confined)
             return CommandOutcome<ProjectCopiedResponse>.Refused(confined);
         var sourceFolder = Path.GetDirectoryName(source)!;
         var comparison = HostPaths.Comparison;

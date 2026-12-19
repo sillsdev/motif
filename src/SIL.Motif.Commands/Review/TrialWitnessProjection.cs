@@ -93,8 +93,8 @@ internal sealed class TrialWitnessReader
     private readonly string _reportId;
     private readonly string? _reportDigest;
     private readonly string _evidenceDigest;
-    private readonly Dictionary<string, IReadOnlyList<string>> _beforeAssessmentsByWs;
-    private readonly Dictionary<string, IReadOnlyList<string>> _afterAssessmentsByWs;
+    private readonly IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> _beforePartitions;
+    private readonly IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> _afterPartitions;
     private readonly HashSet<string> _partitionsWithBeforeDispatch;
     private readonly HashSet<(string? WritingSystem, string Form)> _beforeDispatched;
     private readonly Dictionary<string, TrialReviewObservation> _beforePartial;
@@ -109,8 +109,8 @@ internal sealed class TrialWitnessReader
         string reportId,
         string? reportDigest,
         string evidenceDigest,
-        Dictionary<string, IReadOnlyList<string>> beforeAssessmentsByWs,
-        Dictionary<string, IReadOnlyList<string>> afterAssessmentsByWs,
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> beforePartitions,
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> afterPartitions,
         HashSet<string> partitionsWithBeforeDispatch,
         HashSet<(string? WritingSystem, string Form)> beforeDispatched,
         Dictionary<string, TrialReviewObservation> beforePartial,
@@ -124,8 +124,8 @@ internal sealed class TrialWitnessReader
         _reportId = reportId;
         _reportDigest = reportDigest;
         _evidenceDigest = evidenceDigest;
-        _beforeAssessmentsByWs = beforeAssessmentsByWs;
-        _afterAssessmentsByWs = afterAssessmentsByWs;
+        _beforePartitions = beforePartitions;
+        _afterPartitions = afterPartitions;
         _partitionsWithBeforeDispatch = partitionsWithBeforeDispatch;
         _beforeDispatched = beforeDispatched;
         _beforePartial = beforePartial;
@@ -147,58 +147,13 @@ internal sealed class TrialWitnessReader
 
         var assessments = new AssessmentRepository(database);
         assessments.VerifyChainsAvailable(provenance.BeforeAssessmentIds.Concat(provenance.AfterAssessmentIds));
-
-        var completion = string.IsNullOrWhiteSpace(job.ResultJson)
-            ? null
-            : TrialJobHandler.TryParseCompletionReview(job.ResultJson);
-
-        var beforeByWs = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        var beforePartitions = new List<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>();
-        if (input.ReviewBaselines is { Count: > 0 } baselines)
-        {
-            foreach (var part in baselines)
-            {
-                beforeByWs[part.WritingSystemId ?? ""] = part.AssessmentIds;
-                beforePartitions.Add((part.WritingSystemId, part.AssessmentIds));
-            }
-        }
-        else if (provenance.BeforeAssessmentIds.Count > 0)
-        {
-            beforeByWs[""] = provenance.BeforeAssessmentIds;
-            beforePartitions.Add((null, provenance.BeforeAssessmentIds));
-        }
-
-        var afterByWs = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        var afterPartitions = new List<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>();
-        if (completion?.ReviewAfter is { Count: > 0 } afterParts)
-        {
-            foreach (var part in afterParts)
-            {
-                afterByWs[part.WritingSystemId ?? ""] = part.AssessmentIds;
-                afterPartitions.Add((part.WritingSystemId, part.AssessmentIds));
-            }
-        }
-        else if (provenance.AfterAssessmentIds.Count > 0)
-        {
-            afterByWs[""] = provenance.AfterAssessmentIds;
-            afterPartitions.Add((null, provenance.AfterAssessmentIds));
-        }
-
-        var partitionsWithDispatch = new HashSet<string>(StringComparer.Ordinal);
-        var beforeDispatched = new HashSet<(string? WritingSystem, string Form)>();
-        foreach (var batch in input.ReviewBeforeDispatches ?? [])
-        {
-            partitionsWithDispatch.Add(batch.WritingSystemId ?? "");
-            if (batch.WordList is { } wordList)
-                foreach (var form in JobWordLists.Read(database, wordList))
-                    beforeDispatched.Add((batch.WritingSystemId, form));
-        }
-
-        var beforePartial = new Dictionary<string, TrialReviewObservation>(StringComparer.Ordinal);
-        if (input.ReviewBeforePartial is { } partialDigest)
-            foreach (var obs in TrialReviewEvidence.ReadBefore(database, partialDigest))
-                beforePartial[obs.CaseKey] = obs;
-
+        var completion = string.IsNullOrWhiteSpace(job.ResultJson) ? null : TrialJobHandler.TryParseCompletionReview(job.ResultJson);
+        var (_, beforePartitions) = TrialReviewEvidence.ResolvePartitions(input.ReviewBaselines,
+            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, provenance.BeforeAssessmentIds);
+        var (_, afterPartitions) = TrialReviewEvidence.ResolvePartitions(completion?.ReviewAfter,
+            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, provenance.AfterAssessmentIds);
+        var (partitionsWithDispatch, beforeDispatched) = TrialReviewEvidence.ReadBeforeDispatches(database, input.ReviewBeforeDispatches);
+        var beforePartial = TrialReviewEvidence.ReadBeforePartialMap(database, input.ReviewBeforePartial);
         var beforeLowercase = assessments.ReadLowercaseMappingsByPartition(beforePartitions);
         var afterLowercase = assessments.ReadLowercaseMappingsByPartition(afterPartitions);
 
@@ -211,20 +166,9 @@ internal sealed class TrialWitnessReader
         var evidenceDigest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(stampSource)));
 
         return new TrialWitnessReader(
-            assessments,
-            artifact,
-            provenance,
-            jobId,
-            reportId,
-            reportDigest,
-            evidenceDigest,
-            beforeByWs,
-            afterByWs,
-            partitionsWithDispatch,
-            beforeDispatched,
-            beforePartial,
-            beforeLowercase,
-            afterLowercase);
+            assessments, artifact, provenance, jobId, reportId, reportDigest, evidenceDigest,
+            beforePartitions, afterPartitions, partitionsWithDispatch, beforeDispatched, beforePartial,
+            beforeLowercase, afterLowercase);
     }
 
     internal TrialWitnessPage ReadPage(int start, int limit)
@@ -246,21 +190,8 @@ internal sealed class TrialWitnessReader
 
         var beforeWords = new Dictionary<(string? WritingSystem, string Word), AssessedWord>();
         var afterWords = new Dictionary<(string? WritingSystem, string Word), AssessedWord>();
-        foreach (var (wsKey, formsSet) in neededByWs)
-        {
-            var ws = wsKey.Length == 0 ? null : wsKey;
-            if (_beforeAssessmentsByWs.TryGetValue(wsKey, out var bIds))
-                foreach (var id in bIds)
-                    foreach (var w in _assessments.ReadWords(id, formsSet))
-                        if (!beforeWords.TryGetValue((ws, w.Word), out var held) || Outranks(w, held))
-                            beforeWords[(ws, w.Word)] = w;
-
-            if (_afterAssessmentsByWs.TryGetValue(wsKey, out var aIds))
-                foreach (var id in aIds)
-                    foreach (var w in _assessments.ReadWords(id, formsSet))
-                        if (!afterWords.TryGetValue((ws, w.Word), out var held) || Outranks(w, held))
-                            afterWords[(ws, w.Word)] = w;
-        }
+        TrialReviewEvidence.LoadPartitionWords(_assessments, _beforePartitions, ws => neededByWs.GetValueOrDefault(ws ?? ""), beforeWords);
+        TrialReviewEvidence.LoadPartitionWords(_assessments, _afterPartitions, ws => neededByWs.GetValueOrDefault(ws ?? ""), afterWords);
 
         var words = new TrialWitnessWord[pageCases.Length];
         for (var i = 0; i < pageCases.Length; i++)
@@ -333,18 +264,12 @@ internal sealed class TrialWitnessReader
         string form,
         Dictionary<(string? WritingSystem, string Word), AssessedWord> beforeWords)
     {
-        AssessedWord? fromPartial = null;
-        if (_beforePartial.TryGetValue(item.CaseKey, out var partial))
-        {
-            if (string.Equals(form, item.Word, StringComparison.Ordinal) && partial.Morphology is not null)
-                fromPartial = TrialReviewEvidence.PartialWord(partial.Morphology) with { Outcome = partial.Outcome };
-            else if (partial.ExpandedForms?.FirstOrDefault(e => string.Equals(e.Word, form, StringComparison.Ordinal)) is { } exp)
-                fromPartial = TrialReviewEvidence.PartialWord(exp) with { LowercaseOf = item.Word };
-        }
+        var fromPartial = _beforePartial.TryGetValue(item.CaseKey, out var partial)
+            ? TrialReviewEvidence.ResolvePartialWord(partial, form, item.Word) : null;
         beforeWords.TryGetValue((item.WritingSystemId, form), out var fromAssessment);
         if (fromAssessment is null) return fromPartial;
         if (fromPartial is null) return fromAssessment;
-        return Outranks(fromPartial, fromAssessment) ? fromPartial : fromAssessment;
+        return TrialReviewEvidence.OutranksWord(fromPartial, fromAssessment) ? fromPartial : fromAssessment;
     }
 
     private TrialWitnessForm Compare(
@@ -370,30 +295,6 @@ internal sealed class TrialWitnessReader
         return new(form, formKey, form == item.Word ? "submitted" : "lowercase", status, reason, causes, before, after, lost);
     }
 
-    private static string[] Lost(IReadOnlyList<TrialWitnessReading> before, IReadOnlyList<TrialWitnessReading> after)
-    {
-        var counts = after.CountBy(item => item.Id, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
-        var lost = new List<string>();
-        foreach (var item in before)
-        {
-            var count = counts.GetValueOrDefault(item.Id);
-            if (count == 0) lost.Add(item.Id);
-            else counts[item.Id] = count - 1;
-        }
-        return lost.ToArray();
-    }
-
-    private static bool Outranks(AssessedWord candidate, AssessedWord held) =>
-        Complete(candidate).CompareTo(Complete(held)) >= 0;
-
-    private static bool Complete(AssessedWord? row)
-    {
-        if (row?.Morphology is not { } morphology) return false;
-        if (ReviewCaseClassifier.InventoryRejected(morphology, row.Word)) return true;
-        return ReviewCaseClassifier.Observe(morphology, row.Word).Complete &&
-               row.Outcome is not ("timed-out" or "memory-capped" or "capped" or "killed" or "skipped" or "stopped");
-    }
-
     private static TrialWitnessSide ProjectSide(AssessedWord? row, bool dispatched)
     {
         if (row is null)
@@ -404,7 +305,7 @@ internal sealed class TrialWitnessReader
         if (ReviewCaseClassifier.InventoryRejected(morphology, row.Word))
             return new(row.Outcome, true, true, TrialWitnessStatus.Skipped, "inventory-rejected",
                 [new("inventory-rejected", ReviewCaseClassifier.InvalidDetails(morphology))], []);
-        if (Complete(row))
+        if (TrialReviewEvidence.IsWordComplete(row))
             return readings.Length > 0
                 ? new(row.Outcome, true, true, TrialWitnessStatus.Accepted, "parsed", [], readings)
                 : new(row.Outcome, true, true, TrialWitnessStatus.Skipped, "no-parse", [], []);
@@ -424,6 +325,19 @@ internal sealed class TrialWitnessReader
         if (morphology?.Refusal is { } refusal && refusal.Code != reason)
             causes.Add(new(refusal.Code, [refusal.Reason]));
         return new(row.Outcome, true, false, status, reason, causes, readings);
+    }
+
+    private static string[] Lost(IReadOnlyList<TrialWitnessReading> before, IReadOnlyList<TrialWitnessReading> after)
+    {
+        var counts = after.CountBy(item => item.Id, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
+        var lost = new List<string>();
+        foreach (var item in before)
+        {
+            var count = counts.GetValueOrDefault(item.Id);
+            if (count == 0) lost.Add(item.Id);
+            else counts[item.Id] = count - 1;
+        }
+        return lost.ToArray();
     }
 
     private static TrialWitnessReading ProjectReading(ParseAnalysis reading)

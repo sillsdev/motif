@@ -298,34 +298,19 @@ public static class ReviewInputArtifacts
         public byte[]? AttestedBits { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public int[]? MembershipIndices { get; init; }
+        public SparseEntry<IReadOnlyList<ReviewMembership>>[]? Memberships { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public IReadOnlyList<IReadOnlyList<ReviewMembership>>? MembershipValues { get; init; }
+        public SparseEntry<IReadOnlyList<ReviewAssertion>>[]? Assertions { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public int[]? AssertionIndices { get; init; }
+        public SparseEntry<ExplicitTrialInput>[]? ExplicitInputs { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public IReadOnlyList<IReadOnlyList<ReviewAssertion>>? AssertionValues { get; init; }
+        public SparseEntry<string>[]? SubmittedForms { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public int[]? ExplicitInputIndices { get; init; }
-
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public IReadOnlyList<ExplicitTrialInput>? ExplicitInputValues { get; init; }
-
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public int[]? SubmittedFormIndices { get; init; }
-
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public IReadOnlyList<string>? SubmittedFormValues { get; init; }
-
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public int[]? BeforeExpansionIndices { get; init; }
-
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public IReadOnlyList<string>? BeforeExpansionValues { get; init; }
+        public SparseEntry<string>[]? BeforeExpansionForms { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyDictionary<string, string>? ExtraSubmittedForms { get; init; }
@@ -351,6 +336,10 @@ public static class ReviewInputArtifacts
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? BaselineFileDigest { get; init; }
     }
+
+    private readonly record struct SparseEntry<T>(int D, T V);
+
+    private sealed record CatalogRef(string? CatalogSha256);
 
     private static CompactReviewInputArtifact Pack(string directory, ReviewInputArtifact artifact)
     {
@@ -411,12 +400,8 @@ public static class ReviewInputArtifacts
             catalogSha256 = ReviewInputCatalog.EnsureStored(directory, entries);
         }
 
-        var (mIndices, mValues) = SplitSparse(memberships);
-        var (aIndices, aValues) = SplitSparse(assertions);
-        var (eIndices, eValues) = SplitSparse(explicits);
-        var (subIndices, subValues, extraSubmitted) = SplitCaseMap(artifact.SubmittedForms, caseKeyToIndex);
-        var (expIndices, expValues, extraExpansions) = SplitCaseMap(artifact.BeforeExpansionForms, caseKeyToIndex);
-
+        var (submittedSparse, extraSubmitted) = PackCaseMap(artifact.SubmittedForms, caseKeyToIndex);
+        var (expansionSparse, extraExpansions) = PackCaseMap(artifact.BeforeExpansionForms, caseKeyToIndex);
         return new CompactReviewInputArtifact(inputs.ProjectKey, inputs.ProposalId,
             inputs.ScopeDigest, inputs.EvidenceManifestDigest, inputs.ParserDigest, catalogSha256,
             catalogCases.Count, inputs.Sets, inputs.OmittedSetIds, artifact.Sources, extraCases)
@@ -427,16 +412,11 @@ public static class ReviewInputArtifacts
             ParsimonyBlockOn = inputs.ParsimonyBlockOn,
             VariantForms = inputs.VariantForms,
             AttestedBits = attestedBits,
-            MembershipIndices = mIndices,
-            MembershipValues = mValues,
-            AssertionIndices = aIndices,
-            AssertionValues = aValues,
-            ExplicitInputIndices = eIndices,
-            ExplicitInputValues = eValues,
-            SubmittedFormIndices = subIndices,
-            SubmittedFormValues = subValues,
-            BeforeExpansionIndices = expIndices,
-            BeforeExpansionValues = expValues,
+            Memberships = EncodeSparse(memberships),
+            Assertions = EncodeSparse(assertions),
+            ExplicitInputs = EncodeSparse(explicits),
+            SubmittedForms = submittedSparse,
+            BeforeExpansionForms = expansionSparse,
             ExtraSubmittedForms = extraSubmitted,
             ExtraBeforeExpansionForms = extraExpansions,
             Baseline = artifact.Baseline,
@@ -450,42 +430,28 @@ public static class ReviewInputArtifacts
 
     private static ReviewInputArtifact Unpack(string directory, CompactReviewInputArtifact compact)
     {
-        ReviewInputCatalog.Entry[] entries;
-        if (compact.CatalogSha256 is not null)
-        {
-            entries = ReviewInputCatalog.Read(directory, compact.CatalogSha256);
-            if (entries.Length != compact.CatalogCount)
-                throw new InvalidOperationException("The shared review input catalog size does not match the artifact.");
-        }
-        else
-        {
-            if (compact.CatalogCount != 0)
-                throw new InvalidOperationException("The review input artifact lacks its catalog reference.");
-            entries = [];
-        }
-
+        var entries = compact.CatalogSha256 is not null
+            ? ReviewInputCatalog.Read(directory, compact.CatalogSha256)
+            : compact.CatalogCount == 0 ? [] : throw new InvalidOperationException("The review input artifact lacks its catalog reference.");
+        if (compact.CatalogSha256 is not null && entries.Length != compact.CatalogCount)
+            throw new InvalidOperationException("The shared review input catalog size does not match the artifact.");
         if (compact.AttestedBits is not null && compact.AttestedBits.Length < (entries.Length + 7) / 8)
             throw new InvalidOperationException("The review input artifact attested bitmask is truncated.");
-        var mIndices = DecodeDeltas(compact.MembershipIndices, compact.MembershipValues?.Count ?? 0, entries.Length);
-        var aIndices = DecodeDeltas(compact.AssertionIndices, compact.AssertionValues?.Count ?? 0, entries.Length);
-        var eIndices = DecodeDeltas(compact.ExplicitInputIndices, compact.ExplicitInputValues?.Count ?? 0, entries.Length);
-        var subIndices = DecodeDeltas(compact.SubmittedFormIndices, compact.SubmittedFormValues?.Count ?? 0, entries.Length);
-        var expIndices = DecodeDeltas(compact.BeforeExpansionIndices, compact.BeforeExpansionValues?.Count ?? 0, entries.Length);
+
+        var membershipsByIndex = DecodeSparse(compact.Memberships, entries.Length);
+        var assertionsByIndex = DecodeSparse(compact.Assertions, entries.Length);
+        var explicitsByIndex = DecodeSparse(compact.ExplicitInputs, entries.Length);
+        var submittedSparse = DecodeSparse(compact.SubmittedForms, entries.Length);
+        var expansionSparse = DecodeSparse(compact.BeforeExpansionForms, entries.Length);
 
         var catalogCaseKeys = new string[entries.Length];
         var cases = new ReviewPlannedCase[entries.Length + compact.ExtraCases.Count];
-        var mPtr = 0;
-        var aPtr = 0;
-        var ePtr = 0;
         for (var i = 0; i < entries.Length; i++)
         {
             var entry = entries[i];
-            IReadOnlyList<ReviewMembership> memberships = mPtr < mIndices.Length && mIndices[mPtr] == i
-                ? Array.AsReadOnly(compact.MembershipValues![mPtr++].ToArray()) : [];
-            IReadOnlyList<ReviewAssertion> assertions = aPtr < aIndices.Length && aIndices[aPtr] == i
-                ? Array.AsReadOnly(compact.AssertionValues![aPtr++].ToArray()) : [];
-            var explicitInput = ePtr < eIndices.Length && eIndices[ePtr] == i
-                ? compact.ExplicitInputValues![ePtr++] : null;
+            var memberships = membershipsByIndex?.GetValueOrDefault(i) is { } m ? Array.AsReadOnly(m.ToArray()) : (IReadOnlyList<ReviewMembership>)[];
+            var assertions = assertionsByIndex?.GetValueOrDefault(i) is { } a ? Array.AsReadOnly(a.ToArray()) : (IReadOnlyList<ReviewAssertion>)[];
+            var explicitInput = explicitsByIndex?.GetValueOrDefault(i);
             var attested = compact.AttestedBits is not null && (compact.AttestedBits[i >> 3] & (1 << (i & 7))) != 0;
             var wordKey = ReviewInputCatalog.IdentityWordKey(entry.WritingSystemId, entry.WordformId);
             var caseKey = memberships.Count > 0
@@ -499,8 +465,6 @@ public static class ReviewInputArtifacts
         if (compact.CatalogSha256 is not null)
             Array.Sort(cases, static (a, b) => StringComparer.Ordinal.Compare(a.CaseKey, b.CaseKey));
 
-        var submitted = RebuildCaseMap(compact.ExtraSubmittedForms, subIndices, compact.SubmittedFormValues, catalogCaseKeys);
-        var expansions = RebuildCaseMap(compact.ExtraBeforeExpansionForms, expIndices, compact.BeforeExpansionValues, catalogCaseKeys);
         var frozen = new FrozenReviewInputs(compact.ProjectKey, compact.ProposalId, compact.ScopeDigest,
             compact.EvidenceManifestDigest, compact.ParserDigest, Array.AsReadOnly(compact.Sets.ToArray()),
             Array.AsReadOnly(compact.OmittedSetIds.ToArray()), Array.AsReadOnly(cases))
@@ -513,8 +477,8 @@ public static class ReviewInputArtifacts
         };
         return new ReviewInputArtifact(frozen, new Dictionary<string, byte[]>(compact.Sources, StringComparer.Ordinal))
         {
-            SubmittedForms = submitted,
-            BeforeExpansionForms = expansions,
+            SubmittedForms = UnpackCaseMap(compact.ExtraSubmittedForms, submittedSparse, catalogCaseKeys),
+            BeforeExpansionForms = UnpackCaseMap(compact.ExtraBeforeExpansionForms, expansionSparse, catalogCaseKeys),
             Baseline = compact.Baseline,
             BaselineSidecarDigest = compact.BaselineSidecarDigest,
             Scope = compact.Scope,
@@ -524,25 +488,41 @@ public static class ReviewInputArtifacts
         };
     }
 
-    private static (int[]? Indices, IReadOnlyList<T>? Values) SplitSparse<T>(List<(int Index, T Value)> items)
+    private static SparseEntry<T>[]? EncodeSparse<T>(List<(int Index, T Value)> items)
     {
-        if (items.Count == 0) return (null, null);
-        var deltas = new int[items.Count];
-        var values = new T[items.Count];
-        var previous = 0;
+        if (items.Count == 0) return null;
+        var result = new SparseEntry<T>[items.Count];
+        var prev = 0;
         for (var i = 0; i < items.Count; i++)
         {
-            deltas[i] = items[i].Index - previous;
-            previous = items[i].Index;
-            values[i] = items[i].Value;
+            result[i] = new SparseEntry<T>(items[i].Index - prev, items[i].Value);
+            prev = items[i].Index;
         }
-        return (deltas, values);
+        return result;
     }
 
-    private static (int[]? Indices, IReadOnlyList<string>? Values, Dictionary<string, string>? Extra) SplitCaseMap(
+    private static Dictionary<int, T>? DecodeSparse<T>(SparseEntry<T>[]? entries, int catalogCount)
+    {
+        if (entries is null || entries.Length == 0) return null;
+        var map = new Dictionary<int, T>(entries.Length);
+        var current = 0;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var delta = entries[i].D;
+            if (delta < 0 || (i > 0 && delta == 0))
+                throw new InvalidOperationException("The review input artifact is invalid.");
+            current += delta;
+            if ((uint)current >= (uint)catalogCount)
+                throw new InvalidOperationException("The review input artifact is invalid.");
+            map[current] = entries[i].V;
+        }
+        return map;
+    }
+
+    private static (SparseEntry<string>[]? Sparse, Dictionary<string, string>? Extra) PackCaseMap(
         IReadOnlyDictionary<string, string>? map, Dictionary<string, int> caseKeyToIndex)
     {
-        if (map is null) return (null, null, null);
+        if (map is null) return (null, null);
         var catalogItems = new List<(int Index, string Value)>();
         var extra = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var pair in map)
@@ -551,38 +531,18 @@ public static class ReviewInputArtifacts
             else extra[pair.Key] = pair.Value;
         }
         catalogItems.Sort(static (a, b) => a.Index.CompareTo(b.Index));
-        var (indices, values) = SplitSparse(catalogItems);
-        return (indices, values, extra);
+        return (EncodeSparse(catalogItems), extra);
     }
 
-    private static IReadOnlyDictionary<string, string>? RebuildCaseMap(IReadOnlyDictionary<string, string>? extra,
-        int[] indices, IReadOnlyList<string>? values, string[] catalogCaseKeys)
+    private static IReadOnlyDictionary<string, string>? UnpackCaseMap(
+        IReadOnlyDictionary<string, string>? extra, Dictionary<int, string>? sparse, string[] catalogCaseKeys)
     {
-        if (extra is null && indices.Length == 0) return null;
-        var result = extra is null ? new Dictionary<string, string>(indices.Length, StringComparer.Ordinal)
+        if (extra is null && sparse is null) return null;
+        var result = extra is null ? new Dictionary<string, string>(sparse!.Count, StringComparer.Ordinal)
             : new Dictionary<string, string>(extra, StringComparer.Ordinal);
-        for (var i = 0; i < indices.Length; i++) result[catalogCaseKeys[indices[i]]] = values![i];
+        if (sparse is not null)
+            foreach (var (index, value) in sparse) result[catalogCaseKeys[index]] = value;
         return result;
-    }
-
-    private static int[] DecodeDeltas(int[]? deltas, int expectedCount, int catalogCount)
-    {
-        if (deltas is null)
-            return expectedCount == 0 ? [] : throw new InvalidOperationException("The review input artifact is invalid.");
-        if (deltas.Length != expectedCount)
-            throw new InvalidOperationException("The review input artifact is invalid.");
-        var indices = new int[deltas.Length];
-        var current = 0;
-        for (var i = 0; i < deltas.Length; i++)
-        {
-            if (deltas[i] < 0 || (i > 0 && deltas[i] == 0))
-                throw new InvalidOperationException("The review input artifact is invalid.");
-            current += deltas[i];
-            if ((uint)current >= (uint)catalogCount)
-                throw new InvalidOperationException("The review input artifact is invalid.");
-            indices[i] = current;
-        }
-        return indices;
     }
 
     private static bool TryCollectReferencedCatalogs(string directory, HashSet<string> retained,
@@ -609,25 +569,10 @@ public static class ReviewInputArtifacts
             if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), expectedDigest, StringComparison.Ordinal))
                 return false;
             var jsonBytes = ReviewInputCatalog.DecompressGZip(bytes, ReviewInputCatalog.MaxDecompressedBytes);
-            var reader = new Utf8JsonReader(jsonBytes);
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return false;
-            while (reader.Read())
-            {
-                if (reader.TokenType == JsonTokenType.EndObject) break;
-                if (reader.TokenType != JsonTokenType.PropertyName) continue;
-                var isCatalog = reader.ValueTextEquals("CatalogSha256"u8) || reader.ValueTextEquals("catalogSha256"u8);
-                if (!reader.Read()) return false;
-                if (isCatalog)
-                {
-                    if (reader.TokenType == JsonTokenType.Null) return true;
-                    if (reader.TokenType != JsonTokenType.String) return false;
-                    var catalog = reader.GetString();
-                    if (catalog is null || !ReviewInputCatalog.IsHexDigest(catalog)) return false;
-                    catalogSha256 = catalog;
-                    return true;
-                }
-                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
-            }
+            var decoded = JsonSerializer.Deserialize<CatalogRef>(jsonBytes, ReviewInputCatalog.CaptureJsonOptions);
+            if (decoded?.CatalogSha256 is null) return decoded is not null;
+            if (!ReviewInputCatalog.IsHexDigest(decoded.CatalogSha256)) return false;
+            catalogSha256 = decoded.CatalogSha256;
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
