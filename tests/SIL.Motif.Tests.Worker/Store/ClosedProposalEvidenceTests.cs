@@ -258,12 +258,10 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         var live = Seed("proposed");
         Execute($"UPDATE ReviewReports SET DetailAvailable = 1 WHERE ProposalId = '{live.Proposal.Value}';");
 
-        var closedReadingsDir = ReviewRowArtifacts.DirectoryFor(_database, $"review-{closed.Job.Split('-')[1]}");
-        var liveReadingsDir = ReviewRowArtifacts.DirectoryFor(_database, $"review-{live.Job.Split('-')[1]}");
-        Directory.CreateDirectory(closedReadingsDir);
-        Directory.CreateDirectory(liveReadingsDir);
-        File.WriteAllBytes(Path.Combine(closedReadingsDir, new string('a', 64) + ".json"), new byte[120]);
-        File.WriteAllBytes(Path.Combine(liveReadingsDir, new string('b', 64) + ".json"), new byte[150]);
+        var legacyReadingsDir = Path.Combine(
+            SIL.Motif.Host.MotifDataPaths.ReviewReadings(_database.FullPath), "legacy-report");
+        Directory.CreateDirectory(legacyReadingsDir);
+        File.WriteAllBytes(Path.Combine(legacyReadingsDir, new string('a', 64) + ".json"), new byte[120]);
 
         var closedWordList = JobWordLists.Store(_database, ["closedword"]);
         var liveWordList = JobWordLists.Store(_database, ["liveword"]);
@@ -285,13 +283,12 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         }
 
         var sizeBefore = ClosedProposalEvidence.Size(_database);
-        Assert.True(sizeBefore >= 120 + 150 + new FileInfo(closedJobInputPath).Length + new FileInfo(liveJobInputPath).Length);
+        Assert.True(sizeBefore >= 120 + new FileInfo(closedJobInputPath).Length + new FileInfo(liveJobInputPath).Length);
 
         var eviction = Evict();
         var sweep = ClosedProposalEvidence.SweepFiles(_database, evictedReviewReportIds: eviction.EvictedReviewReportIds);
 
-        Assert.False(Directory.Exists(closedReadingsDir));
-        Assert.True(Directory.Exists(liveReadingsDir));
+        Assert.False(Directory.Exists(legacyReadingsDir));
         Assert.False(File.Exists(closedJobInputPath));
         Assert.True(File.Exists(liveJobInputPath));
         Assert.True(sweep.BytesRemoved > 0);

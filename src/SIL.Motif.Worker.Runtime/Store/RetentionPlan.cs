@@ -175,7 +175,7 @@ internal sealed class RetentionPlan : IDisposable
             HashColumns.Select(column => $"SELECT {column} FROM main.AssessedWords WHERE {column} IS NOT NULL AND {condition}")
                 .Concat(AssessmentHashColumns.Select(column => $"SELECT {column} FROM main.Assessments WHERE {column} IS NOT NULL AND {condition}")));
         total += RowBytes("AssessmentWordPayloads",
-            $"Hash IN ({Hashes($"AssessmentId IN {gone}")}) AND Hash NOT IN ({Hashes($"AssessmentId NOT IN {gone}")})");
+            $"Hash IN ({Hashes($"AssessmentId IN {gone}")}) AND Hash NOT IN ({Hashes($"AssessmentId NOT IN {gone}")} UNION SELECT PayloadHash FROM main.ReviewReportEvents WHERE PayloadHash IS NOT NULL)");
         return total;
     }
 

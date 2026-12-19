@@ -770,9 +770,6 @@ public sealed class StorePruneCommandTests : IDisposable
                 Execute(database, $"INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, " +
                     $"SummaryJson, SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc) VALUES " +
                     $"('{reportId}', '{workspaceKey}', '{proposalId}', '{jobId}', 'm-{cycle}', '{{}}', 's', '[]', 1, 100, '{nowUtc}');");
-                var readingDir = ReviewRowArtifacts.DirectoryFor(database, reportId);
-                Directory.CreateDirectory(readingDir);
-                File.WriteAllBytes(Path.Combine(readingDir, new string('c', 64) + ".json"), new byte[250]);
                 new AssessmentRepository(database).Record(new NewAssessmentRecord(trialId, null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     tokenJson, "outcome", "semantic", "grammar", "model", "pipeline", 0,

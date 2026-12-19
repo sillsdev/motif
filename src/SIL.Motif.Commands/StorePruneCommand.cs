@@ -229,7 +229,7 @@ public static class StorePruneCommand
         var paths = new List<string>();
         paths.AddRange(ClosedProposalEvidence.UnboundExports(connection, transaction, database.FullPath));
         paths.AddRange(ReviewInputArtifacts.Unretained(connection, transaction, database.FullPath));
-        paths.AddRange(ReviewRowArtifacts.Unretained(connection, transaction, database.FullPath));
+        paths.AddRange(ClosedProposalEvidence.LegacyReviewReadings(database.FullPath));
         paths.AddRange(JobWordLists.Unretained(connection, transaction, database.FullPath, DateTime.UtcNow));
         paths.AddRange(StoreBackupRetention.SchemaBackupsToRemove(database.FullPath,
             StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema));

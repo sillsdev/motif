@@ -737,7 +737,6 @@ public sealed class ProposalRepository : IProposalRepository
         transaction.Commit();
         if (thenMove is not null && !ProposalDifferenceRetention.KeepsWordDetail(thenMove.To))
         {
-            ReviewRowArtifacts.DeleteReleased(_database, proposalId);
             TrialScratchRetention.TrySweepReviewInputs(_database);
             TryCheckpointAfterRelease();
         }
@@ -999,7 +998,6 @@ public sealed class ProposalRepository : IProposalRepository
             transaction.Commit();
             if (!ProposalDifferenceRetention.KeepsWordDetail(to))
             {
-                ReviewRowArtifacts.DeleteReleased(_database, proposalId.Value);
                 TrialScratchRetention.TrySweepReviewInputs(_database);
                 TryCheckpointAfterRelease();
             }
@@ -1075,7 +1073,6 @@ public sealed class ProposalRepository : IProposalRepository
         transaction.Commit();
         if (!ProposalDifferenceRetention.KeepsWordDetail(status))
         {
-            ReviewRowArtifacts.DeleteReleased(_database, proposalId.Value);
             TrialScratchRetention.TrySweepReviewInputs(_database);
             TryCheckpointAfterRelease();
         }
@@ -1155,7 +1152,6 @@ public sealed class ProposalRepository : IProposalRepository
             if (CleanupStep is { } step) step(receipt);
             else
             {
-                ReviewRowArtifacts.DeleteReleased(_database, receipt.ProposalId.Value);
                 TrialScratchRetention.DeleteProposal(_database, receipt.ProposalId);
                 StoreCompaction.TryCheckpointAndIncrementalVacuum(_database);
             }

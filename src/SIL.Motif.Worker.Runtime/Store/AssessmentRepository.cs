@@ -2148,6 +2148,47 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return words;
     }
 
+    internal IReadOnlyList<AssessedWord> ReadWords(string assessmentId, IReadOnlySet<string>? wordForms)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        return ReadWords(connection, assessmentId, wordForms, transaction);
+    }
+
+    internal Dictionary<string, bool>? ReadWordParsedMap(IReadOnlyList<string> assessmentIds)
+    {
+        if (assessmentIds.Count == 0) return null;
+        var parsed = new Dictionary<string, bool>(StringComparer.Ordinal);
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        foreach (var assessmentId in assessmentIds)
+        {
+            List<AssessmentChainHop> chain;
+            try { chain = ResolveChain(connection, transaction, assessmentId); }
+            catch (AssessmentExpiredException) { return null; }
+            for (var hopIndex = 0; hopIndex < chain.Count; hopIndex++)
+            {
+                var hop = chain[hopIndex];
+                var manifest = ReadDeltaManifest(hop.WorkDeltaBytes);
+                if (manifest?.RemovedWords is { Count: > 0 } removed)
+                    foreach (var word in removed) parsed.Remove(word);
+
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    SELECT aw.Word, EXISTS (SELECT 1 FROM ParsedAnalyses pa WHERE pa.AssessedWordId = aw.AssessedWordId)
+                    FROM AssessedWords aw
+                    WHERE aw.AssessmentId = $id;
+                    """;
+                command.Parameters.AddWithValue("$id", hop.OwnerAssessmentId);
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                    parsed[reader.GetString(0)] = reader.GetInt64(1) != 0;
+            }
+        }
+        return parsed;
+    }
+
     internal sealed record AssessmentWordReuseFacts(
         int Count, bool AnyIncomplete, bool AnyMissingCorrectness, HashSet<string> Words,
         HashSet<string>? CompleteWords = null, HashSet<string>? CompleteWithCorrectnessWords = null);

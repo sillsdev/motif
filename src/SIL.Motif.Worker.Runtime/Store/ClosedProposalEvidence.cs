@@ -174,6 +174,7 @@ internal static class ClosedProposalEvidence
             Execute(connection, transaction, "DELETE FROM ReviewReports WHERE ReportId = $id;", report);
         foreach (var job in jobIds)
             Execute(connection, transaction, "DELETE FROM Jobs WHERE JobId = $id;", job);
+        if (reviewReportIds.Any()) AssessmentRetention.RemoveUnusedPayloads(connection, transaction);
     }
 
     private static Dictionary<string, int> AssessmentCounts(SqliteConnection connection, SqliteTransaction transaction,
@@ -210,18 +211,10 @@ internal static class ClosedProposalEvidence
         var before = Size(database);
         try { ReviewInputArtifacts.TrySweep(database, allowed); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        foreach (var reportId in evictedReviewReportIds ?? [])
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var directory = ReviewRowArtifacts.DirectoryFor(database, reportId);
-            if (Directory.Exists(directory) && (allowed is null || allowed.Contains(directory)))
-                ReviewRowArtifacts.Delete(database, reportId);
-        }
-        IReadOnlyList<string> unretainedReadings;
+        IReadOnlyList<string> unretainedReadings = LegacyReviewReadings(database.FullPath);
         IReadOnlyList<string> unretainedJobInputs;
         using (var connection = database.OpenConnection())
         {
-            unretainedReadings = ReviewRowArtifacts.Unretained(connection, null, database.FullPath);
             unretainedJobInputs = JobWordLists.Unretained(connection, null, database.FullPath, DateTime.UtcNow);
         }
         foreach (var directory in unretainedReadings.Where(path => allowed is null || allowed.Contains(path)))
@@ -236,6 +229,17 @@ internal static class ClosedProposalEvidence
         }
         var kept = Size(database);
         return new SidecarSweep(removed + Math.Max(0, before - kept), kept);
+    }
+
+    /// <summary>Returns leftover legacy <c>.review-readings</c> folders from older versions for cleanup.</summary>
+    internal static IReadOnlyList<string> LegacyReviewReadings(string databasePath)
+    {
+        var root = SIL.Motif.Host.MotifDataPaths.ReviewReadings(MachineScope.FullPath(databasePath));
+        try
+        {
+            return Directory.Exists(root) && (File.GetAttributes(root) & FileAttributes.ReparsePoint) == 0 ? [root] : [];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return []; }
     }
 
     /// <summary>The export files no stored binding names that are old enough for a publisher to have bound them.</summary>

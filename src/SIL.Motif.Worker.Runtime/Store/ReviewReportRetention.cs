@@ -46,6 +46,7 @@ internal static class ReviewReportRetention
             held -= bytes;
             touched.Add(proposal);
         }
+        if (touched.Count > 0) AssessmentRetention.RemoveUnusedPayloads(connection, transaction);
         return touched;
     }
 
@@ -70,6 +71,7 @@ internal static class ReviewReportRetention
             while (reader.Read()) reports.Add(reader.GetString(0));
         }
         foreach (var id in reports) ReleaseReport(connection, transaction, id, code, message, clearInputs: true);
+        if (reports.Count > 0) AssessmentRetention.RemoveUnusedPayloads(connection, transaction);
         return reports.Count > 0;
     }
 

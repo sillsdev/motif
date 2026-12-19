@@ -185,6 +185,7 @@ public static class MotifSchema
             "IX_ParsimonyBuildClaims_Project", "IX_GrammarChecks_Project", "IX_GrammarChecks_Proposal",
             "IX_ProposalDifferences_ProposalText", "IX_ProposalDifferenceOccurrences_Order", "IX_ProposalDifferenceBuckets_Bucket",
             "IX_ReviewReports_ProjectManifest", "IX_ReviewReportCases_Order", "IX_ReviewReportMemberships_Cell",
+            "IX_ReviewReportEvents_PayloadHash",
             "IX_PhonologyExampleSets_Name", "IX_PhonologyExampleSetRevisions_SetRevision",
             "IX_PhonologyExamples_RevisionExampleId", "IX_Requests_Status",
             "IX_Hypotheses_Shape", "IX_Hypotheses_Seq", "IX_Hypotheses_StatusSeq", "IX_HypothesisProposals_Proposal",
@@ -490,6 +491,7 @@ public static class MotifSchema
         "IX_ReviewReports_ProjectManifest" => "ReviewReports",
         "IX_ReviewReportCases_Order" => "ReviewReportCases",
         "IX_ReviewReportMemberships_Cell" => "ReviewReportMemberships",
+        "IX_ReviewReportEvents_PayloadHash" => "ReviewReportEvents",
         "IX_ProposalDifferences_ProposalText" => "ProposalDifferences",
         "IX_ProposalDifferenceOccurrences_Order" => "ProposalDifferenceOccurrences",
         "IX_ProposalDifferenceBuckets_Bucket" => "ProposalDifferenceBuckets",
@@ -518,7 +520,7 @@ public static class MotifSchema
         "IX_GrammarChecks_Proposal" or "IX_AssessedWords_MorphologyJson" or "IX_AssessedWords_CorrectnessJson" or
         "IX_AssessedWords_ReadingGradesJson" or "IX_AssessedWords_AnalysisComparisonJson" or "IX_AssessedWords_MissedApprovedJson" or
         "IX_Assessments_BaseAssessmentId" or "IX_Assessments_SelectionWordsPayload" or
-        "IX_Assessments_ScopePayload" or "IX_Assessments_WorkDeltaPayload";
+        "IX_Assessments_ScopePayload" or "IX_Assessments_WorkDeltaPayload" or "IX_ReviewReportEvents_PayloadHash";
 
     private static IReadOnlyList<string> IndexColumnsFor(string index) => index switch
     {
@@ -556,6 +558,7 @@ public static class MotifSchema
         "IX_ReviewReports_ProjectManifest" => ["ProjectKey", "ManifestDigest"],
         "IX_ReviewReportCases_Order" => ["ReportId", "WordSort", "WritingSystemSort", "CaseKey"],
         "IX_ReviewReportMemberships_Cell" => ["ReportId", "Role", "SetId", "CellId", "CaseKey", "Ordinal"],
+        "IX_ReviewReportEvents_PayloadHash" => ["PayloadHash"],
         "IX_ProposalDifferences_ProposalText" => ["ProposalId", "TextId", "Reference"],
         "IX_ProposalDifferenceOccurrences_Order" => ["DifferenceId", "TextId", "LineNumber", "OccurrenceIndex"],
         "IX_ProposalDifferenceBuckets_Bucket" => ["DifferenceId", "Bucket", "CaseKey"],
@@ -647,8 +650,11 @@ public static class MotifSchema
         "ProposalPictures" => [new("ProposalComments", "CommentId", "CommentId", "NO ACTION", "NO ACTION", "NONE"),
             new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
         "ReviewReports" => [new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
-        "ReviewReportCases" or "ReviewReportMemberships" or "ReviewReportEvents" =>
+        "ReviewReportCases" or "ReviewReportMemberships" =>
             [new("ReviewReports", "ReportId", "ReportId", "NO ACTION", "CASCADE", "NONE")],
+        "ReviewReportEvents" =>
+            [new("AssessmentWordPayloads", "PayloadHash", "Hash", "NO ACTION", "NO ACTION", "NONE"),
+                new("ReviewReports", "ReportId", "ReportId", "NO ACTION", "CASCADE", "NONE")],
         "ProposalDifferences" => [new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
         "ProposalDifferenceCases" => [new("ProposalDifferences", "DifferenceId", "DifferenceId", "NO ACTION", "CASCADE", "NONE")],
         "ProposalDifferenceOccurrences" => [new("ProposalDifferences", "DifferenceId", "DifferenceId", "NO ACTION", "CASCADE", "NONE")],
@@ -811,7 +817,7 @@ public static class MotifSchema
             C("TrialJobId", "TEXT", true), C("ManifestDigest", "TEXT", true), C("SummaryJson", "TEXT", true),
             C("SummaryDigest", "TEXT", true), C("InputReferencesJson", "TEXT", true),
             C("DetailAvailable", "INTEGER", true), C("DetailBytes", "INTEGER", true), C("CreatedUtc", "TEXT", true),
-            C("IsDeltaIndexed", "INTEGER", true, defaultValue: "0")],
+            C("IsDeltaIndexed", "INTEGER", true, defaultValue: "0"), C("ProvenanceJson", "TEXT")],
         "ReviewReportCases" =>
         [C("ReportId", "TEXT", true, 1), C("CaseKey", "TEXT", true, 2), C("WordKey", "TEXT", true),
             C("Word", "TEXT", true), C("WritingSystemId", "TEXT"), C("WordSort", "BLOB", true),
@@ -822,7 +828,7 @@ public static class MotifSchema
             C("FactsJson", "TEXT", true)],
         "ReviewReportEvents" =>
         [C("ReportId", "TEXT", true, 1), C("CaseKey", "TEXT", true, 2), C("Ordinal", "INTEGER", true, 3),
-            C("FactsJson", "TEXT", true)],
+            C("FactsJson", "TEXT", true), C("PayloadHash", "BLOB")],
         "ProposalDifferences" =>
         [C("DifferenceId", "TEXT", false, 1), C("ProposalId", "TEXT", true), C("TrialJobId", "TEXT", true),
             C("BeforeAssessmentId", "TEXT", true), C("AfterAssessmentId", "TEXT", true), C("TextId", "TEXT", true),
@@ -1777,7 +1783,8 @@ public static class MotifSchema
             DetailAvailable INTEGER NOT NULL,
             DetailBytes INTEGER NOT NULL,
             CreatedUtc TEXT NOT NULL,
-            IsDeltaIndexed INTEGER NOT NULL DEFAULT 0 CHECK (IsDeltaIndexed IN (0, 1))
+            IsDeltaIndexed INTEGER NOT NULL DEFAULT 0 CHECK (IsDeltaIndexed IN (0, 1)),
+            ProvenanceJson TEXT NULL
         );
         CREATE UNIQUE INDEX IX_ReviewReports_ProjectManifest ON ReviewReports(ProjectKey, ManifestDigest);
         CREATE TABLE ReviewReportCases (
@@ -1810,8 +1817,11 @@ public static class MotifSchema
             CaseKey TEXT NOT NULL,
             Ordinal INTEGER NOT NULL,
             FactsJson TEXT NOT NULL,
+            PayloadHash BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
             PRIMARY KEY (ReportId, CaseKey, Ordinal)
         );
+        CREATE INDEX IX_ReviewReportEvents_PayloadHash
+            ON ReviewReportEvents(PayloadHash) WHERE PayloadHash IS NOT NULL;
         """;
 
     private const string RequestDdl = """

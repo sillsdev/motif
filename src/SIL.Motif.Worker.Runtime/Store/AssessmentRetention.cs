@@ -542,7 +542,7 @@ internal static class AssessmentRetention
         return ordered;
     }
 
-    private static void RemoveUnusedPayloads(SqliteConnection connection, SqliteTransaction transaction) =>
+    internal static void RemoveUnusedPayloads(SqliteConnection connection, SqliteTransaction transaction) =>
             Execute(connection, transaction, """
                 DELETE FROM AssessmentWordPayloads WHERE Hash NOT IN (
                     SELECT MorphologyJson FROM AssessedWords WHERE MorphologyJson IS NOT NULL
@@ -552,7 +552,8 @@ internal static class AssessmentRetention
                     UNION SELECT MissedApprovedJson FROM AssessedWords WHERE MissedApprovedJson IS NOT NULL
                     UNION SELECT SelectionWordsPayload FROM Assessments WHERE SelectionWordsPayload IS NOT NULL
                     UNION SELECT ScopePayload FROM Assessments WHERE ScopePayload IS NOT NULL
-                    UNION SELECT WorkDeltaPayload FROM Assessments WHERE WorkDeltaPayload IS NOT NULL);
+                    UNION SELECT WorkDeltaPayload FROM Assessments WHERE WorkDeltaPayload IS NOT NULL
+                    UNION SELECT PayloadHash FROM ReviewReportEvents WHERE PayloadHash IS NOT NULL);
                 """);
 
     private static HashSet<string> ReadFrozenReportAssessmentIds(SqliteConnection connection,

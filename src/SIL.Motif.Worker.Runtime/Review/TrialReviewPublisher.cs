@@ -78,11 +78,36 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var requiredIncomplete = false;
         var changedWords = new List<string>();
         var required = inputs.DeclaredGate?.WordSets.Select(set => set.Id).ToHashSet(StringComparer.Ordinal);
+        var explicitWords = new HashSet<string>(
+            (input.ExpectedCapped ?? []).Select(line => line.Split('\t', 2)[0].Trim())
+                .Concat((input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()))
+                .Concat(startLosses)
+                .Concat(declaredAfter.Select(item => item.Word)),
+            StringComparer.Ordinal);
+        var explicitCaseKeys = new List<string>();
+        var materialEstimateCount = 0;
+        var measuredCount = 0;
+        var parsedBeforeCount = 0;
+        var goldParsedBeforeCount = 0;
         foreach (var item in Classify(inputs, before, after))
         {
             ct.ThrowIfCancellationRequested();
             accumulator.Add(item);
             if (item.Changed == true) changedWords.Add(item.Word);
+            var isExplicit = explicitWords.Contains(item.Word);
+            if (isExplicit) explicitCaseKeys.Add(item.CaseKey);
+            if (item.Changed != false || item.Flags.Count > 0 || item.Before.Completion != Completion.Complete ||
+                item.After.Completion != Completion.Complete || item.Memberships.Count > 0 || item.Assertions.Count > 0 ||
+                (item.Sources?.Count ?? 0) > 0 || isExplicit)
+                materialEstimateCount++;
+            if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete) measuredCount++;
+            if (item.Before.Parsed == true)
+            {
+                parsedBeforeCount++;
+                if (item.Assertions.Any(a => a.Approved) ||
+                    item.Memberships.Any(m => required is null ? m.Role == "regression" : required.Contains(m.SetId)))
+                    goldParsedBeforeCount++;
+            }
             named.Add(item, required);
             retirement.Add(item, before.GetValueOrDefault(item.CaseKey)?.Morphology, after.GetValueOrDefault(item.CaseKey)?.Morphology);
             if (required is not null && item.Memberships.Any(member => required.Contains(member.SetId)) &&
@@ -213,12 +238,25 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         if (report.Gate!.State == TrialGateState.Green &&
             DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, parsimony) is { } policyReason)
             report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };
-        var estimate = checked((long)manifestBytes.Length * 12 + (long)inputs.Cases.Count * 20_000 + 100_000);
+        var estimate = checked((long)manifestBytes.Length * 12 + (long)materialEstimateCount * 20_000 + 100_000);
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])
             .Concat(parsimony?.Pins.SelectMany(pair => new[] { pair.BeforeReportId, pair.AfterReportId }).OfType<string>() ?? [])
             .Distinct(StringComparer.Ordinal).ToArray();
+        var parserVersions = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (checkpoints[0].ParserVersion is { } beforeVer) parserVersions["before"] = beforeVer;
+        if (checkpoints[1].ParserVersion is { } afterVer) parserVersions["after"] = afterVer;
+        var provenance = new ReviewReportProvenance(
+            baseline.SemanticSnapshotDigest,
+            parserVersions.Count == 0 ? null : parserVersions,
+            null,
+            beforeAssessmentIds,
+            afterAssessmentIds,
+            inputs.Cases.Count,
+            measuredCount,
+            parsedBeforeCount,
+            goldParsedBeforeCount);
         var warningRows = hasWarnings ? WarningRows(ledger.BeforeWarnings!, ledger.AfterWarnings!) : null;
         var sections = new List<string> { "evidence" };
         if (wordWorkRows is not null) sections.Add("parser-work");
@@ -226,6 +264,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         if (parsimony is not null) sections.Add("parsimony");
         var publication = new ReviewReportPublication(inputs.ProjectKey, inputs.ProposalId, job.JobId, digest, report, references, estimate)
         { AvailableSections = sections,
+            IsDeltaIndexed = true,
+            ExplicitCaseKeys = explicitCaseKeys,
+            Provenance = provenance,
             SectionItems = Sections(SetRows(inputs).Concat(warningRows ?? []).Concat(parsimony?.Rows ?? [])
                 .Concat(wordWorkRows ?? []), ct) };
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
@@ -289,7 +330,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var records = new List<AssessmentRecord>();
         foreach (var id in ids)
         {
-            try { records.Add(read is null ? repository.Get(id) : read(id)); }
+            try { if ((read is null ? repository.GetHeader(id) : read(id)) is { } record) records.Add(record); }
             catch (KeyNotFoundException) { }
         }
         string? Common(IEnumerable<string?> values)
@@ -351,7 +392,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 StopDetails = ReviewCaseClassifier.InvalidDetails(observation.Morphology) }
             : side;
 
-    private static IEnumerable<ReadingRow> Readings(IReadOnlyList<ReviewAssertion> assertions,
+    internal static IEnumerable<ReadingRow> Readings(IReadOnlyList<ReviewAssertion> assertions,
         TrialReviewObservation? observation, Side side)
     {
         if (observation?.Morphology is not { InvalidShape: false, Refusal: null, Analyses: { } analyses }) yield break;
